@@ -1819,6 +1819,51 @@ write_map_file:
     bl sys.out_cstr
     mov w0, '\n'
     bl sys.out_push_byte
+    // Emit active pins line if any pin is bound for ST_ABI
+    ldr x26, [x28, kyogre.ST_PIN_LEN]
+    cbz x26, .wm_no_abi
+    sub sp, sp, 16
+    str xzr, [sp]               // [sp] = any_pin (0/1)
+    mov x27, 0                  // index
+.wm_pin_lp:
+    cmp x27, x26
+    b.ge .wm_pin_end
+    ldr x0, [x28, kyogre.ST_PINS]
+    add x0, x0, x27, lsl 6
+    str x0, [sp, 8]             // [sp, 8] = PinRec*
+    bl core_abi.pin_active_reg
+    cmp x0, 0
+    b.lt .wm_pin_nx
+    stp x0, xzr, [sp, -16]!     // save reg_num
+    ldr x1, [sp, 16]            // any_pin
+    cbnz x1, .wm_pin_cm
+    adr x0, .wm_s_pins
+    bl sys.out_cstr
+    b .wm_pin_nm
+.wm_pin_cm:
+    adr x0, .wm_s_cmsp
+    bl sys.out_cstr
+.wm_pin_nm:
+    ldr x11, [sp, 24]           // PinRec*
+    ldr x0, [x11, core_abi.PIN_NAME]
+    bl sys.out_cstr
+    mov w0, '='
+    bl sys.out_push_byte
+    ldp x1, xzr, [sp], 16       // restore reg_num into x1
+    ldr x0, [x28, kyogre.ST_ABI]
+    bl core_abi.abi_phys_reg_name
+    bl sys.out_cstr
+    mov x1, 1
+    str x1, [sp]                // any_pin = 1
+.wm_pin_nx:
+    add x27, x27, 1
+    b .wm_pin_lp
+.wm_pin_end:
+    ldr x1, [sp]
+    add sp, sp, 16
+    cbz x1, .wm_no_abi
+    mov w0, '\n'
+    bl sys.out_push_byte
 .wm_no_abi:
     ldr x1, [x28, kyogre.ST_GPU]
     cbz x1, .wm_no_gpu
@@ -2102,6 +2147,8 @@ write_map_file:
 .wm_s_a64:  byte "aarch64\n", 0
 .wm_s_x86:  byte "x86\n", 0
 .wm_s_abi:  byte "abi:        ", 0
+.wm_s_pins: byte "pins:       ", 0
+.wm_s_cmsp: byte ", ", 0
 .wm_s_gpu:  byte "gpu:        ", 0
 .wm_s_org:  byte "org:        0x", 0
 .wm_s_req:  byte "\nrequires:   ", 0

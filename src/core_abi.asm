@@ -189,6 +189,27 @@ parse_contract_reg_list:
     b .pcrl_comma
 
 .pcrl_phys:
+    // Check declared pin name first
+    mov x0, x26
+    bl pin_find
+    cbz x0, .pcrl_phys_raw
+    bl pin_active_reg
+    cmp x0, 0
+    b.lt .pcrl_pin_unmap
+    mov x11, 1
+    lsl x11, x11, x0
+    ldr x6, [sp, 88]
+    ldr x8, [x6]
+    orr x8, x8, x11
+    str x8, [x6]
+    b .pcrl_comma
+.pcrl_pin_unmap:
+    mov x0, x23
+    mov x1, x24
+    mov x2, x26
+    bl err_pin_unmapped
+    b .pcrl_ret
+.pcrl_phys_raw:
     mov x0, x26
     bl parse_contract_reg_num
     cbz x0, .pcrl_err
@@ -1609,3 +1630,852 @@ parse_dll_import:
 .m_pdi_hdr:   byte "malformed 'dll_import' (expected: dll_import <prefix>, \"<DLL>\")", 0
 .m_pdi_item:  byte "expected function identifier inside 'dll_import' block", 0
 .m_pdi_eof:   byte "unterminated 'dll_import' block before EOF", 0
+
+// ============================================================================
+// Portable Global Register Pins (`pin <name> @ <profile>:<reg>, ...`)
+// ============================================================================
+
+PIN_NAME = 0
+PIN_REGS = 8        // 6 x u64 indexed by (abi - 1) * 8, -1 if unmapped
+PIN_LINE = 56
+PIN_SIZE = 64
+MAX_PINS = 32
+
+align 4
+// abi_canon_name(x0=abi) -> x0=cstr
+abi_canon_name:
+    cmp x0, 1
+    b.lt .acn_none
+    cmp x0, 6
+    b.gt .acn_none
+    sub x1, x0, 1
+    adr x2, .acn_tbl
+    ldr x0, [x2, x1, lsl 3]
+    ret
+.acn_none:
+    adr x0, .acn_s_none
+    ret
+.acn_s_none: byte "none", 0
+.acn_s_1:    byte "sysv_x64", 0
+.acn_s_2:    byte "win64_x64", 0
+.acn_s_3:    byte "aapcs64", 0
+.acn_s_4:    byte "win64_a64", 0
+.acn_s_5:    byte "darwin_a64", 0
+.acn_s_6:    byte "darwin_x64", 0
+align 8
+.acn_tbl:
+    qword .acn_s_1, .acn_s_2, .acn_s_3, .acn_s_4, .acn_s_5, .acn_s_6
+
+align 4
+// abi_phys_reg_name(x0=abi, x1=reg_num) -> x0=cstr
+abi_phys_reg_name:
+    cmp x0, kyogre.ABI_SYSV_X64
+    b.eq .aprn_x64
+    cmp x0, kyogre.ABI_WIN64_X64
+    b.eq .aprn_x64
+    cmp x0, kyogre.ABI_DARWIN_X64
+    b.eq .aprn_x64
+    cmp x1, 0
+    b.lt .aprn_q
+    cmp x1, 31
+    b.ge .aprn_q
+    adr x2, .aprn_a64_tbl
+    ldr x0, [x2, x1, lsl 3]
+    ret
+.aprn_x64:
+    cmp x1, 0
+    b.lt .aprn_q
+    cmp x1, 16
+    b.ge .aprn_q
+    adr x2, .aprn_x64_tbl
+    ldr x0, [x2, x1, lsl 3]
+    ret
+.aprn_q:
+    adr x0, .aprn_s_q
+    ret
+.aprn_s_q: byte "?", 0
+.xr0:  byte "rax", 0
+.xr1:  byte "rcx", 0
+.xr2:  byte "rdx", 0
+.xr3:  byte "rbx", 0
+.xr4:  byte "rsp", 0
+.xr5:  byte "rbp", 0
+.xr6:  byte "rsi", 0
+.xr7:  byte "rdi", 0
+.xr8:  byte "r8", 0
+.xr9:  byte "r9", 0
+.xr10: byte "r10", 0
+.xr11: byte "r11", 0
+.xr12: byte "r12", 0
+.xr13: byte "r13", 0
+.xr14: byte "r14", 0
+.xr15: byte "r15", 0
+.ar0:  byte "x0", 0
+.ar1:  byte "x1", 0
+.ar2:  byte "x2", 0
+.ar3:  byte "x3", 0
+.ar4:  byte "x4", 0
+.ar5:  byte "x5", 0
+.ar6:  byte "x6", 0
+.ar7:  byte "x7", 0
+.ar8:  byte "x8", 0
+.ar9:  byte "x9", 0
+.ar10: byte "x10", 0
+.ar11: byte "x11", 0
+.ar12: byte "x12", 0
+.ar13: byte "x13", 0
+.ar14: byte "x14", 0
+.ar15: byte "x15", 0
+.ar16: byte "x16", 0
+.ar17: byte "x17", 0
+.ar18: byte "x18", 0
+.ar19: byte "x19", 0
+.ar20: byte "x20", 0
+.ar21: byte "x21", 0
+.ar22: byte "x22", 0
+.ar23: byte "x23", 0
+.ar24: byte "x24", 0
+.ar25: byte "x25", 0
+.ar26: byte "x26", 0
+.ar27: byte "x27", 0
+.ar28: byte "x28", 0
+.ar29: byte "x29", 0
+.ar30: byte "x30", 0
+align 8
+.aprn_x64_tbl:
+    qword .xr0, .xr1, .xr2, .xr3, .xr4, .xr5, .xr6, .xr7
+    qword .xr8, .xr9, .xr10, .xr11, .xr12, .xr13, .xr14, .xr15
+.aprn_a64_tbl:
+    qword .ar0, .ar1, .ar2, .ar3, .ar4, .ar5, .ar6, .ar7
+    qword .ar8, .ar9, .ar10, .ar11, .ar12, .ar13, .ar14, .ar15
+    qword .ar16, .ar17, .ar18, .ar19, .ar20, .ar21, .ar22, .ar23
+    qword .ar24, .ar25, .ar26, .ar27, .ar28, .ar29, .ar30
+
+align 4
+// pin_buf_app(x0=cur, x1=end, x2=cstr) -> x0=new_cur
+pin_buf_app:
+    cbz x2, .pba_done
+.pba_lp:
+    cmp x0, x1
+    b.ge .pba_done
+    ldrb w3, [x2], 1
+    cbz w3, .pba_done
+    strb w3, [x0], 1
+    b .pba_lp
+.pba_done:
+    strb wzr, [x0]
+    ret
+
+align 4
+// pin_find(x0=name) -> x0=PinRec* or 0
+pin_find:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    ldr x20, [x28, kyogre.ST_PINS]
+    ldr x21, [x28, kyogre.ST_PIN_LEN]
+    cbz x20, .pf_none
+    mov x22, 0
+.pf_lp:
+    cmp x22, x21
+    b.ge .pf_none
+    add x0, x20, x22, lsl 6
+    ldr x0, [x0, PIN_NAME]
+    mov x1, x19
+    bl sys.streq
+    cbnz x0, .pf_hit
+    add x22, x22, 1
+    b .pf_lp
+.pf_hit:
+    add x0, x20, x22, lsl 6
+    b .pf_ret
+.pf_none:
+    mov x0, 0
+.pf_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+align 4
+// pin_find_by_reg(x0=abi, x1=reg_num) -> x0=PinRec* or 0
+pin_find_by_reg:
+    cmp x0, 1
+    b.lt .pfbr_none
+    cmp x0, 6
+    b.gt .pfbr_none
+    cmp x1, 0
+    b.lt .pfbr_none
+    ldr x2, [x28, kyogre.ST_PINS]
+    ldr x3, [x28, kyogre.ST_PIN_LEN]
+    cbz x2, .pfbr_none
+    sub x4, x0, 1
+    lsl x4, x4, 3
+    add x4, x4, PIN_REGS
+    mov x5, 0
+.pfbr_lp:
+    cmp x5, x3
+    b.ge .pfbr_none
+    add x6, x2, x5, lsl 6
+    ldr x7, [x6, x4]
+    cmp x7, x1
+    b.eq .pfbr_hit
+    add x5, x5, 1
+    b .pfbr_lp
+.pfbr_hit:
+    mov x0, x6
+    ret
+.pfbr_none:
+    mov x0, 0
+    ret
+
+align 4
+// pin_active_reg(x0=PinRec*) -> x0=reg_num or -1
+pin_active_reg:
+    cbz x0, .par_none
+    ldr x1, [x28, kyogre.ST_ABI]
+    cmp x1, 1
+    b.lt .par_none
+    cmp x1, 6
+    b.gt .par_none
+    sub x1, x1, 1
+    lsl x1, x1, 3
+    add x1, x1, PIN_REGS
+    ldr x0, [x0, x1]
+    ret
+.par_none:
+    mov x0, -1
+    ret
+
+align 4
+// err_pin_unmapped(x0=file, x1=line, x2=pin_name)
+err_pin_unmapped:
+    stp x29, x30, [sp, -240]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0                 // file
+    mov x20, x1                 // line
+    mov x21, x2                 // pin_name
+    add x0, sp, 48
+    add x1, sp, 236
+    adr x2, .epu_1
+    bl pin_buf_app
+    add x1, sp, 236
+    mov x2, x21
+    bl pin_buf_app
+    add x1, sp, 236
+    adr x2, .epu_2
+    bl pin_buf_app
+    mov x21, x0
+    ldr x0, [x28, kyogre.ST_ABI]
+    bl abi_canon_name
+    mov x2, x0
+    mov x0, x21
+    add x1, sp, 236
+    bl pin_buf_app
+    add x1, sp, 236
+    adr x2, .epu_3
+    bl pin_buf_app
+    mov x0, x19
+    mov x1, x20
+    add x2, sp, 48
+    bl sys.diag_err
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 240
+    ret
+.epu_1: byte "pin '", 0
+.epu_2: byte "' has no binding for active ABI '", 0
+.epu_3: byte "'", 0
+
+align 4
+// err_pin_reserved(x0=file, x1=line, x2=reg_num, x3=role_or_0, x4=pin_name)
+err_pin_reserved:
+    stp x29, x30, [sp, -256]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0                 // file
+    mov x20, x1                 // line
+    mov x21, x2                 // reg_num
+    mov x22, x3                 // role_or_0
+    mov x23, x4                 // pin_name
+    add x0, sp, 64
+    add x1, sp, 252
+    adr x2, .epr_1
+    bl pin_buf_app
+    mov x24, x0
+    ldr x0, [x28, kyogre.ST_ABI]
+    mov x1, x21
+    bl abi_phys_reg_name
+    mov x2, x0
+    mov x0, x24
+    add x1, sp, 252
+    bl pin_buf_app
+    mov x24, x0
+    cbz x22, .epr_no_role
+    add x1, sp, 252
+    adr x2, .epr_role1
+    bl pin_buf_app
+    add x1, sp, 252
+    mov x2, x22
+    bl pin_buf_app
+    add x1, sp, 252
+    adr x2, .epr_role2
+    bl pin_buf_app
+    mov x24, x0
+.epr_no_role:
+    mov x0, x24
+    add x1, sp, 252
+    adr x2, .epr_2
+    bl pin_buf_app
+    add x1, sp, 252
+    mov x2, x23
+    bl pin_buf_app
+    add x1, sp, 252
+    adr x2, .epr_3
+    bl pin_buf_app
+    mov x24, x0
+    ldr x0, [x28, kyogre.ST_ABI]
+    bl abi_canon_name
+    mov x2, x0
+    mov x0, x24
+    add x1, sp, 252
+    bl pin_buf_app
+    mov x0, x19
+    mov x1, x20
+    add x2, sp, 64
+    bl sys.diag_err
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 256
+    ret
+.epr_1:     byte "register ", 0
+.epr_role1: byte " (abi.", 0
+.epr_role2: byte ")", 0
+.epr_2:     byte " is reserved by pin '", 0
+.epr_3:     byte "' on ", 0
+
+align 4
+// err_pin_alias_conflict(x0=file, x1=line, x2=name)
+err_pin_alias_conflict:
+    stp x29, x30, [sp, -240]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    add x0, sp, 48
+    add x1, sp, 236
+    adr x2, .epac_1
+    bl pin_buf_app
+    add x1, sp, 236
+    mov x2, x21
+    bl pin_buf_app
+    add x1, sp, 236
+    adr x2, .epac_2
+    bl pin_buf_app
+    mov x0, x19
+    mov x1, x20
+    add x2, sp, 48
+    bl sys.diag_err
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 240
+    ret
+.epac_1: byte "alias '", 0
+.epac_2: byte "' conflicts with pinned register", 0
+
+align 4
+// parse_pin_decl(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=kw_line)
+parse_pin_decl:
+    stp x29, x30, [sp, -352]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    // [sp, 88..135] = tmp_regs[6] (6 x u64, init -1)
+    // [sp, 136] = kw_line, [sp, 144] = pline, [sp, 152] = count
+    // [sp, 160..347] = msg buf (188 bytes)
+    mov x19, x0                 // toks
+    mov x20, x1                 // ntoks
+    mov x21, x2                 // pos_ptr
+    mov x22, x3                 // file
+    str x4, [sp, 136]           // kw_line
+
+    // Reject inside a region block
+    ldr x5, [x28, kyogre.ST_ACT_REG]
+    cmp x5, 0
+    b.ge .ppd_err_reg
+
+    // Expect pin name (TOK_IDENT)
+    ldr x5, [x21]
+    cmp x5, x20
+    b.ge .ppd_err_name_miss
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    cmp x6, kyogre.TOK_IDENT
+    b.ne .ppd_err_name_miss
+    ldr x23, [x0, kyogre.TK_TEXT] // pname
+    ldr x6, [x0, kyogre.TK_LINE]
+    str x6, [sp, 144]           // pline
+    ldr x5, [x21]
+    add x5, x5, 1
+    str x5, [x21]
+
+    // Validate pin name: not directive, not ext keyword, not any-arch reg, not stack/frame
+    mov x0, x23
+    bl core.is_directive
+    cbnz x0, .ppd_err_bad_name
+    mov x0, x23
+    bl ext.ext_is_syntax_word
+    cbnz x0, .ppd_err_bad_name
+    mov x0, x23
+    bl ext.ext_is_any_arch_reg
+    cbnz x0, .ppd_err_bad_name
+    mov x0, x23
+    adr x1, .ppd_s_stack
+    bl sys.streq
+    cbnz x0, .ppd_err_bad_name
+    mov x0, x23
+    adr x1, .ppd_s_frame
+    bl sys.streq
+    cbnz x0, .ppd_err_bad_name
+
+    // Check duplicate pin name
+    mov x0, x23
+    bl pin_find
+    cbnz x0, .ppd_err_dup_name
+
+    // Expect '@'
+    ldr x5, [x21]
+    cmp x5, x20
+    b.ge .ppd_err_at
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    cmp x6, kyogre.TOK_AT
+    b.ne .ppd_err_at
+    ldr x5, [x21]
+    add x5, x5, 1
+    str x5, [x21]
+
+    // Init tmp_regs[0..5] = -1, count = 0
+    mov x5, -1
+    str x5, [sp, 88]
+    str x5, [sp, 96]
+    str x5, [sp, 104]
+    str x5, [sp, 112]
+    str x5, [sp, 120]
+    str x5, [sp, 128]
+    str xzr, [sp, 152]
+
+.ppd_entry_lp:
+    ldr x5, [x21]
+    cmp x5, x20
+    b.ge .ppd_err_expect_pair
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    cmp x6, kyogre.TOK_IDENT
+    b.ne .ppd_err_expect_pair
+    ldr x24, [x0, kyogre.TK_TEXT] // prof_s
+    ldr x25, [x0, kyogre.TK_LINE] // prof_line
+    ldr x5, [x21]
+    add x5, x5, 1
+    str x5, [x21]
+
+    // Lookup concrete ABI profile (1..6)
+    mov x0, x24
+    bl kyogre.lookup_abi_tag
+    cmp x0, 1
+    b.lt .ppd_err_prof
+    cmp x0, 6
+    b.gt .ppd_err_prof
+    mov x26, x0                 // prof (1..6)
+
+    // Check duplicate profile in this pin
+    sub x5, x26, 1
+    lsl x5, x5, 3
+    add x6, sp, 88
+    ldr x7, [x6, x5]
+    cmp x7, 0
+    b.ge .ppd_err_dup_prof
+
+    // Expect ':'
+    ldr x5, [x21]
+    cmp x5, x20
+    b.ge .ppd_err_colon
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    cmp x6, kyogre.TOK_COLON
+    b.ne .ppd_err_colon
+    ldr x5, [x21]
+    add x5, x5, 1
+    str x5, [x21]
+
+    // Expect register ident
+    ldr x5, [x21]
+    cmp x5, x20
+    b.ge .ppd_err_reg_miss
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    cmp x6, kyogre.TOK_IDENT
+    b.ne .ppd_err_reg_miss
+    ldr x27, [x0, kyogre.TK_TEXT] // reg_s
+    ldr x25, [x0, kyogre.TK_LINE] // reg_line (reuse x25)
+    ldr x5, [x21]
+    add x5, x5, 1
+    str x5, [x21]
+
+    // Parse 64-bit GP reg for profile's architecture and check callee_saved_gp mask
+    cmp x26, kyogre.ABI_SYSV_X64
+    b.eq .ppd_reg_x64
+    cmp x26, kyogre.ABI_WIN64_X64
+    b.eq .ppd_reg_x64
+    cmp x26, kyogre.ABI_DARWIN_X64
+    b.eq .ppd_reg_x64
+    // AArch64: x19..x28 (mask 0x1FF80000)
+    mov x0, x27
+    bl a64_enc.parse_reg
+    cmp x0, a64_enc.RCLS_X
+    b.ne .ppd_err_not_pres
+    cmp x1, 31
+    b.ge .ppd_err_not_pres
+    movz x6, 0x1FF8, lsl 16
+    b .ppd_chk_mask
+.ppd_reg_x64:
+    mov x0, x27
+    bl x86_enc.parse_reg
+    cmp x0, x86_enc.XR_GP64
+    b.ne .ppd_err_not_pres
+    cmp x26, kyogre.ABI_WIN64_X64
+    b.eq .ppd_mask_w64
+    mov x6, 0xF028
+    b .ppd_chk_mask
+.ppd_mask_w64:
+    mov x6, 0xF0E8
+.ppd_chk_mask:
+    // x1 = rnum, x6 = callee_saved_gp mask
+    mov x7, 1
+    lsl x7, x7, x1
+    tst x6, x7
+    b.eq .ppd_err_not_pres
+    mov x27, x1                 // x27 = rnum
+
+    // Check if another pin already pinned (prof, rnum)
+    mov x0, x26
+    mov x1, x27
+    bl pin_find_by_reg
+    cbnz x0, .ppd_err_dup_reg
+
+    // Store tmp_regs[prof - 1] = rnum
+    sub x5, x26, 1
+    lsl x5, x5, 3
+    add x6, sp, 88
+    str x27, [x6, x5]
+    ldr x5, [sp, 152]
+    add x5, x5, 1
+    str x5, [sp, 152]
+
+    // Check comma for next entry
+    ldr x5, [x21]
+    cmp x5, x20
+    b.ge .ppd_commit
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    cmp x6, kyogre.TOK_COMMA
+    b.ne .ppd_commit
+    ldr x5, [x21]
+    add x5, x5, 1
+    str x5, [x21]
+    b .ppd_entry_lp
+
+.ppd_commit:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl core.expect_eol
+
+    ldr x5, [x28, kyogre.ST_PINS]
+    cbnz x5, .ppd_has_buf
+    mov x0, MAX_PINS * PIN_SIZE
+    bl sys.alloc
+    mov x5, x0
+    str x5, [x28, kyogre.ST_PINS]
+.ppd_has_buf:
+    ldr x6, [x28, kyogre.ST_PIN_LEN]
+    cmp x6, MAX_PINS
+    b.ge .ppd_ret
+    add x7, x5, x6, lsl 6
+    str x23, [x7, PIN_NAME]
+    ldr x8, [sp, 88]
+    str x8, [x7, PIN_REGS + 0]
+    ldr x8, [sp, 96]
+    str x8, [x7, PIN_REGS + 8]
+    ldr x8, [sp, 104]
+    str x8, [x7, PIN_REGS + 16]
+    ldr x8, [sp, 112]
+    str x8, [x7, PIN_REGS + 24]
+    ldr x8, [sp, 120]
+    str x8, [x7, PIN_REGS + 32]
+    ldr x8, [sp, 128]
+    str x8, [x7, PIN_REGS + 40]
+    ldr x8, [sp, 144]
+    str x8, [x7, PIN_LINE]
+    add x6, x6, 1
+    str x6, [x28, kyogre.ST_PIN_LEN]
+    b .ppd_ret
+
+.ppd_err_reg:
+    mov x0, x22
+    ldr x1, [sp, 136]
+    adr x2, .m_ppd_reg
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_name_miss:
+    mov x0, x22
+    ldr x1, [sp, 136]
+    adr x2, .m_ppd_name
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_bad_name:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_badn1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x23
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_q
+    bl pin_buf_app
+    mov x0, x22
+    ldr x1, [sp, 144]
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_dup_name:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_dupn1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x23
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_q
+    bl pin_buf_app
+    mov x0, x22
+    ldr x1, [sp, 144]
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_at:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_at1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x23
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_q
+    bl pin_buf_app
+    mov x0, x22
+    ldr x1, [sp, 144]
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_expect_pair:
+    mov x0, x22
+    ldr x1, [sp, 144]
+    adr x2, .m_ppd_pair
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_prof:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_prof1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x24
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_prof2
+    bl pin_buf_app
+    mov x0, x22
+    mov x1, x25
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_dup_prof:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_dupp1
+    bl pin_buf_app
+    mov x27, x0
+    mov x0, x26
+    bl abi_canon_name
+    mov x2, x0
+    mov x0, x27
+    add x1, sp, 344
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_dupp2
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x23
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_q
+    bl pin_buf_app
+    mov x0, x22
+    mov x1, x25
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_colon:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_col1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x24
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_prof2
+    bl pin_buf_app
+    mov x0, x22
+    mov x1, x25
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_reg_miss:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_rmis1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x24
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_rmis2
+    bl pin_buf_app
+    mov x0, x22
+    mov x1, x25
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_not_pres:
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_np1
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x27
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_np2
+    bl pin_buf_app
+    mov x24, x0
+    mov x0, x26
+    bl abi_canon_name
+    mov x2, x0
+    mov x0, x24
+    add x1, sp, 344
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_q
+    bl pin_buf_app
+    mov x0, x22
+    mov x1, x25
+    add x2, sp, 160
+    bl sys.diag_err
+    b .ppd_skip
+.ppd_err_dup_reg:
+    // x0 = existing PinRec*
+    ldr x23, [x0, PIN_NAME]
+    add x0, sp, 160
+    add x1, sp, 344
+    adr x2, .m_ppd_np1
+    bl pin_buf_app
+    mov x24, x0
+    mov x0, x26
+    mov x1, x27
+    bl abi_phys_reg_name
+    mov x2, x0
+    mov x0, x24
+    add x1, sp, 344
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_dupr2
+    bl pin_buf_app
+    mov x24, x0
+    mov x0, x26
+    bl abi_canon_name
+    mov x2, x0
+    mov x0, x24
+    add x1, sp, 344
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_dupr3
+    bl pin_buf_app
+    add x1, sp, 344
+    mov x2, x23
+    bl pin_buf_app
+    add x1, sp, 344
+    adr x2, .m_ppd_q
+    bl pin_buf_app
+    mov x0, x22
+    mov x1, x25
+    add x2, sp, 160
+    bl sys.diag_err
+.ppd_skip:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl core.skip_eol
+.ppd_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 352
+    ret
+
+.ppd_s_stack: byte "stack", 0
+.ppd_s_frame: byte "frame", 0
+.m_ppd_reg:   byte "'pin' is not allowed inside a 'region' block", 0
+.m_ppd_name:  byte "expected pin name after 'pin'", 0
+.m_ppd_badn1: byte "invalid pin name '", 0
+.m_ppd_dupn1: byte "duplicate pin name '", 0
+.m_ppd_at1:   byte "expected '@' after pin name '", 0
+.m_ppd_pair:  byte "expected '<profile>:<reg>' in 'pin'", 0
+.m_ppd_prof1: byte "unknown ABI profile '", 0
+.m_ppd_prof2: byte "' in 'pin'", 0
+.m_ppd_dupp1: byte "duplicate profile '", 0
+.m_ppd_dupp2: byte "' in 'pin ", 0
+.m_ppd_col1:  byte "expected ':' after profile '", 0
+.m_ppd_rmis1: byte "expected register name after '", 0
+.m_ppd_rmis2: byte ":' in 'pin'", 0
+.m_ppd_np1:   byte "register '", 0
+.m_ppd_np2:   byte "' is not a preserved GP register for profile '", 0
+.m_ppd_dupr2: byte "' on '", 0
+.m_ppd_dupr3: byte "' is already pinned by '", 0
+.m_ppd_q:     byte "'", 0

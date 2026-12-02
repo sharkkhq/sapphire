@@ -31,7 +31,18 @@ Physical register names are not accepted in portable notation outside native arm
 
 Register shortage is an assembly error naming the target, role and physical register. The author resolves it by shortening a live range, choosing another role, or declaring an explicit spill slot: `frame … locals(spill: u64)` with `mem64[stack + frame.spill] = v` and the matching reload.
 
-Later milestones (not milestone 1): `pin state @ sysv_x64:r15, aapcs64:x28` reserves one preserved register for the private image without renumbering ABI roles or changing the ABI preservation mask; using the pinned register through another role in participating code is an error.
+### Pinned global registers (`pin`)
+
+Top-level (module-scope) declaration:
+
+```asm
+pin state @ sysv_x64:r15, aapcs64:x28
+```
+
+- **Declaration and validation:** `pin <name> @ <profile>:<reg>[, <profile>:<reg> …]` emits zero bytes and is rejected inside `region` or `do` blocks. `<name>` follows the target-independent portable identifier rule. Each `<reg>` must be a 64-bit preserved (callee-saved) GP register of `<profile>` (`x19..x28` on `aapcs64`; `rbx, rbp, r12..r15` on `sysv_x64`). Duplicate pin names, duplicate profiles within one `pin`, or two pins naming the same physical register for a profile are assembly errors. A profile omitted from a `pin` is allowed at declaration time and errors at first use when that profile is active.
+- **Visibility (image-wide):** A `pin` reserves a physical register for the private image, so once declared (directly or via `import`/`include`) it is visible unqualified by `<name>` in every subsequent `do portable` block and `contract` in the assembly unit.
+- **Use:** Inside `do portable`, `<name>` behaves like a logical alias (read, write, `:32` view, memory base/index, guards, `assert_distinct`, and `@name`/`@name:32` in native arms). Inside `contract`, `<name>` is accepted in `inputs`/`outputs`/`clobbers` clauses and resolves to the active profile's physical register.
+- **Reservation:** `pin` does not renumber ABI roles and does not alter `abi.callee_saved_gp` masks. Inside `do portable`, binding a `let` alias to an ABI role that maps to a pinned physical register (e.g. `abi.s5` = `r15` on `sysv_x64`), saving that role in `frame save`, binding/saving the pin directly, or shadowing the pin name with `let` are assembly errors naming the pin. On `aapcs64`, `x28` is outside `abi.s0..s5` (`x19..x24`), so `abi.s5` remains usable; on `sysv_x64`, pinning `r15` removes `abi.s5` from participating portable code. `assert_distinct` treats the pin as a register name and compares resolved physical registers (e.g. `assert_distinct state, abi.s0` fails on `aapcs64` if `state` is pinned to `x19`).
 
 ### Core operations (one native instruction per target unless stated)
 
@@ -74,7 +85,7 @@ Zero-byte assertion that two names occupy different physical registers on the ac
 
 ### Visibility and verification
 
-- `--expand` shows every native statement emitted by the portable block, including native-arm instructions and `ret`, with resolved physical registers and source spans. `--list` and `--map` agree on final bytes and ranges, and `--map` records the active profile.
+- `--expand` shows every native statement emitted by the portable block, including native-arm instructions and `ret`, with resolved physical registers (including pinned registers) and source spans. `--list` and `--map` agree on final bytes and ranges, and `--map` records the active profile and any active `pins:` bindings.
 - `kyogre advise --abi <profile> --contracts --strict` is run independently per target. A portable routine is accepted only when every target in the build matrix proves its contract.
 
 ## Milestone 1: one real leaf, one native escape

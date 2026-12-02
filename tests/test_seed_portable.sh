@@ -20,10 +20,11 @@ trap 'rm -rf "$TMP"' EXIT
 
 SELF_M2="$SELF"
 
-# Counters reported separately for Milestone 1, assert_distinct, and Milestone 2
+# Counters reported separately for Milestone 1, assert_distinct, Milestone 2, and pin
 M1_POS=0; M1_EXP=0; M1_NEG_EXACT=0; M1_NEG_ENC=0
 AD_POS=0; AD_EXP=0; AD_NEG_EXACT=0
 M2_POS=0; M2_EXP=0; M2_NEG_EXACT=0; M2_ADV=0
+PIN_POS=0; PIN_EXP=0; PIN_NEG_EXACT=0; PIN_MAP=0
 
 # Extract first diagnostic message text after "error: "
 first_err_msg() {
@@ -89,6 +90,7 @@ check_pos() {
         m1) M1_POS=$((M1_POS + 1)); M1_EXP=$((M1_EXP + 1)) ;;
         ad) AD_POS=$((AD_POS + 1)); AD_EXP=$((AD_EXP + 1)) ;;
         m2) M2_POS=$((M2_POS + 1)); M2_EXP=$((M2_EXP + 1)) ;;
+        pin) PIN_POS=$((PIN_POS + 1)); PIN_EXP=$((PIN_EXP + 1)) ;;
     esac
     echo "  PASS (pos+expand): $label ($(wc -c < "$seed_bin") bytes, $(wc -l < "$TMP/seed.sig") insns)"
 }
@@ -120,6 +122,7 @@ check_neg_exact() {
         m1) M1_NEG_EXACT=$((M1_NEG_EXACT + 1)) ;;
         ad) AD_NEG_EXACT=$((AD_NEG_EXACT + 1)) ;;
         m2) M2_NEG_EXACT=$((M2_NEG_EXACT + 1)) ;;
+        pin) PIN_NEG_EXACT=$((PIN_NEG_EXACT + 1)) ;;
     esac
     echo "  PASS (neg exact): $label -> $m_seed"
 }
@@ -188,6 +191,20 @@ M2_NEG_EXACT_FIXTURES=(
     neg_spill_neg.asm
     neg_spill_oob.asm
     neg_stack_outside_frame.asm
+)
+
+PIN_POS_FIXTURES=(
+    pin_basic.asm
+    pin_import.asm
+)
+
+PIN_NEG_BOTH_FIXTURES=(
+    neg_pin_non_preserved_a64.asm
+    neg_pin_non_preserved_x64.asm
+    neg_pin_dup_name.asm
+    neg_pin_dup_reg.asm
+    neg_pin_let_direct.asm
+    neg_pin_let_shadow.asm
 )
 
 echo "=== 1. Milestone 1 Positive Fixtures (Byte-Identical + --expand Parity) ==="
@@ -453,14 +470,45 @@ else
     done
 fi
 
+echo "=== 5. Portable 'pin' Parity Suite ==="
+for fix in "${PIN_POS_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_pos "$SELF" pin "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+        "$SEED" as --abi "$abi" --map "$TMP/seed.map" "$FIX/$fix" -o "$TMP/seed_m.bin"
+        "$SELF" as --abi "$abi" --map "$TMP/self.map" "$FIX/$fix" -o "$TMP/self_m.bin"
+        if [ "$(grep '^pins:' "$TMP/seed.map")" != "$(grep '^pins:' "$TMP/self.map")" ]; then
+            echo "FAIL ($fix $abi): --map pins line mismatch:" >&2
+            grep '^pins:' "$TMP/seed.map" >&2
+            grep '^pins:' "$TMP/self.map" >&2
+            exit 1
+        fi
+        PIN_MAP=$((PIN_MAP + 1))
+    done
+done
+check_pos "$SELF" pin "neg_pin_missing_profile.asm (aapcs64)" --abi aapcs64 "$FIX/neg_pin_missing_profile.asm"
+check_neg_exact "$SELF" pin "neg_pin_missing_profile.asm (sysv_x64)" --abi sysv_x64 "$FIX/neg_pin_missing_profile.asm"
+check_pos "$SELF" pin "neg_pin_role_s5.asm (aapcs64)" --abi aapcs64 "$FIX/neg_pin_role_s5.asm"
+check_neg_exact "$SELF" pin "neg_pin_role_s5.asm (sysv_x64)" --abi sysv_x64 "$FIX/neg_pin_role_s5.asm"
+check_pos "$SELF" pin "neg_pin_frame_save.asm (aapcs64)" --abi aapcs64 "$FIX/neg_pin_frame_save.asm"
+check_neg_exact "$SELF" pin "neg_pin_frame_save.asm (sysv_x64)" --abi sysv_x64 "$FIX/neg_pin_frame_save.asm"
+check_pos "$SELF" pin "pin_assert_distinct.asm (sysv_x64)" --abi sysv_x64 "$FIX/pin_assert_distinct.asm"
+check_neg_exact "$SELF" pin "pin_assert_distinct.asm (aapcs64)" --abi aapcs64 "$FIX/pin_assert_distinct.asm"
+for fix in "${PIN_NEG_BOTH_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_neg_exact "$SELF" pin "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+    done
+done
+
 M1_TOT=$((M1_POS + M1_NEG_EXACT + M1_NEG_ENC))
 AD_TOT=$((AD_POS + AD_NEG_EXACT))
 M2_TOT=$((M2_POS + M2_NEG_EXACT + M2_ADV))
-GRAND=$((M1_TOT + AD_TOT + M2_TOT))
+PIN_TOT=$((PIN_POS + PIN_NEG_EXACT + PIN_MAP))
+GRAND=$((M1_TOT + AD_TOT + M2_TOT + PIN_TOT))
 echo "================================================================"
-echo "PASS: Cross-seed portable (M1 + M2) & assert_distinct parity verified!"
+echo "PASS: Cross-seed portable (M1 + M2 + pin) & assert_distinct parity verified!"
 echo "  Milestone 1:     pos=$M1_POS (expand=$M1_EXP), neg_exact=$M1_NEG_EXACT, neg_enc=$M1_NEG_ENC (subtotal=$M1_TOT)"
 echo "  assert_distinct: pos=$AD_POS (expand=$AD_EXP), neg_exact=$AD_NEG_EXACT (subtotal=$AD_TOT)"
 echo "  Milestone 2:     pos=$M2_POS (expand=$M2_EXP), neg_exact=$M2_NEG_EXACT, advise=$M2_ADV (subtotal=$M2_TOT)"
+echo "  pin:             pos=$PIN_POS (expand=$PIN_EXP), neg_exact=$PIN_NEG_EXACT, map=$PIN_MAP (subtotal=$PIN_TOT)"
 echo "  Grand total parity checks: $GRAND"
 echo "================================================================"

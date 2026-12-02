@@ -348,4 +348,77 @@ else
     echo "  NOTICE: tests/portable_runtime/run_m2.sh not present; skipping"
 fi
 
-echo "PASS: all portable assembly milestone-1 & milestone-2 tests succeeded!"
+echo "=== 13. Portable 'pin' (basic, import, @pin native arm, --expand, --map, contracts, negatives) ==="
+
+# 13a. pin_basic vs seed-assembled goldens + --expand registers + --map active pins
+"$KY" as --abi aapcs64 --expand --map "$TMP/pin_a64.map" "$FIX/pin_basic.asm" -o "$TMP/pin_a64.bin" > "$TMP/pin_a64.exp"
+"$SEED" as --arch aarch64 "$FIX/pin_basic_golden_a64.asm" -o "$TMP/pin_golden_a64.bin"
+cmp "$TMP/pin_a64.bin" "$TMP/pin_golden_a64.bin"
+grep -qE "ldr x0, \[x28, 0x8\]" "$TMP/pin_a64.exp"
+grep -qE "cbz x28," "$TMP/pin_a64.exp"
+grep -qE "add x0, x0, x28" "$TMP/pin_a64.exp"
+grep -qE "eor w9, w9, w28" "$TMP/pin_a64.exp"
+grep -qE "^pins:[[:space:]]+state=x28$" "$TMP/pin_a64.map" || { echo "FAIL: --map missing pins: state=x28" >&2; cat "$TMP/pin_a64.map" >&2; exit 1; }
+echo "  PASS: AArch64 pin_basic = $(wc -c < "$TMP/pin_a64.bin") bytes, matches golden, --expand & --map"
+
+"$KY" as --abi sysv_x64 --expand --map "$TMP/pin_x64.map" "$FIX/pin_basic.asm" -o "$TMP/pin_x64.bin" > "$TMP/pin_x64.exp"
+"$SEED" as --arch x86 "$FIX/pin_basic_golden_x64.asm" -o "$TMP/pin_golden_x64.bin"
+cmp "$TMP/pin_x64.bin" "$TMP/pin_golden_x64.bin"
+grep -qE "mov rax, \[r15 \+ 0x8\]" "$TMP/pin_x64.exp"
+grep -qE "test r15, r15" "$TMP/pin_x64.exp"
+grep -qE "add rax, r15" "$TMP/pin_x64.exp"
+grep -qE "xor r10d, r15d" "$TMP/pin_x64.exp"
+grep -qE "^pins:[[:space:]]+state=r15$" "$TMP/pin_x64.map" || { echo "FAIL: --map missing pins: state=r15" >&2; cat "$TMP/pin_x64.map" >&2; exit 1; }
+echo "  PASS: x86-64 pin_basic = $(wc -c < "$TMP/pin_x64.bin") bytes, matches golden, --expand & --map"
+
+# 13b. pin across two modules via import
+"$KY" as --abi aapcs64 --map "$TMP/pin_imp_a64.map" "$FIX/pin_import.asm" -o "$TMP/pin_imp_a64.bin"
+"$SEED" as --arch aarch64 "$FIX/pin_import_golden_a64.asm" -o "$TMP/pin_imp_golden_a64.bin"
+cmp "$TMP/pin_imp_a64.bin" "$TMP/pin_imp_golden_a64.bin"
+grep -qE "^pins:[[:space:]]+state=x28$" "$TMP/pin_imp_a64.map"
+"$KY" as --abi sysv_x64 --map "$TMP/pin_imp_x64.map" "$FIX/pin_import.asm" -o "$TMP/pin_imp_x64.bin"
+"$SEED" as --arch x86 "$FIX/pin_import_golden_x64.asm" -o "$TMP/pin_imp_golden_x64.bin"
+cmp "$TMP/pin_imp_x64.bin" "$TMP/pin_imp_golden_x64.bin"
+grep -qE "^pins:[[:space:]]+state=r15$" "$TMP/pin_imp_x64.map"
+echo "  PASS: pin across two modules via import matches goldens & --map on both profiles"
+
+# 13c. Contracts naming the pin (advise --contracts --strict)
+for prof in aapcs64 sysv_x64; do
+    for fix in "$FIX/pin_basic.asm" "$FIX/pin_import.asm"; do
+        out="$("$KY" advise --abi "$prof" --contracts --strict "$fix")"
+        echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE $fix under $prof" >&2; echo "$out" >&2; exit 1; }
+        echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for $fix under $prof" >&2; echo "$out" >&2; exit 1; }
+        echo "  PASS: advise --abi $prof --contracts --strict $fix -> PROVEN (0 findings)"
+    done
+done
+
+# 13d. Pin positive/negative asymmetry & reservation checks
+"$KY" as --abi aapcs64 "$FIX/neg_pin_role_s5.asm" -o "$TMP/pin_s5_a64.bin"
+"$KY" as --abi aapcs64 "$FIX/neg_pin_frame_save.asm" -o "$TMP/pin_fs_a64.bin"
+"$KY" as --abi sysv_x64 "$FIX/pin_assert_distinct.asm" -o "$TMP/pin_ad_x64.bin"
+echo "  PASS: aapcs64 allows abi.s5 under x28 pin; sysv_x64 passes assert_distinct(state=r15, abi.s0=rbx)"
+
+for prof in aapcs64 sysv_x64; do
+    expect_fail "pin non-preserved AArch64 reg ($prof)" "not a preserved GP register" \
+        "$KY" as --abi "$prof" "$FIX/neg_pin_non_preserved_a64.asm"
+    expect_fail "pin non-preserved x86-64 reg ($prof)" "not a preserved GP register" \
+        "$KY" as --abi "$prof" "$FIX/neg_pin_non_preserved_x64.asm"
+    expect_fail "pin duplicate name ($prof)" "duplicate pin name 'state'" \
+        "$KY" as --abi "$prof" "$FIX/neg_pin_dup_name.asm"
+    expect_fail "pin duplicate register ($prof)" "already pinned by 'a'" \
+        "$KY" as --abi "$prof" "$FIX/neg_pin_dup_reg.asm"
+    expect_fail "let direct to pin ($prof)" "reserved by pin 'state'" \
+        "$KY" as --abi "$prof" "$FIX/neg_pin_let_direct.asm"
+    expect_fail "let shadowing pin name ($prof)" "conflicts with pinned register" \
+        "$KY" as --abi "$prof" "$FIX/neg_pin_let_shadow.asm"
+done
+expect_fail "pin missing profile at first use (sysv_x64)" "no binding for active ABI 'sysv_x64'" \
+    "$KY" as --abi sysv_x64 "$FIX/neg_pin_missing_profile.asm"
+expect_fail "let @ abi.s5 under r15 pin (sysv_x64)" "register r15 \(abi\.s5\) is reserved by pin 'state' on sysv_x64" \
+    "$KY" as --abi sysv_x64 "$FIX/neg_pin_role_s5.asm"
+expect_fail "frame save abi.s5 under r15 pin (sysv_x64)" "register r15 \(abi\.s5\) is reserved by pin 'state' on sysv_x64" \
+    "$KY" as --abi sysv_x64 "$FIX/neg_pin_frame_save.asm"
+expect_fail "assert_distinct pin(x19) vs abi.s0 (aapcs64)" "both resolve to x19 on aapcs64" \
+    "$KY" as --abi aapcs64 "$FIX/pin_assert_distinct.asm"
+
+echo "PASS: all portable assembly milestone-1, milestone-2 & pin tests succeeded!"

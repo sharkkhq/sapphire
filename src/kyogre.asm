@@ -253,8 +253,10 @@ struct State
     dep_list:        u64
     dep_len:         u64
     dep_cap:         u64
+    pins:            u64
+    pin_len:         u64
 end
-assert State.SIZE == 936
+assert State.SIZE == 952
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -327,6 +329,8 @@ ST_EV_ROP          = State.ev_rop
 ST_CUR_STMT_OFF    = State.cur_stmt_off
 ST_CONTRACTS       = State.contracts
 ST_CONTRACT_LEN    = State.contract_len
+ST_PINS            = State.pins
+ST_PIN_LEN         = State.pin_len
 ST_ADV_FLAGS       = State.adv_flags
 ST_ADV_HIDES       = State.adv_hides
 ST_ADV_HIDE_LEN    = State.adv_hide_len
