@@ -10,6 +10,7 @@ TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp18b_a64_enc.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp18b_kyogre_env.asm
 
 # 1. Cross-ABI strict contract verification for all 35 routines in src/a64_enc.asm
 #    (23 contracted directly in src/a64_enc.asm + 12 deferred contracts verified against contracted stubs)
@@ -197,7 +198,7 @@ EOF
 cat src/a64_enc.asm >> "$TMP/wp18b_contracts.asm"
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$ROOT" "$TMP/wp18b_contracts.asm" 2>&1 || true)"
+    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp18b_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp18b_contracts\.' || true)"
     if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP18b strict contracts on $abi (got $cnt/35):"
@@ -433,9 +434,9 @@ EOF
 make_driver "src/a64_enc.asm" "$TMP/drv_port.asm"
 make_driver "tests/difftest/ref/a64_enc_a64.asm" "$TMP/drv_ref.asm"
 
-"$KY" as --abi sysv_x64 -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_x64"
-"$KY" as --abi aapcs64  -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_a64"
-"$KY" as --abi aapcs64  -I "$ROOT" "$TMP/drv_ref.asm"  -o "$TMP/drv_ref"
+"$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_x64"
+"$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_a64"
+"$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_ref.asm"  -o "$TMP/drv_ref"
 chmod +x "$TMP/drv_x64" "$TMP/drv_a64" "$TMP/drv_ref"
 
 cat > "$TMP/corpus.asm" <<'EOF'

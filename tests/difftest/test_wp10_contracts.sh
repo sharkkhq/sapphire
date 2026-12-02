@@ -117,15 +117,17 @@ include once "tests/difftest/fixtures/wp10/x86_dis.asm" as x86_dis
 include once "$TMP/core_emit_all.asm" as core_emit
 EOF
 
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp10_env.asm
+
 for abi in aapcs64 sysv_x64; do
-    out=$(./kyogre advise -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm")
+    out=$(./kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm")
     ce_p=$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] core_emit\.' || true)
     if [ "$ce_p" -ne 16 ] || printf '%s\n' "$out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: selfhost advise --abi $abi --contracts --strict (core_emit=$ce_p/16)"
         printf '%s\n' "$out" | grep -E '^\[(VIOLATED|UNPROVEN)|findings' || true
         exit 1
     fi
-    seed_out=$(./bootstrap/kyogre advise -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm")
+    seed_out=$(./bootstrap/kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm")
     s_ce_p=$(printf '%s\n' "$seed_out" | grep -c '^\[PROVEN  \] core_emit\.' || true)
     if [ "$s_ce_p" -ne 16 ] || printf '%s\n' "$seed_out" | grep -E '^\[(VIOLATED|UNPROVEN)' | grep -qE 'core_emit\.'; then
         echo "FAIL: seed advise --abi $abi --contracts (core_emit=$s_ce_p/16)"

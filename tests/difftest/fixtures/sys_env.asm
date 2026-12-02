@@ -1,18 +1,5 @@
-// Minimal kyogre constants environment for differential testing of src/sys.asm
-import "std/abi/linux.asm" as lsys
-
-SYS_OPENAT = lsys.SYS_OPENAT
-SYS_CLOSE  = lsys.SYS_CLOSE
-SYS_READ   = lsys.SYS_READ
-SYS_WRITE  = lsys.SYS_WRITE
-SYS_EXIT   = lsys.SYS_EXIT
-SYS_MMAP   = lsys.SYS_MMAP
-
-AT_FDCWD   = lsys.AT_FDCWD
-O_RDONLY   = lsys.O_RDONLY
-O_WRCREAT  = lsys.O_WRCREAT
-
-// Compact State layout for difftest (120 bytes; matches field offsets in difftest specs)
+// Difftest kyogre overlay for src/sys.asm (canonical constants derived from src/kyogre.asm)
+// Compact State layout (120 bytes; matches field offsets in difftest specs)
 ST_ARENA_CUR  = 0
 ST_ARENA_END  = 8
 ST_ERR_COUNT  = 16

@@ -226,8 +226,10 @@ include once "$TMP/core_decl_all.asm" as core_decl
 include once "$TMP/core_abi_all.asm" as core_abi
 EOF
 
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp9_env.asm
+
 for abi in aapcs64 sysv_x64; do
-    out=$(./kyogre advise -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm")
+    out=$(./kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm")
     abi_p=$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] core_abi\.' || true)
     decl_p=$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] core_decl\.' || true)
     if [ "$abi_p" -ne 17 ] || [ "$decl_p" -ne 27 ] || printf '%s\n' "$out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
@@ -235,7 +237,7 @@ for abi in aapcs64 sysv_x64; do
         printf '%s\n' "$out" | grep -E '^\[(VIOLATED|UNPROVEN)|findings' || true
         exit 1
     fi
-    seed_out=$(./bootstrap/kyogre advise -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm")
+    seed_out=$(./bootstrap/kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm")
     s_abi_p=$(printf '%s\n' "$seed_out" | grep -c '^\[PROVEN  \] core_abi\.' || true)
     s_decl_p=$(printf '%s\n' "$seed_out" | grep -c '^\[PROVEN  \] core_decl\.' || true)
     if [ "$s_abi_p" -ne 17 ] || [ "$s_decl_p" -ne 27 ] || printf '%s\n' "$seed_out" | grep -E '^\[(VIOLATED|UNPROVEN)' | grep -qE 'core_abi\.|core_decl\.'; then
