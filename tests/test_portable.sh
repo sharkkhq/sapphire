@@ -421,4 +421,136 @@ expect_fail "frame save abi.s5 under r15 pin (sysv_x64)" "register r15 \(abi\.s5
 expect_fail "assert_distinct pin(x19) vs abi.s0 (aapcs64)" "both resolve to x19 on aapcs64" \
     "$KY" as --abi aapcs64 "$FIX/pin_assert_distinct.asm"
 
-echo "PASS: all portable assembly milestone-1, milestone-2 & pin tests succeeded!"
+echo "=== 14. WP0-A recipes: addr.near, addr_stack, tail_invoke, invoke_ind, tail_invoke_ind ==="
+for base in addr_near addr_stack tail_invoke invoke_ind; do
+    "$KY" as --abi aapcs64 "$FIX/${base}.asm" -o "$TMP/${base}_a64.bin"
+    "$SEED" as --arch aarch64 "$FIX/${base}_golden_a64.asm" -o "$TMP/${base}_gold_a64.bin"
+    if ! cmp -s "$TMP/${base}_a64.bin" "$TMP/${base}_gold_a64.bin"; then
+        echo "FAIL: AArch64 ${base}.asm differs from golden" >&2
+        exit 1
+    fi
+    "$KY" as --abi sysv_x64 "$FIX/${base}.asm" -o "$TMP/${base}_x64.bin"
+    "$SEED" as --arch x86 "$FIX/${base}_golden_x64.asm" -o "$TMP/${base}_gold_x64.bin"
+    if ! cmp -s "$TMP/${base}_x64.bin" "$TMP/${base}_gold_x64.bin"; then
+        echo "FAIL: x86-64 ${base}.asm differs from golden" >&2
+        exit 1
+    fi
+    echo "  PASS: ${base} matches seed goldens (AArch64=$(wc -c < "$TMP/${base}_a64.bin")B, x86-64=$(wc -c < "$TMP/${base}_x64.bin")B)"
+done
+
+# --expand checks for WP0-A recipes
+"$KY" as --abi aapcs64 --expand "$FIX/addr_near.asm" -o "$TMP/an_e.bin" > "$TMP/an_a64.exp"
+grep -q "adr x9," "$TMP/an_a64.exp"
+grep -q "adr x10," "$TMP/an_a64.exp"
+"$KY" as --abi sysv_x64 --expand "$FIX/addr_near.asm" -o "$TMP/an_e.bin" > "$TMP/an_x64.exp"
+grep -q "lea r10," "$TMP/an_x64.exp"
+grep -q "lea r11," "$TMP/an_x64.exp"
+"$KY" as --abi aapcs64 --expand "$FIX/addr_stack.asm" -o "$TMP/as_e.bin" > "$TMP/as_a64.exp"
+grep -q "add x9, sp," "$TMP/as_a64.exp"
+grep -q "add x10, sp," "$TMP/as_a64.exp"
+"$KY" as --abi sysv_x64 --expand "$FIX/addr_stack.asm" -o "$TMP/as_e.bin" > "$TMP/as_x64.exp"
+grep -q "lea r10, \[rsp" "$TMP/as_x64.exp"
+grep -q "lea r11, \[rsp" "$TMP/as_x64.exp"
+"$KY" as --abi aapcs64 --expand "$FIX/invoke_ind.asm" -o "$TMP/ii_e.bin" > "$TMP/ii_a64.exp"
+grep -q "blr x9" "$TMP/ii_a64.exp"
+grep -q "br x9" "$TMP/ii_a64.exp"
+"$KY" as --abi sysv_x64 --expand "$FIX/invoke_ind.asm" -o "$TMP/ii_e.bin" > "$TMP/ii_x64.exp"
+grep -q "call r10" "$TMP/ii_x64.exp"
+grep -q "jmp r10" "$TMP/ii_x64.exp"
+echo "  PASS: WP0-A --expand sequences verified on both targets"
+
+# Contracts: PROVEN for addr_near, addr_stack, tail_invoke; conservative UNPROVEN for invoke_ind/tail_invoke_ind
+for abi in aapcs64 sysv_x64; do
+    for fx in "$FIX/addr_near.asm" "$FIX/addr_stack.asm" "$FIX/tail_invoke.asm"; do
+        out="$("$KY" advise --abi "$abi" --contracts --strict "$fx")"
+        if ! printf '%s\n' "$out" | grep -q '\[PROVEN  \]' || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+            echo "FAIL: advise --abi $abi --contracts --strict $fx" >&2
+            printf '%s\n' "$out" >&2
+            exit 1
+        fi
+        echo "  PASS: advise --abi $abi --contracts --strict $fx -> PROVEN (0 findings)"
+    done
+    out_ind="$("$KY" advise --abi "$abi" --contracts "$FIX/invoke_ind.asm" 2>&1 || true)"
+    if ! printf '%s\n' "$out_ind" | grep -q '\[UNPROVEN\].*call_ind_demo.*indirect control transfer cannot be statically verified'; then
+        echo "FAIL: invoke_ind call_ind_demo not reported as conservative UNPROVEN ($abi)" >&2
+        printf '%s\n' "$out_ind" >&2
+        exit 1
+    fi
+    if ! printf '%s\n' "$out_ind" | grep -q '\[UNPROVEN\].*tail_ind_demo.*indirect control transfer cannot be statically verified'; then
+        echo "FAIL: invoke_ind tail_ind_demo not reported as conservative UNPROVEN ($abi)" >&2
+        printf '%s\n' "$out_ind" >&2
+        exit 1
+    fi
+    echo "  PASS: advise --abi $abi --contracts invoke_ind.asm -> conservative UNPROVEN for blr/br/call/jmp reg"
+done
+
+# WP0-A negative fixtures
+expect_fail "addr.near out of +/-1 MiB range (aapcs64)" "unknown or unsupported AArch64" "$KY" as --abi aapcs64 "$FIX/neg_addr_near_oob.asm"
+for abi in aapcs64 sysv_x64; do
+    expect_fail "addr.near physical reg ($abi)" "physical register not allowed in portable block outside native arm" "$KY" as --abi "$abi" "$FIX/neg_addr_near_phys.asm"
+    expect_fail "addr.near :32 rejected ($abi)" "64-bit '@alias' operand required" "$KY" as --abi "$abi" "$FIX/neg_addr_near_w32.asm"
+    expect_fail "addr_stack outside frame ($abi)" "'addr_stack' is only valid inside a 'frame' block" "$KY" as --abi "$abi" "$FIX/neg_addr_stack_outside_frame.asm"
+    expect_fail "addr_stack offset oob ($abi)" "stack address offset outside active frame locals" "$KY" as --abi "$abi" "$FIX/neg_addr_stack_oob.asm"
+    expect_fail "addr_stack offset neg ($abi)" "stack address offset outside active frame locals" "$KY" as --abi "$abi" "$FIX/neg_addr_stack_neg.asm"
+    expect_fail "addr_stack physical reg ($abi)" "physical register not allowed in portable block outside native arm" "$KY" as --abi "$abi" "$FIX/neg_addr_stack_phys.asm"
+    expect_fail "tail_invoke inside frame ($abi)" "portable 'tail_invoke' is not allowed inside a 'frame' block" "$KY" as --abi "$abi" "$FIX/neg_tail_invoke_in_frame.asm"
+    expect_fail "tail_invoke physical reg ($abi)" "physical register not allowed in portable block outside native arm" "$KY" as --abi "$abi" "$FIX/neg_tail_invoke_phys.asm"
+    expect_fail "invoke_ind without align 16 ($abi)" "portable 'invoke_ind' inside 'frame' requires 'align 16'" "$KY" as --abi "$abi" "$FIX/neg_invoke_ind_no_align.asm"
+    expect_fail "invoke_ind physical reg ($abi)" "physical register not allowed in portable block outside native arm" "$KY" as --abi "$abi" "$FIX/neg_invoke_ind_phys.asm"
+    expect_fail "tail_invoke_ind inside frame ($abi)" "portable 'tail_invoke_ind' is not allowed inside a 'frame' block" "$KY" as --abi "$abi" "$FIX/neg_tail_invoke_ind_in_frame.asm"
+    expect_fail "tail_invoke_ind physical reg ($abi)" "physical register not allowed in portable block outside native arm" "$KY" as --abi "$abi" "$FIX/neg_tail_invoke_ind_phys.asm"
+done
+
+# WP0-A elf64-obj relocation checks + native x86-64 link & run
+"$KY" as --abi aapcs64 --format elf64-obj "$FIX/addr_near_obj.asm" -o "$TMP/addr_near_a64.o"
+"$KY" as --abi sysv_x64 --format elf64-obj "$FIX/addr_near_obj.asm" -o "$TMP/addr_near_x64.o"
+"$SEED" as --abi aapcs64 --format elf64-obj "$FIX/addr_near_obj.asm" -o "$TMP/addr_near_seed_a64.o"
+"$SEED" as --abi sysv_x64 --format elf64-obj "$FIX/addr_near_obj.asm" -o "$TMP/addr_near_seed_x64.o"
+cmp "$TMP/addr_near_a64.o" "$TMP/addr_near_seed_a64.o"
+cmp "$TMP/addr_near_x64.o" "$TMP/addr_near_seed_x64.o"
+readelf -rW "$TMP/addr_near_a64.o" | grep -q "R_AARCH64_ADR_PREL_LO21.*ext_value"
+readelf -rW "$TMP/addr_near_a64.o" | grep -q "R_AARCH64_ADR_PREL_LO21.*\.rodata"
+readelf -rW "$TMP/addr_near_x64.o" | grep -q "R_X86_64_PC32.*ext_value"
+readelf -rW "$TMP/addr_near_x64.o" | grep -q "R_X86_64_PC32.*\.rodata"
+echo "  PASS: elf64-obj addr.near relocations verified (R_AARCH64_ADR_PREL_LO21 / R_X86_64_PC32) + seed byte-identical"
+
+if [ "$(uname -m)" = "x86_64" ] && command -v ld >/dev/null 2>&1; then
+    cat > "$TMP/addr_near_main.asm" <<'EOF'
+bits 64
+extern get_ext_addr, function
+extern get_local_addr, function
+export ext_value, object
+export _start, function
+
+region data, alloc, write, align=8
+ext_value:
+    qword 42
+end
+
+region text, alloc, exec
+_start:
+    call get_ext_addr
+    mov rbx, [rax]
+    call get_local_addr
+    movzx rcx, byte [rax]
+    // exit code = (ext_value == 42 && local_msg[0] == 'k') ? 0 : 1
+    xor rdi, rdi
+    cmp rbx, 42
+    jne .fail
+    cmp rcx, 107
+    jne .fail
+    jmp .exit
+.fail:
+    mov rdi, 1
+.exit:
+    mov rax, 60
+    syscall
+end
+EOF
+    "$KY" as --abi sysv_x64 --format elf64-obj "$TMP/addr_near_main.asm" -o "$TMP/addr_near_main.o"
+    ld "$TMP/addr_near_main.o" "$TMP/addr_near_x64.o" -o "$TMP/addr_near_test"
+    "$TMP/addr_near_test"
+    echo "  PASS: elf64-obj addr.near linked with ld and executed natively on x86-64"
+fi
+
+echo "PASS: all portable assembly milestone-1, milestone-2, pin & WP0-A tests succeeded!"

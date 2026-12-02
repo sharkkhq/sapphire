@@ -51,27 +51,36 @@ pin state @ sysv_x64:r15, aapcs64:x28
 - Constant shifts (`<<=`, `>>=`): count `1..width−1` only. There is no scoped signed-shift spelling yet; arithmetic right shifts stay in native arms.
 - 32-bit views: `name:32` reads/writes the 32-bit view; a 32-bit write zero-extends on both initial profiles.
 - Memory: exactly one access per `mem8/16/32/64` zero-extending load or low-width store, `smem8/16/32` sign-extending load. Addressing: `[base]`, `[base + const]` when encodable on the target, `[base + idx]`, `[base + idx * access_bytes]`. Out-of-range displacements are errors, never silently re-encoded. On AArch64, when both the scaled unsigned-offset and unscaled forms fit, the scaled form is chosen.
+- Near PC-relative addressing (`addr.near @d, sym`): loads the 64-bit address of a data or code symbol (including function addresses for indirect calls) in one native instruction — `adr Xd, sym` on AArch64 (±1 MiB signed 21-bit range; out-of-range is an assembly error with no silent fallback to `adrp`+`add`) and `lea d, [rel sym]` on x86-64 (RIP-relative). In `--format elf64-obj`, emits `R_AARCH64_ADR_PREL_LO21` (AArch64) or `R_X86_64_PC32` (x86-64). Preserves flags on both targets. Destination must be a 64-bit `@alias` (physical registers and `:32` are rejected). The existing two-instruction `addr` mechanical recipe is unchanged.
 - Control flow: the existing structured forms (`if`, `while`, `repeat … until`) with value guards only: signed/unsigned comparisons and equality/zero tests through the existing `ext` comparators. Bare `flags.*` is rejected in portable notation. Equality with zero is `test`+`jz/jnz` on x86-64 and `cbz/cbnz` on AArch64.
 - `ret` is written explicitly.
 
 ### Frames and calls
 
-`frame [save …] [locals(…)] [outargs …] [align 16] … end` and `invoke label` are accepted inside `do portable … end` and reuse the existing `frame` recipes (`src/frames.asm`).
+`frame [save …] [locals(…)] [outargs …] [align 16] … end`, `addr_stack`, `invoke`, `tail_invoke`, `invoke_ind`, and `tail_invoke_ind` are accepted inside `do portable … end` and reuse the existing `frame` recipes (`src/frames.asm`).
 
 - **Save list:** only portable ABI roles are accepted (`abi.lr`, `abi.s0..s5`, and portable volatile GP roles if explicitly saved). Physical registers and non-portable/vector roles (`abi.s6`, `abi.fs0`) are assembly errors. On AArch64, `abi.lr` saves/restores `x30`; on x86-64, `call` pushes the return address, so `abi.lr` is a zero-instruction no-op in the save list while `align 16` supplies the 8-byte call-alignment adjustment.
 - **No implicit epilogue:** `frame … end` emits its prologue at `frame` and its epilogue at `end`. The author moves return values, exits the `frame` block, and writes `ret` outside it.
 - **Explicit spill/reload (`stack`):** `stack` is a frame-scoped memory base denoting `sp` (AArch64) / `rsp` (x86-64). It is accepted only as the base operand of `memW[stack]` / `memW[stack + expr]` inside an active `frame … end` (never as a general register, alias name, or index register). The constant offset is checked at assembly time to lie within `[0, frame.OUTARGS + frame.LOCALS)` for the full access width (`offset >= 0` and `offset + width <= outargs + locals`); out-of-range or negative offsets and `stack` outside a `frame` are assembly errors.
+- **Stack slot address (`addr_stack @d, frame.<slot>`):** valid only inside an active `frame … end`. Computes the 64-bit address of a frame slot (or `frame.<slot> + const`) in one native instruction: `add Xd, sp, off` (AArch64) or `lea d, [rsp + off]` (x86-64). Preserves flags on both targets (`lea` on x86-64 and `add` on AArch64 do not modify flags). The constant offset is checked at assembly time to lie within `[0, frame.OUTARGS + frame.LOCALS)`; negative or out-of-range offsets, use outside a `frame`, physical registers, and `:32` are assembly errors.
 - **Direct calls (`invoke label`):** emits `bl label` (AArch64) or `call label` (x86-64) on pre-positioned arguments. Physical register names as targets are rejected. An `invoke` inside a portable `frame` requires `align 16` on that frame.
+- **Direct tail calls (`tail_invoke label`):** emits `b label` (AArch64) or `jmp label` (x86-64). Allowed only outside a `frame … end` block (error inside an open frame, since no epilogue is implied). Physical register names as targets are rejected.
+- **Indirect calls and tail calls (`invoke_ind @r`, `tail_invoke_ind @r`):** emit `blr Xr` / `br Xr` (AArch64) or `call r` / `jmp r` (x86-64) through a 64-bit `@alias` (physical registers and `:32` are rejected). `invoke_ind` follows the same frame/alignment rules as `invoke` (requires `align 16` inside a portable `frame`); `tail_invoke_ind` is allowed only outside a `frame`. `advise --contracts` treats both conservatively as unknown indirect transfers (`UNPROVEN` unless annotated via `// advise:callback`, matching existing `blr`/`br`/`call r`/`jmp r` handling).
 - **Exact per-target expansions** (shown by `--expand` with resolved registers and source lines):
 
 | Portable form | AArch64 (`--abi aapcs64`) | x86-64 (`--abi sysv_x64`) |
 |---|---|---|
+| `addr.near @d, sym` | `adr Xd, sym` | `lea d, [rel sym]` |
 | `frame save abi.lr, align 16` … `end` | `sub sp, sp, 16; str x30, [sp]` … `ldr x30, [sp]; add sp, sp, 16` | `sub rsp, 8` … `add rsp, 8` |
 | `frame save abi.lr, abi.s0, align 16` … `end` | `stp x30, x19, [sp, -16]!` … `ldp x30, x19, [sp], 16` | `push rbx` … `pop rbx` |
 | `frame save abi.lr, abi.s0, abi.s1, locals(spill: u64), align 16` … `end` | `sub sp, sp, 32; stp x30, x19, [sp, 8]; str x20, [sp, 24]` … `ldr x20, [sp, 24]; ldp x30, x19, [sp, 8]; add sp, sp, 32` | `push rbx; push rbp; sub rsp, 24` … `add rsp, 24; pop rbp; pop rbx` |
 | `mem64[stack + frame.spill] = v` | `str Xv, [sp, #off]` (`[sp]` when `off == 0`) | `mov qword [rsp + off], v` (`[rsp]` when `off == 0`) |
 | `v = mem64[stack + frame.spill]` | `ldr Xv, [sp, #off]` (`[sp]` when `off == 0`) | `mov v, qword [rsp + off]` (`[rsp]` when `off == 0`) |
+| `addr_stack @d, frame.slot` | `add Xd, sp, off` | `lea d, [rsp + off]` (`[rsp]` when `off == 0`) |
 | `invoke label` | `bl label` | `call label` |
+| `tail_invoke label` | `b label` | `jmp label` |
+| `invoke_ind @r` | `blr Xr` | `call r` |
+| `tail_invoke_ind @r` | `br Xr` | `jmp r` |
 
 Flag effects are reported per target, not unified: x86 `add` writes CF/PF/AF/ZF/SF/OF, AArch64 `add` preserves NZCV. Raw flag-dependent sequences belong in native arms.
 
