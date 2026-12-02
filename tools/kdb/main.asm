@@ -6512,9 +6512,10 @@ cmd_thread:
     pop r9
     test rdx, rdx
     jz .thr_cpu_disp
-    cmp rcx, ct.TENTITY_WAVE_ID_BASE
+    mov eax, ct.TENTITY_WAVE_ID_BASE
+    cmp rcx, rax
     jb .thr_cpu_disp
-    sub rcx, ct.TENTITY_WAVE_ID_BASE
+    sub rcx, rax
     jmp .thr_wave_sel
 .thr_wave_pfx:
     cmp rdx, 2

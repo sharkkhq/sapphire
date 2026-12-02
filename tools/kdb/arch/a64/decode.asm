@@ -814,7 +814,8 @@ if_arch x86_64
         test r12d, 0x00100000
         jnz .dr_reserved
     .sm2ls_i_ok:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_SME2
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_SME2 >> 32
         or word [rbx + t.A64Insn.insn_flags], t.IF_SVE
         mov r8d, r12d
         shr r8d, 13
@@ -1274,7 +1275,8 @@ if_arch x86_64
         and eax, 15                         // opc: 0=smax, 1=umax, 2=smin, 3=umin
         cmp eax, 3
         ja .di_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_SMAX
         mov edx, t.OPF_HEX | t.OPF_SIGNED
         test eax, eax
@@ -1988,7 +1990,8 @@ if_arch x86_64
         jb .bs_cbr_idx
         sub r10d, 2
     .bs_cbr_idx:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CMPBR
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_CMPBR >> 32
         mov byte [rbx + t.A64Insn.cf_class], t.CF_CBZ
         test r12d, 0x01000000               // bit 24: 0=reg, 1=imm
         jnz .bs_cmpbr_imm
@@ -2655,7 +2658,8 @@ if_arch x86_64
     .bs_sys_d128:
         // FEAT_D128: MRRS / MSRR / SYSP (0xD5400000..0xD57FFFFF)
         // Rt must be even, except SYSP also allows Rt==31 (no reg pair)
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_D128
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_D128 >> 32
         mov r9d, r12d
         and r9d, 31                         // Rt
         mov eax, r12d
@@ -3796,7 +3800,8 @@ if_arch x86_64
         and eax, 0xBFE0E000
         cmp eax, 0x9A002000
         jne .dr_chk_rmif
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CPA
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_CPA >> 32
         mov ecx, tbl.MN_ADDPT
         test r12d, 0x40000000
         jz .dr_addpt_m
@@ -4102,19 +4107,23 @@ if_arch x86_64
         je .dr_cssc_umin
         jmp .dr_unk
     .dr_cssc_smax:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_SMAX
         jmp .dr_2src_emit
     .dr_cssc_umax:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_UMAX
         jmp .dr_2src_emit
     .dr_cssc_smin:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_SMIN
         jmp .dr_2src_emit
     .dr_cssc_umin:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_UMIN
         jmp .dr_2src_emit
 
@@ -4369,15 +4378,18 @@ if_arch x86_64
         mov ecx, tbl.MN_CLS
         jmp .dr_1s_emit
     .dr_ctz:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_CTZ
         jmp .dr_1s_emit
     .dr_cnt:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_CNT
         jmp .dr_1s_emit
     .dr_abs:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov dword [rbx + t.A64Insn.feature + 4], 0
         mov ecx, tbl.MN_ABS
     .dr_1s_emit:
         mov word [rbx + t.A64Insn.mnemonic], cx
@@ -4467,7 +4479,8 @@ if_arch x86_64
         jmp .dr_unk
 
     .dr_maddpt:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_CPA
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_CPA >> 32
         mov ecx, tbl.MN_MADDPT
         test r10d, r10d
         jz .dr_3s_4op
@@ -4887,7 +4900,8 @@ if_arch x86_64
         movzx edx, word [r8 + rcx * 2]
         test edx, edx
         jz .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_MOPS | t.FEAT_MTE
+        mov dword [rbx + t.A64Insn.feature], t.FEAT_MTE
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_MOPS >> 32
         mov word [rbx + t.A64Insn.mnemonic], dx
         // [Xd]!, Xn!
         call _add_op
@@ -4937,7 +4951,8 @@ if_arch x86_64
         je .ls_unk
         cmp r10d, r11d
         je .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_MOPS
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_MOPS >> 32
         mov word [rbx + t.A64Insn.mnemonic], dx
         and eax, 0x30
         cmp eax, 0x30
@@ -5012,7 +5027,8 @@ if_arch x86_64
         mov r10d, r12d
         shr r10d, 12
         and r10d, 15                        // op2
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC3
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_RCPC3 >> 32
         mov eax, t.RC_W
         mov r11d, 8                         // imm = 8 for W, 16 for X
         mov byte [rbx + t.A64Insn.mem_size], 8
@@ -5095,7 +5111,8 @@ if_arch x86_64
         // FEAT_RCPC3 pre-inc STLR (opc==2) / post-inc LDAPR (opc==3), bits[20:12]==0
         test r12d, 0x001FF000
         jnz .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC3
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_RCPC3 >> 32
         mov eax, t.RC_W
         mov r11d, 4
         mov byte [rbx + t.A64Insn.mem_size], 4
@@ -5156,7 +5173,8 @@ if_arch x86_64
         // b11_10 in {2, 3}: opc must be 0 -> RCWCAS/RCWSCAS (2) or RCWCASP/RCWSCASP (3)
         test r10d, r10d
         jnz .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_THE
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_THE >> 32
         mov ecx, r8d
         shl ecx, 5                          // s*32
         cmp eax, 3
@@ -5216,7 +5234,8 @@ if_arch x86_64
         cmp r10d, 8
         jne .ls_unk
     .ls_lsui_at_ok:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSUI
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_LSUI >> 32
         mov esi, t.RC_W
         test r8d, r8d
         jz .ls_lsui_at_rc
@@ -5278,7 +5297,8 @@ if_arch x86_64
     .ls_rcwp_chk:
         cmp r10d, 11
         ja .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_THE
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_THE >> 32
         // opc 9->clrp(3), 10->swpp(5), 11->setp(7)
         mov eax, r10d
         sub eax, 9
@@ -5456,7 +5476,8 @@ if_arch x86_64
 
     .ls_pair_lsui:
         // FEAT_LSUI: LDTP/STTP/LDTNP/STTNP (opc==3, V=0->X/8B, V=1->Q/16B)
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSUI
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_LSUI >> 32
         mov byte [rbx + t.A64Insn.mem_attr], t.MA_PAIR | t.MA_UNPRIV
         mov r11d, t.RC_X
         mov ecx, 3
@@ -5872,7 +5893,8 @@ if_arch x86_64
         je .ls_lsfe_rc
         mov esi, t.RC_D
     .ls_lsfe_rc:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSFE
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_LSFE >> 32
         test eax, 8                         // bit 15: 0=LD, 1=ST
         jnz .ls_lsfe_st
         lea ecx, [edx * 4 + r11d + tbl.MN_LDBFADD]
@@ -5982,7 +6004,8 @@ if_arch x86_64
         // THE_RCW (0x38/0x78): opc in {9=clr(2), 10=swp(4), 11=set(6)}
         cmp eax, 11
         ja .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_THE
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_THE >> 32
         sub eax, 9
         lea edx, [eax * 2 + 2]              // 2, 4, 6
         shl r8d, 5                          // s*32
@@ -6069,7 +6092,7 @@ if_arch x86_64
         pop rax                             // discard mode
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_RPRFM
         mov byte [rbx + t.A64Insn.mem_size], 0
-        or qword [rbx + t.A64Insn.feature], t.FEAT_RPRFM
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_RPRFM >> 32
         // imm6 = option[2]<<5 | option[0]<<4 | S<<3 | Rt[2:0]
         mov eax, r8d
         and eax, 4
@@ -6673,7 +6696,8 @@ if_arch x86_64
         //   o1 must be 0
         test r9d, 1
         jnz .ls_unk
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSUI
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_LSUI >> 32
         test r9d, 4                         // o2 (bit23)
         jnz .ls_lsui_cas
         // o2=0: LDTXR/LDATXR/STTXR/STLTXR (size in {2, 3})
@@ -6805,7 +6829,8 @@ if_arch x86_64
         and eax, 0xBFBFFC00
         cmp eax, 0x0D018400
         jne .ls_simd_std
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC3
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_RCPC3 >> 32
         mov byte [rbx + t.A64Insn.mem_size], 8
         mov ecx, tbl.MN_STL1
         mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
@@ -8510,11 +8535,11 @@ if_arch x86_64
         jne .sv_3sf_sz1_tbl
         test r9d, r9d
         jz .sv_3sf_sz1_tbl
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov ecx, tbl.MN_FSCALE
         jmp .sv_3sf_chk
     .sv_3sf_famm:
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FAMINMAX
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FAMINMAX >> 32
         mov ecx, tbl.MN_FAMAX
         test r9d, r9d
         jz .sv_3sf_chk
@@ -8640,7 +8665,8 @@ if_arch x86_64
         mov r11d, eax
         shr r11d, 1
     .sv_lut_emit:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_LUT
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_LUT >> 32
         mov word [rbx + t.A64Insn.mnemonic], cx
         push r11                            // idx
         push rsi                            // vlist count
@@ -8835,7 +8861,7 @@ if_arch x86_64
     .sv_3se_famm16:
         cmp r10d, 3
         jne .sv_3s_fp16_chk
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FAMINMAX
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FAMINMAX >> 32
         mov ecx, tbl.MN_FAMAX
         test r9d, r9d
         jz .sv_3se_h3
@@ -8850,7 +8876,7 @@ if_arch x86_64
         jne .sv_3s_fp16_chk
         test r9d, r9d
         jz .sv_3s_fp16_chk
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov ecx, tbl.MN_FSCALE
         jmp .sv_3se_h3
     .sv_3s_fp16_chk:
@@ -8863,7 +8889,7 @@ if_arch x86_64
         jnz .sv_fcmla
         cmp r10d, 1
         ja .sv_unk
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         lea ecx, [r8d * 2 + r10d + tbl.MN_FMLALLBB]
         mov word [rbx + t.A64Insn.mnemonic], cx
         mov eax, r12d
@@ -8891,7 +8917,7 @@ if_arch x86_64
         jnz .sv_fcadd
         cmp r10d, 1
         ja .sv_unk
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         test r10d, r10d
         jnz .sv_3se_fcvtn_h
         // sz=0: Q=0 -> fcvtn 8b,4s,4s; Q=1 -> fcvtn2 16b,4s,4s
@@ -8959,7 +8985,7 @@ if_arch x86_64
         je .sv_3se_fmmla_4s_b
         test r10d, r10d
         jnz .sv_unk
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FMMLA
         mov eax, r12d
         and eax, 31
@@ -8981,7 +9007,7 @@ if_arch x86_64
         xor eax, eax
         ret
     .sv_3se_fmmla_4s_b:
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov ecx, tbl.MN_FMMLA
         jmp .sv_mmla_go
     .sv_3se_3b_u0:
@@ -8991,7 +9017,7 @@ if_arch x86_64
         je .sv_3se_fmmla_8h
         cmp r10d, 1
         jne .sv_unk
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FMMLA
         mov eax, r12d
         and eax, 31
@@ -9013,7 +9039,7 @@ if_arch x86_64
         xor eax, eax
         ret
     .sv_3se_fmmla_8h:
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FMMLA
         mov edx, t.ARR_8H
         jmp .sv_emit_3v
@@ -9053,7 +9079,7 @@ if_arch x86_64
         xor eax, eax
         ret
     .sv_3se_3f_u0:
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         cmp r10d, 3
         je .sv_3se_fmlal_fp8
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FDOT
@@ -9948,7 +9974,7 @@ if_arch x86_64
         xor eax, eax
         ret
     .sv_2m_fp8l:
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         lea ecx, [r10d * 2 + r8d + tbl.MN_F1CVTL]
         mov word [rbx + t.A64Insn.mnemonic], cx
         mov eax, r12d
@@ -11179,7 +11205,7 @@ if_arch x86_64
         cmp r10d, 2
         je .sv_ie_fmlal_u0
         // sz=3: FMLALB (Q=0) / FMLALT (Q=1) FP8 -> vD.8h, vN.16b, vM.b[H:L:M:Rm3?]
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov edi, tbl.MN_FMLALB
         test r8d, r8d
         jz .sv_ie_fp8ml_m
@@ -11215,13 +11241,13 @@ if_arch x86_64
 
     .sv_ie_fdot4b:
         // U=0, sz=0, op=0: FDOT vD.2s/4s, vN.8b/16b, vM.4b[H:L], Vm=Rm[3:0] (M must be 0? No, check M!)
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov ecx, tbl.MN_FDOT
         jmp .sv_ied_go
 
     .sv_ie_fdot2b:
         // U=0, sz=1, op=0: FDOT vD.4h/8h, vN.8b/16b, vM.2b[H:L:M], Vm=Rm (0..15)
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FDOT
         lea esi, [esi * 2 + edx]
         lea esi, [esi * 2 + ecx]            // H:L:M (0..7)
@@ -11288,7 +11314,7 @@ if_arch x86_64
         cmp r10d, 1
         ja .sv_unk
         // FP8 FMLALLBB/BT/TB/TT: sz=0 (Q=0:BB, Q=1:TB), sz=1 (Q=0:BT, Q=1:TT)
-        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        or dword [rbx + t.A64Insn.feature + 4], t.FEAT_FP8 >> 32
         lea edi, [r8d * 2 + r10d + tbl.MN_FMLALLBB]
         mov word [rbx + t.A64Insn.mnemonic], di
         mov r11d, eax
@@ -21936,7 +21962,8 @@ if_arch x86_64
     // _dec_sme_ext: SME2 / SME2.1 / SME-TMOP / SME-MOP4 (0x80/81/A0/A1/C0/C1)
     // =========================================================================
     _dec_sme_ext:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_SME2
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_SME2 >> 32
         or word [rbx + t.A64Insn.insn_flags], t.IF_SVE
         mov eax, r12d
         shr eax, 24                         // top8: 0x80, 0x81, 0xA0, 0xA1, 0xC0, 0xC1
@@ -23226,7 +23253,8 @@ if_arch x86_64
     // _dec_sme_c1: SME2 / SME2.1 0xC1 (multi-vector ZA indexed/unindexed & Z-to-Z)
     // =========================================================================
     _dec_sme_c1:
-        mov qword [rbx + t.A64Insn.feature], t.FEAT_SME2
+        mov dword [rbx + t.A64Insn.feature], 0
+        mov dword [rbx + t.A64Insn.feature + 4], t.FEAT_SME2 >> 32
         or word [rbx + t.A64Insn.insn_flags], t.IF_SVE
         test r12d, 0x00200000
         jnz .sc1_b21_1

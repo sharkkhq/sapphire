@@ -489,7 +489,8 @@ gpuperf_dispatch_argv:
     add rax, 4096
     mov qword [rsp + 480 + wr.KtrWriterCfg.enc_buf], rax
     mov qword [rsp + 480 + wr.KtrWriterCfg.enc_cap], 16384
-    mov qword [rsp + 480 + wr.KtrWriterCfg.session_id_lo], 0x4750555045524631
+    mov rax, 0x4750555045524631
+    mov qword [rsp + 480 + wr.KtrWriterCfg.session_id_lo], rax
     mov qword [rsp + 480 + wr.KtrWriterCfg.session_id_hi], 1
     mov dword [rsp + 480 + wr.KtrWriterCfg.ev_cap], 64
     mov dword [rsp + 480 + wr.KtrWriterCfg.codec_mode], kfmt.KTR_CODEC_COLUMNAR

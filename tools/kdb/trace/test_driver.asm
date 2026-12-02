@@ -587,7 +587,8 @@ test_codecs:
     push r13
     sub rsp, 32
     mov qword [rsp + 0], 1000       // tick
-    mov qword [rsp + 8], 0x123456789abcdef1     // rng
+    mov rax, 0x123456789abcdef1
+    mov qword [rsp + 8], rax        // rng
 
     // Generate 512 events into g_ev_a
     mov r12, qword [rel g_ev_a]
@@ -684,7 +685,8 @@ test_codecs:
     call print_cstr
 
     // ---- LZ4 fuzzed round-trip (256 deterministic cases + determinism + malformed) ----
-    mov qword [rsp + 0], 0x51a7f00dcafe1234
+    mov rax, 0x51a7f00dcafe1234
+    mov qword [rsp + 0], rax
     xor ebx, ebx
 .tlz_loop:
     cmp ebx, 256
@@ -857,7 +859,9 @@ test_codecs:
 
     // ---- Benchmark COLUMNAR vs LZ4 on 4096 synthetic events (10 iterations) ----
     mov qword [rsp + 0], 1000
-    mov qword [rsp + 8], 0x13579bdf2468ace0
+    mov rax, 0x13579bdf2468ace0
+    mov qword [rsp + 8], rax
+
     xor ebx, ebx
 .tlz_bgen:
     cmp ebx, 4096
@@ -1137,8 +1141,12 @@ write_sample_trace:
     mov rax, qword [rel g_enc_buf]
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_buf], rax
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_cap], 1048576
-    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], 0xdeadbeefcafebabe
-    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], 0x0123456789abcdef
+    mov rax, 0xdeadbeefcafebabe
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], rax
+
+    mov rax, 0x0123456789abcdef
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], rax
+
     mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 128
     mov dword [rsp + 128 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
 
@@ -1186,7 +1194,9 @@ write_sample_trace:
 
     // Write 2000 deterministic events
     mov qword [rsp + 272], 1000
-    mov qword [rsp + 280], 0xdeadbeefcafebabe
+    mov rax, 0xdeadbeefcafebabe
+    mov qword [rsp + 280], rax
+
     xor ebx, ebx
 .wst_ev:
     cmp ebx, 2000
@@ -1302,7 +1312,9 @@ test_roundtrip_and_determinism:
     js .trt_fail5
 
     mov qword [rsp + 272], 1000
-    mov qword [rsp + 280], 0xdeadbeefcafebabe
+    mov rax, 0xdeadbeefcafebabe
+    mov qword [rsp + 280], rax
+
     xor ebx, ebx                    // verified event count
     xor r12d, r12d                  // meta chunk count
 .trt_next:
@@ -1436,7 +1448,9 @@ test_torn_tail:
     js .ttt_fail1
 
     mov qword [rsp + 336], 500
-    mov qword [rsp + 344], 0x5555555555555555
+    mov rax, 0x5555555555555555
+    mov qword [rsp + 344], rax
+
     xor ebx, ebx
     xor r12d, r12d                  // chunk2_start_off
 .ttt_gen:
@@ -1804,7 +1818,9 @@ test_index_and_queries:
 
     // Generate the exact 2000 reference events into g_ev_a for brute-force oracle comparisons
     mov qword [rsp + 408], 1000
-    mov qword [rsp + 416], 0xdeadbeefcafebabe
+    mov rax, 0xdeadbeefcafebabe
+    mov qword [rsp + 416], rax
+
     xor ebx, ebx
 .ti_gen_ref:
     cmp ebx, 2000
@@ -2089,7 +2105,9 @@ test_index_and_queries:
 .ti_lw_miss:
     // Also verify non-existent address returns KTR_ERR_NOT_FOUND
     mov dword [rsp + 312 + idx.KidxLastWriteReq.addr_space], ev.ADDR_SPACE_CPU_VIRT
-    mov qword [rsp + 312 + idx.KidxLastWriteReq.target_addr], 0xdead0000
+    mov eax, 0xdead0000
+    mov qword [rsp + 312 + idx.KidxLastWriteReq.target_addr], rax
+
     mov qword [rsp + 312 + idx.KidxLastWriteReq.before_chunk], -1
     mov qword [rsp + 312 + idx.KidxLastWriteReq.before_ev], -1
     lea rdi, [rsp + 96]
@@ -2218,8 +2236,12 @@ run_scale_bench:
     mov rax, qword [rel g_enc_buf]
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_buf], rax
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_cap], 2097152
-    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], 0xbec00001
-    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], 0xbec00002
+    mov eax, 0xbec00001
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], rax
+
+    mov eax, 0xbec00002
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], rax
+
     mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 4096
     mov dword [rsp + 128 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
 
@@ -2233,7 +2255,9 @@ run_scale_bench:
     js .sb_fail1
 
     mov qword [rsp + 512], 1000
-    mov qword [rsp + 520], 0x9e3779b97f4a7c15
+    mov rax, 0x9e3779b97f4a7c15
+    mov qword [rsp + 520], rax
+
     mov r12, qword [rel g_bench_events]
     xor ebx, ebx
 .sb_wr_loop:
@@ -2318,7 +2342,9 @@ run_scale_bench:
     js .sb_fail4
 
     // Benchmark 200 random seek_time queries -> store latencies (ns) in g_work_buf[0..1600)
-    mov qword [rsp + 520], 0xabcdef0123456789
+    mov rax, 0xabcdef0123456789
+    mov qword [rsp + 520], rax
+
     mov r13, qword [rsp + 288 + idx.KidxReader.tick_min]
     mov r14, qword [rsp + 288 + idx.KidxReader.tick_max]
     sub r14, r13                    // span

@@ -1506,7 +1506,8 @@ if_arch x86_64
         mov qword [r15 + CORE_REGS + REG_SS], 0x20
         mov qword [r15 + CORE_REGS + REG_DS], 0x20
         mov qword [r15 + CORE_REGS + REG_ES], 0x20
-        mov qword [r15 + CORE_REGS + REG_DR6], 0xFFFF0FF0
+        mov eax, 0xFFFF0FF0
+        mov qword [r15 + CORE_REGS + REG_DR6], rax
         mov qword [r15 + CORE_REGS + REG_DR7], 0x400
         mov qword [r15 + CORE_REGS + REG_RDI], r14
         mov dword [r15 + CORE_STEP_OVER_BP], -1
@@ -1815,7 +1816,8 @@ if_arch x86_64
         mov qword [r9 + CORE_REGS + REG_DS], 0x10
         mov qword [r9 + CORE_REGS + REG_ES], 0x10
     .mode_done:
-        mov qword [r9 + CORE_REGS + REG_DR6], 0xFFFF0FF0
+        mov eax, 0xFFFF0FF0
+        mov qword [r9 + CORE_REGS + REG_DR6], rax
         mov qword [r9 + CORE_REGS + REG_DR7], 0x400
 
         test r15d, 1

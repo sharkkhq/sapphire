@@ -27,7 +27,7 @@ store_loop:
 
 // Pad to 510 bytes and emit BIOS boot signature 0xAA55
 pad_start:
-    fill 510 - 32, 0
+    fill 510 - 31, 0
     byte 0x55, 0xAA
 sig_end:
     assert (sig_end - boot_start) == 512

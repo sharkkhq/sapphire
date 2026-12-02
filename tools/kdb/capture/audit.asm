@@ -1433,7 +1433,8 @@ if_arch x86_64
         mov qword [rsp + 0 + ktrw.KtrWriterCfg.enc_buf], rax
         mov qword [rsp + 0 + ktrw.KtrWriterCfg.enc_cap], 327680
         mov dword [rsp + 0 + ktrw.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
-        mov qword [rsp + 0 + ktrw.KtrWriterCfg.session_id_lo], 0x4b44425245433031
+        mov rax, 0x4b44425245433031
+        mov qword [rsp + 0 + ktrw.KtrWriterCfg.session_id_lo], rax
         mov qword [rsp + 0 + ktrw.KtrWriterCfg.session_id_hi], 0x0000000000000001
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 0]

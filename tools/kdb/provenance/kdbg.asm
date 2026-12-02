@@ -1372,7 +1372,7 @@ origin_to_gpu_offsets:
     push r12
     push r13
     xor eax, eax                            // written = 0
-    cmp rsi, KDBG_NONE
+    cmp esi, KDBG_NONE
     je .otg_all
     mov r10, qword [rdi + KdbgView.shaders_cnt]
     cmp rsi, r10
