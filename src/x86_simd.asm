@@ -1,4 +1,5 @@
-// x86-64 SSE2..SSE4.1 & VEX AVX/AVX2/FMA3 Encoder & Disassembler (written in AArch64 assembly)
+// x86-64 SSE2..SSE4.1 & VEX AVX/AVX2/FMA3 Encoder & Disassembler
+// Portable assembly (aapcs64 + sysv_x64).
 
 // SimdTbl entry (16 bytes):
 //   [0]  = name cstr*
@@ -14,6277 +15,8323 @@
 //          bit  28     : half_dst_256
 //          bit  29     : half_src_256
 
+// ApplyRmArgs (56 bytes): caller-owned parameter record for apply_rm_op(args*)
+ARO_INSN = 0
+ARO_OP   = 8
+ARO_MODE = 16
+ARO_ES   = 24
+ARO_MEM  = 32
+ARO_RCLS = 40
+ARO_MSZ  = 48
+ARO_SIZE = 56
+
+// XSimdEncCtx (128 bytes): shared by try_encode and its enc_* helpers
+// Prefix [0..56) matches ApplyRmArgs so helpers can pass ctx* directly to apply_rm_op.
+XSC_INSN     = 0
+XSC_ARO_OP   = 8
+XSC_MODE     = 16
+XSC_ES       = 24
+XSC_MEM      = 32
+XSC_ARO_RCLS = 40
+XSC_ARO_MSZ  = 48
+XSC_BEST     = 56
+XSC_MNEM     = 64
+XSC_NOPS     = 72
+XSC_O0       = 80
+XSC_O1       = 88
+XSC_O2       = 96
+XSC_O3       = 104
+XSC_IS_VEX   = 112
+XSC_BASE_MN  = 120
+XSC_SIZE     = 128
+
+// XSimdDisCtx (72 bytes): shared by disasm_simd_op and its disasm_simd_* helpers
+XDC_DC     = 0
+XDC_MAP    = 8
+XDC_PP     = 16
+XDC_OP     = 24
+XDC_IS_VEX = 32
+XDC_PFX    = 40
+XDC_IS_YMM = 48
+XDC_VSZ    = 56
+XDC_VVVV   = 64
+XDC_SIZE   = 72
+
+// ============================================================================
+// Portable Contracts (all self-contained helpers + entire disassembler;
+// apply_rm_op / enc_* / try_encode call x86_enc.resolve_mem / expr.eval and
+// are verified standalone on both ABIs in tests/difftest/test_wp17_x86_simd.sh)
+// ============================================================================
+
+contract set_vex
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract set_mand_pp
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract set_legacy_op
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract finish_cand
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+contract check_imm8
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract tbl_expect_msz
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_vreg
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+contract out_mm
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+contract disasm_simd_1op
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
+contract disasm_simd_vex_m2
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 448
+    stack_net 0
+end
+contract disasm_simd_vex_m3
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
+contract disasm_simd_shifts_cvt
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
+contract disasm_simd_msk_pextr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
+contract disasm_simd_tbl
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
+contract disasm_simd_op
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 576
+    stack_net 0
+end
+
 align 4
-// Helper: set_vex(x0=es, x1=map, x2=pp, x3=L, x4=W, x5=vvvv)
+// Helper: set_vex(es*, map, pp, L, W, vvvv)
 set_vex:
-    ldr x6, [x0, x86_enc.ES_REX]
-    orr x6, x6, 0x100           // use_vex
-    and x1, x1, 31
-    orr x6, x6, x1, lsl 12
-    and x2, x2, 3
-    orr x6, x6, x2, lsl 18
-    and x3, x3, 1
-    orr x6, x6, x3, lsl 20
-    and x4, x4, 1
-    orr x6, x6, x4, lsl 21
-    and x5, x5, 15
-    orr x6, x6, x5, lsl 24
-    str x6, [x0, x86_enc.ES_REX]
-    ret
+    do portable
+        let es_p @ abi.arg0, map @ abi.arg1, pp @ abi.arg2, vl @ abi.arg3, vw @ abi.arg4, vv @ abi.arg5
+        let rex @ abi.t0
+        rex = mem64[es_p + x86_enc.ES_REX]
+        rex |= 0x100            // use_vex
+        map &= 31
+        map <<= 12
+        rex |= map
+        pp &= 3
+        pp <<= 18
+        rex |= pp
+        vl &= 1
+        vl <<= 20
+        rex |= vl
+        vw &= 1
+        vw <<= 21
+        rex |= vw
+        vv &= 15
+        vv <<= 24
+        rex |= vv
+        mem64[es_p + x86_enc.ES_REX] = rex
+        ret
+    end
 
-// Helper: set_mand_pp(x0=es, x1=pp)
+// Helper: set_mand_pp(es*, pp)
 set_mand_pp:
-    adr x2, t_pp_pfx
-    ldrb w3, [x2, x1]
-    cbz w3, .smp_done
-    ldr x4, [x0, x86_enc.ES_PFX]
-    orr x4, x4, x3, lsl 8
-    str x4, [x0, x86_enc.ES_PFX]
-.smp_done:
-    ret
+    do portable
+        let es_p @ abi.arg0, pp @ abi.arg1, tbl @ abi.arg2, bv @ abi.arg3, pfx @ abi.t0
+        addr.near @tbl, t_pp_pfx
+        bv = mem8[tbl + pp]
+        if bv ~= 0 then
+            pfx = mem64[es_p + x86_enc.ES_PFX]
+            bv <<= 8
+            pfx |= bv
+            mem64[es_p + x86_enc.ES_PFX] = pfx
+        end
+        ret
+    end
 
-// Helper: set_legacy_op(x0=es, x1=map, x2=op)
+// Helper: set_legacy_op(es*, map, op)
 set_legacy_op:
-    cmp x1, 1
-    b.ne .slo_3
-    mov x3, 2
-    str x3, [x0, x86_enc.ES_OPLEN]
-    lsl x4, x2, 8
-    orr x4, x4, 0x0f
-    str x4, [x0, x86_enc.ES_OP0]
-    ret
-.slo_3:
-    mov x3, 3
-    str x3, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0x38
-    mov x5, 0x3a
-    cmp x1, 3
-    csel x4, x5, x4, eq
-    lsl x4, x4, 8
-    orr x4, x4, 0x0f
-    orr x4, x4, x2, lsl 16
-    str x4, [x0, x86_enc.ES_OP0]
-    ret
+    do portable
+        let es_p @ abi.arg0, map @ abi.arg1, op @ abi.arg2, tmp @ abi.arg3, v @ abi.t0
+        if map == 1 then
+            tmp = 2
+            mem64[es_p + x86_enc.ES_OPLEN] = tmp
+            v = op
+            v <<= 8
+            v |= 0x0f
+            mem64[es_p + x86_enc.ES_OP0] = v
+        else
+            tmp = 3
+            mem64[es_p + x86_enc.ES_OPLEN] = tmp
+            v = 0x38
+            if map == 3 then
+                v = 0x3a
+            end
+            v <<= 8
+            v |= 0x0f
+            op <<= 16
+            v |= op
+            mem64[es_p + x86_enc.ES_OP0] = v
+        end
+        ret
+    end
 
-// Helper: finish_cand(x0=es, x1=best) -> x0=1(handled), x1=1(ok)
+// Helper: finish_cand(es*, best*) -> (1, 1)
 finish_cand:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    mov x19, x1                 // best*
-    sub sp, sp, 32
-    mov x20, sp                 // cand*
-    mov x1, x20
-    bl x86_enc.build_cand
-    mov x0, x19
-    mov x1, x20
-    bl x86_enc.cand_consider
-    add sp, sp, 32
-    mov x0, 1
-    mov x1, 1
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let s_best @ abi.s0
+        frame save abi.lr, abi.s0, locals(f_cand: u8[32]), align 16
+            s_best = a1
+            addr_stack @a1, frame.f_cand
+            invoke x86_enc.build_cand
+            a0 = s_best
+            addr_stack @a1, frame.f_cand
+            invoke x86_enc.cand_consider
+            r0 = 1
+            r1 = 1
+        end
+        ret
+    end
 
-// Helper: check_imm8(x0=val) -> x0=u8, x1=ok(1/0)
+// Helper: check_imm8(val) -> (u8 @ ret0, ok @ ret1)
 check_imm8:
-    cmn x0, 128
-    b.lt .ci8_bad
-    cmp x0, 255
-    b.gt .ci8_bad
-    and x0, x0, 255
-    mov x1, 1
-    ret
-.ci8_bad:
-    mov x1, 0
-    ret
+    do portable
+        let val @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, lo @ abi.t0
+        assert_distinct val, r1
+        lo = -128
+        if val <s lo then
+            r0 := val
+            r1 = 0
+        elseif val >s 255 then
+            r0 := val
+            r1 = 0
+        else
+            val &= 255
+            r0 := val
+            r1 = 1
+        end
+        ret
+    end
 
-// Helper: tbl_expect_msz(x0=packed, x1=is256) -> x0=expect_msz
+// Helper: tbl_expect_msz(packed, is256) -> expect_msz
 // Uses SF_MSZ (bits 33..35: 0=default, 1=1B, 2=2B, 3=4B, 4=8B, 5=16B, 6=8B/32B) and SF_HSRC.
 tbl_expect_msz:
-    lsr x2, x0, 33
-    and x2, x2, 7
-    cbz x2, .tem_def
-    cmp x2, 6
-    b.ne .tem_tbl
-    mov x3, 8
-    mov x4, 32
-    cmp x1, 0
-    csel x0, x4, x3, ne
-    ret
-.tem_tbl:
-    adr x3, t_msz_bytes
-    ldrb w2, [x3, x2]
-    tbz x0, 29, .tem_ret        // if SF_HSRC && is256 -> double size
-    cbz x1, .tem_ret
-    lsl x2, x2, 1
-.tem_ret:
-    mov x0, x2
-    ret
-.tem_def:
-    tbz x0, 29, .tem_nhsrc      // SF_HSRC
-    mov x3, 8
-    mov x4, 16
-    cmp x1, 0
-    csel x0, x4, x3, ne
-    ret
-.tem_nhsrc:
-    mov x3, 16
-    mov x4, 32
-    cmp x1, 0
-    csel x0, x4, x3, ne
-    ret
+    do portable
+        let packed @ abi.arg0, is256 @ abi.arg1, r0 @ abi.ret0
+        let msz @ abi.arg2, tmp @ abi.arg3, tbl @ abi.t0
+        msz = packed
+        msz >>= 33
+        msz &= 7
+        if msz == 0 then
+            tmp = packed
+            tmp >>= 29
+            tmp &= 1
+            if tmp ~= 0 then
+                r0 = 8
+                if is256 ~= 0 then
+                    r0 = 16
+                end
+            else
+                r0 = 16
+                if is256 ~= 0 then
+                    r0 = 32
+                end
+            end
+        elseif msz == 6 then
+            r0 = 8
+            if is256 ~= 0 then
+                r0 = 32
+            end
+        else
+            addr.near @tbl, t_msz_bytes
+            msz = mem8[tbl + msz]
+            tmp = packed
+            tmp >>= 29
+            tmp &= 1
+            if tmp ~= 0 then
+                if is256 ~= 0 then
+                    msz <<= 1
+                end
+            end
+            r0 = msz
+        end
+        ret
+    end
 
-// Helper: apply_rm_op(x0=insn, x1=op*, x2=mode_bits, x3=es, x4=mem, x5=expect_rcls, x6=expect_msz) -> x0=status (0=unmatched, 1=ok, 2=err)
+// Helper: apply_rm_op(args: ApplyRmArgs*) -> status (0=unmatched, 1=ok, 2=err)
 // expect_rcls: >0 exact reg class, -1 any GP reg, -2 XMM or YMM, -3 MEM ONLY, -4 GP32 or GP64 (64-bit)
 // expect_msz : >0 require XO_SZHINT==0 or ==expect_msz, 0 any mem size, -1 REG ONLY
 apply_rm_op:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x1                 // op*
-    mov x20, x3                 // es*
-    mov x21, x4                 // mem*
-    mov x22, x6                 // expect_msz
-    ldr x6, [x19, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .aro_mem
-    cmn x5, 3
-    b.eq .aro_unm               // -3 = MEM ONLY
-    ldr x7, [x19, x86_enc.XO_RCLS]
-    cmn x5, 1
-    b.eq .aro_gp
-    cmn x5, 2
-    b.eq .aro_xy
-    cmn x5, 4
-    b.eq .aro_gp3264
-    cmp x7, x5
-    b.ne .aro_unm
-    b .aro_reg_ok
-.aro_gp3264:
-    cmp x7, x86_enc.XR_GP32
-    b.eq .aro_reg_ok
-    cmp x7, x86_enc.XR_GP64
-    b.ne .aro_unm
-    cmp x2, 64
-    b.ne .aro_unm
-    b .aro_reg_ok
-.aro_gp:
-    mov x0, x7
-    bl x86_enc.is_gp
-    cbz x0, .aro_unm
-    b .aro_reg_ok
-.aro_xy:
-    cmp x7, x86_enc.XR_XMM
-    b.eq .aro_reg_ok
-    cmp x7, x86_enc.XR_YMM
-    b.ne .aro_unm
-.aro_reg_ok:
-    mov x0, x20
-    ldr x1, [x19, x86_enc.XO_RCLS]
-    ldr x2, [x19, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-    mov x0, 1
-    b .aro_ret
-.aro_mem:
-    cmp x6, x86_enc.XOP_MEM
-    b.ne .aro_unm
-    cmn x22, 1
-    b.eq .aro_unm               // -1 = REG ONLY
-    cbz x22, .aro_mem_go
-    ldr x6, [x19, x86_enc.XO_SZHINT]
-    cbz x6, .aro_mem_go
-    cmp x6, x22
-    b.ne .aro_unm
-.aro_mem_go:
-    // resolve_mem(insn, op, mode_bits, mem)
-    mov x3, x21
-    bl x86_enc.resolve_mem
-    cbz x0, .aro_err
-    ldr x6, [x21, x86_enc.EM_VALID]
-    cbz x6, .aro_err
-    mov x0, x20
-    mov x1, x21
-    bl x86_enc.es_apply_rm_mem
-    mov x0, 1
-    b .aro_ret
-.aro_unm:
-    mov x0, 0
-    b .aro_ret
-.aro_err:
-    mov x0, 2
-.aro_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_args @ abi.s0, s_op @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_args = a0
+            s_op = mem64[s_args + ARO_OP]
+            t0 = mem64[s_op + x86_enc.XO_KIND]
+            if t0 == x86_enc.XOP_REG then
+                t0 = mem64[s_args + ARO_RCLS]
+                a1 = mem64[s_op + x86_enc.XO_RCLS]
+                a2 = 0 // matched
+                t1 = -3
+                if t0 == t1 then
+                    a2 = 0
+                else
+                    t1 = -1
+                    if t0 == t1 then
+                        a0 = a1
+                        invoke x86_enc.is_gp
+                        if r0 ~= 0 then
+                            a2 = 1
+                        end
+                    else
+                        t1 = -2
+                        if t0 == t1 then
+                            if a1 == x86_enc.XR_XMM then
+                                a2 = 1
+                            elseif a1 == x86_enc.XR_YMM then
+                                a2 = 1
+                            end
+                        else
+                            t1 = -4
+                            if t0 == t1 then
+                                if a1 == x86_enc.XR_GP32 then
+                                    a2 = 1
+                                elseif a1 == x86_enc.XR_GP64 then
+                                    t0 = mem64[s_args + ARO_MODE]
+                                    if t0 == 64 then
+                                        a2 = 1
+                                    end
+                                end
+                            elseif a1 == t0 then
+                                a2 = 1
+                            end
+                        end
+                    end
+                end
+                if a2 ~= 0 then
+                    a0 = mem64[s_args + ARO_ES]
+                    a1 = mem64[s_op + x86_enc.XO_RCLS]
+                    a2 = mem64[s_op + x86_enc.XO_RNUM]
+                    invoke x86_enc.es_apply_rm_reg
+                    r0 = 1
+                else
+                    r0 = 0
+                end
+            elseif t0 == x86_enc.XOP_MEM then
+                t0 = mem64[s_args + ARO_MSZ]
+                t1 = -1
+                if t0 == t1 then
+                    r0 = 0
+                else
+                    a2 = 1
+                    if t0 ~= 0 then
+                        t1 = mem64[s_op + x86_enc.XO_SZHINT]
+                        if t1 ~= 0 then
+                            if t1 ~= t0 then
+                                a2 = 0
+                            end
+                        end
+                    end
+                    if a2 == 0 then
+                        r0 = 0
+                    else
+                        a0 = mem64[s_args + ARO_INSN]
+                        a1 = s_op
+                        a2 = mem64[s_args + ARO_MODE]
+                        a3 = mem64[s_args + ARO_MEM]
+                        invoke x86_enc.resolve_mem
+                        if r0 == 0 then
+                            r0 = 2
+                        else
+                            a1 = mem64[s_args + ARO_MEM]
+                            t0 = mem64[a1 + x86_enc.EM_VALID]
+                            if t0 == 0 then
+                                r0 = 2
+                            else
+                                a0 = mem64[s_args + ARO_ES]
+                                invoke x86_enc.es_apply_rm_mem
+                                r0 = 1
+                            end
+                        end
+                    end
+                end
+            else
+                r0 = 0
+            end
+        end
+        ret
+    end
+// ---- Encoder Helper 0: 0-op emms & 1-op memory-only ([v]ldmxcsr/[v]stmxcsr, clflush, prefetch*) ----
+// enc_0op_1op(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_0op_1op:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_ext @ abi.s2, s_msz @ abi.s3, s_mn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            t0 = mem64[s_ctx + XSC_NOPS]
+            if t0 == 0 then
+                a0 = mem64[s_ctx + XSC_MNEM]
+                addr.near @a1, s_emms
+                invoke sys.streq
+                if r0 == 0 then
+                    r0 = 0
+                    r1 = 0
+                else
+                    a0 = mem64[s_ctx + XSC_ES]
+                    a1 = mem64[s_ctx + XSC_INSN]
+                    a2 = mem64[s_ctx + XSC_MODE]
+                    invoke x86_enc.es_init
+                    a0 = mem64[s_ctx + XSC_ES]
+                    a1 = 1
+                    a2 = 0x77
+                    invoke set_legacy_op
+                    a0 = mem64[s_ctx + XSC_ES]
+                    a1 = mem64[s_ctx + XSC_BEST]
+                    invoke finish_cand
+                end
+            elseif t0 == 1 then
+                s_mn = mem64[s_ctx + XSC_MNEM]
+                s_op = 0xae
+                s_ext = 2
+                s_msz = 4
+                a0 = mem64[s_ctx + XSC_BASE_MN]
+                addr.near @a1, s_ldmxcsr
+                invoke sys.streq
+                if r0 == 0 then
+                    s_ext = 3
+                    a0 = mem64[s_ctx + XSC_BASE_MN]
+                    addr.near @a1, s_stmxcsr
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                    if t0 == 0 then
+                        s_ext = 7
+                        s_msz = 1
+                        a0 = s_mn
+                        addr.near @a1, s_clflush
+                        invoke sys.streq
+                        if r0 == 0 then
+                            s_op = 0x18
+                            s_ext = 0
+                            a0 = s_mn
+                            addr.near @a1, s_prefetchnta
+                            invoke sys.streq
+                        end
+                        if r0 == 0 then
+                            s_ext = 1
+                            a0 = s_mn
+                            addr.near @a1, s_prefetcht0
+                            invoke sys.streq
+                        end
+                        if r0 == 0 then
+                            s_ext = 2
+                            a0 = s_mn
+                            addr.near @a1, s_prefetcht1
+                            invoke sys.streq
+                        end
+                        if r0 == 0 then
+                            s_ext = 3
+                            a0 = s_mn
+                            addr.near @a1, s_prefetcht2
+                            invoke sys.streq
+                        end
+                    end
+                end
+                if r0 == 0 then
+                    r0 = 0
+                    r1 = 0
+                else
+                    a0 = mem64[s_ctx + XSC_O0]
+                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                    if t0 ~= x86_enc.XOP_MEM then
+                        r0 = 0
+                        r1 = 0
+                    else
+                        a0 = mem64[s_ctx + XSC_ES]
+                        a1 = mem64[s_ctx + XSC_INSN]
+                        a2 = mem64[s_ctx + XSC_MODE]
+                        invoke x86_enc.es_init
+                        a0 = mem64[s_ctx + XSC_ES]
+                        t0 = mem64[s_ctx + XSC_IS_VEX]
+                        if t0 ~= 0 then
+                            a1 = 1
+                            a2 = 0
+                            a3 = 0
+                            a4 = 0
+                            a5 = 0
+                            invoke set_vex
+                            a0 = mem64[s_ctx + XSC_ES]
+                            t0 = 1
+                            mem64[a0 + x86_enc.ES_OPLEN] = t0
+                            mem64[a0 + x86_enc.ES_OP0] = s_op
+                        else
+                            a1 = 1
+                            a2 = s_op
+                            invoke set_legacy_op
+                        end
+                        a0 = mem64[s_ctx + XSC_ES]
+                        t0 = s_ext
+                        t0 <<= 16
+                        mem64[a0 + x86_enc.ES_MODRM] = t0
+                        t0 = mem64[s_ctx + XSC_O0]
+                        mem64[s_ctx + XSC_ARO_OP] = t0
+                        t0 = -3
+                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                        mem64[s_ctx + XSC_ARO_MSZ] = s_msz
+                        a0 = s_ctx
+                        invoke apply_rm_op
+                        if r0 == 0 then
+                            r0 = 0
+                            r1 = 0
+                        elseif r0 == 2 then
+                            r0 = 1
+                            r1 = 0
+                        else
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_ctx + XSC_BEST]
+                            invoke finish_cand
+                        end
+                    end
+                end
+            else
+                r0 = 0
+                r1 = 0
+            end
+        end
+        ret
+    end
+
+// ---- Encoder Helper 1a/1b: VEX FMA3 & Broadcasts ----
+// enc_vex_fma_bcast(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_vex_fma_bcast:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_w @ abi.s2, s_sc @ abi.s3, s_mn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_mn = mem64[s_ctx + XSC_MNEM]
+            t0 = mem64[s_ctx + XSC_NOPS]
+            r0 = 0
+            r1 = 0
+
+            // 1a. FMA3: vfm{add,sub} / vfnm{add,sub} / vfm{addsub,subadd} + {132,213,231} + {ps,pd,ss,sd}
+            if t0 == 3 then
+                t1 = mem8[s_mn + 1]
+                if t1 == 'f' then
+                    // Parse is_n (a2), p (a0), kind (a3: 0=add,1=sub,2=addsub,3=subadd)
+                    t1 = mem8[s_mn + 2]
+                    a2 = 0 // is_n
+                    a0 = 0 // p (0 = mismatch)
+                    if t1 == 'm' then
+                        a0 = s_mn
+                        a0 += 3
+                    elseif t1 == 'n' then
+                        t1 = mem8[s_mn + 3]
+                        if t1 == 'm' then
+                            a2 = 1
+                            a0 = s_mn
+                            a0 += 4
+                        end
+                    end
+                    if a0 ~= 0 then
+                        a3 = -1 // kind
+                        t0 = mem8[a0]
+                        t1 = mem8[a0 + 1]
+                        a1 = mem8[a0 + 2]
+                        if t0 == 'a' then
+                            if t1 == 'd' then
+                                if a1 == 'd' then
+                                    a3 = 0
+                                    a0 += 3
+                                    if a2 == 0 then
+                                        t0 = mem8[a0]
+                                        if t0 == 's' then
+                                            t1 = mem8[a0 + 1]
+                                            a1 = mem8[a0 + 2]
+                                            if t1 == 'u' then
+                                                if a1 == 'b' then
+                                                    a3 = 2
+                                                    a0 += 3
+                                                else
+                                                    a3 = -1
+                                                end
+                                            else
+                                                a3 = -1
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        elseif t0 == 's' then
+                            if t1 == 'u' then
+                                if a1 == 'b' then
+                                    a3 = 1
+                                    a0 += 3
+                                    if a2 == 0 then
+                                        t0 = mem8[a0]
+                                        if t0 == 'a' then
+                                            t1 = mem8[a0 + 1]
+                                            a1 = mem8[a0 + 2]
+                                            if t1 == 'd' then
+                                                if a1 == 'd' then
+                                                    a3 = 3
+                                                    a0 += 3
+                                                else
+                                                    a3 = -1
+                                                end
+                                            else
+                                                a3 = -1
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if a3 >=s 0 then
+                            // Match "132" (0x98), "213" (0xA8), "231" (0xB8)
+                            t0 = mem8[a0]
+                            t1 = mem8[a0 + 1]
+                            a1 = mem8[a0 + 2]
+                            s_op = 0
+                            if t0 == '1' then
+                                if t1 == '3' then
+                                    if a1 == '2' then
+                                        s_op = 0x98
+                                    end
+                                end
+                            elseif t0 == '2' then
+                                if t1 == '1' then
+                                    if a1 == '3' then
+                                        s_op = 0xa8
+                                    end
+                                elseif t1 == '3' then
+                                    if a1 == '1' then
+                                        s_op = 0xb8
+                                    end
+                                end
+                            end
+                            if s_op ~= 0 then
+                                a0 += 3
+                                t0 = mem8[a0]
+                                t1 = mem8[a0 + 1]
+                                a1 = mem8[a0 + 2]
+                                if a1 == 0 then
+                                    s_w = -1
+                                    s_sc = -1
+                                    if t0 == 'p' then
+                                        s_sc = 0
+                                    elseif t0 == 's' then
+                                        s_sc = 1
+                                    end
+                                    if t1 == 's' then
+                                        s_w = 0
+                                    elseif t1 == 'd' then
+                                        s_w = 1
+                                    end
+                                    if s_sc >=s 0 then
+                                        if s_w >=s 0 then
+                                            // Validate o0, o1 regs
+                                            a0 = mem64[s_ctx + XSC_O0]
+                                            a1 = mem64[s_ctx + XSC_O1]
+                                            t0 = mem64[a0 + x86_enc.XO_KIND]
+                                            t1 = mem64[a1 + x86_enc.XO_KIND]
+                                            a4 = 0 // valid
+                                            if t0 == x86_enc.XOP_REG then
+                                                if t1 == x86_enc.XOP_REG then
+                                                    t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                                    t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                                    if t0 == t1 then
+                                                        if t0 == x86_enc.XR_XMM then
+                                                            a4 = 1
+                                                        elseif t0 == x86_enc.XR_YMM then
+                                                            if s_sc == 0 then
+                                                                a4 = 1
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            if a4 ~= 0 then
+                                                if a3 >=s 2 then
+                                                    if s_sc ~= 0 then
+                                                        a4 = 0
+                                                    else
+                                                        s_op -= 2
+                                                        a3 -= 2
+                                                        s_op += a3
+                                                    end
+                                                else
+                                                    a2 <<= 2
+                                                    s_op += a2
+                                                    a3 <<= 1
+                                                    s_op += a3
+                                                    s_op += s_sc
+                                                end
+                                            end
+                                            if a4 ~= 0 then
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_INSN]
+                                                a2 = mem64[s_ctx + XSC_MODE]
+                                                invoke x86_enc.es_init
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = 2
+                                                a2 = 1
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a3 = 0
+                                                if t1 == x86_enc.XR_YMM then
+                                                    a3 = 1
+                                                end
+                                                a4 = s_w
+                                                t0 = mem64[s_ctx + XSC_O1]
+                                                a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke set_vex
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                                mem64[a0 + x86_enc.ES_OP0] = s_op
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke x86_enc.es_apply_reg_fld
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                mem64[s_ctx + XSC_ARO_RCLS] = t1
+                                                a1 = 16
+                                                if t1 == x86_enc.XR_YMM then
+                                                    a1 = 32
+                                                end
+                                                if s_sc ~= 0 then
+                                                    a1 = 4
+                                                    if s_w ~= 0 then
+                                                        a1 = 8
+                                                    end
+                                                end
+                                                mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                                t0 = mem64[s_ctx + XSC_O2]
+                                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                                a0 = s_ctx
+                                                invoke apply_rm_op
+                                                if r0 == 0 then
+                                                    r0 = 0
+                                                    r1 = 0
+                                                elseif r0 == 2 then
+                                                    r0 = 1
+                                                    r1 = 0
+                                                    goto .done
+                                                else
+                                                    a0 = mem64[s_ctx + XSC_ES]
+                                                    a1 = mem64[s_ctx + XSC_BEST]
+                                                    invoke finish_cand
+                                                    goto .done
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            elseif t0 == 2 then
+                // 1b. Broadcasts: vbroadcastss/sd/f128/i128, vpbroadcastb/w/d/q
+                a0 = mem64[s_ctx + XSC_O0]
+                t0 = mem64[a0 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t1 = mem64[a0 + x86_enc.XO_RCLS]
+                    a4 = 0
+                    if t1 == x86_enc.XR_XMM then
+                        a4 = 1
+                    elseif t1 == x86_enc.XR_YMM then
+                        a4 = 1
+                    end
+                    if a4 ~= 0 then
+                        s_op = 0
+                        s_w = 0   // msz
+                        s_sc = 0  // rcls
+                        a0 = s_mn
+                        addr.near @a1, s_vbroadcastss
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            s_op = 0x18
+                            s_w = 4
+                            s_sc = x86_enc.XR_XMM
+                        else
+                            a0 = s_mn
+                            addr.near @a1, s_vbroadcastsd
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                t0 = mem64[s_ctx + XSC_O0]
+                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                if t1 == x86_enc.XR_YMM then
+                                    s_op = 0x19
+                                    s_w = 8
+                                    s_sc = x86_enc.XR_XMM
+                                end
+                            else
+                                a0 = s_mn
+                                addr.near @a1, s_vpbroadcastb
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    s_op = 0x78
+                                    s_w = 1
+                                    s_sc = x86_enc.XR_XMM
+                                else
+                                    a0 = s_mn
+                                    addr.near @a1, s_vpbroadcastw
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        s_op = 0x79
+                                        s_w = 2
+                                        s_sc = x86_enc.XR_XMM
+                                    else
+                                        a0 = s_mn
+                                        addr.near @a1, s_vpbroadcastd
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            s_op = 0x58
+                                            s_w = 4
+                                            s_sc = x86_enc.XR_XMM
+                                        else
+                                            a0 = s_mn
+                                            addr.near @a1, s_vpbroadcastq
+                                            invoke sys.streq
+                                            if r0 ~= 0 then
+                                                s_op = 0x59
+                                                s_w = 8
+                                                s_sc = x86_enc.XR_XMM
+                                            else
+                                                a0 = s_mn
+                                                addr.near @a1, s_vbroadcastf128
+                                                invoke sys.streq
+                                                if r0 ~= 0 then
+                                                    t0 = mem64[s_ctx + XSC_O0]
+                                                    t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                    if t1 == x86_enc.XR_YMM then
+                                                        s_op = 0x1a
+                                                        s_w = 16
+                                                        s_sc = -3
+                                                    end
+                                                else
+                                                    a0 = s_mn
+                                                    addr.near @a1, s_vbroadcasti128
+                                                    invoke sys.streq
+                                                    if r0 ~= 0 then
+                                                        t0 = mem64[s_ctx + XSC_O0]
+                                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                        if t1 == x86_enc.XR_YMM then
+                                                            s_op = 0x5a
+                                                            s_w = 16
+                                                            s_sc = -3
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if s_op ~= 0 then
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_ctx + XSC_INSN]
+                            a2 = mem64[s_ctx + XSC_MODE]
+                            invoke x86_enc.es_init
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = 2
+                            a2 = 1
+                            t0 = mem64[s_ctx + XSC_O0]
+                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                            a3 = 0
+                            if t1 == x86_enc.XR_YMM then
+                                a3 = 1
+                            end
+                            a4 = 0
+                            a5 = 0
+                            invoke set_vex
+                            a0 = mem64[s_ctx + XSC_ES]
+                            t0 = 1
+                            mem64[a0 + x86_enc.ES_OPLEN] = t0
+                            mem64[a0 + x86_enc.ES_OP0] = s_op
+                            t0 = mem64[s_ctx + XSC_O0]
+                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                            invoke x86_enc.es_apply_reg_fld
+                            t0 = mem64[s_ctx + XSC_O1]
+                            mem64[s_ctx + XSC_ARO_OP] = t0
+                            mem64[s_ctx + XSC_ARO_RCLS] = s_sc
+                            mem64[s_ctx + XSC_ARO_MSZ] = s_w
+                            a0 = s_ctx
+                            invoke apply_rm_op
+                            if r0 == 0 then
+                                r0 = 0
+                                r1 = 0
+                            elseif r0 == 2 then
+                                r0 = 1
+                                r1 = 0
+                                goto .done
+                            else
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_BEST]
+                                invoke finish_cand
+                                goto .done
+                            end
+                        else
+                            r0 = 0
+                            r1 = 0
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 1c: VEX vpermq/pd, vpermd/ps, vpermilps/pd, AVX2 VSIB gathers ----
+// enc_vex_perm_gather(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_vex_perm_gather:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_imm @ abi.s2, s_w @ abi.s3, s_mn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_l: u64, f_n67: u64, f_bcls: u64, f_bnum: u64, f_inum: u64, f_sc: u64, f_disp: u64), align 16
+            s_ctx = a0
+            s_w = 0
+            s_mn = mem64[s_ctx + XSC_MNEM]
+            t0 = mem64[s_ctx + XSC_NOPS]
+            r0 = 0
+            r1 = 0
+            if t0 == 3 then
+                // 1. vpermq (0x00) / vpermpd (0x01) ymm, ymm/m, imm8
+                s_op = 0x00
+                a0 = s_mn
+                addr.near @a1, s_vpermq
+                invoke sys.streq
+                if r0 == 0 then
+                    s_op = 0x01
+                    a0 = s_mn
+                    addr.near @a1, s_vpermpd
+                    invoke sys.streq
+                end
+                if r0 ~= 0 then
+                    r0 = 0
+                    r1 = 0
+                    a0 = mem64[s_ctx + XSC_O0]
+                    a1 = mem64[s_ctx + XSC_O2]
+                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                    if t0 == x86_enc.XOP_REG then
+                        t0 = mem64[a0 + x86_enc.XO_RCLS]
+                        if t0 == x86_enc.XR_YMM then
+                            t0 = mem64[a1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_IMM then
+                                a0 = mem64[a1 + x86_enc.XO_BASE_CLS]
+                                invoke expr.eval
+                                if a3 == 0 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 := r0
+                                    invoke check_imm8
+                                    if r1 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    else
+                                        s_imm = r0
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 3
+                                        a2 = 1
+                                        a3 = 1
+                                        a4 = 1
+                                        a5 = 0
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        mem64[a0 + x86_enc.ES_OP0] = s_op
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        t0 = x86_enc.XR_YMM
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                        t0 = 32
+                                        mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = 1
+                                            mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                            mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    // 2. vpermd (0x36) / vpermps (0x16) ymm, ymm, ymm/m256
+                    s_op = 0x36
+                    a0 = s_mn
+                    addr.near @a1, s_vpermd
+                    invoke sys.streq
+                    if r0 == 0 then
+                        s_op = 0x16
+                        a0 = s_mn
+                        addr.near @a1, s_vpermps
+                        invoke sys.streq
+                    end
+                    if r0 ~= 0 then
+                        r0 = 0
+                        r1 = 0
+                        a0 = mem64[s_ctx + XSC_O0]
+                        a1 = mem64[s_ctx + XSC_O1]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        t1 = mem64[a1 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            if t1 == x86_enc.XOP_REG then
+                                t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_YMM then
+                                    if t1 == x86_enc.XR_YMM then
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 2
+                                        a2 = 1
+                                        a3 = 1
+                                        a4 = 0
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        mem64[a0 + x86_enc.ES_OP0] = s_op
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        t0 = mem64[s_ctx + XSC_O2]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        t0 = x86_enc.XR_YMM
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                        t0 = 32
+                                        mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    else
+                        // 3. vpermilps (0) / vpermilpd (1)
+                        s_op = 0
+                        a0 = s_mn
+                        addr.near @a1, s_vpermilps
+                        invoke sys.streq
+                        if r0 == 0 then
+                            s_op = 1
+                            a0 = s_mn
+                            addr.near @a1, s_vpermilpd
+                            invoke sys.streq
+                        end
+                        if r0 ~= 0 then
+                            r0 = 0
+                            r1 = 0
+                            a0 = mem64[s_ctx + XSC_O0]
+                            t0 = mem64[a0 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                t1 = mem64[a0 + x86_enc.XO_RCLS]
+                                a4 = 0
+                                if t1 == x86_enc.XR_XMM then
+                                    a4 = 1
+                                elseif t1 == x86_enc.XR_YMM then
+                                    a4 = 1
+                                end
+                                if a4 ~= 0 then
+                                    a1 = mem64[s_ctx + XSC_O2]
+                                    t0 = mem64[a1 + x86_enc.XO_KIND]
+                                    if t0 == x86_enc.XOP_IMM then
+                                        a0 = mem64[a1 + x86_enc.XO_BASE_CLS]
+                                        invoke expr.eval
+                                        if a3 == 0 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 := r0
+                                            invoke check_imm8
+                                            if r1 == 0 then
+                                                r0 = 0
+                                                r1 = 0
+                                            else
+                                                s_imm = r0
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_INSN]
+                                                a2 = mem64[s_ctx + XSC_MODE]
+                                                invoke x86_enc.es_init
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = 3
+                                                a2 = 1
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a3 = 0
+                                                if t1 == x86_enc.XR_YMM then
+                                                    a3 = 1
+                                                end
+                                                a4 = 0
+                                                a5 = 0
+                                                invoke set_vex
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                                s_op += 0x04
+                                                mem64[a0 + x86_enc.ES_OP0] = s_op
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke x86_enc.es_apply_reg_fld
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                mem64[s_ctx + XSC_ARO_RCLS] = t1
+                                                a1 = 16
+                                                if t1 == x86_enc.XR_YMM then
+                                                    a1 = 32
+                                                end
+                                                mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                                t0 = mem64[s_ctx + XSC_O1]
+                                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                                a0 = s_ctx
+                                                invoke apply_rm_op
+                                                if r0 == 0 then
+                                                    r0 = 0
+                                                    r1 = 0
+                                                elseif r0 == 2 then
+                                                    r0 = 1
+                                                    r1 = 0
+                                                    goto .done
+                                                else
+                                                    a0 = mem64[s_ctx + XSC_ES]
+                                                    t0 = 1
+                                                    mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                                    mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                                    a1 = mem64[s_ctx + XSC_BEST]
+                                                    invoke finish_cand
+                                                    goto .done
+                                                end
+                                            end
+                                        end
+                                    else
+                                        // reg form: o0=reg, o1=reg(same), o2=rm
+                                        a1 = mem64[s_ctx + XSC_O1]
+                                        t0 = mem64[a1 + x86_enc.XO_KIND]
+                                        if t0 == x86_enc.XOP_REG then
+                                            t0 = mem64[a1 + x86_enc.XO_RCLS]
+                                            if t0 == t1 then
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_INSN]
+                                                a2 = mem64[s_ctx + XSC_MODE]
+                                                invoke x86_enc.es_init
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = 2
+                                                a2 = 1
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a3 = 0
+                                                if t1 == x86_enc.XR_YMM then
+                                                    a3 = 1
+                                                end
+                                                a4 = 0
+                                                t0 = mem64[s_ctx + XSC_O1]
+                                                a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke set_vex
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                                s_op += 0x0c
+                                                mem64[a0 + x86_enc.ES_OP0] = s_op
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke x86_enc.es_apply_reg_fld
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                mem64[s_ctx + XSC_ARO_RCLS] = t1
+                                                a1 = 16
+                                                if t1 == x86_enc.XR_YMM then
+                                                    a1 = 32
+                                                end
+                                                mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                                t0 = mem64[s_ctx + XSC_O2]
+                                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                                a0 = s_ctx
+                                                invoke apply_rm_op
+                                                if r0 == 0 then
+                                                    r0 = 0
+                                                    r1 = 0
+                                                elseif r0 == 2 then
+                                                    r0 = 1
+                                                    r1 = 0
+                                                    goto .done
+                                                else
+                                                    a0 = mem64[s_ctx + XSC_ES]
+                                                    a1 = mem64[s_ctx + XSC_BEST]
+                                                    invoke finish_cand
+                                                    goto .done
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        else
+                            // 4. AVX2 VSIB gathers (gather_tbl)
+                            addr.near @s_imm, gather_tbl
+                            s_op = 0
+                            while s_op == 0 do
+                                a1 = mem64[s_imm]
+                                if a1 == 0 then
+                                    s_op = -1
+                                else
+                                    a0 = s_mn
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        t0 = mem64[s_imm + 8]
+                                        s_op = t0
+                                        s_op &= 255
+                                        s_w = t0
+                                        s_w >>= 8
+                                    else
+                                        s_imm += 16
+                                    end
+                                end
+                            end
+                            r0 = 0
+                            r1 = 0
+                            if s_op >s 0 then
+                                a0 = mem64[s_ctx + XSC_O0]
+                                a1 = mem64[s_ctx + XSC_O1]
+                                a2 = mem64[s_ctx + XSC_O2]
+                                a4 = 0 // valid
+                                t0 = mem64[a0 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_REG then
+                                    t0 = mem64[a1 + x86_enc.XO_KIND]
+                                    if t0 == x86_enc.XOP_MEM then
+                                        t0 = mem64[a2 + x86_enc.XO_KIND]
+                                        if t0 == x86_enc.XOP_REG then
+                                            t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                            t1 = mem64[a2 + x86_enc.XO_RCLS]
+                                            if t0 == t1 then
+                                                if t0 == x86_enc.XR_XMM then
+                                                    a4 = 1
+                                                elseif t0 == x86_enc.XR_YMM then
+                                                    a4 = 1
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                a5 = 0
+                                if a4 ~= 0 then
+                                    // Extract base & index from o1 (a1)
+                                    a3 = mem64[a1 + x86_enc.XO_BASE_CLS]
+                                    mem64[stack + frame.f_bcls] = a3
+                                    t0 = mem64[a1 + x86_enc.XO_BASE_NUM]
+                                    mem64[stack + frame.f_bnum] = t0
+                                    a5 = mem64[a1 + x86_enc.XO_IDX_CLS]
+                                    t0 = mem64[a1 + x86_enc.XO_IDX_NUM]
+                                    mem64[stack + frame.f_inum] = t0
+                                    t0 = mem64[a1 + x86_enc.XO_SCALE]
+                                    mem64[stack + frame.f_sc] = t0
+                                    if a5 == 0 then
+                                        // No idx: if base is XMM/YMM, move base -> idx with scale=1
+                                        if a3 == x86_enc.XR_XMM then
+                                            a5 = a3
+                                            t0 = mem64[stack + frame.f_bnum]
+                                            mem64[stack + frame.f_inum] = t0
+                                            a3 = 0
+                                            mem64[stack + frame.f_bcls] = a3
+                                            mem64[stack + frame.f_bnum] = a3
+                                            t0 = 1
+                                            mem64[stack + frame.f_sc] = t0
+                                        elseif a3 == x86_enc.XR_YMM then
+                                            a5 = a3
+                                            t0 = mem64[stack + frame.f_bnum]
+                                            mem64[stack + frame.f_inum] = t0
+                                            a3 = 0
+                                            mem64[stack + frame.f_bcls] = a3
+                                            mem64[stack + frame.f_bnum] = a3
+                                            t0 = 1
+                                            mem64[stack + frame.f_sc] = t0
+                                        else
+                                            a4 = 0
+                                        end
+                                    else
+                                        // If base is XMM/YMM and idx is GP with scale==1, swap
+                                        t1 = 0
+                                        if a3 == x86_enc.XR_XMM then
+                                            t1 = 1
+                                        elseif a3 == x86_enc.XR_YMM then
+                                            t1 = 1
+                                        end
+                                        if t1 ~= 0 then
+                                            t0 = mem64[stack + frame.f_sc]
+                                            if t0 ~= 1 then
+                                                a4 = 0
+                                            else
+                                                t0 = a3
+                                                a3 = a5
+                                                a5 = t0
+                                                mem64[stack + frame.f_bcls] = a3
+                                                t0 = mem64[stack + frame.f_bnum]
+                                                t1 = mem64[stack + frame.f_inum]
+                                                mem64[stack + frame.f_bnum] = t1
+                                                mem64[stack + frame.f_inum] = t0
+                                            end
+                                        end
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    // Validate idx class (a5) and determine L (f_l)
+                                    t0 = mem64[a0 + x86_enc.XO_RCLS] // dst_cls
+                                    t1 = s_op
+                                    t1 &= 1
+                                    if t1 == 0 then
+                                        if s_w == 0 then
+                                            if a5 ~= t0 then
+                                                a4 = 0
+                                            end
+                                        else
+                                            if a5 ~= x86_enc.XR_XMM then
+                                                a4 = 0
+                                            end
+                                        end
+                                        t1 = 0
+                                        if t0 == x86_enc.XR_YMM then
+                                            t1 = 1
+                                        end
+                                        mem64[stack + frame.f_l] = t1
+                                    else
+                                        if s_w == 0 then
+                                            if t0 ~= x86_enc.XR_XMM then
+                                                a4 = 0
+                                            elseif a5 == x86_enc.XR_XMM then
+                                                t1 = 0
+                                                mem64[stack + frame.f_l] = t1
+                                            elseif a5 == x86_enc.XR_YMM then
+                                                t1 = 1
+                                                mem64[stack + frame.f_l] = t1
+                                            else
+                                                a4 = 0
+                                            end
+                                        else
+                                            if a5 ~= t0 then
+                                                a4 = 0
+                                            end
+                                            t1 = 0
+                                            if t0 == x86_enc.XR_YMM then
+                                                t1 = 1
+                                            end
+                                            mem64[stack + frame.f_l] = t1
+                                        end
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    // Architectural overlap check: dst, mask, idx must all be distinct
+                                    t0 = mem64[a0 + x86_enc.XO_RNUM]
+                                    t1 = mem64[a2 + x86_enc.XO_RNUM]
+                                    a5 = mem64[stack + frame.f_inum]
+                                    if t0 == t1 then
+                                        a4 = 0
+                                    elseif t0 == a5 then
+                                        a4 = 0
+                                    elseif t1 == a5 then
+                                        a4 = 0
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    // Check memory size hint: 4 for W==0, 8 for W==1
+                                    t0 = mem64[a1 + x86_enc.XO_SZHINT]
+                                    if t0 ~= 0 then
+                                        t1 = 4
+                                        if s_w ~= 0 then
+                                            t1 = 8
+                                        end
+                                        if t0 ~= t1 then
+                                            a4 = 0
+                                        end
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    // Base must be 0, GP64 (in 64-bit), or GP32 (in 64-bit -> 0x67, or 32-bit)
+                                    t0 = 0
+                                    mem64[stack + frame.f_n67] = t0
+                                    a3 = mem64[stack + frame.f_bcls]
+                                    t1 = mem64[s_ctx + XSC_MODE]
+                                    if a3 == x86_enc.XR_GP64 then
+                                        if t1 ~= 64 then
+                                            a4 = 0
+                                        end
+                                    elseif a3 == x86_enc.XR_GP32 then
+                                        if t1 == 16 then
+                                            a4 = 0
+                                        elseif t1 == 64 then
+                                            t0 = 1
+                                            mem64[stack + frame.f_n67] = t0
+                                        end
+                                    elseif a3 ~= 0 then
+                                        a4 = 0
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    t0 = 0
+                                    mem64[stack + frame.f_disp] = t0
+                                    a0 = mem64[a1 + x86_enc.XO_DISP]
+                                    a5 = 1 // disp_ok
+                                    if a0 ~= 0 then
+                                        invoke expr.eval
+                                        if a3 == 0 then
+                                            a5 = 0
+                                        else
+                                            mem64[stack + frame.f_disp] = r0
+                                            a0 := r0
+                                            a3 = 4
+                                            a4 = 0
+                                            t0 = mem64[s_ctx + XSC_MODE]
+                                            if t0 == 64 then
+                                                t1 = mem64[stack + frame.f_n67]
+                                                if t1 == 0 then
+                                                    a4 = 2
+                                                end
+                                            end
+                                            invoke x86_enc.imm_fits_sz
+                                            if r0 == 0 then
+                                                a5 = 0
+                                            else
+                                                a5 = 1
+                                            end
+                                        end
+                                    end
+                                    if a5 == 0 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 2
+                                        a2 = 1
+                                        a3 = mem64[stack + frame.f_l]
+                                        a4 = s_w
+                                        t0 = mem64[s_ctx + XSC_O2]
+                                        a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[a0 + x86_enc.ES_PFX]
+                                        t0 = mem64[stack + frame.f_n67]
+                                        if t0 ~= 0 then
+                                            a1 |= 16
+                                        end
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = -1
+                                        if t1 ~= a2 then
+                                            t1 += 1
+                                            t1 <<= 16
+                                            a1 |= t1
+                                        end
+                                        mem64[a0 + x86_enc.ES_PFX] = a1
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        mem64[a0 + x86_enc.ES_OP0] = s_op
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        // Build VSIB ModRM + SIB + disp + REX.X + REX.B
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[stack + frame.f_bcls]
+                                        a2 = mem64[stack + frame.f_bnum]
+                                        a3 = mem64[stack + frame.f_inum]
+                                        a4 = mem64[stack + frame.f_sc]
+                                        t0 = 0
+                                        if a4 == 2 then
+                                            t0 = 1
+                                        elseif a4 == 4 then
+                                            t0 = 2
+                                        elseif a4 == 8 then
+                                            t0 = 3
+                                        end
+                                        // REX.X / REX.B
+                                        a5 = mem64[a0 + x86_enc.ES_REX]
+                                        t1 = a3
+                                        t1 &= 8
+                                        if t1 ~= 0 then
+                                            a5 |= 2
+                                        end
+                                        if a1 ~= 0 then
+                                            t1 = a2
+                                            t1 &= 8
+                                            if t1 ~= 0 then
+                                                a5 |= 1
+                                            end
+                                        end
+                                        mem64[a0 + x86_enc.ES_REX] = a5
+                                        // SIB byte = (ss<<6) | ((idx&7)<<3) | (bcls ? (bnum&7) : 5)
+                                        a5 = 5
+                                        if a1 ~= 0 then
+                                            a5 = a2
+                                            a5 &= 7
+                                        end
+                                        t1 = a3
+                                        t1 &= 7
+                                        t1 <<= 3
+                                        t0 <<= 6
+                                        t0 |= t1
+                                        t0 |= a5 // t0 = sib byte
+                                        // Mod (a3) & dbytes (a4)
+                                        a5 = mem64[stack + frame.f_disp]
+                                        if a1 == 0 then
+                                            a3 = 0
+                                            a4 = 4
+                                        elseif a5 == 0 then
+                                            t1 = a2
+                                            t1 &= 7
+                                            if t1 == 5 then
+                                                a3 = 1
+                                                a4 = 1
+                                            else
+                                                a3 = 0
+                                                a4 = 0
+                                            end
+                                        else
+                                            t1 = -128
+                                            if a5 <s t1 then
+                                                a3 = 2
+                                                a4 = 4
+                                            elseif a5 >s 127 then
+                                                a3 = 2
+                                                a4 = 4
+                                            else
+                                                a3 = 1
+                                                a4 = 1
+                                            end
+                                        end
+                                        a1 = mem64[a0 + x86_enc.ES_MODRM]
+                                        a1 |= 1
+                                        a3 <<= 8
+                                        a1 |= a3
+                                        t1 = 4
+                                        t1 <<= 24
+                                        a1 |= t1
+                                        t1 = 1
+                                        t1 <<= 32
+                                        a1 |= t1
+                                        t0 <<= 40
+                                        a1 |= t0
+                                        mem64[a0 + x86_enc.ES_MODRM] = a1
+                                        mem64[a0 + x86_enc.ES_DBYTES] = a4
+                                        mem64[a0 + x86_enc.ES_DISPU32] = a5
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 1d: VEX vcvtps2ph, vextract128, v[p]maskmov*, 4-op vperm2*/vinsert128/vblendv* ----
+// enc_vex_extr_p4(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_vex_extr_p4:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_aux @ abi.s2, s_op1 @ abi.s3, s_mn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_memop: u64), align 16
+            s_ctx = a0
+            s_op1 = 0
+            s_mn = mem64[s_ctx + XSC_MNEM]
+            t0 = mem64[s_ctx + XSC_NOPS]
+            r0 = 0
+            r1 = 0
+            if t0 == 3 then
+                // vcvtps2ph xmm/m64|m128, xmm|ymm, imm8
+                a0 = s_mn
+                addr.near @a1, s_vcvtps2ph
+                invoke sys.streq
+                if r0 ~= 0 then
+                    r0 = 0
+                    r1 = 0
+                    a0 = mem64[s_ctx + XSC_O1]
+                    a1 = mem64[s_ctx + XSC_O2]
+                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                    if t0 == x86_enc.XOP_REG then
+                        t1 = mem64[a0 + x86_enc.XO_RCLS]
+                        a4 = 0
+                        if t1 == x86_enc.XR_XMM then
+                            a4 = 1
+                        elseif t1 == x86_enc.XR_YMM then
+                            a4 = 1
+                        end
+                        if a4 ~= 0 then
+                            t0 = mem64[a1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_IMM then
+                                a0 = mem64[a1 + x86_enc.XO_BASE_CLS]
+                                invoke expr.eval
+                                if a3 == 0 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 := r0
+                                    invoke check_imm8
+                                    if r1 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    else
+                                        s_aux = r0
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 3
+                                        a2 = 1
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a3 = 0
+                                        if t1 == x86_enc.XR_YMM then
+                                            a3 = 1
+                                        end
+                                        a4 = 0
+                                        a5 = 0
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        t0 = 0x1d
+                                        mem64[a0 + x86_enc.ES_OP0] = t0
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a1 = 8
+                                        if t1 == x86_enc.XR_YMM then
+                                            a1 = 16
+                                        end
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        t0 = x86_enc.XR_XMM
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = 1
+                                            mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                            mem64[a0 + x86_enc.ES_IVAL] = s_aux
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    // vextracti128 (0x39) / vextractf128 (0x19) xmm/m, ymm, imm8
+                    s_op = 0x39
+                    a0 = s_mn
+                    addr.near @a1, s_vextracti128
+                    invoke sys.streq
+                    if r0 == 0 then
+                        s_op = 0x19
+                        a0 = s_mn
+                        addr.near @a1, s_vextractf128
+                        invoke sys.streq
+                    end
+                    if r0 ~= 0 then
+                        r0 = 0
+                        r1 = 0
+                        a0 = mem64[s_ctx + XSC_O1]
+                        a1 = mem64[s_ctx + XSC_O2]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            t0 = mem64[a0 + x86_enc.XO_RCLS]
+                            if t0 == x86_enc.XR_YMM then
+                                t0 = mem64[a1 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_IMM then
+                                    a0 = mem64[a1 + x86_enc.XO_BASE_CLS]
+                                    invoke expr.eval
+                                    if a3 == 0 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 := r0
+                                        invoke check_imm8
+                                        if r1 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        else
+                                            s_aux = r0
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_INSN]
+                                            a2 = mem64[s_ctx + XSC_MODE]
+                                            invoke x86_enc.es_init
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = 3
+                                            a2 = 1
+                                            a3 = 1
+                                            a4 = 0
+                                            a5 = 0
+                                            invoke set_vex
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = 1
+                                            mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                            mem64[a0 + x86_enc.ES_OP0] = s_op
+                                            t0 = mem64[s_ctx + XSC_O1]
+                                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                            invoke x86_enc.es_apply_reg_fld
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            mem64[s_ctx + XSC_ARO_OP] = t0
+                                            t0 = x86_enc.XR_XMM
+                                            mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                            t0 = 16
+                                            mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                            a0 = s_ctx
+                                            invoke apply_rm_op
+                                            if r0 == 0 then
+                                                r0 = 0
+                                                r1 = 0
+                                            elseif r0 == 2 then
+                                                r0 = 1
+                                                r1 = 0
+                                                goto .done
+                                            else
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                                mem64[a0 + x86_enc.ES_IVAL] = s_aux
+                                                a1 = mem64[s_ctx + XSC_BEST]
+                                                invoke finish_cand
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    else
+                        // vmaskmovps(2C/2E), vmaskmovpd(2D/2F), vpmaskmovd(8C/8E,W=0), vpmaskmovq(8C/8E,W=1)
+                        s_op = 0x2c
+                        s_aux = 0 // W
+                        a0 = s_mn
+                        addr.near @a1, s_vmaskmovps
+                        invoke sys.streq
+                        if r0 == 0 then
+                            s_op = 0x2d
+                            a0 = s_mn
+                            addr.near @a1, s_vmaskmovpd
+                            invoke sys.streq
+                        end
+                        if r0 == 0 then
+                            s_op = 0x8c
+                            a0 = s_mn
+                            addr.near @a1, s_vpmaskmovd
+                            invoke sys.streq
+                        end
+                        if r0 == 0 then
+                            s_op = 0x8c
+                            s_aux = 1
+                            a0 = s_mn
+                            addr.near @a1, s_vpmaskmovq
+                            invoke sys.streq
+                        end
+                        a4 = r0
+                        r0 = 0
+                        r1 = 0
+                        if a4 ~= 0 then
+                            a1 = mem64[s_ctx + XSC_O1]
+                            t0 = mem64[a1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                a4 = 0
+                                if t1 == x86_enc.XR_XMM then
+                                    a4 = 1
+                                elseif t1 == x86_enc.XR_YMM then
+                                    a4 = 1
+                                end
+                                if a4 ~= 0 then
+                                    a0 = mem64[s_ctx + XSC_O0]
+                                    a2 = mem64[s_ctx + XSC_O2]
+                                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                                    s_op1 = 0 // reg_op
+                                    if t0 == x86_enc.XOP_REG then
+                                        t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                        if t0 == t1 then
+                                            s_op1 = a0
+                                            mem64[stack + frame.f_memop] = a2
+                                        end
+                                    elseif t0 == x86_enc.XOP_MEM then
+                                        t0 = mem64[a2 + x86_enc.XO_KIND]
+                                        if t0 == x86_enc.XOP_REG then
+                                            t0 = mem64[a2 + x86_enc.XO_RCLS]
+                                            if t0 == t1 then
+                                                s_op += 2
+                                                s_op1 = a2
+                                                mem64[stack + frame.f_memop] = a0
+                                            end
+                                        end
+                                    end
+                                    if s_op1 ~= 0 then
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 2
+                                        a2 = 1
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a3 = 0
+                                        if t1 == x86_enc.XR_YMM then
+                                            a3 = 1
+                                        end
+                                        a4 = s_aux
+                                        a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        mem64[a0 + x86_enc.ES_OP0] = s_op
+                                        a1 = mem64[s_op1 + x86_enc.XO_RCLS]
+                                        a2 = mem64[s_op1 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a1 = 16
+                                        if t1 == x86_enc.XR_YMM then
+                                            a1 = 32
+                                        end
+                                        t0 = mem64[stack + frame.f_memop]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        t0 = -3
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            elseif t0 == 4 then
+                // 4-op vperm2i128(46), vperm2f128(06), vinserti128(38), vinsertf128(18)
+                s_op = 0x46
+                s_aux = x86_enc.XR_YMM
+                a0 = s_mn
+                addr.near @a1, s_vperm2i128
+                invoke sys.streq
+                if r0 == 0 then
+                    s_op = 0x06
+                    a0 = s_mn
+                    addr.near @a1, s_vperm2f128
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_op = 0x38
+                    s_aux = x86_enc.XR_XMM
+                    a0 = s_mn
+                    addr.near @a1, s_vinserti128
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_op = 0x18
+                    s_aux = x86_enc.XR_XMM
+                    a0 = s_mn
+                    addr.near @a1, s_vinsertf128
+                    invoke sys.streq
+                end
+                if r0 ~= 0 then
+                    r0 = 0
+                    r1 = 0
+                    a0 = mem64[s_ctx + XSC_O0]
+                    a1 = mem64[s_ctx + XSC_O1]
+                    a2 = mem64[s_ctx + XSC_O3]
+                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                    if t0 == x86_enc.XOP_REG then
+                        t0 = mem64[a1 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            t0 = mem64[a2 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_IMM then
+                                t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_YMM then
+                                    if t1 == x86_enc.XR_YMM then
+                                        a0 = mem64[a2 + x86_enc.XO_BASE_CLS]
+                                        invoke expr.eval
+                                        if a3 == 0 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 := r0
+                                            invoke check_imm8
+                                            if r1 == 0 then
+                                                r0 = 0
+                                                r1 = 0
+                                            else
+                                                s_op1 = r0 // imm8
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_INSN]
+                                                a2 = mem64[s_ctx + XSC_MODE]
+                                                invoke x86_enc.es_init
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = 3
+                                                a2 = 1
+                                                a3 = 1
+                                                a4 = 0
+                                                t0 = mem64[s_ctx + XSC_O1]
+                                                a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke set_vex
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                                mem64[a0 + x86_enc.ES_OP0] = s_op
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke x86_enc.es_apply_reg_fld
+                                                t0 = mem64[s_ctx + XSC_O2]
+                                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                                mem64[s_ctx + XSC_ARO_RCLS] = s_aux
+                                                a1 = 16
+                                                if s_aux == x86_enc.XR_YMM then
+                                                    a1 = 32
+                                                end
+                                                mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                                a0 = s_ctx
+                                                invoke apply_rm_op
+                                                if r0 == 0 then
+                                                    r0 = 0
+                                                    r1 = 0
+                                                elseif r0 == 2 then
+                                                    r0 = 1
+                                                    r1 = 0
+                                                    goto .done
+                                                else
+                                                    a0 = mem64[s_ctx + XSC_ES]
+                                                    t0 = 1
+                                                    mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                                    mem64[a0 + x86_enc.ES_IVAL] = s_op1
+                                                    a1 = mem64[s_ctx + XSC_BEST]
+                                                    invoke finish_cand
+                                                    goto .done
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    // VEX 4-op variable blends: vblendvps(4A), vblendvpd(4B), vpblendvb(4C)
+                    s_op = 0x4a
+                    a0 = s_mn
+                    addr.near @a1, s_vblendvps
+                    invoke sys.streq
+                    if r0 == 0 then
+                        s_op = 0x4b
+                        a0 = s_mn
+                        addr.near @a1, s_vblendvpd
+                        invoke sys.streq
+                    end
+                    if r0 == 0 then
+                        s_op = 0x4c
+                        a0 = s_mn
+                        addr.near @a1, s_vpblendvb
+                        invoke sys.streq
+                    end
+                    a4 = r0
+                    r0 = 0
+                    r1 = 0
+                    if a4 ~= 0 then
+                        a0 = mem64[s_ctx + XSC_O0]
+                        a1 = mem64[s_ctx + XSC_O1]
+                        a2 = mem64[s_ctx + XSC_O3]
+                        a4 = 0
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            t0 = mem64[a1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                t0 = mem64[a2 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_REG then
+                                    t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                    t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                    if t0 == t1 then
+                                        t1 = mem64[a2 + x86_enc.XO_RCLS]
+                                        if t0 == t1 then
+                                            if t0 == x86_enc.XR_XMM then
+                                                a4 = 1
+                                            elseif t0 == x86_enc.XR_YMM then
+                                                a4 = 1
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if a4 ~= 0 then
+                            s_op1 = mem64[a2 + x86_enc.XO_RNUM]
+                            t0 = mem64[s_ctx + XSC_MODE]
+                            if t0 ~= 64 then
+                                if s_op1 >=s 8 then
+                                    a4 = 0
+                                end
+                            end
+                        end
+                        if a4 ~= 0 then
+                            s_op1 <<= 4
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_ctx + XSC_INSN]
+                            a2 = mem64[s_ctx + XSC_MODE]
+                            invoke x86_enc.es_init
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = 3
+                            a2 = 1
+                            t0 = mem64[s_ctx + XSC_O0]
+                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                            a3 = 0
+                            if t1 == x86_enc.XR_YMM then
+                                a3 = 1
+                            end
+                            a4 = 0
+                            t0 = mem64[s_ctx + XSC_O1]
+                            a5 = mem64[t0 + x86_enc.XO_RNUM]
+                            invoke set_vex
+                            a0 = mem64[s_ctx + XSC_ES]
+                            t0 = 1
+                            mem64[a0 + x86_enc.ES_OPLEN] = t0
+                            mem64[a0 + x86_enc.ES_OP0] = s_op
+                            t0 = mem64[s_ctx + XSC_O0]
+                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                            invoke x86_enc.es_apply_reg_fld
+                            t0 = mem64[s_ctx + XSC_O0]
+                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                            mem64[s_ctx + XSC_ARO_RCLS] = t1
+                            a1 = 16
+                            if t1 == x86_enc.XR_YMM then
+                                a1 = 32
+                            end
+                            mem64[s_ctx + XSC_ARO_MSZ] = a1
+                            t0 = mem64[s_ctx + XSC_O2]
+                            mem64[s_ctx + XSC_ARO_OP] = t0
+                            a0 = s_ctx
+                            invoke apply_rm_op
+                            if r0 == 0 then
+                                r0 = 0
+                                r1 = 0
+                            elseif r0 == 2 then
+                                r0 = 1
+                                r1 = 0
+                                goto .done
+                            else
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = 1
+                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                mem64[a0 + x86_enc.ES_IVAL] = s_op1
+                                a1 = mem64[s_ctx + XSC_BEST]
+                                invoke finish_cand
+                                goto .done
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+// ---- Encoder Helper 2a: Legacy SSE / MMX table encoding ----
+// enc_tbl_legacy(ctx: XSimdEncCtx*, packed: u64) -> (handled, ok)
+enc_tbl_legacy:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_pk @ abi.s1, s_imm @ abi.s2, s_op @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_pk = a1
+            r0 = 0
+            r1 = 0
+            t0 = s_pk
+            t0 >>= 36
+            t0 &= 1 // SF_VEXONLY
+            if t0 == 0 then
+                s_aux = s_pk
+                s_aux >>= 24
+                s_aux &= 1 // has_imm8
+                t0 = s_aux
+                t0 += 2
+                t1 = mem64[s_ctx + XSC_NOPS]
+                a2 = 0 // nops_ok
+                if t1 == t0 then
+                    a2 = 1
+                elseif t1 == 3 then
+                    // 3-op implicit xmm0 for sha256rnds2(cb), pblendvb(10), blendvps(14), blendvpd(15)
+                    t0 = s_pk
+                    t0 >>= 30
+                    t0 &= 1 // SF_NOVEX
+                    if t0 ~= 0 then
+                        t0 = s_pk
+                        t0 &= 255
+                        a3 = 0
+                        if t0 == 0xcb then
+                            a3 = 1
+                        elseif t0 == 0x10 then
+                            a3 = 1
+                        elseif t0 == 0x14 then
+                            a3 = 1
+                        elseif t0 == 0x15 then
+                            a3 = 1
+                        end
+                        if a3 ~= 0 then
+                            a0 = mem64[s_ctx + XSC_O2]
+                            t0 = mem64[a0 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_XMM then
+                                    t0 = mem64[a0 + x86_enc.XO_RNUM]
+                                    if t0 == 0 then
+                                        a2 = 1
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if a2 ~= 0 then
+                    s_imm = 0
+                    a2 = 1 // 1=continue, 0=unhandled, 2=err
+                    if s_aux ~= 0 then
+                        a0 = mem64[s_ctx + XSC_O2]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 ~= x86_enc.XOP_IMM then
+                            a2 = 0
+                        else
+                            a0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+                            invoke expr.eval
+                            if a3 == 0 then
+                                a2 = 2
+                            else
+                                a0 := r0
+                                invoke check_imm8
+                                if r1 == 0 then
+                                    a2 = 0
+                                else
+                                    s_imm = r0
+                                    a2 = 1
+                                end
+                            end
+                        end
+                    end
+                    if a2 == 2 then
+                        r0 = 1
+                        r1 = 0
+                        goto .done
+                    elseif a2 == 1 then
+                        a0 = mem64[s_ctx + XSC_O0]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            t1 = s_pk
+                            t1 >>= 37
+                            t1 &= 1 // SF_STONLY
+                            if t1 == 0 then
+                                t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_MM then
+                                    t1 = s_pk
+                                    t1 >>= 38
+                                    t1 &= 1 // SF_MMX
+                                    if t1 ~= 0 then
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = s_pk
+                                        a1 >>= 16
+                                        a1 &= 7
+                                        a2 = s_pk
+                                        a2 &= 255
+                                        invoke set_legacy_op
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        a1 = 8
+                                        t0 = s_pk
+                                        t0 >>= 16
+                                        t0 &= 7
+                                        if t0 == 1 then
+                                            t0 = s_pk
+                                            t0 &= 255
+                                            if t0 >=s 0x60 then
+                                                if t0 <=s 0x62 then
+                                                    a1 = 4
+                                                end
+                                            end
+                                        end
+                                        t0 = s_pk
+                                        t0 >>= 32
+                                        t0 &= 1 // SF_REGONLY
+                                        if t0 ~= 0 then
+                                            a1 = -1
+                                        end
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        t0 = x86_enc.XR_MM
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            if s_aux ~= 0 then
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                                mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                            end
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                elseif t0 == x86_enc.XR_XMM then
+                                    t1 = s_pk
+                                    t1 >>= 39
+                                    t1 &= 1 // SF_MMXONLY
+                                    if t1 == 0 then
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = s_pk
+                                        a1 >>= 20
+                                        a1 &= 3
+                                        invoke set_mand_pp
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = s_pk
+                                        a1 >>= 16
+                                        a1 &= 7
+                                        a2 = s_pk
+                                        a2 &= 255
+                                        invoke set_legacy_op
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        a0 = s_pk
+                                        a1 = 0
+                                        invoke tbl_expect_msz
+                                        a1 = r0
+                                        t0 = s_pk
+                                        t0 >>= 32
+                                        t0 &= 1 // SF_REGONLY
+                                        if t0 ~= 0 then
+                                            a1 = -1
+                                        end
+                                        a2 = x86_enc.XR_XMM
+                                        t0 = s_pk
+                                        t0 >>= 31
+                                        t0 &= 1 // SF_MEMONLY
+                                        if t0 ~= 0 then
+                                            a2 = -3
+                                        end
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        mem64[s_ctx + XSC_ARO_RCLS] = a2
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            if s_aux ~= 0 then
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                                mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                            end
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        elseif t0 == x86_enc.XOP_MEM then
+                            // Legacy SSE/MMX store
+                            s_op = s_pk
+                            s_op >>= 8
+                            s_op &= 255
+                            if s_op ~= 0 then
+                                if s_aux == 0 then
+                                    a1 = mem64[s_ctx + XSC_O1]
+                                    t0 = mem64[a1 + x86_enc.XO_KIND]
+                                    if t0 == x86_enc.XOP_REG then
+                                        t0 = mem64[a1 + x86_enc.XO_RCLS]
+                                        a2 = 0
+                                        if t0 == x86_enc.XR_XMM then
+                                            t1 = s_pk
+                                            t1 >>= 39
+                                            t1 &= 1 // SF_MMXONLY
+                                            if t1 == 0 then
+                                                a2 = 1
+                                            end
+                                        elseif t0 == x86_enc.XR_MM then
+                                            t1 = s_pk
+                                            t1 >>= 38
+                                            t1 &= 1 // SF_MMX
+                                            if t1 ~= 0 then
+                                                a2 = 1
+                                            end
+                                        end
+                                        if a2 ~= 0 then
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_INSN]
+                                            a2 = mem64[s_ctx + XSC_MODE]
+                                            invoke x86_enc.es_init
+                                            t0 = mem64[s_ctx + XSC_O1]
+                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            if t1 ~= x86_enc.XR_MM then
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = s_pk
+                                                a1 >>= 20
+                                                a1 &= 3
+                                                invoke set_mand_pp
+                                            end
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = 1
+                                            a2 = s_op
+                                            invoke set_legacy_op
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = mem64[s_ctx + XSC_O1]
+                                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                            invoke x86_enc.es_apply_reg_fld
+                                            t0 = mem64[s_ctx + XSC_O1]
+                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            if t1 == x86_enc.XR_MM then
+                                                a1 = 8
+                                            else
+                                                a0 = s_pk
+                                                a1 = 0
+                                                invoke tbl_expect_msz
+                                                a1 = r0
+                                            end
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            mem64[s_ctx + XSC_ARO_OP] = t0
+                                            t0 = -3
+                                            mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                            mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                            a0 = s_ctx
+                                            invoke apply_rm_op
+                                            if r0 == 0 then
+                                                r0 = 0
+                                                r1 = 0
+                                            elseif r0 == 2 then
+                                                r0 = 1
+                                                r1 = 0
+                                                goto .done
+                                            else
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_BEST]
+                                                invoke finish_cand
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 2b: VEX table encoding ----
+// enc_tbl_vex(ctx: XSimdEncCtx*, packed: u64) -> (handled, ok)
+enc_tbl_vex:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_pk @ abi.s1, s_imm @ abi.s2, s_is256 @ abi.s3, s_esrc @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_himm: u64, f_stop: u64), align 16
+            s_ctx = a0
+            s_pk = a1
+            s_is256 = 0
+            r0 = 0
+            r1 = 0
+            t0 = s_pk
+            t0 >>= 30
+            t0 &= 1 // SF_NOVEX
+            if t0 == 0 then
+                // Special: 3-op vmovss / vmovsd xmm, xmm, xmm (op=0x10, pp>=2, nops==3)
+                a4 = 0 // handled_vss3
+                t0 = s_pk
+                t0 &= 255
+                if t0 == 0x10 then
+                    t0 = s_pk
+                    t0 >>= 20
+                    t0 &= 3
+                    if t0 >=s 2 then
+                        t1 = mem64[s_ctx + XSC_NOPS]
+                        if t1 == 3 then
+                            a0 = mem64[s_ctx + XSC_O0]
+                            a1 = mem64[s_ctx + XSC_O1]
+                            a2 = mem64[s_ctx + XSC_O2]
+                            t1 = mem64[a0 + x86_enc.XO_KIND]
+                            if t1 == x86_enc.XOP_REG then
+                                t1 = mem64[a1 + x86_enc.XO_KIND]
+                                if t1 == x86_enc.XOP_REG then
+                                    t1 = mem64[a2 + x86_enc.XO_KIND]
+                                    if t1 == x86_enc.XOP_REG then
+                                        t1 = mem64[a0 + x86_enc.XO_RCLS]
+                                        if t1 == x86_enc.XR_XMM then
+                                            t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                            if t1 == x86_enc.XR_XMM then
+                                                t1 = mem64[a2 + x86_enc.XO_RCLS]
+                                                if t1 == x86_enc.XR_XMM then
+                                                    a4 = 1
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if a4 ~= 0 then
+                    a0 = mem64[s_ctx + XSC_ES]
+                    a1 = mem64[s_ctx + XSC_INSN]
+                    a2 = mem64[s_ctx + XSC_MODE]
+                    invoke x86_enc.es_init
+                    a0 = mem64[s_ctx + XSC_ES]
+                    a1 = 1
+                    a2 = s_pk
+                    a2 >>= 20
+                    a2 &= 3
+                    a3 = 0
+                    a4 = 0
+                    t0 = mem64[s_ctx + XSC_O1]
+                    a5 = mem64[t0 + x86_enc.XO_RNUM]
+                    invoke set_vex
+                    a0 = mem64[s_ctx + XSC_ES]
+                    t0 = 1
+                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                    // Canonical 2-byte VEX when dst<8 && src2>=8 (use store_op 0x11)
+                    a1 = mem64[s_ctx + XSC_O0]
+                    a2 = mem64[s_ctx + XSC_O2]
+                    t0 = mem64[a1 + x86_enc.XO_RNUM]
+                    t1 = mem64[a2 + x86_enc.XO_RNUM]
+                    a3 = 0
+                    if t0 <s 8 then
+                        if t1 >=s 8 then
+                            a3 = 1
+                        end
+                    end
+                    if a3 ~= 0 then
+                        t0 = 0x11
+                        mem64[a0 + x86_enc.ES_OP0] = t0
+                        a1 = mem64[a2 + x86_enc.XO_RCLS]
+                        a2 = mem64[a2 + x86_enc.XO_RNUM]
+                        invoke x86_enc.es_apply_reg_fld
+                        a0 = mem64[s_ctx + XSC_ES]
+                        t0 = mem64[s_ctx + XSC_O0]
+                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                        invoke x86_enc.es_apply_rm_reg
+                    else
+                        t0 = 0x10
+                        mem64[a0 + x86_enc.ES_OP0] = t0
+                        t0 = mem64[s_ctx + XSC_O0]
+                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                        invoke x86_enc.es_apply_reg_fld
+                        a0 = mem64[s_ctx + XSC_ES]
+                        t0 = mem64[s_ctx + XSC_O2]
+                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                        invoke x86_enc.es_apply_rm_reg
+                    end
+                    a0 = mem64[s_ctx + XSC_ES]
+                    a1 = mem64[s_ctx + XSC_BEST]
+                    invoke finish_cand
+                    goto .done
+                else
+                    // Check if 2-op store path: (is_2op && nops==2 && o0==MEM) OR (!is_2op && nops==2 && o0==MEM)
+                    t0 = s_pk
+                    t0 >>= 24
+                    t0 &= 1
+                    mem64[stack + frame.f_himm] = t0
+                    a4 = 0 // 0=none, 1=v2_load, 2=v2_store, 3=v3
+                    t1 = s_pk
+                    t1 >>= 25
+                    t1 &= 1 // is_2op_vex
+                    a0 = mem64[s_ctx + XSC_O0]
+                    a1 = mem64[s_ctx + XSC_NOPS]
+                    if t1 ~= 0 then
+                        t0 += 2
+                        if a1 == t0 then
+                            t1 = mem64[a0 + x86_enc.XO_KIND]
+                            if t1 == x86_enc.XOP_REG then
+                                a4 = 1
+                            elseif t1 == x86_enc.XOP_MEM then
+                                a4 = 2
+                            end
+                        end
+                    else
+                        if a1 == 2 then
+                            t1 = mem64[a0 + x86_enc.XO_KIND]
+                            if t1 == x86_enc.XOP_MEM then
+                                a4 = 2
+                            end
+                        else
+                            t0 += 3
+                            if a1 == t0 then
+                                a4 = 3
+                            end
+                        end
+                    end
+
+                    if a4 == 1 then
+                        // 2-op VEX load/reg-reg
+                        s_imm = 0
+                        a2 = 1
+                        t0 = mem64[stack + frame.f_himm]
+                        if t0 ~= 0 then
+                            a0 = mem64[s_ctx + XSC_O2]
+                            t1 = mem64[a0 + x86_enc.XO_KIND]
+                            if t1 ~= x86_enc.XOP_IMM then
+                                a2 = 0
+                            else
+                                a0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+                                invoke expr.eval
+                                if a3 == 0 then
+                                    a2 = 2
+                                else
+                                    a0 := r0
+                                    invoke check_imm8
+                                    if r1 == 0 then
+                                        a2 = 0
+                                    else
+                                        s_imm = r0
+                                        a2 = 1
+                                    end
+                                end
+                            end
+                        end
+                        if a2 == 2 then
+                            r0 = 1
+                            r1 = 0
+                            goto .done
+                        elseif a2 == 1 then
+                            t0 = s_pk
+                            t0 >>= 37
+                            t0 &= 1 // SF_STONLY
+                            if t0 == 0 then
+                                a0 = mem64[s_ctx + XSC_O0]
+                                t1 = mem64[a0 + x86_enc.XO_RCLS]
+                                a3 = 0
+                                if t1 == x86_enc.XR_XMM then
+                                    a3 = 1
+                                    s_is256 = 0
+                                elseif t1 == x86_enc.XR_YMM then
+                                    a3 = 1
+                                    s_is256 = 1
+                                end
+                                // half_dst (bit 28)
+                                if a3 ~= 0 then
+                                    t0 = s_pk
+                                    t0 >>= 28
+                                    t0 &= 1
+                                    if t0 ~= 0 then
+                                        if s_is256 ~= 0 then
+                                            a3 = 0
+                                        else
+                                            a1 = mem64[s_ctx + XSC_O1]
+                                            t1 = mem64[a1 + x86_enc.XO_KIND]
+                                            if t1 == x86_enc.XOP_REG then
+                                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                                if t1 == x86_enc.XR_YMM then
+                                                    s_is256 = 1
+                                                end
+                                            elseif t1 == x86_enc.XOP_MEM then
+                                                t1 = mem64[a1 + x86_enc.XO_SZHINT]
+                                                if t1 == 0 then
+                                                    a3 = 0
+                                                elseif t1 == 32 then
+                                                    s_is256 = 1
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                if a3 ~= 0 then
+                                    if s_is256 ~= 0 then
+                                        t0 = s_pk
+                                        t0 >>= 26
+                                        t0 &= 1 // SF_256
+                                        if t0 == 0 then
+                                            a3 = 0
+                                        end
+                                    end
+                                end
+                                if a3 ~= 0 then
+                                    s_esrc = x86_enc.XR_XMM
+                                    if s_is256 ~= 0 then
+                                        t0 = s_pk
+                                        t0 >>= 29
+                                        t0 &= 1 // SF_HSRC
+                                        if t0 == 0 then
+                                            s_esrc = x86_enc.XR_YMM
+                                        end
+                                    end
+                                    // 2-op vmovss/vmovsd (op=0x10, map=1, pp>=2) is MEM ONLY
+                                    t0 = s_pk
+                                    t0 &= 255
+                                    if t0 == 0x10 then
+                                        t0 = s_pk
+                                        t0 >>= 16
+                                        t0 &= 7
+                                        if t0 == 1 then
+                                            t0 = s_pk
+                                            t0 >>= 20
+                                            t0 &= 3
+                                            if t0 >=s 2 then
+                                                s_esrc = -3
+                                            end
+                                        end
+                                    end
+                                    t0 = s_pk
+                                    t0 >>= 31
+                                    t0 &= 1 // SF_MEMONLY
+                                    if t0 ~= 0 then
+                                        s_esrc = -3
+                                    end
+
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = s_pk
+                                    a1 >>= 16
+                                    a1 &= 7
+                                    a2 = s_pk
+                                    a2 >>= 20
+                                    a2 &= 3
+                                    a3 = s_is256
+                                    a4 = s_pk
+                                    a4 >>= 27
+                                    a4 &= 1
+                                    a5 = 0
+                                    invoke set_vex
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = 1
+                                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                    // Canonical 2-byte VEX for reg-reg moves with store_op when dst<8 && src>=8
+                                    a4 = 0
+                                    a1 = mem64[s_ctx + XSC_O1]
+                                    t0 = mem64[a1 + x86_enc.XO_KIND]
+                                    if t0 == x86_enc.XOP_REG then
+                                        t1 = s_pk
+                                        t1 >>= 8
+                                        t1 &= 255
+                                        if t1 ~= 0 then
+                                            a2 = mem64[s_ctx + XSC_O0]
+                                            t0 = mem64[a2 + x86_enc.XO_RNUM]
+                                            if t0 <s 8 then
+                                                t0 = mem64[a1 + x86_enc.XO_RNUM]
+                                                if t0 >=s 8 then
+                                                    t0 = mem64[a1 + x86_enc.XO_RCLS]
+                                                    if t0 == s_esrc then
+                                                        a4 = t1
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                    if a4 ~= 0 then
+                                        mem64[a0 + x86_enc.ES_OP0] = a4
+                                        a2 = mem64[a1 + x86_enc.XO_RNUM]
+                                        a1 = mem64[a1 + x86_enc.XO_RCLS]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_rm_reg
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    else
+                                        t0 = s_pk
+                                        t0 &= 255
+                                        mem64[a0 + x86_enc.ES_OP0] = t0
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        a0 = s_pk
+                                        a1 = s_is256
+                                        invoke tbl_expect_msz
+                                        a1 = r0
+                                        t0 = s_pk
+                                        t0 >>= 32
+                                        t0 &= 1 // SF_REGONLY
+                                        if t0 ~= 0 then
+                                            a1 = -1
+                                        end
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        mem64[s_ctx + XSC_ARO_RCLS] = s_esrc
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = mem64[stack + frame.f_himm]
+                                            if t0 ~= 0 then
+                                                t0 = 1
+                                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                                mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                            end
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    elseif a4 == 2 then
+                        // VEX 2-op store
+                        t0 = s_pk
+                        t0 >>= 8
+                        t0 &= 255
+                        mem64[stack + frame.f_stop] = t0
+                        t1 = mem64[stack + frame.f_himm]
+                        if t0 ~= 0 then
+                            if t1 == 0 then
+                                a1 = mem64[s_ctx + XSC_O1]
+                                t0 = mem64[a1 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_REG then
+                                    t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                    a3 = 0
+                                    if t1 == x86_enc.XR_XMM then
+                                        a3 = 1
+                                        s_is256 = 0
+                                    elseif t1 == x86_enc.XR_YMM then
+                                        t0 = s_pk
+                                        t0 >>= 26
+                                        t0 &= 1
+                                        if t0 ~= 0 then
+                                            a3 = 1
+                                            s_is256 = 1
+                                        end
+                                    end
+                                    if a3 ~= 0 then
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = s_pk
+                                        a1 >>= 16
+                                        a1 &= 7
+                                        a2 = s_pk
+                                        a2 >>= 20
+                                        a2 &= 3
+                                        a3 = s_is256
+                                        a4 = 0
+                                        a5 = 0
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        t0 = mem64[stack + frame.f_stop]
+                                        mem64[a0 + x86_enc.ES_OP0] = t0
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        a0 = s_pk
+                                        a1 = s_is256
+                                        invoke tbl_expect_msz
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        t0 = -3
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                        mem64[s_ctx + XSC_ARO_MSZ] = r0
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    elseif a4 == 3 then
+                        // 3-op VEX (or 4-op with imm8)
+                        a0 = mem64[s_ctx + XSC_O0]
+                        a1 = mem64[s_ctx + XSC_O1]
+                        a3 = 0
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        t1 = mem64[a1 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            if t1 == x86_enc.XOP_REG then
+                                t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t0 == t1 then
+                                    if t0 == x86_enc.XR_XMM then
+                                        a3 = 1
+                                        s_is256 = 0
+                                    elseif t0 == x86_enc.XR_YMM then
+                                        t1 = s_pk
+                                        t1 >>= 26
+                                        t1 &= 1
+                                        if t1 ~= 0 then
+                                            a3 = 1
+                                            s_is256 = 1
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if a3 ~= 0 then
+                            s_imm = 0
+                            a2 = 1
+                            t0 = mem64[stack + frame.f_himm]
+                            if t0 ~= 0 then
+                                a0 = mem64[s_ctx + XSC_O3]
+                                t1 = mem64[a0 + x86_enc.XO_KIND]
+                                if t1 ~= x86_enc.XOP_IMM then
+                                    a2 = 0
+                                else
+                                    a0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+                                    invoke expr.eval
+                                    if a3 == 0 then
+                                        a2 = 2
+                                    else
+                                        a0 := r0
+                                        invoke check_imm8
+                                        if r1 == 0 then
+                                            a2 = 0
+                                        else
+                                            s_imm = r0
+                                            a2 = 1
+                                        end
+                                    end
+                                end
+                            end
+                            if a2 == 2 then
+                                r0 = 1
+                                r1 = 0
+                                goto .done
+                            elseif a2 == 1 then
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_INSN]
+                                a2 = mem64[s_ctx + XSC_MODE]
+                                invoke x86_enc.es_init
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = s_pk
+                                a1 >>= 16
+                                a1 &= 7
+                                a2 = s_pk
+                                a2 >>= 20
+                                a2 &= 3
+                                a3 = s_is256
+                                a4 = s_pk
+                                a4 >>= 27
+                                a4 &= 1
+                                t0 = mem64[s_ctx + XSC_O1]
+                                a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke set_vex
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = 1
+                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                t0 = s_pk
+                                t0 &= 255
+                                mem64[a0 + x86_enc.ES_OP0] = t0
+                                t0 = mem64[s_ctx + XSC_O0]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_reg_fld
+                                a0 = s_pk
+                                a1 = s_is256
+                                invoke tbl_expect_msz
+                                a1 = r0
+                                t0 = s_pk
+                                t0 >>= 32
+                                t0 &= 1 // SF_REGONLY
+                                if t0 ~= 0 then
+                                    a1 = -1
+                                end
+                                t0 = mem64[s_ctx + XSC_O0]
+                                a2 = mem64[t0 + x86_enc.XO_RCLS]
+                                t0 = s_pk
+                                t0 >>= 31
+                                t0 &= 1 // SF_MEMONLY
+                                if t0 ~= 0 then
+                                    a2 = -3
+                                end
+                                t0 = mem64[s_ctx + XSC_O2]
+                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                mem64[s_ctx + XSC_ARO_RCLS] = a2
+                                mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                a0 = s_ctx
+                                invoke apply_rm_op
+                                if r0 == 0 then
+                                    r0 = 0
+                                    r1 = 0
+                                elseif r0 == 2 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[stack + frame.f_himm]
+                                    if t0 ~= 0 then
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                        mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                    end
+                                    a1 = mem64[s_ctx + XSC_BEST]
+                                    invoke finish_cand
+                                    goto .done
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 2: PCLMULQDQ pseudo-mnemonics + simd_tbl scan ----
+// enc_tbl_simd(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_tbl_simd:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_imm @ abi.s1, s_rm @ abi.s2, s_ptr @ abi.s3, s_bmn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_imm = 0
+            s_bmn = mem64[s_ctx + XSC_BASE_MN]
+            r0 = 0
+            r1 = 0
+            // PCLMULQDQ pseudo-mnemonics: [v]pclmullqlqdq(00), hqlqdq(01), lqhqdq(10), hqhqdq(11)
+            t0 = mem64[s_ctx + XSC_IS_VEX]
+            t0 += 2
+            t1 = mem64[s_ctx + XSC_NOPS]
+            a3 = 0
+            if t1 == t0 then
+                s_imm = 0x00
+                a0 = s_bmn
+                addr.near @a1, s_pclmullqlqdq
+                invoke sys.streq
+                if r0 == 0 then
+                    s_imm = 0x01
+                    a0 = s_bmn
+                    addr.near @a1, s_pclmulhqlqdq
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_imm = 0x10
+                    a0 = s_bmn
+                    addr.near @a1, s_pclmullqhqdq
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_imm = 0x11
+                    a0 = s_bmn
+                    addr.near @a1, s_pclmulhqhqdq
+                    invoke sys.streq
+                end
+                a3 = r0
+            end
+            if a3 ~= 0 then
+                r0 = 0
+                r1 = 0
+                a0 = mem64[s_ctx + XSC_O0]
+                t0 = mem64[a0 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t0 = mem64[a0 + x86_enc.XO_RCLS]
+                    if t0 == x86_enc.XR_XMM then
+                        s_rm = mem64[s_ctx + XSC_O1]
+                        a4 = 1
+                        t0 = mem64[s_ctx + XSC_IS_VEX]
+                        if t0 ~= 0 then
+                            t1 = mem64[s_rm + x86_enc.XO_KIND]
+                            if t1 ~= x86_enc.XOP_REG then
+                                a4 = 0
+                            else
+                                t1 = mem64[s_rm + x86_enc.XO_RCLS]
+                                if t1 ~= x86_enc.XR_XMM then
+                                    a4 = 0
+                                else
+                                    s_rm = mem64[s_ctx + XSC_O2]
+                                end
+                            end
+                        end
+                        if a4 ~= 0 then
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_ctx + XSC_INSN]
+                            a2 = mem64[s_ctx + XSC_MODE]
+                            invoke x86_enc.es_init
+                            a0 = mem64[s_ctx + XSC_ES]
+                            t0 = mem64[s_ctx + XSC_IS_VEX]
+                            if t0 ~= 0 then
+                                a1 = 3
+                                a2 = 1
+                                a3 = 0
+                                a4 = 0
+                                t1 = mem64[s_ctx + XSC_O1]
+                                a5 = mem64[t1 + x86_enc.XO_RNUM]
+                                invoke set_vex
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = 1
+                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                t0 = 0x44
+                                mem64[a0 + x86_enc.ES_OP0] = t0
+                            else
+                                a1 = 1
+                                invoke set_mand_pp
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = 3
+                                a2 = 0x44
+                                invoke set_legacy_op
+                            end
+                            a0 = mem64[s_ctx + XSC_ES]
+                            t0 = mem64[s_ctx + XSC_O0]
+                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                            invoke x86_enc.es_apply_reg_fld
+                            mem64[s_ctx + XSC_ARO_OP] = s_rm
+                            t0 = x86_enc.XR_XMM
+                            mem64[s_ctx + XSC_ARO_RCLS] = t0
+                            t0 = 16
+                            mem64[s_ctx + XSC_ARO_MSZ] = t0
+                            a0 = s_ctx
+                            invoke apply_rm_op
+                            if r0 == 0 then
+                                r0 = 0
+                                r1 = 0
+                            elseif r0 == 2 then
+                                r0 = 1
+                                r1 = 0
+                                goto .done
+                            else
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = 1
+                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                a1 = mem64[s_ctx + XSC_BEST]
+                                invoke finish_cand
+                                goto .done
+                            end
+                        end
+                    end
+                end
+            else
+                // Scan simd_tbl
+                addr.near @s_ptr, simd_tbl
+                s_imm = 0 // found flag
+                while s_imm == 0 do
+                    a1 = mem64[s_ptr]
+                    if a1 == 0 then
+                        s_imm = -1
+                    else
+                        a0 = s_bmn
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            s_imm = 1
+                        else
+                            s_ptr += 16
+                        end
+                    end
+                end
+                if s_imm >s 0 then
+                    a0 = s_ctx
+                    a1 = mem64[s_ptr + 8]
+                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                    if t0 ~= 0 then
+                        invoke enc_tbl_vex
+                        goto .done
+                    else
+                        invoke enc_tbl_legacy
+                        goto .done
+                    end
+                else
+                    r0 = 0
+                    r1 = 0
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 3: Packed Integer Shifts (SSE + VEX + MMX) ----
+// enc_packed_shifts(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_packed_shifts:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_pk @ abi.s1, s_imm @ abi.s2, s_ptr @ abi.s3, s_bmn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_bmn = mem64[s_ctx + XSC_BASE_MN]
+            r0 = 0
+            r1 = 0
+            addr.near @s_ptr, shift_tbl
+            s_imm = 0
+            while s_imm == 0 do
+                a1 = mem64[s_ptr]
+                if a1 == 0 then
+                    s_imm = -1
+                else
+                    a0 = s_bmn
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        s_imm = 1
+                    else
+                        s_ptr += 16
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+            if s_imm >s 0 then
+                s_pk = mem64[s_ptr + 8]
+                t0 = mem64[s_ctx + XSC_IS_VEX]
+                if t0 == 0 then
+                    // Legacy SSE/MMX shift: 2 ops, o0 = XMM or (MM && !imm_only)
+                    t1 = mem64[s_ctx + XSC_NOPS]
+                    if t1 == 2 then
+                        a0 = mem64[s_ctx + XSC_O0]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            t1 = mem64[a0 + x86_enc.XO_RCLS]
+                            a4 = 0
+                            if t1 == x86_enc.XR_XMM then
+                                a4 = 1
+                            elseif t1 == x86_enc.XR_MM then
+                                t0 = s_pk
+                                t0 >>= 24
+                                t0 &= 1
+                                if t0 == 0 then
+                                    a4 = 1
+                                end
+                            end
+                            if a4 ~= 0 then
+                                a1 = mem64[s_ctx + XSC_O1]
+                                t0 = mem64[a1 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_IMM then
+                                    a0 = mem64[a1 + x86_enc.XO_BASE_CLS]
+                                    invoke expr.eval
+                                    if a3 == 0 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 := r0
+                                        invoke check_imm8
+                                        if r1 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        else
+                                            s_imm = r0
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_INSN]
+                                            a2 = mem64[s_ctx + XSC_MODE]
+                                            invoke x86_enc.es_init
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            if t1 ~= x86_enc.XR_MM then
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = 1
+                                                invoke set_mand_pp
+                                            end
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = 1
+                                            a2 = s_pk
+                                            a2 >>= 8
+                                            a2 &= 255
+                                            invoke set_legacy_op
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = s_pk
+                                            t0 >>= 16
+                                            t0 &= 7
+                                            t0 <<= 16
+                                            mem64[a0 + x86_enc.ES_MODRM] = t0
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                            invoke x86_enc.es_apply_rm_reg
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = 1
+                                            mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                            mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                else
+                                    t0 = s_pk
+                                    t0 >>= 24
+                                    t0 &= 1 // imm_only
+                                    if t0 == 0 then
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        if t1 ~= x86_enc.XR_MM then
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = 1
+                                            invoke set_mand_pp
+                                        end
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 1
+                                        a2 = s_pk
+                                        a2 &= 255
+                                        invoke set_legacy_op
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a1 = 16
+                                        if t1 == x86_enc.XR_MM then
+                                            a1 = 8
+                                        end
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        mem64[s_ctx + XSC_ARO_RCLS] = t1
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    // VEX packed shift: 3 ops, o0 & o1 matching XMM/YMM
+                    t1 = mem64[s_ctx + XSC_NOPS]
+                    if t1 == 3 then
+                        a0 = mem64[s_ctx + XSC_O0]
+                        a1 = mem64[s_ctx + XSC_O1]
+                        a4 = 0
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        t1 = mem64[a1 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            if t1 == x86_enc.XOP_REG then
+                                t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t0 == t1 then
+                                    if t0 == x86_enc.XR_XMM then
+                                        a4 = 1
+                                    elseif t0 == x86_enc.XR_YMM then
+                                        a4 = 1
+                                    end
+                                end
+                            end
+                        end
+                        if a4 ~= 0 then
+                            a2 = mem64[s_ctx + XSC_O2]
+                            t0 = mem64[a2 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_IMM then
+                                a0 = mem64[a2 + x86_enc.XO_BASE_CLS]
+                                invoke expr.eval
+                                if a3 == 0 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 := r0
+                                    invoke check_imm8
+                                    if r1 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    else
+                                        s_imm = r0
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 1
+                                        a2 = 1
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a3 = 0
+                                        if t1 == x86_enc.XR_YMM then
+                                            a3 = 1
+                                        end
+                                        a4 = 0
+                                        a5 = mem64[t0 + x86_enc.XO_RNUM] // vvvv = o0!
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        t0 = s_pk
+                                        t0 >>= 8
+                                        t0 &= 255
+                                        mem64[a0 + x86_enc.ES_OP0] = t0
+                                        t0 = s_pk
+                                        t0 >>= 16
+                                        t0 &= 7
+                                        t0 <<= 16
+                                        mem64[a0 + x86_enc.ES_MODRM] = t0
+                                        t0 = mem64[s_ctx + XSC_O1]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_rm_reg
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                        mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                end
+                            else
+                                t0 = s_pk
+                                t0 >>= 24
+                                t0 &= 1 // imm_only
+                                if t0 == 0 then
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = 1
+                                    a2 = 1
+                                    t0 = mem64[s_ctx + XSC_O0]
+                                    t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                    a3 = 0
+                                    if t1 == x86_enc.XR_YMM then
+                                        a3 = 1
+                                    end
+                                    a4 = 0
+                                    t0 = mem64[s_ctx + XSC_O1]
+                                    a5 = mem64[t0 + x86_enc.XO_RNUM]
+                                    invoke set_vex
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = 1
+                                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                    t0 = s_pk
+                                    t0 &= 255
+                                    mem64[a0 + x86_enc.ES_OP0] = t0
+                                    t0 = mem64[s_ctx + XSC_O0]
+                                    a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                    a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                    invoke x86_enc.es_apply_reg_fld
+                                    t0 = mem64[s_ctx + XSC_O2]
+                                    mem64[s_ctx + XSC_ARO_OP] = t0
+                                    t0 = x86_enc.XR_XMM
+                                    mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                    t0 = 16
+                                    mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                    a0 = s_ctx
+                                    invoke apply_rm_op
+                                    if r0 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    elseif r0 == 2 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+// ---- Encoder Helper 4a/4b/4c: GP <-> XMM Conversions & Masks ----
+// enc_conv_msk(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_conv_msk:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_pp @ abi.s1, s_op @ abi.s2, s_gsz @ abi.s3, s_bmn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_bmn = mem64[s_ctx + XSC_BASE_MN]
+            r0 = 0
+            r1 = 0
+
+            // 4a. cvtsi2ss (pp=2) / cvtsi2sd (pp=3)
+            s_pp = 2
+            a0 = s_bmn
+            addr.near @a1, s_cvtsi2ss
+            invoke sys.streq
+            if r0 == 0 then
+                s_pp = 3
+                a0 = s_bmn
+                addr.near @a1, s_cvtsi2sd
+                invoke sys.streq
+            end
+            if r0 ~= 0 then
+                r0 = 0
+                r1 = 0
+                t0 = mem64[s_ctx + XSC_IS_VEX]
+                t0 += 2
+                t1 = mem64[s_ctx + XSC_NOPS]
+                if t1 == t0 then
+                    a0 = mem64[s_ctx + XSC_O0]
+                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                    if t0 == x86_enc.XOP_REG then
+                        t0 = mem64[a0 + x86_enc.XO_RCLS]
+                        if t0 == x86_enc.XR_XMM then
+                            s_op = mem64[s_ctx + XSC_O1] // src
+                            a4 = 1
+                            t0 = mem64[s_ctx + XSC_IS_VEX]
+                            if t0 ~= 0 then
+                                t1 = mem64[s_op + x86_enc.XO_KIND]
+                                if t1 ~= x86_enc.XOP_REG then
+                                    a4 = 0
+                                else
+                                    t1 = mem64[s_op + x86_enc.XO_RCLS]
+                                    if t1 ~= x86_enc.XR_XMM then
+                                        a4 = 0
+                                    else
+                                        s_op = mem64[s_ctx + XSC_O2]
+                                    end
+                                end
+                            end
+                            if a4 ~= 0 then
+                                s_gsz = 0
+                                t0 = mem64[s_op + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_REG then
+                                    a0 = mem64[s_op + x86_enc.XO_RCLS]
+                                    invoke x86_enc.is_gp
+                                    if r0 ~= 0 then
+                                        a0 = mem64[s_op + x86_enc.XO_RCLS]
+                                        invoke x86_enc.reg_size
+                                        s_gsz = r0
+                                    end
+                                elseif t0 == x86_enc.XOP_MEM then
+                                    s_gsz = mem64[s_op + x86_enc.XO_SZHINT]
+                                    if s_gsz == 0 then
+                                        t1 = mem64[s_ctx + XSC_MODE]
+                                        if t1 ~= 64 then
+                                            s_gsz = 4
+                                        end
+                                    end
+                                end
+                                a4 = 0
+                                if s_gsz == 4 then
+                                    a4 = 1
+                                elseif s_gsz == 8 then
+                                    t1 = mem64[s_ctx + XSC_MODE]
+                                    if t1 == 64 then
+                                        a4 = 1
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        a1 = 1
+                                        a2 = s_pp
+                                        a3 = 0
+                                        a4 = 0
+                                        if s_gsz == 8 then
+                                            a4 = 1
+                                        end
+                                        t1 = mem64[s_ctx + XSC_O1]
+                                        a5 = mem64[t1 + x86_enc.XO_RNUM]
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        t0 = 0x2a
+                                        mem64[a0 + x86_enc.ES_OP0] = t0
+                                    else
+                                        a1 = s_pp
+                                        invoke set_mand_pp
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        if s_gsz == 8 then
+                                            t0 = mem64[a0 + x86_enc.ES_REX]
+                                            t0 |= 8
+                                            mem64[a0 + x86_enc.ES_REX] = t0
+                                        end
+                                        a1 = 1
+                                        a2 = 0x2a
+                                        invoke set_legacy_op
+                                    end
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_O0]
+                                    a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                    a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                    invoke x86_enc.es_apply_reg_fld
+                                    mem64[s_ctx + XSC_ARO_OP] = s_op
+                                    t0 = -1
+                                    mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                    mem64[s_ctx + XSC_ARO_MSZ] = s_gsz
+                                    a0 = s_ctx
+                                    invoke apply_rm_op
+                                    if r0 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    elseif r0 == 2 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                else
+                                    r0 = 0
+                                    r1 = 0
+                                end
+                            end
+                        end
+                    end
+                end
+            else
+                r0 = 0
+                r1 = 0
+                t0 = mem64[s_ctx + XSC_NOPS]
+                if t0 == 2 then
+                    // 4b. cvttss2si(2,2c), cvttsd2si(3,2c), cvtss2si(2,2d), cvtsd2si(3,2d)
+                    s_pp = 2
+                    s_op = 0x2c
+                    a0 = s_bmn
+                    addr.near @a1, s_cvttss2si
+                    invoke sys.streq
+                    if r0 == 0 then
+                        s_pp = 3
+                        s_op = 0x2c
+                        a0 = s_bmn
+                        addr.near @a1, s_cvttsd2si
+                        invoke sys.streq
+                    end
+                    if r0 == 0 then
+                        s_pp = 2
+                        s_op = 0x2d
+                        a0 = s_bmn
+                        addr.near @a1, s_cvtss2si
+                        invoke sys.streq
+                    end
+                    if r0 == 0 then
+                        s_pp = 3
+                        s_op = 0x2d
+                        a0 = s_bmn
+                        addr.near @a1, s_cvtsd2si
+                        invoke sys.streq
+                    end
+                    if r0 ~= 0 then
+                        r0 = 0
+                        r1 = 0
+                        a0 = mem64[s_ctx + XSC_O0]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            a0 = mem64[a0 + x86_enc.XO_RCLS]
+                            invoke x86_enc.is_gp
+                            if r0 ~= 0 then
+                                t0 = mem64[s_ctx + XSC_O0]
+                                a0 = mem64[t0 + x86_enc.XO_RCLS]
+                                invoke x86_enc.reg_size
+                                s_gsz = r0
+                                a4 = 0
+                                if s_gsz == 4 then
+                                    a4 = 1
+                                elseif s_gsz == 8 then
+                                    t0 = mem64[s_ctx + XSC_MODE]
+                                    if t0 == 64 then
+                                        a4 = 1
+                                    end
+                                end
+                                if a4 ~= 0 then
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        a1 = 1
+                                        a2 = s_pp
+                                        a3 = 0
+                                        a4 = 0
+                                        if s_gsz == 8 then
+                                            a4 = 1
+                                        end
+                                        a5 = 0
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        mem64[a0 + x86_enc.ES_OP0] = s_op
+                                    else
+                                        a1 = s_pp
+                                        invoke set_mand_pp
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        if s_gsz == 8 then
+                                            t0 = mem64[a0 + x86_enc.ES_REX]
+                                            t0 |= 8
+                                            mem64[a0 + x86_enc.ES_REX] = t0
+                                        end
+                                        a1 = 1
+                                        a2 = s_op
+                                        invoke set_legacy_op
+                                    end
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_O0]
+                                    a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                    a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                    invoke x86_enc.es_apply_reg_fld
+                                    a1 = 4
+                                    if s_pp == 3 then
+                                        a1 = 8
+                                    end
+                                    t0 = mem64[s_ctx + XSC_O1]
+                                    mem64[s_ctx + XSC_ARO_OP] = t0
+                                    t0 = x86_enc.XR_XMM
+                                    mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                    mem64[s_ctx + XSC_ARO_MSZ] = a1
+                                    a0 = s_ctx
+                                    invoke apply_rm_op
+                                    if r0 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    elseif r0 == 2 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                else
+                                    r0 = 0
+                                    r1 = 0
+                                end
+                            else
+                                r0 = 0
+                                r1 = 0
+                            end
+                        end
+                    else
+                        // 4c. pmovmskb(1,D7), movmskps(0,50), movmskpd(1,50)
+                        s_pp = 1
+                        s_op = 0xd7
+                        a0 = s_bmn
+                        addr.near @a1, s_pmovmskb
+                        invoke sys.streq
+                        if r0 == 0 then
+                            s_pp = 0
+                            s_op = 0x50
+                            a0 = s_bmn
+                            addr.near @a1, s_movmskps
+                            invoke sys.streq
+                        end
+                        if r0 == 0 then
+                            s_pp = 1
+                            s_op = 0x50
+                            a0 = s_bmn
+                            addr.near @a1, s_movmskpd
+                            invoke sys.streq
+                        end
+                        a4 = r0
+                        r0 = 0
+                        r1 = 0
+                        if a4 ~= 0 then
+                            a0 = mem64[s_ctx + XSC_O0]
+                            a1 = mem64[s_ctx + XSC_O1]
+                            t0 = mem64[a0 + x86_enc.XO_KIND]
+                            t1 = mem64[a1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                if t1 == x86_enc.XOP_REG then
+                                    t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                    a4 = 0
+                                    if t1 == x86_enc.XR_XMM then
+                                        a4 = 1
+                                    elseif t1 == x86_enc.XR_MM then
+                                        t0 = mem64[s_ctx + XSC_IS_VEX]
+                                        if t0 == 0 then
+                                            if s_op == 0xd7 then
+                                                s_pp = 0
+                                                a4 = 1
+                                            end
+                                        end
+                                    elseif t1 == x86_enc.XR_YMM then
+                                        t0 = mem64[s_ctx + XSC_IS_VEX]
+                                        if t0 ~= 0 then
+                                            a4 = 1
+                                        end
+                                    end
+                                    if a4 ~= 0 then
+                                        a0 = mem64[a0 + x86_enc.XO_RCLS]
+                                        invoke x86_enc.is_gp
+                                        if r0 ~= 0 then
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            a0 = mem64[t0 + x86_enc.XO_RCLS]
+                                            invoke x86_enc.reg_size
+                                            a4 = 0
+                                            if r0 == 4 then
+                                                a4 = 1
+                                            elseif r0 == 8 then
+                                                t0 = mem64[s_ctx + XSC_MODE]
+                                                if t0 == 64 then
+                                                    a4 = 1
+                                                end
+                                            end
+                                            if a4 ~= 0 then
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_INSN]
+                                                a2 = mem64[s_ctx + XSC_MODE]
+                                                invoke x86_enc.es_init
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = mem64[s_ctx + XSC_IS_VEX]
+                                                if t0 ~= 0 then
+                                                    a1 = 1
+                                                    a2 = s_pp
+                                                    t0 = mem64[s_ctx + XSC_O1]
+                                                    t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                    a3 = 0
+                                                    if t1 == x86_enc.XR_YMM then
+                                                        a3 = 1
+                                                    end
+                                                    a4 = 0
+                                                    a5 = 0
+                                                    invoke set_vex
+                                                    a0 = mem64[s_ctx + XSC_ES]
+                                                    t0 = 1
+                                                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                                    mem64[a0 + x86_enc.ES_OP0] = s_op
+                                                else
+                                                    a1 = s_pp
+                                                    invoke set_mand_pp
+                                                    a0 = mem64[s_ctx + XSC_ES]
+                                                    a1 = 1
+                                                    a2 = s_op
+                                                    invoke set_legacy_op
+                                                end
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = mem64[s_ctx + XSC_O0]
+                                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke x86_enc.es_apply_reg_fld
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                t0 = mem64[s_ctx + XSC_O1]
+                                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                                invoke x86_enc.es_apply_rm_reg
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_BEST]
+                                                invoke finish_cand
+                                                goto .done
+                                            else
+                                                r0 = 0
+                                                r1 = 0
+                                            end
+                                        else
+                                            r0 = 0
+                                            r1 = 0
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 4d: [v]movd / [v]movq ----
+// enc_movdq(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_movdq:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_isq @ abi.s1, s_op @ abi.s2, s_reg @ abi.s3, s_rm @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_reg = 0
+            s_rm = 0
+            r0 = 0
+            r1 = 0
+            t0 = mem64[s_ctx + XSC_NOPS]
+            if t0 == 2 then
+                s_isq = 0
+                a0 = mem64[s_ctx + XSC_BASE_MN]
+                addr.near @a1, s_movd
+                invoke sys.streq
+                if r0 == 0 then
+                    s_isq = 1
+                    a0 = mem64[s_ctx + XSC_BASE_MN]
+                    addr.near @a1, s_movq
+                    invoke sys.streq
+                end
+                a3 = r0
+                r0 = 0
+                r1 = 0
+                if a3 ~= 0 then
+                    a0 = mem64[s_ctx + XSC_O0]
+                    a1 = mem64[s_ctx + XSC_O1]
+                    a4 = 0 // mm_side: 0=none, 1=o0 is mm, 2=o1 is mm
+                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                    if t0 == 0 then
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 == x86_enc.XOP_REG then
+                            t0 = mem64[a0 + x86_enc.XO_RCLS]
+                            if t0 == x86_enc.XR_MM then
+                                a4 = 1
+                            end
+                        end
+                        if a4 == 0 then
+                            t0 = mem64[a1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                t0 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_MM then
+                                    a4 = 2
+                                end
+                            end
+                        end
+                    end
+                    if a4 ~= 0 then
+                        // MMX movd / movq
+                        if a4 == 1 then
+                            s_reg = a0
+                            s_rm = a1
+                        else
+                            s_reg = a1
+                            s_rm = a0
+                        end
+                        if s_isq == 0 then
+                            s_op = 0x6e
+                            if a4 == 2 then
+                                s_op = 0x7e
+                            end
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_ctx + XSC_INSN]
+                            a2 = mem64[s_ctx + XSC_MODE]
+                            invoke x86_enc.es_init
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = 1
+                            a2 = s_op
+                            invoke set_legacy_op
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_reg + x86_enc.XO_RCLS]
+                            a2 = mem64[s_reg + x86_enc.XO_RNUM]
+                            invoke x86_enc.es_apply_reg_fld
+                            mem64[s_ctx + XSC_ARO_OP] = s_rm
+                            t0 = x86_enc.XR_GP32
+                            mem64[s_ctx + XSC_ARO_RCLS] = t0
+                            t0 = 4
+                            mem64[s_ctx + XSC_ARO_MSZ] = t0
+                            a0 = s_ctx
+                            invoke apply_rm_op
+                            if r0 == 0 then
+                                r0 = 0
+                                r1 = 0
+                            elseif r0 == 2 then
+                                r0 = 1
+                                r1 = 0
+                                goto .done
+                            else
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_BEST]
+                                invoke finish_cand
+                                goto .done
+                            end
+                        else
+                            // MMX movq: GP64 (REX.W 0F 6E/7E) or MM/m64 (0F 6F/7F)
+                            t0 = mem64[s_rm + x86_enc.XO_KIND]
+                            a3 = 0 // is_gp64
+                            if t0 == x86_enc.XOP_REG then
+                                t0 = mem64[s_rm + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_GP64 then
+                                    a3 = 1
+                                end
+                            end
+                            if a3 ~= 0 then
+                                t0 = mem64[s_ctx + XSC_MODE]
+                                if t0 == 64 then
+                                    s_op = 0x6e
+                                    if a4 == 2 then
+                                        s_op = 0x7e
+                                    end
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[a0 + x86_enc.ES_REX]
+                                    t0 |= 8
+                                    mem64[a0 + x86_enc.ES_REX] = t0
+                                    a1 = 1
+                                    a2 = s_op
+                                    invoke set_legacy_op
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_reg + x86_enc.XO_RCLS]
+                                    a2 = mem64[s_reg + x86_enc.XO_RNUM]
+                                    invoke x86_enc.es_apply_reg_fld
+                                    mem64[s_ctx + XSC_ARO_OP] = s_rm
+                                    t0 = x86_enc.XR_GP64
+                                    mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                    t0 = -1
+                                    mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                    a0 = s_ctx
+                                    invoke apply_rm_op
+                                    if r0 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    elseif r0 == 2 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                end
+                            else
+                                s_op = 0x6f
+                                if a4 == 2 then
+                                    s_op = 0x7f
+                                end
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_INSN]
+                                a2 = mem64[s_ctx + XSC_MODE]
+                                invoke x86_enc.es_init
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = 1
+                                a2 = s_op
+                                invoke set_legacy_op
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_reg + x86_enc.XO_RCLS]
+                                a2 = mem64[s_reg + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_reg_fld
+                                mem64[s_ctx + XSC_ARO_OP] = s_rm
+                                t0 = x86_enc.XR_MM
+                                mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                t0 = 8
+                                mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                a0 = s_ctx
+                                invoke apply_rm_op
+                                if r0 == 0 then
+                                    r0 = 0
+                                    r1 = 0
+                                elseif r0 == 2 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_BEST]
+                                    invoke finish_cand
+                                    goto .done
+                                end
+                            end
+                        end
+                    else
+                        // XMM movd / movq
+                        a4 = 0 // 1=case1a, 2=case1b, 3=case2/3
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        t1 = mem64[a1 + x86_enc.XO_KIND]
+                        if s_isq ~= 0 then
+                            if t0 == x86_enc.XOP_REG then
+                                a2 = mem64[a0 + x86_enc.XO_RCLS]
+                                if a2 == x86_enc.XR_XMM then
+                                    if t1 == x86_enc.XOP_MEM then
+                                        a4 = 1
+                                    elseif t1 == x86_enc.XOP_REG then
+                                        a2 = mem64[a1 + x86_enc.XO_RCLS]
+                                        if a2 == x86_enc.XR_XMM then
+                                            a4 = 1
+                                        end
+                                    end
+                                end
+                            elseif t0 == x86_enc.XOP_MEM then
+                                a4 = 2
+                            end
+                        end
+                        if a4 == 0 then
+                            a4 = 3
+                        end
+                        if a4 == 1 then
+                            // Case 1a: [v]movq xmm, xmm/m64
+                            a0 = mem64[s_ctx + XSC_ES]
+                            a1 = mem64[s_ctx + XSC_INSN]
+                            a2 = mem64[s_ctx + XSC_MODE]
+                            invoke x86_enc.es_init
+                            t0 = mem64[s_ctx + XSC_IS_VEX]
+                            a3 = 0 // canonical 2-byte VEX D6?
+                            if t0 ~= 0 then
+                                a1 = mem64[s_ctx + XSC_O1]
+                                t1 = mem64[a1 + x86_enc.XO_KIND]
+                                if t1 == x86_enc.XOP_REG then
+                                    a0 = mem64[s_ctx + XSC_O0]
+                                    t1 = mem64[a0 + x86_enc.XO_RNUM]
+                                    if t1 <s 8 then
+                                        t1 = mem64[a1 + x86_enc.XO_RNUM]
+                                        if t1 >=s 8 then
+                                            a3 = 1
+                                        end
+                                    end
+                                end
+                            end
+                            if a3 ~= 0 then
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = 1
+                                a2 = 1
+                                a3 = 0
+                                a4 = 0
+                                a5 = 0
+                                invoke set_vex
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = 1
+                                mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                t0 = 0xd6
+                                mem64[a0 + x86_enc.ES_OP0] = t0
+                                t0 = mem64[s_ctx + XSC_O1]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_reg_fld
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_O0]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_rm_reg
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_BEST]
+                                invoke finish_cand
+                                goto .done
+                            else
+                                a0 = mem64[s_ctx + XSC_ES]
+                                if t0 ~= 0 then
+                                    a1 = 1
+                                    a2 = 2
+                                    a3 = 0
+                                    a4 = 0
+                                    a5 = 0
+                                    invoke set_vex
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = 1
+                                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                    t0 = 0x7e
+                                    mem64[a0 + x86_enc.ES_OP0] = t0
+                                else
+                                    a1 = 2
+                                    invoke set_mand_pp
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = 1
+                                    a2 = 0x7e
+                                    invoke set_legacy_op
+                                end
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_O0]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_reg_fld
+                                t0 = mem64[s_ctx + XSC_O1]
+                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                t0 = x86_enc.XR_XMM
+                                mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                t0 = 8
+                                mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                a0 = s_ctx
+                                invoke apply_rm_op
+                                if r0 == 0 then
+                                    r0 = 0
+                                    r1 = 0
+                                elseif r0 == 2 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_BEST]
+                                    invoke finish_cand
+                                    goto .done
+                                end
+                            end
+                        elseif a4 == 2 then
+                            // Case 1b: [v]movq m64, xmm
+                            if t1 == x86_enc.XOP_REG then
+                                t0 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_XMM then
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        a1 = 1
+                                        a2 = 1
+                                        a3 = 0
+                                        a4 = 0
+                                        a5 = 0
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        t0 = 0xd6
+                                        mem64[a0 + x86_enc.ES_OP0] = t0
+                                    else
+                                        a1 = 1
+                                        invoke set_mand_pp
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = 1
+                                        a2 = 0xd6
+                                        invoke set_legacy_op
+                                    end
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_O1]
+                                    a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                    a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                    invoke x86_enc.es_apply_reg_fld
+                                    t0 = mem64[s_ctx + XSC_O0]
+                                    mem64[s_ctx + XSC_ARO_OP] = t0
+                                    t0 = -3
+                                    mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                    t0 = 8
+                                    mem64[s_ctx + XSC_ARO_MSZ] = t0
+                                    a0 = s_ctx
+                                    invoke apply_rm_op
+                                    if r0 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    elseif r0 == 2 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                end
+                            end
+                        else
+                            // Case 2/3: movd xmm, r/m32 (6E) / movq xmm, r64 (6E, W=1) / store (7E)
+                            a3 = 1
+                            if s_isq ~= 0 then
+                                a2 = mem64[s_ctx + XSC_MODE]
+                                if a2 ~= 64 then
+                                    a3 = 0
+                                end
+                            end
+                            if a3 ~= 0 then
+                                s_op = 0
+                                if t0 == x86_enc.XOP_REG then
+                                    a2 = mem64[a0 + x86_enc.XO_RCLS]
+                                    if a2 == x86_enc.XR_XMM then
+                                        s_op = 0x6e
+                                        s_reg = a0
+                                        s_rm = a1
+                                    end
+                                end
+                                if s_op == 0 then
+                                    if t1 == x86_enc.XOP_REG then
+                                        a2 = mem64[a1 + x86_enc.XO_RCLS]
+                                        if a2 == x86_enc.XR_XMM then
+                                            s_op = 0x7e
+                                            s_reg = a1
+                                            s_rm = a0
+                                        end
+                                    end
+                                end
+                                if s_op ~= 0 then
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_ctx + XSC_INSN]
+                                    a2 = mem64[s_ctx + XSC_MODE]
+                                    invoke x86_enc.es_init
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        a1 = 1
+                                        a2 = 1
+                                        a3 = 0
+                                        a4 = s_isq
+                                        a5 = 0
+                                        invoke set_vex
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = 1
+                                        mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                        mem64[a0 + x86_enc.ES_OP0] = s_op
+                                    else
+                                        a1 = 1
+                                        invoke set_mand_pp
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        if s_isq ~= 0 then
+                                            t0 = mem64[a0 + x86_enc.ES_REX]
+                                            t0 |= 8
+                                            mem64[a0 + x86_enc.ES_REX] = t0
+                                        end
+                                        a1 = 1
+                                        a2 = s_op
+                                        invoke set_legacy_op
+                                    end
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = mem64[s_reg + x86_enc.XO_RCLS]
+                                    a2 = mem64[s_reg + x86_enc.XO_RNUM]
+                                    invoke x86_enc.es_apply_reg_fld
+                                    a1 = x86_enc.XR_GP32
+                                    a2 = 4
+                                    if s_isq ~= 0 then
+                                        a1 = x86_enc.XR_GP64
+                                        a2 = -1
+                                    end
+                                    mem64[s_ctx + XSC_ARO_OP] = s_rm
+                                    mem64[s_ctx + XSC_ARO_RCLS] = a1
+                                    mem64[s_ctx + XSC_ARO_MSZ] = a2
+                                    a0 = s_ctx
+                                    invoke apply_rm_op
+                                    if r0 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    elseif r0 == 2 then
+                                        r0 = 1
+                                        r1 = 0
+                                        goto .done
+                                    else
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_BEST]
+                                        invoke finish_cand
+                                        goto .done
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Encoder Helper 4e/4f/4g: pextr*, extractps, pinsr*, movnti, MMX/SSE bridge ----
+// enc_pextr_pinsr_mmx(ctx: XSimdEncCtx*) -> (handled, ok)
+enc_pextr_pinsr_mmx:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_op @ abi.s1, s_aux @ abi.s2, s_imm @ abi.s3, s_bmn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_src: u64), align 16
+            s_ctx = a0
+            s_op = 0
+            s_aux = 0
+            s_bmn = mem64[s_ctx + XSC_BASE_MN]
+            r0 = 0
+            r1 = 0
+            a4 = 0 // matched_pextr
+
+            // 4e. pextrb(14), pextrw(15/C5), pextrd(16,0), pextrq(16,1), extractps(17) (3 ops)
+            t0 = mem64[s_ctx + XSC_NOPS]
+            if t0 == 3 then
+                s_op = 0x14
+                s_aux = 0
+                a0 = s_bmn
+                addr.near @a1, s_pextrb
+                invoke sys.streq
+                if r0 == 0 then
+                    s_op = 0x15
+                    a0 = s_bmn
+                    addr.near @a1, s_pextrw
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_op = 0x16
+                    a0 = s_bmn
+                    addr.near @a1, s_pextrd
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_op = 0x16
+                    s_aux = 1
+                    a0 = s_bmn
+                    addr.near @a1, s_pextrq
+                    invoke sys.streq
+                end
+                if r0 == 0 then
+                    s_op = 0x17
+                    s_aux = 0
+                    a0 = s_bmn
+                    addr.near @a1, s_extractps
+                    invoke sys.streq
+                end
+                a4 = r0
+            end
+            r0 = 0
+            r1 = 0
+            if a4 ~= 0 then
+                a3 = 1
+                if s_aux ~= 0 then
+                    t0 = mem64[s_ctx + XSC_MODE]
+                    if t0 ~= 64 then
+                        a3 = 0
+                    end
+                end
+                if a3 ~= 0 then
+                    a0 = mem64[s_ctx + XSC_O1]
+                    a1 = mem64[s_ctx + XSC_O2]
+                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                    t1 = mem64[a1 + x86_enc.XO_KIND]
+                    if t0 ~= x86_enc.XOP_REG then
+                        a3 = 0
+                    elseif t1 ~= x86_enc.XOP_IMM then
+                        a3 = 0
+                    else
+                        t0 = mem64[a0 + x86_enc.XO_RCLS]
+                        if t0 == x86_enc.XR_XMM then
+                            a3 = 1
+                        elseif t0 == x86_enc.XR_MM then
+                            t1 = mem64[s_ctx + XSC_IS_VEX]
+                            if t1 ~= 0 then
+                                a3 = 0
+                            elseif s_op ~= 0x15 then
+                                a3 = 0
+                            else
+                                t1 = mem64[s_ctx + XSC_O0]
+                                t1 = mem64[t1 + x86_enc.XO_KIND]
+                                if t1 ~= x86_enc.XOP_REG then
+                                    a3 = 0
+                                end
+                            end
+                        else
+                            a3 = 0
+                        end
+                    end
+                end
+                if a3 ~= 0 then
+                    a0 = mem64[s_ctx + XSC_O2]
+                    a0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        r0 = 1
+                        r1 = 0
+                        goto .done
+                    else
+                        a0 := r0
+                        invoke check_imm8
+                        if r1 == 0 then
+                            r0 = 0
+                            r1 = 0
+                        else
+                            s_imm = r0
+                            // Canonical SSE2/AVX/MMX pextrw r32/64, xmm/mm, imm8 -> C5
+                            a4 = 0 // 0=px_3a, 1=px_c5, 2=unhandled
+                            if s_op == 0x15 then
+                                a0 = mem64[s_ctx + XSC_O0]
+                                t0 = mem64[a0 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_REG then
+                                    t1 = mem64[a0 + x86_enc.XO_RCLS]
+                                    if t1 == x86_enc.XR_GP32 then
+                                        a4 = 1
+                                    elseif t1 == x86_enc.XR_GP64 then
+                                        t0 = mem64[s_ctx + XSC_MODE]
+                                        if t0 == 64 then
+                                            a4 = 1
+                                        else
+                                            a4 = 2
+                                        end
+                                    else
+                                        a4 = 2
+                                    end
+                                end
+                            end
+                            if a4 == 2 then
+                                r0 = 0
+                                r1 = 0
+                            elseif a4 == 1 then
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_INSN]
+                                a2 = mem64[s_ctx + XSC_MODE]
+                                invoke x86_enc.es_init
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_IS_VEX]
+                                if t0 ~= 0 then
+                                    a1 = 1
+                                    a2 = 1
+                                    a3 = 0
+                                    a4 = 0
+                                    a5 = 0
+                                    invoke set_vex
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = 1
+                                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                    t0 = 0xc5
+                                    mem64[a0 + x86_enc.ES_OP0] = t0
+                                else
+                                    t0 = mem64[s_ctx + XSC_O1]
+                                    t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                    if t1 ~= x86_enc.XR_MM then
+                                        a1 = 1
+                                        invoke set_mand_pp
+                                    end
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    a1 = 1
+                                    a2 = 0xc5
+                                    invoke set_legacy_op
+                                end
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_O0]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_reg_fld
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_O1]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_rm_reg
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = 1
+                                mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                a1 = mem64[s_ctx + XSC_BEST]
+                                invoke finish_cand
+                                goto .done
+                            else
+                                a0 = mem64[s_ctx + XSC_ES]
+                                a1 = mem64[s_ctx + XSC_INSN]
+                                a2 = mem64[s_ctx + XSC_MODE]
+                                invoke x86_enc.es_init
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_IS_VEX]
+                                if t0 ~= 0 then
+                                    a1 = 3
+                                    a2 = 1
+                                    a3 = 0
+                                    a4 = s_aux
+                                    a5 = 0
+                                    invoke set_vex
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = 1
+                                    mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                    mem64[a0 + x86_enc.ES_OP0] = s_op
+                                else
+                                    a1 = 1
+                                    invoke set_mand_pp
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    if s_aux ~= 0 then
+                                        t0 = mem64[a0 + x86_enc.ES_REX]
+                                        t0 |= 8
+                                        mem64[a0 + x86_enc.ES_REX] = t0
+                                    end
+                                    a1 = 3
+                                    a2 = s_op
+                                    invoke set_legacy_op
+                                end
+                                a0 = mem64[s_ctx + XSC_ES]
+                                t0 = mem64[s_ctx + XSC_O1]
+                                a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                invoke x86_enc.es_apply_reg_fld
+                                if s_op == 0x14 then
+                                    a1 = -4
+                                    a2 = 1
+                                elseif s_op == 0x15 then
+                                    a1 = -3
+                                    a2 = 2
+                                elseif s_op == 0x17 then
+                                    a1 = -4
+                                    a2 = 4
+                                elseif s_aux == 0 then
+                                    a1 = x86_enc.XR_GP32
+                                    a2 = 4
+                                else
+                                    a1 = x86_enc.XR_GP64
+                                    a2 = 8
+                                end
+                                t0 = mem64[s_ctx + XSC_O0]
+                                mem64[s_ctx + XSC_ARO_OP] = t0
+                                mem64[s_ctx + XSC_ARO_RCLS] = a1
+                                mem64[s_ctx + XSC_ARO_MSZ] = a2
+                                a0 = s_ctx
+                                invoke apply_rm_op
+                                if r0 == 0 then
+                                    r0 = 0
+                                    r1 = 0
+                                elseif r0 == 2 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 = mem64[s_ctx + XSC_ES]
+                                    t0 = 1
+                                    mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                    mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                    a1 = mem64[s_ctx + XSC_BEST]
+                                    invoke finish_cand
+                                    goto .done
+                                end
+                            end
+                        end
+                    end
+                end
+            else
+                // 4f. pinsrb(3,20), pinsrw(1,C4), pinsrd(3,22), pinsrq(3|100,22)
+                a4 = 0
+                t0 = mem64[s_ctx + XSC_IS_VEX]
+                t0 += 3
+                t1 = mem64[s_ctx + XSC_NOPS]
+                if t1 == t0 then
+                    s_op = 0x20
+                    s_aux = 3
+                    a0 = s_bmn
+                    addr.near @a1, s_pinsrb
+                    invoke sys.streq
+                    if r0 == 0 then
+                        s_op = 0xc4
+                        s_aux = 1
+                        a0 = s_bmn
+                        addr.near @a1, s_pinsrw
+                        invoke sys.streq
+                    end
+                    if r0 == 0 then
+                        s_op = 0x22
+                        s_aux = 3
+                        a0 = s_bmn
+                        addr.near @a1, s_pinsrd
+                        invoke sys.streq
+                    end
+                    if r0 == 0 then
+                        s_op = 0x22
+                        s_aux = 0x103
+                        a0 = s_bmn
+                        addr.near @a1, s_pinsrq
+                        invoke sys.streq
+                    end
+                    a4 = r0
+                end
+                r0 = 0
+                r1 = 0
+                if a4 ~= 0 then
+                    a3 = 1
+                    t0 = s_aux
+                    t0 &= 0x100
+                    if t0 ~= 0 then
+                        t1 = mem64[s_ctx + XSC_MODE]
+                        if t1 ~= 64 then
+                            a3 = 0
+                        end
+                    end
+                    if a3 ~= 0 then
+                        a0 = mem64[s_ctx + XSC_O0]
+                        t0 = mem64[a0 + x86_enc.XO_KIND]
+                        if t0 ~= x86_enc.XOP_REG then
+                            a3 = 0
+                        else
+                            t0 = mem64[a0 + x86_enc.XO_RCLS]
+                            if t0 == x86_enc.XR_XMM then
+                                a3 = 1
+                            elseif t0 == x86_enc.XR_MM then
+                                t1 = mem64[s_ctx + XSC_IS_VEX]
+                                if t1 ~= 0 then
+                                    a3 = 0
+                                elseif s_op ~= 0xc4 then
+                                    a3 = 0
+                                end
+                            else
+                                a3 = 0
+                            end
+                        end
+                    end
+                    if a3 ~= 0 then
+                        a1 = mem64[s_ctx + XSC_O1]
+                        a2 = mem64[s_ctx + XSC_O2]
+                        t0 = mem64[s_ctx + XSC_IS_VEX]
+                        if t0 ~= 0 then
+                            t1 = mem64[a1 + x86_enc.XO_KIND]
+                            if t1 ~= x86_enc.XOP_REG then
+                                a3 = 0
+                            else
+                                t1 = mem64[a1 + x86_enc.XO_RCLS]
+                                if t1 ~= x86_enc.XR_XMM then
+                                    a3 = 0
+                                else
+                                    a1 = mem64[s_ctx + XSC_O2]
+                                    a2 = mem64[s_ctx + XSC_O3]
+                                end
+                            end
+                        end
+                        if a3 ~= 0 then
+                            t0 = mem64[a2 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_IMM then
+                                mem64[stack + frame.f_src] = a1
+                                a0 = mem64[a2 + x86_enc.XO_BASE_CLS]
+                                invoke expr.eval
+                                if a3 == 0 then
+                                    r0 = 1
+                                    r1 = 0
+                                    goto .done
+                                else
+                                    a0 := r0
+                                    invoke check_imm8
+                                    if r1 == 0 then
+                                        r0 = 0
+                                        r1 = 0
+                                    else
+                                        s_imm = r0
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        a1 = mem64[s_ctx + XSC_INSN]
+                                        a2 = mem64[s_ctx + XSC_MODE]
+                                        invoke x86_enc.es_init
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = mem64[s_ctx + XSC_IS_VEX]
+                                        if t0 ~= 0 then
+                                            a1 = s_aux
+                                            a1 &= 7
+                                            a2 = 1
+                                            a3 = 0
+                                            a4 = s_aux
+                                            a4 >>= 8
+                                            t1 = mem64[s_ctx + XSC_O1]
+                                            a5 = mem64[t1 + x86_enc.XO_RNUM]
+                                            invoke set_vex
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = 1
+                                            mem64[a0 + x86_enc.ES_OPLEN] = t0
+                                            mem64[a0 + x86_enc.ES_OP0] = s_op
+                                        else
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            if t1 ~= x86_enc.XR_MM then
+                                                a1 = 1
+                                                invoke set_mand_pp
+                                            end
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = s_aux
+                                            t0 &= 0x100
+                                            if t0 ~= 0 then
+                                                t1 = mem64[a0 + x86_enc.ES_REX]
+                                                t1 |= 8
+                                                mem64[a0 + x86_enc.ES_REX] = t1
+                                            end
+                                            a1 = s_aux
+                                            a1 &= 7
+                                            a2 = s_op
+                                            invoke set_legacy_op
+                                        end
+                                        a0 = mem64[s_ctx + XSC_ES]
+                                        t0 = mem64[s_ctx + XSC_O0]
+                                        a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                        a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                        invoke x86_enc.es_apply_reg_fld
+                                        if s_op == 0x20 then
+                                            a1 = -4
+                                            a2 = 1
+                                        elseif s_op == 0xc4 then
+                                            a1 = -4
+                                            a2 = 2
+                                        else
+                                            t0 = s_aux
+                                            t0 &= 0x100
+                                            if t0 == 0 then
+                                                a1 = x86_enc.XR_GP32
+                                                a2 = 4
+                                            else
+                                                a1 = x86_enc.XR_GP64
+                                                a2 = 8
+                                            end
+                                        end
+                                        t0 = mem64[stack + frame.f_src]
+                                        mem64[s_ctx + XSC_ARO_OP] = t0
+                                        mem64[s_ctx + XSC_ARO_RCLS] = a1
+                                        mem64[s_ctx + XSC_ARO_MSZ] = a2
+                                        a0 = s_ctx
+                                        invoke apply_rm_op
+                                        if r0 == 0 then
+                                            r0 = 0
+                                            r1 = 0
+                                        elseif r0 == 2 then
+                                            r0 = 1
+                                            r1 = 0
+                                            goto .done
+                                        else
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = 1
+                                            mem64[a0 + x86_enc.ES_IBYTES] = t0
+                                            mem64[a0 + x86_enc.ES_IVAL] = s_imm
+                                            a1 = mem64[s_ctx + XSC_BEST]
+                                            invoke finish_cand
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    // 4g. Legacy-only 2-op: movnti & mmx_br_tbl
+                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                    t1 = mem64[s_ctx + XSC_NOPS]
+                    if t0 == 0 then
+                        if t1 == 2 then
+                            a0 = mem64[s_ctx + XSC_MNEM]
+                            addr.near @a1, s_movnti
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                r0 = 0
+                                r1 = 0
+                                a0 = mem64[s_ctx + XSC_O0]
+                                a1 = mem64[s_ctx + XSC_O1]
+                                t0 = mem64[a0 + x86_enc.XO_KIND]
+                                t1 = mem64[a1 + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_MEM then
+                                    if t1 == x86_enc.XOP_REG then
+                                        t0 = mem64[a1 + x86_enc.XO_RCLS]
+                                        s_aux = 0
+                                        if t0 == x86_enc.XR_GP32 then
+                                            s_aux = 4
+                                        elseif t0 == x86_enc.XR_GP64 then
+                                            t1 = mem64[s_ctx + XSC_MODE]
+                                            if t1 == 64 then
+                                                s_aux = 8
+                                            end
+                                        end
+                                        if s_aux ~= 0 then
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_INSN]
+                                            a2 = mem64[s_ctx + XSC_MODE]
+                                            invoke x86_enc.es_init
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            if s_aux == 8 then
+                                                t0 = mem64[a0 + x86_enc.ES_REX]
+                                                t0 |= 8
+                                                mem64[a0 + x86_enc.ES_REX] = t0
+                                            end
+                                            a1 = 1
+                                            a2 = 0xc3
+                                            invoke set_legacy_op
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = mem64[s_ctx + XSC_O1]
+                                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                            invoke x86_enc.es_apply_reg_fld
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            mem64[s_ctx + XSC_ARO_OP] = t0
+                                            t0 = -3
+                                            mem64[s_ctx + XSC_ARO_RCLS] = t0
+                                            mem64[s_ctx + XSC_ARO_MSZ] = s_aux
+                                            a0 = s_ctx
+                                            invoke apply_rm_op
+                                            if r0 == 0 then
+                                                r0 = 0
+                                                r1 = 0
+                                            elseif r0 == 2 then
+                                                r0 = 1
+                                                r1 = 0
+                                                goto .done
+                                            else
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_BEST]
+                                                invoke finish_cand
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                end
+                            else
+                                // mmx_br_tbl
+                                addr.near @s_op, mmx_br_tbl
+                                s_imm = 0
+                                while s_imm == 0 do
+                                    a1 = mem64[s_op]
+                                    if a1 == 0 then
+                                        s_imm = -1
+                                    else
+                                        a0 = mem64[s_ctx + XSC_MNEM]
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            s_imm = 1
+                                        else
+                                            s_op += 16
+                                        end
+                                    end
+                                end
+                                r0 = 0
+                                r1 = 0
+                                if s_imm >s 0 then
+                                    s_aux = mem64[s_op + 8]
+                                    a0 = mem64[s_ctx + XSC_O0]
+                                    t0 = mem64[a0 + x86_enc.XO_KIND]
+                                    if t0 == x86_enc.XOP_REG then
+                                        t0 = mem64[a0 + x86_enc.XO_RCLS]
+                                        t1 = s_aux
+                                        t1 >>= 16
+                                        t1 &= 255
+                                        if t0 == t1 then
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = mem64[s_ctx + XSC_INSN]
+                                            a2 = mem64[s_ctx + XSC_MODE]
+                                            invoke x86_enc.es_init
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = s_aux
+                                            a1 >>= 8
+                                            a1 &= 3
+                                            invoke set_mand_pp
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            a1 = 1
+                                            a2 = s_aux
+                                            a2 &= 255
+                                            invoke set_legacy_op
+                                            a0 = mem64[s_ctx + XSC_ES]
+                                            t0 = mem64[s_ctx + XSC_O0]
+                                            a1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            a2 = mem64[t0 + x86_enc.XO_RNUM]
+                                            invoke x86_enc.es_apply_reg_fld
+                                            a1 = s_aux
+                                            a1 >>= 24
+                                            a1 &= 255
+                                            a2 = s_aux
+                                            a2 >>= 32
+                                            a2 &= 255
+                                            if a2 == 0xff then
+                                                a2 = -1
+                                            end
+                                            t0 = mem64[s_ctx + XSC_O1]
+                                            mem64[s_ctx + XSC_ARO_OP] = t0
+                                            mem64[s_ctx + XSC_ARO_RCLS] = a1
+                                            mem64[s_ctx + XSC_ARO_MSZ] = a2
+                                            a0 = s_ctx
+                                            invoke apply_rm_op
+                                            if r0 == 0 then
+                                                r0 = 0
+                                                r1 = 0
+                                            elseif r0 == 2 then
+                                                r0 = 1
+                                                r1 = 0
+                                                goto .done
+                                            else
+                                                a0 = mem64[s_ctx + XSC_ES]
+                                                a1 = mem64[s_ctx + XSC_BEST]
+                                                invoke finish_cand
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
 
 // ---- Main SIMD Encoder Entry ----
-// try_encode(x0=insn, x1=mode_bits, x2=best*, x3=es*, x4=mem*) -> x0=handled(1/0), x1=ok(1/0)
+// try_encode(insn*, mode_bits, best*, es*, mem*) -> (handled, ok)
 try_encode:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    stp x27, x4,  [sp, 80]      // [sp,88] = mem*
-    stp x2,  x3,  [sp, 96]      // [sp,96] = best*, [sp,104] = es*
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0
+        frame save abi.lr, abi.s0, locals(f_ctx: u8[128]), align 16
+            addr_stack @s_ctx, frame.f_ctx
+            mem64[s_ctx + XSC_INSN] = a0
+            mem64[s_ctx + XSC_MODE] = a1
+            mem64[s_ctx + XSC_BEST] = a2
+            mem64[s_ctx + XSC_ES] = a3
+            mem64[s_ctx + XSC_MEM] = a4
+            t0 = mem64[a0 + x86_enc.XI_MNEM]
+            mem64[s_ctx + XSC_MNEM] = t0
+            t1 = mem64[a0 + x86_enc.XI_NOPS]
+            mem64[s_ctx + XSC_NOPS] = t1
+            t1 = a0
+            t1 += x86_enc.XI_OPS
+            mem64[s_ctx + XSC_O0] = t1
+            t1 += x86_enc.XO_SIZE
+            mem64[s_ctx + XSC_O1] = t1
+            t1 += x86_enc.XO_SIZE
+            mem64[s_ctx + XSC_O2] = t1
+            t1 += x86_enc.XO_SIZE
+            mem64[s_ctx + XSC_O3] = t1
 
-    mov x19, x0                 // insn*
-    mov x20, x1                 // mode_bits
-    ldr x21, [x19, x86_enc.XI_MNEM] // mn
-    ldr x22, [x19, x86_enc.XI_NOPS] // nops
-    add x23, x19, x86_enc.XI_OPS    // o0
-    add x24, x23, x86_enc.XO_SIZE   // o1
-    add x25, x24, x86_enc.XO_SIZE   // o2
-    add x26, x25, x86_enc.XO_SIZE   // o3
+            // Try x87 first if mnemonic starts with 'f' or 'w'
+            t1 = mem8[t0]
+            if t1 == 'f' then
+                invoke x86_x87.try_encode
+            elseif t1 == 'w' then
+                invoke x86_x87.try_encode
+            else
+                r0 = 0
+                r1 = 0
+            end
 
-    ldrb w4, [x21]
-    cmp w4, 'f'
-    b.eq .try_x87
-    cmp w4, 'w'
-    b.ne .not_x87_enc
-.try_x87:
-    mov x0, x19
-    mov x1, x20
-    ldr x2, [sp, 96]
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    bl x86_x87.try_encode
-    cbnz x0, .ret
-    ldrb w4, [x21]
-.not_x87_enc:
-    cmp w4, 'v'
-    cset x27, eq                // is_vex_mn
-    add x5, x21, x27            // base_mn
-    // Save base_mn in a local slot? Better: recompute add x?, x21, x27 whenever needed!
+            if r0 == 0 then
+                t0 = mem64[s_ctx + XSC_MNEM]
+                t1 = mem8[t0]
+                a1 = 0
+                if t1 == 'v' then
+                    a1 = 1
+                end
+                mem64[s_ctx + XSC_IS_VEX] = a1
+                t0 += a1
+                mem64[s_ctx + XSC_BASE_MN] = t0
 
-    // ==== 0. 0-op emms & 1-op memory-only: ldmxcsr, stmxcsr, vldmxcsr, vstmxcsr, prefetch*, clflush ====
-    cbnz x22, .chk_1op_simd
-    mov x0, x21
-    adr x1, s_emms
-    bl sys.streq
-    cbz x0, .unhandled
-    ldr x0, [sp, 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 104]
-    mov x1, 1
-    mov x2, 0x77
-    bl set_legacy_op
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.chk_1op_simd:
-    cmp x22, 1
-    b.ne .try_vex_specials
-    mov x11, 0xae               // op
-    mov x12, 2                  // ext
-    mov x13, 4                  // expect_msz (4 for mxcsr, 1 for prefetch/clflush)
-    add x0, x21, x27
-    adr x1, s_ldmxcsr
-    bl sys.streq
-    cbnz x0, .do_1op_mem
-    mov x12, 3
-    add x0, x21, x27
-    adr x1, s_stmxcsr
-    bl sys.streq
-    cbnz x0, .do_1op_mem
-    cbnz x27, .unhandled        // prefetch* and clflush have no VEX form
-    mov x12, 7
-    mov x13, 1
-    mov x0, x21
-    adr x1, s_clflush
-    bl sys.streq
-    cbnz x0, .do_1op_mem
-    mov x11, 0x18
-    mov x13, 1
-    mov x12, 0
-    mov x0, x21
-    adr x1, s_prefetchnta
-    bl sys.streq
-    cbnz x0, .do_1op_mem
-    mov x12, 1
-    mov x0, x21
-    adr x1, s_prefetcht0
-    bl sys.streq
-    cbnz x0, .do_1op_mem
-    mov x12, 2
-    mov x0, x21
-    adr x1, s_prefetcht1
-    bl sys.streq
-    cbnz x0, .do_1op_mem
-    mov x12, 3
-    mov x0, x21
-    adr x1, s_prefetcht2
-    bl sys.streq
-    cbz x0, .unhandled
-.do_1op_mem:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .unhandled
-    stp x11, x12, [sp, -32]!
-    str x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .m1_leg
-    mov x1, 1
-    mov x2, 0
-    mov x3, 0
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    b .m1_modrm
-.m1_leg:
-    mov x1, 1
-    mov x2, x11
-    bl set_legacy_op
-.m1_modrm:
-    ldp x11, x12, [sp]
-    ldr x13, [sp, 16]
-    add sp, sp, 32
-    ldr x0, [sp, 104]
-    lsl x4, x12, 16
-    str x4, [x0, x86_enc.ES_MODRM]
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, -3                  // MEM ONLY
-    mov x6, x13
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.try_vex_specials:
-    // ==== 1. VEX-only specials: FMA3, broadcasts, permutes, insert/extract128 ====
-    cbz x27, .general_tbl
-
-    // 1a. FMA3: vfm{add,sub} / vfnm{add,sub} + {132,213,231} + {ps,pd,ss,sd}
-    cmp x22, 3
-    b.ne .vex_bcast
-    ldrb w4, [x21, 1]
-    cmp w4, 'f'
-    b.ne .vex_bcast
-    ldrb w4, [x21, 2]
-    mov x8, 0                   // is_n
-    add x9, x21, 3              // p
-    cmp w4, 'm'
-    b.eq .fma_as
-    cmp w4, 'n'
-    b.ne .vex_bcast
-    ldrb w4, [x21, 3]
-    cmp w4, 'm'
-    b.ne .vex_bcast
-    mov x8, 1
-    add x9, x21, 4
-.fma_as:
-    // Match "add", "sub", "addsub" (is_n==0), or "subadd" (is_n==0)
-    // x10: 0=add, 1=sub, 2=addsub, 3=subadd
-    ldrb w4, [x9]
-    ldrb w5, [x9, 1]
-    ldrb w6, [x9, 2]
-    mov x10, 0
-    cmp w4, 'a'
-    b.ne .fma_sub
-    cmp w5, 'd'
-    b.ne .vex_bcast
-    cmp w6, 'd'
-    b.ne .vex_bcast
-    add x9, x9, 3
-    cbnz x8, .fma_ord           // no vfnmaddsub
-    ldrb w4, [x9]
-    cmp w4, 's'
-    b.ne .fma_ord
-    ldrb w5, [x9, 1]
-    ldrb w6, [x9, 2]
-    cmp w5, 'u'
-    b.ne .vex_bcast
-    cmp w6, 'b'
-    b.ne .vex_bcast
-    mov x10, 2                  // addsub
-    add x9, x9, 3
-    b .fma_ord
-.fma_sub:
-    cmp w4, 's'
-    b.ne .vex_bcast
-    cmp w5, 'u'
-    b.ne .vex_bcast
-    cmp w6, 'b'
-    b.ne .vex_bcast
-    mov x10, 1
-    add x9, x9, 3
-    cbnz x8, .fma_ord           // no vfnmsubadd
-    ldrb w4, [x9]
-    cmp w4, 'a'
-    b.ne .fma_ord
-    ldrb w5, [x9, 1]
-    ldrb w6, [x9, 2]
-    cmp w5, 'd'
-    b.ne .vex_bcast
-    cmp w6, 'd'
-    b.ne .vex_bcast
-    mov x10, 3                  // subadd
-    add x9, x9, 3
-.fma_ord:
-    // Match "132" (0x98), "213" (0xA8), "231" (0xB8)
-    ldrb w4, [x9]
-    ldrb w5, [x9, 1]
-    ldrb w6, [x9, 2]
-    mov x11, 0
-    cmp w4, '1'
-    b.ne .fma_o2
-    cmp w5, '3'
-    b.ne .vex_bcast
-    cmp w6, '2'
-    b.ne .vex_bcast
-    mov x11, 0x98
-    b .fma_suf
-.fma_o2:
-    cmp w4, '2'
-    b.ne .vex_bcast
-    cmp w5, '1'
-    b.ne .fma_o3
-    cmp w6, '3'
-    b.ne .vex_bcast
-    mov x11, 0xa8
-    b .fma_suf
-.fma_o3:
-    cmp w5, '3'
-    b.ne .vex_bcast
-    cmp w6, '1'
-    b.ne .vex_bcast
-    mov x11, 0xb8
-.fma_suf:
-    add x9, x9, 3
-    ldrb w4, [x9]
-    ldrb w5, [x9, 1]
-    ldrb w6, [x9, 2]
-    cbnz w6, .vex_bcast
-    mov x12, 0                  // is_d
-    mov x13, 0                  // is_sc
-    cmp w4, 'p'
-    b.eq .fma_sd
-    cmp w4, 's'
-    b.ne .vex_bcast
-    mov x13, 1
-.fma_sd:
-    cmp w5, 's'
-    b.eq .fma_chk
-    cmp w5, 'd'
-    b.ne .vex_bcast
-    mov x12, 1
-.fma_chk:
-    // Validate o0=reg(XMM/YMM), o1=reg(same), not (is_sc && YMM)
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .vex_bcast
-    cmp x5, x86_enc.XOP_REG
-    b.ne .vex_bcast
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x4, x5
-    b.ne .vex_bcast
-    cmp x4, x86_enc.XR_XMM
-    b.eq .fma_go
-    cmp x4, x86_enc.XR_YMM
-    b.ne .vex_bcast
-    cbnz x13, .vex_bcast        // scalar cannot use YMM
-.fma_go:
-    // For addsub(x10=2) / subadd(x10=3): packed only (is_sc must be 0), op = ord - 2 + (x10 - 2)
-    cmp x10, 2
-    b.lt .fma_std_op
-    cbnz x13, .vex_bcast
-    sub x11, x11, 2             // 0x96, 0xA6, 0xB6
-    sub x4, x10, 2
-    add x11, x11, x4            // +1 for subadd (0x97, 0xA7, 0xB7)
-    b .fma_enc
-.fma_std_op:
-    // fop = ord + (is_n?4:0) + (is_sub?2:0) + (is_sc?1:0)
-    add x11, x11, x8, lsl 2
-    add x11, x11, x10, lsl 1
-    add x11, x11, x13
-.fma_enc:
-    // Encode FMA3: map=2, pp=1, W=is_d, L=(rcls==YMM), vvvv=o1.rnum, op=fop
-    stp x11, x12, [sp, -32]!
-    str x13, [sp, 16]           // is_sc
-    ldr x0, [sp, 32 + 104]      // es*
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x1, 2
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq                 // L
-    mov x4, x12                 // W
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x13, [sp, 16]
-    add sp, sp, 32
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    stp x12, x13, [sp, -16]!
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x12, x13, [sp], 16
-    // expect_msz = is_sc ? (is_d ? 8 : 4) : (rcls==YMM ? 32 : 16)
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    mov x6, 16
-    mov x7, 32
-    cmp x5, x86_enc.XR_YMM
-    csel x6, x7, x6, eq
-    cbz x13, .fma_rm
-    mov x6, 4
-    mov x7, 8
-    cmp x12, 0
-    csel x6, x7, x6, ne
-.fma_rm:
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.vex_bcast:
-    // 1b. Broadcasts: vbroadcastss/sd, vpbroadcastb/w/d/q (2 ops)
-    cmp x22, 2
-    b.ne .vex_perm
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .vex_perm
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .bc_chk
-    cmp x4, x86_enc.XR_YMM
-    b.ne .vex_perm
-.bc_chk:
-    mov x0, x21
-    adr x1, s_vbroadcastss
-    bl sys.streq
-    cbnz x0, .bc_18
-    mov x0, x21
-    adr x1, s_vbroadcastsd
-    bl sys.streq
-    cbnz x0, .bc_19
-    mov x0, x21
-    adr x1, s_vpbroadcastb
-    bl sys.streq
-    cbnz x0, .bc_78
-    mov x0, x21
-    adr x1, s_vpbroadcastw
-    bl sys.streq
-    cbnz x0, .bc_79
-    mov x0, x21
-    adr x1, s_vpbroadcastd
-    bl sys.streq
-    cbnz x0, .bc_58
-    mov x0, x21
-    adr x1, s_vpbroadcastq
-    bl sys.streq
-    cbnz x0, .bc_59
-    mov x0, x21
-    adr x1, s_vbroadcastf128
-    bl sys.streq
-    cbnz x0, .bc_1a
-    mov x0, x21
-    adr x1, s_vbroadcasti128
-    bl sys.streq
-    cbnz x0, .bc_5a
-    b .vex_perm
-.bc_18: mov x11, 0x18
-    mov x12, 4
-    mov x13, x86_enc.XR_XMM
-    b .bc_go
-.bc_19:
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    mov x11, 0x19
-    mov x12, 8
-    mov x13, x86_enc.XR_XMM
-    b .bc_go
-.bc_1a:
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    mov x11, 0x1a
-    mov x12, 16
-    mov x13, -3                 // MEM ONLY (m128)
-    b .bc_go
-.bc_5a:
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    mov x11, 0x5a
-    mov x12, 16
-    mov x13, -3                 // MEM ONLY (m128)
-    b .bc_go
-.bc_78: mov x11, 0x78
-    mov x12, 1
-    mov x13, x86_enc.XR_XMM
-    b .bc_go
-.bc_79: mov x11, 0x79
-    mov x12, 2
-    mov x13, x86_enc.XR_XMM
-    b .bc_go
-.bc_58: mov x11, 0x58
-    mov x12, 4
-    mov x13, x86_enc.XR_XMM
-    b .bc_go
-.bc_59: mov x11, 0x59
-    mov x12, 8
-    mov x13, x86_enc.XR_XMM
-.bc_go:
-    stp x11, x12, [sp, -32]!
-    str x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 32 + 104]
-    mov x1, 2
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x11, x12, [sp]
-    ldr x5, [sp, 16]
-    add sp, sp, 32
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x6, x12
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.vex_perm:
-    // 1c. vpermq (0x00) / vpermpd (0x01) ymm, ymm/m, imm8
-    cmp x22, 3
-    b.ne .vex_p4
-    mov x11, 0x00
-    mov x0, x21
-    adr x1, s_vpermq
-    bl sys.streq
-    cbnz x0, .vex_pq_go
-    mov x11, 0x01
-    mov x0, x21
-    adr x1, s_vpermpd
-    bl sys.streq
-    cbz x0, .vex_permd
-.vex_pq_go:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    ldr x4, [x25, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_IMM
-    b.ne .unhandled
-    str x11, [sp, -16]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .vpq_err
-    bl check_imm8
-    cbz x1, .vpq_unh
-    str x0, [sp, 8]
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 3
-    mov x2, 1
-    mov x3, 1
-    mov x4, 1
-    mov x5, 0
-    bl set_vex
-    ldr x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    mov x5, x86_enc.XR_YMM
-    mov x6, 32
-    bl apply_rm_op
-    ldr x6, [sp, 8]
-    add sp, sp, 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.vpq_unh:
-    add sp, sp, 16
-    b .unhandled
-.vpq_err:
-    add sp, sp, 16
-    b .err_ret
-
-.vex_permd:
-    // vpermd (0x36) / vpermps (0x16) ymm, ymm, ymm/m256
-    mov x11, 0x36
-    mov x0, x21
-    adr x1, s_vpermd
-    bl sys.streq
-    cbnz x0, .vex_pd_go
-    mov x11, 0x16
-    mov x0, x21
-    adr x1, s_vpermps
-    bl sys.streq
-    cbz x0, .vex_permil
-.vex_pd_go:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    cmp x5, x86_enc.XR_YMM
-    b.ne .unhandled
-    str x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 2
-    mov x2, 1
-    mov x3, 1
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldr x11, [sp], 16
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_YMM
-    mov x6, 32
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.vex_permil:
-    // vpermilps / vpermilpd:
-    //   imm form: map=3, pp=1, op=0x04(ps)/0x05(pd), L=0|1, W=0, vvvv=0
-    //   reg form: map=2, pp=1, op=0x0c(ps)/0x0d(pd), L=0|1, W=0, vvvv=o1
-    mov x11, 0                  // 0=ps, 1=pd
-    mov x0, x21
-    adr x1, s_vpermilps
-    bl sys.streq
-    cbnz x0, .vpil_go
-    mov x11, 1
-    mov x0, x21
-    adr x1, s_vpermilpd
-    bl sys.streq
-    cbz x0, .vex_gather
-.vpil_go:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .vpil_rok
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-.vpil_rok:
-    ldr x5, [x25, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_IMM
-    b.ne .vpil_reg
-    // imm form: o0=reg, o1=rm, o2=imm8
-    str x11, [sp, -16]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .vpil_err
-    bl check_imm8
-    cbz x1, .vpil_unh
-    str x0, [sp, 8]
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 3
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x11, [sp]
-    add x11, x11, 0x04
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    mov x6, 16
-    mov x7, 32
-    cmp x5, x86_enc.XR_YMM
-    csel x6, x7, x6, eq
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    bl apply_rm_op
-    ldr x6, [sp, 8]
-    add sp, sp, 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.vpil_unh:
-    add sp, sp, 16
-    b .unhandled
-.vpil_err:
-    add sp, sp, 16
-    b .err_ret
-.vpil_reg:
-    // reg form: o0=reg, o1=reg(same), o2=rm
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x4, x5
-    b.ne .unhandled
-    str x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 2
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldr x11, [sp], 16
-    add x11, x11, 0x0c
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    mov x6, 16
-    mov x7, 32
-    cmp x5, x86_enc.XR_YMM
-    csel x6, x7, x6, eq
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.vex_gather:
-    // AVX2 VSIB gathers: vpgatherdd(90,W0), vpgatherdq(90,W1), vpgatherqd(91,W0), vpgatherqq(91,W1),
-    //                    vgatherdps(92,W0), vgatherdpd(92,W1), vgatherqps(93,W0), vgatherqpd(93,W1)
-    // Syntax: v[p]gather* dst, [base + vidx*scale + disp], mask  (nops == 3)
-    adr x9, gather_tbl
-.vg_loop:
-    ldr x1, [x9]
-    cbz x1, .vex_extr
-    mov x0, x21
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .vg_found
-    add x9, x9, 16
-    b .vg_loop
-.vg_found:
-    // x10 = op(0..7) | (W<<8)
-    ldr x10, [x9, 8]
-    and x11, x10, 255           // op (0x90..0x93)
-    lsr x12, x10, 8             // W (0 or 1)
-    // Check operand kinds: o0=REG, o1=MEM, o2=REG
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    ldr x6, [x25, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_MEM
-    b.ne .unhandled
-    cmp x6, x86_enc.XOP_REG
-    b.ne .unhandled
-    // Validate dst & mask reg classes (must match each other, XMM or YMM)
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x25, x86_enc.XO_RCLS]
-    cmp x4, x5
-    b.ne .unhandled
-    cmp x4, x86_enc.XR_XMM
-    b.eq .vg_dm_ok
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-.vg_dm_ok:
-    // Extract base & index from o1 (handle [vidx] or [vidx + base] too)
-    ldr x6, [x24, x86_enc.XO_BASE_CLS]
-    ldr x7, [x24, x86_enc.XO_BASE_NUM]
-    ldr x8, [x24, x86_enc.XO_IDX_CLS]
-    ldr x9, [x24, x86_enc.XO_IDX_NUM]
-    ldr x13, [x24, x86_enc.XO_SCALE]
-    cbnz x8, .vg_chk_swap
-    // No idx: if base is XMM/YMM, move base -> idx with scale=1
-    cmp x6, x86_enc.XR_XMM
-    b.eq .vg_mv_bi
-    cmp x6, x86_enc.XR_YMM
-    b.ne .unhandled             // VSIB requires vector index!
-.vg_mv_bi:
-    mov x8, x6
-    mov x9, x7
-    mov x6, 0
-    mov x7, 0
-    mov x13, 1
-    b .vg_chk_idx
-.vg_chk_swap:
-    // If base is XMM/YMM and idx is GP with scale==1, swap
-    cmp x6, x86_enc.XR_XMM
-    b.eq .vg_do_swap
-    cmp x6, x86_enc.XR_YMM
-    b.ne .vg_chk_idx
-.vg_do_swap:
-    cmp x13, 1
-    b.ne .unhandled
-    mov x14, x6
-    mov x15, x7
-    mov x6, x8
-    mov x7, x9
-    mov x8, x14
-    mov x9, x15
-.vg_chk_idx:
-    // Validate idx class and determine L (x14)
-    // Case A (op&1)==0 && W==0 (dd/dps): idx_cls == dst_cls, L = (dst==YMM)
-    // Case B (op&1)==0 && W==1 (dq/dpd): idx_cls == XMM,     L = (dst==YMM)
-    // Case C (op&1)==1 && W==0 (qd/qps): dst_cls == XMM, idx_cls in {XMM,YMM}, L = (idx==YMM)
-    // Case D (op&1)==1 && W==1 (qq/qpd): idx_cls == dst_cls, L = (dst==YMM)
-    tst x11, 1
-    b.ne .vg_qidx
-    cbnz x12, .vg_d_w1
-    cmp x8, x4                  // dd/dps: idx == dst
-    b.ne .unhandled
-    cmp x4, x86_enc.XR_YMM
-    cset x14, eq
-    b .vg_chk_ovl
-.vg_d_w1:
-    cmp x8, x86_enc.XR_XMM      // dq/dpd: idx == XMM
-    b.ne .unhandled
-    cmp x4, x86_enc.XR_YMM
-    cset x14, eq
-    b .vg_chk_ovl
-.vg_qidx:
-    cbnz x12, .vg_q_w1
-    cmp x4, x86_enc.XR_XMM      // qd/qps: dst == XMM
-    b.ne .unhandled
-    cmp x8, x86_enc.XR_XMM
-    b.eq .vg_q0_l
-    cmp x8, x86_enc.XR_YMM
-    b.ne .unhandled
-.vg_q0_l:
-    cmp x8, x86_enc.XR_YMM
-    cset x14, eq
-    b .vg_chk_ovl
-.vg_q_w1:
-    cmp x8, x4                  // qq/qpd: idx == dst
-    b.ne .unhandled
-    cmp x4, x86_enc.XR_YMM
-    cset x14, eq
-.vg_chk_ovl:
-    // Architectural overlap check: dst, mask, idx must all be distinct!
-    ldr x4, [x23, x86_enc.XO_RNUM] // dst_num
-    ldr x5, [x25, x86_enc.XO_RNUM] // mask_num
-    cmp x4, x5
-    b.eq .unhandled
-    cmp x4, x9
-    b.eq .unhandled
-    cmp x5, x9
-    b.eq .unhandled
-    // Check memory size hint (if given): 4 for W==0, 8 for W==1
-    ldr x4, [x24, x86_enc.XO_SZHINT]
-    cbz x4, .vg_chk_base
-    mov x5, 4
-    mov x15, 8
-    cmp x12, 0
-    csel x5, x15, x5, ne
-    cmp x4, x5
-    b.ne .unhandled
-.vg_chk_base:
-    // Base must be 0, GP64 (in 64-bit), or GP32 (in 64-bit -> 0x67, or 32-bit)
-    mov x15, 0                  // need_67
-    cbz x6, .vg_base_ok
-    cmp x6, x86_enc.XR_GP64
-    b.ne .vg_b32
-    cmp x20, 64
-    b.ne .unhandled
-    b .vg_base_ok
-.vg_b32:
-    cmp x6, x86_enc.XR_GP32
-    b.ne .unhandled
-    cmp x20, 16
-    b.eq .unhandled
-    cmp x20, 64
-    cset x15, eq                // 67 prefix if 32-bit base in 64-bit mode
-.vg_base_ok:
-    // Save state on stack: [sp+0]=op, +8=W, +16=L, +24=need_67, +32=base_cls, +40=base_num, +48=idx_num, +56=scale
-    stp x11, x12, [sp, -80]!
-    stp x14, x15, [sp, 16]
-    stp x6,  x7,  [sp, 32]
-    stp x9,  x13, [sp, 48]
-    // Evaluate disp if present -> [sp, 64]
-    str xzr, [sp, 64]
-    ldr x0, [x24, x86_enc.XO_DISP]
-    cbz x0, .vg_es
-    bl expr.eval
-    cbz x3, .vg_err
-    str x0, [sp, 64]
-    // Validate disp32 range (signed i32 in 64-bit addressing, i32/u32 in 32-bit addressing)
-    mov x3, 4
-    mov x4, 0
-    cmp x20, 64
-    b.ne .vg_drng
-    ldr x5, [sp, 24]            // need_67 (1 => 32-bit addressing in 64-bit mode)
-    cbnz x5, .vg_drng
-    mov x4, 2
-.vg_drng:
-    bl x86_enc.imm_fits_sz
-    cbz x0, .vg_err
-.vg_es:
-    ldr x0, [sp, 80 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]          // op, W
-    ldp x14, x15, [sp, 16]      // L, need_67
-    ldr x0, [sp, 80 + 104]
-    mov x1, 2                   // map=0F38
-    mov x2, 1                   // pp=66
-    mov x3, x14                 // L
-    mov x4, x12                 // W
-    ldr x5, [x25, x86_enc.XO_RNUM] // vvvv = mask
-    bl set_vex
-    // Apply segment override & 0x67
-    ldr x0, [sp, 80 + 104]
-    ldr x4, [x0, x86_enc.ES_PFX]
-    ldr x15, [sp, 24]
-    cbz x15, .vg_n67
-    orr x4, x4, 16              // bit4 = 0x67
-.vg_n67:
-    ldr x5, [x24, x86_enc.XO_RCLS] // seg_override (-1 or 0..5)
-    cmn x5, 1
-    b.eq .vg_nseg
-    add x5, x5, 1
-    orr x4, x4, x5, lsl 16
-.vg_nseg:
-    str x4, [x0, x86_enc.ES_PFX]
-    // Opcode
-    ldr x11, [sp]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    // reg = dst
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    // Build VSIB ModRM + SIB + disp + REX.X + REX.B
-    ldr x0, [sp, 80 + 104]
-    ldp x6, x7, [sp, 32]        // base_cls, base_num
-    ldp x9, x13, [sp, 48]       // idx_num, scale
-    ldr x10, [sp, 64]           // disp
-    // Scale bits: 1->0, 2->1, 4->2, 8->3
-    mov x11, 0
-    cmp x13, 2
-    b.ne .vg_s4
-    mov x11, 1
-    b .vg_sdone
-.vg_s4:
-    cmp x13, 4
-    b.ne .vg_s8
-    mov x11, 2
-    b .vg_sdone
-.vg_s8:
-    cmp x13, 8
-    b.ne .vg_sdone
-    mov x11, 3
-.vg_sdone:
-    // REX.X = idx_num >> 3, REX.B = (base_cls ? base_num >> 3 : 0)
-    ldr x4, [x0, x86_enc.ES_REX]
-    tst x9, 8
-    b.eq .vg_nx
-    orr x4, x4, 2               // X
-.vg_nx:
-    cbz x6, .vg_nb
-    tst x7, 8
-    b.eq .vg_nb
-    orr x4, x4, 1               // B
-.vg_nb:
-    str x4, [x0, x86_enc.ES_REX]
-    // SIB byte = (ss<<6) | ((idx&7)<<3) | (base_cls ? (base&7) : 5)
-    mov x12, 5
-    cbz x6, .vg_sib_b
-    and x12, x7, 7
-.vg_sib_b:
-    and x14, x9, 7
-    lsl x11, x11, 6
-    orr x11, x11, x14, lsl 3
-    orr x11, x11, x12           // sib byte
-    // Mod & disp bytes
-    cbz x6, .vg_nobase
-    cbnz x10, .vg_hasdisp
-    and x14, x7, 7
-    cmp x14, 5                  // rbp/r13 needs disp8=0
-    b.eq .vg_d8
-    mov x14, 0                  // mod=0
-    mov x15, 0                  // dbytes=0
-    b .vg_set_mrm
-.vg_hasdisp:
-    cmn x10, 128
-    b.lt .vg_d32
-    cmp x10, 127
-    b.gt .vg_d32
-.vg_d8:
-    mov x14, 1                  // mod=1
-    mov x15, 1                  // dbytes=1
-    b .vg_set_mrm
-.vg_d32:
-    mov x14, 2                  // mod=2
-    mov x15, 4                  // dbytes=4
-    b .vg_set_mrm
-.vg_nobase:
-    mov x14, 0                  // mod=0
-    mov x15, 4                  // dbytes=4
-.vg_set_mrm:
-    ldr x4, [x0, x86_enc.ES_MODRM]
-    orr x4, x4, 1               // has_modrm
-    orr x4, x4, x14, lsl 8      // mod
-    orr x4, x4, 4 << 24         // rm = 4 (SIB)
-    orr x4, x4, 1 << 32         // has_sib
-    orr x4, x4, x11, lsl 40     // sib
-    str x4, [x0, x86_enc.ES_MODRM]
-    str x15, [x0, x86_enc.ES_DBYTES]
-    str x10, [x0, x86_enc.ES_DISPU32]
-    add sp, sp, 80
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.vg_err:
-    add sp, sp, 80
-    b .err_ret
-
-.vex_extr:
-    // vcvtps2ph xmm/m64|m128, xmm|ymm, imm8 (map=3, pp=1, op=0x1D, W=0, L=(o1==YMM))
-    mov x0, x21
-    adr x1, s_vcvtps2ph
-    bl sys.streq
-    cbz x0, .vex_extr128
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .vph_rok
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-.vph_rok:
-    ldr x5, [x25, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_IMM
-    b.ne .unhandled
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .err_ret
-    bl check_imm8
-    cbz x1, .unhandled
-    str x0, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 3
-    mov x2, 1
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq                 // L
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0x1d
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    mov x6, 8
-    mov x7, 16
-    cmp x4, x86_enc.XR_YMM
-    csel x6, x7, x6, eq         // m64 for xmm, m128 for ymm
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    mov x5, x86_enc.XR_XMM
-    bl apply_rm_op
-    ldr x6, [sp], 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.vex_extr128:
-    // vextracti128 (0x39) / vextractf128 (0x19) xmm/m, ymm, imm8
-    mov x11, 0x39
-    mov x0, x21
-    adr x1, s_vextracti128
-    bl sys.streq
-    cbnz x0, .vex_extr_go
-    mov x11, 0x19
-    mov x0, x21
-    adr x1, s_vextractf128
-    bl sys.streq
-    cbnz x0, .vex_extr_go
-    // vmaskmovps(2C/2E), vmaskmovpd(2D/2F), vpmaskmovd(8C/8E,W=0), vpmaskmovq(8C/8E,W=1)
-    mov x11, 0x2c
-    mov x12, 0
-    mov x0, x21
-    adr x1, s_vmaskmovps
-    bl sys.streq
-    cbnz x0, .vmmov_go
-    mov x11, 0x2d
-    mov x0, x21
-    adr x1, s_vmaskmovpd
-    bl sys.streq
-    cbnz x0, .vmmov_go
-    mov x11, 0x8c
-    mov x0, x21
-    adr x1, s_vpmaskmovd
-    bl sys.streq
-    cbnz x0, .vmmov_go
-    mov x11, 0x8c
-    mov x12, 1
-    mov x0, x21
-    adr x1, s_vpmaskmovq
-    bl sys.streq
-    cbz x0, .general_tbl
-.vmmov_go:
-    // Load: reg, reg, mem (op=x11); Store: mem, reg, reg (op=x11+2)
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_XMM
-    b.eq .vmm_m_ok
-    cmp x5, x86_enc.XR_YMM
-    b.ne .unhandled
-.vmm_m_ok:
-    ldr x6, [x23, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .vmm_st
-    ldr x7, [x23, x86_enc.XO_RCLS]
-    cmp x7, x5
-    b.ne .unhandled
-    mov x13, x23                // reg_op
-    mov x14, x25                // mem_op
-    b .vmm_emit
-.vmm_st:
-    cmp x6, x86_enc.XOP_MEM
-    b.ne .unhandled
-    ldr x6, [x25, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x7, [x25, x86_enc.XO_RCLS]
-    cmp x7, x5
-    b.ne .unhandled
-    add x11, x11, 2             // store op
-    mov x13, x25                // reg_op
-    mov x14, x23                // mem_op
-.vmm_emit:
-    stp x11, x12, [sp, -32]!
-    stp x13, x14, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x1, 2
-    mov x2, 1
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, x12
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldp x13, x14, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x13, x86_enc.XO_RCLS]
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    mov x6, 16
-    mov x7, 32
-    cmp x5, x86_enc.XR_YMM
-    csel x6, x7, x6, eq
-    mov x0, x19
-    ldr x1, [sp, 24]            // mem_op
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    mov x5, -3                  // MEM ONLY
-    bl apply_rm_op
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.vex_extr_go:
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    ldr x4, [x25, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_IMM
-    b.ne .unhandled
-    str x11, [sp, -16]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .extr_err
-    bl check_imm8
-    cbz x1, .extr_unh
-    ldr x11, [sp]
-    str x0, [sp, 8]
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 3
-    mov x2, 1
-    mov x3, 1
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    mov x5, x86_enc.XR_XMM
-    mov x6, 16
-    bl apply_rm_op
-    ldr x6, [sp, 8]
-    add sp, sp, 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.extr_unh:
-    add sp, sp, 16
-    b .unhandled
-.extr_err:
-    add sp, sp, 16
-    b .err_ret
-
-.vex_p4:
-    // 1d. 4-op vperm2i128 (0x46), vperm2f128 (0x06), vinserti128 (0x38)
-    cmp x22, 4
-    b.ne .general_tbl
-    mov x11, 0x46
-    mov x12, x86_enc.XR_YMM
-    mov x0, x21
-    adr x1, s_vperm2i128
-    bl sys.streq
-    cbnz x0, .vp4_go
-    mov x11, 0x06
-    mov x0, x21
-    adr x1, s_vperm2f128
-    bl sys.streq
-    cbnz x0, .vp4_go
-    mov x11, 0x38
-    mov x12, x86_enc.XR_XMM
-    mov x0, x21
-    adr x1, s_vinserti128
-    bl sys.streq
-    cbnz x0, .vp4_go
-    mov x11, 0x18
-    mov x12, x86_enc.XR_XMM
-    mov x0, x21
-    adr x1, s_vinsertf128
-    bl sys.streq
-    cbnz x0, .vp4_go
-    // VEX 4-op variable blends: vblendvps(0x4A), vblendvpd(0x4B), vpblendvb(0x4C)
-    mov x11, 0x4a
-    mov x0, x21
-    adr x1, s_vblendvps
-    bl sys.streq
-    cbnz x0, .vbv_go
-    mov x11, 0x4b
-    mov x0, x21
-    adr x1, s_vblendvpd
-    bl sys.streq
-    cbnz x0, .vbv_go
-    mov x11, 0x4c
-    mov x0, x21
-    adr x1, s_vpblendvb
-    bl sys.streq
-    cbz x0, .general_tbl
-.vbv_go:
-    // o0=XMM/YMM, o1=same, o2=same/mem, o3=same (is4 = o3.rnum << 4)
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    ldr x6, [x26, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x6, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    ldr x6, [x26, x86_enc.XO_RCLS]
-    cmp x4, x5
-    b.ne .unhandled
-    cmp x4, x6
-    b.ne .unhandled
-    cmp x4, x86_enc.XR_XMM
-    b.eq .vbv_cls_ok
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-.vbv_cls_ok:
-    ldr x7, [x26, x86_enc.XO_RNUM]
-    cmp x20, 64
-    b.eq .vbv_r_ok
-    cmp x7, 8
-    b.ge .unhandled             // xmm8-15/ymm8-15 illegal in 16/32-bit
-.vbv_r_ok:
-    lsl x7, x7, 4               // is4 byte
-    stp x11, x7, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 3
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldp x11, x7, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    mov x6, 16
-    mov x7, 32
-    cmp x5, x86_enc.XR_YMM
-    csel x6, x7, x6, eq
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    bl apply_rm_op
-    ldp x11, x7, [sp], 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x7, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.vp4_go:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    ldr x6, [x26, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x6, x86_enc.XOP_IMM
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-    cmp x5, x86_enc.XR_YMM
-    b.ne .unhandled
-    stp x11, x12, [sp, -32]!
-    ldr x0, [x26, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .vp4_err
-    bl check_imm8
-    cbz x1, .vp4_unh
-    str x0, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 32 + 104]
-    mov x1, 3
-    mov x2, 1
-    mov x3, 1
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    ldr x5, [sp, 8]
-    mov x6, 16
-    mov x7, 32
-    cmp x5, x86_enc.XR_YMM
-    csel x6, x7, x6, eq
-    bl apply_rm_op
-    ldr x6, [sp, 16]
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.vp4_unh:
-    add sp, sp, 32
-    b .unhandled
-.vp4_err:
-    add sp, sp, 32
-    b .err_ret
-
-    // ==== 2. General SSE + VEX + MMX table lookup ====
-.general_tbl:
-    // PCLMULQDQ pseudo-mnemonics: [v]pclmullqlqdq(00), [v]pclmulhqlqdq(01), [v]pclmullqhqdq(10), [v]pclmulhqhqdq(11)
-    add x4, x27, 2              // 2 ops (SSE) or 3 ops (VEX)
-    cmp x22, x4
-    b.ne .gt_scan
-    mov x11, 0x00
-    add x0, x21, x27
-    adr x1, s_pclmullqlqdq
-    bl sys.streq
-    cbnz x0, .pcl_pseudo
-    mov x11, 0x01
-    add x0, x21, x27
-    adr x1, s_pclmulhqlqdq
-    bl sys.streq
-    cbnz x0, .pcl_pseudo
-    mov x11, 0x10
-    add x0, x21, x27
-    adr x1, s_pclmullqhqdq
-    bl sys.streq
-    cbnz x0, .pcl_pseudo
-    mov x11, 0x11
-    add x0, x21, x27
-    adr x1, s_pclmulhqhqdq
-    bl sys.streq
-    cbz x0, .gt_scan
-.pcl_pseudo:
-    // Encode as [v]pclmulqdq with fixed imm8=x11
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.ne .unhandled
-    mov x12, x24
-    cbz x27, .pcl_go
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.ne .unhandled
-    mov x12, x25
-.pcl_go:
-    stp x11, x12, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    cbz x27, .pcl_leg
-    mov x1, 3
-    mov x2, 1
-    mov x3, 0
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0x44
-    str x4, [x0, x86_enc.ES_OP0]
-    b .pcl_app
-.pcl_leg:
-    mov x1, 1
-    bl set_mand_pp
-    ldr x0, [sp, 16 + 104]
-    mov x1, 3
-    mov x2, 0x44
-    bl set_legacy_op
-.pcl_app:
-    ldr x0, [sp, 16 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    ldr x1, [sp, 8]
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    mov x5, x86_enc.XR_XMM
-    mov x6, 16
-    bl apply_rm_op
-    ldp x11, x12, [sp], 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.gt_scan:
-    adr x9, simd_tbl
-.gt_loop:
-    ldr x1, [x9]
-    cbz x1, .try_shifts
-    add x0, x21, x27            // base_mn
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .gt_found
-    add x9, x9, 16
-    b .gt_loop
-
-.gt_found:
-    ldr x10, [x9, 8]            // packed entry
-    // Unpack: op=x10&255, store_op=(x10>>8)&255, map=(x10>>16)&7, pp=(x10>>20)&3
-    // bit24=has_imm8, bit25=is_2op_vex, bit26=allow_256, bit27=vex_w, bit28=half_dst, bit29=half_src
-    cbnz x27, .gt_vex
-
-    // ---- 2a. Legacy SSE ----
-    tbnz x10, 36, .unhandled    // SF_VEXONLY
-    lsr x4, x10, 24
-    and x4, x4, 1               // has_imm8
-    add x5, x4, 2               // expect_n = has_imm8 ? 3 : 2
-    cmp x22, x5
-    b.eq .sse_nops_ok
-    // Allow 3-op implicit xmm0 for sha256rnds2 (0xcb), pblendvb (0x10), blendvps (0x14), blendvpd (0x15)
-    cmp x22, 3
-    b.ne .unhandled
-    tbz x10, 30, .unhandled     // SF_NOVEX
-    and x6, x10, 255
-    cmp x6, 0xcb
-    b.eq .sse_ix0
-    cmp x6, 0x10
-    b.eq .sse_ix0
-    cmp x6, 0x14
-    b.eq .sse_ix0
-    cmp x6, 0x15
-    b.ne .unhandled
-.sse_ix0:
-    ldr x6, [x25, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x6, [x25, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_XMM
-    b.ne .unhandled
-    ldr x6, [x25, x86_enc.XO_RNUM]
-    cbnz x6, .unhandled
-.sse_nops_ok:
-    mov x11, 0                  // imm8
-    cbz x4, .sse_noimm
-    ldr x5, [x25, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_IMM
-    b.ne .unhandled
-    str x10, [sp, -16]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    ldr x10, [sp], 16
-    cbz x3, .err_ret
-    bl check_imm8
-    cbz x1, .unhandled
-    mov x11, x0
-.sse_noimm:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .sse_store
-    tbnz x10, 37, .unhandled    // SF_STONLY (movntps/pd/dq/q)
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .sse_r_xmm
-    cmp x4, x86_enc.XR_MM
-    b.ne .unhandled
-    tbz x10, 38, .unhandled     // SF_MMX
-    // MMX register form: pp = 0, expect_rcls = XR_MM, expect_msz = 4 (punpckl*) or 8
-    stp x10, x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    lsr x1, x10, 16
-    and x1, x1, 7
-    and x2, x10, 255
-    bl set_legacy_op
-    ldr x0, [sp, 16 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x10, x11, [sp]
-    mov x5, x86_enc.XR_MM
-    mov x6, 8
-    // punpcklbw(60)/lwd(61)/ldq(62) in map=1 take m32 in MMX
-    lsr x7, x10, 16
-    and x7, x7, 7
-    cmp x7, 1
-    b.ne .mmx_sz_ok
-    and x7, x10, 255
-    cmp x7, 0x60
-    b.lt .mmx_sz_ok
-    cmp x7, 0x62
-    b.gt .mmx_sz_ok
-    mov x6, 4
-.mmx_sz_ok:
-    tbz x10, 32, .mmx_nro
-    mov x6, -1                  // SF_REGONLY (maskmovq)
-.mmx_nro:
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    bl apply_rm_op
-    ldp x10, x11, [sp], 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    tbz x10, 24, .sse_fin
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-    b .sse_fin
-.sse_r_xmm:
-    tbnz x10, 39, .unhandled    // SF_MMXONLY (pshufw/movntq/maskmovq)
-    stp x10, x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    lsr x1, x10, 20
-    and x1, x1, 3
-    bl set_mand_pp
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    lsr x1, x10, 16
-    and x1, x1, 7
-    and x2, x10, 255
-    bl set_legacy_op
-    ldr x0, [sp, 16 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x10, x11, [sp]
-    mov x0, x10
-    mov x1, 0
-    bl tbl_expect_msz
-    mov x6, x0                  // expect_msz
-    mov x5, x86_enc.XR_XMM
-    tbz x10, 31, .sse_nmo
-    mov x5, -3                  // SF_MEMONLY
-.sse_nmo:
-    tbz x10, 32, .sse_nro
-    mov x6, -1                  // SF_REGONLY
-.sse_nro:
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    bl apply_rm_op
-    ldp x10, x11, [sp], 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    tbz x10, 24, .sse_fin
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-.sse_fin:
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.sse_store:
-    lsr x12, x10, 8
-    and x12, x12, 255           // store_op
-    cbz x12, .unhandled
-    tbnz x10, 24, .unhandled
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .unhandled
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_XMM
-    b.eq .ss_xmm
-    cmp x5, x86_enc.XR_MM
-    b.ne .unhandled
-    tbz x10, 38, .unhandled     // SF_MMX (movntq)
-    b .ss_go
-.ss_xmm:
-    tbnz x10, 39, .unhandled    // SF_MMXONLY
-.ss_go:
-    stp x10, x12, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x10, x12, [sp]
-    ldr x0, [sp, 16 + 104]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_MM
-    b.eq .ss_npp
-    lsr x1, x10, 20
-    and x1, x1, 3
-    bl set_mand_pp
-.ss_npp:
-    ldp x10, x12, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    mov x2, x12
-    bl set_legacy_op
-    ldr x0, [sp, 16 + 104]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x10, x12, [sp]
-    mov x6, 8
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_MM
-    b.eq .ss_rm
-    mov x0, x10
-    mov x1, 0
-    bl tbl_expect_msz
-    mov x6, x0
-.ss_rm:
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    mov x5, -3
-    bl apply_rm_op
-    add sp, sp, 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-    // ---- 2b. VEX table encoding ----
-.gt_vex:
-    tbnz x10, 30, .unhandled    // SF_NOVEX: legacy-only (e.g. SHA-NI)
-    // Special: 3-op vmovss / vmovsd xmm, xmm, xmm (op=0x10, pp=2|3, map=1)
-    and x4, x10, 255
-    cmp x4, 0x10
-    b.ne .gt_v2
-    lsr x5, x10, 20
-    and x5, x5, 3
-    cmp x5, 2
-    b.lt .gt_v2
-    cmp x22, 3
-    b.ne .gt_v2
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x6, [x24, x86_enc.XO_KIND]
-    ldr x7, [x25, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .gt_v2
-    cmp x6, x86_enc.XOP_REG
-    b.ne .gt_v2
-    cmp x7, x86_enc.XOP_REG
-    b.ne .gt_v2
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    ldr x7, [x25, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.ne .gt_v2
-    cmp x6, x86_enc.XR_XMM
-    b.ne .gt_v2
-    cmp x7, x86_enc.XR_XMM
-    b.ne .gt_v2
-    str x5, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x2, [sp], 16
-    ldr x0, [sp, 104]
-    mov x1, 1
-    mov x3, 0
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    // Canonical 2-byte VEX for 3-op vmovss/vmovsd when dst<8 && src2>=8 (use store_op 0x11)
-    ldr x5, [x23, x86_enc.XO_RNUM]
-    cmp x5, 8
-    b.ge .vss3_load
-    ldr x5, [x25, x86_enc.XO_RNUM]
-    cmp x5, 8
-    b.lt .vss3_load
-    mov x4, 0x11
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x25, x86_enc.XO_RCLS]
-    ldr x2, [x25, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x0, [sp, 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-    b .vss3_fin
-.vss3_load:
-    mov x4, 0x10
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x0, [sp, 104]
-    ldr x1, [x25, x86_enc.XO_RCLS]
-    ldr x2, [x25, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-.vss3_fin:
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.gt_v2:
-    tbz x10, 25, .gt_v3         // is_2op_vex?
-    // 2-op VEX (or 3-op with imm8)
-    lsr x4, x10, 24
-    and x4, x4, 1
-    add x5, x4, 2
-    cmp x22, x5
-    b.ne .unhandled
-    mov x11, 0                  // imm8
-    cbz x4, .v2_noimm
-    ldr x5, [x25, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_IMM
-    b.ne .unhandled
-    str x10, [sp, -16]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    ldr x10, [sp], 16
-    cbz x3, .err_ret
-    bl check_imm8
-    cbz x1, .unhandled
-    mov x11, x0
-.v2_noimm:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .v2_store
-    tbnz x10, 37, .unhandled    // SF_STONLY (vmovntps/pd/dq)
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_XMM
-    b.eq .v2_r_ok
-    cmp x5, x86_enc.XR_YMM
-    b.ne .unhandled
-.v2_r_ok:
-    cmp x5, x86_enc.XR_YMM
-    cset x12, eq                // is256
-    // half_dst: dst MUST be XMM; if o1 is YMM (or ymmword [mem]) -> is256 = 1; unsized mem is ambiguous
-    tbz x10, 28, .v2_chk256
-    cbnz x12, .unhandled        // SF_HDST destination cannot be YMM
-    ldr x6, [x24, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .v2_hd_mem
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_YMM
-    b.ne .v2_chk256
-    mov x12, 1
-    b .v2_chk256
-.v2_hd_mem:
-    cmp x6, x86_enc.XOP_MEM
-    b.ne .v2_chk256
-    ldr x6, [x24, x86_enc.XO_SZHINT]
-    cbz x6, .unhandled          // ambiguous m128 vs m256
-    cmp x6, 32
-    b.ne .v2_chk256
-    mov x12, 1
-.v2_chk256:
-    cbz x12, .v2_emit
-    tbz x10, 26, .unhandled     // allow_256
-.v2_emit:
-    // expect_src = half_src ? XMM : (is256 ? YMM : XMM)
-    // Special: 2-op vmovss/vmovsd (op=0x10, pp>=2, map=1) only allows MEM src!
-    mov x13, x86_enc.XR_XMM
-    mov x14, x86_enc.XR_YMM
-    cbz x12, .v2_esrc
-    tbnz x10, 29, .v2_esrc      // half_src -> XMM
-    mov x13, x14
-.v2_esrc:
-    and x6, x10, 255
-    cmp x6, 0x10
-    b.ne .v2_esrc_mo
-    lsr x6, x10, 16
-    and x6, x6, 7
-    cmp x6, 1
-    b.ne .v2_esrc_mo
-    lsr x6, x10, 20
-    and x6, x6, 3
-    cmp x6, 2
-    b.lt .v2_esrc_mo
-    mov x13, -3                 // vmovss/vmovsd 2-op load is MEM ONLY
-.v2_esrc_mo:
-    tbz x10, 31, .v2_save
-    mov x13, -3                 // SF_MEMONLY
-.v2_save:
-    stp x10, x11, [sp, -32]!
-    stp x12, x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x10, x11, [sp]
-    ldp x12, x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    lsr x1, x10, 16
-    and x1, x1, 7               // map
-    lsr x2, x10, 20
-    and x2, x2, 3               // pp
-    mov x3, x12                 // L
-    lsr x4, x10, 27
-    and x4, x4, 1               // W
-    mov x5, 0                   // vvvv
-    bl set_vex
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    // Canonical 2-byte VEX for reg-reg moves with store_op when dst<8 && src>=8
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_REG
-    b.ne .v2_load_op
-    lsr x5, x10, 8
-    and x5, x5, 255             // store_op
-    cbz x5, .v2_load_op
-    ldr x6, [x23, x86_enc.XO_RNUM]
-    cmp x6, 8
-    b.ge .v2_load_op
-    ldr x6, [x24, x86_enc.XO_RNUM]
-    cmp x6, 8
-    b.lt .v2_load_op
-    // Verify src reg class matches expect_src before emitting store_op (reg=o1, rm=o0)
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    ldr x7, [sp, 24]            // expect_src
-    cmp x6, x7
-    b.ne .v2_load_op
-    str x5, [x0, x86_enc.ES_OP0]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-    ldp x10, x11, [sp]
-    add sp, sp, 32
-    ldr x0, [sp, 104]
-    b .v2_fin
-.v2_load_op:
-    and x4, x10, 255
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x10, x11, [sp]
-    ldr x1, [sp, 16]            // is256
-    mov x0, x10
-    bl tbl_expect_msz
-    mov x6, x0
-    tbz x10, 32, .v2_nro
-    mov x6, -1                  // SF_REGONLY
-.v2_nro:
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    ldr x5, [sp, 24]            // expect_src
-    bl apply_rm_op
-    ldp x10, x11, [sp]
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    tbz x10, 24, .v2_fin
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-.v2_fin:
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.v2_store:
-    lsr x12, x10, 8
-    and x12, x12, 255
-    cbz x12, .unhandled
-    tbnz x10, 24, .unhandled
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .unhandled
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_XMM
-    b.eq .v2s_ok
-    cmp x5, x86_enc.XR_YMM
-    b.ne .unhandled
-    tbz x10, 26, .unhandled
-.v2s_ok:
-    cmp x5, x86_enc.XR_YMM
-    cset x13, eq                // is256
-    stp x10, x12, [sp, -32]!
-    str x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x10, x12, [sp]
-    ldr x3, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    lsr x1, x10, 16
-    and x1, x1, 7
-    lsr x2, x10, 20
-    and x2, x2, 3
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldp x10, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x12, [x0, x86_enc.ES_OP0]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x10, x12, [sp]
-    ldr x1, [sp, 16]
-    mov x0, x10
-    bl tbl_expect_msz
-    mov x6, x0
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    mov x5, -3
-    bl apply_rm_op
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.gt_v3:
-    // 2-op store for 3-op VEX instructions with store_op (vmovlps/vmovlpd/vmovhps/vmovhpd)
-    cmp x22, 2
-    b.ne .v3_chk_n
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_MEM
-    b.eq .v2_store
-    b .unhandled
-.v3_chk_n:
-    // 3-op VEX (or 4-op with imm8)
-    lsr x4, x10, 24
-    and x4, x4, 1
-    add x5, x4, 3
-    cmp x22, x5
-    b.ne .unhandled
-    ldr x5, [x23, x86_enc.XO_KIND]
-    ldr x6, [x24, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x6, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x5, x6
-    b.ne .unhandled
-    cmp x5, x86_enc.XR_XMM
-    b.eq .v3_rok
-    cmp x5, x86_enc.XR_YMM
-    b.ne .unhandled
-    tbz x10, 26, .unhandled
-.v3_rok:
-    mov x11, 0
-    cbz x4, .v3_emit
-    ldr x6, [x26, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_IMM
-    b.ne .unhandled
-    str x10, [sp, -16]!
-    ldr x0, [x26, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    ldr x10, [sp], 16
-    cbz x3, .err_ret
-    bl check_imm8
-    cbz x1, .unhandled
-    mov x11, x0
-.v3_emit:
-    stp x10, x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    lsr x1, x10, 16
-    and x1, x1, 7
-    lsr x2, x10, 20
-    and x2, x2, 3
-    ldr x6, [x23, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_YMM
-    cset x3, eq
-    lsr x4, x10, 27
-    and x4, x4, 1
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    and x4, x10, 255
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x10, x11, [sp]
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_YMM
-    cset x1, eq
-    mov x0, x10
-    bl tbl_expect_msz
-    mov x6, x0
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    tbz x10, 31, .v3_nmo
-    mov x5, -3                  // SF_MEMONLY
-.v3_nmo:
-    tbz x10, 32, .v3_nro
-    mov x6, -1                  // SF_REGONLY
-.v3_nro:
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 16 + 104]
-    ldr x4, [sp, 16 + 88]
-    bl apply_rm_op
-    ldp x10, x11, [sp], 16
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    tbz x10, 24, .v3_fin
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-.v3_fin:
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-    // ==== 3. Packed Integer Shifts (SSE + VEX) ====
-.try_shifts:
-    adr x9, shift_tbl
-.sh_loop:
-    ldr x1, [x9]
-    cbz x1, .try_gp_xmm
-    add x0, x21, x27
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .sh_found
-    add x9, x9, 16
-    b .sh_loop
-
-.sh_found:
-    // [x9+8] = sh_reg_op(0..7) | sh_imm_op(8..15) | sh_imm_ext(16..18) | imm_only(24)
-    ldr x10, [x9, 8]
-    cbnz x27, .sh_vex
-    // Legacy SSE/MMX shift: 2 ops, o0 = XMM (or MM if not imm_only)
-    cmp x22, 2
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .sh_leg_ok
-    cmp x4, x86_enc.XR_MM
-    b.ne .unhandled
-    tbnz x10, 24, .unhandled    // pslldq/psrldq have no MMX form
-.sh_leg_ok:
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x5, x86_enc.XOP_IMM
-    b.ne .sh_sse_rm
-    str x10, [sp, -16]!
-    ldr x0, [x24, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    ldr x10, [sp], 16
-    cbz x3, .err_ret
-    bl check_imm8
-    cbz x1, .unhandled
-    mov x11, x0
-    stp x10, x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_MM
-    b.eq .sh_imm_npp
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    bl set_mand_pp
-.sh_imm_npp:
-    ldp x10, x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    lsr x2, x10, 8
-    and x2, x2, 255
-    bl set_legacy_op
-    ldp x10, x11, [sp], 16
-    ldr x0, [sp, 104]
-    lsr x4, x10, 16
-    and x4, x4, 7
-    lsl x4, x4, 16
-    str x4, [x0, x86_enc.ES_MODRM]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    str x11, [sp, -16]!
-    bl x86_enc.es_apply_rm_reg
-    ldr x11, [sp], 16
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.sh_sse_rm:
-    tbnz x10, 24, .unhandled    // imm_only
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_MM
-    b.eq .sh_rm_npp
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    bl set_mand_pp
-.sh_rm_npp:
-    ldr x10, [sp], 16
-    ldr x0, [sp, 104]
-    mov x1, 1
-    and x2, x10, 255
-    bl set_legacy_op
-    ldr x0, [sp, 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    mov x6, 16
-    mov x7, 8
-    cmp x5, x86_enc.XR_MM
-    csel x6, x7, x6, eq
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.sh_vex:
-    cmp x22, 3
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x4, x5
-    b.ne .unhandled
-    cmp x4, x86_enc.XR_XMM
-    b.eq .shv_ok
-    cmp x4, x86_enc.XR_YMM
-    b.ne .unhandled
-.shv_ok:
-    ldr x6, [x25, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_IMM
-    b.ne .sh_vex_rm
-    str x10, [sp, -16]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    ldr x10, [sp], 16
-    cbz x3, .err_ret
-    bl check_imm8
-    cbz x1, .unhandled
-    mov x11, x0
-    stp x10, x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    ldr x5, [x23, x86_enc.XO_RNUM] // vvvv = o0!
-    bl set_vex
-    ldp x10, x11, [sp], 16
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    lsr x4, x10, 8
-    and x4, x4, 255
-    str x4, [x0, x86_enc.ES_OP0]
-    lsr x4, x10, 16
-    and x4, x4, 7
-    lsl x4, x4, 16
-    str x4, [x0, x86_enc.ES_MODRM]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    str x11, [sp, -16]!
-    bl x86_enc.es_apply_rm_reg
-    ldr x11, [sp], 16
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x11, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.sh_vex_rm:
-    tbnz x10, 24, .unhandled
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    mov x2, 1
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldr x10, [sp], 16
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    and x4, x10, 255
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x25
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_XMM
-    mov x6, 16
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-    // ==== 4. GP <-> XMM Conversions, Masks, Extract/Insert, movd/movq ====
-.try_gp_xmm:
-    // 4a. cvtsi2ss (pp=2) / cvtsi2sd (pp=3)
-    add x0, x21, x27
-    adr x1, s_cvtsi2ss
-    bl sys.streq
-    mov x11, 2
-    cbnz x0, .do_cvtsi
-    add x0, x21, x27
-    adr x1, s_cvtsi2sd
-    bl sys.streq
-    mov x11, 3
-    cbz x0, .try_cvt2si
-.do_cvtsi:
-    add x4, x27, 2              // expect 2 (SSE) or 3 (VEX)
-    cmp x22, x4
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.ne .unhandled
-    mov x12, x24                // src = o1 (SSE) or o2 (VEX)
-    cbz x27, .cvtsi_src
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.ne .unhandled
-    mov x12, x25
-.cvtsi_src:
-    // gsz = reg_size or mem size_hint (default 4)
-    ldr x4, [x12, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .cvtsi_m
-    ldr x0, [x12, x86_enc.XO_RCLS]
-    stp x11, x12, [sp, -16]!
-    bl x86_enc.is_gp
-    cbz x0, .cvtsi_unh_pop
-    ldr x12, [sp, 8]
-    ldr x0, [x12, x86_enc.XO_RCLS]
-    bl x86_enc.reg_size
-    ldp x11, x12, [sp], 16
-    mov x13, x0
-    b .cvtsi_sz
-.cvtsi_unh_pop:
-    add sp, sp, 16
-    b .unhandled
-.cvtsi_m:
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .unhandled
-    ldr x13, [x12, x86_enc.XO_SZHINT]
-    cbnz x13, .cvtsi_sz
-    cmp x20, 64
-    b.eq .unhandled             // ambiguous m32 vs m64 in 64-bit mode
-    mov x13, 4
-.cvtsi_sz:
-    cmp x13, 4
-    b.eq .cvtsi_emit
-    cmp x13, 8
-    b.ne .unhandled
-    cmp x20, 64
-    b.ne .unhandled
-.cvtsi_emit:
-    stp x11, x12, [sp, -32]!
-    str x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .cvtsi_leg
-    mov x1, 1
-    mov x2, x11
-    mov x3, 0
-    cmp x13, 8
-    cset x4, eq
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0x2a
-    str x4, [x0, x86_enc.ES_OP0]
-    b .cvtsi_op
-.cvtsi_leg:
-    mov x1, x11
-    bl set_mand_pp
-    ldr x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    cmp x13, 8
-    b.ne .cvtsi_nw
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8
-    str x4, [x0, x86_enc.ES_REX]
-.cvtsi_nw:
-    mov x1, 1
-    mov x2, 0x2a
-    bl set_legacy_op
-.cvtsi_op:
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    ldr x1, [sp, 8]             // src
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    mov x5, -1                  // any GP (size already checked in x13)
-    ldr x6, [sp, 16]            // expect_msz = 4 or 8
-    bl apply_rm_op
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.try_cvt2si:
-    // 4b. cvttss2si (pp=2,op=2c), cvttsd2si (pp=3,op=2c), cvtss2si (pp=2,op=2d), cvtsd2si (pp=3,op=2d)
-    cmp x22, 2
-    b.ne .try_pextr
-    add x0, x21, x27
-    adr x1, s_cvttss2si
-    bl sys.streq
-    mov x11, 2
-    mov x12, 0x2c
-    cbnz x0, .do_cvt2si
-    add x0, x21, x27
-    adr x1, s_cvttsd2si
-    bl sys.streq
-    mov x11, 3
-    mov x12, 0x2c
-    cbnz x0, .do_cvt2si
-    add x0, x21, x27
-    adr x1, s_cvtss2si
-    bl sys.streq
-    mov x11, 2
-    mov x12, 0x2d
-    cbnz x0, .do_cvt2si
-    add x0, x21, x27
-    adr x1, s_cvtsd2si
-    bl sys.streq
-    mov x11, 3
-    mov x12, 0x2d
-    cbz x0, .try_msk
-.do_cvt2si:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    stp x11, x12, [sp, -32]!
-    ldr x0, [x23, x86_enc.XO_RCLS]
-    bl x86_enc.is_gp
-    cbz x0, .c2s_unh
-    ldr x0, [x23, x86_enc.XO_RCLS]
-    bl x86_enc.reg_size
-    cmp x0, 4
-    b.eq .c2s_ok
-    cmp x0, 8
-    b.ne .c2s_unh
-    cmp x20, 64
-    b.ne .c2s_unh
-.c2s_ok:
-    str x0, [sp, 16]            // gsz
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .c2s_leg
-    mov x1, 1
-    mov x2, x11
-    mov x3, 0
-    cmp x13, 8
-    cset x4, eq
-    mov x5, 0
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x12, [x0, x86_enc.ES_OP0]
-    b .c2s_op
-.c2s_leg:
-    mov x1, x11
-    bl set_mand_pp
-    ldp x11, x12, [sp]
-    ldr x13, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    cmp x13, 8
-    b.ne .c2s_nw
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8
-    str x4, [x0, x86_enc.ES_REX]
-.c2s_nw:
-    mov x1, 1
-    mov x2, x12
-    bl set_legacy_op
-.c2s_op:
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x11, x12, [sp]
-    mov x6, 4
-    mov x7, 8
-    cmp x11, 3
-    csel x6, x7, x6, eq         // expect_msz: 4 for ss, 8 for sd
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    mov x5, x86_enc.XR_XMM
-    bl apply_rm_op
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.c2s_unh:
-    add sp, sp, 32
-    b .unhandled
-
-.try_msk:
-    // 4c. pmovmskb (pp=1,op=D7), movmskps (pp=0,op=50), movmskpd (pp=1,op=50)
-    add x0, x21, x27
-    adr x1, s_pmovmskb
-    bl sys.streq
-    mov x11, 1
-    mov x12, 0xd7
-    cbnz x0, .do_msk
-    add x0, x21, x27
-    adr x1, s_movmskps
-    bl sys.streq
-    mov x11, 0
-    mov x12, 0x50
-    cbnz x0, .do_msk
-    add x0, x21, x27
-    adr x1, s_movmskpd
-    bl sys.streq
-    mov x11, 1
-    mov x12, 0x50
-    cbz x0, .try_movdq
-.do_msk:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_XMM
-    b.eq .msk_rok
-    cmp x6, x86_enc.XR_MM
-    b.ne .msk_chk_ymm
-    // pmovmskb r, mm (legacy only, op=0xD7, pp=0)
-    cbnz x27, .unhandled
-    cmp x12, 0xd7
-    b.ne .unhandled
-    mov x11, 0                  // pp = 0 for MMX pmovmskb!
-    b .msk_rok
-.msk_chk_ymm:
-    cbz x27, .unhandled
-    cmp x6, x86_enc.XR_YMM
-    b.ne .unhandled
-.msk_rok:
-    stp x11, x12, [sp, -16]!
-    ldr x0, [x23, x86_enc.XO_RCLS]
-    bl x86_enc.is_gp
-    cbz x0, .msk_unh
-    ldr x0, [x23, x86_enc.XO_RCLS]
-    bl x86_enc.reg_size
-    cmp x0, 4
-    b.eq .msk_go
-    cmp x0, 8
-    b.ne .msk_unh
-    cmp x20, 64
-    b.ne .msk_unh
-.msk_go:
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 16 + 104]
-    cbz x27, .msk_leg
-    mov x1, 1
-    mov x2, x11
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_YMM
-    cset x3, eq
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x12, [x0, x86_enc.ES_OP0]
-    b .msk_op
-.msk_leg:
-    mov x1, x11
-    bl set_mand_pp
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    mov x2, x12
-    bl set_legacy_op
-.msk_op:
-    add sp, sp, 16
-    ldr x0, [sp, 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x0, [sp, 104]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.msk_unh:
-    add sp, sp, 16
-    b .unhandled
-
-.try_movdq:
-    // 4d. movd / movq / vmovd / vmovq (2 ops)
-    mov x11, 0                  // is_q
-    add x0, x21, x27
-    adr x1, s_movd
-    bl sys.streq
-    cbnz x0, .do_movdq
-    mov x11, 1
-    add x0, x21, x27
-    adr x1, s_movq
-    bl sys.streq
-    cbz x0, .try_pextr
-.do_movdq:
-    // First check MMX forms (legacy only, x27==0):
-    //   movq mm, mm/m64 (0F 6F), movq m64, mm (0F 7F),
-    //   movd mm, r/m32 (0F 6E), movd r/m32, mm (0F 7E),
-    //   movq mm, r64 (REX.W 0F 6E), movq r64, mm (REX.W 0F 7E)
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cbnz x27, .mdq_xmm
-    // Check if either operand is XR_MM
-    mov x12, 0                  // 0=none, 1=o0 is mm, 2=o1 is mm
-    cmp x4, x86_enc.XOP_REG
-    b.ne .mdq_mm_o1
-    ldr x6, [x23, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_MM
-    b.ne .mdq_mm_o1
-    mov x12, 1
-    b .mdq_mm_go
-.mdq_mm_o1:
-    cmp x5, x86_enc.XOP_REG
-    b.ne .mdq_xmm
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_MM
-    b.ne .mdq_xmm
-    mov x12, 2
-.mdq_mm_go:
-    // MMX movd (x11==0) or movq (x11==1)
-    cbnz x11, .mdq_mm_q
-    // movd mm, r/m32 (0F 6E) or movd r/m32, mm (0F 7E)
-    mov x13, x23                // mm_op
-    mov x14, x24                // rm_op
-    mov x15, 0x6e
-    cmp x12, 1
-    b.eq .mdq_mm_em
-    mov x13, x24
-    mov x14, x23
-    mov x15, 0x7e
-.mdq_mm_em:
-    stp x13, x14, [sp, -32]!
-    str x15, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x15, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, 1
-    mov x2, x15
-    bl set_legacy_op
-    ldp x13, x14, [sp]
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x13, x86_enc.XO_RCLS]
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x13, x14, [sp]
-    add sp, sp, 32
-    mov x0, x19
-    mov x1, x14
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_GP32
-    mov x6, 4
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.mdq_mm_q:
-    // movq with MMX: check if other operand is GP64 (REX.W 0F 6E/7E) or MM/MEM (0F 6F/7F)
-    mov x13, x23                // mm_op
-    mov x14, x24                // other_op
-    mov x15, 0                  // is_store
-    cmp x12, 1
-    b.eq .mdq_mmq_chk
-    mov x13, x24
-    mov x14, x23
-    mov x15, 1
-.mdq_mmq_chk:
-    ldr x6, [x14, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .mdq_mmq_6f
-    ldr x7, [x14, x86_enc.XO_RCLS]
-    cmp x7, x86_enc.XR_GP64
-    b.ne .mdq_mmq_6f
-    cmp x20, 64
-    b.ne .unhandled
-    // movq mm, r64 (REX.W 0F 6E) or movq r64, mm (REX.W 0F 7E)
-    mov x6, 0x6e
-    mov x7, 0x7e
-    cmp x15, 0
-    csel x15, x7, x6, ne
-    stp x13, x14, [sp, -32]!
-    str x15, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 32 + 104]
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8               // REX.W
-    str x4, [x0, x86_enc.ES_REX]
-    ldr x15, [sp, 16]
-    mov x1, 1
-    mov x2, x15
-    bl set_legacy_op
-    ldp x13, x14, [sp]
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x13, x86_enc.XO_RCLS]
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x13, x14, [sp]
-    add sp, sp, 32
-    mov x0, x19
-    mov x1, x14
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_GP64
-    mov x6, -1
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.mdq_mmq_6f:
-    // movq mm, mm/m64 (0F 6F) or movq m64, mm (0F 7F)
-    mov x6, 0x6f
-    mov x7, 0x7f
-    cmp x15, 0
-    csel x15, x7, x6, ne
-    stp x13, x14, [sp, -32]!
-    str x15, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x15, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, 1
-    mov x2, x15
-    bl set_legacy_op
-    ldp x13, x14, [sp]
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x13, x86_enc.XO_RCLS]
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x13, x14, [sp]
-    add sp, sp, 32
-    mov x0, x19
-    mov x1, x14
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_MM
-    mov x6, 8
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.mdq_xmm:
-    // Case 1a: movq xmm, xmm/m64 -> F3 0F 7E / VEX.128.F3.0F.W0 7E
-    // Case 1b: movq m64, xmm     -> 66 0F D6 / VEX.128.66.0F.W0 D6
-    cbz x11, .mdq_c2
-    cmp x4, x86_enc.XOP_REG
-    b.ne .mdq_1b
-    ldr x6, [x23, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_XMM
-    b.ne .mdq_c2
-    cmp x5, x86_enc.XOP_MEM
-    b.eq .mdq_1a_go
-    cmp x5, x86_enc.XOP_REG
-    b.ne .mdq_c2
-    ldr x7, [x24, x86_enc.XO_RCLS]
-    cmp x7, x86_enc.XR_XMM
-    b.ne .mdq_c2
-.mdq_1a_go:
-    ldr x0, [sp, 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 104]
-    cbz x27, .mdq1_leg
-    // Canonical 2-byte VEX for vmovq xmm_lo, xmm_hi -> VEX.128.66.0F.W0 D6 /r (reg=o1, rm=o0)
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .mdq1_vload
-    ldr x4, [x23, x86_enc.XO_RNUM]
-    cmp x4, 8
-    b.ge .mdq1_vload
-    ldr x4, [x24, x86_enc.XO_RNUM]
-    cmp x4, 8
-    b.lt .mdq1_vload
-    mov x1, 1
-    mov x2, 1                   // pp=66
-    mov x3, 0
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0xd6
-    str x4, [x0, x86_enc.ES_OP0]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x0, [sp, 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.mdq1_vload:
-    mov x1, 1
-    mov x2, 2
-    mov x3, 0
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0x7e
-    str x4, [x0, x86_enc.ES_OP0]
-    b .mdq1_op
-.mdq1_leg:
-    mov x1, 2
-    bl set_mand_pp
-    ldr x0, [sp, 104]
-    mov x1, 1
-    mov x2, 0x7e
-    bl set_legacy_op
-.mdq1_op:
-    ldr x0, [sp, 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_XMM
-    mov x6, 8
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.mdq_1b:
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .mdq_c2
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x7, [x24, x86_enc.XO_RCLS]
-    cmp x7, x86_enc.XR_XMM
-    b.ne .unhandled
-    ldr x0, [sp, 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 104]
-    cbz x27, .mdq1b_leg
-    mov x1, 1
-    mov x2, 1
-    mov x3, 0
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0xd6
-    str x4, [x0, x86_enc.ES_OP0]
-    b .mdq1b_op
-.mdq1b_leg:
-    mov x1, 1
-    bl set_mand_pp
-    ldr x0, [sp, 104]
-    mov x1, 1
-    mov x2, 0xd6
-    bl set_legacy_op
-.mdq1b_op:
-    ldr x0, [sp, 104]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, -3
-    mov x6, 8
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.mdq_c2:
-    // Case 2: movd xmm, r/m32 (0x6E) or movq xmm, r64 (0x6E, W=1)
-    // Case 3: movd r/m32, xmm (0x7E) or movq r64, xmm (0x7E, W=1)
-    cbz x11, .mdq_c2_go
-    cmp x20, 64
-    b.ne .unhandled
-.mdq_c2_go:
-    mov x12, 0x6e               // op
-    mov x13, x23                // xmm_op
-    mov x14, x24                // rm_op
-    cmp x4, x86_enc.XOP_REG
-    b.ne .mdq_c3
-    ldr x6, [x23, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_XMM
-    b.eq .mdq_chk_rm
-.mdq_c3:
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_XMM
-    b.ne .unhandled
-    mov x12, 0x7e
-    mov x13, x24
-    mov x14, x23
-.mdq_chk_rm:
-    stp x11, x12, [sp, -32]!
-    stp x13, x14, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .mdq_leg
-    mov x1, 1
-    mov x2, 1
-    mov x3, 0
-    mov x4, x11
-    mov x5, 0
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x12, [x0, x86_enc.ES_OP0]
-    b .mdq_app
-.mdq_leg:
-    mov x1, 1
-    bl set_mand_pp
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    cbz x11, .mdq_nw
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8
-    str x4, [x0, x86_enc.ES_REX]
-.mdq_nw:
-    mov x1, 1
-    mov x2, x12
-    bl set_legacy_op
-.mdq_app:
-    ldp x13, x14, [sp, 16]
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x13, x86_enc.XO_RCLS]
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x11, x12, [sp]
-    ldp x13, x14, [sp, 16]
-    mov x5, x86_enc.XR_GP32
-    mov x6, x86_enc.XR_GP64
-    cmp x11, 0
-    csel x5, x6, x5, ne
-    mov x6, 4
-    mov x7, -1                  // movq here is GP64 reg only (mem handled above)
-    cmp x11, 0
-    csel x6, x7, x6, ne
-    mov x0, x19
-    mov x1, x14
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    bl apply_rm_op
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.try_pextr:
-    // 4e. pextrb(0x14)/pextrw(0x15 or 0xC5 reg)/pextrd(0x16,w=0)/pextrq(0x16,w=1) (3 ops)
-    cmp x22, 3
-    b.ne .try_pinsr
-    add x0, x21, x27
-    adr x1, s_pextrb
-    bl sys.streq
-    mov x11, 0x14
-    mov x12, 0
-    cbnz x0, .do_pextr
-    add x0, x21, x27
-    adr x1, s_pextrw
-    bl sys.streq
-    mov x11, 0x15
-    mov x12, 0
-    cbnz x0, .do_pextr
-    add x0, x21, x27
-    adr x1, s_pextrd
-    bl sys.streq
-    mov x11, 0x16
-    mov x12, 0
-    cbnz x0, .do_pextr
-    add x0, x21, x27
-    adr x1, s_pextrq
-    bl sys.streq
-    mov x11, 0x16
-    mov x12, 1
-    cbnz x0, .do_pextr
-    add x0, x21, x27
-    adr x1, s_extractps
-    bl sys.streq
-    mov x11, 0x17
-    mov x12, 0
-    cbz x0, .try_pinsr
-.do_pextr:
-    cbz x12, .px_m_ok
-    cmp x20, 64
-    b.ne .unhandled
-.px_m_ok:
-    ldr x4, [x24, x86_enc.XO_KIND]
-    ldr x5, [x25, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_IMM
-    b.ne .unhandled
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .px_src_ok
-    cmp x4, x86_enc.XR_MM
-    b.ne .unhandled
-    cbnz x27, .unhandled        // MMX pextrw is legacy only
-    cmp x11, 0x15
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled             // MMX pextrw has no memory dst
-.px_src_ok:
-    stp x11, x12, [sp, -32]!
-    ldr x0, [x25, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .px_err
-    bl check_imm8
-    cbz x1, .px_unh
-    str x0, [sp, 16]
-    ldp x11, x12, [sp]
-    // Canonical SSE2/AVX pextrw r32/64, xmm, imm8 -> 66 0F C5 /r ib (reg=gpr, rm=xmm)
-    cmp x11, 0x15
-    b.ne .px_3a
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .px_3a
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_GP32
-    b.eq .px_c5
-    cmp x5, x86_enc.XR_GP64
-    b.ne .px_unh
-    cmp x20, 64
-    b.ne .px_unh
-.px_c5:
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .px_c5_leg
-    mov x1, 1
-    mov x2, 1
-    mov x3, 0
-    mov x4, 0
-    mov x5, 0
-    bl set_vex
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0xc5
-    str x4, [x0, x86_enc.ES_OP0]
-    b .px_c5_app
-.px_c5_leg:
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_MM
-    b.eq .px_c5_npp
-    mov x1, 1
-    bl set_mand_pp
-.px_c5_npp:
-    ldr x0, [sp, 32 + 104]
-    mov x1, 1
-    mov x2, 0xc5
-    bl set_legacy_op
-.px_c5_app:
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
-    ldr x6, [sp, 16]
-    add sp, sp, 32
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.px_3a:
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .px_leg
-    mov x1, 3
-    mov x2, 1
-    mov x3, 0
-    mov x4, x12
-    mov x5, 0
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    b .px_app
-.px_leg:
-    mov x1, 1
-    bl set_mand_pp
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    cbz x12, .px_nw
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8
-    str x4, [x0, x86_enc.ES_REX]
-.px_nw:
-    mov x1, 3
-    mov x2, x11
-    bl set_legacy_op
-.px_app:
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x11, x12, [sp]
-    // expect_rcls & expect_msz by op/w
-    mov x5, -4                  // pextrb: GP32/GP64
-    mov x6, 1
-    cmp x11, 0x14
-    b.eq .px_rm
-    mov x5, -3                  // pextrw (mem): MEM ONLY
-    mov x6, 2
-    cmp x11, 0x15
-    b.eq .px_rm
-    mov x5, -4                  // extractps: GP32/GP64, m32
-    mov x6, 4
-    cmp x11, 0x17
-    b.eq .px_rm
-    mov x5, x86_enc.XR_GP32     // pextrd
-    mov x6, 4
-    cbz x12, .px_rm
-    mov x5, x86_enc.XR_GP64     // pextrq
-    mov x6, 8
-.px_rm:
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    bl apply_rm_op
-    ldr x6, [sp, 16]
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.px_unh:
-    add sp, sp, 32
-    b .unhandled
-.px_err:
-    add sp, sp, 32
-    b .err_ret
-
-.try_pinsr:
-    // 4f. pinsrb(map=3,op=0x20), pinsrw(map=1,op=0xC4), pinsrd(map=3,op=0x22,w=0), pinsrq(map=3,op=0x22,w=1)
-    add x4, x27, 3              // expect 3 (SSE) or 4 (VEX)
-    cmp x22, x4
-    b.ne .try_mmx_misc
-    add x0, x21, x27
-    adr x1, s_pinsrb
-    bl sys.streq
-    mov x11, 0x20
-    mov x12, 3                  // map | (is_q<<8)
-    cbnz x0, .do_pinsr
-    add x0, x21, x27
-    adr x1, s_pinsrw
-    bl sys.streq
-    mov x11, 0xc4
-    mov x12, 1
-    cbnz x0, .do_pinsr
-    add x0, x21, x27
-    adr x1, s_pinsrd
-    bl sys.streq
-    mov x11, 0x22
-    mov x12, 3
-    cbnz x0, .do_pinsr
-    add x0, x21, x27
-    adr x1, s_pinsrq
-    bl sys.streq
-    mov x11, 0x22
-    mov x12, 0x103
-    cbz x0, .try_mmx_misc
-.do_pinsr:
-    tbz x12, 8, .pi_m_ok
-    cmp x20, 64
-    b.ne .unhandled
-.pi_m_ok:
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.eq .pi_dst_ok
-    cmp x4, x86_enc.XR_MM
-    b.ne .unhandled
-    cbnz x27, .unhandled
-    cmp x11, 0xc4               // MMX pinsrw only
-    b.ne .unhandled
-.pi_dst_ok:
-    mov x13, x24                // src = o1 (SSE) or o2 (VEX)
-    mov x14, x25                // iop = o2 (SSE) or o3 (VEX)
-    cbz x27, .pi_chk
-    ldr x4, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_XMM
-    b.ne .unhandled
-    mov x13, x25
-    mov x14, x26
-.pi_chk:
-    ldr x4, [x14, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_IMM
-    b.ne .unhandled
-    stp x11, x12, [sp, -32]!
-    stp x13, x14, [sp, 16]
-    ldr x0, [x14, x86_enc.XO_BASE_CLS]
-    bl expr.eval
-    cbz x3, .pi_err
-    bl check_imm8
-    cbz x1, .pi_unh
-    str x0, [sp, 24]            // reuse iop slot for imm8
-    ldr x0, [sp, 32 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    cbz x27, .pi_leg
-    and x1, x12, 7              // map
-    mov x2, 1
-    mov x3, 0
-    lsr x4, x12, 8              // is_q
-    ldr x5, [x24, x86_enc.XO_RNUM]
-    bl set_vex
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_OPLEN]
-    str x11, [x0, x86_enc.ES_OP0]
-    b .pi_app
-.pi_leg:
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_MM
-    b.eq .pi_npp
-    mov x1, 1
-    bl set_mand_pp
-.pi_npp:
-    ldp x11, x12, [sp]
-    ldr x0, [sp, 32 + 104]
-    tbz x12, 8, .pi_nw
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8
-    str x4, [x0, x86_enc.ES_REX]
-.pi_nw:
-    and x1, x12, 7
-    mov x2, x11
-    bl set_legacy_op
-.pi_app:
-    ldr x0, [sp, 32 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldp x11, x12, [sp]
-    mov x5, -4                  // pinsrb/pinsrw: GP32/GP64
-    mov x6, 1
-    cmp x11, 0x20
-    b.eq .pi_rm
-    mov x6, 2
-    cmp x11, 0xc4
-    b.eq .pi_rm
-    mov x5, x86_enc.XR_GP32     // pinsrd
-    mov x6, 4
-    tbz x12, 8, .pi_rm
-    mov x5, x86_enc.XR_GP64     // pinsrq
-    mov x6, 8
-.pi_rm:
-    mov x0, x19
-    ldr x1, [sp, 16]            // src
-    mov x2, x20
-    ldr x3, [sp, 32 + 104]
-    ldr x4, [sp, 32 + 88]
-    bl apply_rm_op
-    ldr x6, [sp, 24]            // imm8
-    add sp, sp, 32
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    mov x4, 1
-    str x4, [x0, x86_enc.ES_IBYTES]
-    str x6, [x0, x86_enc.ES_IVAL]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-.pi_unh:
-    add sp, sp, 32
-    b .unhandled
-.pi_err:
-    add sp, sp, 32
-    b .err_ret
-
-.try_mmx_misc:
-    // 4g. 2-op legacy-only MMX/SSE bridge & movnti:
-    //     movnti m32/64, r32/64 (0F C3)
-    //     movq2dq xmm, mm (F3 0F D6), movdq2q mm, xmm (F2 0F D6)
-    //     cvtpi2ps xmm, mm/m64 (0F 2A), cvtpi2pd xmm, mm/m64 (66 0F 2A)
-    //     cvttps2pi mm, xmm/m64 (0F 2C), cvtps2pi mm, xmm/m64 (0F 2D)
-    //     cvttpd2pi mm, xmm/m128 (66 0F 2C), cvtpd2pi mm, xmm/m128 (66 0F 2D)
-    cbnz x27, .unhandled
-    cmp x22, 2
-    b.ne .unhandled
-    mov x0, x21
-    adr x1, s_movnti
-    bl sys.streq
-    cbz x0, .try_mmx_br
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x6, [x24, x86_enc.XO_RCLS]
-    cmp x6, x86_enc.XR_GP32
-    b.eq .mnti_ok
-    cmp x6, x86_enc.XR_GP64
-    b.ne .unhandled
-    cmp x20, 64
-    b.ne .unhandled
-.mnti_ok:
-    mov x11, 4
-    mov x12, 8
-    cmp x6, x86_enc.XR_GP64
-    csel x11, x12, x11, eq      // msz = 4 or 8
-    str x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x11, [sp]
-    ldr x0, [sp, 16 + 104]
-    cmp x11, 8
-    b.ne .mnti_nw
-    ldr x4, [x0, x86_enc.ES_REX]
-    orr x4, x4, 8
-    str x4, [x0, x86_enc.ES_REX]
-.mnti_nw:
-    mov x1, 1
-    mov x2, 0xc3
-    bl set_legacy_op
-    ldr x0, [sp, 16 + 104]
-    ldr x1, [x24, x86_enc.XO_RCLS]
-    ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x6, [sp], 16
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    mov x5, -3
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.try_mmx_br:
-    // Table entry (16 bytes): [0]=name, [8]=op(0..7) | pp(8..9) | dst_cls(16..23) | src_cls(24..31) | msz(32..39, 0xFF=reg-only)
-    adr x9, mmx_br_tbl
-.mbr_loop:
-    ldr x1, [x9]
-    cbz x1, .unhandled
-    mov x0, x21
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .mbr_hit
-    add x9, x9, 16
-    b .mbr_loop
-.mbr_hit:
-    ldr x10, [x9, 8]
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    lsr x5, x10, 16
-    and x5, x5, 255             // dst_cls
-    cmp x4, x5
-    b.ne .unhandled
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x10, [sp]
-    ldr x0, [sp, 16 + 104]
-    lsr x1, x10, 8
-    and x1, x1, 3               // pp
-    bl set_mand_pp
-    ldr x10, [sp]
-    ldr x0, [sp, 16 + 104]
-    mov x1, 1
-    and x2, x10, 255            // op
-    bl set_legacy_op
-    ldr x0, [sp, 16 + 104]
-    ldr x1, [x23, x86_enc.XO_RCLS]
-    ldr x2, [x23, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_reg_fld
-    ldr x10, [sp], 16
-    lsr x5, x10, 24
-    and x5, x5, 255             // src_cls
-    lsr x6, x10, 32
-    and x6, x6, 255             // msz (0xFF -> -1 reg-only)
-    cmp x6, 0xff
-    b.ne .mbr_rm
-    mov x6, -1
-.mbr_rm:
-    mov x0, x19
-    mov x1, x24
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    bl apply_rm_op
-    cbz x0, .unhandled
-    cmp x0, 2
-    b.eq .err_ret
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    bl finish_cand
-    b .ret
-
-.unhandled:
-    mov x0, 0
-    mov x1, 0
-    b .ret
-.err_ret:
-    mov x0, 1
-    mov x1, 0
-.ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
-
+                a0 = s_ctx
+                invoke enc_0op_1op
+                if r0 == 0 then
+                    t0 = mem64[s_ctx + XSC_IS_VEX]
+                    if t0 ~= 0 then
+                        a0 = s_ctx
+                        invoke enc_vex_fma_bcast
+                        if r0 == 0 then
+                            a0 = s_ctx
+                            invoke enc_vex_perm_gather
+                        end
+                        if r0 == 0 then
+                            a0 = s_ctx
+                            invoke enc_vex_extr_p4
+                        end
+                    end
+                end
+                if r0 == 0 then
+                    a0 = s_ctx
+                    invoke enc_tbl_simd
+                end
+                if r0 == 0 then
+                    a0 = s_ctx
+                    invoke enc_packed_shifts
+                end
+                if r0 == 0 then
+                    a0 = s_ctx
+                    invoke enc_conv_msk
+                end
+                if r0 == 0 then
+                    a0 = s_ctx
+                    invoke enc_movdq
+                end
+                if r0 == 0 then
+                    a0 = s_ctx
+                    invoke enc_pextr_pinsr_mmx
+                end
+            end
+        end
+        ret
+    end
 // ============================================================================
 // x86-64 SSE2..SSE4.1 & VEX AVX/AVX2/FMA3 Disassembler
 // ============================================================================
-// Helper: out_vreg(x0=is_ymm[0|1], x1=idx)
+
+// Helper: out_vreg(is_ymm[0|1], idx)
 out_vreg:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x1
-    mov w2, 'x'
-    mov w3, 'y'
-    cmp x0, 0
-    csel w0, w3, w2, ne
-    bl sys.out_push_byte
-    adr x0, s_mm
-    bl sys.out_cstr
-    mov x0, x19
-    bl sys.out_dec
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, s_idx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_idx = a1
+            if a0 ~= 0 then
+                a0 = 'y'
+            else
+                a0 = 'x'
+            end
+            invoke sys.out_push_byte
+            addr.near @a0, s_mm
+            invoke sys.out_cstr
+            a0 = s_idx
+            invoke sys.out_dec
+        end
+        ret
+    end
 
-// Helper: out_mm(x0=idx) -> outputs "mm0".."mm7"
+// Helper: out_mm(idx) -> outputs "mm0".."mm7"
 out_mm:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    and x19, x0, 7
-    adr x0, s_mm
-    bl sys.out_cstr
-    mov x0, x19
-    bl sys.out_dec
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, s_idx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            a0 &= 7
+            s_idx = a0
+            addr.near @a0, s_mm
+            invoke sys.out_cstr
+            a0 = s_idx
+            invoke sys.out_dec
+        end
+        ret
+    end
 
-// disasm_simd_op(x0=Dec*, x1=map, x2=pp, x3=op, x4=is_vex) -> x0=ok(1/0)
+// ---- Disassembler Helper 1: 1-op & legacy specials (emms, movnti, prefetch*, [v]ld/stmxcsr, clflush) ----
+// disasm_simd_1op(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
+disasm_simd_1op:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_dc @ abi.s1, s_reg @ abi.s2, s_rm @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_dc = mem64[s_ctx + XDC_DC]
+            r0 = 0
+            t0 = mem64[s_ctx + XDC_MAP]
+            t1 = mem64[s_ctx + XDC_PP]
+            if t0 == 1 then
+                if t1 == 0 then
+                    a1 = mem64[s_ctx + XDC_OP]
+                    a2 = mem64[s_ctx + XDC_IS_VEX]
+                    if a1 == 0xae then
+                        // [v]ldmxcsr (/2), [v]stmxcsr (/3), clflush (/7 legacy)
+                        t0 = mem64[s_dc + x86_dis.DC_POS]
+                        t1 = mem64[s_dc + x86_dis.DC_LEN]
+                        if t0 >=s t1 then
+                            r0 = 2
+                            goto .done
+                        else
+                            a0 = mem64[s_dc + x86_dis.DC_CODE]
+                            a3 = mem8[a0 + t0]
+                            t0 = a3
+                            t0 &= 0xc0
+                            if t0 == 0xc0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a3 >>= 3
+                                a3 &= 7
+                                if a3 == 2 then
+                                    a0 = 1 // mxcsr
+                                elseif a3 == 3 then
+                                    a0 = 1 // mxcsr
+                                elseif a2 == 0 then
+                                    if a3 == 7 then
+                                        a0 = 2 // clflush
+                                    else
+                                        a0 = 0
+                                    end
+                                else
+                                    a0 = 0
+                                end
+                                if a0 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                elseif a0 == 2 then
+                                    a0 = s_dc
+                                    a1 = 1
+                                    a2 = 0
+                                    a3 = 0
+                                    invoke x86_dis.decode_modrm_str
+                                    if r0 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        s_rm = a2
+                                        addr.near @a0, s_clflush
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        a0 = s_rm
+                                        invoke sys.out_cstr
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                else
+                                    a3 = 1
+                                    if a2 ~= 0 then
+                                        t0 = mem64[s_ctx + XDC_VVVV]
+                                        if t0 ~= 0 then
+                                            a3 = 0
+                                        end
+                                    end
+                                    if a3 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        a0 = s_dc
+                                        a1 = 4
+                                        a2 = 0
+                                        a3 = 0
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_reg &= 7
+                                            s_rm = a2
+                                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                                            if t0 ~= 0 then
+                                                a0 = 'v'
+                                                invoke sys.out_push_byte
+                                            end
+                                            if s_reg == 3 then
+                                                addr.near @a0, s_stmxcsr
+                                            else
+                                                addr.near @a0, s_ldmxcsr
+                                            end
+                                            invoke sys.out_cstr
+                                            a0 = ' '
+                                            invoke sys.out_push_byte
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                            r0 = 1
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    elseif a2 == 0 then
+                        if a1 == 0x77 then
+                            addr.near @a0, s_emms
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .done
+                        elseif a1 == 0xc3 then
+                            // 0F C3: movnti m32/64, r32/64 (mod != 3)
+                            t0 = mem64[s_dc + x86_dis.DC_POS]
+                            t1 = mem64[s_dc + x86_dis.DC_LEN]
+                            if t0 >=s t1 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                a3 = mem8[a0 + t0]
+                                a3 &= 0xc0
+                                if a3 == 0xc0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    s_aux = 4
+                                    t0 = mem64[s_ctx + XDC_PFX]
+                                    t0 &= 0x800
+                                    if t0 ~= 0 then
+                                        s_aux = 8
+                                    end
+                                    a0 = s_dc
+                                    a1 = s_aux
+                                    a2 = 0
+                                    a3 = 0
+                                    invoke x86_dis.decode_modrm_str
+                                    if r0 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        s_reg = a1
+                                        s_rm = a2
+                                        addr.near @a0, s_movnti
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        a0 = s_rm
+                                        invoke sys.out_cstr
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = s_aux
+                                        a1 = s_reg
+                                        a2 = 1
+                                        invoke x86_dis.gp_name
+                                        a0 := r0
+                                        invoke sys.out_cstr
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                end
+                            end
+                        elseif a1 == 0x18 then
+                            // prefetch* (mod != 3, ext 0..3)
+                            t0 = mem64[s_dc + x86_dis.DC_POS]
+                            t1 = mem64[s_dc + x86_dis.DC_LEN]
+                            if t0 >=s t1 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                a3 = mem8[a0 + t0]
+                                t0 = a3
+                                t0 &= 0xc0
+                                if t0 == 0xc0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    a3 >>= 3
+                                    a3 &= 7
+                                    if a3 >s 3 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        a0 = s_dc
+                                        a1 = 1
+                                        a2 = 0
+                                        a3 = 0
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_reg &= 7
+                                            s_rm = a2
+                                            if s_reg == 0 then
+                                                addr.near @a0, s_prefetchnta
+                                            elseif s_reg == 1 then
+                                                addr.near @a0, s_prefetcht0
+                                            elseif s_reg == 2 then
+                                                addr.near @a0, s_prefetcht1
+                                            else
+                                                addr.near @a0, s_prefetcht2
+                                            end
+                                            invoke sys.out_cstr
+                                            a0 = ' '
+                                            invoke sys.out_push_byte
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                            r0 = 1
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Disassembler Helper 2: VEX-only specials (map=1 vzero*, map=2 gathers/FMA3/bcast/perm/maskmov) ----
+// disasm_simd_vex_m2(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
+disasm_simd_vex_m2:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_dc @ abi.s1, s_reg @ abi.s2, s_rm @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_mod: u64, f_sib: u64, f_hd: u64, f_dv: u64, f_dy: u64, f_iy: u64), align 16
+            s_ctx = a0
+            s_dc = mem64[s_ctx + XDC_DC]
+            r0 = 0
+            a1 = mem64[s_ctx + XDC_MAP]
+            a2 = mem64[s_ctx + XDC_PP]
+            a3 = mem64[s_ctx + XDC_OP]
+
+            // vzeroupper / vzeroall: map=1, pp=0, op=0x77, vvvv==0
+            if a1 == 1 then
+                if a2 == 0 then
+                    if a3 == 0x77 then
+                        t0 = mem64[s_ctx + XDC_VVVV]
+                        if t0 ~= 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            t1 = mem64[s_ctx + XDC_IS_YMM]
+                            if t1 ~= 0 then
+                                addr.near @a0, s_vzeroall
+                            else
+                                addr.near @a0, s_vzeroupper
+                            end
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .done
+                        end
+                    end
+                end
+            elseif a1 == 2 then
+                if a2 == 1 then
+                    // Classify map=2, pp=1 opcodes:
+                    // 1=gather(90..93), 2=fma_as(96/97/a6/a7/b6/b7), 3=fma_std(98..9f/a8..af/b8..bf),
+                    // 4=bcast, 5=vpermd/vpermps, 6=vpermil_r, 7=vmaskmov
+                    a0 = 0
+                    if a3 >=s 0x90 then
+                        if a3 <=s 0x93 then
+                            a0 = 1
+                        end
+                    end
+                    if a0 == 0 then
+                        t0 = a3
+                        t0 &= 0xfe
+                        if t0 == 0x96 then
+                            a0 = 2
+                        elseif t0 == 0xa6 then
+                            a0 = 2
+                        elseif t0 == 0xb6 then
+                            a0 = 2
+                        else
+                            t0 = a3
+                            t0 &= 0xf8
+                            if t0 == 0x98 then
+                                a0 = 3
+                            elseif t0 == 0xa8 then
+                                a0 = 3
+                            elseif t0 == 0xb8 then
+                                a0 = 3
+                            end
+                        end
+                    end
+
+                    if a0 == 1 then
+                        // AVX2 VSIB gathers: op 0x90..0x93
+                        a0 = s_dc
+                        invoke x86_dis.dec_u8
+                        if r1 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            t0 = r0
+                            t0 >>= 6 // mod
+                            t1 = r0
+                            t1 &= 7  // rm
+                            if t0 == 3 then
+                                r0 = 2
+                                goto .done
+                            elseif t1 ~= 4 then
+                                r0 = 2
+                                goto .done
+                            else
+                                mem64[stack + frame.f_mod] = t0
+                                s_reg = r0
+                                s_reg >>= 3
+                                s_reg &= 7
+                                t0 = mem64[s_ctx + XDC_PFX]
+                                t0 >>= 8
+                                t0 &= 4
+                                if t0 ~= 0 then
+                                    s_reg |= 8
+                                end
+                                a0 = s_dc
+                                invoke x86_dis.dec_u8
+                                if r1 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    mem64[stack + frame.f_sib] = r0
+                                    t0 = mem64[stack + frame.f_mod]
+                                    t1 = r0
+                                    t1 &= 7 // base_low
+                                    a2 = 0 // has_disp
+                                    a3 = 0 // disp_val
+                                    a1 = 1 // ok
+                                    if t0 == 0 then
+                                        if t1 == 5 then
+                                            a0 = s_dc
+                                            invoke x86_dis.dec_u32
+                                            if r1 == 0 then
+                                                a1 = 0
+                                                a2 = 0
+                                                a3 = 0
+                                            else
+                                                a3 = sext32(r0)
+                                                a2 = 1
+                                                a1 = 1
+                                            end
+                                        end
+                                    elseif t0 == 1 then
+                                        a0 = s_dc
+                                        invoke x86_dis.dec_u8
+                                        if r1 == 0 then
+                                            a1 = 0
+                                            a2 = 0
+                                            a3 = 0
+                                        else
+                                            a3 = sext8(r0)
+                                            a2 = 1
+                                            a1 = 1
+                                        end
+                                    else
+                                        a0 = s_dc
+                                        invoke x86_dis.dec_u32
+                                        if r1 == 0 then
+                                            a1 = 0
+                                            a2 = 0
+                                            a3 = 0
+                                        else
+                                            a3 = sext32(r0)
+                                            a2 = 1
+                                            a1 = 1
+                                        end
+                                    end
+                                    if a1 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        mem64[stack + frame.f_hd] = a2
+                                        mem64[stack + frame.f_dv] = a3
+                                        t0 = mem64[s_ctx + XDC_PFX]
+                                        t0 >>= 37
+                                        t0 &= 1 // W
+                                        a1 = mem64[s_ctx + XDC_OP]
+                                        a1 -= 0x90
+                                        a1 <<= 1
+                                        a1 += t0
+                                        a1 <<= 4
+                                        addr.near @a2, gather_tbl
+                                        a0 = mem64[a2 + a1]
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        // dst_is_ymm, idx_is_ymm
+                                        t0 = mem64[s_ctx + XDC_PFX]
+                                        t0 >>= 37
+                                        t0 &= 1 // W
+                                        t1 = mem64[s_ctx + XDC_OP]
+                                        t1 &= 1
+                                        a1 = mem64[s_ctx + XDC_IS_YMM]
+                                        a2 = a1 // dst_is_ymm
+                                        if t1 ~= 0 then
+                                            if t0 == 0 then
+                                                a2 = 0
+                                            end
+                                        end
+                                        a3 = a1 // idx_is_ymm
+                                        if t1 == 0 then
+                                            if t0 ~= 0 then
+                                                a3 = 0
+                                            end
+                                        end
+                                        mem64[stack + frame.f_dy] = a2
+                                        mem64[stack + frame.f_iy] = a3
+                                        a0 = a2
+                                        a1 = s_reg
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = '['
+                                        invoke sys.out_push_byte
+                                        // Optional base GP reg
+                                        t0 = mem64[stack + frame.f_mod]
+                                        t1 = mem64[stack + frame.f_sib]
+                                        s_aux = t1
+                                        s_aux &= 7
+                                        a1 = 1
+                                        if t0 == 0 then
+                                            if s_aux == 5 then
+                                                a1 = 0
+                                            end
+                                        end
+                                        if a1 ~= 0 then
+                                            t0 = mem64[s_ctx + XDC_PFX]
+                                            t0 >>= 8
+                                            t0 &= 1
+                                            if t0 ~= 0 then
+                                                s_aux |= 8
+                                            end
+                                            a0 = s_dc
+                                            invoke x86_dis.dec_asize
+                                            a0 := r0
+                                            a0 >>= 3
+                                            a1 = s_aux
+                                            a2 = 1
+                                            invoke x86_dis.gp_name
+                                            a0 := r0
+                                            invoke sys.out_cstr
+                                            addr.near @a0, s_plus
+                                            invoke sys.out_cstr
+                                        end
+                                        // Vector index reg
+                                        t1 = mem64[stack + frame.f_sib]
+                                        a1 = t1
+                                        a1 >>= 3
+                                        a1 &= 7
+                                        t0 = mem64[s_ctx + XDC_PFX]
+                                        t0 >>= 8
+                                        t0 &= 2
+                                        if t0 ~= 0 then
+                                            a1 |= 8
+                                        end
+                                        a0 = mem64[stack + frame.f_iy]
+                                        invoke out_vreg
+                                        // Scale (*2, *4, *8) — portable bounded shift!
+                                        t1 = mem64[stack + frame.f_sib]
+                                        t1 >>= 6
+                                        if t1 ~= 0 then
+                                            s_aux = t1
+                                            a0 = '*'
+                                            invoke sys.out_push_byte
+                                            if s_aux == 1 then
+                                                a0 = 2
+                                            elseif s_aux == 2 then
+                                                a0 = 4
+                                            else
+                                                a0 = 8
+                                            end
+                                            invoke sys.out_dec
+                                        end
+                                        t0 = mem64[stack + frame.f_hd]
+                                        t1 = mem64[stack + frame.f_dv]
+                                        if t0 ~= 0 then
+                                            if t1 ~= 0 then
+                                                if t1 <s 0 then
+                                                    addr.near @a0, s_minus
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[stack + frame.f_dv]
+                                                    a0 = -a0
+                                                    invoke sys.out_hex
+                                                else
+                                                    addr.near @a0, s_plus
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[stack + frame.f_dv]
+                                                    invoke sys.out_hex
+                                                end
+                                            end
+                                        end
+                                        a0 = ']'
+                                        invoke sys.out_push_byte
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = mem64[stack + frame.f_dy]
+                                        a1 = mem64[s_ctx + XDC_VVVV]
+                                        invoke out_vreg
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                end
+                            end
+                        end
+                    elseif a0 == 2 then
+                        // vfmaddsub / vfmsubadd
+                        a0 = s_dc
+                        a1 = mem64[s_ctx + XDC_VSZ]
+                        a2 = 2
+                        a3 = 0
+                        invoke x86_dis.decode_modrm_str
+                        if r0 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            s_reg = a1
+                            s_rm = a2
+                            s_aux = mem64[s_ctx + XDC_OP]
+                            t0 = s_aux
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                addr.near @a0, s_vfmsubadd
+                            else
+                                addr.near @a0, s_vfmaddsub
+                            end
+                            invoke sys.out_cstr
+                            if s_aux <s 0xa0 then
+                                addr.near @a0, s_132
+                            elseif s_aux <s 0xb0 then
+                                addr.near @a0, s_213
+                            else
+                                addr.near @a0, s_231
+                            end
+                            invoke sys.out_cstr
+                            a0 = 'p'
+                            invoke sys.out_push_byte
+                            t0 = mem64[s_ctx + XDC_PFX]
+                            t0 >>= 37
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                a0 = 'd'
+                            else
+                                a0 = 's'
+                            end
+                            invoke sys.out_push_byte
+                            a0 = ' '
+                            invoke sys.out_push_byte
+                            a0 = mem64[s_ctx + XDC_IS_YMM]
+                            a1 = s_reg
+                            invoke out_vreg
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            a0 = mem64[s_ctx + XDC_IS_YMM]
+                            a1 = mem64[s_ctx + XDC_VVVV]
+                            invoke out_vreg
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            a0 = s_rm
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .done
+                        end
+                    elseif a0 == 3 then
+                        // FMA3 standard: vfm{add,sub} / vfnm{add,sub}
+                        s_aux = a3
+                        t0 = s_aux
+                        t0 &= 1 // is_sc
+                        a1 = mem64[s_ctx + XDC_VSZ]
+                        if t0 ~= 0 then
+                            a1 = 16
+                        end
+                        a0 = s_dc
+                        a2 = 2
+                        a3 = 0
+                        invoke x86_dis.decode_modrm_str
+                        if r0 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            s_reg = a1
+                            s_rm = a2
+                            addr.near @a0, s_vf
+                            invoke sys.out_cstr
+                            t0 = s_aux
+                            t0 &= 7
+                            if t0 >=s 4 then
+                                a0 = 'n'
+                                invoke sys.out_push_byte
+                            end
+                            a0 = 'm'
+                            invoke sys.out_push_byte
+                            t0 = s_aux
+                            t0 &= 2
+                            if t0 ~= 0 then
+                                addr.near @a0, s_sub
+                            else
+                                addr.near @a0, s_add
+                            end
+                            invoke sys.out_cstr
+                            if s_aux <s 0xa0 then
+                                addr.near @a0, s_132
+                            elseif s_aux <s 0xb0 then
+                                addr.near @a0, s_213
+                            else
+                                addr.near @a0, s_231
+                            end
+                            invoke sys.out_cstr
+                            t0 = s_aux
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                a0 = 's'
+                            else
+                                a0 = 'p'
+                            end
+                            invoke sys.out_push_byte
+                            t0 = mem64[s_ctx + XDC_PFX]
+                            t0 >>= 37
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                a0 = 'd'
+                            else
+                                a0 = 's'
+                            end
+                            invoke sys.out_push_byte
+                            a0 = ' '
+                            invoke sys.out_push_byte
+                            t0 = s_aux
+                            t0 &= 1
+                            s_aux = mem64[s_ctx + XDC_IS_YMM]
+                            if t0 ~= 0 then
+                                s_aux = 0
+                            end
+                            a0 = s_aux
+                            a1 = s_reg
+                            invoke out_vreg
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            a0 = s_aux
+                            a1 = mem64[s_ctx + XDC_VVVV]
+                            invoke out_vreg
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            a0 = s_rm
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .done
+                        end
+                    else
+                        // Broadcasts (18/19/1a/5a/78/79/58/59)
+                        s_aux = 0
+                        a2 = 0 // bc_kind: 1=w0, 2=256, 3=m256
+                        if a3 == 0x18 then
+                            addr.near @s_aux, s_vbroadcastss
+                            a2 = 1
+                        elseif a3 == 0x19 then
+                            addr.near @s_aux, s_vbroadcastsd
+                            a2 = 2
+                        elseif a3 == 0x1a then
+                            addr.near @s_aux, s_vbroadcastf128
+                            a2 = 3
+                        elseif a3 == 0x5a then
+                            addr.near @s_aux, s_vbroadcasti128
+                            a2 = 3
+                        elseif a3 == 0x78 then
+                            addr.near @s_aux, s_vpbroadcastb
+                            a2 = 1
+                        elseif a3 == 0x79 then
+                            addr.near @s_aux, s_vpbroadcastw
+                            a2 = 1
+                        elseif a3 == 0x58 then
+                            addr.near @s_aux, s_vpbroadcastd
+                            a2 = 1
+                        elseif a3 == 0x59 then
+                            addr.near @s_aux, s_vpbroadcastq
+                            a2 = 1
+                        end
+                        if a2 ~= 0 then
+                            a1 = 1 // ok
+                            if a2 == 3 then
+                                t0 = mem64[s_ctx + XDC_IS_YMM]
+                                if t0 == 0 then
+                                    a1 = 0
+                                else
+                                    t0 = mem64[s_dc + x86_dis.DC_POS]
+                                    t1 = mem64[s_dc + x86_dis.DC_LEN]
+                                    if t0 >=s t1 then
+                                        a1 = 0
+                                    else
+                                        a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                        t0 = mem8[a0 + t0]
+                                        t0 &= 0xc0
+                                        if t0 == 0xc0 then
+                                            a1 = 0
+                                        end
+                                    end
+                                end
+                            elseif a2 == 2 then
+                                t0 = mem64[s_ctx + XDC_IS_YMM]
+                                if t0 == 0 then
+                                    a1 = 0
+                                end
+                            end
+                            if a1 ~= 0 then
+                                t0 = mem64[s_ctx + XDC_VVVV]
+                                if t0 ~= 0 then
+                                    a1 = 0
+                                else
+                                    t0 = mem64[s_ctx + XDC_PFX]
+                                    t0 >>= 37
+                                    t0 &= 1
+                                    if t0 ~= 0 then
+                                        a1 = 0
+                                    end
+                                end
+                            end
+                            if a1 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a0 = s_dc
+                                a1 = 16
+                                a2 = 2
+                                a3 = 0
+                                invoke x86_dis.decode_modrm_str
+                                if r0 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    s_reg = a1
+                                    s_rm = a2
+                                    a0 = s_aux
+                                    invoke sys.out_cstr
+                                    a0 = ' '
+                                    invoke sys.out_push_byte
+                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                    a1 = s_reg
+                                    invoke out_vreg
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    a0 = s_rm
+                                    invoke sys.out_cstr
+                                    r0 = 1
+                                    goto .done
+                                end
+                            end
+                        else
+                            // vpermd(36) / vpermps(16)
+                            if a3 == 0x36 then
+                                addr.near @s_aux, s_vpermd
+                            elseif a3 == 0x16 then
+                                addr.near @s_aux, s_vpermps
+                            end
+                            if s_aux ~= 0 then
+                                t0 = mem64[s_ctx + XDC_IS_YMM]
+                                t1 = mem64[s_ctx + XDC_PFX]
+                                t1 >>= 37
+                                t1 &= 1
+                                if t0 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                elseif t1 ~= 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    a0 = s_dc
+                                    a1 = 32
+                                    a2 = 2
+                                    a3 = 0
+                                    invoke x86_dis.decode_modrm_str
+                                    if r0 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        s_reg = a1
+                                        s_rm = a2
+                                        a0 = s_aux
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        a0 = 1
+                                        a1 = s_reg
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = 1
+                                        a1 = mem64[s_ctx + XDC_VVVV]
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = s_rm
+                                        invoke sys.out_cstr
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                end
+                            else
+                                // vpermilps(0C) / vpermilpd(0D) reg form
+                                if a3 == 0x0c then
+                                    addr.near @s_aux, s_vpermilps
+                                elseif a3 == 0x0d then
+                                    addr.near @s_aux, s_vpermilpd
+                                end
+                                if s_aux ~= 0 then
+                                    t1 = mem64[s_ctx + XDC_PFX]
+                                    t1 >>= 37
+                                    t1 &= 1
+                                    if t1 ~= 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        a0 = s_dc
+                                        a1 = mem64[s_ctx + XDC_VSZ]
+                                        a2 = 2
+                                        a3 = 0
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_rm = a2
+                                            a0 = s_aux
+                                            invoke sys.out_cstr
+                                            a0 = ' '
+                                            invoke sys.out_push_byte
+                                            a0 = mem64[s_ctx + XDC_IS_YMM]
+                                            a1 = s_reg
+                                            invoke out_vreg
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                            a0 = mem64[s_ctx + XDC_IS_YMM]
+                                            a1 = mem64[s_ctx + XDC_VVVV]
+                                            invoke out_vreg
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                            r0 = 1
+                                            goto .done
+                                        end
+                                    end
+                                else
+                                    // vmaskmovps(2C/2E), vmaskmovpd(2D/2F), vpmaskmovd/q(8C/8E)
+                                    a2 = 0 // is_store
+                                    if a3 == 0x2c then
+                                        addr.near @s_aux, s_vmaskmovps
+                                    elseif a3 == 0x2e then
+                                        addr.near @s_aux, s_vmaskmovps
+                                        a2 = 1
+                                    elseif a3 == 0x2d then
+                                        addr.near @s_aux, s_vmaskmovpd
+                                    elseif a3 == 0x2f then
+                                        addr.near @s_aux, s_vmaskmovpd
+                                        a2 = 1
+                                    elseif a3 == 0x8c then
+                                        t0 = mem64[s_ctx + XDC_PFX]
+                                        t0 >>= 37
+                                        t0 &= 1
+                                        if t0 ~= 0 then
+                                            addr.near @s_aux, s_vpmaskmovq
+                                        else
+                                            addr.near @s_aux, s_vpmaskmovd
+                                        end
+                                    elseif a3 == 0x8e then
+                                        t0 = mem64[s_ctx + XDC_PFX]
+                                        t0 >>= 37
+                                        t0 &= 1
+                                        if t0 ~= 0 then
+                                            addr.near @s_aux, s_vpmaskmovq
+                                        else
+                                            addr.near @s_aux, s_vpmaskmovd
+                                        end
+                                        a2 = 1
+                                    end
+                                    if s_aux ~= 0 then
+                                        mem64[stack + frame.f_mod] = a2
+                                        a1 = 1
+                                        if a3 <s 0x80 then
+                                            t0 = mem64[s_ctx + XDC_PFX]
+                                            t0 >>= 37
+                                            t0 &= 1
+                                            if t0 ~= 0 then
+                                                a1 = 0
+                                            end
+                                        end
+                                        if a1 ~= 0 then
+                                            t0 = mem64[s_dc + x86_dis.DC_POS]
+                                            t1 = mem64[s_dc + x86_dis.DC_LEN]
+                                            if t0 >=s t1 then
+                                                a1 = 0
+                                            else
+                                                a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                                t0 = mem8[a0 + t0]
+                                                t0 &= 0xc0
+                                                if t0 == 0xc0 then
+                                                    a1 = 0
+                                                end
+                                            end
+                                        end
+                                        if a1 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            a0 = s_dc
+                                            a1 = mem64[s_ctx + XDC_VSZ]
+                                            a2 = 2
+                                            a3 = 0
+                                            invoke x86_dis.decode_modrm_str
+                                            if r0 == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                s_reg = a1
+                                                s_rm = a2
+                                                a0 = s_aux
+                                                invoke sys.out_cstr
+                                                a0 = ' '
+                                                invoke sys.out_push_byte
+                                                t0 = mem64[stack + frame.f_mod]
+                                                if t0 == 0 then
+                                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                                    a1 = s_reg
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                                    a1 = mem64[s_ctx + XDC_VVVV]
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = s_rm
+                                                    invoke sys.out_cstr
+                                                else
+                                                    a0 = s_rm
+                                                    invoke sys.out_cstr
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                                    a1 = mem64[s_ctx + XDC_VVVV]
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                                    a1 = s_reg
+                                                    invoke out_vreg
+                                                end
+                                                r0 = 1
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Disassembler Helper 3: VEX-only specials (map=3, pp=1) ----
+// disasm_simd_vex_m3(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
+disasm_simd_vex_m3:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_dc @ abi.s1, s_reg @ abi.s2, s_rm @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_imm: u64), align 16
+            s_ctx = a0
+            s_dc = mem64[s_ctx + XDC_DC]
+            r0 = 0
+            a1 = mem64[s_ctx + XDC_MAP]
+            a2 = mem64[s_ctx + XDC_PP]
+            a3 = mem64[s_ctx + XDC_OP]
+            if a1 == 3 then
+                if a2 == 1 then
+                    s_aux = 0
+                    // vpermilps(04) / vpermilpd(05) imm8
+                    if a3 == 0x04 then
+                        addr.near @s_aux, s_vpermilps
+                    elseif a3 == 0x05 then
+                        addr.near @s_aux, s_vpermilpd
+                    end
+                    if s_aux ~= 0 then
+                        t0 = mem64[s_ctx + XDC_VVVV]
+                        t1 = mem64[s_ctx + XDC_PFX]
+                        t1 >>= 37
+                        t1 &= 1
+                        if t0 ~= 0 then
+                            r0 = 2
+                            goto .done
+                        elseif t1 ~= 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            a0 = s_dc
+                            a1 = mem64[s_ctx + XDC_VSZ]
+                            a2 = 2
+                            a3 = 1
+                            invoke x86_dis.decode_modrm_str
+                            if r0 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                s_reg = a1
+                                s_rm = a2
+                                a0 = s_dc
+                                invoke x86_dis.dec_u8
+                                if r1 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    mem64[stack + frame.f_imm] = r0
+                                    a0 = s_aux
+                                    invoke sys.out_cstr
+                                    a0 = ' '
+                                    invoke sys.out_push_byte
+                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                    a1 = s_reg
+                                    invoke out_vreg
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    a0 = s_rm
+                                    invoke sys.out_cstr
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    a0 = mem64[stack + frame.f_imm]
+                                    invoke sys.out_hex
+                                    r0 = 1
+                                    goto .done
+                                end
+                            end
+                        end
+                    elseif a3 == 0x1d then
+                        // vcvtps2ph
+                        t0 = mem64[s_ctx + XDC_VVVV]
+                        t1 = mem64[s_ctx + XDC_PFX]
+                        t1 >>= 37
+                        t1 &= 1
+                        if t0 ~= 0 then
+                            r0 = 2
+                            goto .done
+                        elseif t1 ~= 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            a0 = s_dc
+                            a1 = 16
+                            a2 = 2
+                            a3 = 1
+                            invoke x86_dis.decode_modrm_str
+                            if r0 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                s_reg = a1
+                                s_rm = a2
+                                a0 = s_dc
+                                invoke x86_dis.dec_u8
+                                if r1 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    mem64[stack + frame.f_imm] = r0
+                                    addr.near @a0, s_vcvtps2ph
+                                    invoke sys.out_cstr
+                                    a0 = ' '
+                                    invoke sys.out_push_byte
+                                    a0 = s_rm
+                                    invoke sys.out_cstr
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                    a1 = s_reg
+                                    invoke out_vreg
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    a0 = mem64[stack + frame.f_imm]
+                                    invoke sys.out_hex
+                                    r0 = 1
+                                    goto .done
+                                end
+                            end
+                        end
+                    else
+                        // VEX 4-op variable blends: vblendvps(4A), vblendvpd(4B), vpblendvb(4C)
+                        if a3 == 0x4a then
+                            addr.near @s_aux, s_vblendvps
+                        elseif a3 == 0x4b then
+                            addr.near @s_aux, s_vblendvpd
+                        elseif a3 == 0x4c then
+                            addr.near @s_aux, s_vpblendvb
+                        end
+                        if s_aux ~= 0 then
+                            t1 = mem64[s_ctx + XDC_PFX]
+                            t1 >>= 37
+                            t1 &= 1
+                            if t1 ~= 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a0 = s_dc
+                                a1 = mem64[s_ctx + XDC_VSZ]
+                                a2 = 2
+                                a3 = 1
+                                invoke x86_dis.decode_modrm_str
+                                if r0 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    s_reg = a1
+                                    s_rm = a2
+                                    a0 = s_dc
+                                    invoke x86_dis.dec_u8
+                                    if r1 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        r0 >>= 4
+                                        r0 &= 15
+                                        mem64[stack + frame.f_imm] = r0
+                                        a0 = s_aux
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        a0 = mem64[s_ctx + XDC_IS_YMM]
+                                        a1 = s_reg
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = mem64[s_ctx + XDC_IS_YMM]
+                                        a1 = mem64[s_ctx + XDC_VVVV]
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = s_rm
+                                        invoke sys.out_cstr
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = mem64[s_ctx + XDC_IS_YMM]
+                                        a1 = mem64[stack + frame.f_imm]
+                                        invoke out_vreg
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                end
+                            end
+                        else
+                            // L=1 only: vpermq(00), vpermpd(01), vperm2f128(06), vperm2i128(46), vinserti128(38), vinsertf128(18), vextractf128(19), vextracti128(39)
+                            t0 = mem64[s_ctx + XDC_IS_YMM]
+                            if t0 ~= 0 then
+                                if a3 == 0x00 then
+                                    addr.near @s_aux, s_vpermq
+                                elseif a3 == 0x01 then
+                                    addr.near @s_aux, s_vpermpd
+                                end
+                                if s_aux ~= 0 then
+                                    t0 = mem64[s_ctx + XDC_VVVV]
+                                    t1 = mem64[s_ctx + XDC_PFX]
+                                    t1 >>= 37
+                                    t1 &= 1
+                                    if t0 ~= 0 then
+                                        r0 = 2
+                                        goto .done
+                                    elseif t1 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        a0 = s_dc
+                                        a1 = 32
+                                        a2 = 2
+                                        a3 = 1
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_rm = a2
+                                            a0 = s_dc
+                                            invoke x86_dis.dec_u8
+                                            if r1 == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                mem64[stack + frame.f_imm] = r0
+                                                a0 = s_aux
+                                                invoke sys.out_cstr
+                                                a0 = ' '
+                                                invoke sys.out_push_byte
+                                                a0 = 1
+                                                a1 = s_reg
+                                                invoke out_vreg
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = s_rm
+                                                invoke sys.out_cstr
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.f_imm]
+                                                invoke sys.out_hex
+                                                r0 = 1
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                else
+                                    a1 = 0 // 1=vp2(32), 2=vinsert(16), 3=vextract(16)
+                                    if a3 == 0x06 then
+                                        addr.near @s_aux, s_vperm2f128
+                                        a1 = 1
+                                    elseif a3 == 0x46 then
+                                        addr.near @s_aux, s_vperm2i128
+                                        a1 = 1
+                                    elseif a3 == 0x38 then
+                                        addr.near @s_aux, s_vinserti128
+                                        a1 = 2
+                                    elseif a3 == 0x18 then
+                                        addr.near @s_aux, s_vinsertf128
+                                        a1 = 2
+                                    elseif a3 == 0x19 then
+                                        addr.near @s_aux, s_vextractf128
+                                        a1 = 3
+                                    elseif a3 == 0x39 then
+                                        addr.near @s_aux, s_vextracti128
+                                        a1 = 3
+                                    end
+                                    if a1 == 3 then
+                                        t0 = mem64[s_ctx + XDC_VVVV]
+                                        t1 = mem64[s_ctx + XDC_PFX]
+                                        t1 >>= 37
+                                        t1 &= 1
+                                        if t0 ~= 0 then
+                                            r0 = 2
+                                            goto .done
+                                        elseif t1 ~= 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            a0 = s_dc
+                                            a1 = 16
+                                            a2 = 2
+                                            a3 = 1
+                                            invoke x86_dis.decode_modrm_str
+                                            if r0 == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                s_reg = a1
+                                                s_rm = a2
+                                                a0 = s_dc
+                                                invoke x86_dis.dec_u8
+                                                if r1 == 0 then
+                                                    r0 = 2
+                                                    goto .done
+                                                else
+                                                    mem64[stack + frame.f_imm] = r0
+                                                    a0 = s_aux
+                                                    invoke sys.out_cstr
+                                                    a0 = ' '
+                                                    invoke sys.out_push_byte
+                                                    a0 = s_rm
+                                                    invoke sys.out_cstr
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = 1
+                                                    a1 = s_reg
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[stack + frame.f_imm]
+                                                    invoke sys.out_hex
+                                                    r0 = 1
+                                                    goto .done
+                                                end
+                                            end
+                                        end
+                                    elseif a1 ~= 0 then
+                                        t1 = mem64[s_ctx + XDC_PFX]
+                                        t1 >>= 37
+                                        t1 &= 1
+                                        if t1 ~= 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            a0 = s_dc
+                                            if a1 == 1 then
+                                                a1 = 32
+                                            else
+                                                a1 = 16
+                                            end
+                                            a2 = 2
+                                            a3 = 1
+                                            invoke x86_dis.decode_modrm_str
+                                            if r0 == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                s_reg = a1
+                                                s_rm = a2
+                                                a0 = s_dc
+                                                invoke x86_dis.dec_u8
+                                                if r1 == 0 then
+                                                    r0 = 2
+                                                    goto .done
+                                                else
+                                                    mem64[stack + frame.f_imm] = r0
+                                                    a0 = s_aux
+                                                    invoke sys.out_cstr
+                                                    a0 = ' '
+                                                    invoke sys.out_push_byte
+                                                    a0 = 1
+                                                    a1 = s_reg
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = 1
+                                                    a1 = mem64[s_ctx + XDC_VVVV]
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = s_rm
+                                                    invoke sys.out_cstr
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                    a0 = mem64[stack + frame.f_imm]
+                                                    invoke sys.out_hex
+                                                    r0 = 1
+                                                    goto .done
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+// ---- Disassembler Helper 4: Packed shifts (imm8/rm) + GP<->XMM conversions + F3/F2 movq ----
+// disasm_simd_shifts_cvt(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
+disasm_simd_shifts_cvt:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_dc @ abi.s1, s_reg @ abi.s2, s_rm @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_imm: u64), align 16
+            s_ctx = a0
+            s_dc = mem64[s_ctx + XDC_DC]
+            r0 = 0
+            a1 = mem64[s_ctx + XDC_MAP]
+            if a1 == 1 then
+                a2 = mem64[s_ctx + XDC_PP]
+                a3 = mem64[s_ctx + XDC_OP]
+                // 1. Packed shifts: pp==1 or (pp==0 && is_vex==0)
+                t1 = 0
+                if a2 == 1 then
+                    t1 = 1
+                elseif a2 == 0 then
+                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                    if t0 == 0 then
+                        t1 = 1
+                    end
+                end
+                if t1 ~= 0 then
+                    if a3 >=s 0x71 then
+                        if a3 <=s 0x73 then
+                            // Immediate packed shifts require mod == 3
+                            t0 = mem64[s_dc + x86_dis.DC_POS]
+                            t1 = mem64[s_dc + x86_dis.DC_LEN]
+                            if t0 >=s t1 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                t0 = mem8[a0 + t0]
+                                t0 &= 0xc0
+                                if t0 ~= 0xc0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    a0 = s_dc
+                                    if a2 ~= 0 then
+                                        a1 = mem64[s_ctx + XDC_VSZ]
+                                        a2 = 2
+                                    else
+                                        a1 = 8
+                                        a2 = 4
+                                    end
+                                    a3 = 1
+                                    invoke x86_dis.decode_modrm_str
+                                    if r0 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        s_reg = a1
+                                        s_reg &= 7
+                                        s_rm = a2
+                                        a0 = s_dc
+                                        invoke x86_dis.dec_u8
+                                        if r1 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            mem64[stack + frame.f_imm] = r0
+                                            s_aux = 0
+                                            t0 = mem64[s_ctx + XDC_OP]
+                                            if t0 == 0x71 then
+                                                if s_reg == 2 then
+                                                    addr.near @s_aux, s_psrlw
+                                                elseif s_reg == 4 then
+                                                    addr.near @s_aux, s_psraw
+                                                elseif s_reg == 6 then
+                                                    addr.near @s_aux, s_psllw
+                                                end
+                                            elseif t0 == 0x72 then
+                                                if s_reg == 2 then
+                                                    addr.near @s_aux, s_psrld
+                                                elseif s_reg == 4 then
+                                                    addr.near @s_aux, s_psrad
+                                                elseif s_reg == 6 then
+                                                    addr.near @s_aux, s_pslld
+                                                end
+                                            else
+                                                if s_reg == 2 then
+                                                    addr.near @s_aux, s_psrlq
+                                                elseif s_reg == 6 then
+                                                    addr.near @s_aux, s_psllq
+                                                else
+                                                    t1 = mem64[s_ctx + XDC_PP]
+                                                    if t1 ~= 0 then
+                                                        if s_reg == 3 then
+                                                            addr.near @s_aux, s_psrldq
+                                                        elseif s_reg == 7 then
+                                                            addr.near @s_aux, s_pslldq
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                            if s_aux == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                                if t0 ~= 0 then
+                                                    a0 = 'v'
+                                                    invoke sys.out_push_byte
+                                                end
+                                                a0 = s_aux
+                                                invoke sys.out_cstr
+                                                a0 = ' '
+                                                invoke sys.out_push_byte
+                                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                                if t0 ~= 0 then
+                                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                                    a1 = mem64[s_ctx + XDC_VVVV]
+                                                    invoke out_vreg
+                                                    addr.near @a0, s_cm
+                                                    invoke sys.out_cstr
+                                                end
+                                                a0 = s_rm
+                                                invoke sys.out_cstr
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.f_imm]
+                                                invoke sys.out_hex
+                                                r0 = 1
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    if r0 == 0 then
+                        // Packed shifts by xmm/m count: D1/D2/D3/E1/E2/F1/F2/F3
+                        a3 = mem64[s_ctx + XDC_OP]
+                        s_aux = 0
+                        if a3 == 0xd1 then
+                            addr.near @s_aux, s_psrlw
+                        elseif a3 == 0xd2 then
+                            addr.near @s_aux, s_psrld
+                        elseif a3 == 0xd3 then
+                            addr.near @s_aux, s_psrlq
+                        elseif a3 == 0xe1 then
+                            addr.near @s_aux, s_psraw
+                        elseif a3 == 0xe2 then
+                            addr.near @s_aux, s_psrad
+                        elseif a3 == 0xf1 then
+                            addr.near @s_aux, s_psllw
+                        elseif a3 == 0xf2 then
+                            addr.near @s_aux, s_pslld
+                        elseif a3 == 0xf3 then
+                            addr.near @s_aux, s_psllq
+                        end
+                        if s_aux ~= 0 then
+                            a0 = s_dc
+                            t0 = mem64[s_ctx + XDC_PP]
+                            if t0 ~= 0 then
+                                a1 = 16
+                                a2 = 2
+                            else
+                                a1 = 8
+                                a2 = 4
+                            end
+                            a3 = 0
+                            invoke x86_dis.decode_modrm_str
+                            if r0 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                s_reg = a1
+                                s_rm = a2
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 ~= 0 then
+                                    a0 = 'v'
+                                    invoke sys.out_push_byte
+                                end
+                                a0 = s_aux
+                                invoke sys.out_cstr
+                                a0 = ' '
+                                invoke sys.out_push_byte
+                                t0 = mem64[s_ctx + XDC_PP]
+                                if t0 == 0 then
+                                    a0 = s_reg
+                                    invoke out_mm
+                                else
+                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                    a1 = s_reg
+                                    invoke out_vreg
+                                end
+                                addr.near @a0, s_cm
+                                invoke sys.out_cstr
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 ~= 0 then
+                                    a0 = mem64[s_ctx + XDC_IS_YMM]
+                                    a1 = mem64[s_ctx + XDC_VVVV]
+                                    invoke out_vreg
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                end
+                                a0 = s_rm
+                                invoke sys.out_cstr
+                                r0 = 1
+                                goto .done
+                            end
+                        end
+                    end
+                elseif a2 >=s 2 then
+                    // 2. GP <-> XMM conversions: map=1, pp=2|3, op=2A/2C/2D
+                    if a3 == 0x2a then
+                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                        t1 = mem64[s_ctx + XDC_PFX]
+                        if t0 ~= 0 then
+                            t1 >>= 37
+                        else
+                            t1 >>= 11
+                        end
+                        t1 &= 1
+                        a1 = 4
+                        if t1 ~= 0 then
+                            a1 = 8
+                        end
+                        a0 = s_dc
+                        a2 = 1
+                        a3 = 0
+                        invoke x86_dis.decode_modrm_str
+                        if r0 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            s_reg = a1
+                            s_rm = a2
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 ~= 0 then
+                                a0 = 'v'
+                                invoke sys.out_push_byte
+                            end
+                            t0 = mem64[s_ctx + XDC_PP]
+                            if t0 == 3 then
+                                addr.near @a0, s_cvtsi2sd
+                            else
+                                addr.near @a0, s_cvtsi2ss
+                            end
+                            invoke sys.out_cstr
+                            a0 = ' '
+                            invoke sys.out_push_byte
+                            a0 = 0
+                            a1 = s_reg
+                            invoke out_vreg
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 ~= 0 then
+                                a0 = 0
+                                a1 = mem64[s_ctx + XDC_VVVV]
+                                invoke out_vreg
+                                addr.near @a0, s_cm
+                                invoke sys.out_cstr
+                            end
+                            a0 = s_rm
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .done
+                        end
+                        a0 = 0
+                    elseif a3 == 0x2c then
+                        a0 = 1 // cvt2si
+                    elseif a3 == 0x2d then
+                        a0 = 1 // cvt2si
+                    else
+                        a0 = 0
+                    end
+                    if a0 == 1 then
+                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                        a1 = 1 // ok
+                        t1 = mem64[s_ctx + XDC_PFX]
+                        if t0 ~= 0 then
+                            a2 = mem64[s_ctx + XDC_VVVV]
+                            if a2 ~= 0 then
+                                a1 = 0
+                            end
+                            t1 >>= 37
+                        else
+                            t1 >>= 11
+                        end
+                        if a1 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            t1 &= 1
+                            s_aux = 4
+                            if t1 ~= 0 then
+                                s_aux = 8
+                            end
+                            a0 = s_dc
+                            a1 = 16
+                            a2 = 2
+                            a3 = 0
+                            invoke x86_dis.decode_modrm_str
+                            if r0 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                s_reg = a1
+                                s_rm = a2
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 ~= 0 then
+                                    a0 = 'v'
+                                    invoke sys.out_push_byte
+                                end
+                                t0 = mem64[s_ctx + XDC_OP]
+                                t1 = mem64[s_ctx + XDC_PP]
+                                if t0 == 0x2c then
+                                    if t1 == 3 then
+                                        addr.near @a0, s_cvttsd2si
+                                    else
+                                        addr.near @a0, s_cvttss2si
+                                    end
+                                else
+                                    if t1 == 3 then
+                                        addr.near @a0, s_cvtsd2si
+                                    else
+                                        addr.near @a0, s_cvtss2si
+                                    end
+                                end
+                                invoke sys.out_cstr
+                                a0 = ' '
+                                invoke sys.out_push_byte
+                                a0 = s_aux
+                                a1 = s_reg
+                                a2 = 1
+                                invoke x86_dis.gp_name
+                                a0 := r0
+                                invoke sys.out_cstr
+                                addr.near @a0, s_cm
+                                invoke sys.out_cstr
+                                a0 = s_rm
+                                invoke sys.out_cstr
+                                r0 = 1
+                                goto .done
+                            end
+                        end
+                    elseif r0 == 0 then
+                        // F3 0F 7E: [v]movq xmm, xmm/m64; F3/F2 0F D6: movq2dq / movdq2q
+                        a2 = mem64[s_ctx + XDC_PP]
+                        a3 = mem64[s_ctx + XDC_OP]
+                        if a3 == 0xd6 then
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 == 0 then
+                                t0 = mem64[s_dc + x86_dis.DC_POS]
+                                t1 = mem64[s_dc + x86_dis.DC_LEN]
+                                if t0 >=s t1 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                    t0 = mem8[a0 + t0]
+                                    t0 &= 0xc0
+                                    if t0 ~= 0xc0 then
+                                        r0 = 2
+                                        goto .done
+                                    elseif a2 == 2 then
+                                        // F3 0F D6: movq2dq xmm, mm
+                                        a0 = s_dc
+                                        a1 = 8
+                                        a2 = 4
+                                        a3 = 0
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_rm = a2
+                                            addr.near @a0, s_movq2dq
+                                            invoke sys.out_cstr
+                                            a0 = ' '
+                                            invoke sys.out_push_byte
+                                            a0 = 0
+                                            a1 = s_reg
+                                            invoke out_vreg
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                            r0 = 1
+                                            goto .done
+                                        end
+                                    elseif a2 == 3 then
+                                        // F2 0F D6: movdq2q mm, xmm
+                                        a0 = s_dc
+                                        a1 = 16
+                                        a2 = 2
+                                        a3 = 0
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_rm = a2
+                                            addr.near @a0, s_movdq2q
+                                            invoke sys.out_cstr
+                                            a0 = ' '
+                                            invoke sys.out_push_byte
+                                            a0 = s_reg
+                                            invoke out_mm
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                            r0 = 1
+                                            goto .done
+                                        end
+                                    end
+                                end
+                            end
+                        elseif a2 == 2 then
+                            if a3 == 0x7e then
+                                a1 = 1
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 ~= 0 then
+                                    t0 = mem64[s_ctx + XDC_VVVV]
+                                    t1 = mem64[s_ctx + XDC_IS_YMM]
+                                    if t0 ~= 0 then
+                                        a1 = 0
+                                    elseif t1 ~= 0 then
+                                        a1 = 0
+                                    end
+                                end
+                                if a1 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    a0 = s_dc
+                                    a1 = 8
+                                    a2 = 2
+                                    a3 = 0
+                                    invoke x86_dis.decode_modrm_str
+                                    if r0 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        s_reg = a1
+                                        s_rm = a2
+                                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                                        if t0 ~= 0 then
+                                            a0 = 'v'
+                                            invoke sys.out_push_byte
+                                        end
+                                        addr.near @a0, s_movq
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        a0 = 0
+                                        a1 = s_reg
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = s_rm
+                                        invoke sys.out_cstr
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Disassembler Helper 5: MMX conv, pmovmskb/movmsk*, movd/movq, pextr*, pinsr* ----
+// disasm_simd_msk_pextr(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
+disasm_simd_msk_pextr:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_dc @ abi.s1, s_reg @ abi.s2, s_rm @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_imm: u64), align 16
+            s_ctx = a0
+            s_dc = mem64[s_ctx + XDC_DC]
+            r0 = 0
+            a1 = mem64[s_ctx + XDC_MAP]
+            a2 = mem64[s_ctx + XDC_PP]
+            a3 = mem64[s_ctx + XDC_OP]
+            s_aux = 0 // used as flag for shared pinsr path (1 = do pinsr)
+
+            if a1 == 1 then
+                if a2 <=s 1 then
+                    // Legacy MMX/SSE conversions: 0F/66 2A/2C/2D
+                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                    if t0 == 0 then
+                        if a3 == 0x2a then
+                            a0 = s_dc
+                            a1 = 8
+                            a2 = 4
+                            a3 = 0
+                            invoke x86_dis.decode_modrm_str
+                            if r0 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                s_reg = a1
+                                s_rm = a2
+                                t0 = mem64[s_ctx + XDC_PP]
+                                if t0 == 1 then
+                                    addr.near @a0, s_cvtpi2pd
+                                else
+                                    addr.near @a0, s_cvtpi2ps
+                                end
+                                invoke sys.out_cstr
+                                a0 = ' '
+                                invoke sys.out_push_byte
+                                a0 = 0
+                                a1 = s_reg
+                                invoke out_vreg
+                                addr.near @a0, s_cm
+                                invoke sys.out_cstr
+                                a0 = s_rm
+                                invoke sys.out_cstr
+                                r0 = 1
+                                goto .done
+                            end
+                        elseif a3 == 0x2c then
+                            r0 = 3 // cvt2pi
+                        elseif a3 == 0x2d then
+                            r0 = 3 // cvt2pi
+                        end
+                    end
+                    if r0 == 3 then
+                        a0 = s_dc
+                        a2 = mem64[s_ctx + XDC_PP]
+                        a1 = 8
+                        if a2 == 1 then
+                            a1 = 16
+                        end
+                        a2 = 2
+                        a3 = 0
+                        invoke x86_dis.decode_modrm_str
+                        if r0 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            s_reg = a1
+                            s_rm = a2
+                            t0 = mem64[s_ctx + XDC_OP]
+                            t1 = mem64[s_ctx + XDC_PP]
+                            if t0 == 0x2c then
+                                if t1 == 1 then
+                                    addr.near @a0, s_cvttpd2pi
+                                else
+                                    addr.near @a0, s_cvttps2pi
+                                end
+                            else
+                                if t1 == 1 then
+                                    addr.near @a0, s_cvtpd2pi
+                                else
+                                    addr.near @a0, s_cvtps2pi
+                                end
+                            end
+                            invoke sys.out_cstr
+                            a0 = ' '
+                            invoke sys.out_push_byte
+                            a0 = s_reg
+                            invoke out_mm
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            a0 = s_rm
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .done
+                        end
+                    elseif r0 == 0 then
+                        // pmovmskb (D7) / movmskps/pd (50)
+                        a2 = mem64[s_ctx + XDC_PP]
+                        a3 = mem64[s_ctx + XDC_OP]
+                        a0 = 0
+                        if a3 == 0xd7 then
+                            if a2 == 1 then
+                                addr.near @a0, s_pmovmskb
+                            else
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 == 0 then
+                                    addr.near @a0, s_pmovmskb
+                                end
+                            end
+                        elseif a3 == 0x50 then
+                            if a2 == 1 then
+                                addr.near @a0, s_movmskpd
+                            else
+                                addr.near @a0, s_movmskps
+                            end
+                        end
+                        if a0 ~= 0 then
+                            s_aux = a0
+                            a1 = 1
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 ~= 0 then
+                                t0 = mem64[s_ctx + XDC_VVVV]
+                                if t0 ~= 0 then
+                                    a1 = 0
+                                end
+                            end
+                            if a1 ~= 0 then
+                                t0 = mem64[s_dc + x86_dis.DC_POS]
+                                t1 = mem64[s_dc + x86_dis.DC_LEN]
+                                if t0 >=s t1 then
+                                    a1 = 0
+                                else
+                                    a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                    t0 = mem8[a0 + t0]
+                                    t0 &= 0xc0
+                                    if t0 ~= 0xc0 then
+                                        a1 = 0
+                                    end
+                                end
+                            end
+                            if a1 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                a0 = s_dc
+                                a1 = mem64[s_ctx + XDC_VSZ]
+                                a2 = 2
+                                t0 = mem64[s_ctx + XDC_PP]
+                                if t0 == 0 then
+                                    if a3 == 0xd7 then
+                                        a1 = 8
+                                        a2 = 4
+                                    end
+                                end
+                                a3 = 0
+                                invoke x86_dis.decode_modrm_str
+                                if r0 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    s_reg = a1
+                                    s_rm = a2
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        a0 = 'v'
+                                        invoke sys.out_push_byte
+                                    end
+                                    a0 = s_aux
+                                    invoke sys.out_cstr
+                                    a0 = ' '
+                                    invoke sys.out_push_byte
+                                    a0 = 4
+                                    a1 = s_reg
+                                    a2 = 1
+                                    invoke x86_dis.gp_name
+                                    a0 := r0
+                                    invoke sys.out_cstr
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    a0 = s_rm
+                                    invoke sys.out_cstr
+                                    r0 = 1
+                                    goto .done
+                                end
+                            end
+                            s_aux = 0
+                        else
+                            // movd/movq/pextrw(C5)/pinsrw(C4)/MMX 6F/7F
+                            a0 = 0
+                            if a2 == 1 then
+                                a0 = 1
+                            else
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 == 0 then
+                                    a0 = 1
+                                end
+                            end
+                            if a0 ~= 0 then
+                                if a2 == 0 then
+                                    if a3 == 0x6f then
+                                        r0 = 4
+                                    elseif a3 == 0x7f then
+                                        r0 = 4
+                                    end
+                                end
+                                if r0 == 4 then
+                                    a0 = s_dc
+                                    a1 = 8
+                                    a2 = 4
+                                    a3 = 0
+                                    invoke x86_dis.decode_modrm_str
+                                    if r0 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        s_reg = a1
+                                        s_rm = a2
+                                        addr.near @a0, s_movq
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        t0 = mem64[s_ctx + XDC_OP]
+                                        if t0 == 0x6f then
+                                            a0 = s_reg
+                                            invoke out_mm
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                        else
+                                            a0 = s_rm
+                                            invoke sys.out_cstr
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                            a0 = s_reg
+                                            invoke out_mm
+                                        end
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                elseif a3 == 0x6e then
+                                    r0 = 5
+                                elseif a3 == 0x7e then
+                                    r0 = 5
+                                elseif a3 == 0xd6 then
+                                    if a2 == 1 then
+                                        a1 = 1
+                                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                                        if t0 ~= 0 then
+                                            t0 = mem64[s_ctx + XDC_VVVV]
+                                            t1 = mem64[s_ctx + XDC_IS_YMM]
+                                            if t0 ~= 0 then
+                                                a1 = 0
+                                            elseif t1 ~= 0 then
+                                                a1 = 0
+                                            end
+                                        end
+                                        if a1 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            a0 = s_dc
+                                            a1 = 8
+                                            a2 = 2
+                                            a3 = 0
+                                            invoke x86_dis.decode_modrm_str
+                                            if r0 == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                s_reg = a1
+                                                s_rm = a2
+                                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                                if t0 ~= 0 then
+                                                    a0 = 'v'
+                                                    invoke sys.out_push_byte
+                                                end
+                                                addr.near @a0, s_movq
+                                                invoke sys.out_cstr
+                                                a0 = ' '
+                                                invoke sys.out_push_byte
+                                                a0 = s_rm
+                                                invoke sys.out_cstr
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = 0
+                                                a1 = s_reg
+                                                invoke out_vreg
+                                                r0 = 1
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                elseif a3 == 0xc5 then
+                                    // [v]pextrw r32, xmm/mm, imm8 (mod == 3)
+                                    a1 = 1
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        t0 = mem64[s_ctx + XDC_VVVV]
+                                        t1 = mem64[s_ctx + XDC_IS_YMM]
+                                        if t0 ~= 0 then
+                                            a1 = 0
+                                        elseif t1 ~= 0 then
+                                            a1 = 0
+                                        end
+                                    end
+                                    if a1 ~= 0 then
+                                        t0 = mem64[s_dc + x86_dis.DC_POS]
+                                        t1 = mem64[s_dc + x86_dis.DC_LEN]
+                                        if t0 >=s t1 then
+                                            a1 = 0
+                                        else
+                                            a0 = mem64[s_dc + x86_dis.DC_CODE]
+                                            t0 = mem8[a0 + t0]
+                                            t0 &= 0xc0
+                                            if t0 ~= 0xc0 then
+                                                a1 = 0
+                                            end
+                                        end
+                                    end
+                                    if a1 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        a0 = s_dc
+                                        if a2 ~= 0 then
+                                            a1 = 16
+                                            a2 = 2
+                                        else
+                                            a1 = 8
+                                            a2 = 4
+                                        end
+                                        a3 = 1
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_rm = a2
+                                            a0 = s_dc
+                                            invoke x86_dis.dec_u8
+                                            if r1 == 0 then
+                                                r0 = 2
+                                                goto .done
+                                            else
+                                                mem64[stack + frame.f_imm] = r0
+                                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                                if t0 ~= 0 then
+                                                    a0 = 'v'
+                                                    invoke sys.out_push_byte
+                                                end
+                                                addr.near @a0, s_pextrw
+                                                invoke sys.out_cstr
+                                                a0 = ' '
+                                                invoke sys.out_push_byte
+                                                a0 = 4
+                                                a1 = s_reg
+                                                a2 = 1
+                                                invoke x86_dis.gp_name
+                                                a0 := r0
+                                                invoke sys.out_cstr
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = s_rm
+                                                invoke sys.out_cstr
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = mem64[stack + frame.f_imm]
+                                                invoke sys.out_hex
+                                                r0 = 1
+                                                goto .done
+                                            end
+                                        end
+                                    end
+                                elseif a3 == 0xc4 then
+                                    s_aux = 1 // shared pinsr path
+                                end
+
+                                if r0 == 5 then
+                                    // 6E / 7E: [v]movd / [v]movq
+                                    a1 = 1
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    t1 = mem64[s_ctx + XDC_PFX]
+                                    if t0 ~= 0 then
+                                        a2 = mem64[s_ctx + XDC_VVVV]
+                                        a3 = mem64[s_ctx + XDC_IS_YMM]
+                                        if a2 ~= 0 then
+                                            a1 = 0
+                                        elseif a3 ~= 0 then
+                                            a1 = 0
+                                        end
+                                        t1 >>= 37
+                                    else
+                                        t1 >>= 11
+                                    end
+                                    if a1 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        t1 &= 1
+                                        s_aux = 4
+                                        if t1 ~= 0 then
+                                            s_aux = 8
+                                        end
+                                        a0 = s_dc
+                                        a1 = s_aux
+                                        a2 = 0
+                                        a3 = 0
+                                        invoke x86_dis.decode_modrm_str
+                                        if r0 == 0 then
+                                            r0 = 2
+                                            goto .done
+                                        else
+                                            s_reg = a1
+                                            s_rm = a2
+                                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                                            if t0 ~= 0 then
+                                                a0 = 'v'
+                                                invoke sys.out_push_byte
+                                            end
+                                            if s_aux == 8 then
+                                                addr.near @a0, s_movq
+                                            else
+                                                addr.near @a0, s_movd
+                                            end
+                                            invoke sys.out_cstr
+                                            a0 = ' '
+                                            invoke sys.out_push_byte
+                                            t0 = mem64[s_ctx + XDC_OP]
+                                            t1 = mem64[s_ctx + XDC_PP]
+                                            if t0 == 0x6e then
+                                                if t1 == 0 then
+                                                    a0 = s_reg
+                                                    invoke out_mm
+                                                else
+                                                    a0 = 0
+                                                    a1 = s_reg
+                                                    invoke out_vreg
+                                                end
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                a0 = s_rm
+                                                invoke sys.out_cstr
+                                            else
+                                                a0 = s_rm
+                                                invoke sys.out_cstr
+                                                addr.near @a0, s_cm
+                                                invoke sys.out_cstr
+                                                if t1 == 0 then
+                                                    a0 = s_reg
+                                                    invoke out_mm
+                                                else
+                                                    a0 = 0
+                                                    a1 = s_reg
+                                                    invoke out_vreg
+                                                end
+                                            end
+                                            r0 = 1
+                                            goto .done
+                                        end
+                                        s_aux = 0
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            elseif a1 == 3 then
+                if a2 == 1 then
+                    // pextrb/w/d/q & extractps (14..17)
+                    if a3 >=s 0x14 then
+                        if a3 <=s 0x17 then
+                            a1 = 1
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 ~= 0 then
+                                t0 = mem64[s_ctx + XDC_VVVV]
+                                t1 = mem64[s_ctx + XDC_IS_YMM]
+                                if t0 ~= 0 then
+                                    a1 = 0
+                                elseif t1 ~= 0 then
+                                    a1 = 0
+                                end
+                            end
+                            if a1 == 0 then
+                                r0 = 2
+                                goto .done
+                            else
+                                s_aux = 0 // W
+                                if a3 == 0x16 then
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    t1 = mem64[s_ctx + XDC_PFX]
+                                    if t0 ~= 0 then
+                                        t1 >>= 37
+                                    else
+                                        t1 >>= 11
+                                    end
+                                    t1 &= 1
+                                    s_aux = t1
+                                end
+                                a0 = s_dc
+                                a1 = 4
+                                if s_aux ~= 0 then
+                                    a1 = 8
+                                end
+                                a2 = 0
+                                a3 = 1
+                                invoke x86_dis.decode_modrm_str
+                                if r0 == 0 then
+                                    r0 = 2
+                                    goto .done
+                                else
+                                    s_reg = a1
+                                    s_rm = a2
+                                    a0 = s_dc
+                                    invoke x86_dis.dec_u8
+                                    if r1 == 0 then
+                                        r0 = 2
+                                        goto .done
+                                    else
+                                        mem64[stack + frame.f_imm] = r0
+                                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                                        if t0 ~= 0 then
+                                            a0 = 'v'
+                                            invoke sys.out_push_byte
+                                        end
+                                        t0 = mem64[s_ctx + XDC_OP]
+                                        if t0 == 0x14 then
+                                            addr.near @a0, s_pextrb
+                                        elseif t0 == 0x15 then
+                                            addr.near @a0, s_pextrw
+                                        elseif t0 == 0x17 then
+                                            addr.near @a0, s_extractps
+                                        elseif s_aux ~= 0 then
+                                            addr.near @a0, s_pextrq
+                                        else
+                                            addr.near @a0, s_pextrd
+                                        end
+                                        invoke sys.out_cstr
+                                        a0 = ' '
+                                        invoke sys.out_push_byte
+                                        a0 = s_rm
+                                        invoke sys.out_cstr
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = 0
+                                        a1 = s_reg
+                                        invoke out_vreg
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = mem64[stack + frame.f_imm]
+                                        invoke sys.out_hex
+                                        r0 = 1
+                                        goto .done
+                                    end
+                                end
+                                s_aux = 0
+                            end
+                        end
+                    end
+                    if r0 == 0 then
+                        a3 = mem64[s_ctx + XDC_OP]
+                        if a3 == 0x20 then
+                            s_aux = 1
+                        elseif a3 == 0x22 then
+                            s_aux = 1
+                        end
+                    end
+                end
+            end
+
+            // Shared pinsrb/w/d/q path (s_aux == 1)
+            if s_aux == 1 then
+                a1 = 1
+                t0 = mem64[s_ctx + XDC_IS_VEX]
+                if t0 ~= 0 then
+                    t1 = mem64[s_ctx + XDC_IS_YMM]
+                    if t1 ~= 0 then
+                        a1 = 0
+                    end
+                end
+                if a1 == 0 then
+                    r0 = 2
+                    goto .done
+                else
+                    s_aux = 0 // W
+                    a3 = mem64[s_ctx + XDC_OP]
+                    if a3 == 0x22 then
+                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                        t1 = mem64[s_ctx + XDC_PFX]
+                        if t0 ~= 0 then
+                            t1 >>= 37
+                        else
+                            t1 >>= 11
+                        end
+                        t1 &= 1
+                        s_aux = t1
+                    end
+                    a0 = s_dc
+                    a1 = 4
+                    if s_aux ~= 0 then
+                        a1 = 8
+                    end
+                    a2 = 0
+                    a3 = 1
+                    invoke x86_dis.decode_modrm_str
+                    if r0 == 0 then
+                        r0 = 2
+                        goto .done
+                    else
+                        s_reg = a1
+                        s_rm = a2
+                        a0 = s_dc
+                        invoke x86_dis.dec_u8
+                        if r1 == 0 then
+                            r0 = 2
+                            goto .done
+                        else
+                            mem64[stack + frame.f_imm] = r0
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 ~= 0 then
+                                a0 = 'v'
+                                invoke sys.out_push_byte
+                            end
+                            t0 = mem64[s_ctx + XDC_OP]
+                            if t0 == 0xc4 then
+                                addr.near @a0, s_pinsrw
+                            elseif t0 == 0x20 then
+                                addr.near @a0, s_pinsrb
+                            elseif s_aux ~= 0 then
+                                addr.near @a0, s_pinsrq
+                            else
+                                addr.near @a0, s_pinsrd
+                            end
+                            invoke sys.out_cstr
+                            a0 = ' '
+                            invoke sys.out_push_byte
+                            t0 = mem64[s_ctx + XDC_PP]
+                            if t0 == 0 then
+                                a0 = s_reg
+                                invoke out_mm
+                            else
+                                a0 = 0
+                                a1 = s_reg
+                                invoke out_vreg
+                            end
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            t0 = mem64[s_ctx + XDC_IS_VEX]
+                            if t0 ~= 0 then
+                                a0 = 0
+                                a1 = mem64[s_ctx + XDC_VVVV]
+                                invoke out_vreg
+                                addr.near @a0, s_cm
+                                invoke sys.out_cstr
+                            end
+                            a0 = s_rm
+                            invoke sys.out_cstr
+                            addr.near @a0, s_cm
+                            invoke sys.out_cstr
+                            a0 = mem64[stack + frame.f_imm]
+                            invoke sys.out_hex
+                            r0 = 1
+                            goto .done
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Disassembler Helper 6: General SSE / VEX / MMX table scan ----
+// disasm_simd_tbl(ctx: XSimdDisCtx*) -> ok (1/0)
+disasm_simd_tbl:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_nm @ abi.s1, s_pk @ abi.s2, s_st @ abi.s3, s_mreg @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_reg: u64, f_rm: u64, f_imm: u64), align 16
+            s_ctx = a0
+            addr.near @a0, simd_tbl
+            a1 = mem64[s_ctx + XDC_MAP]
+            a2 = mem64[s_ctx + XDC_PP]
+            a3 = mem64[s_ctx + XDC_OP]
+            a4 = mem64[s_ctx + XDC_IS_VEX]
+            s_nm = 0
+            s_pk = 0
+            s_st = 0
+            a5 = 0 // 0=searching, 1=found, -1=eof
+            while a5 == 0 do
+                t0 = mem64[a0]
+                if t0 == 0 then
+                    a5 = -1
+                else
+                    s_pk = mem64[a0 + 8]
+                    t1 = s_pk
+                    t1 >>= 16
+                    t1 &= 7
+                    if t1 == a1 then
+                        // Check pp (or legacy MMX pp==0 && SF_MMX)
+                        t1 = s_pk
+                        t1 >>= 20
+                        t1 &= 3
+                        s_mreg = 0
+                        if t1 == a2 then
+                            s_mreg = 1
+                        elseif a4 == 0 then
+                            if a2 == 0 then
+                                t1 = s_pk
+                                t1 >>= 38
+                                t1 &= 1
+                                if t1 ~= 0 then
+                                    s_mreg = 1
+                                end
+                            end
+                        end
+                        if s_mreg ~= 0 then
+                            // VEXONLY / NOVEX / MMXONLY filters
+                            if a4 == 0 then
+                                t1 = s_pk
+                                t1 >>= 36
+                                t1 &= 1
+                                if t1 ~= 0 then
+                                    s_mreg = 0
+                                end
+                            else
+                                t1 = s_pk
+                                t1 >>= 30
+                                t1 &= 1
+                                if t1 ~= 0 then
+                                    s_mreg = 0
+                                else
+                                    t1 = s_pk
+                                    t1 >>= 39
+                                    t1 &= 1
+                                    if t1 ~= 0 then
+                                        s_mreg = 0
+                                    end
+                                end
+                            end
+                        end
+                        if s_mreg ~= 0 then
+                            // Disambiguate W=0 vs W=1 for AVX2 var shifts (m=2,pp=1,op=45..47) & vpblendd (m=3,pp=1,op=02)
+                            if a4 ~= 0 then
+                                if a2 == 1 then
+                                    s_st = 0
+                                    if a1 == 2 then
+                                        if a3 >=s 0x45 then
+                                            if a3 <=s 0x47 then
+                                                s_st = 1
+                                            end
+                                        end
+                                    elseif a1 == 3 then
+                                        if a3 == 0x02 then
+                                            s_st = 1
+                                        end
+                                    end
+                                    if s_st ~= 0 then
+                                        t1 = mem64[s_ctx + XDC_PFX]
+                                        t1 >>= 37
+                                        t1 &= 1
+                                        s_st = s_pk
+                                        s_st >>= 27
+                                        s_st &= 1
+                                        if t1 ~= s_st then
+                                            s_mreg = 0
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        if s_mreg ~= 0 then
+                            // Skip movhlps / movlhps duplicates
+                            addr.near @t1, s_movhlps
+                            if t0 == t1 then
+                                s_mreg = 0
+                            else
+                                addr.near @t1, s_movlhps
+                                if t0 == t1 then
+                                    s_mreg = 0
+                                end
+                            end
+                        end
+                        if s_mreg ~= 0 then
+                            // Match load op or store_op
+                            t1 = s_pk
+                            t1 >>= 37
+                            t1 &= 1 // SF_STONLY
+                            if t1 == 0 then
+                                t1 = s_pk
+                                t1 &= 255
+                                if t1 == a3 then
+                                    s_nm = t0
+                                    s_st = 0
+                                    a5 = 1
+                                end
+                            end
+                            if a5 == 0 then
+                                t1 = s_pk
+                                t1 >>= 8
+                                t1 &= 255
+                                if t1 ~= 0 then
+                                    if t1 == a3 then
+                                        s_nm = t0
+                                        s_st = 1
+                                        a5 = 1
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    if a5 == 0 then
+                        a0 += 16
+                    end
+                end
+            end
+
+            r0 = 0
+            if a5 == 1 then
+                // Peek mod_is_reg
+                a0 = mem64[s_ctx + XDC_DC]
+                t0 = mem64[a0 + x86_dis.DC_POS]
+                t1 = mem64[a0 + x86_dis.DC_LEN]
+                if t0 <s t1 then
+                    a5 = 1 // valid
+                    a1 = mem64[a0 + x86_dis.DC_CODE]
+                    t0 = mem8[a1 + t0]
+                    t0 >>= 6
+                    s_mreg = 0
+                    if t0 == 3 then
+                        s_mreg = 1
+                    end
+                    // Enforce mod==3 / mod!=3 constraints
+                    if s_mreg ~= 0 then
+                        t0 = s_pk
+                        t0 >>= 37
+                        t0 &= 1 // SF_STONLY
+                        if t0 ~= 0 then
+                            a5 = 0
+                        elseif s_st ~= 0 then
+                            a3 = mem64[s_ctx + XDC_OP]
+                            if a3 == 0x13 then
+                                a5 = 0
+                            elseif a3 == 0x17 then
+                                a5 = 0
+                            end
+                        else
+                            t0 = s_pk
+                            t0 >>= 31
+                            t0 &= 1 // SF_MEMONLY
+                            if t0 ~= 0 then
+                                // Allow movlps/movhps (map=1, pp=0, op=12/16) with mod==3 -> movhlps/movlhps
+                                a1 = mem64[s_ctx + XDC_MAP]
+                                a2 = mem64[s_ctx + XDC_PP]
+                                a3 = mem64[s_ctx + XDC_OP]
+                                if a1 ~= 1 then
+                                    a5 = 0
+                                elseif a2 ~= 0 then
+                                    a5 = 0
+                                elseif a3 ~= 0x12 then
+                                    if a3 ~= 0x16 then
+                                        a5 = 0
+                                    end
+                                end
+                            end
+                        end
+                    else
+                        t0 = s_pk
+                        t0 >>= 32
+                        t0 &= 1 // SF_REGONLY
+                        if t0 ~= 0 then
+                            a5 = 0
+                        end
+                    end
+
+                    // VEX constraints
+                    if a5 ~= 0 then
+                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                        if t0 ~= 0 then
+                            t1 = s_pk
+                            t1 >>= 25
+                            t1 &= 1 // SF_2OP
+                            if t1 ~= 0 then
+                                t0 = mem64[s_ctx + XDC_VVVV]
+                                if t0 ~= 0 then
+                                    // Legal only for vmovss/vmovsd (map=1, pp>=2, op=10/11) with mod==3
+                                    a1 = mem64[s_ctx + XDC_MAP]
+                                    a2 = mem64[s_ctx + XDC_PP]
+                                    a3 = mem64[s_ctx + XDC_OP]
+                                    if s_mreg == 0 then
+                                        a5 = 0
+                                    elseif a1 ~= 1 then
+                                        a5 = 0
+                                    elseif a2 <s 2 then
+                                        a5 = 0
+                                    elseif a3 ~= 0x10 then
+                                        if a3 ~= 0x11 then
+                                            a5 = 0
+                                        end
+                                    end
+                                end
+                            elseif s_st ~= 0 then
+                                // 3-op store_op requires vvvv==0
+                                t0 = mem64[s_ctx + XDC_VVVV]
+                                if t0 ~= 0 then
+                                    a5 = 0
+                                end
+                            end
+                            // VEX.L == 1 on non-SF_256 -> VEX.LIG for scalars, #UD for packed 128-only
+                            if a5 ~= 0 then
+                                t0 = mem64[s_ctx + XDC_IS_YMM]
+                                if t0 ~= 0 then
+                                    t1 = s_pk
+                                    t1 >>= 26
+                                    t1 &= 1 // SF_256
+                                    if t1 == 0 then
+                                        t0 = s_pk
+                                        t0 >>= 33
+                                        t0 &= 7 // SF_MSZ
+                                        if t0 == 3 then
+                                            a1 = mem64[s_ctx + XDC_MAP]
+                                            a3 = mem64[s_ctx + XDC_OP]
+                                            if a1 == 3 then
+                                                if a3 == 0x21 then
+                                                    a5 = 0 // vinsertps
+                                                end
+                                            end
+                                        elseif t0 == 4 then
+                                            t1 = s_pk
+                                            t1 >>= 31
+                                            t1 &= 1 // SF_MEMONLY
+                                            if t1 ~= 0 then
+                                                a5 = 0
+                                            end
+                                        else
+                                            a5 = 0
+                                        end
+                                        if a5 ~= 0 then
+                                            t0 = 0
+                                            mem64[s_ctx + XDC_IS_YMM] = t0
+                                            t0 = 16
+                                            mem64[s_ctx + XDC_VSZ] = t0
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+
+                    if a5 ~= 0 then
+                        // Decode ModRM
+                        a1 = mem64[s_ctx + XDC_VSZ]
+                        t0 = s_pk
+                        t0 >>= 29
+                        t0 &= 1 // half_src
+                        if t0 ~= 0 then
+                            a1 = 16
+                        end
+                        a3 = s_pk
+                        a3 >>= 24
+                        a3 &= 1 // trail = has_imm8
+                        a2 = 2  // is_xmm_rm=1
+                        t0 = mem64[s_ctx + XDC_IS_VEX]
+                        if t0 == 0 then
+                            t1 = mem64[s_ctx + XDC_PP]
+                            if t1 == 0 then
+                                t1 = s_pk
+                                t1 >>= 38
+                                t1 &= 1 // SF_MMX
+                                if t1 ~= 0 then
+                                    a1 = 8
+                                    a2 = 4
+                                end
+                            end
+                        else
+                            t1 = s_pk
+                            t1 >>= 28
+                            t1 &= 1 // SF_HDST
+                            if t1 ~= 0 then
+                                if s_mreg == 0 then
+                                    a2 = 3 // is_xmm_rm | show_sz
+                                end
+                            end
+                        end
+                        a0 = mem64[s_ctx + XDC_DC]
+                        invoke x86_dis.decode_modrm_str
+                        if r0 ~= 0 then
+                            mem64[stack + frame.f_reg] = a1
+                            mem64[stack + frame.f_rm] = a2
+                            t0 = 0
+                            mem64[stack + frame.f_imm] = t0
+                            a5 = 1
+                            t0 = s_pk
+                            t0 >>= 24
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                a0 = mem64[s_ctx + XDC_DC]
+                                invoke x86_dis.dec_u8
+                                if r1 == 0 then
+                                    a5 = 0
+                                else
+                                    mem64[stack + frame.f_imm] = r0
+                                    a5 = 1
+                                end
+                            end
+                            if a5 == 0 then
+                                r0 = 0
+                            else
+                                // Disambiguate movlps/movhps with mod==3 -> movhlps/movlhps
+                                if s_mreg ~= 0 then
+                                    t0 = mem64[s_ctx + XDC_MAP]
+                                    t1 = mem64[s_ctx + XDC_PP]
+                                    if t0 == 1 then
+                                        if t1 == 0 then
+                                            a3 = mem64[s_ctx + XDC_OP]
+                                            if a3 == 0x12 then
+                                                addr.near @s_nm, s_movhlps
+                                            elseif a3 == 0x16 then
+                                                addr.near @s_nm, s_movlhps
+                                            end
+                                        end
+                                    end
+                                end
+                                t0 = mem64[s_ctx + XDC_IS_VEX]
+                                if t0 ~= 0 then
+                                    a0 = 'v'
+                                    invoke sys.out_push_byte
+                                end
+                                a0 = s_nm
+                                invoke sys.out_cstr
+                                a0 = ' '
+                                invoke sys.out_push_byte
+                                if s_st == 0 then
+                                    // Load form
+                                    a4 = 0 // is_mmx
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 == 0 then
+                                        t1 = mem64[s_ctx + XDC_PP]
+                                        if t1 == 0 then
+                                            t1 = s_pk
+                                            t1 >>= 38
+                                            t1 &= 1
+                                            if t1 ~= 0 then
+                                                a4 = 1
+                                            end
+                                        end
+                                    end
+                                    if a4 ~= 0 then
+                                        a0 = mem64[stack + frame.f_reg]
+                                        invoke out_mm
+                                    else
+                                        a0 = mem64[s_ctx + XDC_IS_YMM]
+                                        t0 = s_pk
+                                        t0 >>= 28
+                                        t0 &= 1 // half_dst
+                                        if t0 ~= 0 then
+                                            a0 = 0
+                                        end
+                                        a1 = mem64[stack + frame.f_reg]
+                                        invoke out_vreg
+                                    end
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    // Emit vvvv if (is_vex && !is_2op) OR (is_vex && op==10 && pp>=2 && mod_is_reg)
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        t1 = s_pk
+                                        t1 >>= 25
+                                        t1 &= 1
+                                        if t1 == 0 then
+                                            a0 = mem64[s_ctx + XDC_IS_YMM]
+                                            a1 = mem64[s_ctx + XDC_VVVV]
+                                            invoke out_vreg
+                                            addr.near @a0, s_cm
+                                            invoke sys.out_cstr
+                                        else
+                                            a3 = mem64[s_ctx + XDC_OP]
+                                            a2 = mem64[s_ctx + XDC_PP]
+                                            if a3 == 0x10 then
+                                                if a2 >=s 2 then
+                                                    if s_mreg ~= 0 then
+                                                        a0 = 0
+                                                        a1 = mem64[s_ctx + XDC_VVVV]
+                                                        invoke out_vreg
+                                                        addr.near @a0, s_cm
+                                                        invoke sys.out_cstr
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                    a0 = mem64[stack + frame.f_rm]
+                                    invoke sys.out_cstr
+                                    // Print implicit ", xmm0" for legacy pblendvb(10)/blendvps(14)/blendvpd(15)/sha256rnds2(cb)
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 == 0 then
+                                        t1 = s_pk
+                                        t1 >>= 30
+                                        t1 &= 1 // SF_NOVEX
+                                        if t1 ~= 0 then
+                                            t0 = mem64[s_ctx + XDC_MAP]
+                                            if t0 == 2 then
+                                                a3 = mem64[s_ctx + XDC_OP]
+                                                a4 = 0
+                                                if a3 == 0x10 then
+                                                    a4 = 1
+                                                elseif a3 == 0x14 then
+                                                    a4 = 1
+                                                elseif a3 == 0x15 then
+                                                    a4 = 1
+                                                elseif a3 == 0xcb then
+                                                    a4 = 1
+                                                end
+                                                if a4 ~= 0 then
+                                                    addr.near @a0, s_cm_xmm0
+                                                    invoke sys.out_cstr
+                                                end
+                                            end
+                                        end
+                                    end
+                                    t0 = s_pk
+                                    t0 >>= 24
+                                    t0 &= 1
+                                    if t0 ~= 0 then
+                                        addr.near @a0, s_cm
+                                        invoke sys.out_cstr
+                                        a0 = mem64[stack + frame.f_imm]
+                                        invoke sys.out_hex
+                                    end
+                                    r0 = 1
+                                    goto .done
+                                else
+                                    // Store form
+                                    a0 = mem64[stack + frame.f_rm]
+                                    invoke sys.out_cstr
+                                    addr.near @a0, s_cm
+                                    invoke sys.out_cstr
+                                    // Special: VEX vmovss/vmovsd store op 0x11 with mod==3 -> 3-op!
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 ~= 0 then
+                                        t1 = mem64[s_ctx + XDC_MAP]
+                                        if t1 == 1 then
+                                            a3 = mem64[s_ctx + XDC_OP]
+                                            a2 = mem64[s_ctx + XDC_PP]
+                                            if a3 == 0x11 then
+                                                if a2 >=s 2 then
+                                                    if s_mreg ~= 0 then
+                                                        a0 = 0
+                                                        a1 = mem64[s_ctx + XDC_VVVV]
+                                                        invoke out_vreg
+                                                        addr.near @a0, s_cm
+                                                        invoke sys.out_cstr
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                    a4 = 0
+                                    t0 = mem64[s_ctx + XDC_IS_VEX]
+                                    if t0 == 0 then
+                                        t1 = mem64[s_ctx + XDC_PP]
+                                        if t1 == 0 then
+                                            t1 = s_pk
+                                            t1 >>= 38
+                                            t1 &= 1
+                                            if t1 ~= 0 then
+                                                a4 = 1
+                                            end
+                                        end
+                                    end
+                                    if a4 ~= 0 then
+                                        a0 = mem64[stack + frame.f_reg]
+                                        invoke out_mm
+                                    else
+                                        a0 = mem64[s_ctx + XDC_IS_YMM]
+                                        a1 = mem64[stack + frame.f_reg]
+                                        invoke out_vreg
+                                    end
+                                    r0 = 1
+                                    goto .done
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ---- Main SIMD Disassembler Entry ----
+// disasm_simd_op(dc*, map, pp, op, is_vex) -> ok(1/0)
 disasm_simd_op:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0
+        frame save abi.lr, abi.s0, locals(f_ctx: u8[72]), align 16
+            addr_stack @s_ctx, frame.f_ctx
+            mem64[s_ctx + XDC_DC] = a0
+            mem64[s_ctx + XDC_MAP] = a1
+            mem64[s_ctx + XDC_PP] = a2
+            mem64[s_ctx + XDC_OP] = a3
+            mem64[s_ctx + XDC_IS_VEX] = a4
 
-    mov x19, x0                 // Dec*
-    mov x20, x1                 // map
-    mov x21, x2                 // pp
-    mov x22, x3                 // op
-    mov x23, x4                 // is_vex
+            t0 = mem64[a0 + x86_dis.DC_PFX]
+            mem64[s_ctx + XDC_PFX] = t0
+            t1 = 0
+            if a4 ~= 0 then
+                t1 = t0
+                t1 >>= 36
+                t1 &= 1
+            end
+            mem64[s_ctx + XDC_IS_YMM] = t1
+            a1 = 16
+            if t1 ~= 0 then
+                a1 = 32
+            end
+            mem64[s_ctx + XDC_VSZ] = a1
+            t1 = t0
+            t1 >>= 40
+            t1 &= 15
+            mem64[s_ctx + XDC_VVVV] = t1
 
-    ldr x24, [x19, x86_dis.DC_PFX]
-    // vex_l = is_vex && ((DC_PFX>>36)&1)
-    mov x25, 0
-    cbz x23, .d_nl
-    lsr x25, x24, 36
-    and x25, x25, 1             // is_ymm (0 or 1)
-.d_nl:
-    mov x26, 16
-    mov x5, 32
-    cmp x25, 0
-    csel x26, x5, x26, ne       // vsz (16 or 32)
-    lsr x27, x24, 40
-    and x27, x27, 15            // vvvv
-
-    // ---- 1-op / legacy specials: emms (0F 77), [v]ldmxcsr/[v]stmxcsr (AE /2,/3), clflush (AE /7), prefetch* (18 /0..3), movnti (0F C3) ----
-    cmp x20, 1
-    b.ne .d_vex_sp
-    cbnz x21, .d_vex_sp
-    cmp x22, 0xae
-    b.eq .d_mxcsr
-    cbnz x23, .d_vex_sp
-    cmp x22, 0x77
-    b.ne .d_chk_c3
-    adr x0, s_emms
-    bl sys.out_cstr
-    b .d_ok
-.d_chk_c3:
-    cmp x22, 0xc3
-    b.ne .d_chk_pf
-    // 0F C3: movnti m32/64, r32/64 (mod != 3)
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w7, w6, 0xc0
-    cmp w7, 0xc0
-    b.eq .d_fail
-    mov x5, 4
-    mov x6, 8
-    tst x24, 0x800              // REX.W
-    csel x5, x6, x5, ne
-    str x5, [sp, -16]!
-    mov x0, x19
-    mov x1, x5
-    mov x2, 0
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x5, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x5, [sp, 16]
-    adr x0, s_movnti
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 16]
-    ldr x1, [sp]
-    mov x2, 1
-    bl x86_dis.gp_name
-    bl sys.out_cstr
-    add sp, sp, 32
-    b .d_ok
-.d_chk_pf:
-    cmp x22, 0x18
-    b.ne .d_vex_sp
-    // prefetch* (mod != 3, ext 0..3)
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w7, w6, 0xc0
-    cmp w7, 0xc0
-    b.eq .d_fail
-    lsr w7, w6, 3
-    and w7, w7, 7
-    cmp w7, 3
-    b.gt .d_fail
-    mov x0, x19
-    mov x1, 1
-    mov x2, 0
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    and x1, x1, 7
-    str x2, [sp, -16]!
-    adr x4, s_prefetchnta
-    cmp x1, 0
-    b.eq .d_pf_nm
-    adr x4, s_prefetcht0
-    cmp x1, 1
-    b.eq .d_pf_nm
-    adr x4, s_prefetcht1
-    cmp x1, 2
-    b.eq .d_pf_nm
-    adr x4, s_prefetcht2
-.d_pf_nm:
-    mov x0, x4
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp], 16
-    bl sys.out_cstr
-    b .d_ok
-.d_mxcsr:
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w7, w6, 0xc0
-    cmp w7, 0xc0
-    b.eq .d_fail
-    lsr w7, w6, 3
-    and w7, w7, 7
-    cmp w7, 2
-    b.eq .d_mx_go
-    cmp w7, 3
-    b.eq .d_mx_go
-    cbnz x23, .d_fail
-    cmp w7, 7
-    b.ne .d_fail
-    // clflush m8
-    mov x0, x19
-    mov x1, 1
-    mov x2, 0
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    str x2, [sp, -16]!
-    adr x0, s_clflush
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp], 16
-    bl sys.out_cstr
-    b .d_ok
-.d_mx_go:
-    cbz x23, .d_mx_dec
-    cbnz x27, .d_fail           // vldmxcsr/vstmxcsr require vvvv==0
-.d_mx_dec:
-    mov x0, x19
-    mov x1, 4
-    mov x2, 0
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    and x1, x1, 7
-    stp x1, x2, [sp, -16]!
-    cbz x23, .d_mx_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.d_mx_nv:
-    adr x0, s_ldmxcsr
-    adr x1, s_stmxcsr
-    ldr x4, [sp]
-    cmp x4, 3
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-
-.d_vex_sp:
-    // ---- VEX-only specials ----
-    cbz x23, .d_shifts
-    // vzeroupper / vzeroall: map=1, pp=0, op=0x77, vvvv==0
-    cmp x20, 1
-    b.ne .d_fma
-    cbnz x21, .d_fma
-    cmp x22, 0x77
-    b.ne .d_fma
-    cbnz x27, .d_fail
-    adr x0, s_vzeroupper
-    adr x1, s_vzeroall
-    cmp x25, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    b .d_ok
-
-.d_fma:
-    // FMA3: map=2, pp=1, op in 96..9F / A6..AF / B6..BF; Gathers: op in 90..93
-    cmp x20, 2
-    b.ne .d_vpermq
-    cmp x21, 1
-    b.ne .d_vpermq
-    cmp x22, 0x90
-    b.lt .d_bcast
-    cmp x22, 0x93
-    b.le .d_gather
-    cmp x22, 0x96
-    b.eq .d_fma_as
-    cmp x22, 0x97
-    b.eq .d_fma_as
-    cmp x22, 0xa6
-    b.eq .d_fma_as
-    cmp x22, 0xa7
-    b.eq .d_fma_as
-    cmp x22, 0xb6
-    b.eq .d_fma_as
-    cmp x22, 0xb7
-    b.eq .d_fma_as
-    and x4, x22, 0xf8
-    cmp x4, 0x98
-    b.eq .d_fma_go
-    cmp x4, 0xa8
-    b.eq .d_fma_go
-    cmp x4, 0xb8
-    b.ne .d_bcast
-    b .d_fma_go
-.d_fma_as:
-    // vfmaddsub(even) / vfmsubadd(odd) 132(9x)/213(Ax)/231(Bx) ps(W=0)/pd(W=1)
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    adr x0, s_vfmaddsub
-    adr x1, s_vfmsubadd
-    tst x22, 1
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    adr x0, s_132
-    cmp x22, 0xa0
-    b.lt .dfas_o
-    adr x0, s_213
-    cmp x22, 0xb0
-    b.lt .dfas_o
-    adr x0, s_231
-.dfas_o:
-    bl sys.out_cstr
-    mov w0, 'p'
-    bl sys.out_push_byte
-    lsr x4, x24, 37
-    and x4, x4, 1
-    mov w0, 's'
-    mov w1, 'd'
-    cmp x4, 0
-    csel w0, w1, w0, ne
-    bl sys.out_push_byte
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldp x1, x2, [sp], 16
-    mov x0, x2
-    bl sys.out_cstr
-    b .d_ok
-
-.d_gather:
-    // AVX2 VSIB gathers: map=2, pp=1, op=0x90..0x93
-    // Decode ModRM (must have mod != 3 and rm == 4) + SIB + disp
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_fail
-    mov x4, x0                  // modrm
-    lsr x5, x4, 6               // mod (0..2)
-    cmp x5, 3
-    b.eq .d_fail
-    and x6, x4, 7               // rm (must be 4 = SIB)
-    cmp x6, 4
-    b.ne .d_fail
-    lsr x7, x4, 3
-    and x7, x7, 7               // dst_reg
-    lsr x8, x24, 8              // rex
-    tst x8, 4
-    b.eq .dg_nr
-    orr x7, x7, 8
-.dg_nr:
-    stp x5, x7, [sp, -48]!      // [sp]=mod, [sp+8]=dst_reg
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .dg_fail
-    mov x9, x0                  // sib
-    str x9, [sp, 16]            // [sp+16]=sib
-    // Determine disp bytes: mod==0 && (base==5) -> 4; mod==1 -> 1; mod==2 -> 4; else 0
-    ldr x5, [sp]                // mod
-    and x6, x9, 7               // base_low
-    mov x10, 0                  // has_disp (0=no, 1=yes)
-    mov x11, 0                  // disp_val (signed)
-    cbnz x5, .dg_dm12
-    cmp x6, 5
-    b.ne .dg_ddone
-    mov x0, x19
-    bl x86_dis.dec_u32
-    cbz x1, .dg_fail
-    sxtw x11, w0
-    mov x10, 1
-    b .dg_ddone
-.dg_dm12:
-    cmp x5, 1
-    b.ne .dg_dm2
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .dg_fail
-    sxtb x11, w0
-    mov x10, 1
-    b .dg_ddone
-.dg_dm2:
-    mov x0, x19
-    bl x86_dis.dec_u32
-    cbz x1, .dg_fail
-    sxtw x11, w0
-    mov x10, 1
-.dg_ddone:
-    stp x10, x11, [sp, 24]      // [sp+24]=has_disp, [sp+32]=disp_val
-    // Compute name, dst_is_ymm, idx_is_ymm from op(0x90..0x93), W, L(x25)
-    lsr x12, x24, 37
-    and x12, x12, 1             // W
-    // Index into gather_tbl: ((op - 0x90)*2 + W) * 16
-    sub x4, x22, 0x90
-    lsl x4, x4, 1
-    add x4, x4, x12
-    lsl x4, x4, 4
-    adr x5, gather_tbl
-    ldr x0, [x5, x4]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    // dst_is_ymm: 0 if (op&1)==1 && W==0 (qd/qps), else x25
-    // idx_is_ymm: 0 if (op&1)==0 && W==1 (dq/dpd), else x25
-    lsr x12, x24, 37
-    and x12, x12, 1             // W
-    mov x13, x25                // dst_is_ymm
-    tst x22, 1
-    b.eq .dg_di
-    cbnz x12, .dg_di
-    mov x13, 0
-.dg_di:
-    mov x14, x25                // idx_is_ymm
-    tst x22, 1
-    b.ne .dg_out
-    cbz x12, .dg_out
-    mov x14, 0
-.dg_out:
-    stp x13, x14, [sp, -16]!    // [sp]=dst_is_ymm, [sp+8]=idx_is_ymm (all prior slots +16)
-    mov x0, x13
-    ldr x1, [sp, 16 + 8]        // dst_reg
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov w0, '['
-    bl sys.out_push_byte
-    // Optional base GP reg (unless mod==0 && base_low==5)
-    ldr x5, [sp, 16 + 0]        // mod
-    ldr x9, [sp, 16 + 16]       // sib
-    and x6, x9, 7               // base_low
-    cbnz x5, .dg_has_b
-    cmp x6, 5
-    b.eq .dg_no_b
-.dg_has_b:
-    lsr x8, x24, 8              // rex
-    tst x8, 1
-    b.eq .dg_nb
-    orr x6, x6, 8
-.dg_nb:
-    str x6, [sp, -16]!
-    mov x0, x19
-    bl x86_dis.dec_asize        // 32 or 64
-    lsr x0, x0, 3               // 4 or 8
-    ldr x1, [sp], 16
-    mov x2, 1
-    bl x86_dis.gp_name
-    bl sys.out_cstr
-    adr x0, s_plus
-    bl sys.out_cstr
-.dg_no_b:
-    // Vector index reg
-    ldr x9, [sp, 16 + 16]       // sib
-    lsr x1, x9, 3
-    and x1, x1, 7
-    lsr x8, x24, 8              // rex
-    tst x8, 2
-    b.eq .dg_nx
-    orr x1, x1, 8
-.dg_nx:
-    ldr x0, [sp, 8]             // idx_is_ymm
-    bl out_vreg
-    // Scale (*2, *4, *8)
-    ldr x9, [sp, 16 + 16]       // sib
-    lsr x4, x9, 6
-    cbz x4, .dg_disp_out
-    mov w0, '*'
-    bl sys.out_push_byte
-    mov x5, 1
-    lsl x0, x5, x4
-    bl sys.out_dec
-.dg_disp_out:
-    ldr x10, [sp, 16 + 24]      // has_disp
-    ldr x11, [sp, 16 + 32]      // disp_val
-    cbz x10, .dg_close_m
-    cbz x11, .dg_close_m
-    cmp x11, 0
-    b.lt .dg_dneg
-    adr x0, s_plus
-    bl sys.out_cstr
-    ldr x0, [sp, 16 + 32]
-    bl sys.out_hex
-    b .dg_close_m
-.dg_dneg:
-    adr x0, s_minus
-    bl sys.out_cstr
-    ldr x11, [sp, 16 + 32]
-    neg x0, x11
-    bl sys.out_hex
-.dg_close_m:
-    mov w0, ']'
-    bl sys.out_push_byte
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp]                // dst_is_ymm (same as mask_is_ymm)
-    mov x1, x27                 // vvvv = mask
-    bl out_vreg
-    add sp, sp, 64
-    b .d_ok
-.dg_fail:
-    add sp, sp, 48
-    b .d_fail
-.d_fma_go:
-    and x5, x22, 1              // is_sc
-    mov x1, x26
-    mov x6, 16
-    cmp x5, 0
-    csel x1, x6, x1, ne
-    mov x0, x19
-    mov x2, 2                   // is_xmm_rm=1
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!      // reg, rm_str
-    adr x0, s_vf
-    bl sys.out_cstr
-    and x4, x22, 7
-    cmp x4, 4
-    b.lt .df_nn
-    mov w0, 'n'
-    bl sys.out_push_byte
-.df_nn:
-    mov w0, 'm'
-    bl sys.out_push_byte
-    adr x0, s_add
-    adr x1, s_sub
-    tst x22, 2
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    adr x0, s_132
-    cmp x22, 0xa0
-    b.lt .df_o
-    adr x0, s_213
-    cmp x22, 0xb0
-    b.lt .df_o
-    adr x0, s_231
-.df_o:
-    bl sys.out_cstr
-    lsr x4, x24, 37
-    and x4, x4, 1               // vex_w
-    and x5, x22, 1              // is_sc
-    mov w0, 'p'
-    mov w1, 's'
-    cmp x5, 0
-    csel w0, w1, w0, ne
-    bl sys.out_push_byte
-    mov w0, 's'
-    mov w1, 'd'
-    cmp x4, 0
-    csel w0, w1, w0, ne
-    bl sys.out_push_byte
-    mov w0, ' '
-    bl sys.out_push_byte
-    and x5, x22, 1
-    mov x4, x25
-    cmp x5, 0
-    csel x4, xzr, x4, ne        // vr = is_sc ? 0(xmm) : is_ymm
-    str x4, [sp, -16]!
-    ldr x1, [sp, 16]            // reg
-    mov x0, x4
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp], 16
-    mov x1, x27                 // vvvv
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldp x1, x2, [sp], 16
-    mov x0, x2
-    bl sys.out_cstr
-    b .d_ok
-
-.d_bcast:
-    // Broadcasts: map=2, pp=1, op=18/19/1A/5A/78/79/58/59 (all require vvvv==0, W==0)
-    adr x4, s_vbroadcastss
-    cmp x22, 0x18
-    b.eq .dbc_w0
-    adr x4, s_vbroadcastsd
-    cmp x22, 0x19
-    b.eq .dbc_256
-    adr x4, s_vbroadcastf128
-    cmp x22, 0x1a
-    b.eq .dbc_m256
-    adr x4, s_vbroadcasti128
-    cmp x22, 0x5a
-    b.eq .dbc_m256
-    adr x4, s_vpbroadcastb
-    cmp x22, 0x78
-    b.eq .dbc_w0
-    adr x4, s_vpbroadcastw
-    cmp x22, 0x79
-    b.eq .dbc_w0
-    adr x4, s_vpbroadcastd
-    cmp x22, 0x58
-    b.eq .dbc_w0
-    adr x4, s_vpbroadcastq
-    cmp x22, 0x59
-    b.eq .dbc_w0
-    b .d_bcast_next
-.dbc_m256:
-    // vbroadcastf128/i128: L==1, mod!=3, vvvv==0, W==0
-    cbz x25, .d_fail
-    ldr x5, [x19, x86_dis.DC_POS]
-    ldr x6, [x19, x86_dis.DC_LEN]
-    cmp x5, x6
-    b.ge .d_fail
-    ldr x7, [x19, x86_dis.DC_CODE]
-    ldrb w7, [x7, x5]
-    and w7, w7, 0xc0
-    cmp w7, 0xc0
-    b.eq .d_fail
-    b .dbc_w0
-.dbc_256:
-    cbz x25, .d_fail
-.dbc_w0:
-    cbnz x27, .d_fail
-    tbnz x24, 37, .d_fail
-    b .dbc_go
-.d_bcast_next:
-    // vpermd(0x36) / vpermps(0x16): map=2, pp=1, L=1, W=0
-    adr x4, s_vpermd
-    cmp x22, 0x36
-    b.eq .d_vpd_chk
-    adr x4, s_vpermps
-    cmp x22, 0x16
-    b.ne .d_vpil_r
-.d_vpd_chk:
-    cbz x25, .d_fail
-    tbnz x24, 37, .d_fail
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, 32
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 1
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, 1
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldp x1, x2, [sp]
-    add sp, sp, 32
-    mov x0, x2
-    bl sys.out_cstr
-    b .d_ok
-.d_vpil_r:
-    // vpermilps(0x0C) / vpermilpd(0x0D): map=2, pp=1, L=0|1
-    adr x4, s_vpermilps
-    cmp x22, 0x0c
-    b.eq .dvpil_r_go
-    adr x4, s_vpermilpd
-    cmp x22, 0x0d
-    b.eq .dvpil_r_go
-    // vmaskmovps(2C/2E), vmaskmovpd(2D/2F), vpmaskmovd(8C/8E,W=0), vpmaskmovq(8C/8E,W=1)
-    mov x5, 0                   // is_store
-    adr x4, s_vmaskmovps
-    cmp x22, 0x2c
-    b.eq .d_vmm_go
-    mov x5, 1
-    cmp x22, 0x2e
-    b.eq .d_vmm_go
-    mov x5, 0
-    adr x4, s_vmaskmovpd
-    cmp x22, 0x2d
-    b.eq .d_vmm_go
-    mov x5, 1
-    cmp x22, 0x2f
-    b.eq .d_vmm_go
-    adr x4, s_vpmaskmovd
-    adr x6, s_vpmaskmovq
-    tst x24, 1 << 37            // vex_w
-    csel x4, x6, x4, ne
-    mov x5, 0
-    cmp x22, 0x8c
-    b.eq .d_vmm_go
-    mov x5, 1
-    cmp x22, 0x8e
-    b.ne .d_shifts
-.d_vmm_go:
-    // vmaskmovps/pd require W==0; all v[p]maskmov* require mod!=3 (memory only)
-    cmp x22, 0x80
-    b.ge .dvmm_mchk
-    tbnz x24, 37, .d_fail
-.dvmm_mchk:
-    ldr x6, [x19, x86_dis.DC_POS]
-    ldr x7, [x19, x86_dis.DC_LEN]
-    cmp x6, x7
-    b.ge .d_fail
-    ldr x8, [x19, x86_dis.DC_CODE]
-    ldrb w8, [x8, x6]
-    and w8, w8, 0xc0
-    cmp w8, 0xc0
-    b.eq .d_fail
-    stp x4, x5, [sp, -16]!
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldp x4, x5, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    stp x4, x5, [sp, 16]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x5, [sp, 24]            // is_store
-    cbnz x5, .dvmm_st
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 32
-    b .d_ok
-.dvmm_st:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    add sp, sp, 32
-    b .d_ok
-.dvpil_r_go:
-    tbnz x24, 37, .d_fail       // vpermilps/pd require W==0
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldp x1, x2, [sp]
-    add sp, sp, 32
-    mov x0, x2
-    bl sys.out_cstr
-    b .d_ok
-.dbc_go:
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    mov x0, x4
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldp x1, x2, [sp], 16
-    mov x0, x2
-    bl sys.out_cstr
-    b .d_ok
-
-.d_vpermq:
-    cmp x20, 3
-    b.ne .d_shifts
-    cmp x21, 1
-    b.ne .d_shifts
-    // vpermilps(0x04) / vpermilpd(0x05) imm8 (L=0|1)
-    adr x4, s_vpermilps
-    cmp x22, 0x04
-    b.eq .d_vpil_i
-    adr x4, s_vpermilpd
-    cmp x22, 0x05
-    b.eq .d_vpil_i
-    // vcvtps2ph: map=3, pp=1, op=0x1D, L=0|1, W=0, vvvv=0
-    cmp x22, 0x1d
-    b.ne .d_vbv_chk
-    cbnz x27, .d_fail
-    tbnz x24, 37, .d_fail
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 16]
-    adr x0, s_vcvtps2ph
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 16]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-.d_vbv_chk:
-    // VEX 4-op variable blends: vblendvps(0x4A), vblendvpd(0x4B), vpblendvb(0x4C)
-    adr x4, s_vblendvps
-    cmp x22, 0x4a
-    b.eq .d_vbv_go
-    adr x4, s_vblendvpd
-    cmp x22, 0x4b
-    b.eq .d_vbv_go
-    adr x4, s_vpblendvb
-    cmp x22, 0x4c
-    b.ne .d_vpq_256
-.d_vbv_go:
-    tbnz x24, 37, .d_fail       // vblendvps/pd/vpblendvb require W==0
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    lsr x0, x0, 4
-    and x0, x0, 15
-    str x0, [sp, 24]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, x25
-    ldr x1, [sp, 24]
-    bl out_vreg
-    add sp, sp, 32
-    b .d_ok
-.d_vpil_i:
-    cbnz x27, .d_fail           // vpermilps/pd imm8 require vvvv==0, W==0
-    tbnz x24, 37, .d_fail
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 24]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-.d_vpq_256:
-    cbz x25, .d_shifts
-    // vpermq (0x00) / vpermpd (0x01): W=1
-    adr x4, s_vpermq
-    cbz x22, .d_vpq_go
-    adr x4, s_vpermpd
-    cmp x22, 0x01
-    b.ne .d_vp2
-.d_vpq_go:
-    cbnz x27, .d_fail
-    tbz x24, 37, .d_fail
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, 32
-    mov x2, 2
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 24]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 1
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-.d_vp2:
-    // vperm2f128(06), vperm2i128(46), vinserti128(38), vinsertf128(18)
-    adr x4, s_vperm2f128
-    mov x5, 32
-    cmp x22, 0x06
-    b.eq .dvp2_go
-    adr x4, s_vperm2i128
-    cmp x22, 0x46
-    b.eq .dvp2_go
-    adr x4, s_vinserti128
-    mov x5, 16
-    cmp x22, 0x38
-    b.eq .dvp2_go
-    adr x4, s_vinsertf128
-    cmp x22, 0x18
-    b.eq .dvp2_go
-    // vextractf128(19), vextracti128(39)
-    adr x4, s_vextractf128
-    cmp x22, 0x19
-    b.eq .dvex_go
-    adr x4, s_vextracti128
-    cmp x22, 0x39
-    b.ne .d_shifts
-.dvex_go:
-    cbnz x27, .d_fail
-    tbnz x24, 37, .d_fail
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 24]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, 1
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-.dvp2_go:
-    tbnz x24, 37, .d_fail
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x5
-    mov x2, 2
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 24]
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 1
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, 1
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-
-    // ---- Packed Shifts imm8 (map=1, pp=1 [or pp=0 legacy MMX], op=71/72/73) ----
-.d_shifts:
-    cmp x20, 1
-    b.ne .d_pextr
-    cmp x21, 1
-    b.eq .d_sh_chk71
-    cbnz x21, .d_cvt
-    cbnz x23, .d_msk            // VEX never has pp=0 shifts
-.d_sh_chk71:
-    cmp x22, 0x71
-    b.lt .d_sh_rm
-    cmp x22, 0x73
-    b.gt .d_sh_rm
-    // Immediate shifts require mod == 3
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w6, w6, 0xc0
-    cmp w6, 0xc0
-    b.ne .d_fail
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    mov x4, 4
-    cbnz x21, .dsh_m2
-    mov x1, 8
-    mov x2, x4                  // MMX: is_mm_rm
-.dsh_m2:
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop2_fail
-    ldr x4, [sp]
-    and x4, x4, 7               // ext
-    mov x5, 0
-    cmp x22, 0x71
-    b.ne .dsh_72
-    adr x5, s_psrlw
-    cmp x4, 2
-    b.eq .dsh_got
-    adr x5, s_psraw
-    cmp x4, 4
-    b.eq .dsh_got
-    adr x5, s_psllw
-    cmp x4, 6
-    b.eq .dsh_got
-    b .d_pop2_fail
-.dsh_72:
-    cmp x22, 0x72
-    b.ne .dsh_73
-    adr x5, s_psrld
-    cmp x4, 2
-    b.eq .dsh_got
-    adr x5, s_psrad
-    cmp x4, 4
-    b.eq .dsh_got
-    adr x5, s_pslld
-    cmp x4, 6
-    b.eq .dsh_got
-    b .d_pop2_fail
-.dsh_73:
-    adr x5, s_psrlq
-    cmp x4, 2
-    b.eq .dsh_got
-    adr x5, s_psllq
-    cmp x4, 6
-    b.eq .dsh_got
-    cbz x21, .d_pop2_fail       // MMX has no psrldq/pslldq
-    adr x5, s_psrldq
-    cmp x4, 3
-    b.eq .dsh_got
-    adr x5, s_pslldq
-    cmp x4, 7
-    b.ne .d_pop2_fail
-.dsh_got:
-    stp x0, x5, [sp, -16]!
-    cbz x23, .dsh_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dsh_nv:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    cbz x23, .dsh_rm
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-.dsh_rm:
-    ldr x0, [sp, 24]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp], 16
-    bl sys.out_hex
-    add sp, sp, 16
-    b .d_ok
-
-.d_sh_rm:
-    // Packed shifts by xmm/m count: map=1, pp=1, op=D1/D2/D3/E1/E2/F1/F2/F3
-    adr x4, s_psrlw
-    cmp x22, 0xd1
-    b.eq .dshr_go
-    adr x4, s_psrld
-    cmp x22, 0xd2
-    b.eq .dshr_go
-    adr x4, s_psrlq
-    cmp x22, 0xd3
-    b.eq .dshr_go
-    adr x4, s_psraw
-    cmp x22, 0xe1
-    b.eq .dshr_go
-    adr x4, s_psrad
-    cmp x22, 0xe2
-    b.eq .dshr_go
-    adr x4, s_psllw
-    cmp x22, 0xf1
-    b.eq .dshr_go
-    adr x4, s_pslld
-    cmp x22, 0xf2
-    b.eq .dshr_go
-    adr x4, s_psllq
-    cmp x22, 0xf3
-    b.ne .d_msk
-.dshr_go:
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2
-    cbnz x21, .dshr_m2
-    mov x1, 8
-    mov x2, 4                   // MMX
-.dshr_m2:
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    cbz x23, .dshr_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dshr_nv:
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    cbnz x21, .dshr_v
-    ldr x0, [sp]
-    bl out_mm
-    b .dshr_cm
-.dshr_v:
-    mov x0, x25
-    ldr x1, [sp]
-    bl out_vreg
-.dshr_cm:
-    adr x0, s_cm
-    bl sys.out_cstr
-    cbz x23, .dshr_rm
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-.dshr_rm:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 32
-    b .d_ok
-
-    // ---- GP <-> XMM conversions: map=1, pp=2|3, op=2A/2C/2D ----
-.d_cvt:
-    cmp x21, 2
-    b.lt .d_msk
-    cmp x22, 0x2a
-    b.eq .d_cvtsi
-    cmp x22, 0x2c
-    b.eq .d_cvt2si
-    cmp x22, 0x2d
-    b.ne .d_movq_f3
-.d_cvt2si:
-    mov x4, 0
-    cbz x23, .dc2_rw
-    cbnz x27, .d_fail           // vcvt*2si requires vvvv==0
-    lsr x4, x24, 37
-    and x4, x4, 1
-    b .dc2_sz
-.dc2_rw:
-    lsr x4, x24, 11
-    and x4, x4, 1
-.dc2_sz:
-    mov x5, 4
-    mov x6, 8
-    cmp x4, 0
-    csel x5, x6, x5, ne         // gsz
-    str x5, [sp, -16]!
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x5, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x5, [sp, 16]
-    cbz x23, .dc2_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dc2_nv:
-    cmp x22, 0x2c
-    b.ne .dc2_nt
-    adr x0, s_cvttss2si
-    adr x1, s_cvttsd2si
-    b .dc2_sel
-.dc2_nt:
-    adr x0, s_cvtss2si
-    adr x1, s_cvtsd2si
-.dc2_sel:
-    cmp x21, 3
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 16]            // gsz
-    ldr x1, [sp]                // reg
-    mov x2, 1
-    bl x86_dis.gp_name
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 32
-    b .d_ok
-
-.d_cvtsi:
-    mov x4, 0
-    cbz x23, .dcs_rw
-    lsr x4, x24, 37
-    and x4, x4, 1
-    b .dcs_sz
-.dcs_rw:
-    lsr x4, x24, 11
-    and x4, x4, 1
-.dcs_sz:
-    mov x5, 4
-    mov x6, 8
-    cmp x4, 0
-    csel x5, x6, x5, ne
-    mov x0, x19
-    mov x1, x5
-    mov x2, 1                   // show_sz=1, is_xmm_rm=0
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    cbz x23, .dcs_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dcs_nv:
-    adr x0, s_cvtsi2ss
-    adr x1, s_cvtsi2sd
-    cmp x21, 3
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    cbz x23, .dcs_rm
-    mov x0, 0
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-.dcs_rm:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-
-.d_movq_f3:
-    // F3 0F 7E: movq xmm, xmm/m64; F3 0F D6: movq2dq xmm, mm; F2 0F D6: movdq2q mm, xmm
-    cmp x22, 0xd6
-    b.ne .d_mqf_7e
-    cbnz x23, .d_tbl
-    cmp x21, 2
-    b.eq .d_movq2dq
-    cmp x21, 3
-    b.ne .d_tbl
-    // F2 0F D6: movdq2q mm, xmm (mod == 3 only)
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w6, w6, 0xc0
-    cmp w6, 0xc0
-    b.ne .d_fail
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    adr x0, s_movdq2q
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp]
-    bl out_mm
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-.d_movq2dq:
-    // F3 0F D6: movq2dq xmm, mm (mod == 3 only)
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w6, w6, 0xc0
-    cmp w6, 0xc0
-    b.ne .d_fail
-    mov x0, x19
-    mov x1, 8
-    mov x2, 4                   // is_mm_rm
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    adr x0, s_movq2dq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-.d_mqf_7e:
-    cmp x21, 2
-    b.ne .d_tbl
-    cmp x22, 0x7e
-    b.ne .d_tbl
-    cbz x23, .dmqf_dec
-    cbnz x27, .d_fail           // vmovq requires vvvv==0, L==0
-    cbnz x25, .d_fail
-.dmqf_dec:
-    mov x0, x19
-    mov x1, 8
-    mov x2, 2                   // is_xmm_rm=1
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    cbz x23, .dmqf_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dmqf_nv:
-    adr x0, s_movq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-
-    // ---- pmovmskb / movmskps / movmskpd / movd / movq / pinsrw (map=1, pp=0|1) ----
-.d_msk:
-    cmp x21, 1
-    b.gt .d_tbl
-    // Legacy MMX/SSE conversions: 0F/66 2A (cvtpi2ps/pd), 0F/66 2C/2D (cvttps2pi/cvtps2pi/cvttpd2pi/cvtpd2pi)
-    cbnz x23, .d_msk_chk
-    cmp x22, 0x2a
-    b.eq .d_cvtpi
-    cmp x22, 0x2c
-    b.eq .d_cvt2pi
-    cmp x22, 0x2d
-    b.eq .d_cvt2pi
-    b .d_msk_chk
-.d_cvtpi:
-    mov x0, x19
-    mov x1, 8
-    mov x2, 4                   // is_mm_rm
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    adr x0, s_cvtpi2ps
-    adr x1, s_cvtpi2pd
-    cmp x21, 1
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-.d_cvt2pi:
-    mov x0, x19
-    mov x1, 8
-    mov x4, 16
-    cmp x21, 1
-    csel x1, x4, x1, eq
-    mov x2, 2                   // is_xmm_rm
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    cmp x22, 0x2c
-    b.ne .dc2p_nt
-    adr x0, s_cvttps2pi
-    adr x1, s_cvttpd2pi
-    b .dc2p_nm
-.dc2p_nt:
-    adr x0, s_cvtps2pi
-    adr x1, s_cvtpd2pi
-.dc2p_nm:
-    cmp x21, 1
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp]
-    bl out_mm
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-.d_msk_chk:
-    adr x4, s_pmovmskb
-    cmp x22, 0xd7
-    b.ne .d_msk50
-    cmp x21, 1
-    b.eq .d_msk_go
-    cbnz x23, .d_movdq          // VEX has no pp=0 vpmovmskb
-    b .d_msk_go
-.d_msk50:
-    cmp x22, 0x50
-    b.ne .d_movdq
-    adr x4, s_movmskps
-    adr x5, s_movmskpd
-    cmp x21, 1
-    csel x4, x5, x4, eq
-.d_msk_go:
-    // movmskps/pd and pmovmskb require mod==3; VEX requires vvvv==0
-    cbz x23, .dmsk_mchk
-    cbnz x27, .d_fail
-.dmsk_mchk:
-    ldr x5, [x19, x86_dis.DC_POS]
-    ldr x6, [x19, x86_dis.DC_LEN]
-    cmp x5, x6
-    b.ge .d_fail
-    ldr x7, [x19, x86_dis.DC_CODE]
-    ldrb w7, [x7, x5]
-    and w7, w7, 0xc0
-    cmp w7, 0xc0
-    b.ne .d_fail
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x26
-    mov x2, 2
-    cbnz x21, .dmsk_m2
-    cmp x22, 0xd7
-    b.ne .dmsk_m2
-    mov x1, 8
-    mov x2, 4                   // MMX pmovmskb
-.dmsk_m2:
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    cbz x23, .dmsk_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dmsk_nv:
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 4
-    ldr x1, [sp]
-    mov x2, 1
-    bl x86_dis.gp_name
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 32
-    b .d_ok
-
-.d_movdq:
-    cmp x21, 1
-    b.eq .d_movdq_ops
-    cbnz x23, .d_tbl            // VEX never has pp=0 movd/movq/pextrw/pinsrw
-    // Legacy MMX pp=0: 0F 6F (movq mm, mm/m64), 0F 7F (movq mm/m64, mm)
-    cmp x22, 0x6f
-    b.eq .d_mm_6f7f
-    cmp x22, 0x7f
-    b.eq .d_mm_6f7f
-.d_movdq_ops:
-    cmp x22, 0x6e
-    b.eq .d_mdq_go
-    cmp x22, 0x7e
-    b.eq .d_mdq_go
-    cmp x22, 0xd6
-    b.eq .d_movq_d6
-    cmp x22, 0xc5
-    b.eq .d_pextrw_c5
-    cmp x22, 0xc4
-    b.eq .d_pinsr_go
-    b .d_tbl
-.d_mm_6f7f:
-    mov x0, x19
-    mov x1, 8
-    mov x2, 4                   // is_mm_rm
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    adr x0, s_movq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    cmp x22, 0x6f
-    b.ne .dmm_7f
-    ldr x0, [sp]
-    bl out_mm
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 16
-    b .d_ok
-.dmm_7f:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp]
-    bl out_mm
-    add sp, sp, 16
-    b .d_ok
-.d_movq_d6:
-    cbz x21, .d_tbl             // 0F D6 without 66 is invalid
-    cbz x23, .dmqd_dec
-    cbnz x27, .d_fail           // vmovq requires vvvv==0, L==0
-    cbnz x25, .d_fail
-.dmqd_dec:
-    // 66 0F D6 / VEX.128.66.0F D6: [v]movq xmm/m64, xmm
-    mov x0, x19
-    mov x1, 8
-    mov x2, 2                   // is_xmm_rm=1
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    cbz x23, .dmqd_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dmqd_nv:
-    adr x0, s_movq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    add sp, sp, 16
-    b .d_ok
-.d_pextrw_c5:
-    // 66 0F C5 / VEX.128.66.0F C5 / 0F C5 (MMX): [v]pextrw r32, xmm/mm, imm8 (mod == 3 only)
-    cbz x23, .dpwc_mchk
-    cbnz x27, .d_fail
-    cbnz x25, .d_fail
-.dpwc_mchk:
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    and w6, w6, 0xc0
-    cmp w6, 0xc0
-    b.ne .d_fail
-    mov x0, x19
-    mov x1, 16
-    mov x2, 2                   // is_xmm_rm=1
-    cbnz x21, .dpwc_m2
-    mov x1, 8
-    mov x2, 4                   // MMX
-.dpwc_m2:
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop2_fail
-    str x0, [sp, -16]!
-    cbz x23, .dpwc_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dpwc_nv:
-    adr x0, s_pextrw
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, 4
-    ldr x1, [sp, 16]            // reg
-    mov x2, 1
-    bl x86_dis.gp_name
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]            // rm (xmm)
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp], 16
-    bl sys.out_hex
-    add sp, sp, 16
-    b .d_ok
-.d_mdq_go:
-    mov x4, 0
-    cbz x23, .dmd_rw
-    cbnz x27, .d_fail           // vmovd/vmovq require vvvv==0, L==0
-    cbnz x25, .d_fail
-    lsr x4, x24, 37
-    and x4, x4, 1
-    b .dmd_sz
-.dmd_rw:
-    lsr x4, x24, 11
-    and x4, x4, 1
-.dmd_sz:
-    mov x5, 4
-    mov x6, 8
-    cmp x4, 0
-    csel x5, x6, x5, ne
-    str x5, [sp, -16]!
-    mov x0, x19
-    mov x1, x5
-    mov x2, 0                   // GP r/m
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    ldr x5, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x5, [sp, 16]
-    cbz x23, .dmd_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dmd_nv:
-    adr x0, s_movd
-    adr x1, s_movq
-    ldr x5, [sp, 16]
-    cmp x5, 8
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    cmp x22, 0x6e
-    b.ne .dmd_st
-    cbnz x21, .dmd_ld_v
-    ldr x0, [sp]
-    bl out_mm
-    b .dmd_ld_rm
-.dmd_ld_v:
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-.dmd_ld_rm:
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    add sp, sp, 32
-    b .d_ok
-.dmd_st:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    cbnz x21, .dmd_st_v
-    ldr x0, [sp]
-    bl out_mm
-    add sp, sp, 32
-    b .d_ok
-.dmd_st_v:
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    add sp, sp, 32
-    b .d_ok
-
-    // ---- pextrb/w/d/q & pinsrb/w/d/q (map=3, pp=1) ----
-.d_pextr:
-    cmp x20, 3
-    b.ne .d_tbl
-    cmp x21, 1
-    b.ne .d_tbl
-    cmp x22, 0x14
-    b.lt .d_pinsr_chk
-    cmp x22, 0x17
-    b.gt .d_pinsr_chk
-    cbz x23, .dpx_v_ok
-    cbnz x27, .d_fail           // vpextr*/vextractps require vvvv==0, L==0
-    cbnz x25, .d_fail
-.dpx_v_ok:
-    mov x4, 0
-    cmp x22, 0x16
-    b.ne .dpx_sz
-    cbz x23, .dpx_rw
-    lsr x4, x24, 37
-    and x4, x4, 1
-    b .dpx_sz
-.dpx_rw:
-    lsr x4, x24, 11
-    and x4, x4, 1
-.dpx_sz:
-    mov x5, 4
-    mov x6, 8
-    cmp x4, 0
-    csel x5, x6, x5, ne
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x5
-    mov x2, 0
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 24]
-    cbz x23, .dpx_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dpx_nv:
-    adr x0, s_pextrb
-    cmp x22, 0x14
-    b.eq .dpx_nm
-    adr x0, s_pextrw
-    cmp x22, 0x15
-    b.eq .dpx_nm
-    adr x0, s_extractps
-    cmp x22, 0x17
-    b.eq .dpx_nm
-    adr x0, s_pextrd
-    adr x1, s_pextrq
-    ldr x4, [sp, 16]
-    cmp x4, 0
-    csel x0, x1, x0, ne
-.dpx_nm:
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-
-.d_pinsr_chk:
-    cmp x22, 0x20
-    b.eq .d_pinsr_go
-    cmp x22, 0x22
-    b.ne .d_tbl
-.d_pinsr_go:
-    cbz x23, .dpi_v_ok
-    cbnz x25, .d_fail           // vpinsr* requires L==0
-.dpi_v_ok:
-    mov x4, 0
-    cmp x22, 0x22
-    b.ne .dpi_sz
-    cbz x23, .dpi_rw
-    lsr x4, x24, 37
-    and x4, x4, 1
-    b .dpi_sz
-.dpi_rw:
-    lsr x4, x24, 11
-    and x4, x4, 1
-.dpi_sz:
-    mov x5, 4
-    mov x6, 8
-    cmp x4, 0
-    csel x5, x6, x5, ne
-    str x4, [sp, -16]!
-    mov x0, x19
-    mov x1, x5
-    mov x2, 0
-    mov x3, 1
-    bl x86_dis.decode_modrm_str
-    ldr x4, [sp], 16
-    cbz x0, .d_fail
-    stp x1, x2, [sp, -32]!
-    str x4, [sp, 16]
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .d_pop4_fail
-    str x0, [sp, 24]
-    cbz x23, .dpi_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dpi_nv:
-    adr x0, s_pinsrw
-    cmp x22, 0xc4
-    b.eq .dpi_nm
-    adr x0, s_pinsrb
-    cmp x22, 0x20
-    b.eq .dpi_nm
-    adr x0, s_pinsrd
-    adr x1, s_pinsrq
-    ldr x4, [sp, 16]
-    cmp x4, 0
-    csel x0, x1, x0, ne
-.dpi_nm:
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    cbnz x21, .dpi_dst_v
-    ldr x0, [sp]
-    bl out_mm
-    b .dpi_dst_cm
-.dpi_dst_v:
-    mov x0, 0
-    ldr x1, [sp]
-    bl out_vreg
-.dpi_dst_cm:
-    adr x0, s_cm
-    bl sys.out_cstr
-    cbz x23, .dpi_rm
-    mov x0, 0
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-.dpi_rm:
-    ldr x0, [sp, 8]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp, 24]
-    bl sys.out_hex
-    add sp, sp, 32
-    b .d_ok
-
-    // ---- General SSE / VEX Disassembly Table Scan (reuses simd_tbl!) ----
-.d_tbl:
-    adr x9, simd_tbl
-.dt_loop:
-    ldr x1, [x9]
-    cbz x1, .d_fail
-    ldr x10, [x9, 8]
-    // Check map & pp (or legacy pp==0 with SF_MMX!)
-    lsr x4, x10, 16
-    and x4, x4, 7
-    cmp x4, x20
-    b.ne .dt_nx
-    lsr x4, x10, 20
-    and x4, x4, 3
-    cmp x4, x21
-    b.eq .dt_pp_ok
-    // Legacy MMX match: is_vex==0, pp==0, entry has SF_MMX (bit 38)
-    cbnz x23, .dt_nx
-    cbnz x21, .dt_nx
-    tbz x10, 38, .dt_nx
-.dt_pp_ok:
-    // Skip VEX-only entries when legacy, and NOVEX entries when VEX
-    cbnz x23, .dt_chk_nv
-    tbnz x10, 36, .dt_nx
-    b .dt_chk_w
-.dt_chk_nv:
-    tbnz x10, 30, .dt_nx
-    tbnz x10, 39, .dt_nx        // SF_MMXONLY never VEX
-.dt_chk_w:
-    // Disambiguate W=0 vs W=1 for AVX2 variable shifts (map=2, pp=1, op=0x45/0x46/0x47) and vpblendd (map=3, pp=1, op=0x02)
-    cbz x23, .dt_chk_dup
-    cmp x21, 1
-    b.ne .dt_chk_dup
-    cmp x20, 2
-    b.ne .dt_w_m3
-    cmp x22, 0x45
-    b.lt .dt_chk_dup
-    cmp x22, 0x47
-    b.gt .dt_chk_dup
-    b .dt_w_cmp
-.dt_w_m3:
-    cmp x20, 3
-    b.ne .dt_chk_dup
-    cmp x22, 0x02
-    b.ne .dt_chk_dup
-.dt_w_cmp:
-    lsr x4, x24, 37
-    and x4, x4, 1               // vex_w
-    lsr x5, x10, 27
-    and x5, x5, 1               // SF_W
-    cmp x4, x5
-    b.ne .dt_nx
-.dt_chk_dup:
-    // Skip movhlps / movlhps duplicates during scan (disambiguated via mod==3 on movlps/movhps)
-    adr x5, s_movhlps
-    cmp x1, x5
-    b.eq .dt_nx
-    adr x5, s_movlhps
-    cmp x1, x5
-    b.eq .dt_nx
-    // Check load op or store_op
-    mov x11, 0                  // is_store
-    tbnz x10, 37, .dt_chk_st    // SF_STONLY
-    and x4, x10, 255
-    cmp x4, x22
-    b.eq .dt_hit
-.dt_chk_st:
-    lsr x4, x10, 8
-    and x4, x4, 255
-    cbz x4, .dt_nx
-    cmp x4, x22
-    b.ne .dt_nx
-    mov x11, 1
-    b .dt_hit
-.dt_nx:
-    add x9, x9, 16
-    b .dt_loop
-
-.dt_hit:
-    // x1 = name, x10 = packed, x11 = is_store
-    // Peek mod_is_reg before decode_modrm_str
-    mov x12, 0                  // mod_is_reg
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .d_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w6, [x6, x4]
-    lsr w6, w6, 6
-    cmp w6, 3
-    cset x12, eq
-
-    // Enforce mod==3 / mod!=3 constraints
-    // SF_STONLY (movnt*) or SF_MEMONLY (movlpd/movhpd/movntdqa/lddqu) -> mod!=3
-    // Exception: movlps(0F 12) / movhps(0F 16) with pp==0 & is_store==0 & mod==3 -> movhlps/movlhps
-    cbz x12, .dt_chk_ro
-    tbnz x10, 37, .d_fail       // SF_STONLY with mod==3 -> #UD
-    cbnz x11, .dt_st_m3
-    tbz x10, 31, .dt_chk_vex    // not SF_MEMONLY
-    // Allow movlps/movhps (map=1, pp=0, op=0x12/0x16) with mod==3 -> movhlps/movlhps
-    cmp x20, 1
-    b.ne .d_fail
-    cbnz x21, .d_fail
-    cmp x22, 0x12
-    b.eq .dt_chk_vex
-    cmp x22, 0x16
-    b.eq .dt_chk_vex
-    b .d_fail
-.dt_st_m3:
-    // Store opcodes 0x13/0x17 (movlps/lpd/hps/hpd store) are memory-only!
-    cmp x22, 0x13
-    b.eq .d_fail
-    cmp x22, 0x17
-    b.eq .d_fail
-    b .dt_chk_vex
-.dt_chk_ro:
-    tbnz x10, 32, .d_fail       // SF_REGONLY with mod!=3 -> #UD
-
-.dt_chk_vex:
-    cbz x23, .dt_dec
-    // VEX: check vvvv==0 for 2-op VEX (except 3-op vmovss/vmovsd op=0x10/0x11 with mod==3!)
-    tbz x10, 25, .dt_v_chk_l    // not SF_2OP -> vvvv is used (except store_op on vmovlps/lpd/hps/hpd!)
-    cbz x27, .dt_v_chk_l
-    // vvvv != 0 on SF_2OP: only legal for vmovss/vmovsd (map=1, pp>=2, op=0x10/0x11) when mod==3!
-    cbz x12, .d_fail
-    cmp x20, 1
-    b.ne .d_fail
-    cmp x21, 2
-    b.lt .d_fail
-    cmp x22, 0x10
-    b.eq .dt_v_chk_l
-    cmp x22, 0x11
-    b.eq .dt_v_chk_l
-    b .d_fail
-.dt_v_chk_l:
-    // For 3-op instructions with store_op (vmovlps/lpd/hps/hpd store): vvvv must be 0!
-    cbz x11, .dt_v_l2
-    tbnz x10, 25, .dt_v_l2
-    cbnz x27, .d_fail
-.dt_v_l2:
-    // VEX.L == 1 on non-SF_256:
-    //   - Scalar instructions (SF_MSZ_4/8 with pp>=2, or ucomiss/sd, comiss/sd, roundss/sd) -> VEX.LIG (force is_ymm=0, vsz=16)
-    //   - Packed 128-bit-only instructions -> #UD!
-    cbz x25, .dt_dec
-    tbnz x10, 26, .dt_dec       // SF_256 allows L=1
-    lsr x4, x10, 33
-    and x4, x4, 7               // SF_MSZ code (3=4B, 4=8B)
-    cmp x4, 3
-    b.eq .dt_v_lig4
-    cmp x4, 4
-    b.ne .d_fail
-    // SF_MSZ_8: scalar if NOT movlps/lpd/hps/hpd (which are SF_MEMONLY)
-    tbnz x10, 31, .d_fail
-    b .dt_v_lig
-.dt_v_lig4:
-    // vinsertps (map=3, op=0x21) is packed 128-bit only (L=1 is #UD)
-    cmp x20, 3
-    b.ne .dt_v_lig
-    cmp x22, 0x21
-    b.eq .d_fail
-.dt_v_lig:
-    mov x25, 0                  // VEX.LIG: always xmm
-    mov x26, 16
-.dt_dec:
-    // rm_sz = half_src ? 16 : vsz
-    mov x4, x26
-    mov x5, 16
-    tbz x10, 29, .dt_rsz
-    mov x4, x5
-.dt_rsz:
-    // trail = has_imm8 ? 1 : 0
-    lsr x3, x10, 24
-    and x3, x3, 1
-    // Detect MMX decode: is_vex==0 && pp==0 && SF_MMX (bit 38)
-    mov x2, 2                   // is_xmm_rm=1
-    cbnz x23, .dt_chk_hd
-    cbnz x21, .dt_m2
-    tbz x10, 38, .dt_m2
-    mov x4, 8
-    mov x2, 4                   // is_mm_rm=1
-    b .dt_m2
-.dt_chk_hd:
-    // show_sz=1 for VEX SF_HDST memory operands so xmmword/ymmword round-trips
-    tbz x10, 28, .dt_m2
-    cbnz x12, .dt_m2
-    mov x2, 3                   // is_xmm_rm=1 | show_sz=1
-.dt_m2:
-    stp x1, x10, [sp, -48]!
-    stp x11, x12, [sp, 16]
-    mov x0, x19
-    mov x1, x4
-    bl x86_dis.decode_modrm_str
-    cbz x0, .dt_fail
-    stp x1, x2, [sp, 32]        // reg, rm_str
-    ldr x10, [sp, 8]
-    mov x6, 0                   // imm
-    tbz x10, 24, .dt_fmt
-    mov x0, x19
-    bl x86_dis.dec_u8
-    cbz x1, .dt_fail
-    mov x6, x0
-.dt_fmt:
-    str x6, [sp, -16]!          // [sp]=imm, +16=name, +24=packed, +32=is_store, +40=mod_is_reg, +48=reg, +56=rm_str
-    // Disambiguate movlps/movhps with mod==3 -> movhlps/movlhps
-    ldr x4, [sp, 16]            // name
-    ldr x12, [sp, 40]           // mod_is_reg
-    cbz x12, .dt_nm_ok
-    cmp x20, 1
-    b.ne .dt_nm_ok
-    cbnz x21, .dt_nm_ok
-    adr x5, s_movhlps
-    cmp x22, 0x12
-    csel x4, x5, x4, eq
-    adr x5, s_movlhps
-    cmp x22, 0x16
-    csel x4, x5, x4, eq
-.dt_nm_ok:
-    str x4, [sp, 16]
-    cbz x23, .dt_nv
-    mov w0, 'v'
-    bl sys.out_push_byte
-.dt_nv:
-    ldr x0, [sp, 16]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x10, [sp, 24]
-    ldr x11, [sp, 32]           // is_store
-    cbnz x11, .dt_out_store
-    // Check if MMX decode (is_vex==0 && pp==0 && SF_MMX)
-    cbnz x23, .dt_dst_v
-    cbnz x21, .dt_dst_v
-    tbz x10, 38, .dt_dst_v
-    ldr x0, [sp, 48]
-    bl out_mm
-    b .dt_dst_cm
-.dt_dst_v:
-    // dst_is_ymm = half_dst ? 0 : is_ymm
-    mov x0, x25
-    tbz x10, 28, .dt_dv
-    mov x0, 0
-.dt_dv:
-    ldr x1, [sp, 48]            // reg
-    bl out_vreg
-.dt_dst_cm:
-    adr x0, s_cm
-    bl sys.out_cstr
-    // Emit vvvv if: (is_vex && !is_2op) OR (is_vex && op==0x10 && pp>=2 && mod_is_reg)
-    cbz x23, .dt_out_rm
-    ldr x10, [sp, 24]
-    tbz x10, 25, .dt_out_vv
-    cmp x22, 0x10
-    b.ne .dt_out_rm
-    cmp x21, 2
-    b.lt .dt_out_rm
-    ldr x12, [sp, 40]
-    cbz x12, .dt_out_rm
-    mov x0, 0                   // xmm
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-    b .dt_out_rm
-.dt_out_vv:
-    mov x0, x25
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-.dt_out_rm:
-    ldr x0, [sp, 56]
-    bl sys.out_cstr
-    ldr x10, [sp, 24]
-    // Print implicit ", xmm0" for legacy pblendvb(10)/blendvps(14)/blendvpd(15)/sha256rnds2(cb)
-    cbnz x23, .dt_chk_imm
-    tbz x10, 30, .dt_chk_imm    // SF_NOVEX
-    cmp x20, 2
-    b.ne .dt_chk_imm
-    cmp x22, 0x10
-    b.eq .dt_ix0
-    cmp x22, 0x14
-    b.eq .dt_ix0
-    cmp x22, 0x15
-    b.eq .dt_ix0
-    cmp x22, 0xcb
-    b.ne .dt_chk_imm
-.dt_ix0:
-    adr x0, s_cm_xmm0
-    bl sys.out_cstr
-.dt_chk_imm:
-    tbz x10, 24, .dt_done
-    adr x0, s_cm
-    bl sys.out_cstr
-    ldr x0, [sp]
-    bl sys.out_hex
-.dt_done:
-    add sp, sp, 64
-    b .d_ok
-.dt_out_store:
-    ldr x0, [sp, 56]
-    bl sys.out_cstr
-    adr x0, s_cm
-    bl sys.out_cstr
-    // Special: VEX vmovss/vmovsd store op 0x11 with mod==3 -> 3-op xmm(rm), xmm(vvvv), xmm(reg)!
-    cbz x23, .dt_st_nvv
-    cmp x20, 1
-    b.ne .dt_st_nvv
-    cmp x22, 0x11
-    b.ne .dt_st_nvv
-    cmp x21, 2
-    b.lt .dt_st_nvv
-    ldr x12, [sp, 40]
-    cbz x12, .dt_st_nvv
-    mov x0, 0
-    mov x1, x27
-    bl out_vreg
-    adr x0, s_cm
-    bl sys.out_cstr
-.dt_st_nvv:
-    ldr x10, [sp, 24]
-    cbnz x23, .dt_st_v
-    cbnz x21, .dt_st_v
-    tbz x10, 38, .dt_st_v
-    ldr x0, [sp, 48]
-    bl out_mm
-    add sp, sp, 64
-    b .d_ok
-.dt_st_v:
-    mov x0, x25
-    ldr x1, [sp, 48]
-    bl out_vreg
-    add sp, sp, 64
-    b .d_ok
-.dt_fail:
-    add sp, sp, 48
-    b .d_fail
-
-.d_pop4_fail:
-    add sp, sp, 32
-    b .d_fail
-.d_pop2_fail:
-    add sp, sp, 16
-.d_fail:
-    mov x0, 0
-    b .d_ret
-.d_ok:
-    mov x0, 1
-.d_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+            a0 = s_ctx
+            invoke disasm_simd_1op
+            if r0 == 0 then
+                t0 = mem64[s_ctx + XDC_IS_VEX]
+                if t0 ~= 0 then
+                    a0 = s_ctx
+                    invoke disasm_simd_vex_m2
+                    if r0 == 0 then
+                        a0 = s_ctx
+                        invoke disasm_simd_vex_m3
+                    end
+                end
+            end
+            if r0 == 0 then
+                a0 = s_ctx
+                invoke disasm_simd_shifts_cvt
+            end
+            if r0 == 0 then
+                a0 = s_ctx
+                invoke disasm_simd_msk_pextr
+            end
+            if r0 == 2 then
+                r0 = 0
+            elseif r0 == 0 then
+                a0 = s_ctx
+                invoke disasm_simd_tbl
+            end
+        end
+        ret
+    end
 
 // ============================================================================
 // Tables & Strings

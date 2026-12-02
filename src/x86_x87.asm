@@ -13,13 +13,19 @@ EMX_EXT  = 56
 EMX_SIZE = 64
 
 // ============================================================================
-// Portable Contracts (out_st, disasm_x87; encoder contracts deferred to WP16/17)
+// Portable Contracts (emit_fixed_x87, out_st, disasm_x87; emit_mem_x87 &
+// try_encode remain deferred until WP12 unblocks expr.eval -> x86_enc.resolve_mem
+// -> x86_simd.apply_rm_op; verified standalone on both ABIs in
+// tests/difftest/test_wp15_contracts.sh)
 // ============================================================================
-// Note: emit_fixed_x87, emit_mem_x87, try_encode call uncontracted native
-// routines x86_enc.es_init, x86_simd.apply_rm_op, x86_simd.finish_cand; their
-// strict contracts are verified standalone against contracted mocks in
-// tests/difftest/fixtures/wp15_contracts.asm and will be enabled here in WP16/17.
 
+contract emit_fixed_x87
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
 contract out_st
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
@@ -52,7 +58,7 @@ emit_mem_x87:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_args @ abi.s0
-        frame save abi.lr, abi.s0, align 16
+        frame save abi.lr, abi.s0, locals(f_aro: u8[56]), align 16
             s_args = a0
             a0 = mem64[s_args + EMX_ES]
             a1 = mem64[s_args + EMX_INSN]
@@ -81,16 +87,21 @@ emit_mem_x87:
             t0 <<= 16
             mem64[a3 + x86_enc.ES_MODRM] = t0
 
-            a0 = mem64[s_args + EMX_INSN]
-            a1 = mem64[s_args + EMX_OP]
-            a2 = mem64[s_args + EMX_MODE]
-            a3 = mem64[s_args + EMX_ES]
-            a4 = mem64[s_args + EMX_MEM]
-            a5 = -3                     // MEM ONLY
-            // Native arm: x86_simd.apply_rm_op takes 7th arg expect_msz=0 in x6 until WP17
-            if_arch aarch64
-                mov x6, 0
-            end
+            addr_stack @a0, frame.f_aro
+            t0 = mem64[s_args + EMX_INSN]
+            mem64[a0 + x86_simd.ARO_INSN] = t0
+            t0 = mem64[s_args + EMX_OP]
+            mem64[a0 + x86_simd.ARO_OP] = t0
+            t0 = mem64[s_args + EMX_MODE]
+            mem64[a0 + x86_simd.ARO_MODE] = t0
+            t0 = mem64[s_args + EMX_ES]
+            mem64[a0 + x86_simd.ARO_ES] = t0
+            t0 = mem64[s_args + EMX_MEM]
+            mem64[a0 + x86_simd.ARO_MEM] = t0
+            t0 = -3                     // MEM ONLY
+            mem64[a0 + x86_simd.ARO_RCLS] = t0
+            t0 = 0                      // any mem size
+            mem64[a0 + x86_simd.ARO_MSZ] = t0
             invoke x86_simd.apply_rm_op
             if r0 == 0 then
                 r0 = 0
