@@ -21,14 +21,15 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 
 ## Summary Counts
 
-| Phase | Default (`make test-isa-a64-base`, ~2.1s) | Exhaustive (`--full`, ~7.3s) |
+| Phase | Default (`make test-isa-a64-base`, ~5.5s) | Exhaustive (`--full`, ~15.4s) |
 |---|---|---|
 | Valid forms (encode vs dual oracles) | 2,428 / 2,428 | 2,800 / 2,800 |
 | Valid forms (decode round-trip + 0 text diffs) | 2,384 / 2,384 (0 diffs) | 2,756 / 2,756 (0 diffs) |
 | Bitmask immediates (encodable) | 1,097 / 1,097 | 6,636 / 6,636 (all 5,334 64-bit + 1,302 32-bit) |
 | Non-encodable bitmask rejections | 48 / 48 | 128 / 128 |
 | Invalid combinations rejected | 133 / 133 | 133 / 133 |
-| Random 32-bit decode sweep (4 base classes) | 20,000 words (9,150 decoded, 0 missing, 0 bogus, 0 text diffs, 0/3,954 RT fails) | 200,000 words (91,416 decoded, 0 missing, 0 bogus, 0 text diffs, 0/39,801 RT fails) |
+| Random 32-bit decode sweep (4 base classes) | 20,000 words (9,197 decoded, 0 missing, 0 bogus, 0 text diffs, 0/3,954 RT fails) | 200,000 words (91,946 decoded, 0 missing, 0 bogus, 0 text diffs, 0/39,801 RT fails) |
+| Differential operand acceptance (vs `llvm-mc`, cross-checked w/ GNU `as`) | 10,500 cases (4,195 acc-both, 6,273 rej-both, 0 byte-mm, 0 unadj, 32 adj) | 31,656 cases (12,793 acc-both, 18,790 rej-both, 0 byte-mm, 0 unadj, 73 adj) |
 
 ## Per-Mnemonic Form Coverage
 
@@ -95,11 +96,16 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 
 ## Oracle Disagreements Adjudicated
 
-1. **Constrained Unpredictable register overlaps** (`ldr/str/ldraa/ldrab` writeback `Rt==Rn`, `ldp/ldpsw/ldxp` `Rt==Rt2`, `ldp/stp/ldpsw` writeback `Rt/Rt2==Rn`, `stxr/stlxr/stxp/stlxp` status overlap): rejected by Kyogre's encoder (matching `llvm-mc`) and load-pair overlaps rejected by Kyogre's disassembler (matching `aarch64-linux-gnu-objdump`).
+1. **Constrained Unpredictable register overlaps** (`ldr/str/ldraa/ldrab` writeback `Rt==Rn`, `ldp/ldpsw/ldnp/ldxp` `Rt==Rt2`, `ldp/stp/ldpsw` writeback `Rt/Rt2==Rn`, `stxr/stlxr/stxp/stlxp` status overlap): rejected by Kyogre's encoder (matching `llvm-mc` on `ldp`/`ldpsw`/`ldxp`, and consistent on `ldnp Rt==Rt2`) and load-pair overlaps rejected by Kyogre's disassembler (matching `aarch64-linux-gnu-objdump`).
 2. **Non-RES1 ignored bitfields** (`smulh`/`umulh` `Ra != 31`, `ldxr`/`stxr`/`ldxp`/`cas*`/`casp*` ignored `Rs`/`Rt2 != 31`): `llvm-mc --disassemble` warns `potentially undefined instruction encoding`; Kyogre's disassembler emits `dword 0x...` rather than decoding non-canonical RES1 bits.
-3. **Unaligned / negative single-register `ldr`/`str` offsets in `-256..255`**: auto-selects `ldur`/`stur` (matching both oracles).
+3. **Unaligned / negative single-register `ldr`/`str`/`prfm` offsets in `-256..255`**: auto-selects `ldur`/`stur`/`prfum` (matching both oracles).
 4. **Non-canonical 32-bit logical immediates** (`immr >= esize`): both Kyogre and GNU objdump decode identically; re-assembly emits canonical `immr % esize`.
 5. **ARMv8.9 `FEAT_RPRFM` (`rprfm`) & ARMv8.4+ `tlbi` range aliases**: Kyogre decodes them using their ARMv8.0 base forms (`prfm #imm, [Xn, Rm]` and `sys #op1, cN, cM, #op2, Xt`), which round-trip byte-identically.
+6. **64-bit `adds`/`subs`/`cmp`/`cmn` extended register with `Wm, uxtx|sxtx|lsl`**: per Arm ARM (C6.2.7/C6.2.354), 64-bit `UXTX`/`SXTX`/`LSL` require `Xm`, not `Wm`. `llvm-mc` laxly accepts `Wm` on flag-setting forms (while itself rejecting `add`/`sub` with `Wm, uxtx|sxtx|lsl`); Kyogre enforces the Arm ARM rule consistently across `add`/`sub`/`adds`/`subs`/`cmp`/`cmn`.
+7. **`mov wD/wsp, #imm` out-of-32-bit immediate (`> 0xffffffff` or `< -0x80000000`)**: deliberate Kyogre strictness rejecting silent 32-bit truncation (`llvm-mc` truncates `0x100000000` to `0` and both oracles truncate `-0x80000001` to `0x7fffffff`).
+8. **`sxtb`/`sxth`/`sxtw xD, xN`**: per Arm ARM (C6.2.357–359), source register must be `Wn`, not `Xn`. GNU `as` and Kyogre reject `xN`; `llvm-mc` laxly rewrites `xN` to `wN`.
+9. **`mrs`/`msr s1_*`**: per Arm ARM (C6.2.209/C6.2.211), ARMv8.0 `MRS`/`MSR` system registers use `op0 ∈ {2, 3}` (bit 20 = 1); `op0 = 1` (`bit 20 = 0`) is `SYS`/`SYSL` space.
+10. **`dsb #16`**: ARMv8.7 `FEAT_XS` (`dsb oshnxs`) is a deferred optional extension outside ARMv8.0 `dsb #imm4 (0..15)`.
 
 ## Remaining Deferred Extensions (ARMv8.4+ / ARMv9+)
 

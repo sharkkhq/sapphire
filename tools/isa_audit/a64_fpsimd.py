@@ -1199,6 +1199,593 @@ def check_kyogre_dis_vs_oracle(kyogre_dis: str, gnu_dis: str, llvm_dis: Optional
 
 
 # ---------------------------------------------------------------------------
+# Differential Operand Acceptance Phase
+# ---------------------------------------------------------------------------
+
+@dataclass
+class PerturbCase:
+    pclass: str   # imm_bound, lane_idx, arr_swap, reg_swap, reg_list, mem_offset, lit_range
+    asm: str
+
+
+# Explicit adjudicated disagreements between llvm-mc and Kyogre (Arm ARM DDI 0487).
+# All rules are documented in docs/isa-coverage/a64-fpsimd.md.
+def _is_adj_fmov_zero(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok or gas_ok:
+        return False
+    return bool(re.match(r"^fmov\s+[hsd]\d+,\s*#0\.0$", asm))
+
+
+def _is_adj_cvtf_fbits_oob(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok or gas_ok:
+        return False
+    m = re.match(r"^[su]cvtf\s+[hsd]\d+,\s*([wx])\d+,\s*#(-?\d+)$", asm)
+    if not m:
+        return False
+    w = 32 if m.group(1) == "w" else 64
+    fb = int(m.group(2))
+    return fb < 1 or fb > w
+
+
+def _is_adj_ext_oob(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok or gas_ok:
+        return False
+    m = re.match(r"^ext\s+v\d+\.(8b|16b),\s*v\d+\.\1,\s*v\d+\.\1,\s*#(-?\d+)$", asm)
+    if not m:
+        return False
+    hi = 7 if m.group(1) == "8b" else 15
+    v = int(m.group(2))
+    return v < 0 or v > hi
+
+
+def _is_adj_struct_post_xzr(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok or gas_ok:
+        return False
+    return bool(re.match(r"^(?:ld|st)[1-4]r?\s+\{[^}]+\}(?:\[\d+\])?,\s*\[[^\]]+\],\s*xzr$", asm))
+
+
+ADJUDICATED_ACCEPT_RULES: List[Tuple[str, object]] = [
+    ("arm_arm_fmov_zero_not_fp8", _is_adj_fmov_zero),
+    ("arm_arm_cvtf_fbits_range", _is_adj_cvtf_fbits_oob),
+    ("arm_arm_ext_imm_range", _is_adj_ext_oob),
+    ("arm_arm_struct_post_no_xzr", _is_adj_struct_post_xzr),
+]
+
+
+def _batch_probe_llvm_fpsimd(lines: List[str]) -> Tuple[List[bool], Dict[int, str]]:
+    """Fast batch acceptance probe using `llvm-mc -show-encoding`."""
+    n = len(lines)
+    if n == 0:
+        return [], {}
+    accepted = [True] * n
+    errs: Dict[int, str] = {}
+    chunk_sz = 2000
+    for start in range(0, n, chunk_sz):
+        sub = lines[start:start + chunk_sz]
+        r = subprocess.run(
+            ["llvm-mc", "-triple=aarch64", LLVM_MATTR, "-show-encoding"],
+            input=".text\n" + "\n".join(sub) + "\n",
+            capture_output=True, text=True
+        )
+        for eln in r.stderr.splitlines():
+            m = re.match(r"^<stdin>:(\d+):\d+:\s*error:\s*(.*)$", eln)
+            if m:
+                idx = (int(m.group(1)) - 2) + start  # line 1 is `.text`
+                if start <= idx < start + len(sub):
+                    accepted[idx] = False
+                    if idx not in errs:
+                        errs[idx] = m.group(2).strip()
+    return accepted, errs
+
+
+def _batch_probe_kyogre_fpsimd(kyogre: str, lines: List[str], tmpdir: str) -> Tuple[List[bool], Dict[int, str]]:
+    """
+    Fast batch acceptance probe using `./kyogre as --arch aarch64`.
+    Iterates on surviving lines per chunk so pass-2 errors are caught even
+    when pass-1 parse errors exist in the same chunk.
+    """
+    n = len(lines)
+    if n == 0:
+        return [], {}
+    accepted = [True] * n
+    errs: Dict[int, str] = {}
+    chunk_sz = 2000
+    run_id = 0
+    for start in range(0, n, chunk_sz):
+        active = list(range(start, min(start + chunk_sz, n)))
+        while active:
+            run_id += 1
+            sfile = os.path.join(tmpdir, f"acc_p_{run_id}.asm")
+            binf = os.path.join(tmpdir, f"acc_p_{run_id}.bin")
+            with open(sfile, "w") as f:
+                f.write("\n".join(lines[i] for i in active) + "\n")
+            r = subprocess.run(
+                [kyogre, "as", "--arch", "aarch64", sfile, "-o", binf],
+                capture_output=True, text=True
+            )
+            if r.returncode < 0 or r.returncode >= 128:
+                raise RuntimeError(f"kyogre CRASHED (rc={r.returncode}) on fpsimd probe batch {run_id}")
+            if r.returncode == 0:
+                break
+            bad_pos: Set[int] = set()
+            for eln in (r.stderr + "\n" + r.stdout).splitlines():
+                m = re.match(r"^.*?:(\d+):\s*error:\s*(.*)$", eln)
+                if m:
+                    pos = int(m.group(1)) - 1  # 1-based line numbers, no header
+                    if 0 <= pos < len(active):
+                        bad_pos.add(pos)
+                        orig_idx = active[pos]
+                        accepted[orig_idx] = False
+                        if orig_idx not in errs:
+                            errs[orig_idx] = m.group(2).strip()
+            if not bad_pos:
+                sub_cases = [Case("probe", "", lines[i]) for i in active]
+                _, sub_errs = bisect_kyogre(kyogre, sub_cases, tmpdir, f"acc_b_{run_id}")
+                for k, orig_idx in enumerate(active):
+                    if k in sub_errs:
+                        accepted[orig_idx] = False
+                        errs[orig_idx] = sub_errs[k]
+                break
+            active = [active[pos] for pos in range(len(active)) if pos not in bad_pos]
+    return accepted, errs
+
+
+def _probe_gas_fpsimd_single(asm: str, tmpdir: str, tag: str) -> bool:
+    ok, _, _ = _assemble_gas([asm], tmpdir, tag)
+    return ok
+
+
+_RE_VARR = re.compile(r"\bv(\d+)\.(16b|8b|8h|4h|4s|2s|2d|1d|1q)\b")
+_RE_VELEM = re.compile(r"\bv(\d+)\.(4b|2h|b|h|s|d)\[(\d+)\]")
+_RE_SCALAR_FP = re.compile(r"\b([bhsdq])(\d+)\b")
+_RE_GP = re.compile(r"\b(x(?:30|[12]\d|\d)|w(?:30|[12]\d|\d)|xzr|wzr|sp|wsp)\b")
+_RE_INT_IMM = re.compile(r"#(-?(?:0x[0-9a-fA-F]+|\d+))(?![.\d])")
+_RE_FP_IMM = re.compile(r"#(-?\d+\.\d+(?:e[+-]?\d+)?)")
+_RE_VLIST = re.compile(r"\{([^}]+)\}(?:\[(\d+)\])?")
+_RE_MEM = re.compile(r"\[([^,\]]+)(?:,\s*#(-?(?:0x[0-9a-fA-F]+|\d+)))?\](!)?(?:,\s*#(-?(?:0x[0-9a-fA-F]+|\d+)))?")
+
+_ARR_SWAPS_FAST = {
+    "8b": ["16b", "4h", "1d"],
+    "16b": ["8b", "8h", "2d"],
+    "4h": ["8h", "8b", "2s"],
+    "8h": ["4h", "16b", "4s"],
+    "2s": ["4s", "4h", "1d"],
+    "4s": ["2s", "8h", "2d"],
+    "1d": ["2d", "2s", "8b"],
+    "2d": ["1d", "4s", "16b"],
+    "1q": ["2d", "16b", "1d"],
+}
+_ARR_SWAPS_FULL = {
+    a: [x for x in ("8b", "16b", "4h", "8h", "2s", "4s", "1d", "2d") if x != a]
+    for a in ("8b", "16b", "4h", "8h", "2s", "4s", "1d", "2d", "1q")
+}
+_ELEM_MAX_LANE = {"b": 15, "h": 7, "s": 3, "d": 1, "4b": 3, "2h": 3}
+
+
+def generate_acceptance_perturbations(valid_cases: List[Case], full: bool = False) -> List[PerturbCase]:
+    seen: Set[str] = set()
+    out: List[PerturbCase] = []
+
+    def add(pclass: str, asm: str):
+        if asm in seen:
+            return
+        seen.add(asm)
+        out.append(PerturbCase(pclass, asm))
+
+    arr_swaps = _ARR_SWAPS_FULL if full else _ARR_SWAPS_FAST
+
+    # ------------------------------------------------------------------
+    # A. Systematic perturbations applied to EVERY valid form
+    # ------------------------------------------------------------------
+    for vc in valid_cases:
+        if vc.has_label:
+            continue
+        # Skip the 768 exhaustive FP8 imm cases except 6 representatives (covered in B1)
+        if vc.category == "scalar_fp_fmov_imm" and not vc.asm.endswith(("#0.125", "#1.0", "#-31.0")):
+            continue
+        line = vc.asm.strip()
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        mn, ops = parts[0], parts[1]
+
+        # 1. Vector arrangement swaps at every vN.arr position
+        for m in _RE_VARR.finditer(ops):
+            vnum, arr = m.group(1), m.group(2)
+            s, e = m.start(), m.end()
+            for na in arr_swaps.get(arr, ()):
+                add("arr_swap", f"{mn} {ops[:s]}v{vnum}.{na}{ops[e:]}")
+            # Also swap vector -> scalar dN/sN
+            add("arr_swap", f"{mn} {ops[:s]}d{vnum}{ops[e:]}")
+
+        # 2. Vector element lane index & v16 restriction & element-size swaps
+        for m in _RE_VELEM.finditer(ops):
+            vnum, el, idx_s = int(m.group(1)), m.group(2), int(m.group(3))
+            s, e = m.start(), m.end()
+            max_l = _ELEM_MAX_LANE[el]
+            for ni in sorted(set([-1, 0, max_l, max_l + 1, idx_s + 1])):
+                if ni != idx_s:
+                    add("lane_idx", f"{mn} {ops[:s]}v{vnum}.{el}[{ni}]{ops[e:]}")
+            if vnum < 16:
+                add("reg_swap", f"{mn} {ops[:s]}v16.{el}[{idx_s}]{ops[e:]}")
+            for nel in ("b", "h", "s", "d"):
+                if nel != el:
+                    add("arr_swap", f"{mn} {ops[:s]}v{vnum}.{nel}[0]{ops[e:]}")
+
+        # 3. Scalar FP register width swaps (b/h/s/d/q)
+        for m in _RE_SCALAR_FP.finditer(ops):
+            kind, rnum = m.group(1), m.group(2)
+            if int(rnum) > 31:
+                continue
+            s, e = m.start(), m.end()
+            for nk in ("b", "h", "s", "d", "q"):
+                if nk != kind:
+                    add("reg_swap", f"{mn} {ops[:s]}{nk}{rnum}{ops[e:]}")
+
+        # 4. GP register swaps (W<->X, SP<->ZR)
+        for m in _RE_GP.finditer(ops):
+            tok = m.group(1)
+            s, e = m.start(), m.end()
+            if tok == "sp":
+                sws = ["xzr", "wsp"]
+            elif tok == "wsp":
+                sws = ["wzr", "sp"]
+            elif tok == "xzr":
+                sws = ["sp", "wzr"]
+            elif tok == "wzr":
+                sws = ["wsp", "xzr"]
+            elif tok.startswith("x"):
+                sws = [f"w{tok[1:]}", "sp", "xzr"]
+            else:
+                sws = [f"x{tok[1:]}", "wsp", "wzr"]
+            for sw in sws:
+                add("reg_swap", f"{mn} {ops[:s]}{sw}{ops[e:]}")
+
+        # 5. Register list perturbations ({v0.8b, ...}[i])
+        lm = _RE_VLIST.search(ops)
+        if lm:
+            inner = lm.group(1)
+            lane_s = lm.group(2)
+            s, e = lm.start(), lm.end()
+            items = [x.strip() for x in inner.split(",")]
+            if items:
+                m0 = re.match(r"v(\d+)\.([a-z0-9]+)$", items[0])
+                if m0:
+                    r0, suf = int(m0.group(1)), m0.group(2)
+                    lsuf = f"[{lane_s}]" if lane_s is not None else ""
+                    # Non-consecutive list (skip 1)
+                    if len(items) >= 2:
+                        bad_nc = ", ".join(f"v{(r0 + 2 * k) & 31}.{suf}" for k in range(len(items)))
+                        add("reg_list", f"{mn} {ops[:s]}{{{bad_nc}}}{lsuf}{ops[e:]}")
+                        # Mismatched arrangement in list
+                        other_suf = "16b" if suf != "16b" else "8b"
+                        if suf in ("b", "h", "s", "d"):
+                            other_suf = "h" if suf != "h" else "b"
+                        bad_mm = f"{items[0]}, v{(r0 + 1) & 31}.{other_suf}" + (
+                            ", " + ", ".join(items[2:]) if len(items) > 2 else ""
+                        )
+                        add("reg_list", f"{mn} {ops[:s]}{{{bad_mm}}}{lsuf}{ops[e:]}")
+                    # 5-register list (always invalid)
+                    five = ", ".join(f"v{(r0 + k) & 31}.{suf}" for k in range(5))
+                    add("reg_list", f"{mn} {ops[:s]}{{{five}}}{lsuf}{ops[e:]}")
+                    # Lane out-of-bounds if single-lane struct load/store
+                    if lane_s is not None and suf in _ELEM_MAX_LANE:
+                        ml = _ELEM_MAX_LANE[suf]
+                        add("lane_idx", f"{mn} {ops[:s]}{{{inner}}}[{ml + 1}]{ops[e:]}")
+                        add("lane_idx", f"{mn} {ops[:s]}{{{inner}}}[-1]{ops[e:]}")
+
+        # 6. Integer immediate boundary perturbations
+        for m in _RE_INT_IMM.finditer(ops):
+            try:
+                v = int(m.group(1), 0)
+            except ValueError:
+                continue
+            s, e = m.start(), m.end()
+            for nv in sorted(set([v - 1, v + 1, -1, 0])):
+                if nv != v:
+                    add("imm_bound", f"{mn} {ops[:s]}#{nv}{ops[e:]}")
+
+        # 7. FP immediate perturbations
+        for m in _RE_FP_IMM.finditer(ops):
+            s, e = m.start(), m.end()
+            for nf in ("0.0", "0.1", "1.03125", "3.0", "32.0"):
+                add("imm_bound", f"{mn} {ops[:s]}#{nf}{ops[e:]}")
+
+        # 8. Memory addressing perturbations
+        mm = _RE_MEM.search(ops)
+        if mm:
+            base = mm.group(1).strip()
+            s, e = mm.start(), mm.end()
+            if not mm.group(3) and mm.group(4) is None:
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #8]!{ops[e:]}")
+                add("mem_offset", f"{mn} {ops[:s]}[{base}], #8{ops[e:]}")
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #-257]{ops[e:]}")
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #1]{ops[e:]}")
+
+    # ------------------------------------------------------------------
+    # B. Targeted exhaustive boundary generators
+    # ------------------------------------------------------------------
+
+    # B1. FP8 immediates (scalar h/s/d & vector 4h/8h/2s/4s/2d)
+    fp8_edges = ["0.0", "-0.0", "0.0625", "0.1", "0.125", "-0.125", "1.0", "1.03125",
+                 "1.0625", "1.9375", "1.96875", "2.0", "3.0", "31.0", "-31.0", "31.5", "32.0", "-32.0"]
+    for dst in ("h0", "s0", "d0", "v0.4h", "v0.8h", "v0.2s", "v0.4s", "v0.2d"):
+        for fv in fp8_edges:
+            add("imm_bound", f"fmov {dst}, #{fv}")
+    for r in ("h0", "s0", "d0"):
+        for fv in ("0.0", "-0.0", "1.0", "0.5"):
+            add("imm_bound", f"fcmp {r}, #{fv}")
+            add("imm_bound", f"fcmpe {r}, #{fv}")
+    for mn in ("fcmeq", "fcmgt", "fcmge", "fcmle", "fcmlt"):
+        for dst in ("s0", "d0", "v0.4s", "v0.2d"):
+            for fv in ("0.0", "1.0", "-1.0"):
+                add("imm_bound", f"{mn} {dst}, {dst}, #{fv}")
+
+    # B2. Vector & scalar shift amounts per element size
+    for mn in ("shl", "sli", "sqshl", "uqshl", "sqshlu"):
+        for arr, w in (("8b", 8), ("16b", 8), ("4h", 16), ("8h", 16), ("2s", 32), ("4s", 32), ("2d", 64)):
+            for sh in (-1, 0, 1, w - 1, w, w + 1):
+                add("imm_bound", f"{mn} v0.{arr}, v1.{arr}, #{sh}")
+        for sc, w in (("b", 8), ("h", 16), ("s", 32), ("d", 64)):
+            for sh in (-1, 0, 1, w - 1, w, w + 1):
+                add("imm_bound", f"{mn} {sc}0, {sc}1, #{sh}")
+    for mn in ("sshr", "ushr", "sri", "srshr", "urshr", "ssra", "usra", "srsra", "ursra"):
+        for arr, w in (("8b", 8), ("16b", 8), ("4h", 16), ("8h", 16), ("2s", 32), ("4s", 32), ("2d", 64)):
+            for sh in (-1, 0, 1, w - 1, w, w + 1):
+                add("imm_bound", f"{mn} v0.{arr}, v1.{arr}, #{sh}")
+        for sh in (-1, 0, 1, 63, 64, 65):
+            add("imm_bound", f"{mn} d0, d1, #{sh}")
+    for mn in ("shrn", "rshrn", "sqshrn", "sqrshrn", "uqshrn", "uqrshrn", "sqshrun", "sqrshrun"):
+        for da, sa, w in (("8b", "8h", 8), ("4h", "4s", 16), ("2s", "2d", 32)):
+            for sh in (-1, 0, 1, w, w + 1):
+                add("imm_bound", f"{mn} v0.{da}, v1.{sa}, #{sh}")
+                add("imm_bound", f"{mn}2 v0.{da.replace('8b','16b').replace('4h','8h').replace('2s','4s')}, v1.{sa}, #{sh}")
+    for mn in ("sshll", "ushll"):
+        for da, sa, w in (("8h", "8b", 8), ("4s", "4h", 16), ("2d", "2s", 32)):
+            for sh in (-1, 0, 1, w - 1, w):
+                add("imm_bound", f"{mn} v0.{da}, v1.{sa}, #{sh}")
+                add("imm_bound", f"{mn}2 v0.{da}, v1.{sa.replace('8b','16b').replace('4h','8h').replace('2s','4s')}, #{sh}")
+    # Fixed-point conversions fbits
+    for mn in ("scvtf", "ucvtf"):
+        for fp, gp, w in (("h0", "w1", 32), ("s0", "w1", 32), ("d0", "w1", 32),
+                          ("h0", "x1", 64), ("s0", "x1", 64), ("d0", "x1", 64),
+                          ("h0", "h1", 16), ("s0", "s1", 32), ("d0", "d1", 64),
+                          ("v0.4h", "v1.4h", 16), ("v0.4s", "v1.4s", 32), ("v0.2d", "v1.2d", 64)):
+            for fb in (-1, 0, 1, w, w + 1):
+                add("imm_bound", f"{mn} {fp}, {gp}, #{fb}")
+    for mn in ("fcvtzs", "fcvtzu"):
+        for gp, fp, w in (("w0", "h1", 32), ("w0", "s1", 32), ("w0", "d1", 32),
+                          ("x0", "h1", 64), ("x0", "s1", 64), ("x0", "d1", 64),
+                          ("h0", "h1", 16), ("s0", "s1", 32), ("d0", "d1", 64),
+                          ("v0.4h", "v1.4h", 16), ("v0.4s", "v1.4s", 32), ("v0.2d", "v1.2d", 64)):
+            for fb in (-1, 0, 1, w, w + 1):
+                add("imm_bound", f"{mn} {gp}, {fp}, #{fb}")
+    # EXT / XAR / FCADD / FCMLA
+    for sh in (-1, 0, 7, 8, 15, 16):
+        add("imm_bound", f"ext v0.8b, v1.8b, v2.8b, #{sh}")
+        add("imm_bound", f"ext v0.16b, v1.16b, v2.16b, #{sh}")
+    for sh in (-1, 0, 63, 64):
+        add("imm_bound", f"xar v0.2d, v1.2d, v2.2d, #{sh}")
+    for rot in (-90, 0, 45, 90, 180, 270, 360):
+        add("imm_bound", f"fcadd v0.4s, v1.4s, v2.4s, #{rot}")
+        add("imm_bound", f"fcmla v0.4s, v1.4s, v2.4s, #{rot}")
+        add("imm_bound", f"fcmla v0.4s, v1.4s, v2.s[0], #{rot}")
+
+    # B3. MOVI / MVNI / ORR / BIC modified-immediate boundaries
+    for mn in ("movi", "mvni", "orr", "bic"):
+        for arr in ("8b", "16b", "4h", "8h", "2s", "4s"):
+            for imm in (-1, 0, 1, 255, 256):
+                add("imm_bound", f"{mn} v0.{arr}, #{imm}")
+            for sh in (-8, 0, 4, 8, 16, 24, 32):
+                add("imm_bound", f"{mn} v0.{arr}, #1, lsl #{sh}")
+            for sh in (0, 8, 16, 24):
+                add("imm_bound", f"{mn} v0.{arr}, #1, msl #{sh}")
+    for dst in ("v0.2d", "d0"):
+        for v in (0, 1, 0xff, 0x00ff00ff00ff00ff, 0x00fe00ff00ff00ff, 0xffffffffffffffff, 0x123456789abcdef0):
+            add("imm_bound", f"movi {dst}, #{hex(v)}")
+
+    # B4. FP Load/Store offsets (b/h/s/d/q single, unscaled, pair, reg-offset)
+    for r, sz in (("b0", 1), ("h0", 2), ("s0", 4), ("d0", 8), ("q0", 16)):
+        max_sc = 4095 * sz
+        for mn in ("ldr", "str"):
+            for off in sorted(set([-257, -256, -sz, -1, 0, 1, sz - 1, sz, 255, 256, 257,
+                                   max_sc - sz, max_sc - 1, max_sc, max_sc + 1, max_sc + sz])):
+                add("mem_offset", f"{mn} {r}, [x1, #{off}]")
+            for off in (-257, -256, -1, 0, 1, 255, 256):
+                add("mem_offset", f"{mn} {r}, [x1, #{off}]!")
+                add("mem_offset", f"{mn} {r}, [x1], #{off}")
+            for ext, rm in (("lsl", "x2"), ("uxtw", "w2"), ("sxtw", "w2"), ("sxtx", "x2")):
+                for amt in (0, 1, 2, 3, 4, 5):
+                    add("mem_offset", f"{mn} {r}, [x1, {rm}, {ext} #{amt}]")
+        for mn in ("ldur", "stur"):
+            for off in (-257, -256, -1, 0, 1, 255, 256):
+                add("mem_offset", f"{mn} {r}, [x1, #{off}]")
+            add("mem_offset", f"{mn} {r}, [x1, #8]!")
+            add("mem_offset", f"{mn} {r}, [x1], #8")
+    for r0, r1, sz in (("s0", "s1", 4), ("d0", "d1", 8), ("q0", "q1", 16)):
+        lo, hi = -64 * sz, 63 * sz
+        for mn, has_wb in (("ldp", True), ("stp", True), ("ldnp", False), ("stnp", False)):
+            for off in sorted(set([lo - sz, lo, lo + sz, -sz, -1, 0, 1, sz // 2, sz, hi, hi + 1, hi + sz])):
+                add("mem_offset", f"{mn} {r0}, {r1}, [x2, #{off}]")
+                if has_wb or off in (0, sz):
+                    add("mem_offset", f"{mn} {r0}, {r1}, [x2, #{off}]!")
+                    add("mem_offset", f"{mn} {r0}, {r1}, [x2], #{off}")
+            add("reg_swap", f"{mn} {r0}, {r0}, [x2]")
+
+    # B5. Structure load/store post-index immediate & list edges
+    for mn, nregs, arr, bytes_tot in [
+        ("ld1", 1, "16b", 16), ("ld1", 2, "16b", 32), ("ld1", 3, "16b", 48), ("ld1", 4, "16b", 64),
+        ("ld1", 1, "8b", 8), ("ld2", 2, "16b", 32), ("ld3", 3, "16b", 48), ("ld4", 4, "16b", 64),
+        ("st1", 1, "16b", 16), ("st2", 2, "8b", 16), ("st3", 3, "8b", 24), ("st4", 4, "8b", 32),
+        ("ld1r", 1, "16b", 1), ("ld2r", 2, "8h", 4), ("ld3r", 3, "4s", 12), ("ld4r", 4, "2d", 32),
+    ]:
+        vlist = ", ".join(f"v{i}.{arr}" for i in range(nregs))
+        for off in (bytes_tot - 1, bytes_tot, bytes_tot + 1, 0, bytes_tot * 2):
+            add("mem_offset", f"{mn} {{{vlist}}}, [x0], #{off}")
+        add("reg_list", f"{mn} {{{vlist}}}, [x0], xzr")
+        add("reg_list", f"{mn} {{{vlist}}}, [x0], sp")
+        add("reg_list", f"{mn} {{{vlist}}}, [x0], w1")
+
+    return out
+
+
+def _run_fp_literal_range_acceptance(kyogre: str, tmpdir: str) -> Tuple[int, Dict[str, int], List[str]]:
+    specs = [
+        ("ldr s0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("ldr d0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("ldr q0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+    ]
+    st = {"acc_both": 0, "rej_both": 0, "byte_mm": 0, "ky_only": 0, "ora_only": 0, "adj": 0}
+    issues: List[str] = []
+    base_org = 0x20000000
+    idx = 0
+    for prefix, deltas in specs:
+        for delta in deltas:
+            idx += 1
+            kf = os.path.join(tmpdir, f"fplit_{idx}.asm")
+            ko = os.path.join(tmpdir, f"fplit_{idx}.bin")
+            with open(kf, "w") as f:
+                f.write(f"bits 64\norg 0x{base_org:x}\ntgt = 0x{base_org + delta:x}\n{prefix}tgt\n")
+            rk = subprocess.run([kyogre, "as", "--arch", "aarch64", kf, "-o", ko],
+                                capture_output=True, text=True)
+            if rk.returncode < 0 or rk.returncode >= 128:
+                st["ky_only"] += 1
+                issues.append(f"KY-CRASH [lit_range] {prefix}delta={delta}: rc={rk.returncode}")
+                continue
+            ky_ok = (rk.returncode == 0)
+            ky_b = open(ko, "rb").read() if ky_ok else None
+
+            sign = "+" if delta >= 0 else "-"
+            mo = os.path.join(tmpdir, f"fplit_{idx}.o")
+            mr = os.path.join(tmpdir, f"fplit_{idx}_mc.bin")
+            rm = subprocess.run(
+                ["llvm-mc", "-triple=aarch64", LLVM_MATTR, "-filetype=obj", "-o", mo],
+                input=f".text\n{prefix}. {sign} {abs(delta)}\n",
+                capture_output=True, text=True
+            )
+            ora_ok = (rm.returncode == 0)
+            ora_b = None
+            if ora_ok:
+                subprocess.run(["aarch64-linux-gnu-objcopy", "-O", "binary", "-j", ".text", mo, mr],
+                               capture_output=True)
+                if os.path.exists(mr):
+                    ora_b = open(mr, "rb").read()
+
+            desc = f"{prefix}. {sign} {abs(delta)}"
+            if ky_ok and ora_ok:
+                if ky_b != ora_b:
+                    st["byte_mm"] += 1
+                    issues.append(f"BYTE-MM  [lit_range] {desc}: ky={ky_b.hex() if ky_b else None} llvm={ora_b.hex() if ora_b else None}")
+                else:
+                    st["acc_both"] += 1
+            elif (not ky_ok) and (not ora_ok):
+                st["rej_both"] += 1
+            elif ky_ok and not ora_ok:
+                st["ky_only"] += 1
+                issues.append(f"KY-ACC   [lit_range] {desc}: ky={ky_b.hex()}")
+            else:
+                st["ora_only"] += 1
+                issues.append(f"KY-REJ   [lit_range] {desc}: ky_err={rk.stderr.splitlines()[0] if rk.stderr else ''}")
+    return st["byte_mm"] + st["ky_only"] + st["ora_only"], st, issues
+
+
+def run_differential_acceptance_fpsimd(kyogre: str, valid_cases: List[Case], tmpdir: str,
+                                       full: bool = False, verbose: bool = False) -> Tuple[int, Dict[str, Dict[str, int]], List[str]]:
+    perturbs = generate_acceptance_perturbations(valid_cases, full=full)
+    if not full and len(perturbs) > 14000:
+        by_cls: Dict[str, List[PerturbCase]] = {}
+        for p in perturbs:
+            by_cls.setdefault(p.pclass, []).append(p)
+        sampled: List[PerturbCase] = []
+        for cls, items in sorted(by_cls.items()):
+            cap = 4000 if cls in ("arr_swap", "reg_swap") else 2500
+            if len(items) > cap:
+                step = len(items) / cap
+                sampled.extend(items[int(i * step)] for i in range(cap))
+            else:
+                sampled.extend(items)
+        perturbs = sampled
+
+    lines = [p.asm for p in perturbs]
+    ora_ok, ora_err = _batch_probe_llvm_fpsimd(lines)
+    ky_ok, ky_err = _batch_probe_kyogre_fpsimd(kyogre, lines, tmpdir)
+
+    class_stats: Dict[str, Dict[str, int]] = {}
+    def get_st(cls: str) -> Dict[str, int]:
+        return class_stats.setdefault(cls, {"acc_both": 0, "rej_both": 0, "byte_mm": 0, "ky_only": 0, "ora_only": 0, "adj": 0})
+
+    issues: List[str] = []
+
+    # Verify byte-identity for accepted-both in chunks
+    both_idx = [i for i in range(len(perturbs)) if ora_ok[i] and ky_ok[i]]
+    for start in range(0, len(both_idx), 2000):
+        sub_i = both_idx[start:start + 2000]
+        sub_lines = [perturbs[i].asm for i in sub_i]
+        ok_l, lw, _ = _assemble_llvm(sub_lines, tmpdir, f"acc_eq_l_{start}")
+        ok_k, kw, _ = _assemble_kyogre(kyogre, sub_lines, tmpdir, f"acc_eq_k_{start}")
+        if ok_l and ok_k and len(lw) == len(sub_i) and len(kw) == len(sub_i):
+            for k, i in enumerate(sub_i):
+                if kw[k] != lw[k]:
+                    get_st(perturbs[i].pclass)["byte_mm"] += 1
+                    issues.append(f"BYTE-MM  [{perturbs[i].pclass}] {perturbs[i].asm}: ky=0x{kw[k]:08x} llvm=0x{lw[k]:08x}")
+                else:
+                    get_st(perturbs[i].pclass)["acc_both"] += 1
+        else:
+            # Bisect if chunk failed
+            sub_cases = [Case(perturbs[i].pclass, "", perturbs[i].asm) for i in sub_i]
+            k_enc, k_err = bisect_kyogre(kyogre, sub_cases, tmpdir, f"acc_eq_bk_{start}")
+            for k, i in enumerate(sub_i):
+                if k in k_err:
+                    ky_ok[i] = False
+                    ky_err[i] = k_err[k]
+                else:
+                    ok1, lw1, _ = _assemble_llvm([perturbs[i].asm], tmpdir, f"acc_eq_l1_{i}")
+                    if not ok1:
+                        ora_ok[i] = False
+                    elif k_enc[k] != lw1[0]:
+                        get_st(perturbs[i].pclass)["byte_mm"] += 1
+                        issues.append(f"BYTE-MM  [{perturbs[i].pclass}] {perturbs[i].asm}: ky=0x{k_enc[k]:08x} llvm=0x{lw1[0]:08x}")
+                    else:
+                        get_st(perturbs[i].pclass)["acc_both"] += 1
+
+    gas_idx = 0
+    for i, p in enumerate(perturbs):
+        if ora_ok[i] and ky_ok[i]:
+            continue
+        st = get_st(p.pclass)
+        if (not ora_ok[i]) and (not ky_ok[i]):
+            st["rej_both"] += 1
+            continue
+        gas_idx += 1
+        gas_ok = _probe_gas_fpsimd_single(p.asm, tmpdir, f"acc_g_{gas_idx}")
+        adjudicated = False
+        for tag, pred in ADJUDICATED_ACCEPT_RULES:
+            if pred(p.asm, ky_ok[i], ora_ok[i], gas_ok):
+                st["adj"] += 1
+                adjudicated = True
+                break
+        if adjudicated:
+            continue
+        if ky_ok[i] and not ora_ok[i]:
+            st["ky_only"] += 1
+            issues.append(
+                f"KY-ACC   [{p.pclass}] {p.asm:52s} | llvm=REJ gas={'ACC' if gas_ok else 'REJ'} | llvm_err={ora_err.get(i, '')[:55]}"
+            )
+        else:
+            st["ora_only"] += 1
+            issues.append(
+                f"KY-REJ   [{p.pclass}] {p.asm:52s} | llvm=ACC gas={'ACC' if gas_ok else 'REJ'} | ky_err={ky_err.get(i, '')[:55]}"
+            )
+
+    lit_fails, lit_st, lit_issues = _run_fp_literal_range_acceptance(kyogre, tmpdir)
+    class_stats["lit_range"] = lit_st
+    issues.extend(lit_issues)
+
+    total_fails = sum(st["byte_mm"] + st["ky_only"] + st["ora_only"] for st in class_stats.values())
+    return total_fails, class_stats, issues
+
+
+# ---------------------------------------------------------------------------
 # Main Audit Runner
 # ---------------------------------------------------------------------------
 
@@ -1213,6 +1800,27 @@ def run_audit(args) -> int:
 
     tmpdir = tempfile.mkdtemp(prefix="a64_fpsimd_", dir="/tmp/opencode" if os.path.isdir("/tmp/opencode") else None)
     try:
+        if args.only_accept:
+            acc_fails, acc_stats, acc_issues = run_differential_acceptance_fpsimd(
+                kyogre, cases, tmpdir, full=args.full, verbose=args.verbose
+            )
+            elapsed = time.time() - t0
+            tot_p = sum(s["acc_both"] + s["rej_both"] + s["byte_mm"] + s["ky_only"] + s["ora_only"] + s["adj"]
+                        for s in acc_stats.values())
+            print(f"=== AArch64 FP/SIMD Differential Acceptance ({'FULL' if args.full else 'DEFAULT'}, {tot_p} cases) [{elapsed:.2f}s] ===")
+            for cls in sorted(acc_stats):
+                s = acc_stats[cls]
+                print(
+                    f"  [{cls:10s}] acc_both={s['acc_both']:5d}  rej_both={s['rej_both']:5d}  "
+                    f"byte_mm={s['byte_mm']:3d}  ky_only={s['ky_only']:4d}  ora_only={s['ora_only']:4d}  adj={s['adj']:3d}"
+                )
+            if acc_issues:
+                lim = len(acc_issues) if args.verbose else 80
+                print(f"  --- Mismatches ({len(acc_issues)}, showing {min(len(acc_issues), lim)}) ---")
+                for ln in acc_issues[:lim]:
+                    print("    " + ln)
+            return 1 if acc_fails else 0
+
         # ---- 1. Oracle Assembly (GNU as + LLVM mc) ----
         plain_lines = [c.oracle_asm or c.asm for c in plain_cases]
         ok_g, gas_words, err_g = _assemble_gas(plain_lines, tmpdir, "plain")
@@ -1415,9 +2023,16 @@ def run_audit(args) -> int:
                 else:
                     inv_fail.append((invalids[idx], msg))
 
+        # ---- 5b. Differential Operand Acceptance ----
+        acc_fails, acc_stats, acc_issues = run_differential_acceptance_fpsimd(
+            kyogre, cases, tmpdir, full=args.full, verbose=args.verbose
+        )
+
         # ---- 6. Summary & Reporting ----
         elapsed = time.time() - t0
         total_valid = len(all_cases)
+        tot_acc = sum(s["acc_both"] + s["rej_both"] + s["byte_mm"] + s["ky_only"] + s["ora_only"] + s["adj"]
+                      for s in acc_stats.values())
         print(f"=== AArch64 FP/SIMD ISA Audit ({'FULL' if args.full else 'DEFAULT'}) [{elapsed:.2f}s] ===")
         print(f"Oracle disagreements (GNU as vs LLVM mc): {len(oracle_disagreements)}")
         print(f"Encoding parity : {enc_pass}/{total_valid} pass, {len(enc_mismatch)} mismatch, {len(enc_fail)} assemble-fail")
@@ -1429,6 +2044,13 @@ def run_audit(args) -> int:
             f"deferred={sw_cls_counts['deferred_with_reason']}, MISSING={sw_cls_counts['MISSING']}"
         )
         print(f"Invalid rejects : {inv_pass}/{len(invalids)} rejected, {len(inv_fail)} wrongly-accepted")
+        print(f"Diff acceptance : {tot_acc} cases, {acc_fails} failures")
+        for cls in sorted(acc_stats):
+            s = acc_stats[cls]
+            print(
+                f"  [{cls:10s}] acc_both={s['acc_both']:5d}  rej_both={s['rej_both']:5d}  "
+                f"byte_mm={s['byte_mm']:3d}  ky_only={s['ky_only']:4d}  ora_only={s['ora_only']:4d}  adj={s['adj']:3d}"
+            )
 
         if args.verbose or args.report:
             if oracle_disagreements:
@@ -1471,10 +2093,14 @@ def run_audit(args) -> int:
                 print(f"\n--- Invalid Forms Wrongly Accepted ({len(inv_fail)}) ---")
                 for ic, msg in inv_fail:
                     print(f"  [{ic.category}] {ic.asm} ({ic.reason}): {msg}")
+            if acc_issues:
+                print(f"\n--- Differential Acceptance Mismatches ({len(acc_issues)}) ---")
+                for ln in acc_issues[:60]:
+                    print("  " + ln)
 
         failed = bool(
             enc_mismatch or enc_fail or dis_unknown or dis_text_fail or dis_rt_fail
-            or sw_wrong or sw_missing or inv_fail
+            or sw_wrong or sw_missing or inv_fail or acc_fails
         )
         return 1 if failed else 0
     finally:
@@ -1484,8 +2110,9 @@ def run_audit(args) -> int:
 def main():
     ap = argparse.ArgumentParser(description="AArch64 FP/SIMD ISA audit for Kyogre")
     ap.add_argument("--kyogre", default="./kyogre", help="Path to kyogre binary")
-    ap.add_argument("--full", action="store_true", help="Exhaustive mode (200k sweep)")
+    ap.add_argument("--full", action="store_true", help="Exhaustive mode (200k sweep + full diff acceptance)")
     ap.add_argument("--sweep", type=int, default=25000, help="Number of words to sweep (default 25000)")
+    ap.add_argument("--only-accept", action="store_true", help="Run only differential operand acceptance phase")
     ap.add_argument("-v", "--verbose", action="store_true", help="Show failure details")
     ap.add_argument("--report", action="store_true", help="Show detailed report")
     args = ap.parse_args()

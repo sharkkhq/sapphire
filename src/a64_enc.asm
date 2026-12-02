@@ -2279,6 +2279,9 @@ enc_mov_imm:
     b .mn_loop
 
 .try_bm:
+    // ORR (immediate) encodes Rd=31 as SP/WSP, never XZR/WZR!
+    cmp x20, 31
+    b.eq .err
     mov x0, x21
     mov x1, 32
     mov x2, 64
@@ -2441,21 +2444,76 @@ enc_add_sub:
     mov x14, 1
 
 .do_ext_reg:
+    // Rn=31 must be SP/WSP, never XZR/WZR
+    cmp x25, 31
+    b.ne .ext_rn_ok
+    cmp x24, RCLS_SP
+    b.eq .ext_rn_ok
+    cmp x24, RCLS_WSP
+    b.ne .fail
+.ext_rn_ok:
+    // If !set_flags, Rd=31 must be SP/WSP, never XZR/WZR
+    cbnz x21, .ext_rd_ok
+    cmp x27, 31
+    b.ne .ext_rd_ok
+    cmp x26, RCLS_SP
+    b.eq .ext_rd_ok
+    cmp x26, RCLS_WSP
+    b.ne .fail
+.ext_rd_ok:
+    // Compute rm64 = is_r64(rm_cls) into x13
+    mov x13, 0
+    cmp x11, RCLS_X
+    b.ne .ext_rm64_done
+    mov x13, 1
+.ext_rm64_done:
     // opt default = sf ? 3 (uxtx) : 2 (uxtw)
     mov x15, 2
     add x15, x15, x8            // opt
     mov x16, 0                  // imm3
-    cbz x9, .emit_ext
+    cbz x9, .ext_nomod
     ldr x0, [x9, AO_KIND]
     cmp x0, AOP_MOD
     b.ne .fail
     ldr x0, [x9, AO_A]
     cmp x0, AMOD_LSL
-    b.eq .ext_amt
+    b.eq .ext_lsl
     bl mod_to_ext
     cmp x0, 0
     b.lt .fail
     mov x15, x0
+    // Validate Rm width against extend option:
+    // sf==0 (W): Rm must be W (rm64 == 0)
+    // sf==1 (X): uxtx(3)/sxtx(7) require X (rm64 == 1); others require W (rm64 == 0)
+    cbz x8, .ext_req_w
+    cmp x15, 3
+    b.eq .ext_req_x
+    cmp x15, 7
+    b.eq .ext_req_x
+.ext_req_w:
+    cbnz x13, .fail
+    b .ext_amt
+.ext_req_x:
+    cbz x13, .fail
+    b .ext_amt
+.ext_lsl:
+    // LSL requires explicit shift amount
+    ldr x0, [x9, AO_B]
+    cbz x0, .fail
+    // sf==0 requires W (opt=2); sf==1 uses opt=3 for X, opt=2 for W
+    cbnz x8, .ext_lsl_x
+    cbnz x13, .fail
+    mov x15, 2
+    b .ext_amt
+.ext_lsl_x:
+    cbz x13, .fail
+    mov x15, 3                  // 64-bit LSL requires Xm (uxtx)
+    b .ext_amt
+.ext_nomod:
+    // No modifier: Rm width must match sf
+    cmp x13, x8
+    b.ne .fail
+    b .emit_ext
 .ext_amt:
     ldr x0, [x9, AO_B]
     cbz x0, .emit_ext
@@ -2540,6 +2598,23 @@ enc_add_sub:
     b .ret
 
 .as_imm:
+    // Rn=31 must be SP/WSP, never XZR/WZR
+    cmp x25, 31
+    b.ne .imm_rn_ok
+    cmp x24, RCLS_SP
+    b.eq .imm_rn_ok
+    cmp x24, RCLS_WSP
+    b.ne .fail
+.imm_rn_ok:
+    // If !set_flags, Rd=31 must be SP/WSP, never XZR/WZR
+    cbnz x21, .imm_rd_ok
+    cmp x27, 31
+    b.ne .imm_rd_ok
+    cmp x26, RCLS_SP
+    b.eq .imm_rd_ok
+    cmp x26, RCLS_WSP
+    b.ne .fail
+.imm_rd_ok:
     stp x8, x9, [sp, -16]!
     ldr x0, [x23, AO_E]
     bl expr.eval
@@ -2602,14 +2677,20 @@ enc_add_sub:
     b.ne .fail
     mov x13, 1
 .imm_chk12:
+    cbz x12, .imm_chk12_pos
+    cmn x12, 1
+    b.ne .err_imm
+    negs x11, x11
+    sbc x12, xzr, x12
     cbnz x12, .err_imm
+    eor x20, x20, 1
+.imm_chk12_pos:
     cmp x11, 4095
     b.hi .err_imm
     b .emit_imm
 .imm_auto:
     cbz x12, .imm_pos
-    // For cmp/cmn aliases, negative immediate -k flips cmp <-> cmn
-    cbz x22, .err_imm
+    // Negative immediate -k flips add <-> sub (and adds <-> subs, cmp <-> cmn)
     cmn x12, 1
     b.ne .err_imm
     negs x11, x11
@@ -3371,6 +3452,9 @@ encode_stmt:
     ldr x4, [x22, AO_KIND]
     cmp x4, AOP_REG
     b.ne .unsup
+    ldr x0, [x22, AO_A]
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x4, [x23, AO_KIND]
     cmp x4, AOP_IMM
     b.ne .unsup
@@ -3541,6 +3625,24 @@ encode_stmt:
     ldr x0, [x23, AO_E]
     bl expr.eval
     cbz x3, .done
+    cbnz x26, .mov_sp_imm64
+    // 32-bit W: must fit in signed or unsigned 32-bit
+    cbnz x1, .mov_sp_imm32_neg
+    lsr x4, x0, 32
+    cbnz x4, .unsup
+    b .mov_sp_imm_ok
+.mov_sp_imm32_neg:
+    cmn x1, 1
+    b.ne .unsup
+    asr x4, x0, 31
+    cmn x4, 1
+    b.ne .unsup
+    b .mov_sp_imm_ok
+.mov_sp_imm64:
+    cbz x1, .mov_sp_imm_ok
+    cmn x1, 1
+    b.ne .unsup
+.mov_sp_imm_ok:
     mov x1, 32
     mov x2, 64
     cmp x26, 0
@@ -3563,6 +3665,24 @@ encode_stmt:
     ldr x0, [x23, AO_E]
     bl expr.eval
     cbz x3, .done
+    cbnz x26, .mov_zr_imm64
+    // 32-bit W: must fit in signed or unsigned 32-bit
+    cbnz x1, .mov_zr_imm32_neg
+    lsr x4, x0, 32
+    cbnz x4, .unsup
+    b .mov_zr_imm_ok
+.mov_zr_imm32_neg:
+    cmn x1, 1
+    b.ne .unsup
+    asr x4, x0, 31
+    cmn x4, 1
+    b.ne .unsup
+    b .mov_zr_imm_ok
+.mov_zr_imm64:
+    cbz x1, .mov_zr_imm_ok
+    cmn x1, 1
+    b.ne .unsup
+.mov_zr_imm_ok:
     mov x2, x0                  // val
     mov x0, x26
     ldr x1, [x22, AO_B]
@@ -3657,6 +3777,9 @@ encode_stmt:
     ldr x4, [x22, AO_KIND]
     cmp x4, AOP_REG
     b.ne .unsup
+    ldr x0, [x22, AO_A]
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x4, [x23, AO_KIND]
     cmp x4, AOP_IMM
     b.ne .unsup
@@ -3721,6 +3844,19 @@ encode_stmt:
     b.lt .unsup
     cmp x21, 3
     b.gt .unsup
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     mov x26, x0                 // sf
@@ -3728,15 +3864,27 @@ encode_stmt:
     mov x9, 0                   // amt
     cmp x21, 3
     b.ne .mvn_em
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_MOD
+    b.ne .unsup
     ldr x0, [x24, AO_A]
     bl mod_to_shift
     cmp x0, 0
     b.lt .unsup
     mov x27, x0
     ldr x0, [x24, AO_B]
+    cbz x0, .unsup
     bl expr.eval
     cbz x3, .done
     mov x9, x0
+    mov x10, 32
+    cbz x26, .mvn_shchk
+    mov x10, 64
+.mvn_shchk:
+    cmp x9, 0
+    b.lt .unsup
+    cmp x9, x10
+    b.ge .unsup
 .mvn_em:
     lsl x0, x26, 31
     movz x1, 0x2a20, lsl 16
@@ -3840,6 +3988,13 @@ encode_stmt:
     ldr x4, [x23, AO_KIND]
     cmp x4, AOP_REG
     b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     mov x9, x0                  // sf
@@ -3975,6 +4130,16 @@ encode_stmt:
     ldr x4, [x24, AO_KIND]
     cmp x4, AOP_REG
     b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x24, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -4151,15 +4316,28 @@ encode_stmt:
     b .unsup
 
 .log_imm_chk:
-    // Logical immediate: if ands (opc==3), Rd cannot be SP/WSP
+    // No shift modifier allowed on logical immediate
+    cbnz x12, .unsup
+    // Logical immediate: if ands (opc==3), Rd cannot be SP/WSP;
+    // if and/orr/eor (opc!=3), Rd=31 must be SP/WSP, never XZR/WZR!
     cmp x27, 3
-    b.ne .log_imm
+    b.ne .log_imm_nonflags
     cbz x9, .log_imm
     ldr x4, [x9, AO_A]
     cmp x4, RCLS_SP
     b.eq .unsup
     cmp x4, RCLS_WSP
     b.eq .unsup
+    b .log_imm
+.log_imm_nonflags:
+    cbz x9, .log_imm
+    cmp x13, 31
+    b.ne .log_imm
+    ldr x4, [x9, AO_A]
+    cmp x4, RCLS_SP
+    b.eq .log_imm
+    cmp x4, RCLS_WSP
+    b.ne .unsup
 .log_imm:
     tst x26, 1
     b.eq .log_imm_ok
@@ -4175,6 +4353,24 @@ encode_stmt:
     ldr x14, [sp, 16]
     ldp x8, x13, [sp], 32
     cbz x3, .done
+    // Check 32-bit / 64-bit immediate width fit
+    cbnz x8, .log_imm_w64
+    cbnz x1, .log_imm_w32_neg
+    lsr x4, x0, 32
+    cbnz x4, .unsup
+    b .log_imm_wok
+.log_imm_w32_neg:
+    cmn x1, 1
+    b.ne .unsup
+    asr x4, x0, 31
+    cmn x4, 1
+    b.ne .unsup
+    b .log_imm_wok
+.log_imm_w64:
+    cbz x1, .log_imm_wok
+    cmn x1, 1
+    b.ne .unsup
+.log_imm_wok:
     tst x26, 1
     b.eq .log_imm_noinv
     mvn x0, x0
@@ -4456,10 +4652,13 @@ encode_stmt:
     cmp x4, RCLS_X
     b.ne .unsup
     ldr x4, [x24, AO_A]
-    cmp x4, RCLS_X
-    b.eq .pacga_ok
     cmp x4, RCLS_SP
+    b.eq .pacga_ok
+    cmp x4, RCLS_X
     b.ne .unsup
+    ldr x4, [x24, AO_B]
+    cmp x4, 31
+    b.eq .unsup
 .pacga_ok:
     movz x0, 0x3000
     movk x0, 0x9ac0, lsl 16
@@ -4603,6 +4802,25 @@ encode_stmt:
     bl is_r64
     mov x27, x0
 .dp2_em:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x24, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     lsl x0, x27, 31
     movz x1, 0x1ac0, lsl 16
     orr x0, x0, x1
@@ -4619,6 +4837,25 @@ encode_stmt:
     b .mul_em
 .dm_mneg: mov x26, 1
 .mul_em:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x24, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -4640,6 +4877,24 @@ encode_stmt:
 .dm_smulh: movz x0, 0x7c00
     movk x0, 0x9b40, lsl 16
 .mulh_em:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x4, [x24, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
     ldr x2, [x24, AO_B]
     orr x0, x0, x2, lsl 16
     ldr x2, [x23, AO_B]
@@ -4774,6 +5029,31 @@ encode_stmt:
     b .madd_go
 .do_msub: mov x26, 1
 .madd_go:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x25, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x24, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x25, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -4859,10 +5139,13 @@ encode_stmt:
     cmp x4, RCLS_X
     b.ne .unsup
     ldr x4, [x23, AO_A]
-    cmp x4, RCLS_X
-    b.eq .pa2_ok
     cmp x4, RCLS_SP
+    b.eq .pa2_ok
+    cmp x4, RCLS_X
     b.ne .unsup
+    ldr x4, [x23, AO_B]
+    cmp x4, 31
+    b.eq .unsup
 .pa2_ok:
     ldr x0, [x26, 8]            // base_word
     ldr x4, [x26, 16]           // flags: 0=op0->Rd(0),op1->Rn(5); 1=op0->Rn(5),op1->Rm(0)
@@ -4895,6 +5178,13 @@ encode_stmt:
     bl is_r64
     add x26, x0, 2
 .o1_go:
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -4921,9 +5211,29 @@ encode_stmt:
 .ext_uh: mov x26, 2
     mov x27, 15
 .ext_go:
+    // Source operand must be W (never X/SP/WSP)
+    ldr x4, [x23, AO_A]
+    cmp x4, RCLS_W
+    b.ne .unsup
+    // Destination must be X or W (never SP/WSP)
+    ldr x0, [x22, AO_A]
+    bl is_zr_gp
+    cbz x0, .unsup
+    // sxtw requires X destination
+    cmp x27, 31
+    b.ne .ext_chk_u
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+.ext_chk_u:
+    // uxtb/uxth (x26 == 2) always encode as 32-bit ubfm (sf=0, N=0) even for Xd
+    mov x9, 0
+    cmp x26, 2
+    b.eq .ext_em
     ldr x0, [x22, AO_A]
     bl is_r64
     mov x9, x0
+.ext_em:
     lsl x0, x9, 31
     orr x0, x0, x26, lsl 29
     movz x1, 0x1300, lsl 16
@@ -5099,6 +5409,12 @@ encode_stmt:
 .cset_go:
     cmp x21, 2
     b.ne .unsup
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x0, [x22, AO_A]
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x2, [x23, AO_A]
     cmp x2, 14
     b.ge .unsup                 // al (14) and nv (15) invalid on cset/csetm
@@ -5131,6 +5447,12 @@ encode_stmt:
 .cinc_go:
     cmp x21, 3
     b.ne .unsup
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
     ldr x3, [x24, AO_A]
     cmp x3, 14
     b.ge .unsup                 // al (14) and nv (15) invalid on cinc/cinv/cneg
@@ -5138,6 +5460,9 @@ encode_stmt:
     ldr x5, [x23, AO_A]
     cmp x4, x5
     b.ne .unsup
+    mov x0, x4
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -5202,6 +5527,12 @@ encode_stmt:
 .ccmp_go:
     cmp x21, 4
     b.ne .unsup
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x0, [x22, AO_A]
+    bl is_zr_gp
+    cbz x0, .unsup
     ldr x0, [x24, AO_E]
     bl expr.eval
     cbz x3, .done
@@ -5530,9 +5861,16 @@ encode_stmt:
     b.ne .unsup
 .stxp_ok:
     ldr x6, [x25, AO_A]
-    cbnz x6, .unsup             // must be [Rn] (no pre/post/reg)
-    ldr x6, [x25, AO_E]
-    cbnz x6, .unsup             // no offset allowed
+    cbnz x6, .unsup             // must be [Rn] or [Rn, #0] (no pre/post/reg)
+    ldr x0, [x25, AO_E]
+    cbz x0, .stxp_off_ok
+    str x4, [sp, -16]!
+    bl expr.eval
+    ldr x4, [sp], 16
+    cbz x3, .done
+    orr x0, x0, x1
+    cbnz x0, .unsup
+.stxp_off_ok:
     // Unpredictable checks: Ws==Rt || Ws==Rt2 || (Ws==Rn && Rn!=31)
     ldr x6, [x22, AO_B]         // Ws
     ldr x7, [x23, AO_B]         // Rt
@@ -5707,8 +6045,15 @@ encode_stmt:
 .ldxp_ok:
     ldr x6, [x24, AO_A]
     cbnz x6, .unsup
-    ldr x6, [x24, AO_E]
-    cbnz x6, .unsup
+    ldr x0, [x24, AO_E]
+    cbz x0, .ldxp_off_ok
+    str x4, [sp, -16]!
+    bl expr.eval
+    ldr x4, [sp], 16
+    cbz x3, .done
+    orr x0, x0, x1
+    cbnz x0, .unsup
+.ldxp_off_ok:
     // Unpredictable: Rt == Rt2
     ldr x6, [x22, AO_B]
     ldr x7, [x23, AO_B]
@@ -5757,8 +6102,15 @@ encode_stmt:
     b.ne .unsup
     ldr x6, [x24, AO_A]
     cbnz x6, .unsup
-    ldr x6, [x24, AO_E]
-    cbnz x6, .unsup
+    ldr x0, [x24, AO_E]
+    cbz x0, .stxr_off_ok
+    str x9, [sp, -16]!
+    bl expr.eval
+    ldr x9, [sp], 16
+    cbz x3, .done
+    orr x0, x0, x1
+    cbnz x0, .unsup
+.stxr_off_ok:
     // Unpredictable checks: Ws==Rt || (Ws==Rn && Rn!=31)
     ldr x6, [x22, AO_B]
     ldr x7, [x23, AO_B]
@@ -5859,9 +6211,9 @@ encode_stmt:
     cbz x3, .done
     mov x16, x0
     cmp x16, 0
-    b.lt .unsup
+    b.lt .prfm_auto_ur
     tst x16, 7
-    b.ne .unsup
+    b.ne .prfm_auto_ur
     lsr x16, x16, 3
     cmp x16, 4095
     b.hi .unsup
@@ -5871,6 +6223,12 @@ encode_stmt:
     orr x0, x0, x14, lsl 5
     orr x0, x0, x15
     b .emit_w
+.prfm_auto_ur:
+    cmn x16, 256
+    b.lt .unsup
+    cmp x16, 255
+    b.gt .unsup
+    b .prfum_em
 .prfum_go:
     ldr x4, [x23, AO_KIND]
     cmp x4, AOP_MEM
@@ -5901,8 +6259,9 @@ encode_stmt:
     str x15, [sp, -16]!
     ldr x0, [x23, AO_E]
     mov x1, 19
-    mov x2, 1
-    ldr x3, [x19, AI_LINE]
+    ldr x2, [x19, AI_FILE]
+    ldr x3, [x23, AO_LINE]
+    mov x4, elf64_obj.R_AARCH64_LD_PREL_LO19
     bl enc_branch_rel
     ldr x15, [sp], 16
     cbz x1, .done
@@ -5928,10 +6287,16 @@ encode_stmt:
     b .unsup
 .lit_ldr:
     ldr x0, [x22, AO_A]
+    bl is_zr_gp
+    cbz x0, .unsup
+    ldr x0, [x22, AO_A]
     bl is_r64
     mov x26, x0
     b .lit_go
 .lit_sw:
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
     mov x26, 2
 .lit_go:
     ldr x0, [x23, AO_E]
@@ -6041,8 +6406,15 @@ encode_stmt:
     b.ne .unsup
     ldr x4, [x23, AO_A]
     cbnz x4, .unsup
-    ldr x4, [x23, AO_E]
-    cbnz x4, .unsup
+    ldr x0, [x23, AO_E]
+    cbz x0, .ldapr_off_ok
+    str x10, [sp, -16]!
+    bl expr.eval
+    ldr x10, [sp], 16
+    cbz x3, .done
+    orr x0, x0, x1
+    cbnz x0, .unsup
+.ldapr_off_ok:
     ldr x4, [x22, AO_A]
     cmp x10, 9
     b.ne .ldapr_bh
@@ -6223,8 +6595,15 @@ encode_stmt:
     b.ne .unsup
     ldr x4, [x23, AO_A]
     cbnz x4, .unsup
-    ldr x4, [x23, AO_E]
-    cbnz x4, .unsup
+    ldr x0, [x23, AO_E]
+    cbz x0, .ex2_off_ok
+    stp x9, x10, [sp, -16]!
+    bl expr.eval
+    ldp x9, x10, [sp], 16
+    cbz x3, .done
+    orr x0, x0, x1
+    cbnz x0, .unsup
+.ex2_off_ok:
     cmp x10, 9
     b.ne .ex2_bh
     ldr x0, [x22, AO_A]
@@ -6445,7 +6824,10 @@ encode_stmt:
     add x17, x16, 2             // opt = idx64 ? 3 : 2
     mov x8, 0                   // S = 0
     ldr x0, [x23, AO_F]         // mem_mod_kind
-    cbz x0, .ls_reg_em
+    cbnz x0, .ls_reg_hasmod
+    cbz x16, .unsup             // [Xn, Wm] without extend is invalid
+    b .ls_reg_em
+.ls_reg_hasmod:
     cmp x0, AMOD_LSL
     b.eq .ls_rm_lsl
     stp x10, x11, [sp, -32]!
@@ -6470,6 +6852,8 @@ encode_stmt:
     b .ls_rm_amt
 .ls_rm_lsl:
     cbz x16, .unsup             // lsl requires X index
+    ldr x0, [x23, AO_G]
+    cbz x0, .unsup              // lsl requires explicit shift amount
 .ls_rm_amt:
     ldr x0, [x23, AO_G]
     cbz x0, .ls_reg_em

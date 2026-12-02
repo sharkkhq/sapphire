@@ -15,6 +15,9 @@
     - Decoded by Kyogre: **92,593** (**0** wrong / unallocated / text-mismatch)
     - Unknown (`dword`) classification: `oracle_unallocated=101,738`, `base_isa_lane3=234`, `deferred_with_reason=5,435`, **`MISSING=0`**
   - Invalid forms rejected with diagnostic + non-zero exit: **94 / 94**
+  - Differential operand acceptance (vs `llvm-mc`, cross-checked w/ GNU `as`):
+    - Full (`--full`): **63,481** cases (**5,361** acc-both byte-identical, **57,861** rej-both, **0** byte-mismatches, **0** un-adjudicated disagreements, **259** adjudicated `llvm-mc` bugs/laxity)
+    - Default: **15,223** cases (**2,532** acc-both byte-identical, **12,604** rej-both, **0** failures, **87** adjudicated)
 
 ## Disassembly Text-Parity Normalization Rules
 
@@ -31,6 +34,10 @@ Every valid form and every Kyogre-decoded word in the sweep is compared textuall
 
 - **GNU `objdump` 2.47 lax `FMLAL`/`FMLSL` bit 22 (`sz_lo`):** GNU `objdump` decodes `0x4e6ceed3` / `0x6e61cd50` (bit 22 = 1) as `fmlal`/`fmlal2`, whereas `llvm-mc --disassemble` rejects them as invalid. Per Arm ARM (DDI 0487 C7.2.104), bit 22 is fixed `0`. Kyogre follows the Arm ARM and LLVM (emits `dword`).
 - **Don't-care bits on decode:** Per Arm ARM, `DUP (general)` upper `imm5` bits, `INS (element)` low `imm4` bits, and `FCMP/FCMPE #0.0` `Rm` bits (`(0)(0)(0)(0)(0)`) are ignored on decode and encoded as `0`. Kyogre matches both GNU `objdump` and `llvm-mc`.
+- **LLVM `fmov h/s/d, #0.0` pseudo-alias:** Per Arm ARM (C7.2.109), `0.0` is not an encodable FP8 immediate (`VFPExpandImm` has no zero). GNU `as` and Kyogre reject it; `llvm-mc` rewrites it to `fmov h/s/d, wzr/xzr`.
+- **LLVM `scvtf`/`ucvtf` scalar GP fixed-point `fbits` silent truncation:** Per Arm ARM (C7.2.257), `fbits` must be `1..32` (`W`) or `1..64` (`X`). GNU `as` and Kyogre reject out-of-range values (`-1`, `0`, `33`, `64`, `65`); `llvm-mc` 23.1.3 silently masks `64 - fbits` to 6 bits.
+- **LLVM `ext` immediate silent wrap:** Per Arm ARM (C7.2.46), `EXT` index must be `0..7` (`.8b`) or `0..15` (`.16b`). GNU `as` and Kyogre reject `-1`/`8`/`16`; `llvm-mc` 23.1.3 silently wraps `imm4`.
+- **LLVM `ld1..4`/`st1..4`/`ld1r..4r` post-index `xzr`:** Per Arm ARM (C7.2.126), `Rm = 31` encodes the immediate-offset form, not `xzr` (`Xm` is `X0..X30` only). GNU `as` and Kyogre reject `xzr`; `llvm-mc` silently encodes it as the immediate post-index form.
 
 ---
 

@@ -1707,6 +1707,12 @@ try_encode:
 .a3_emit:
     ldr x4, [x22, a64_enc.AO_B] // rt1
     ldr x5, [x23, a64_enc.AO_B] // rt2
+    // Reject constrained unpredictable ldp Rt == Rt2 (matching GP ldp & llvm-mc)
+    cbz x26, .a3_ov_ok
+    cbnz x27, .a3_ov_ok
+    cmp x4, x5
+    b.eq .te_unsup
+.a3_ov_ok:
     ldr x6, [x24, a64_enc.AO_B] // rn
     lsl x2, x9, 30
     movz x15, 0x2c00, lsl 16
@@ -6148,6 +6154,12 @@ align 4
     cbnz x14, .te_unsup
     cbz x26, .te_unsup          // .1d illegal
 .c11_64mask:
+    // Allow 64-bit unsigned (hi==0) or signed negative (hi==-1 && bit63==1); reject >= 2^64 or < -2^63
+    cbz x1, .c11_m64_fit
+    cmn x1, 1
+    b.ne .te_unsup
+    tbz x0, 63, .te_unsup
+.c11_m64_fit:
     // Verify each of 8 bytes of x0 is 0x00 or 0xff, pack into 8-bit imm8 in x9
     mov x9, 0
     mov x10, 0
@@ -6230,12 +6242,9 @@ align 4
     orr x6, x6, x10
     b .c11_emit
 .c11_b:
-    // sz == 0 (8b/16b): movi only, optional lsl #0
+    // sz == 0 (8b/16b): movi only, no shift modifier (Arm ARM C7.2.193)
     cbnz x8, .te_unsup
-    cbz x14, .c11_b_ok
-    cmp x14, a64_enc.AMOD_LSL
-    b.ne .te_unsup
-    cbnz x15, .te_unsup
+    cbnz x14, .te_unsup
 .c11_b_ok:
     mov x6, 0x0e
 .c11_emit:
