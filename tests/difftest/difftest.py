@@ -101,6 +101,7 @@ class TestVector:
     buf_inits: Dict[str, BufInit] = field(default_factory=dict)
     expect_ret0: Optional[int] = None
     expect_ret1: Optional[int] = None
+    expect_ret0_cstr: Optional[bytes] = None
     expect_mem: Dict[Tuple[str, int, Optional[int]], bytes] = field(default_factory=dict)
 
 
@@ -111,6 +112,8 @@ class Spec:
     source: str = ""
     ref_aapcs64: str = ""  # "src/sys.asm:strlen" or file path
     ref_consts: List[str] = field(default_factory=list)
+    preambles: List[str] = field(default_factory=list)
+    pin_state: str = ""
     args: List[ParamDecl] = field(default_factory=list)
     auxs: List[ParamDecl] = field(default_factory=list)
     compares: List[CompareItem] = field(default_factory=list)
@@ -419,6 +422,10 @@ def parse_spec(path: Path) -> Spec:
                 spec.ref_aapcs64 = tokens[1]
             elif cmd == "ref_const":
                 spec.ref_consts.append(" ".join(tokens[1:]))
+            elif cmd == "preamble":
+                spec.preambles.append(" ".join(tokens[1:]))
+            elif cmd == "pin_state":
+                spec.pin_state = tokens[1]
             elif cmd == "arg":
                 name, kind = tokens[1], tokens[2]
                 if kind not in ("u64", "cstr", "buf", "outbuf", "struct"):
@@ -433,7 +440,7 @@ def parse_spec(path: Path) -> Spec:
                 spec.auxs.append(ParamDecl(name=name, kind=kind, is_aux=True))
             elif cmd == "compare":
                 what = tokens[1]
-                if what in ("ret0", "ret1"):
+                if what in ("ret0", "ret1", "ret0_cstr", "stderr"):
                     spec.compares.append(CompareItem(kind=what))
                 elif what == "mem":
                     bname, start, end = parse_mem_ref(tokens[2])
@@ -454,6 +461,8 @@ def parse_spec(path: Path) -> Spec:
                             vec.expect_ret0 = parse_int(ev)
                         elif ek == "ret1":
                             vec.expect_ret1 = parse_int(ev)
+                        elif ek == "ret0_cstr":
+                            vec.expect_ret0_cstr = parse_bytes_expr(ev)
                         elif ek.startswith("mem:"):
                             mref = parse_mem_ref(ek[4:])
                             vec.expect_mem[mref] = parse_bytes_expr(ev)
@@ -580,7 +589,8 @@ def emit_byte_directives(data: bytes) -> List[str]:
 def gen_driver_x64(spec: Spec) -> str:
     buf_slots = spec.all_buf_slots()
     n_regions = len(buf_slots)
-    mem_compares = [c for c in spec.compares if c.kind == "mem"]
+    mem_compares = [c for c in spec.compares if c.kind in ("mem", "ret0_cstr")]
+    has_cstr_cmp = any(c.kind == "ret0_cstr" for c in spec.compares)
     slot_by_name = {p.name: p.slot_idx for p in buf_slots}
 
     L: List[str] = []
@@ -691,12 +701,30 @@ def gen_driver_x64(spec: Spec) -> str:
         a("    ret")
         a("")
 
+    if has_cstr_cmp:
+        a("emit_cstr:")
+        a("    mov rdi, qword [rel res_ret0]")
+        a("    xor esi, esi")
+        a("    test rdi, rdi")
+        a("    jz .go")
+        a(".lp:")
+        a("    cmp byte [rdi + rsi], 0")
+        a("    je .go")
+        a("    add rsi, 1")
+        a("    jmp .lp")
+        a(".go:")
+        a("    jmp emit_mem")
+        a("")
+
     # run_checked: preserves rdi..r9 into target_impl.<routine>, checks SP & callee-saved
     a("run_checked:")
     a("    pop r10")
     a("    mov qword [rel tramp_ret], r10")
     for reg, canary in X64_CALLEE_SAVED:
-        a(f"    mov {reg}, 0x{canary:016x}")
+        if spec.pin_state and reg == "r15":
+            a("    mov r15, qword [rel pin_state_ptr]")
+        else:
+            a(f"    mov {reg}, 0x{canary:016x}")
     a("    mov qword [rel saved_sp], rsp")
     a(f"    call target_impl.{spec.routine}")
     a("    mov qword [rel res_ret0], rax")
@@ -707,7 +735,10 @@ def gen_driver_x64(spec: Spec) -> str:
     a("    mov rsp, qword [rel saved_sp]")
     a("    xor ecx, ecx")
     for bit, (reg, canary) in enumerate(X64_CALLEE_SAVED):
-        a(f"    mov rdx, 0x{canary:016x}")
+        if spec.pin_state and reg == "r15":
+            a("    mov rdx, qword [rel pin_state_ptr]")
+        else:
+            a(f"    mov rdx, 0x{canary:016x}")
         a(f"    cmp {reg}, rdx")
         a(f"    je .ok_{reg}")
         a(f"    or ecx, {1 << bit}")
@@ -761,7 +792,14 @@ def gen_driver_x64(spec: Spec) -> str:
                 elif net > 0:
                     a(f"    add rax, {net}")
                 a(f"    mov qword [rdi + {patch.offset}], rax")
-        # 3. Load argument registers
+        # 3. Load pin_state_ptr (if configured) and argument registers
+        if spec.pin_state:
+            pslot = slot_by_name[spec.pin_state]
+            psz = len(vec.buf_inits[spec.pin_state].data)
+            a(f"    mov rax, qword [rel region_guards + {pslot * 8}]")
+            if psz > 0:
+                a(f"    sub rax, {psz}")
+            a("    mov qword [rel pin_state_ptr], rax")
         for ai, p in enumerate(spec.args):
             reg = X64_ARG_REGS[ai]
             if p.kind == "u64":
@@ -774,8 +812,11 @@ def gen_driver_x64(spec: Spec) -> str:
                     a(f"    sub {reg}, {sz}")
         # 4. Invoke checked
         a("    call run_checked")
-        # 5. Emit compared memory slices
+        # 5. Emit compared memory slices / ret0_cstr
         for mc in mem_compares:
+            if mc.kind == "ret0_cstr":
+                a("    call emit_cstr")
+                continue
             tslot = slot_by_name[mc.buf_name]
             tsz = len(vec.buf_inits[mc.buf_name].data)
             end = tsz if mc.end is None else min(mc.end, tsz)
@@ -803,6 +844,7 @@ def gen_driver_x64(spec: Spec) -> str:
     a("align 8")
     a("tramp_ret:    qword 0")
     a("saved_sp:     qword 0")
+    a("pin_state_ptr: qword 0")
     a("tmp_guard:    qword 0")
     a("emit_ptr:     qword 0")
     a("emit_len:     qword 0")
@@ -852,7 +894,8 @@ def a64_add_imm(L: List[str], dst: str, src: str, delta: int, tmp: str = "x11") 
 def gen_driver_a64(spec: Spec) -> str:
     buf_slots = spec.all_buf_slots()
     n_regions = len(buf_slots)
-    mem_compares = [c for c in spec.compares if c.kind == "mem"]
+    mem_compares = [c for c in spec.compares if c.kind in ("mem", "ret0_cstr")]
+    has_cstr_cmp = any(c.kind == "ret0_cstr" for c in spec.compares)
     slot_by_name = {p.name: p.slot_idx for p in buf_slots}
 
     L: List[str] = []
@@ -968,12 +1011,34 @@ def gen_driver_a64(spec: Spec) -> str:
         a("    ret")
         a("")
 
+    if has_cstr_cmp:
+        a("emit_cstr:")
+        a("    stp x29, x30, [sp, -16]!")
+        a("    adr x9, res_ret0")
+        a("    ldr x0, [x9]")
+        a("    mov x1, 0")
+        a("    cbz x0, .go")
+        a(".lp:")
+        a("    ldrb w2, [x0, x1]")
+        a("    cbz w2, .go")
+        a("    add x1, x1, 1")
+        a("    b .lp")
+        a(".go:")
+        a("    bl emit_mem")
+        a("    ldp x29, x30, [sp], 16")
+        a("    ret")
+        a("")
+
     # run_checked: preserves x0..x5 into target_impl.<routine>, checks SP & callee-saved
     a("run_checked:")
     a("    adr x9, tramp_ret")
     a("    str x30, [x9]")
     for reg, canary in A64_CALLEE_SAVED:
-        a(f"    movi {reg}, 0x{canary:016x}")
+        if spec.pin_state and reg == "x28":
+            a("    adr x9, pin_state_ptr")
+            a("    ldr x28, [x9]")
+        else:
+            a(f"    movi {reg}, 0x{canary:016x}")
     a("    mov x9, sp")
     a("    adr x10, saved_sp")
     a("    str x9, [x10]")
@@ -991,7 +1056,11 @@ def gen_driver_a64(spec: Spec) -> str:
     a("    mov sp, x11")
     a("    mov x10, 0")
     for bit, (reg, canary) in enumerate(A64_CALLEE_SAVED):
-        a(f"    movi x11, 0x{canary:016x}")
+        if spec.pin_state and reg == "x28":
+            a("    adr x9, pin_state_ptr")
+            a("    ldr x11, [x9]")
+        else:
+            a(f"    movi x11, 0x{canary:016x}")
         a(f"    cmp {reg}, x11")
         a(f"    b.eq .ok_{reg}")
         a(f"    mov x12, {1 << bit}")
@@ -1047,7 +1116,15 @@ def gen_driver_a64(spec: Spec) -> str:
                 a(f"    ldr x10, [x9, {tslot * 8}]")
                 a64_add_imm(L, "x10", "x10", -tsz + patch.addend)
                 a(f"    str x10, [x12, {patch.offset}]")
-        # 3. Load argument registers
+        # 3. Load pin_state_ptr (if configured) and argument registers
+        if spec.pin_state:
+            pslot = slot_by_name[spec.pin_state]
+            psz = len(vec.buf_inits[spec.pin_state].data)
+            a("    adr x9, region_guards")
+            a(f"    ldr x10, [x9, {pslot * 8}]")
+            a64_add_imm(L, "x10", "x10", -psz)
+            a("    adr x9, pin_state_ptr")
+            a("    str x10, [x9]")
         for ai, p in enumerate(spec.args):
             reg = A64_ARG_REGS[ai]
             if p.kind == "u64":
@@ -1060,8 +1137,11 @@ def gen_driver_a64(spec: Spec) -> str:
                 a64_add_imm(L, reg, reg, -sz)
         # 4. Invoke checked
         a("    bl run_checked")
-        # 5. Emit compared memory slices
+        # 5. Emit compared memory slices / ret0_cstr
         for mc in mem_compares:
+            if mc.kind == "ret0_cstr":
+                a("    bl emit_cstr")
+                continue
             tslot = slot_by_name[mc.buf_name]
             tsz = len(vec.buf_inits[mc.buf_name].data)
             end = tsz if mc.end is None else min(mc.end, tsz)
@@ -1086,6 +1166,7 @@ def gen_driver_a64(spec: Spec) -> str:
     a("align 8")
     a("tramp_ret:    qword 0")
     a("saved_sp:     qword 0")
+    a("pin_state_ptr: qword 0")
     a("tmp_guard:    qword 0")
     a("emit_ptr:     qword 0")
     a("emit_len:     qword 0")
@@ -1211,7 +1292,7 @@ def build_and_run(
     # Run with ulimit -c 0 so guard-page SIGSEGV tests never dump core
     cmd = ["bash", "-c", 'ulimit -c 0 2>/dev/null || true; exec "$@"', "--", *runner, str(bin_path)]
     proc = subprocess.run(cmd, capture_output=True)
-    mem_count = sum(1 for c in spec.compares if c.kind == "mem")
+    mem_count = sum(1 for c in spec.compares if c.kind in ("mem", "ret0_cstr"))
     records, dec_err = decode_stream(proc.stdout, mem_count)
     return TargetRun(
         abi=abi,
@@ -1250,7 +1331,9 @@ def run_diff_mode(
     mode: str,
     verbose: bool,
 ) -> bool:
-    portable_text = (root / spec.source).read_text(encoding="utf-8")
+    portable_body = (root / spec.source).read_text(encoding="utf-8")
+    prefix = "\n".join(spec.preambles) + ("\n" if spec.preambles else "")
+    portable_text = prefix + portable_body
     if mode == "reference":
         if not spec.ref_aapcs64:
             raise ValueError(f"{spec.path}: --mode reference requires 'ref_aapcs64' in spec")
@@ -1271,9 +1354,10 @@ def run_diff_mode(
         f"(sysv_x64 {x64_run.mode_label}: {spec.source} vs aapcs64 {a64_run.mode_label}: {a64_desc}) ==="
     )
 
-    mem_compares = [c for c in spec.compares if c.kind == "mem"]
+    mem_compares = [c for c in spec.compares if c.kind in ("mem", "ret0_cstr")]
     cmp_ret0 = any(c.kind == "ret0" for c in spec.compares)
     cmp_ret1 = any(c.kind == "ret1" for c in spec.compares)
+    cmp_stderr = any(c.kind == "stderr" for c in spec.compares)
 
     passed = 0
     failed = 0
@@ -1315,10 +1399,24 @@ def run_diff_mode(
                 xm = xr.mem_slices[mi]
                 am = ar.mem_slices[mi]
                 if xm != am:
-                    reasons.append(
-                        f"mem {mc.buf_name}[{mc.start}:{mc.end or ''}] mismatch: "
-                        f"sysv_x64={xm.hex()} vs aapcs64={am.hex()}"
-                    )
+                    if mc.kind == "ret0_cstr":
+                        reasons.append(f"ret0_cstr mismatch: sysv_x64={xm!r} vs aapcs64={am!r}")
+                    else:
+                        reasons.append(
+                            f"mem {mc.buf_name}[{mc.start}:{mc.end or ''}] mismatch: "
+                            f"sysv_x64={xm.hex()} vs aapcs64={am.hex()}"
+                        )
+            if vec.expect_ret0_cstr is not None:
+                cidx = next((mi for mi, mc in enumerate(mem_compares) if mc.kind == "ret0_cstr"), None)
+                if cidx is None:
+                    reasons.append("expect ret0_cstr not in compare list")
+                else:
+                    xm = xr.mem_slices[cidx]
+                    am = ar.mem_slices[cidx]
+                    if xm != vec.expect_ret0_cstr or am != vec.expect_ret0_cstr:
+                        reasons.append(
+                            f"expect ret0_cstr={vec.expect_ret0_cstr!r}, got sysv_x64={xm!r} aapcs64={am!r}"
+                        )
             if vec.expect_ret0 is not None:
                 if xr.ret0 != vec.expect_ret0 or ar.ret0 != vec.expect_ret0:
                     reasons.append(
@@ -1366,6 +1464,9 @@ def run_diff_mode(
     if a64_run.decode_error:
         failed += 1
         print(f"  FAIL aapcs64 stream decode: {a64_run.decode_error}")
+    if cmp_stderr and x64_run.stderr != a64_run.stderr:
+        failed += 1
+        print(f"  FAIL stderr mismatch:\n    sysv_x64={x64_run.stderr!r}\n    aapcs64 ={a64_run.stderr!r}")
     if failed == 0 and (x64_run.rc != 0 or a64_run.rc != 0):
         failed += 1
         print(f"  FAIL non-zero driver exit: sysv_x64={x64_run.rc} aapcs64={a64_run.rc}")
