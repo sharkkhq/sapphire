@@ -55,26 +55,7 @@ elseif_arch x86
 end
 EOF
 
-cp "$ROOT/src/x86_enc.asm" "$TMP/x86_enc_ct.asm"
-cat >> "$TMP/x86_enc_ct.asm" <<'EOF'
-if_arch aarch64
-    contract resolve_mem
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
-elseif_arch x86
-    contract resolve_mem
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-end
-EOF
+cp "$ROOT/src/x86_enc.asm" "$TMP/x86_enc_ct.asm"   # resolve_mem is contracted in src/ since WP12
 
 cp "$ROOT/src/x86_simd.asm" "$TMP/x86_simd_ct.asm"
 cat >> "$TMP/x86_simd_ct.asm" <<'EOF'
