@@ -18,10 +18,11 @@ struct ActiveFrame
     split_sub:    u64
     frame_size:   u64
     a64_preidx:   u64
+    call_align:   u64
     save_regs:    u8[32]
     save_dregs:   u8[32]
 end
-assert ActiveFrame.SIZE == 176
+assert ActiveFrame.SIZE == 184
 
 FR_ACTIVE     = ActiveFrame.active
 FR_ID         = ActiveFrame.frame_id
@@ -37,6 +38,7 @@ FR_SAVE_AREA  = ActiveFrame.save_area
 FR_SPLIT_SUB  = ActiveFrame.split_sub
 FR_FRAME_SZ   = ActiveFrame.frame_size
 FR_A64_PRE    = ActiveFrame.a64_preidx
+FR_CALL_ALIGN = ActiveFrame.call_align
 FR_SAVED      = ActiveFrame.save_regs
 FR_SAVED_D    = ActiveFrame.save_dregs
 FR_SIZE       = ActiveFrame.SIZE
@@ -928,11 +930,90 @@ emit_epilogue:
     ldp x29, x30, [sp], 128
     ret
 
+// is_portable_save_role(x0=role) -> x0=1 if lr, s0..s5, arg0..arg5, ret0..ret1, t0..t1 else 0
+is_portable_save_role:
+    ldrb w1, [x0]
+    cmp w1, 'l'
+    b.ne .ipsr_s
+    ldrb w2, [x0, 1]
+    cmp w2, 'r'
+    b.ne .ipsr_no
+    ldrb w2, [x0, 2]
+    cbnz w2, .ipsr_no
+    mov x0, 1
+    ret
+.ipsr_s:
+    cmp w1, 's'
+    b.ne .ipsr_t
+    ldrb w2, [x0, 1]
+    sub w2, w2, '0'
+    cmp w2, 5
+    b.hi .ipsr_no
+    ldrb w2, [x0, 2]
+    cbnz w2, .ipsr_no
+    mov x0, 1
+    ret
+.ipsr_t:
+    cmp w1, 't'
+    b.ne .ipsr_a
+    ldrb w2, [x0, 1]
+    sub w2, w2, '0'
+    cmp w2, 1
+    b.hi .ipsr_no
+    ldrb w2, [x0, 2]
+    cbnz w2, .ipsr_no
+    mov x0, 1
+    ret
+.ipsr_a:
+    cmp w1, 'a'
+    b.ne .ipsr_r
+    ldrb w2, [x0, 1]
+    cmp w2, 'r'
+    b.ne .ipsr_no
+    ldrb w2, [x0, 2]
+    cmp w2, 'g'
+    b.ne .ipsr_no
+    ldrb w2, [x0, 3]
+    sub w2, w2, '0'
+    cmp w2, 5
+    b.hi .ipsr_no
+    ldrb w2, [x0, 4]
+    cbnz w2, .ipsr_no
+    mov x0, 1
+    ret
+.ipsr_r:
+    cmp w1, 'r'
+    b.ne .ipsr_no
+    ldrb w2, [x0, 1]
+    cmp w2, 'e'
+    b.ne .ipsr_no
+    ldrb w2, [x0, 2]
+    cmp w2, 't'
+    b.ne .ipsr_no
+    ldrb w2, [x0, 3]
+    sub w2, w2, '0'
+    cmp w2, 1
+    b.hi .ipsr_no
+    ldrb w2, [x0, 4]
+    cbnz w2, .ipsr_no
+    mov x0, 1
+    ret
+.ipsr_no:
+    mov x0, 0
+    ret
+
 // ---- Parse `frame [save ...] [locals(...)] [align 16]` ----
 // parse_open(x0=mod, x1=scope, x2=bits, x3=toks, x4=ntoks, x5=pos_ptr, x6=file, x7=kw_line)
 //   Caller passes cond_depth at [sp+0] and out_fr* at [sp+8] (before call, so at [sp+176] and [sp+184] after prologue)
 //   Returns x0=ok(1/0)
 parse_open:
+    mov x10, 0
+    b parse_open_impl
+
+parse_open_portable:
+    mov x10, 1
+
+parse_open_impl:
     stp x29, x30, [sp, -176]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -942,7 +1023,8 @@ parse_open:
     // Local slots:
     // [sp, 88]=mod, [sp, 96]=scope, [sp, 104]=bits, [sp, 112]=kw_line
     // [sp, 120]=seen_save, [sp, 128]=seen_save_d, [sp, 136]=want_call_align
-    // [sp, 144]=fr* (ActiveFrame*), [sp, 152]=cond_depth, [sp, 160]=tmp_lname
+    // [sp, 144]=fr* (ActiveFrame*), [sp, 152]=cond_depth, [sp, 160]=tmp_lname, [sp, 168]=is_portable
+    str x10, [sp, 168]
     str x0, [sp, 88]
     str x1, [sp, 96]
     str x2, [sp, 104]
@@ -1087,6 +1169,13 @@ parse_open:
     ldr x0, [x0, kyogre.TK_TEXT]
     add x8, x8, 3
     str x8, [x21]
+    ldr x10, [sp, 168]          // is_portable
+    cbz x10, .sv_abi_resolve
+    mov x26, x0
+    bl is_portable_save_role
+    cbz x0, .err_port_role
+    mov x0, x26
+.sv_abi_resolve:
     bl core_abi.abi_resolve_role
     cbz x0, .err_save_reg
     cmp x0, 4                   // abi.lr on x86-64: 0-instruction no-op
@@ -1095,6 +1184,8 @@ parse_open:
     b.eq .sv_abi_gp
     cmp x0, 2
     b.ne .err_save_reg
+    ldr x10, [sp, 168]
+    cbnz x10, .err_port_role
     mov x26, x1
     mov x27, 1
     mov x9, x26
@@ -1106,6 +1197,8 @@ parse_open:
     b .sv_add_range
 
 .sv_phys:
+    ldr x10, [sp, 168]
+    cbnz x10, .err_port_phys
     mov x0, x25
     bl parse_save_reg
     cmp x0, 0
@@ -1454,6 +1547,7 @@ parse_open:
     b.ne .err_align
     mov x9, 1
     str x9, [sp, 136]           // want_call_align = 1
+    str x9, [x23, FR_CALL_ALIGN]
     b .po_clause_lp
 
 // ---- Compute Layout & Emit Prologue ----
@@ -1651,6 +1745,12 @@ parse_open:
 .err_save_reg:
     adr x2, .m_save_reg
     b .err_emit
+.err_port_phys:
+    adr x2, .m_port_phys
+    b .err_emit
+.err_port_role:
+    adr x2, .m_port_role
+    b .err_emit
 .err_save_rng:
     adr x2, .m_save_rng
     b .err_emit
@@ -1713,6 +1813,8 @@ parse_open:
 .m_hdr:      byte "unexpected token in 'frame' header", 0
 .m_clause:   byte "unknown clause in 'frame' (expected save, locals, or align)", 0
 .m_save_reg: byte "invalid register in 'frame save'", 0
+.m_port_phys: byte "physical register not allowed in portable 'frame save'", 0
+.m_port_role: byte "unavailable or unsupported ABI role in portable 'frame save'", 0
 .m_save_rng: byte "invalid register range in 'frame save'", 0
 .m_save_dup: byte "duplicate register in 'frame save'", 0
 .m_loc_lp:   byte "expected '(' after 'locals' in 'frame'", 0
