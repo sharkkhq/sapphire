@@ -14,6 +14,7 @@ TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp11_ct.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+python3 "$ROOT/tests/difftest/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp11_env.asm >/dev/null
 
 cat > "$TMP/deferred_contracts.asm" <<'EOF'
 // Deferred contracts for the 21 core.asm routines awaiting WP12/WP13/WP16/WP19/WP20
@@ -778,14 +779,14 @@ include once "$TMP/core_all.asm" as core
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    out=$(./kyogre advise -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm" 2>&1) || true
+    out=$(./kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm" 2>&1) || true
     c_p=$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] core\.' || true)
     if [ "$c_p" -ne 54 ] || printf '%s\n' "$out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: selfhost advise --abi $abi --contracts --strict (core=$c_p/54)"
         printf '%s\n' "$out" | grep -E '^\[(VIOLATED|UNPROVEN)|findings|error:' || true
         exit 1
     fi
-    seed_out=$(./bootstrap/kyogre advise -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm" 2>&1) || true
+    seed_out=$(./bootstrap/kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm" 2>&1) || true
     s_c_p=$(printf '%s\n' "$seed_out" | grep -c '^\[PROVEN  \] core\.' || true)
     if [ "$s_c_p" -ne 54 ] || printf '%s\n' "$seed_out" | grep -E '^\[(VIOLATED|UNPROVEN)' | grep -qE 'core\.'; then
         echo "FAIL: seed advise --abi $abi --contracts (core=$s_c_p/54)"
