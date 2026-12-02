@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
 
 # ABI profile of the self-hosted toolchain image (src/kyogre.asm).
 HOST_ABI ?= aapcs64
@@ -74,6 +74,9 @@ test-assert-distinct: kyogre
 
 test-seed-abi: kyogre bootstrap/kyogre
 	bash tests/test_seed_abi.sh
+
+test-seed-advise-callbacks: kyogre bootstrap/kyogre
+	bash tests/test_seed_advise_callbacks.sh
 
 test-seed-portable: kyogre bootstrap/kyogre
 	bash tests/test_seed_portable.sh
