@@ -4594,6 +4594,8 @@ ext_parse_assert_distinct:
     bl ext_find_alias
     cmp x0, 0
     b.ge .ad_got_reg
+    ldr x5, [x19, EC_PORTABLE]
+    cbnz x5, .err_ad_phys
     mov x0, x23
     bl ext_parse_any_gp_reg
     cmp x0, 0
@@ -4714,6 +4716,15 @@ ext_parse_assert_distinct:
     mov x0, x19
     mov x1, x20
     mov x2, x26
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+
+.err_ad_phys:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_phys
     bl ext_err
     mov x0, x19
     bl ext_skip_eol

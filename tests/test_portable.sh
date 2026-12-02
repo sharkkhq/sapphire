@@ -185,6 +185,14 @@ expect_fail "register-named alias 'ch' (aapcs64)" "invalid alias name" \
 expect_fail "register-named alias 'ch' (sysv_x64)" "invalid alias name" \
     "$KY" as --abi sysv_x64 "$FIX/neg_alias_ch.asm"
 
+"$KY" as --abi sysv_x64 "$FIX/assert_distinct.asm" -o "$TMP/ad_x64.bin" \
+    || { echo "FAIL: assert_distinct of distinct roles rejected on sysv_x64"; exit 1; }
+echo "PASS: assert_distinct of rdi/rax accepted (sysv_x64)"
+expect_fail "assert_distinct arg0/ret0 share x0 (aapcs64)" "both resolve to x0" \
+    "$KY" as --abi aapcs64 "$FIX/assert_distinct.asm"
+expect_fail "assert_distinct with physical register (sysv_x64)" "physical register" \
+    "$KY" as --abi sysv_x64 "$FIX/neg_assert_distinct_phys.asm"
+
 expect_fail "portable block without --abi (aarch64)" "requires --abi" \
     "$KY" as --arch aarch64 "$FIX/neg_no_abi.asm"
 expect_fail "portable block without --abi (x86)" "requires --abi" \
