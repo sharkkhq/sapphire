@@ -1444,7 +1444,8 @@ _start:
     lea rax, [g_ktr_encbuf]
     mov qword [g_ktr_cfg + wr.KtrWriterCfg.enc_buf], rax
     mov qword [g_ktr_cfg + wr.KtrWriterCfg.enc_cap], 16384
-    mov qword [g_ktr_cfg + wr.KtrWriterCfg.session_id_lo], 0x4750555045524632
+    mov rax, 0x4750555045524632
+    mov qword [g_ktr_cfg + wr.KtrWriterCfg.session_id_lo], rax
     mov qword [g_ktr_cfg + wr.KtrWriterCfg.session_id_hi], 1
     mov dword [g_ktr_cfg + wr.KtrWriterCfg.ev_cap], 64
     mov dword [g_ktr_cfg + wr.KtrWriterCfg.codec_mode], 1

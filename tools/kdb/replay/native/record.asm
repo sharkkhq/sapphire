@@ -872,7 +872,8 @@ if_arch x86_64
         mov rax, qword [rbx + RrRecState.enc_buf]
         mov qword [rdi + wr.KtrWriterCfg.enc_buf], rax
         mov qword [rdi + wr.KtrWriterCfg.enc_cap], RR_ENC_CAP
-        mov qword [rdi + wr.KtrWriterCfg.session_id_lo], 0x525242444B000001
+        mov rax, 0x525242444B000001
+        mov qword [rdi + wr.KtrWriterCfg.session_id_lo], rax
         mov qword [rdi + wr.KtrWriterCfg.session_id_hi], 0
         mov dword [rdi + wr.KtrWriterCfg.ev_cap], RR_EV_CAP
         mov dword [rdi + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR

@@ -136,7 +136,8 @@ _start:
     xor r9d, r9d
     mov eax, 9                  // SYS_mmap
     syscall
-    mov qword [rax], 0xCAFEBABE
+    mov ecx, 0xCAFEBABE
+    mov qword [rax], rcx
     mov rdi, rax
     mov esi, 4096
     mov edx, 8192

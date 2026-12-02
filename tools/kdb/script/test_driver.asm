@@ -215,11 +215,13 @@ init_mock_target:
     mov qword [g_mock_regs + ks.KS_REG_RBP * 8], 0x7fff0000
     mov qword [g_mock_regs + ks.KS_REG_RSP * 8], 0x7fff0008
     mov qword [g_mock_regs + ks.KS_REG_R8  * 8], 42
-    mov qword [g_mock_regs + ks.KS_REG_R9  * 8], 0xffffffffffffffff
-    mov qword [g_mock_regs + ks.KS_REG_R10 * 8], 0x8000000000000000
+    mov qword [g_mock_regs + ks.KS_REG_R9  * 8], -1
+    mov rax, 0x8000000000000000
+    mov qword [g_mock_regs + ks.KS_REG_R10 * 8], rax
     mov qword [g_mock_regs + ks.KS_REG_R11 * 8], 0  // marked UNAVAILABLE
     mov qword [g_mock_regs + ks.KS_REG_R12 * 8], 0x10000
-    mov qword [g_mock_regs + ks.KS_REG_R13 * 8], 0xdeadbeef
+    mov eax, 0xdeadbeef
+    mov qword [g_mock_regs + ks.KS_REG_R13 * 8], rax
     mov qword [g_mock_regs + ks.KS_REG_R14 * 8], 100
     mov qword [g_mock_regs + ks.KS_REG_R15 * 8], 7
     mov qword [g_mock_regs + ks.KS_REG_RIP * 8], 0x401000
@@ -228,9 +230,11 @@ init_mock_target:
     // Memory [0x10000 .. 0x10100): 256 bytes readable
     // [0x10000] = u64(55) (symbol "result")
     mov qword [g_mock_mem + 0], 55
-    mov qword [g_mock_mem + 8], 0x0102030405060708
-    mov qword [g_mock_mem + 16], 0x1122334455667788
-    mov qword [g_mock_mem + 24], 0xfffffffffffffffe
+    mov rax, 0x0102030405060708
+    mov qword [g_mock_mem + 8], rax
+    mov rax, 0x1122334455667788
+    mov qword [g_mock_mem + 16], rax
+    mov qword [g_mock_mem + 24], -2
     mov ecx, 32
 .fill_mem:
     cmp ecx, 256
@@ -791,7 +795,8 @@ test_malformed_fuzz:
     mov r12d, eax                           // valid_len
 
     // Fuzz 500 deterministic mutations of KSC1 image (single bit flips & truncations)
-    mov qword [g_rng_state], 0x123456789abcdef0
+    mov rax, 0x123456789abcdef0
+    mov qword [g_rng_state], rax
     xor r13d, r13d
 .fuzz_ksc:
     cmp r13d, 500
@@ -1008,7 +1013,8 @@ test_pred_equiv_random:
     jne .fail_s7_comp
 
     // 7b. 500 deterministic randomized KSP1 predicates: verify ks_pred_eval == native x86-64
-    mov qword [g_rng_state], 0xfeedfacecafebeef
+    mov rax, 0xfeedfacecafebeef
+    mov qword [g_rng_state], rax
     xor r12d, r12d                          // iter = 0 .. 499
 .rand_pred_lp:
     cmp r12d, 500

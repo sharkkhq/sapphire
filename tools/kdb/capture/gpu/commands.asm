@@ -255,7 +255,8 @@ if_arch x86_64
         mov qword [rsp + wr.KtrWriterCfg.enc_buf], rax
         mov rax, qword [rbx + GpuCliCtx.ktr_enc_cap]
         mov qword [rsp + wr.KtrWriterCfg.enc_cap], rax
-        mov qword [rsp + wr.KtrWriterCfg.session_id_lo], 0x4750554341503031
+        mov rax, 0x4750554341503031
+        mov qword [rsp + wr.KtrWriterCfg.session_id_lo], rax
         mov qword [rsp + wr.KtrWriterCfg.session_id_hi], 0x0000000000000001
         mov dword [rsp + wr.KtrWriterCfg.ev_cap], 64
         mov dword [rsp + wr.KtrWriterCfg.codec_mode], kfmt.KTR_CODEC_COLUMNAR

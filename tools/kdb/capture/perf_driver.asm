@@ -775,7 +775,8 @@ cmd_stat:
     lea rax, [g_enc_buf]
     mov qword [rsp + 40 + wr.KtrWriterCfg.enc_buf], rax
     mov qword [rsp + 40 + wr.KtrWriterCfg.enc_cap], 262144
-    mov qword [rsp + 40 + wr.KtrWriterCfg.session_id_lo], 0x5045524630303031
+    mov rax, 0x5045524630303031
+    mov qword [rsp + 40 + wr.KtrWriterCfg.session_id_lo], rax
     mov qword [rsp + 40 + wr.KtrWriterCfg.session_id_hi], 1
     mov dword [rsp + 40 + wr.KtrWriterCfg.ev_cap], 1024
     mov dword [rsp + 40 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
@@ -946,7 +947,8 @@ cmd_record:
     lea rax, [g_enc_buf]
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_buf], rax
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_cap], 262144
-    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], 0x5045524652454331
+    mov rax, 0x5045524652454331
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], rax
     mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], 1
     mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 1024
     mov dword [rsp + 128 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR

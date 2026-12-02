@@ -92,7 +92,8 @@ viol_snet:
 // 5. stack_max exceeded: declares stack_max 16, touches 96 bytes below entry_rsp
 viol_smax:
     sub rsp, 96
-    mov qword [rsp], 0x1122334455667788
+    mov rax, 0x1122334455667788
+    mov qword [rsp], rax
     mov rax, qword [rsp]
     add rsp, 96
     ret

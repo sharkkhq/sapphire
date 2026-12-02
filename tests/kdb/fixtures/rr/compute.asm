@@ -12,10 +12,12 @@ _start:
     // 2,000,000 iterations of deterministic PRNG + conditional branches
     mov ecx, 2000000
     mov rax, 0x123456789abcdef1
+    mov r8, 6364136223846793005
+    mov r9, 1442695040888963407
     xor rbx, rbx
 .loop:
-    imul rax, rax, 6364136223846793005
-    add rax, 1442695040888963407
+    imul rax, r8
+    add rax, r9
     test rax, 1
     jz .even
     add rbx, rax
