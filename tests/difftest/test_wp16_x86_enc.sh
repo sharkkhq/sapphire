@@ -10,6 +10,7 @@ TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp16_x86_enc.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+python3 "$ROOT/tests/difftest/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" >/dev/null
 
 # 1. Cross-ABI strict contract verification for all 29 routines in src/x86_enc.asm
 #    (19 contracted directly in src/x86_enc.asm + 10 deferred contracts verified against contracted stubs)
@@ -171,7 +172,7 @@ EOF
 cat src/x86_enc.asm >> "$TMP/wp16_contracts.asm"
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$ROOT" "$TMP/wp16_contracts.asm" 2>&1 || true)"
+    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp16_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp16_contracts\.' || true)"
     if [ "$cnt" -ne 29 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP16 strict contracts on $abi (got $cnt/29):"
@@ -659,9 +660,9 @@ run_corpus() {
     make_driver "src/x86_enc.asm" "$TMP/drv_port_${bits}.asm" "$bits"
     make_driver "tests/difftest/ref/x86_enc_a64.asm" "$TMP/drv_ref_${bits}.asm" "$bits"
 
-    "$KY" as --abi sysv_x64 -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_x64_${bits}"
-    "$KY" as --abi aapcs64  -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_a64_${bits}"
-    "$KY" as --abi aapcs64  -I "$ROOT" "$TMP/drv_ref_${bits}.asm"  -o "$TMP/drv_ref_${bits}"
+    "$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_x64_${bits}"
+    "$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_a64_${bits}"
+    "$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_ref_${bits}.asm"  -o "$TMP/drv_ref_${bits}"
     chmod +x "$TMP/drv_x64_${bits}" "$TMP/drv_a64_${bits}" "$TMP/drv_ref_${bits}"
 
     "$TMP/drv_x64_${bits}" < "$corpus" > "$TMP/out_x64_${bits}.bin"
