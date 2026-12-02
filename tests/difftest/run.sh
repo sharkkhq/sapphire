@@ -120,4 +120,7 @@ bash "$SCRIPT_DIR/test_wp19_a64_simd.sh"
 echo "=== 15. WP11 Strict contract verification (54/54 core on aapcs64 & sysv_x64) ==="
 bash "$SCRIPT_DIR/test_wp11_contracts.sh"
 
+echo "=== 16. WP16 Cross-ABI contracts & x86 encoder cross-host identity ==="
+bash "$SCRIPT_DIR/test_wp16_x86_enc.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
