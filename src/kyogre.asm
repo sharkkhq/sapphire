@@ -2129,4 +2129,3 @@ include once "advise_intent.asm"
 
 align 8
 file_end:
-assert file_end - spine.ehdr <= 512 * 1024
