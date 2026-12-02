@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
 
 # ABI profile of the self-hosted toolchain image (src/kyogre.asm).
 HOST_ABI ?= aapcs64
@@ -24,6 +24,22 @@ rebuild: kyogre
 	mv kyogre.next kyogre
 
 selfhost: kyogre
+
+# Default fast per-change verification gate (parallel, target <= ~3 min wall).
+# Builds kyogre + bootstrap/kyogre once before launching independent suites.
+check: kyogre bootstrap/kyogre
+	python3 tools/run_suites.py --tier check $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
+
+# Full pre-push milestone gate: upgrades ISA audits to --full and adds gpu, gfx,
+# asan, fuzz, aquarium, advise-kdb, and all 29 kdb suites in parallel.
+check-full: kyogre bootstrap/kyogre kyogre_fuzz aquarium $(KDB_BIN)
+	python3 tools/run_suites.py --tier full --kyogre ./kyogre --kdb $(CURDIR)/$(KDB_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
+
+# Byte-identity sweep: compare baseline OLD binary vs NEW ./kyogre over the fixed corpus.
+# Usage: make identity OLD=/path/to/old/kyogre [IDENTITY_ARGS="--all"]
+identity: kyogre
+	@test -n "$(OLD)" || { echo "Usage: make identity OLD=/path/to/old/kyogre [IDENTITY_ARGS=--all]" >&2; exit 2; }
+	python3 tools/identity_sweep.py --old "$(OLD)" --new ./kyogre $(IDENTITY_ARGS)
 
 test: kyogre bootstrap/kyogre
 	$(MAKE) -C bootstrap test
