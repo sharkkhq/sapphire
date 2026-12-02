@@ -614,3 +614,89 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (33 routines, code)** | | **11 `if_arch` + 7 `if_abi`** | **12,468** | **14,000** | **+1,532** | **86 (+29)** |
 
 *\*Excludes trailing module-level string literals `_ipm_pfx` (20 B) and `_mp_dot` (4 B); total module delta including data tables (`sha256_k`, `sha256_iv`, `_ipm_pfx`, `_mp_dot`) is `12,756 B` → `14,312 B` (`+1,556 B`).*
+
+## WP9 Results (`src/core_abi.asm` + `src/core_decl.asm`)
+
+**Baseline (commit `0036799`, pre-WP9):**
+- `./kyogre` (`--abi aapcs64`): **447,352 bytes** (`module core_abi`: 10,145 B; `module core_decl`: 11,959 B)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP9 `./kyogre` assembling pre-WP9 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4392 s** (`[0.4251, 0.4392, 0.4406, 0.4234, 0.4515]`)
+
+**Post-WP9:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **449,984 bytes** (**+2,632 B / +0.59%**; 74.3 KiB headroom under the 512 KiB ceiling)
+  - `module core_abi` (17 routines): `10,145 B` → `11,129 B` (**+984 B**)
+  - `module core_decl` (27 routines): `11,959 B` → `13,451 B` (**+1,492 B**)
+  - Caller parameter-record edits (`src/core.asm` ×6, `src/shader.asm` ×1) + alignment: **+156 B**
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP9 `./kyogre` assembling the **same** pre-WP9 `src/kyogre.asm`; output **byte-identical** to pre-WP9 binary): **0.4228 s** (`[0.4226, 0.4263, 0.4228, 0.4221, 0.4275]`, **−16.4 ms / −3.73%**)
+- **Interface decisions:**
+  - **8 `>6`-arg routines → caller-owned parameter records (`frame locals(...)`, pointer in `abi.arg0`):**
+    - `core_abi.parse_contract_reg_list` (`CRLA_*`, 64 B; 3 callers all internal to `parse_contract_decl`, 0 external edits)
+    - `core_abi.parse_contract_decl` (`CDA_*`, 56 B; 1 caller in `src/core.asm`)
+    - `core_abi.parse_dll_import` (`DIA_*`, 64 B; 1 caller in `src/core.asm`)
+    - `core_decl.add_const_int` (`ACIA_*`, 56 B; dropped unused `bits` arg; 5 internal callers + 1 in `src/shader.asm`)
+    - `core_decl.parse_struct_decl` & `core_decl.parse_enum_decl` (`DBA_*`, 64 B; 1 caller each in `src/core.asm`)
+    - `core_decl.record_assert` (`RAA_*`, 64 B; 1 internal caller + 1 in `src/core.asm`)
+    - `core_decl.bind_region_params` (`BRPA_*`, 56 B; 1 caller in `src/core.asm`)
+  - **5 `>2`-register returns → pairwise-distinct portable roles with `assert_distinct` (0 external caller edits, 0 stack/memory traffic):**
+    - `core_abi.parse_contract_reg_num`: `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` / `rax, rsi, rdx`)
+    - `core_abi.abi_resolve_role`: `(abi.ret0, abi.arg1, abi.arg2, abi.arg3)` (`x0..x3` / `rax, rsi, rdx, rcx`)
+    - `core_decl.find_cli_define`: `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` / `rax, rsi, rdx`)
+    - `core_decl.parse_reserve_type`: `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` / `rax, rsi, rdx`)
+    - `core_decl.parse_region_attrs`: `(abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5)` (`x0..x5` / `rax, rsi, rdx, rcx, r8, r9`)
+- **Native arms (4 routines with ISA-specific ops + `if_abi sysv_x64` zero-cost ret-to-arg moves):**
+  - Variable bit shifts (`1 << reg_num` using `cl` on x86-64 / `lsl` on AArch64): `parse_contract_reg_list` (4 sites), `parse_pin_decl` (1 site), `eval_abi_cond` (1 site).
+  - 7th arg pass to WP10's not-yet-migrated `core_emit.record_match_case`: `emit_region_into_current` (1 site: `mov x6, @t0` vs `mov qword [rsp], @t0` with `outargs 8`).
+  - `parse_enum_decl`'s 128-bit increment needed **0 native arms** (`lo += 1; if lo == 0 then hi += 1 end`).
+- **Contracts:**
+  - **29/29** self-contained routines (`12` in `src/core_abi.asm` + `17` in `src/core_decl.asm`) contracted directly in `src/`, bringing `src/kyogre.asm` from **177 → 206/206 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 206).
+  - **44/44** routines (`17` `core_abi` + `27` `core_decl`) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--abi aapcs64` and `--abi sysv_x64` (selfhost `--strict` + C17 seed) via `tests/difftest/test_wp9_contracts.sh` (integrated into `tests/difftest/run.sh`).
+- **Differential execution (`tests/difftest/specs/wp9_*.spec`, 40 specs covering all 44 routines, 251 vectors):** All 251 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP9 native AArch64 in `tests/difftest/ref/core_abi_a64.asm` and `tests/difftest/ref/core_decl_a64.asm`) modes.
+
+### Per-Routine AArch64 Byte Deltas (44 Routines: +2,476 B code/rodata)
+
+| Routine | Class | Native Arms | Base (B) | WP9 (B) | Delta (B) | Vectors |
+|---|---|---|---:|---:|---:|---:|
+| `core_abi.parse_contract_reg_num` | (b) | none (`if_abi` ret move) | 216 | 284 | +68 | 10 |
+| `core_abi.parse_contract_reg_list` | (d) | 4 (`1 << reg` var shift) | 848 | 936 | +88 | 5 |
+| `core_abi.parse_contract_decl` | (c) | none | 1,071 | 1,219 | +148 | 4 |
+| `core_abi.abi_lookup_const` | (b) | none | 544 | 616 | +72 | 19 |
+| `core_abi.gpu_lookup_const` | (b) | none | 704 | 752 | +48 | 18 |
+| `core_abi.abi_resolve_role` | (b) | none | 1,484 | 1,664 | +180 | 32 |
+| `core_abi.parse_dll_import` | (c) | none | 1,460 | 1,568 | +108 | 3 |
+| `core_abi.abi_canon_name` | (a) | none | 156 | 156 | 0 | 8 |
+| `core_abi.abi_phys_reg_name` | (b) | none | 648 | 664 | +16 | 8 |
+| `core_abi.pin_buf_app` | (b) | none (`if_abi` ret move) | 36 | 52 | +16 | 3 |
+| `core_abi.pin_find` | (b) | none | 96 | 120 | +24 | 2 |
+| `core_abi.pin_find_by_reg` | (b) | none | 100 | 144 | +44 | 3 |
+| `core_abi.pin_active_reg` | (b) | none | 52 | 68 | +16 | 4 |
+| `core_abi.err_pin_unmapped` | (c) | none | 180 | 180 | 0 | 2 |
+| `core_abi.err_pin_reserved` | (c) | none | 284 | 284 | 0 | 2 |
+| `core_abi.err_pin_alias_conflict` | (c) | none | 140 | 140 | 0 | 1 |
+| `core_abi.parse_pin_decl` | (d) | 1 (`1 << rnum` var shift) | 2,060 | 2,216 | +156 | 6 |
+| `core_decl.add_inc_dir` | (a) | none | 72 | 64 | -8 | 2 |
+| `core_decl.add_cli_define` | (c) | none | 344 | 456 | +112 | 7 |
+| `core_decl.find_cli_define` | (b) | none | 120 | 120 | 0 | 7 |
+| `core_decl.make_tag_variant_path` | (c) | none | 440 | 516 | +76 | 6 |
+| `core_decl.make_gpu_abi_combo_path` | (b) | none | 132 | 224 | +92 | 2 |
+| `core_decl.probe_dir_variants` | (b) | none | 124 | 136 | +12 | 3 |
+| `core_decl.resolve_inc_path` | (c) | none | 292 | 324 | +32 | 3 |
+| `core_decl.is_cmp_op` | (a) | none | 64 | 104 | +40 | 8 |
+| `core_decl.eval_cmp_i128` | (b) | none | 144 | 200 | +56 | 7 |
+| `core_decl.eval_arch_cond` | (c) | none | 424 | 492 | +68 | 9 |
+| `core_decl.eval_abi_cond` | (d) | 1 (`1 << abi` var shift) | 224 | 268 | +44 | 7 |
+| `core_decl.eval_gpu_cond` | (b) | none | 212 | 248 | +36 | 6 |
+| `core_decl.eval_const_cond` | (c) | none | 264 | 272 | +8 | 6 |
+| `core_decl.is_end_closed_opener` | (b) | none | 288 | 368 | +80 | 13 |
+| `core_decl.add_const_int` | (c) | none | 236 | 180 | -56 | 1 |
+| `core_decl.lookup_prim_type` | (b) | none | 464 | 476 | +12 | 9 |
+| `core_decl.parse_struct_decl` | (c) | none | 2,188 | 2,384 | +196 | 4 |
+| `core_decl.parse_enum_decl` | (c) | none (portable i128 `+1`) | 756 | 852 | +96 | 3 |
+| `core_decl.record_assert` | (c) | none | 436 | 408 | -28 | 4 |
+| `core_decl.validate_asserts` | (c) | none | 312 | 364 | +52 | 4 |
+| `core_decl.find_region` | (a) | none | 108 | 108 | 0 | 2 |
+| `core_decl.find_or_create_region` | (b) | none | 100 | 104 | +4 | 2 |
+| `core_decl.emit_region_into_current` | (d) | 1 (7th arg to WP10 callee) | 992 | 1,188 | +196 | 1 |
+| `core_decl.parse_reserve_type` | (c) | none | 524 | 568 | +44 | 4 |
+| `core_decl.bind_region_params` | (c) | none | 536 | 636 | +100 | 4 |
+| `core_decl.parse_region_params` | (c) | none | 508 | 608 | +100 | 4 |
+| `core_decl.parse_region_attrs` | (c) | none | 1,606 | 1,734 | +128 | 6 |
+| **Total (44 routines)** | | **7 ISA sites** | **21,989** | **24,465** | **+2,476** | **251** |

@@ -3976,14 +3976,18 @@ align 4
     cmp x0, 0
     b.lt .err_emit_reg
     mov x25, x0                 // rid
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    mov x4, x25
-    mov x5, x19                 // caller module
-    mov x6, x23                 // caller scope
+    add x8, sp, 88              // pos_ptr (compute before sub sp)
+    sub sp, sp, 64
+    str x21, [sp, core_decl.BRPA_TOKS]
+    str x22, [sp, core_decl.BRPA_NTOKS]
+    str x8,  [sp, core_decl.BRPA_POS_PTR]
+    str x24, [sp, core_decl.BRPA_FILE]
+    str x25, [sp, core_decl.BRPA_RID]
+    str x19, [sp, core_decl.BRPA_MOD]
+    str x23, [sp, core_decl.BRPA_SCOPE]
+    mov x0, sp
     bl core_decl.bind_region_params
+    add sp, sp, 64
     cbz x0, .skip_line
     mov x0, x21
     mov x1, x22
@@ -4075,44 +4079,59 @@ align 4
     ldr x25, [sp, 88]
     add x25, x25, 1
     str x25, [sp, 88]
-    mov x0, x19                 // mod_idx
-    mov x1, x23                 // cur_scope
-    mov x2, x20                 // cur_bits
-    mov x3, x21                 // toks
-    mov x4, x22                 // ntoks
-    add x5, sp, 88              // pos_ptr
-    mov x6, x24                 // file
-    ldr x7, [x26, kyogre.TK_LINE]
+    add x8, sp, 88              // pos_ptr (compute before sub sp)
+    ldr x9, [x26, kyogre.TK_LINE]
+    sub sp, sp, 64
+    str x19, [sp, core_decl.DBA_MOD]
+    str x23, [sp, core_decl.DBA_SCOPE]
+    str x20, [sp, core_decl.DBA_BITS]
+    str x21, [sp, core_decl.DBA_TOKS]
+    str x22, [sp, core_decl.DBA_NTOKS]
+    str x8,  [sp, core_decl.DBA_POS_PTR]
+    str x24, [sp, core_decl.DBA_FILE]
+    str x9,  [sp, core_decl.DBA_KW_LINE]
+    mov x0, sp
     bl core_decl.parse_struct_decl
+    add sp, sp, 64
     b .stmt_loop
 
 .dir_enum:
     ldr x25, [sp, 88]
     add x25, x25, 1
     str x25, [sp, 88]
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    mov x3, x21
-    mov x4, x22
-    add x5, sp, 88
-    mov x6, x24
-    ldr x7, [x26, kyogre.TK_LINE]
+    add x8, sp, 88              // pos_ptr (compute before sub sp)
+    ldr x9, [x26, kyogre.TK_LINE]
+    sub sp, sp, 64
+    str x19, [sp, core_decl.DBA_MOD]
+    str x23, [sp, core_decl.DBA_SCOPE]
+    str x20, [sp, core_decl.DBA_BITS]
+    str x21, [sp, core_decl.DBA_TOKS]
+    str x22, [sp, core_decl.DBA_NTOKS]
+    str x8,  [sp, core_decl.DBA_POS_PTR]
+    str x24, [sp, core_decl.DBA_FILE]
+    str x9,  [sp, core_decl.DBA_KW_LINE]
+    mov x0, sp
     bl core_decl.parse_enum_decl
+    add sp, sp, 64
     b .stmt_loop
 
 .dir_contract:
     ldr x25, [sp, 88]
     add x25, x25, 1
     str x25, [sp, 88]
-    mov x0, x19                 // mod_idx
-    mov x1, x23                 // cur_scope
-    mov x2, x21                 // toks
-    mov x3, x22                 // ntoks
-    add x4, sp, 88              // pos_ptr
-    mov x5, x24                 // file
-    ldr x6, [x26, kyogre.TK_LINE]
+    add x8, sp, 88              // pos_ptr (compute before sub sp)
+    ldr x9, [x26, kyogre.TK_LINE]
+    sub sp, sp, 64
+    str x19, [sp, core_abi.CDA_MOD]
+    str x23, [sp, core_abi.CDA_SCOPE]
+    str x21, [sp, core_abi.CDA_TOKS]
+    str x22, [sp, core_abi.CDA_NTOKS]
+    str x8,  [sp, core_abi.CDA_POS_PTR]
+    str x24, [sp, core_abi.CDA_FILE]
+    str x9,  [sp, core_abi.CDA_LINE]
+    mov x0, sp
     bl core_abi.parse_contract_decl
+    add sp, sp, 64
     b .stmt_loop
 
 .dir_pin:
@@ -4172,11 +4191,7 @@ align 4
     mov x3, x24
     bl expect_eol
     ldp x3, x4, [sp], 16        // x3=op, x4=rhs
-    mov x0, x19                 // mod_idx
-    mov x1, x23                 // cur_scope
-    mov x2, x27                 // lhs
     ldr x5, [x26, kyogre.TK_LINE]
-    mov x6, x24                 // file
     mov x7, 0                   // no_dollar = 0
     ldr x8, [sp, 144]           // is_import
     cbz x8, .asrt_rec
@@ -4185,7 +4200,18 @@ align 4
     b.ge .asrt_rec
     mov x7, 1                   // unplaced module top-level: no_dollar = 1
 .asrt_rec:
+    sub sp, sp, 64
+    str x19, [sp, core_decl.RAA_MOD]
+    str x23, [sp, core_decl.RAA_SCOPE]
+    str x27, [sp, core_decl.RAA_LHS]
+    str x3,  [sp, core_decl.RAA_OP]
+    str x4,  [sp, core_decl.RAA_RHS]
+    str x5,  [sp, core_decl.RAA_LINE]
+    str x24, [sp, core_decl.RAA_FILE]
+    str x7,  [sp, core_decl.RAA_NO_DOLLAR]
+    mov x0, sp
     bl core_decl.record_assert
+    add sp, sp, 64
     b .stmt_loop
 
 .dir_frame:
@@ -4365,15 +4391,20 @@ align 4
     ldr x25, [sp, 88]
     add x25, x25, 1
     str x25, [sp, 88]
-    mov x0, x19                 // mod_idx
-    mov x1, x23                 // scope
-    mov x2, x20                 // bits
-    mov x3, x21                 // toks
-    mov x4, x22                 // ntoks
-    add x5, sp, 88              // pos_ptr
-    mov x6, x24                 // file
-    ldr x7, [x26, kyogre.TK_LINE]
+    add x8, sp, 88              // pos_ptr (compute before sub sp)
+    ldr x9, [x26, kyogre.TK_LINE]
+    sub sp, sp, 64
+    str x19, [sp, core_abi.DIA_MOD]
+    str x23, [sp, core_abi.DIA_SCOPE]
+    str x20, [sp, core_abi.DIA_BITS]
+    str x21, [sp, core_abi.DIA_TOKS]
+    str x22, [sp, core_abi.DIA_NTOKS]
+    str x8,  [sp, core_abi.DIA_POS_PTR]
+    str x24, [sp, core_abi.DIA_FILE]
+    str x9,  [sp, core_abi.DIA_KW_LINE]
+    mov x0, sp
     bl core_abi.parse_dll_import
+    add sp, sp, 64
     b .stmt_loop
 
 .dir_export:

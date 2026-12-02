@@ -3955,11 +3955,19 @@ emit_as:
     ldr x4, [x9, x27, lsl 3]    // val lo
     ldr x0, [sp, 88]            // mid
     ldr x1, [sp, 96]            // scope
-    ldr x2, [sp, 104]           // bits
-    mov x5, 0                   // hi = 0
     ldr x6, [sp, 224]           // file
     ldr x7, [sp, 232]           // line
+    sub sp, sp, 64
+    str x0,  [sp, core_decl.ACIA_MOD]
+    str x1,  [sp, core_decl.ACIA_SCOPE]
+    str x3,  [sp, core_decl.ACIA_NAME]
+    str x4,  [sp, core_decl.ACIA_LO]
+    str xzr, [sp, core_decl.ACIA_HI]
+    str x6,  [sp, core_decl.ACIA_FILE]
+    str x7,  [sp, core_decl.ACIA_LINE]
+    mov x0, sp
     bl core_decl.add_const_int
+    add sp, sp, 64
     add x27, x27, 1
     b .ea_m_lp
 
