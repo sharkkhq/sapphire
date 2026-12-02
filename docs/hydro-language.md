@@ -1,0 +1,778 @@
+# Hydro — Draft Language Specification
+
+> **Status:** Draft design document (specification only; not implemented).  
+> **Language:** **Hydro** (`.hydro`) — a unified Lua-aesthetic systems & GPU language layered directly over Kyogre assembly and Kyogre's portable `ShaderIrOp`.  
+> **Companion Docs:** [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (side-by-side application comparisons) · [`hydro-shaders.md`](hydro-shaders.md) (GPU shader bindings, lowering, and occupancy rules) · [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (simplicity triage & Before/After audit).  
+> **Design Review:** Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon** across four passes (including a final complexity audit cutting the surface from 47+ to **34 keywords**).
+
+---
+
+## 1. Thesis, Unified Stack Philosophy & Design Invariants
+
+**Hydro** is a freestanding systems language layered directly over the entire Kyogre stack (CPU assembly + GPU shader IR):
+
+- **Spiritually our own C:** zero runtime, zero GC, zero hidden allocations, explicit memory layout, typed pointers, manual stack/arena lifetimes, deterministic C ABI and ELF64/flat-binary interop, and first-class inline assembly.
+- **Aesthetically Lua:** keyword-delimited blocks (`function ... end`, `if ... then ... elseif ... else ... end`, `while ... do ... end`, `for ... do ... end`), `local` bindings, `~=` inequality, `and`/`or`/`not` boolean logic, `--` comments, `[=[ ... ]=]` raw payloads, multiple return values, record literals, and `:` method call sugar.
+- **Practically extremely thin over Kyogre:** CPU code lowers directly into readable **Kyogre `.asm`** (`do portable`, `frame`, `contract`, `struct`, `region`, `pin`, `emit`); GPU shaders lower directly into Kyogre's existing 70-opcode **`ShaderIrOp[]`** (`adreno_a7xx`, `amd_rdna2/3`, `spirv10`, `shader_ir`).
+
+### Owning the Entire Stack: Five Core Principles
+
+Because Kyogre owns both the CPU assembler and the GPU shader compiler, Hydro unifies notation and verification across both execution domains **without ever hiding hardware boundaries**:
+
+1. **Same types and expressions across CPU and GPU:** One scalar and fixed-vector type system (`bool`, `u32`, `i32`, `f32`, `u32x2..4`, `i32x2..4`, `f32x2..4`), shared swizzles (`.rgb1`, `.x0z`), shared casts (`as`), and shared arithmetic/bitwise rules — with domain legality checked explicitly per target.
+2. **Same control-flow syntax wherever supported by the hardware:** `if`/`elseif`/`else`, `while`, `for i in lo ..< hi`, `match`/`when`, `const if`, and bounded `const for` share identical syntax and semantics across CPU and GPU.
+3. **Shared structure declarations with explicitly verified memory layouts:** One `struct` declaration drives host CPU code, GPU `uniform` slots, and GPU `buffer` views — verified automatically at binding time and locked via `const assert(sizeof(...))` and emitted Kyogre `assert`s.
+4. **One `function` spelling across both domains:** Write value-only math, hashing, and pixel-packing helpers once as ordinary `function`s and call them from both host CPU routines and GPU shaders; reachable operations are verified per calling domain.
+5. **Explicit execution, synchronization, and memory transfers:** Hydro never pretends heterogeneous hardware is homogeneous. There are no implicit kernel launches, no unified CPU/GPU pointers, no hidden uploads/readbacks, no automatic cache flushes, and no silent runtime waits.
+
+### Domain Capability Matrix
+
+One language grammar and typechecker governs both domains; hardware differences are surfaced honestly as compile-time capability checks:
+
+| Feature | Common Core (CPU + GPU) | CPU Domain (`sysv_x64` / `aapcs64`) | GPU Domain (`ShaderIrOp`) |
+|---|---|---|---|
+| **Scalars & Vectors** | `bool`, `u32`, `i32`, `u32x2..4`, `i32x2..4`, `f32`, `f32x2..4` *(CPU `f32` arith in v1; storage/bit-copy in v0)* | `u8`, `u16`, `u64`, `i8`, `i16`, `i64`, `usize`, `isize`, `f64` | 32-bit lane ALU + `pack_f16`/`unpack_f16` |
+| **Expressions** | `+`, `-`, `*`, `&`, `\|`, `^`, `~`, `<<`, `>>`, `.rgb1` swizzles, `as`, `select`, `fma` | `&x`, `p.*`, `p.field`, `p[i]` | `ddx`/`ddy`, `sample2d`, `sin_turn`/`cos_turn`, `rcp`/`rsqrt`/`sqrt`/`fract`/`exp2`/`log2` |
+| **Control Flow** | `if`/`elseif`/`else`, `while`, `for ..<`, `match`/`when`, `const if`, `const for` | `break`/`continue`, recursion, `tail_invoke` *(v1: `defer`, labeled break)* | Structured CF (`depth <= 32`), no recursion, static uniformity checks on `barrier`/`ddx`/`ddy`/`sample2d` |
+| **Functions** | Ordinary `function` (inlined & verified per calling domain) | `export "c"`, `extern "c"` / `"asm"`, `T.method` | `shader compute\|vertex\|fragment name(params...), local=(...), max_vregs=N` |
+| **Memory & State** | Verified dword-aligned `struct`s, `const`, `enum` | `*T`, `*const T`, `[N]T`, `pin`, `region`, stack `frame locals` | `uniform @ slot`, `buffer @ slot`, `texture @ slot`, `shared` LDS, `barrier()`, `atomic_add32` |
+
+### The Invariant Boundary
+
+Kyogre assembly's core invariant is *"abstract notation, never machine behavior."* Hydro preserves that discipline at the next layer up without pretending to be assembly:
+
+1. **Hydro chooses registers, spill slots, and instruction recipes deterministically** according to a documented lowering policy.
+2. **Emitted Kyogre `.asm` and `ShaderIrOp[]` are first-class artifacts.** Every instruction, frame slot, register move, clobber, constant materialization, portable IR vreg footprint, and backend register count is inspectable (`--expand`, `--list`, `--map`, `--shader-stats`).
+3. **`kyogre advise --contracts --strict` is the CPU translation-validation gate** (auto-generated `contract` per function); **`max_vregs` + uniformity + target capability checks at `emit`** are the GPU gates.
+4. **No hidden runtime.** Hydro never silently emits `malloc`, `memcpy`, division helpers, stack probes, GPU submission code, RTTI, exception tables, or hidden startup code.
+5. **Small enough to self-host.** The grammar is LL(1) + Pratt expressions; the entire compiler is designed to fit comfortably as a compact frontend targeting Kyogre `.asm` and `ShaderIrOp`.
+
+### Initial Target Scope (v0)
+
+- **CPU profiles:** `sysv_x64` (x86-64 System V LP64 Linux) and `aapcs64` (AArch64 AAPCS64 LP64 Linux). Windows (`win64_x64`, `win64_a64`) and Darwin (`darwin_x64`, `darwin_a64`) are v1 milestones.
+- **GPU targets:** All existing Kyogre `ShaderIrOp` backends (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`), validated per stage at `emit`.
+
+---
+
+## 2. Lexical Structure
+
+| Element | Hydro Syntax | Notes |
+|---|---|---|
+| Line comment | `-- comment` | Visually separates Hydro from embedded Kyogre `.asm` (`//`). |
+| Block comment | `--[[ ... ]]`, `--[=[ ... ]=]` | Lua long-bracket levels (`=`, `==`, ...) allow commenting out nested raw `asm` blocks cleanly. |
+| Raw payload | `[=[ ... ]=]` | Used for inline `asm` and `shader` blocks so Hydro's lexer and Kyogre's lexer never collide over `--`, `//`, or nested `end`. |
+| Statements | Newline- or `;`-separated | Semicolons optional (Lua style). Whitespace and indentation are free. |
+| Identifiers | `[A-Za-z_][A-Za-z0-9_]*` | Case-sensitive. |
+| Integer literals | `42`, `0x2a`, `0b101010`, `1_000_000`, `'A'` | Untyped compile-time integers, range-checked against target type at use. |
+| String literals | `"hello\n"` | UTF-8 bytes emitted to static read-only storage with trailing NUL; type is `*const u8`. Escapes match Kyogre (`\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, `\xNN`). |
+| Boolean / Null | `true`, `false`, `nil` | `true`/`false` have type `bool`; `nil` is strictly a typed null pointer inferred from context. |
+
+### Reserved Keywords (34)
+
+```text
+and       as        asm       break     const     continue  do
+else      elseif    emit      end       enum      export    extern
+false     for       function  if        import    in        local
+match     nil       not       or        pin       region    return
+shader    struct    then      true      when      while
+```
+
+*(Leaner than C99's 37, Zig's 47, and Rust's 52. Shader clauses such as `uniform`, `buffer`, `texture`, `shared`, `input`, `output`, `local=`, `max_vregs=`, and `fast_fma` are contextual to shader headers; `assert` is contextual after `const`. See [`hydro-complexity-audit.md`](hydro-complexity-audit.md) for the full keyword triage.)*
+
+---
+
+## 3. Type System
+
+Hydro uses **postfix type annotations** (`name: Type`), matching LuaLS/Luau/Teal and Kyogre's own `struct` and `frame locals(...)` syntax. Types appear only in type positions (`:`, `as`, `sizeof`, `alignof`, `offsetof`), eliminating C's declaration ambiguity entirely.
+
+### 3.1 Primitive & Fixed-Vector Types (Unified Across CPU & GPU)
+
+| Type | Size / Alignment | Domain & Semantics |
+|---|---|---|
+| `bool` | 1 byte / align 1 | Values `false` (`0`) and `true` (`1`). Only type accepted in control-flow conditions. |
+| `u8`, `u16`, `u32`, `u64` | 1, 2, 4, 8 bytes (self-aligned) | Unsigned wrapping integers modulo `2^W`. `u32` is in the CPU+GPU common core; `u8`/`u16`/`u64` are CPU-only. |
+| `i8`, `i16`, `i32`, `i64` | 1, 2, 4, 8 bytes (self-aligned) | Signed two's-complement wrapping integers modulo `2^W`. `i32` is in the CPU+GPU common core; `i8`/`i16`/`i64` are CPU-only. |
+| `usize`, `isize` | `abi.PTR_SIZE` (8 on LP64) | CPU pointer-width integers. *(ABI-specific `c_long`/`c_ulong` live in `std/abi` when Win64 LLP64 ships in v1.)* |
+| `f32`, `f64` | 4, 8 bytes (self-aligned) | `f32` is full IEEE-754 arithmetic in GPU shaders (v0) and storage/bit-copy in CPU v0 (CPU scalar `f32`/`f64` arithmetic unlocks in v1 with zero syntax changes). |
+| `u32x2`, `u32x3`, `u32x4` | **8, 12, 16 bytes / align 4** | Contiguous 32-bit unsigned lane aggregates (CPU+GPU common core). Lane-wise arithmetic, `.xyzw`/`.rgba` + `0`/`1` swizzles. |
+| `i32x2`, `i32x3`, `i32x4` | **8, 12, 16 bytes / align 4** | Contiguous 32-bit signed lane aggregates (CPU+GPU common core). |
+| `f32x2`, `f32x3`, `f32x4` | **8, 12, 16 bytes / align 4** | Contiguous 32-bit float lane aggregates (GPU arithmetic in v0; CPU storage/layout/bit-copy in v0, CPU arithmetic in v1). |
+
+- **Why 4-byte alignment on all nine 32-bit vectors?** Under `layout=c`, `u32xN`/`i32xN`/`f32xN` are represented as contiguous scalar lane aggregates (`sizeof == 4 * lanes`, `alignof == 4`, array stride `== sizeof`) — never 16-byte SIMD types. Thus a shared `struct PondParams { pitch_px: u32, pos: f32x3, phase: f32 }` has exact offsets `0 / 4 / 16`, `SIZE == 20`, `ALIGN == 4`, zero hidden padding, and matches CPU `layout=c` and GPU `ShaderIrOp` (`LOAD_U32`, `STORE_U32`, `MOV_UNIFORM u[base + off/4]`) byte-for-byte. Both CPU and GPU scalarize vectors onto registers/slots with identical semantics (future CPU SIMD lowering must preserve this exact layout and semantics).
+
+### 3.2 Pointers and Arrays
+
+| Type | Meaning |
+|---|---|
+| `*T` | Mutable typed pointer to `T` (word-sized, `abi.PTR_SIZE`). May be `nil`. |
+| `*const T` | Read-only typed pointer to `T`. `*T` coerces implicitly to `*const T`; the reverse requires an explicit `as *T` cast. |
+| `[N]T` | Fixed-size contiguous array of `N` elements (`N` is a compile-time constant `>= 0`). **No implicit array-to-pointer decay** — write `&arr[0]` to obtain `*T`. |
+
+*(Function pointer types `function(a: T1): R` for indirect `invoke_ind` + `// advise:callback` are scheduled for v1; use `.asm` adapters in v0.)*
+
+- **No `void*`:** Use `*u8` / `*const u8` for raw byte buffers, or define an empty opaque struct (`struct Handle end`) and pass `*Handle`.
+- **Pointer semantics:** A pointer is a typed machine address with target alignment/validity obligations at dereference. Hydro does **not** import C's strict-aliasing / effective-type UB rules.
+- **0-based indexing:** Both `[N]T` and `*T` index from `0`, scaling offsets by `sizeof(T)`. Indexing is unchecked (explicit bounds checks belong in user code or helper methods, just like C).
+
+### 3.3 Structs and Enums
+
+#### Structs
+
+```lua
+struct Arena
+    cur:  *u8
+    endp: *u8
+    base: *u8
+end
+```
+
+- **Layout in v0 is always `layout=c`** (natural field alignment and tail padding), preventing silent AArch64 unaligned faults and matching C ABI expectations. Contextual `, packed` struct declarations are deferred to v1 (until explicit unaligned load/store and address-taking rules are specified; packed wire formats use `[N]u8` byte arrays in v0).
+- **Zero drift with Kyogre `.asm`:** Because bare `struct` in raw Kyogre `.asm` is byte-packed, Hydro *always* emits `struct Arena, layout=c` plus compile-time `assert Name.SIZE == ...` and field-offset checks into the generated `.asm`. Importing a `struct` directly from a `.asm` file preserves its declared Kyogre layout verbatim (in v0, direct field access on an imported packed struct requires naturally aligned fields; unaligned fields use byte helpers).
+- **Direct-destination initialization & explicit `..0`:** Record literals `{ cur = buf, endp = endp, base = buf }` are valid only with a known struct destination (a `local` declaration or assignment to a struct lvalue). All fields must be specified unless a fresh `local` initializer ends with an explicit `..0` (`local desc: CsDispatchDesc = { shader_gpu_va = va, local_x = 8, ..0 }`), which deterministically zeroes the **entire `sizeof(T)` storage including padding bytes** via inline stores/loop (never an implicit `memset` call) before storing named fields in source order. Duplicate fields or redundant `..0` when all fields are named are errors. Lowers directly to destination stores with zero temporary aggregate copies.
+
+#### Enums & Context-Inferred `.Variant`
+
+```lua
+enum TokKind: u32
+    Int    = 0
+    Dollar = 1
+    Ident  = 2
+    LParen = 3
+end
+```
+
+- Every `enum` declares an explicit underlying integer type (`u8..u64`, `i8..i64`). Converting between an enum and its underlying integer requires an explicit `as` cast (`tok.kind as u32`).
+- **Context-inferred `.Variant` shorthand:** When the immediate syntactic context fixes one enum type (`match` arms `when .Int, .LParen`, comparison against a typed enum `tok.kind == .Int`, formal argument, return, annotated `local`/assignment, or struct field), `.Variant` resolves directly to that variant's constant. Ambiguous `.A == .B` without a type anchor is rejected.
+
+### 3.4 Compile-Time Layout Queries, `const assert`, & Explicit Casts
+
+- `sizeof(T)` -> `usize`
+- `alignof(T)` -> `usize`
+- `offsetof(StructName, field)` -> `usize`
+- `const assert(const_bool_expr)` -> forwards directly to Kyogre `assert`, usable at module or function scope to lock ABI/ioctl/shader struct sizes and offsets.
+- `expr as Type` — the **only** type conversion mechanism:
+  - Integer widening (zero-extends unsigned, sign-extends signed) and narrowing (truncates low bits).
+  - Signedness reinterpretation between equal-width integers (`u64` <-> `i64`).
+  - Enum <-> underlying integer.
+  - Pointer <-> pointer (`*u8` <-> `*Expr`), pointer <-> `usize` (explicit address arithmetic).
+  - No implicit widening, narrowing, or signed/unsigned mixing.
+
+---
+
+## 4. Expressions & Operators
+
+### 4.1 Pointer & Member Operations
+
+- **`&x`**: Address of an addressable lvalue (`local`, struct field, array element, or dereference). Taking `&` of a scalar `local` pins that local to a stable `frame locals(...)` stack slot.
+- **`p.*`**: Postfix dereference of `*T` or `*const T`. Chains cleanly left-to-right (`pp.*.*.cur`, `arr.*[i]`) without C's parentheses or unary/binary `*` ambiguity.
+- **`p.field`**: Auto-dereferences **exactly one level** when `p` has type `*Struct` or `*const Struct` (eliminating C's `->`). Multi-level pointers require explicit `pp.*.field`. No implicit null check is inserted.
+- **`p[i]` / `arr[i]`**: 0-based scaled element access (`memW[base + idx * sizeof(T)]` when `sizeof(T)` is 1/2/4/8, or explicit multiply-add when larger).
+
+### 4.2 Operator Table & Precedence (Highest to Lowest)
+
+| Prec | Operators | Meaning & Rules |
+|---:|---|---|
+| 1 | `()` `[]` `.` `:` `.*` | Grouping, indexing, field access, method call, postfix deref. |
+| 2 | `-` `~` `not` `&` | Unary negate (wrapping), bitwise NOT, boolean NOT, address-of. |
+| 3 | `as` | Explicit type cast. |
+| 4 | `*` | Wrapping integer multiply (v0: `/` and `%` deferred; see [Section 7.3](#73-exact-lowering-rules--invariants)). |
+| 5 | `+` `-` | Wrapping integer add/sub (same integer type on both sides). |
+| 6 | `<<` `>>` | Bitwise shift (`>>` is logical on unsigned, arithmetic on signed). v0 requires compile-time constant shift counts in `0..W-1`. |
+| 7 | `&` | Bitwise AND. |
+| 8 | `^` | Bitwise XOR (replaces Lua 5.3's binary `~` to eliminate collision with `~=`). |
+| 9 | `\|` | Bitwise OR. |
+| 10 | `==` `~=` `<` `<=` `>` `>=` | Comparisons yielding `bool`. Ordered comparisons derive `<u`/`<s` from operand type. **Bitwise ops (`&`, `\|`, `^`, `<<`, `>>`) require parentheses when mixed with comparisons.** |
+| 11 | `and` | Short-circuiting boolean AND (`bool` operands only). |
+| 12 | `or` | Short-circuiting boolean OR (`bool` operands only). |
+
+- **Compound assignments:** `+=`, `-=`, `*=`, `&=`, `|=`, `^=`, `<<=`, `>>=`. They are statements, not expressions (no `if (a = b)` bugs, no `++`/`--`).
+- **Evaluation order:** Strictly **left-to-right** for binary operands, call arguments, and record literal fields.
+
+---
+
+## 5. Statements & Control Flow
+
+### 5.1 Bindings & Definite Initialization
+
+```lua
+local count: u64 = 0
+local tok = lexer.tok_ptr(toks, pos)        -- type inferred from RHS (*Token)
+local node, ok = arena:alloc(64, 16)        -- 2-value return binding (exact arity)
+local buf: [256]u8                          -- uninitialized stack storage
+```
+
+- **Definite initialization:** Reading a scalar `local` before it is assigned on every incoming control-flow path is a compile error. Uninitialized aggregates (`local buf: [256]u8` or `local hdr: Header`) are permitted so callers can pass `&buf[0]` or `&hdr` to an initializer without forcing hidden zero-fills.
+- **No implicit shadowing within the same block;** inner blocks (`if`, `while`, `for`, `do`) open nested lexical scopes.
+- **Constants:** `const EXPR_INT: u64 = 1` (zero bytes emitted; forwards to Kyogre `EXPR_INT = 1`).
+
+### 5.2 Branching & Loops
+
+```lua
+local node, ok = arena:alloc(64, 16)
+if ok then
+    -- ...
+else
+    return nil
+end
+
+while pos < ntoks do
+    pos += 1
+end
+
+-- Post-tested loop (when needed on CPU):
+while true do
+    cursor += 1
+    if cursor.* == 0 then break end
+end
+```
+
+- Conditions in `if`, `elseif`, and `while` **must** have type `bool`. There is no implicit int-to-bool or pointer-to-bool truthiness.
+- `break` and `continue` bind to the nearest enclosing `while` or `for` loop on CPU (rejected on GPU in v0 until structured-IR lowering and divergence semantics are specified).
+
+### 5.3 Half-Open Range `for` Loops
+
+Lua's `for i = 0, n - 1` underflows catastrophically when `n == 0` on unsigned `usize`. Hydro provides one clean, overflow-free range loop:
+
+```lua
+for i in 0 ..< n do          -- half-open [0, n): 0 iterations when n == 0
+    sum += arr[i]
+end
+```
+
+- Both bounds are evaluated **once**, left-to-right, before the loop begins and must share the same integer type.
+- The loop variable `i` is read-only inside the body and scoped to the loop.
+- If `lo >= hi`, the body executes zero times.
+- Custom strides, descending loops, or genuine `T_MAX` inclusive bounds use `while` explicitly (testing `if i == hi then break end` before incrementing).
+
+### 5.4 Multi-Way Dispatch (`match`) and Compile-Time Flow (`const if`, `const for`)
+
+`match` maps 1:1 onto Kyogre's `match` / `when` on CPU and structured `SH_OP_IF`/`ELSE`/`ENDIF` chains on GPU:
+
+```lua
+match tok.kind
+when .Int then
+    return parse_int(p, tok)
+when .LParen, .LBracket then
+    return parse_group(p)
+else
+    p:error(.ExpectedPrimary)
+    return nil
+end
+```
+
+- Selector is evaluated once; case labels must be distinct compile-time integer/enum constants matching the selector type; no implicit fallthrough; each `when` arm opens its own lexical scope.
+
+**Compile-time control flow (`const if`, bounded `const for`)** unifies platform selection (`target.arch`, `target.abi`, `target.gpu`) and shader specialization across both CPU and GPU domains:
+
+```lua
+const if target.arch == .x86 then
+    sha.sha256_hash_shani(body, blen, &digest[0])
+elseif target.arch == .aarch64 then
+    sha.sha256_hash(body, blen, &digest[0])
+end
+
+const for tap in 0 ..< 4 do
+    acc += weights[tap] * sample_tap(tap)
+end
+```
+
+- All arms of `const if` are parsed; target operation legality is checked *after* pruning and unrolling, eliminating dead platform/target operations cleanly without a text preprocessor or separate `if_arch`/`if_abi`/`if_gpu` keywords.
+
+---
+
+## 6. Functions, Multiple Returns, and Methods
+
+### 6.1 Functions & Calling Conventions
+
+```lua
+function add_pair(a: u64, b: u64): u64
+    return a + b
+end
+
+function Arena.alloc(self: *Arena, size: usize, align: usize): (*u8, bool)
+    -- returns (ptr, ok) in abi.ret0, abi.ret1
+end
+```
+
+- **Parameter limit (v0):** Up to **6 GP scalar/pointer arguments** (`abi.arg0..arg5`). Routines needing more accept a caller-owned `*Params` struct.
+- **Aggregates (v0):** Structs and arrays `> 8` bytes are passed and returned via explicit pointers (`*T` or `out: *T`), avoiding target-divergent SysV eightbyte / AAPCS64 HFA / hidden `x8` sret ABI rules.
+- **Multiple return values (private convention):** A Hydro function may return `0`, `1`, or **2 scalar/pointer values**, mapped 1:1 to `abi.ret0` and `abi.ret1`.
+  - This is a **calling convention**, not a tuple type: there is no `local t = alloc(...)`, no Lua vararg list expansion, and no silent result dropping (use `_` to discard explicitly: `local ptr, _ = arena:alloc(n, 8)`).
+  - **C ABI boundary rule:** `export "c"` and `extern "c"` functions are restricted to **0 or 1 scalar/pointer return**. To expose a pair-returning routine to C, write an explicit C wrapper taking an `out: **u8` parameter.
+
+### 6.2 Method Call Sugar (`:`) Without OOP
+
+Methods are ordinary namespaced functions with an explicit receiver parameter — no classes, no hidden `self`, no vtables, no inheritance:
+
+```lua
+function Arena.reset(self: *Arena)
+    self.cur = self.base
+end
+
+-- Call sites:
+arena_ptr:reset()    -- arena_ptr has type *Arena -> Arena.reset(arena_ptr)
+my_arena:reset()     -- my_arena is an addressable Arena lvalue -> Arena.reset(&my_arena)
+```
+
+- Receiver resolution is purely static on the receiver's type (`T` or `*T`).
+- The receiver expression is evaluated exactly once.
+- Calling `:method()` on a non-addressable rvalue `T` when param 0 expects `*T` is a compile error (Hydro never synthesizes hidden temporary storage).
+- For dynamic dispatch, store function pointers in a `struct` explicitly (v1 `function(...)` pointer types, or `.asm` adapters in v0, compatible with Kyogre's `// advise:callback` and `// advise:vtable` verification).
+
+### 6.3 One `function` Form Across CPU and GPU
+
+Hydro uses **one `function` spelling** for both CPU routines and GPU shader helpers (no separate `pure function` or `shader function` keywords):
+
+```lua
+function xor_pixel(x: u32, y: u32): u32
+    return (x & 0xff) | ((y & 0xff) << 8) | (((x ^ y) & 0xff) << 16) | 0xff000000
+end
+```
+
+- **Reachable-domain verification:** From each CPU root or `shader` entry point, Hydro specializes reachable functions, prunes `const if`, and checks the surviving call graph against that domain:
+  - **Called from GPU (`shader`):** Always inlined into `ShaderIrOp` (evaluating each argument once); rejects recursion, CPU pointers (`*T`, `&x`), CPU globals, `asm`, and CPU-only types (`u64`, `usize`); validates GPU uniformity and target/stage opcodes at the inlined call site.
+  - **Called from CPU:** Lowers to a contract-proven `do portable` routine (or inlines); rejects GPU-only ops (`ddx`, `ddy`, `sample2d`, `barrier`, `global_id`, etc.).
+  - A value-only helper whose surviving ops are legal in both domains works seamlessly in both!
+- **Honest cross-domain precision & testing contract:**
+  - **Fixed-width integers (`u32`, `i32`, `bool`, shifts, masks, wrapping ops):** Guaranteed **bit-identical** across CPU and GPU.
+  - **Floating point (`f32`, `f32xN`):** Explicitly **not bit-identical** across CPU and GPU. GPUs may flush denormals to zero, differ on NaN payloads, and approximate SFU ops (`sin_turn`, `rcp`, `rsqrt`, `exp2`, and `f32` `/` via reciprocal-multiply). Explicit `fma` means single rounding under the documented FP mode; `a * b + c` is never silently contracted by default.
+  - **Verification rule:** Calling a shared function from both GPU and host CPU catches lowering or hardware divergence, **not** bugs in the shared function itself (both domains will faithfully reproduce the same logic bug). Always pair shared-function differential checks with independent known-answer (golden) test vectors.
+
+---
+
+## 7. Lowering Model: Extremely Thin Over Kyogre Assembly
+
+### 7.1 Compilation Pipeline
+
+```text
+source.hydro
+  │  1. Lexer & LL(1)/Pratt Parser
+  │  2. Type & Definite-Initialization Checker
+  │  3. Tiny Typed CFG IR (basic blocks, virtual temps, explicit loads/stores)
+  │  4. Deterministic Lowerer (target ABI profile + active pin set)
+  ▼
+source.asm   (readable Kyogre assembly: struct, pin, contract, region, do portable, frame)
+  │
+  ├─► kyogre asm --abi <profile> [--format raw|elf64-obj] [--gc] [--list] [--map]
+  └─► kyogre advise --abi <profile> --contracts --strict   (translation validation)
+```
+
+### 7.2 Register Allocation & Frame Policy (Two-Stage Evolution)
+
+A pure lexical register allocator breaks down on loops, joins, and live-across-call boundaries; conversely, a full SSA/graph-coloring backend contradicts the "extremely thin" mandate. Hydro uses a **tiny typed CFG IR** with two deterministic lowering tiers (identical source semantics):
+
+#### Tier 0 — Reference Lowerer (v0 Default)
+1. **Address-taken and aggregate locals** always live in named `frame locals(...)` slots (e.g., `frame.tok`, `frame.hdr`), giving stable stack addresses via `addr_stack`.
+2. **Frameless-leaf fast path:** If a function makes no calls, has no address-taken/aggregate locals, and its parameters + scalar locals + required scratch fit in the volatile pool (`abi.arg0..arg5`, `abi.t0..t1`), Hydro emits **zero `frame` prologue/epilogue** (`stack_max 0`, `stack_net 0`).
+3. **General functions (Stack-Home + Block-Local Forwarding):**
+   - Each scalar local gets a readable stack home in `frame locals(...)` (`frame.pos`, `frame.node`).
+   - Within a basic block, expression evaluation uses a deterministic volatile scratch stack (`abi.t0`, `abi.t1`, plus free `abi.arg*`) and forwards live local values in registers until a call or block terminator.
+   - Scratch registers never survive across `invoke` / `invoke_ind`.
+   - Every `return` inside a `frame` jumps to a single shared `.ret` label immediately before the `frame`'s `end`, followed by `ret`.
+
+#### Tier 1 — Deterministic Linear Scan (v1 Optimization)
+- Computes CFG liveness over the exact same tiny IR and promotes hot call-crossing scalar locals into callee-saved registers (`abi.s0..sK`, where `K` excludes any `pin`-reserved physical registers on the active target profile).
+- Spills to named `frame locals(...)` slots only when live pressure exceeds the available pool, and weighs callee-saved prologue/epilogue cost against single-use spills.
+- Preserves 100% deterministic, readable `.asm` output and passes the exact same `kyogre advise --contracts --strict` gate.
+
+### 7.3 Exact Lowering Rules & Invariants
+
+| Source Construct | Lowering to Kyogre `do portable` |
+|---|---|
+| `x + k` (`0 <= k <= 4095`) | `r += k` (1 instruction). |
+| `x + k` (`k > 4095` or `< 0`) | `movi @t, k` then `r += t` (encoding limits never leak into user code). |
+| `x & k`, `x \| k`, `x ^ k` | Direct `r &= k` / `r \|= k` / `r ~= k` iff `k` is encodable on **both** `sysv_x64` and `aapcs64`; otherwise `movi @t, k` then reg-reg op. |
+| `dst = a - b` when `phys(dst) == phys(b)` | Save `b` into scratch `@t` first (`t := b; dst := a; dst -= t`) to avoid destructive 2-operand clobber. |
+| `p.field` (offset encodable) | `memW[p + Struct.field]` or `smemW[p + Struct.field]` (sign-extending for `i8`/`i16`/`i32`). |
+| `p.field` (offset out of range) | `movi @t, Struct.field; t += p; d = memW[t]`. |
+| `arr[i]` (`sizeof(T)` in `{1,2,4,8}`) | `memW[base + idx * S]` (single indexed instruction). |
+| `arr[i]` (other `sizeof(T)`) | `t := idx; movi @t2, sizeof(T); t *= t2; t += base; ...`. |
+| 32-bit ops (`u32`, `i32`) | Use `:32` register views (`d:32 += s:32`), leveraging architectural zero-extension on both targets. |
+| Sub-word (`u8`, `u16`, `i8`, `i16`) | Keep every narrow value in canonical extended `:32` form (`zext8`/`zext16` for unsigned, `sext8`/`sext16` for signed). Widen on load (`mem8`/`smem8`/`mem16`/`smem16`), compute in `:32`, and **normalize intermediate results immediately after any wrapping op that can dirty upper bits (`+`, `-`, `*`, unary `-`, `<<`, `~`)** so comparisons (`==`, `<`), right shifts (`>>`), casts, and returns always observe exact modulo-`2^W` values. *(A later pass may elide normalization only when every consumer is proven upper-bit-insensitive, such as a narrow store `mem8`/`mem16`.)* |
+| Call arg setup & 2-value `return a, b` | **Parallel-copy scheduler** over resolved physical registers for the active ABI (`aapcs64`: `arg0≡ret0`, `arg1≡ret1`; `sysv_x64`: `arg2≡ret1`), emitting `:=` (0 bytes on identity) and breaking cycles via a scratch register. |
+| `pin` registers | Subtracted from the allocator's `abi.s*` pool *before* register assignment (`pin state @ sysv_x64:r15, aapcs64:x28` removes `abi.s5` on `sysv_x64`). |
+
+#### Operations Outside `do portable` Core
+
+| Operation | v0 Policy |
+|---|---|
+| `/` and `%` (general) | Deferred as infix operators until portable core defines exact division recipes. Power-of-two constants lower to shifts/masks; general division uses explicit checked/unchecked stdlib or intrinsic calls (`divrem_u`, `divrem_s`) with explicit divide-by-zero and `MIN / -1` semantics (never inheriting x86 `#DE` trap vs AArch64 `0` divergence). |
+| Variable shifts (`a << b`) | v0 allows compile-time constant shift counts `0..W-1` (`0` emits nothing). Variable shifts use explicit masked-shift intrinsics (`shl_mask`, `shr_mask`, `sar_mask`) with width-accurate masking (including 8/16-bit widths). |
+| `f32` / `f64` arithmetic | Deferred to v1 (brings FP regfile + divergent ABI rules). Storage, struct fields, and GPU `shader` blocks work in v0. |
+| `tail_invoke` | Guaranteed when writing explicit `return f(...)` in tail position of a frameless leaf (or explicit `tail return f(...)` in v1). |
+
+### 7.4 Auto-Generated `contract` Blocks & Proof Scope
+
+For every compiled function, Hydro emits a Kyogre `contract` block:
+
+```asm
+contract Arena__alloc8
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+```
+
+- `inputs` = active parameter roles + any referenced `pin` globals.
+- `outputs` = `abi.ret0` (or `abi.ret0, abi.ret1`, or `none`).
+- `clobbers` = volatile registers and flags written by the lowered body and transitive callees.
+- `stack_max` / `stack_net` = derived statically from the emitted `frame` and callee contracts (recursive cycles omit `stack_max`, matching `src/expr.asm`).
+- **Honest proof boundary:** `kyogre advise --contracts --strict` proves register preservation, ABI clobber discipline, and per-activation stack balance. It does *not* prove pointer validity, bounds safety, or recursive call depth; imported contracts are assumed until checked in the same build unit.
+
+---
+
+## 8. Interop with Kyogre Assembly, Regions, Pins, and Shaders
+
+### 8.1 Modules, Exports, and External Declarations
+
+```lua
+import "std/types.asm" as types         -- imports Kyogre structs & constants directly
+import "src/lexer.hydro" as lexer       -- imports another Hydro module
+
+const EXPR_INT: u64 = 1
+
+pin state: *AsmState @ sysv_x64:r15, aapcs64:x28
+
+export "c" function kyogre_sum(ptr: *const u64, n: usize): u64
+    local acc: u64 = 0
+    for i in 0 ..< n do
+        acc += ptr[i]
+    end
+    return acc
+end
+```
+
+At the `.asm` call boundary, **both a type signature and a Kyogre contract are required** (types distinguish `*Parser` from `u64`; contracts specify clobbers, `pin` usage, and stack bounds):
+
+```lua
+extern "asm" function tok_ptr(toks: *Token, idx: usize): *Token = "lexer.tok_ptr"
+extern "c"   function write(fd: i32, buf: *const u8, len: usize): isize = "write"
+```
+
+- `extern "asm"` resolves against the imported Kyogre module's `contract` (failing `--strict` if no contract exists).
+- `extern "c"` uses the target profile's C calling convention (clobbers `abi.volatile`, 0 or 1 return value, never modifies Hydro `pin` registers).
+
+### 8.2 Regions, Placement, and Conditional Target Arms
+
+```lua
+region rodata
+    const MSG_EXPECT: *const u8 = "expected primary expression"
+end
+
+region ram, address=0x80000000
+    scratch: [4096]u8
+end
+
+region text
+    -- Hydro functions emitted here in deterministic source order
+end
+
+const if target.arch == .x86 then
+    -- x86-specific declarations or helpers
+elseif target.arch == .aarch64 then
+    -- aarch64-specific declarations or helpers
+end
+```
+
+`const if` over `target.arch`, `target.abi`, and (inside `emit`-specialized shaders) `target.gpu` handles platform selection cleanly at compile time with zero runtime cost.
+
+### 8.3 Embedded Assembly (`asm`) and Portable GPU Shaders (`shader`)
+
+To avoid any lexer collision between Hydro (`--`, `end`) and Kyogre (nested `if ... end`, `//`), inline assembly uses Lua's long-bracket raw payload `[=[ ... ]=]`:
+
+#### Inline Fallthrough Assembly (Inside a Function)
+
+```lua
+function bswap32(x: u32): u32
+    local out: u32
+    asm portable (in(v = x @ abi.arg0), out(r = out @ abi.ret0), clobber()) [=[
+        if_arch x86
+            bswap @v:32
+            @r:32 = @v:32
+        elseif_arch aarch64
+            rev @r:32, @v:32
+        end
+    ]=]
+    return out
+end
+```
+
+- Inputs, outputs, and clobbers are **explicit**; inline `asm` blocks are fallthrough-only (must preserve `sp` and cannot branch into/out of compiler-generated code).
+- Routines that own their entire prologue, custom calling convention, or raw control transfers belong in Kyogre `.asm` modules and are called from Hydro via `import` + typed `extern "asm"` with a Kyogre contract.
+
+#### First-Class Portable GPU Shaders
+
+Hydro provides first-class Lua-aesthetic **GPU shaders** (`shader compute|vertex|fragment name(params...), local=(...), max_vregs=N ... end`) that share host `struct` layouts, ordinary helper `function`s, `const if` specialization, and `max_vregs=N` portable IR register assertions while lowering directly to Kyogre's existing 70-opcode `ShaderIrOp[]` stream. See **[`hydro-shaders.md`](hydro-shaders.md)** for the full shader specification.
+
+```lua
+function xor_pixel(x: u32, y: u32): u32
+    return (x & 0xff) | ((y & 0xff) << 8) | (((x ^ y) & 0xff) << 16) | 0xff000000
+end
+
+shader compute xor_rgba, local=(8, 8, 1), max_vregs=16
+    uniform width: u32 @ 0
+    buffer writeonly fb: [u32] @ 0
+
+    local gx = global_id.x
+    local gy = global_id.y
+    fb[gy * width + gx] = xor_pixel(gx, gy)
+end
+
+region shaders
+    align 128
+    sh_xor: emit xor_rgba as gpu.target
+end
+```
+
+Whenever hand-allocated `v0..v31` shader control is desired, keep the raw Kyogre shader in a `.asm` module and `import` its emitted artifact symbol and metadata constants (`sh_xor.SIZE`, `sh_xor.FULLREGS`, `sh_xor.LOCAL_X`, `sh_xor.BUF_CBASE`, `sh_xor.USER_CBASE`, etc.) directly into Hydro.
+
+---
+
+## 9. Worked Examples (Hydro -> Lowered Kyogre `.asm`)
+
+### 9.1 Frameless Leaf with Multi-Return: `Arena.alloc8`
+
+Compare against hand-written `std/arena.asm`:
+
+#### Hydro Source
+
+```lua
+struct Arena
+    cur:  *u8
+    endp: *u8
+    base: *u8
+end
+
+-- Allocates `size` bytes aligned to 8 bytes. Returns (ptr, true) or (nil, false).
+function Arena.alloc8(self: *Arena, size: usize): (*u8, bool)
+    if size == 0 then
+        return nil, false
+    end
+
+    local cur = self.cur as usize
+    local left = (self.endp as usize) - cur
+    local pad = (-cur) & 7
+
+    if pad > left or size > left - pad then
+        return nil, false
+    end
+
+    local start = cur + pad
+    self.cur = (start + size) as *u8
+    return start as *u8, true
+end
+```
+
+#### Emitted Kyogre `.asm` (Frameless Leaf, `stack_max 0`)
+
+```asm
+struct Arena, layout=c
+    cur:  u64
+    endp: u64
+    base: u64
+end
+assert Arena.SIZE == 24
+
+contract Arena__alloc8
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+Arena__alloc8:
+    do portable
+        let self @ abi.arg0, size @ abi.arg1, pad @ abi.arg2
+        let cur @ abi.t0, left @ abi.t1
+        let ret_ptr @ abi.ret0, ret_ok @ abi.ret1
+
+        if size ~= 0 then
+            cur = mem64[self + Arena.cur]
+            left = mem64[self + Arena.endp]
+            left -= cur
+            pad := cur
+            pad = -pad
+            pad &= 7
+            if pad <=u left then
+                left -= pad
+                if size <=u left then
+                    cur += pad
+                    left := cur
+                    left += size
+                    mem64[self + Arena.cur] = left
+                    ret_ptr := cur
+                    ret_ok = 1
+                    ret
+                end
+            end
+        end
+        ret_ptr = 0
+        ret_ok = 0
+        ret
+    end
+```
+
+Notice:
+- Zero stack traffic, zero prologue/epilogue (`stack_max 0`, `stack_net 0`).
+- `ret_ptr := cur; ret_ok = 1` writes outputs *after* the last read of `self`, `size`, and `pad`, so `aapcs64` (`arg0≡ret0, arg1≡ret1`) and `sysv_x64` (`arg2≡ret1`) register overlaps are completely safe.
+- `kyogre advise --abi aapcs64 --contracts --strict` and `--abi sysv_x64` both prove it directly.
+
+---
+
+### 9.2 Real Toolchain Routine: `make_unary` and `parse_primary`
+
+Compare against `src/expr.asm:222-319`:
+
+#### Hydro Source
+
+```lua
+pin state: *AsmState @ sysv_x64:r15, aapcs64:x28
+
+function make_unary(op_tok: u64, sub: *Expr, line: u64, file: u64): *Expr
+    local e = make_node(ExprKind.Unary, line, file)
+    e.op = op_tok
+    e.a  = sub
+    return e
+end
+
+function parse_primary(toks: *Token, ntoks: i64, pos_ptr: *i64, file: u64): *Expr
+    local pos = pos_ptr.*
+    if pos >= ntoks then
+        sys.diag_err(file, 0, "expected expression")
+        return nil
+    end
+
+    local tok = lexer.tok_ptr(toks, pos as usize)
+    local line = tok.line
+
+    match tok.kind
+    when TokKind.Int then
+        pos_ptr.* = pos + 1
+        local e = make_node(ExprKind.Int, line, file)
+        e.lo = tok.lo
+        e.hi = tok.hi
+        return e
+    when TokKind.Dollar then
+        pos_ptr.* = pos + 1
+        return make_node(ExprKind.Dollar, line, file)
+    when TokKind.LParen then
+        return parse_group(toks, ntoks, pos_ptr, file)
+    else
+        sys.diag_err(file, line, "expected primary expression")
+        return nil
+    end
+end
+```
+
+#### Emitted Kyogre `.asm` for `make_unary` (Tier 1 Linear Scan)
+
+```asm
+contract make_unary
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 176
+    stack_net 0
+end
+
+make_unary:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let s_op @ abi.s0, s_sub @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_op := a0
+            s_sub := a1
+            a0 = ExprKind_Unary
+            a1 := a2
+            a2 := a3
+            invoke make_node
+            mem64[r0 + Expr.op] = s_op
+            mem64[r0 + Expr.a] = s_sub
+        end
+        ret
+    end
+```
+
+That lowered `.asm` is **instruction-for-instruction identical** to hand-written `src/expr.asm:222-238` — while eliminating manual register binding, manual `frame save`, manual argument shuffling, untyped offset arithmetic, and duplicated per-arch `contract` blocks.
+
+And under **Tier 0 Reference Lowering**, `make_unary` simply homes `op_tok` and `sub` in `frame locals(op_tok: u64, sub: u64)` instead of `abi.s0..s1`, producing equally clean, readable, contract-proven `.asm` with a tiny ~1-pass emitter.
+
+---
+
+## 10. Explicit Non-Goals & Cross-Architecture Footgun Checklist
+
+### 10.1 Explicit Non-Goals (Rejected to Stay Extremely Thin)
+
+1. **No garbage collector, dynamic Lua tables, metatables, or heap strings.**
+2. **No closures, upvalues, nested functions, or coroutines** (no hidden frames or trampolines).
+3. **No exceptions, `pcall`, stack unwinding, or RTTI.**
+4. **No generics, C++ templates, macro systems, or arbitrary compile-time execution** (stick to typed `const` expressions, `const if`, bounded `const for`, and Kyogre's parameterized `region`s).
+5. **No OOP, inheritance, interfaces, vtable synthesis, or operator overloading.**
+6. **No C variadics (`...`), VLAs, bitfields, implicit array decay, implicit integer promotion, or implicit truthiness.**
+7. **No implicit `union` in v0** (deferred until raw layout and unaligned/strict member rules are specified without implying tagged sums).
+8. **No silent runtime helpers** (no hidden `memcpy`, `__udivti3`, or stack-probing calls).
+9. **No runtime pretending heterogeneous CPU/GPU hardware is homogeneous:**
+   - **No implicit kernel launches:** A `shader` is never directly callable; host code explicitly records command buffers and submits work.
+   - **No unified/managed pointers:** CPU `*T` never crosses into `shader`; GPU memory uses explicit `u64` GPU virtual addresses and `@ slot` bindings.
+   - **No hidden host↔device copies, staging buffers, or page migration:** Writing structs or uniforms never allocates DMA memory or triggers implicit transfers.
+   - **No implicit barriers, queue waits, or cache flushes:** Host fences (`dsb sy`/`mfence`), queue completion waits, cache invalidation, and GPU workgroup `barrier()` are always explicit.
+   - **No hidden JIT or CPU fallback:** `emit` compiles shader variants AOT into static bytes with compile-time metadata constants; unsupported GPU operations fail at compile time rather than falling back to CPU.
+
+### 10.2 Cross-Architecture Lowering Footguns (Specification Must-Checks)
+
+Every Hydro backend must enforce these invariants across `sysv_x64` and `aapcs64`:
+
+1. **ABI Register Overlap (`arg*` vs `ret*`):**
+   - On `aapcs64`: `arg0 ≡ ret0` (`x0`), `arg1 ≡ ret1` (`x1`).
+   - On `sysv_x64`: `arg2 ≡ ret1` (`rdx`).
+   - Call setup and 2-value returns **must** be scheduled as parallel moves with cycle breaking (and indirect call target registers must not be clobbered before `invoke_ind`).
+2. **Destructive 2-Operand Aliasing:**
+   - Non-commutative `dst = a - b` when `phys(dst) == phys(b)` must preserve `b` in a scratch register before writing `dst`.
+3. **Asymmetric `pin` Pool Shrinkage:**
+   - `pin state @ sysv_x64:r15, aapcs64:x28` removes `abi.s5` on `sysv_x64` while leaving `abi.s0..s5` intact on `aapcs64`. Register pools must be computed per active profile *after* removing pinned physical registers.
+4. **Narrow Integer Wrapping & Upper Bits (`u8`/`u16`/`i8`/`i16`):**
+   - `:32` writes zero-extend to 64 bits on both targets; 8/16-bit writes do **not** on x86-64, and `:32` arithmetic (`+`, `-`, `*`, unary `-`, `<<`, `~`) on `u8`/`u16`/`i8`/`i16` overflows into bits `[31:W]`. Always normalize narrow intermediate results (`zext8`/`zext16`/`sext8`/`sext16`) as well as ABI/cast boundaries so comparisons and right shifts see exact modulo-`2^W` values.
+5. **Stack Alignment & No Red Zone:**
+   - Never rely on SysV x86-64's red zone; AArch64 faults on misaligned `sp` dereference. Always emit Kyogre `frame ..., align 16` and cap static frame size until stack probing is specified.
+6. **Flags Dead Across Calls & Escapes:**
+   - Never assume condition flags survive `invoke`, `invoke_ind`, or `asm` blocks.
+7. **PC-Relative Reachability (`addr.near` vs `addr`):**
+   - `addr.near` is limited to `±1 MiB` on AArch64 (`adr`). Use `addr` (2-instruction `adrp`+`add` / `lea [rel sym]`) for cross-module or external symbols; reserve `addr.near` for provably near local data/strings.
+
+---
+
+## 11. Design Decisions & Trade-Offs
+
+Summary of key choices refined by rubber-ducking against **GPT-6.2 Sol** and **Gemini 4 Neon**:
+
+| Decision | Chosen Design | Alternatives Rejected & Why |
+|---|---|---|
+| **Lowering architecture** | Tiny typed CFG IR: **Tier 0** (stack-home + frameless-leaf fast path + block-local scratch) -> **Tier 1** (deterministic linear scan). | Pure lexical scope allocation (breaks on loop backedges, CFG joins, and live-across-call cost); full SSA/LLVM middle-end (too heavy to stay thin or self-host). |
+| **Bitwise XOR & NOT** | `^` for XOR, `~` for unary NOT, `~=` for inequality; require parens mixing bitwise ops with comparisons. | Lua 5.3's binary `~` for XOR (typo magnet next to `~=` and `~=` compound assign; Hydro has no exponentiation `^`, and Kyogre `shader` already uses `^`). |
+| **Pointer dereference** | Postfix `p.*`, single-level auto-deref `p.field`, prefix `&x`. | Prefix `*p` (requires `(*p).field` / `(*arr)[i]` parens and creates unary/binary `*` parser tension). |
+| **Range `for` loop** | Half-open `for i in lo ..< hi do` only (use `while` for custom strides or `T_MAX` inclusive loops). | Lua's `for i = 0, n - 1` (unsigned underflow bug when `n == 0`); `..=` (adds a second pre-increment CFG path just for `T_MAX`). |
+| **Struct default layout** | Default `layout=c`; compiler always emits explicit attribute + `assert` checks in `.asm` (contextual `, packed` deferred to v1). | Default `packed` (breaks C interop and causes unaligned AArch64 faults); requiring `layout=c` on every struct. |
+| **Method declaration** | Explicit `function Arena.alloc(self: *Arena, ...)` + Lua call-site sugar `a:alloc(...)`. | Implicit `self` via `function Arena:alloc(...)` (hides whether receiver is `T`, `*T`, or `*const T`). |
+| **Inline `asm` & `shader`** | Lua long-bracket raw payload for fallthrough `asm portable (...) [=[ ... ]=]`; native Hydro blocks for [`shader`](hydro-shaders.md); whole-routine raw asm/shaders live in `.asm` modules. | Bare `asm ... end` (lexer collision with Kyogre's `//` and nested `end`); duplicating `.asm` files inside `.hydro` via `asm function`/`shader raw`. |
+| **Type conversions** | Explicit `expr as Type` (`start as *u8`). | Function-call casts `*u8(start)` (clashes visually with pointer/call syntax). |
+| **Multiple returns & C ABI** | Up to 2 scalar returns (`abi.ret0..ret1`) in private convention; C boundary capped at 0–1 scalar return. | General N-value tuples or pretending 2-reg returns match C ABI structs (breaks on Win64 and mismatches SysV/AAPCS64 struct classification). |
+| **Comments** | `--` and `--[[ ... ]]` / `--[=[ ... ]=]`. | `//` and `/* */` (uncanny next to `function ... end`, and blurs the visual boundary with raw Kyogre `.asm`). |
+| **Compile-time flow & assertions** | Unified `const if` (`target.arch`/`abi`/`gpu`), `const assert(sizeof(T) == ...)`, shader header params. | Separate `if_arch`/`if_abi`/`if_gpu`, `T.SIZE`, `static_assert`, and `feature` keywords (redundant spellings). |
+| **Shared CPU/GPU helpers** | Single `function` keyword with reachable-domain checking. | Separate `pure function` and `shader function` keywords (redundant with domain reachability checking). |
+| **Bit patterns, `defer`, `[]T` slices** | Cut `<r:8, g:8>` (Pratt/delimiter parser hazard); defer `defer`, nominal `type`, and `[]T` slices (see [`hydro-complexity-audit.md`](hydro-complexity-audit.md)). | Angle-bracket `<...>` collides with `>`, `>>`, and `:`; `defer` is CPU-only exit-edge complexity for v1; `[]T` eats 2 of 6 GP arg regs and both `ret0..ret1` slots. |
+
+---
+
+## 12. Proposed Phased Roadmap (Informational)
+
+This document is a **design draft only**. If adopted for implementation, a clean staged rollout is:
+
+1. **Phase 0 — Grammar & Typechecker Prototype:** Lexer, parser, typechecker, definite-init pass, and AST pretty-printer with negative diagnostics fixtures.
+2. **Phase 1 — Tier 0 Lowerer (`sysv_x64` + `aapcs64`):** Emit readable Kyogre `.asm` for scalars, pointers, structs, control flow, `match`, 2-value returns, `pin`, and auto-generated `contract` blocks. Acceptance gate: `kyogre advise --contracts --strict` passes on both profiles + native/emulated runtime parity tests on `std/arena` and `src/expr` slices.
+3. **Phase 2 — Inline `asm`, `shader`, and `region`/`emit` Pass-Through:** Raw `[=[ ... ]=]` payload lowering, explicit I/O/clobber checking, and GPU shader metadata integration.
+4. **Phase 3 — Tier 1 Linear Scan & Self-Host Evaluation:** Add deterministic linear scan over the CFG IR, measure byte/instruction deltas against hand-ported `src/expr.asm`, and evaluate writing the Hydro frontend itself in Hydro/Kyogre.
+5. **Phase 4 — Extended Profiles & v1 Features:** `win64_x64` / `win64_a64` profiles, `f32`/`f64` scalar arithmetic, explicit `union`, and portable checked/unchecked division recipes.
