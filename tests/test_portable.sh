@@ -193,6 +193,13 @@ expect_fail "assert_distinct arg0/ret0 share x0 (aapcs64)" "both resolve to x0" 
 expect_fail "assert_distinct with physical register (sysv_x64)" "physical register" \
     "$KY" as --abi sysv_x64 "$FIX/neg_assert_distinct_phys.asm"
 
+for abi in aapcs64 sysv_x64; do
+    expect_fail "assert_distinct unknown name ($abi)" "unknown register or alias 'nope'" \
+        "$KY" as --abi "$abi" "$FIX/neg_assert_distinct_unknown.asm"
+    expect_fail "assert_distinct non-portable role ($abi)" "unsupported ABI role" \
+        "$KY" as --abi "$abi" "$FIX/neg_assert_distinct_role.asm"
+done
+
 expect_fail "portable block without --abi (aarch64)" "requires --abi" \
     "$KY" as --arch aarch64 "$FIX/neg_no_abi.asm"
 expect_fail "portable block without --abi (x86)" "requires --abi" \

@@ -18,15 +18,7 @@ mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_seed_portable.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# Detect which self-hosted binary has Milestone 2 support:
-# Prefer ./kyogre (after merge onto main); fall back to main worktree binary if present.
-SELF_M2=""
-if "$SELF" as --abi aapcs64 "$FIX/call_leaf.asm" -o "$TMP/probe_m2.bin" 2>/dev/null; then
-    SELF_M2="$SELF"
-elif [ -x "/home/sky/Projects/kyogre/kyogre" ] && \
-     "/home/sky/Projects/kyogre/kyogre" as --abi aapcs64 "$FIX/call_leaf.asm" -o "$TMP/probe_m2.bin" 2>/dev/null; then
-    SELF_M2="/home/sky/Projects/kyogre/kyogre"
-fi
+SELF_M2="$SELF"
 
 # Counters reported separately for Milestone 1, assert_distinct, and Milestone 2
 M1_POS=0; M1_EXP=0; M1_NEG_EXACT=0; M1_NEG_ENC=0
@@ -163,6 +155,8 @@ M1_POS_FIXTURES=(
 M1_NEG_EXACT_FIXTURES=(
     neg_alias_ch.asm
     neg_assert_distinct_phys.asm
+    neg_assert_distinct_unknown.asm
+    neg_assert_distinct_role.asm
     neg_flags.asm
     neg_imm_4096.asm
     neg_mov_imm_range.asm

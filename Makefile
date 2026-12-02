@@ -2,7 +2,7 @@
 
 all: kyogre
 
-bootstrap/kyogre:
+bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/*.h)
 	$(MAKE) -C bootstrap kyogre
 
 bootstrap: bootstrap/kyogre

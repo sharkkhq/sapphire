@@ -4653,6 +4653,12 @@ ext_parse_assert_distinct:
     bl ext_buf_app
 
 .ad_abi_res:
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .ad_abi_any
+    mov x0, x23
+    bl ext_is_portable_role
+    cbz x0, .err_ad_role
+.ad_abi_any:
     mov x0, x23
     bl core_abi.abi_resolve_role
     cmp x0, 1                   // must resolve to a single GP register
@@ -4706,7 +4712,12 @@ ext_parse_assert_distinct:
     cmp x0, 0
     b.ge .ad_got_reg
     ldr x5, [x19, EC_PORTABLE]
-    cbnz x5, .err_ad_phys
+    cbz x5, .ad_ident_phys
+    mov x0, x23
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_ad_phys
+    b .err_unk
+.ad_ident_phys:
     mov x0, x23
     bl ext_parse_any_gp_reg
     cmp x0, 0
@@ -4827,6 +4838,15 @@ ext_parse_assert_distinct:
     mov x0, x19
     mov x1, x20
     mov x2, x26
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+
+.err_ad_role:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_role
     bl ext_err
     mov x0, x19
     bl ext_skip_eol
