@@ -252,7 +252,9 @@ make_unary:
 // parse(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file) -> ret0=Expr* (0 on error)
 parse:
     do portable
-        tail_invoke parse_or
+        let prec @ abi.arg4
+        prec = 5
+        tail_invoke parse_bin
     end
 
 // Primary: INT | '$' | '.local' | 'mod.name' | 'name' | '(' expr ')'
@@ -671,8 +673,8 @@ parse_unary:
         ret
     end
 
-// Generic left-associative binary parser helper (precedence levels 0..5):
-// parse_bin(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=prec) -> ret0=Expr*
+// Precedence-climbing left-associative binary parser (precedence levels 0..5, 0=tightest, 5=loosest):
+// parse_bin(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=max_prec) -> ret0=Expr*
 parse_bin:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -680,67 +682,54 @@ parse_bin:
         let u0 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         let s_toks @ abi.s0, s_ntoks @ abi.s1, s_posp @ abi.s2, s_file @ abi.s3, s_prec @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lhs: u64, op1: u64, op2: u64, cur_op: u64, cur_line: u64, rhs: u64), align 16
+        assert_distinct res, a1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lhs: u64, cur_op: u64, cur_line: u64, rhs: u64), align 16
             s_toks = a0
             s_ntoks = a1
             s_posp = a2
             s_file = a3
             s_prec = a4
 
-            addr.near @t0, .ops_tbl
-            t1 = s_prec
-            t1 <<= 1
-            u0 = mem8[t0 + t1]
-            mem64[stack + frame.op1] = u0
-            t1 += 1
-            u0 = mem8[t0 + t1]
-            mem64[stack + frame.op2] = u0
-
-            if s_prec == 0 then
-                invoke parse_unary
-            else
-                a4 = s_prec
-                a4 -= 1
-                invoke parse_bin
-            end
+            invoke parse_unary
             if res == 0 then
                 goto .ret
             end
-            mem64[stack + frame.lhs] = res
 
         .loop:
             u0 = mem64[s_posp]
             if u0 >=s s_ntoks then
-                goto .done
+                goto .ret
             end
-            a0 = s_toks
-            a1 = u0
-            invoke lexer.tok_ptr
-            t0 = mem64[res + kyogre.TK_KIND]
-            t1 = mem64[res + kyogre.TK_LINE]
-            u0 = mem64[stack + frame.op1]
-            if t0 == u0 then
-                goto .match
+            t0 = kyogre.TK_SIZE
+            t0 *= u0
+            t0 += s_toks
+            t1 = mem64[t0 + kyogre.TK_KIND]
+            u0 = t1
+            u0 -= kyogre.TOK_PLUS
+            if u0 >u (kyogre.TOK_SHR - kyogre.TOK_PLUS) then
+                goto .ret
             end
-            u0 = mem64[stack + frame.op2]
-            if t0 ~= u0 then
-                goto .done
+            addr.near @a1, .prec_tbl
+            u0 = mem8[a1 + u0]
+            if u0 >u s_prec then
+                goto .ret
             end
-        .match:
-            mem64[stack + frame.cur_op] = t0
+            mem64[stack + frame.lhs] = res
+            mem64[stack + frame.cur_op] = t1
+            t1 = mem64[t0 + kyogre.TK_LINE]
             mem64[stack + frame.cur_line] = t1
-            u0 = mem64[s_posp]
-            u0 += 1
-            mem64[s_posp] = u0
+            t0 = mem64[s_posp]
+            t0 += 1
+            mem64[s_posp] = t0
 
             a0 = s_toks
             a1 = s_ntoks
             a2 = s_posp
             a3 = s_file
-            if s_prec == 0 then
+            if u0 == 0 then
                 invoke parse_unary
             else
-                a4 = s_prec
+                a4 = u0
                 a4 -= 1
                 invoke parse_bin
             end
@@ -758,25 +747,32 @@ parse_bin:
             mem64[res + kyogre.EX_OP] = t0
             mem64[res + kyogre.EX_A] = t1
             mem64[res + kyogre.EX_B] = u0
-            mem64[stack + frame.lhs] = res
             goto .loop
 
-        .done:
-            res = mem64[stack + frame.lhs]
-            goto .ret
         .fail:
             res = 0
         .ret:
         end
         ret
     end
-.ops_tbl:
-    byte kyogre.TOK_STAR,  kyogre.TOK_STAR
-    byte kyogre.TOK_PLUS,  kyogre.TOK_MINUS
-    byte kyogre.TOK_SHL,   kyogre.TOK_SHR
-    byte kyogre.TOK_AMP,   kyogre.TOK_AMP
-    byte kyogre.TOK_CARET, kyogre.TOK_CARET
-    byte kyogre.TOK_PIPE,  kyogre.TOK_PIPE
+assert kyogre.TOK_MINUS == kyogre.TOK_PLUS + 1
+assert kyogre.TOK_STAR  == kyogre.TOK_PLUS + 2
+assert kyogre.TOK_TILDE == kyogre.TOK_PLUS + 3
+assert kyogre.TOK_AMP   == kyogre.TOK_PLUS + 4
+assert kyogre.TOK_CARET == kyogre.TOK_PLUS + 5
+assert kyogre.TOK_PIPE  == kyogre.TOK_PLUS + 6
+assert kyogre.TOK_SHL   == kyogre.TOK_PLUS + 7
+assert kyogre.TOK_SHR   == kyogre.TOK_PLUS + 8
+.prec_tbl:
+    byte 1      // TOK_PLUS  (add)
+    byte 1      // TOK_MINUS (add)
+    byte 0      // TOK_STAR  (mul)
+    byte 255    // TOK_TILDE (unary only)
+    byte 3      // TOK_AMP   (and)
+    byte 4      // TOK_CARET (xor)
+    byte 5      // TOK_PIPE  (or)
+    byte 2      // TOK_SHL   (shift)
+    byte 2      // TOK_SHR   (shift)
 
 align 4
 parse_mul:
@@ -841,17 +837,35 @@ eval:
         assert_distinct r_hi, r_ok
         assert_distinct r_fl, r_ok
 
+        // Zero-frame leaf fast-paths for null and EXPR_INT
+        if a0 == 0 then
+            r_lo = 0
+            r_hi = 0
+            r_fl = 0
+            r_ok = 0
+            ret
+        end
+        t0 = mem64[a0 + kyogre.EX_KIND]
+        if t0 == kyogre.EXPR_INT then
+            t0 = -1
+            t1 = 0
+            mem64[state + kyogre.ST_EV_RSYM] = t0
+            mem64[state + kyogre.ST_EV_RREG] = t0
+            mem64[state + kyogre.ST_EV_RADD] = t1
+            mem64[state + kyogre.ST_EV_ROP]  = t1
+            // Load EX_HI before EX_LO because a0 aliases r_lo (x0) on aapcs64
+            r_hi = mem64[a0 + kyogre.EX_HI]
+            r_lo = mem64[a0 + kyogre.EX_LO]
+            r_fl = 0
+            r_ok = 1
+            ret
+        end
+
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l_fl: u64, r_fl: u64, comb_fl: u64, l_rsym: u64, l_rreg: u64, l_radd: u64, l_rop: u64, r_rsym: u64, r_rreg: u64, r_radd: u64, r_rop: u64), align 16
-            if a0 == 0 then
-                goto .fail
-            end
             s_ex = a0
             invoke clear_ev_reloc
             u0 = mem64[s_ex + kyogre.EX_KIND]
 
-            if u0 == kyogre.EXPR_INT then
-                goto .ev_int
-            end
             if u0 == kyogre.EXPR_DOLLAR then
                 goto .ev_dollar
             end
@@ -869,16 +883,7 @@ eval:
             invoke core.resolve_sym
             goto .ret
 
-        .ev_int:
-            invoke clear_ev_reloc
-            r_lo = mem64[s_ex + kyogre.EX_LO]
-            r_hi = mem64[s_ex + kyogre.EX_HI]
-            r_fl = 0
-            r_ok = 1
-            goto .ret
-
         .ev_dollar:
-            invoke clear_ev_reloc
             u0 = mem64[state + kyogre.ST_LAYOUT_ONLY]
             if u0 ~= 0 then
                 goto .err_dollar
