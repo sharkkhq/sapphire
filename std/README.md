@@ -14,10 +14,23 @@
 
 | Layer | Responsibility | Allowed Dependencies | Modules |
 | :--- | :--- | :--- | :--- |
-| **Layer 0** | ABI definitions, constants, structs, arch primitives (0 bytes emitted) | None | `std/abi/{elf64,linux,pe64,win32,drm,dxg}.asm`, `std/arch/{aarch64,x86_64}.asm`, `std/types.asm`, `std/gfx/{dxgi,d3d12,vulkan,spirv}.asm`, `std/gpu/adreno/{pm4_regs,a7xx_cs_regs}.asm` |
-| **Layer 1** | Genuinely freestanding routines and deterministic binary templates | Layer 0 | `std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/fmt.asm`, `std/cli.asm`, `std/pe64_exe.asm`, `std/gfx/{ppm,spirv_emit,vk_rt,d3d12_rt}.asm`, `std/gpu/shader_ir.asm`, `std/gpu/adreno/{pm4,ir3,compute}.asm` |
-| **Layer 1 (SIMD)** | Freestanding SIMD routines (requires FP/SIMD unit enabled; explicit CPU feature regions) | Layer 0 | `std/simd/{cpu,mem,f32,f64}.asm`, `std/gfx/{math3d,mesh}.asm` |
-| **Layer 2** | OS interfaces, syscalls, virtual memory, I/O, windowing, hardware GPU runtimes | Layers 0–1 | `std/os/linux.asm`, `std/os/{win32_io,win32_window}.asm`, `std/gfx/{d3d12_win32,vk_win32}.asm`, `std/gpu/dxg/rt.asm` |
+| **Layer 0** | ABI definitions, constants, structs, arch primitives (0 bytes emitted) | None | `std/abi/{elf64,linux,pe64,win32,drm,dxg,wayland,x11}.asm`, `std/arch/{aarch64,x86_64}.asm`, `std/types.asm`, `std/gfx/{dxgi,d3d12,vulkan,spirv}.asm`, `std/gpu/types.asm`, `std/gpu/adreno/{pm4_regs,a7xx_cs_regs,a7xx_3d_regs}.asm`, `std/gpu/amd/{pm4_regs,gfx10_regs,gfx10_3d_regs}.asm` |
+| **Layer 1** | Genuinely freestanding routines, parsers, crypto, networking, codecs, GPU IR/lowerers, and binary templates | Layer 0 | `std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/algo.asm`, `std/fmt.asm`, `std/parse.asm`, `std/json.asm`, `std/cli.asm`, `std/pe64_exe.asm`, `std/crypto/{sha256,blake2b,blake3,argon2}.asm`, `std/net/{dns,http}.asm`, `std/gfx/{ppm,font5x7,image,material,gltf,spirv_emit,vk_rt,d3d12_rt}.asm`, `std/gpu/{mem,shader_ir,spirv}.asm`, `std/gpu/adreno/{pm4,ir3,compute,cmd,gfx}.asm`, `std/gpu/amd/{pm4,rdna,compute,cmd,gfx,cmd_gfx}.asm` |
+| **Layer 1 (SIMD)** | Freestanding SIMD routines (requires FP/SIMD unit enabled; explicit CPU feature regions) | Layer 0 | `std/simd/{cpu,mem,f32,f64}.asm`, `std/gfx/{math3d,math3d_abisysv_x64,mesh}.asm` |
+| **Layer 2** | OS interfaces, syscalls, networking, windowing, hardware GPU runtimes, and swapchains | Layers 0–1 | `std/os/{linux,net_linux,wayland,x11,linux_window,win32_io,win32_window}.asm`, `std/gfx/{d3d12_win32,vk_win32}.asm`, `std/gpu/dxg/{rt,win32}.asm`, `std/gpu/drm/amdgpu_rt.asm`, `std/gpu/backend/{adreno_dxg,adreno_win32,amd_drm}.asm`, `std/gpu/backend_gpu*.asm`, `std/gpu/swapchain.asm` |
+
+### ABI & GPU Target Suffix Resolution
+
+When assembling with `--abi <profile>` and/or `--gpu <target>`, `import` automatically resolves target-specialized module variants when present (falling back to the base filename):
+- `import "std/gfx/math3d.asm" as m3d` resolves to `std/gfx/math3d_abisysv_x64.asm` under `--abi sysv_x64`.
+- `import "std/gpu/backend.asm" as gpu` resolves to `std/gpu/backend_gpuamd_rdna2.asm`, `std/gpu/backend_gpuamd_rdna3.asm`, `std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm`, or `std/gpu/backend_gpuadreno_a7xx_abiwin64_a64.asm` based on `--gpu` and `--abi`.
+
+## Additional Documentation
+
+- [std/simd/SPEC.md](simd/SPEC.md) — Freestanding SIMD specification, CPU feature model, and IEEE-754 guarantees
+- [docs/json-and-parse.md](../docs/json-and-parse.md) — `std/parse.asm` and `std/json.asm` (RFC 8259)
+- [docs/material-and-gltf.md](../docs/material-and-gltf.md) — `std/gfx/material.asm` (`.kmat`), `std/gfx/gltf.asm`, and `std/gfx/image.asm`
+- [docs/portable-gpu-shaders.md](../docs/portable-gpu-shaders.md) — `shader ... end`, `std/gpu/shader_ir.asm`, and multi-GPU lowering backends
 
 ## Calling & Return Conventions
 
@@ -48,7 +61,11 @@ Modules:
 - `std/simd/f32.asm`: non-fused `add`, `sub`, `mul`, `scale`, `axpy`, `dot`, `sum`, `min`, `max`, scaled `l2_norm` (+ `*_avx2`), and fused `axpy_fma`, `dot_fma`
 - `std/simd/f64.asm`: non-fused `add`, `sub`, `mul`, `scale`, `axpy`, `dot`, `sum`, scaled `l2_norm` (+ `*_avx2`), and fused `axpy_fma`, `dot_fma`
 
-Verification status: AArch64 `std/simd/` is verified natively (`tests/test_std_simd.sh`); x86-64 `std/simd/` is verified statically (oracle, contracts, feature hygiene, ELF64 `.o`/`.so` linking) with native execution pending on an `x86_64` host (`tests/test_std_simd_x64.sh`).
+Verification & test suites:
+- Core `std/`: `make test-std` (`tests/test_std.sh`)
+- Crypto & networking (`std/crypto/`, `std/net/`, `std/os/net_linux.asm`, dual-arch `std/json.asm`): `bash tests/test_crypto_net.sh`
+- SIMD (`std/simd/`): `make test-simd` (`tests/test_simd.sh`, `tests/test_std_simd.sh`, `tests/test_std_simd_x64.sh` — runs natively on `aarch64` and `x86_64` hosts, or under `qemu-x86_64` on non-`x86_64` hosts)
+- Graphics & GPU (`std/gfx/`, `std/gpu/`): `make test-gfx` (`tests/test_gfx.sh`) and `make test-gpu` (`tests/test_gpu.sh`)
 
 ## Example
 

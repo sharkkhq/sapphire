@@ -2,8 +2,8 @@
 
 Kyogre provides two freestanding Layer 0/1 graphics libraries built directly on top of Kyogre's reusable stdlib (`std/parse.asm`, `std/json.asm`, and `std/gfx/math3d.asm`), with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`kyogre advise --contracts`):
 
-- **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser (via `std/parse.asm`), and GGX + Schlick Fresnel shading.
-- **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser (via `std/json.asm`'s zero-memory streaming cursor), hierarchical node transform & normal-matrix resolver (via `std/gfx/math3d.asm`), geometry extractor, and direct Adreno A7xx hardware 3D vertex baker.
+- **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser (via `std/parse.asm`), and GGX + Schlick Fresnel shading (`8` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
+- **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser (via `std/json.asm`'s zero-memory streaming cursor), hierarchical node transform & normal-matrix resolver (via `std/gfx/math3d.asm`), geometry extractor, and direct Adreno A7xx hardware 3D vertex baker (`16` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
 
 > **Required region emits**: Programs calling `std/gfx/material.asm` must also emit `prs.text` + `prs.text_fp`; programs calling `std/gfx/gltf.asm` must emit `prs.text`, `prs.text_fp`, `json.text`, `json.text_fp`, `m3d.text`, `mat.text`, and `gltf.text`. See [`docs/json-and-parse.md`](json-and-parse.md) for the underlying parsing libraries.
 
@@ -75,7 +75,7 @@ Parsed into `MaterialPbr` via `mat_parse_text(src, src_len, mat_out*) -> 1|0`.
 
 ## 3. Freestanding Image Codec & Procedural Textures (`std/gfx/image.asm`)
 
-Zero-dependency Layer 1 RGBA8 image library (5/5 contracts PROVEN, 0 bytes emitted on import, preserves `x18`):
+Zero-dependency Layer 1 RGBA8 image library (`5/5` contracts PROVEN in pure-scalar `region text`, Layer 0 constants/structs dual-arch `aarch64`/`x86`, Layer 1 routines AArch64, 0 bytes emitted on import, preserves `x18`):
 
 - `img_encode_qoi(rgba*, w, h, dst*, dst_cap) -> bytes|0` & `img_decode_qoi(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Lossless QOI (Quite OK Image) encoder/decoder implementing all 6 opcodes (`RUN`, `INDEX`, `DIFF`, `LUMA`, `RGB`, `RGBA`).
 - `img_decode_tga(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Truevision TGA 24-bit BGR & 32-bit BGRA decoder supporting uncompressed (type 2) and RLE (type 10), bottom-up and top-down origins.
@@ -85,4 +85,5 @@ Zero-dependency Layer 1 RGBA8 image library (5/5 contracts PROVEN, 0 bytes emitt
 
 - `examples/gpu/adreno_gltf_render.asm` (Linux WSL2 `/dev/dxg`): Parses a 2-mesh, 3-node hierarchical GLB 2.0 scene (`SceneRoot -> GemNode + PedestalNode`), applies a round-tripped `.kmat` emerald-chrome material override to the pedestal, and renders both meshes in a single PM4 submission with `TILE6_3` Z32 depth on live Qualcomm Adreno X1-85 silicon.
 - `examples/gpu/adreno_hw_tex_pbr.asm` (Linux WSL2 `/dev/dxg`): Generates a 64×64 procedural PBR tile, QOI-encodes and decodes it directly into Adreno GPU VRAM, and renders a rotating 3D cube using live Adreno A7xx `TPL1` hardware bilinear texture sampling (`sample2d`) + per-pixel fragment PBR shading.
-- `examples/gpu/adreno_gltf_viewer_win.asm` (Native Windows 11 ARM64 PE32+ `.exe`, 65 KiB): Standalone Windows glTF 2.0 + `.kmat` + QOI + Adreno `TPL1` hardware-textured PBR turntable viewer rendering directly to native Win32 BGRA8 (`color_swap = 1`) via zero-copy `StretchDIBits` (`SPACE` pause, `ESC` exit, `--snapshot <path.ppm>` headless verification).
+- `examples/gpu/adreno_gltf_viewer_win.asm` (Native Windows 11 ARM64 PE32+ `.exe`): Standalone Windows glTF 2.0 + `.kmat` + QOI + Adreno `TPL1` hardware-textured PBR turntable viewer rendering directly to native Win32 BGRA8 (`color_swap = 1`) via zero-copy `StretchDIBits` (`SPACE` pause, `ESC` exit, `--snapshot <path.ppm>` headless verification).
+- `examples/gpu/amd_hw_tex_pbr.asm` & `examples/gpu/amd_pbr_viewer.asm` (Linux DRM `/dev/dri/renderD*`, AMD RDNA 2): Hardware bilinear texture sampling + per-pixel PBR shading using the same portable `shader vertex`/`shader fragment` source lowered via `emit ... as amd_rdna2` / `emit ... as gpu.target` with zero-copy Wayland DMA-BUF / X11-SHM swapchain presentation.

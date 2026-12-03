@@ -16,7 +16,7 @@ This document defines the **observable behavior, memory safety, ABI contracts, C
 
 ## 2. Scalar vs SIMD Separation & Reentrancy
 
-- Scalar Layer 1 modules (`std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/fmt.asm`) use general-purpose integer registers only and never touch FP/SIMD state.
+- Scalar Layer 1 modules (`std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/algo.asm`, `std/fmt.asm`, `std/crypto/*.asm`, `std/net/*.asm`, and `region text` of `std/parse.asm` / `std/json.asm`) use general-purpose integer registers only and never touch FP/SIMD state.
 - **Qualification on interrupt safety**: Avoiding FP/SIMD registers is necessary in contexts where FP/SIMD units are disabled (`CPACR_EL1.FPEN=0` on AArch64, `CR0.TS=1` on x86-64), but integer-only routines are **not** inherently interrupt-safe. Interrupt/signal safety depends independently on:
   - **Stack usage**: documented per routine (`stack_max`, `stack_net`).
   - **Reentrancy**: all `std/` and `std/simd/` routines are stateless and reentrant (zero hidden global or thread-local state).
@@ -124,9 +124,9 @@ Fused multiply-add computes `round(a * b + c)` with a **single** rounding, where
 
 ## 6. Architecture Verification Status
 
-| Architecture | Static / Oracle / Contracts / Object Link | Native Runtime Parity (Guard-Page, ABI, Edge Cases, Diff) |
+| Architecture | Static / Oracle / Contracts / Object Link | Runtime Parity (Guard-Page, ABI, Edge Cases, Diff) |
 | :--- | :--- | :--- |
-| **AArch64** (`asimd`) | Verified (GNU `as` oracle, 34/34 contracts PROVEN, ELF64 `.o` GCC & Clang+LLD) | **Verified natively** (`tests/test_std_simd.sh`) |
-| **x86-64** (`sse2`, `avx2`, `avx2+fma3`) | Verified (Clang oracle, 55/55 contracts PROVEN, `cpu-feature-mismatch`, `ld.lld` `.so`) | **Pending native `x86_64` host execution** (`tests/test_std_simd_x64.sh`) |
+| **AArch64** (`asimd`) | Verified (GNU `as` oracle, 34/34 contracts PROVEN, ELF64 `.o` GCC & Clang+LLD) | **Verified natively** on `aarch64` hosts (`tests/test_std_simd.sh`) |
+| **x86-64** (`sse2`, `avx2`, `avx2+fma3`) | Verified (Clang oracle, 55/55 contracts PROVEN, `cpu-feature-mismatch`, `ld.lld` `.so`) | **Verified natively** on `x86_64` hosts, or via `qemu-x86_64` on non-`x86_64` hosts (`tests/test_std_simd_x64.sh`) |
 
-Full cross-architecture runtime parity is not declared until `tests/test_std_simd_x64.sh` passes natively on an `x86_64` host.
+Run the full SIMD verification suite with `make test-simd` (which runs `tests/test_simd.sh`, `tests/test_std_simd.sh`, and `tests/test_std_simd_x64.sh`).

@@ -2,16 +2,16 @@
 
 Kyogre ships two freestanding Layer 1 parsing libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import` (both `aarch64` and `x86`), and 100% machine-verified contracts (`kyogre advise --contracts`):
 
-- **`std/parse.asm`** — Slice-bounded text, token, integer, hex, and high-precision floating-point scanning (`10` contracts).
-- **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` contracts).
+- **`std/parse.asm`** — Slice-bounded text, token, integer, hex, and high-precision floating-point scanning (`10` contracts on AArch64 and `10` contracts on x86-64).
+- **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` contracts on AArch64; `20` contracts on x86-64 covering validator, token-tape DOM, unescaper, and `JsonWriter`).
 
-Both modules split their code into a **pure-scalar** `region text` (no SIMD/FP instructions) and an optional `region text_fp, requires=asimd`, so integer/scalar-only consumers do not incur an ASIMD requirement.
+Both modules split their AArch64 code into a **pure-scalar** `region text` (no SIMD/FP instructions) and an optional `region text_fp, requires=asimd`, so integer/scalar-only consumers do not incur an ASIMD requirement. On x86-64, `std/parse.asm` also provides both `region text` and `region text_fp`, while `std/json.asm` provides `region text`.
 
 ---
 
 ## 1. `std/parse.asm` — Slice-Bounded Scanning Primitives
 
-Every `scan_*` routine accepts a half-open byte slice `(x0=cur, x1=end)` and returns `x0 = next_cur` (`0` on syntax/overflow failure) plus the parsed value in `x1` (integers) or `d0`/`s0` (floats).
+Every `scan_*` routine accepts a half-open byte slice `(cur, end)` (`x0, x1` on AArch64; `rdi, rsi` on x86-64) and returns `next_cur` (`0` on syntax/overflow failure) in `x0`/`rax`, plus the parsed value in `x1`/`rdx` (integers) or `d0`/`s0`/`xmm0` (floats).
 
 ### Pure-Scalar (`region text`)
 | Function | Signature | Behavior |
@@ -20,16 +20,16 @@ Every `scan_*` routine accepts a half-open byte slice `(x0=cur, x1=end)` and ret
 | `skip_hws` | `(cur, end) -> next` | Skips horizontal whitespace (` `, `\t`). |
 | `skip_hws_req` | `(cur, end) -> next\|0` | Requires at least one horizontal whitespace byte. |
 | `tok_eq` | `(ptr, len, cstr*) -> 1\|0` | Compares a bounded byte slice against a NUL-terminated C string. |
-| `scan_u32` | `(cur, end) -> (next\|0, w1)` | Unsigned decimal `u32` with exact overflow check (`<= 4294967295`). |
-| `scan_u64` | `(cur, end) -> (next\|0, x1)` | Unsigned decimal `u64` with exact overflow check (`<= UINT64_MAX`). |
-| `scan_i64` | `(cur, end) -> (next\|0, x1)` | Signed decimal `i64` (`-` or optional `+`, exact `INT64_MIN..INT64_MAX`). |
-| `scan_hex_u32` | `(cur, end, ndigits) -> (next\|0, w1)` | Exactly `ndigits` (`1..8`) ASCII hex digits. |
+| `scan_u32` | `(cur, end) -> (next\|0, u32)` | Unsigned decimal `u32` with exact overflow check (`<= 4294967295`). |
+| `scan_u64` | `(cur, end) -> (next\|0, u64)` | Unsigned decimal `u64` with exact overflow check (`<= UINT64_MAX`). |
+| `scan_i64` | `(cur, end) -> (next\|0, i64)` | Signed decimal `i64` (`-` or optional `+`, exact `INT64_MIN..INT64_MAX`). |
+| `scan_hex_u32` | `(cur, end) -> (next\|0, u32)` | Parses `1..8` raw ASCII hex digits (`[0-9a-fA-F]`) without `0x` prefix, rejecting overflow `> 32` bits. |
 
-### Floating-Point (`region text_fp, requires=asimd`)
+### Floating-Point (`region text_fp`, `requires=asimd` on AArch64)
 | Function | Signature | Behavior |
 | :--- | :--- | :--- |
-| `scan_f64` | `(cur, end) -> (next\|0, d0)` | 19-digit `u64` significand + exact signed exponent + binary power-of-10 table (`10^1..10^256`) with two-step subnormal scaling (`5e-324..1.797e308`), rejecting overflow to `Inf`. |
-| `scan_f32` | `(cur, end) -> (next\|0, s0)` | Calls `scan_f64` and narrows to finite `f32`, rejecting overflow to `±Inf`. |
+| `scan_f64` | `(cur, end) -> (next\|0, f64)` | 19-digit `u64` significand + exact signed exponent + binary power-of-10 table (`10^1..10^256`) with two-step subnormal scaling (`5e-324..1.797e308`), rejecting overflow to `Inf`. |
+| `scan_f32` | `(cur, end) -> (next\|0, f32)` | Calls `scan_f64` and narrows to finite `f32`, rejecting overflow to `±Inf`. |
 
 ---
 
@@ -58,5 +58,9 @@ import "std/json.asm"  as json
 emit prs.text
 emit prs.text_fp     // omit if only using pure-scalar APIs
 emit json.text
-emit json.text_fp    // omit if only using pure-scalar APIs
+emit json.text_fp    // AArch64 only; omit if only using pure-scalar APIs
 ```
+
+### Verification
+- Contract proofs and dual-arch runtime tests: `make test-std`, `make test-gfx`, and `bash tests/test_crypto_net.sh`.
+- Deterministic fuzzing: `make fuzz` (`tools/kyogre_fuzz/`).
