@@ -6,18 +6,10 @@ import "std/abi/linux.asm" as lsys
 
 // ---- Function Contracts ----
 
-if_arch aarch64
-    contract exit
-        inputs    abi.arg0
-        clobbers  x8
-        noreturn
-    end
-elseif_arch x86
-    contract exit
-        inputs    abi.arg0
-        clobbers  abi.ret0, abi.arg3, abi.t1
-        noreturn
-    end
+contract exit
+    inputs    abi.arg0
+    clobbers  abi.syscall_clobbers
+    noreturn
 end
 
 contract alloc

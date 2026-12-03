@@ -77,68 +77,35 @@ contract mark_chunk
     stack_max 0
     stack_net 0
 end
-if_arch aarch64
-    contract mark_sym
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x6, x8, x11..x15, flags
-        stack_net 0
-    end
-    contract walk_expr
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x6, x8, x11..x15, flags
-        stack_net 0
-    end
-    contract scan_stmt_refs
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x6, x8, x11..x15, flags
-        stack_net 0
-    end
-    contract seed_root_asserts
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x6, x8, x11..x15, flags
-        stack_net 0
-    end
-    contract scan_chunk_asserts
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x6, x8, x11..x15, flags
-        stack_net 0
-    end
-    contract run_gc
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x6, x8, x11..x15, flags
-        stack_net 0
-    end
-elseif_arch x86
-    contract mark_sym
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract walk_expr
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract scan_stmt_refs
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract seed_root_asserts
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract scan_chunk_asserts
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract run_gc
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_net 0
-    end
+contract mark_sym
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract walk_expr
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract scan_stmt_refs
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract seed_root_asserts
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract scan_chunk_asserts
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract run_gc
+    inputs    state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
 end
 contract compact_stream
     inputs    abi.arg0, abi.arg1, state

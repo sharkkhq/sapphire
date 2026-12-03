@@ -77,106 +77,54 @@ contract parse_quoted_val
     stack_net 0
 end
 
-if_arch aarch64
-    contract parse_section_line
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
-        stack_max 256
-        stack_net 0
-    end
-    contract parse_kv_line
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
-        stack_max 352
-        stack_net 0
-    end
-    contract parse_toml
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
-        stack_max 448
-        stack_net 0
-    end
-    contract discover_and_load
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
-        stack_max 528
-        stack_net 0
-    end
-    contract probe_std_dir
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x8, flags
-        stack_max 224
-        stack_net 0
-    end
-    contract try_std_cand
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, x8, flags
-        stack_max 288
-        stack_net 0
-    end
-    contract discover_std
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, x8, flags
-        stack_max 352
-        stack_net 0
-    end
-elseif_arch x86
-    contract parse_section_line
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 256
-        stack_net 0
-    end
-    contract parse_kv_line
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 352
-        stack_net 0
-    end
-    contract parse_toml
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 448
-        stack_net 0
-    end
-    contract discover_and_load
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 528
-        stack_net 0
-    end
-    contract probe_std_dir
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 224
-        stack_net 0
-    end
-    contract try_std_cand
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 288
-        stack_net 0
-    end
-    contract discover_std
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 352
-        stack_net 0
-    end
+contract parse_section_line
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 256
+    stack_net 0
+end
+contract parse_kv_line
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 352
+    stack_net 0
+end
+contract parse_toml
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 448
+    stack_net 0
+end
+contract discover_and_load
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 528
+    stack_net 0
+end
+contract probe_std_dir
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 224
+    stack_net 0
+end
+contract try_std_cand
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 288
+    stack_net 0
+end
+contract discover_std
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 352
+    stack_net 0
 end
 
 contract relativize_to_cwd

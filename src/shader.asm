@@ -240,40 +240,21 @@ EAA_CUR_REGION = 88
 EAA_SIZE       = 96
 
 // ---- Contracts for all 15 portable routines (15/15 proven on both ABIs) ----
-if_arch aarch64
-    contract sh_eval_const
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract parse_decl
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract emit_as
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-elseif_arch x86
-    contract sh_eval_const
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract parse_decl
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract emit_as
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
+contract sh_eval_const
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract parse_decl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
+contract emit_as
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
 end
 
 contract sh_ptr

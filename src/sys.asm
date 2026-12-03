@@ -1,159 +1,80 @@
 // System runtime, bump allocator, I/O, formatting, strings, paths, diagnostics
 
-if_arch aarch64
-    contract exit
-        inputs    abi.arg0
-        clobbers  x8
-        noreturn
-    end
-    contract write_fd
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, x8, flags
-        stack_max 64
-        stack_net 0
-    end
-    contract write_cstr
-        inputs    abi.arg0, abi.arg1
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, x8, flags
-        stack_max 96
-        stack_net 0
-    end
-    contract write_dec
-        inputs    abi.arg0, abi.arg1
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
-        stack_max 128
-        stack_net 0
-    end
-    contract diag_err
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
-        stack_max 176
-        stack_net 0
-    end
-    contract read_file
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.ret1
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
-        stack_max 320
-        stack_net 0
-    end
-    contract write_file
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
-        stack_max 112
-        stack_net 0
-    end
-    contract file_exists
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract getcwd
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract readlink_exe
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract canon_path
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, x8, flags
-        stack_max 272
-        stack_net 0
-    end
-    contract out_overflow_fatal
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, x8, flags
-        noreturn
-    end
-elseif_arch x86
-    contract exit
-        inputs    abi.arg0
-        clobbers  abi.ret0, abi.arg3, abi.t1
-        noreturn
-    end
-    contract write_fd
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
-        stack_max 64
-        stack_net 0
-    end
-    contract write_cstr
-        inputs    abi.arg0, abi.arg1
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
-        stack_max 96
-        stack_net 0
-    end
-    contract write_dec
-        inputs    abi.arg0, abi.arg1
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_max 128
-        stack_net 0
-    end
-    contract diag_err
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-        stack_max 176
-        stack_net 0
-    end
-    contract read_file
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.ret1
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 320
-        stack_net 0
-    end
-    contract write_file
-        inputs    abi.arg0, abi.arg1, abi.arg2
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-        stack_max 112
-        stack_net 0
-    end
-    contract file_exists
-        inputs    abi.arg0
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract getcwd
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract readlink_exe
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract canon_path
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 272
-        stack_net 0
-    end
-    contract out_overflow_fatal
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
-        noreturn
-    end
+contract exit
+    inputs    abi.arg0
+    clobbers  abi.syscall_clobbers
+    noreturn
+end
+contract write_fd
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 64
+    stack_net 0
+end
+contract write_cstr
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 96
+    stack_net 0
+end
+contract write_dec
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 128
+    stack_net 0
+end
+contract diag_err
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 176
+    stack_net 0
+end
+contract read_file
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 320
+    stack_net 0
+end
+contract write_file
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 112
+    stack_net 0
+end
+contract file_exists
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+contract getcwd
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+contract readlink_exe
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+contract canon_path
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 272
+    stack_net 0
+end
+contract out_overflow_fatal
+    inputs    state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
+    noreturn
 end
 
 contract alloc

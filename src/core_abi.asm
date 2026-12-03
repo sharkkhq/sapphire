@@ -126,130 +126,66 @@ contract pin_active_reg
     stack_net 0
 end
 
-if_arch aarch64
-    contract err_pin_unmapped
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
+contract err_pin_unmapped
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
 
-    contract err_pin_unmapped_for
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 768
-        stack_net 0
-    end
+contract err_pin_unmapped_for
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 768
+    stack_net 0
+end
 
-    contract err_pin_reserved
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
+contract err_pin_reserved
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
 
-    contract err_pin_reserved_for
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 544
-        stack_net 0
-    end
+contract err_pin_reserved_for
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 544
+    stack_net 0
+end
 
-    contract err_pin_alias_conflict
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
+contract err_pin_alias_conflict
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
 
-    contract parse_contract_reg_list
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
+contract parse_contract_reg_list
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
 
-    contract parse_contract_decl
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
+contract parse_contract_decl
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_net 0
+end
 
-    contract parse_dll_import
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 2048
-        stack_net 0
-    end
+contract parse_dll_import
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 2048
+    stack_net 0
+end
 
-    contract parse_pin_decl
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 1024
-        stack_net 0
-    end
-elseif_arch x86
-    contract err_pin_unmapped
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-
-    contract err_pin_unmapped_for
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 768
-        stack_net 0
-    end
-
-    contract err_pin_reserved
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-
-    contract err_pin_reserved_for
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 544
-        stack_net 0
-    end
-
-    contract err_pin_alias_conflict
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-
-    contract parse_contract_reg_list
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-
-    contract parse_contract_decl
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-
-    contract parse_dll_import
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 2048
-        stack_net 0
-    end
-
-    contract parse_pin_decl
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 1024
-        stack_net 0
-    end
+contract parse_pin_decl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 1024
+    stack_net 0
 end
 
 contract parse_contract_reg_num
@@ -1435,6 +1371,33 @@ abi_resolve_role:
             end
 
             a0 = role
+            addr.near @val1, .ar_syscl
+            invoke sys.strcaseeq
+            if kind ~= 0 then
+                kind = 3
+                val2 = 0
+                flgs = 0
+                if cur_abi == kyogre.ABI_SYSV_X64 then
+                    val1 = 0x0803
+                    goto .arr_ret
+                end
+                if cur_abi == kyogre.ABI_WIN64_X64 then
+                    val1 = 0x0803
+                    goto .arr_ret
+                end
+                if cur_abi == kyogre.ABI_DARWIN_X64 then
+                    val1 = 0x0803
+                    goto .arr_ret
+                end
+                if cur_abi == kyogre.ABI_DARWIN_A64 then
+                    movi @val1, 1 << 16
+                    goto .arr_ret
+                end
+                val1 = 1 << 8
+                goto .arr_ret
+            end
+
+            a0 = role
             addr.near @val1, .ar_lr
             invoke sys.strcaseeq
             if kind ~= 0 then
@@ -1769,6 +1732,7 @@ abi_resolve_role:
 .ar_vol_gp:   byte "volatile_gp", 0
 .ar_cs_gp:    byte "callee_saved_gp", 0
 .ar_cs_vec:   byte "callee_saved_vec", 0
+.ar_syscl:    byte "syscall_clobbers", 0
 .ar_lr:       byte "lr", 0
 .tbl_arg_sysv: byte 7, 6, 2, 1, 8, 9
 .tbl_arg_w64:  byte 1, 2, 8, 9
