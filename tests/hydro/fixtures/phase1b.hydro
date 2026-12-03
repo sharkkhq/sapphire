@@ -1,0 +1,232 @@
+// tests/hydro/fixtures/phase1b.hydro — Comprehensive Phase 1b Ergonomics E2E Suite
+// Exercises: enum + Name.V + .V, match/when (single/multi-label + else), T.method + : sugar,
+// struct record literals { ... } & partial zero-init { ..., ..0 }, and const if pruning.
+
+const USE_FAST: bool = true
+const LEVEL: u64 = 3
+
+enum TokKind: u32
+    Int = 0
+    Dollar
+    Ident = 10
+    LParen
+    RParen
+end
+
+enum SignCode: i32
+    Neg = -2
+    Zero = 0
+    Pos
+end
+
+struct Counter
+    total: u64
+    count: u64
+    kind:  TokKind
+end
+
+struct Desc
+    tag:  u64
+    a:    u64
+    b:    u32
+    kind: TokKind
+    c:    u64
+end
+
+struct BigBuf
+    head: u64
+    data: [10]u64
+    tail: u64
+end
+
+const assert(sizeof(TokKind) == 4)
+const assert(sizeof(SignCode) == 4)
+const assert(sizeof(BigBuf) == 96)
+
+const if USE_FAST and LEVEL >= 2 then
+    function mode_bonus(): u64
+        return 5
+    end
+elseif not USE_FAST then
+    function pruned_dead_fn(): u64
+        return 777
+    end
+else
+    function pruned_dead_else(): u64
+        return 888
+    end
+end
+
+function Counter.add(self: *Counter, delta: u64)
+    self.total += delta
+    self.count += 1
+end
+
+function Counter.get(self: *const Counter): u64
+    return self.total
+end
+
+function Counter.split(self: *Counter): (u64, u64)
+    return self.total, self.count
+end
+
+function TokKind.weight(self: TokKind): u64
+    match self
+    when .Int, .Dollar then
+        local w: u64 = 3
+        return w
+    when .Ident then
+        local w: u64 = 7
+        return w
+    when .LParen, .RParen then
+        return 11
+    else
+        return 0
+    end
+end
+
+function make_ident(): TokKind
+    return .Ident
+end
+
+function bump_and_kind(c: *Counter): TokKind
+    c:add(1)
+    return c.kind
+end
+
+function test_enums_and_match(): u64
+    local k: TokKind = .Int
+    if k ~= TokKind.Int then return 1 end
+    if (TokKind.Dollar as u32) ~= 1 then return 2 end
+    if (TokKind.LParen as u32) ~= 11 then return 3 end
+    if (TokKind.RParen as u32) ~= 12 then return 4 end
+
+    k = .Ident
+    if not (k == .Ident) then return 5 end
+    if not (.Ident == k) then return 6 end
+
+    local k2: TokKind = 11 as TokKind
+    if k2 ~= .LParen then return 7 end
+
+    local k3 = make_ident()
+    if k3:weight() ~= 7 then return 8 end
+    if k2:weight() ~= 11 then return 9 end
+    local k0: TokKind = .Dollar
+    if k0:weight() ~= 3 then return 10 end
+
+    // Signed enum match
+    local sc: SignCode = .Neg
+    local sres: u64 = 0
+    match sc
+    when .Neg then
+        sres = 100
+    when .Zero, .Pos then
+        sres = 200
+    else
+        sres = 300
+    end
+    if sres ~= 100 then return 11 end
+    if (sc as i32) ~= -2 then return 12 end
+
+    // Verify match evaluates selector exactly once
+    local once: Counter = { total = 0, count = 0, kind = .RParen }
+    local matched: u64 = 0
+    match bump_and_kind(&once)
+    when .Int, .Dollar then
+        matched = 1
+    when .LParen, .RParen then
+        matched = 2
+    else
+        matched = 3
+    end
+    if matched ~= 2 then return 13 end
+    if once.count ~= 1 then return 14 end
+
+    // Integer match with else
+    local iv: u64 = 42
+    local im: u64 = 0
+    match iv
+    when 1, 2, 3 then
+        im = 10
+    when 42 then
+        im = 20
+    else
+        im = 30
+    end
+    if im ~= 20 then return 15 end
+
+    return 0
+end
+
+function test_methods_and_records(): u64
+    // Full record literal
+    local c: Counter = { total = 10, count = 2, kind = .Int }
+    if c.total ~= 10 or c.count ~= 2 or c.kind ~= .Int then return 20 end
+
+    // Value receiver auto-borrowing (&c) for *Counter and *const Counter
+    c:add(5)
+    if c:get() ~= 15 then return 21 end
+
+    // Pointer receiver passed directly
+    local cp: *Counter = &c
+    cp:add(7)
+    if cp:get() ~= 22 then return 22 end
+
+    // Qualified static method call
+    Counter.add(cp, 3)
+    local tot, cnt = c:split()
+    if tot ~= 25 or cnt ~= 5 then return 23 end
+
+    // Partial zero-init on small struct (<= 64B)
+    local d: Desc = { tag = 7, kind = .Ident, ..0 }
+    if d.tag ~= 7 or d.a ~= 0 or d.b ~= 0 or d.kind ~= .Ident or d.c ~= 0 then
+        return 24
+    end
+
+    // Re-assignment with ..0 must zero previously non-zero fields
+    d.a = 999
+    d.b = 888
+    d.c = 777
+    d = { tag = 9, ..0 }
+    if d.tag ~= 9 or d.a ~= 0 or d.b ~= 0 or (d.kind as u32) ~= 0 or d.c ~= 0 then
+        return 25
+    end
+
+    // Partial zero-init on large struct (> 64B, uses inline zero loop)
+    local big: BigBuf = { head = 11, tail = 22, ..0 }
+    if big.head ~= 11 or big.tail ~= 22 then return 26 end
+    for i in 0 ..< 10 do
+        if big.data[i] ~= 0 then return 27 end
+    end
+
+    return 0
+end
+
+function test_const_if(): u64
+    local acc: u64 = 0
+    const if USE_FAST and (LEVEL == 3 or LEVEL == 4) then
+        acc += 10
+    else
+        local dead_s = "PRUNED_DEAD_STRING_LITERAL"
+        acc += 999
+    end
+
+    const if not USE_FAST then
+        acc += 500
+    elseif LEVEL == 3 then
+        acc += 27
+    else
+        acc += 600
+    end
+
+    acc += mode_bonus()
+    return acc // 10 + 27 + 5 = 42
+end
+
+function phase1b_main(): u64
+    local e1 = test_enums_and_match()
+    if e1 ~= 0 then return e1 end
+    local e2 = test_methods_and_records()
+    if e2 ~= 0 then return e2 end
+    return test_const_if()
+end

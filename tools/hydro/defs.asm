@@ -195,8 +195,11 @@ NFLG_EXTERN_ASM = 4     // extern "asm" function
 NFLG_CONST_PTR  = 8     // *const T type node
 NFLG_HAS_CALLS  = 16    // function contains at least one call
 NFLG_ADDR_TAKEN = 32    // local variable had its address taken (&x)
-NFLG_HAS_RET2   = 64    // function returns 2 values (T1, T2)
-NFLG_HAS_INIT   = 128   // local declaration has an initializer
+NFLG_HAS_RET2     = 64    // function returns 2 values (T1, T2)
+NFLG_HAS_INIT     = 128   // local declaration has an initializer
+NFLG_ZERO_REST    = 256   // record literal ends with ..0
+NFLG_METHOD       = 512   // method declaration: function Type.method(...)
+NFLG_TOP_CONST_IF = 1024  // top-level const if (b/c are decl lists)
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -211,6 +214,8 @@ NK_RAW_ASM      = 8     // ptr/len = raw [=[...]=] payload
 NK_IMPORT_DECL  = 9     // ptr/len = path, a = alias NK_IDENT node, d = module sym_id
 NK_EMIT_DECL    = 10    // ptr/len = alias name, a = region NK_IDENT node, d = module sym_id
 NK_REGION_DECL  = 11    // ptr/len = region name, a = first child decl (linked via .next)
+NK_ENUM_DECL    = 12    // ptr/len = name, a = underlying_ty_node, b = first NK_ENUM_VARIANT, d = sym_id
+NK_ENUM_VARIANT = 13    // ptr/len = name, a = opt init_expr (0=auto), val = computed value, d = sym_id
 
 // Type AST nodes
 NK_TY_NAME      = 16    // ptr/len = type name ("u64", "bool", "Arena", ...)
@@ -229,6 +234,9 @@ NK_CONTINUE     = 39
 NK_RETURN       = 40    // a = expr1 (0=void), b = expr2 (0=single)
 NK_EXPR_STMT    = 41    // a = expr
 NK_LOCAL2       = 42    // ptr/len = name1, a = ty1_node, b = init_expr (NK_CALL), c = NK_LOCAL node2, d = sym1_id (0 if '_')
+NK_MATCH        = 43    // a = selector expr, b = first NK_WHEN_ARM, c = else NK_BLOCK (0=none)
+NK_WHEN_ARM     = 44    // a = first label expr, b = body NK_BLOCK
+NK_CONST_IF     = 45    // a = cond expr, b = then block/decls, c = else block/NK_CONST_IF/decls, val = taken (0/1/2)
 
 // Expression AST nodes
 NK_INT_LIT      = 48    // val = u64 value
@@ -245,6 +253,10 @@ NK_CALL         = 58    // a = callee expr (NK_IDENT), b = first arg expr (linke
 NK_SIZEOF       = 59    // a = type_node, val = computed size (filled by sema)
 NK_ALIGNOF      = 60    // a = type_node, val = computed align (filled by sema)
 NK_OFFSETOF     = 61    // a = struct type_node, ptr/len = field name, val = computed offset (filled by sema)
+NK_ENUM_DOT     = 62    // ptr/len = variant name, d = variant sym_id, val = variant value
+NK_METHOD_CALL  = 63    // a = recv expr, b = first arg expr, c = arg_count, ptr/len = method name, d = method sym_id
+NK_RECORD_LIT   = 64    // a = first NK_RECORD_FIELD, flags & NFLG_ZERO_REST
+NK_RECORD_FIELD = 65    // ptr/len = field name, a = val expr, d = field sym_id, val = byte offset
 
 // ---- Operator Constants (for NK_UNARY / NK_BINARY) ----
 OP_NONE         = 0
@@ -293,6 +305,7 @@ TY_ARRAY        = 7     // [N]T
 TY_STRUCT       = 8     // struct S
 TY_UNTYPED_INT  = 9     // untyped integer literal
 TY_NIL          = 10    // untyped nil pointer
+TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem = first SYMK_ENUM_VAR)
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -337,8 +350,11 @@ SYMK_FIELD      = 3
 SYMK_FUNC       = 4
 SYMK_PARAM      = 5
 SYMK_LOCAL      = 6
-SYMK_MODULE     = 7     // imported .asm module alias (val = head of SYMK_IMPORT_FUNC list)
+SYMK_MODULE      = 7    // imported .asm module alias (val = head of SYMK_IMPORT_FUNC list)
 SYMK_IMPORT_FUNC = 8    // imported .asm function (slot = mod sym_id, node_id = synthetic NK_FUNC_DECL)
+SYMK_ENUM        = 9    // enum declaration (type_id = enum tid, val = head of SYMK_METHOD list)
+SYMK_ENUM_VAR    = 10   // enum variant (type_id = enum tid, val = int value, next_field = next variant)
+SYMK_METHOD      = 11   // method on struct/enum (slot = owner type sym_id, next_field = next method)
 
 SFLG_EXPORT_C   = 1
 SFLG_EXTERN_C   = 2

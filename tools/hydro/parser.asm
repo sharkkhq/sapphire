@@ -150,6 +150,18 @@ contract parse_if_stmt
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract parse_const_if_stmt
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract parse_const_if_top
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract parse_stmt
     inputs    state
     outputs   abi.ret0
@@ -202,6 +214,8 @@ m_exp_expr:   byte "expected expression", 0
 m_exp_lparen: byte "expected '('", 0
 m_exp_rparen: byte "expected ')'", 0
 m_exp_rbrack: byte "expected ']'", 0
+m_exp_rbrace: byte "expected '}'", 0
+m_exp_zero:   byte "expected '0' after '..'", 0
 m_exp_colon:  byte "expected ':'", 0
 m_exp_comma:  byte "expected ','", 0
 m_exp_eq:     byte "expected '='", 0
@@ -215,7 +229,7 @@ m_exp_ddlt:   byte "expected '..<'", 0
 m_exp_fn:     byte "expected 'function'", 0
 m_exp_str:    byte "expected string literal", 0
 m_exp_raw:    byte "expected raw [=[...]=] payload", 0
-m_exp_assert: byte "expected 'assert' after 'const' inside block", 0
+m_exp_assert: byte "expected 'assert' or 'if' after 'const' inside block", 0
 m_bad_export: byte "export ABI must be \"c\"", 0
 m_bad_extern: byte "extern ABI must be \"c\" or \"asm\"", 0
 m_bad_top:    byte "unexpected token at module scope", 0
@@ -232,6 +246,8 @@ k_raw_asm:    byte "RAW_ASM", 0
 k_import:     byte "IMPORT_DECL", 0
 k_emit:       byte "EMIT_DECL", 0
 k_region:     byte "REGION_DECL", 0
+k_enum:       byte "ENUM_DECL", 0
+k_enum_var:   byte "ENUM_VARIANT", 0
 k_ty_name:    byte "TY_NAME", 0
 k_ty_ptr:     byte "TY_PTR", 0
 k_ty_arr:     byte "TY_ARRAY", 0
@@ -246,6 +262,9 @@ k_cont:       byte "CONTINUE", 0
 k_ret:        byte "RETURN", 0
 k_expr_st:    byte "EXPR_STMT", 0
 k_local2:     byte "LOCAL2", 0
+k_match:      byte "MATCH", 0
+k_when:       byte "WHEN_ARM", 0
+k_const_if:   byte "CONST_IF", 0
 k_int:        byte "INT_LIT", 0
 k_bool:       byte "BOOL_LIT", 0
 k_nil:        byte "NIL_LIT", 0
@@ -260,6 +279,10 @@ k_call:       byte "CALL", 0
 k_sizeof:     byte "SIZEOF", 0
 k_alignof:    byte "ALIGNOF", 0
 k_offsetof:   byte "OFFSETOF", 0
+k_enum_dot:   byte "ENUM_DOT", 0
+k_mcall:      byte "METHOD_CALL", 0
+k_rec_lit:    byte "RECORD_LIT", 0
+k_rec_fld:    byte "RECORD_FIELD", 0
 k_op_pfx:     byte " op=", 0
 k_val_pfx:    byte " val=", 0
 
@@ -736,7 +759,7 @@ parse_primary:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_line @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2, s_val @ abi.s3, s_nid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ty_id: u64, fptr: u64, flen: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ty_id: u64, fptr: u64, flen: u64, rflags: u64, fline: u64), align 16
             invoke cur_tok
             t0 := r0
             s_line:32 = mem32[t0 + defs.Token.line]
@@ -808,6 +831,150 @@ parse_primary:
                     goto .ret
                 end
                 goto .err
+            end
+
+            if s_val == defs.TK_DOT then
+                // Context-inferred enum variant: .Variant
+                invoke advance
+                invoke cur_tok
+                t0 := r0
+                s_val:32 = mem32[t0 + defs.Token.kind]
+                if s_val == defs.TK_IDENT then
+                    s_ptr = mem64[t0 + defs.Token.ptr]
+                    s_len:32 = mem32[t0 + defs.Token.len]
+                    invoke advance
+                else
+                    a0 := s_line
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    s_ptr = 0
+                    s_len = 0
+                end
+                a0 = defs.NK_ENUM_DOT
+                a1 := s_line
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    mem64[r0 + defs.AstNode.ptr] = s_ptr
+                    mem64[r0 + defs.AstNode.len] = s_len
+                end
+                r0 := s_nid
+                goto .ret
+            end
+
+            if s_val == defs.TK_LBRACE then
+                // Struct record literal: { f = expr, ..., [..0] }
+                invoke advance
+                s_ptr = 0                       // head of NK_RECORD_FIELD list
+                s_len = 0                       // tail of NK_RECORD_FIELD list
+                t0 = 0
+                mem64[stack + frame.rflags] = t0
+            .rec_loop:
+                invoke peek_kind
+                if r0 == defs.TK_RBRACE then
+                    goto .rec_done
+                end
+                if r0 == defs.TK_EOF then
+                    goto .rec_done
+                end
+                if r0 == defs.TK_DOT_DOT then
+                    invoke advance
+                    invoke cur_tok
+                    t0 := r0
+                    s_val:32 = mem32[t0 + defs.Token.kind]
+                    if s_val == defs.TK_INT then
+                        s_val = mem64[t0 + defs.Token.val]
+                        if s_val == 0 then
+                            invoke advance
+                        else
+                            a0 := s_line
+                            addr.near @a1, m_exp_zero
+                            invoke sys.diag_err
+                            invoke advance
+                        end
+                    else
+                        a0 := s_line
+                        addr.near @a1, m_exp_zero
+                        invoke sys.diag_err
+                    end
+                    t0 = defs.NFLG_ZERO_REST
+                    mem64[stack + frame.rflags] = t0
+                    invoke peek_kind
+                    if r0 == defs.TK_COMMA then
+                        invoke advance
+                    end
+                    goto .rec_done
+                end
+                invoke cur_tok
+                t0 := r0
+                s_val:32 = mem32[t0 + defs.Token.line]
+                mem64[stack + frame.fline] = s_val
+                s_val:32 = mem32[t0 + defs.Token.kind]
+                if s_val == defs.TK_IDENT then
+                    s_val = mem64[t0 + defs.Token.ptr]
+                    mem64[stack + frame.fptr] = s_val
+                    s_val:32 = mem32[t0 + defs.Token.len]
+                    mem64[stack + frame.flen] = s_val
+                    invoke advance
+                else
+                    a0 = mem64[stack + frame.fline]
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    invoke advance
+                    goto .rec_done
+                end
+                a0 = defs.TK_EQ
+                addr.near @a1, m_exp_eq
+                invoke expect
+                a0 = 1
+                invoke parse_expr
+                s_val := r0
+                a0 = defs.NK_RECORD_FIELD
+                a1 = mem64[stack + frame.fline]
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_val:32
+                    t0 = mem64[stack + frame.fptr]
+                    mem64[r0 + defs.AstNode.ptr] = t0
+                    t0 = mem64[stack + frame.flen]
+                    mem64[r0 + defs.AstNode.len] = t0
+                    if s_ptr == 0 then
+                        s_ptr := s_nid
+                        s_len := s_nid
+                    else
+                        a0 := s_len
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.next] = s_nid:32
+                        s_len := s_nid
+                    end
+                end
+                invoke peek_kind
+                if r0 == defs.TK_COMMA then
+                    invoke advance
+                    goto .rec_loop
+                end
+            .rec_done:
+                a0 = defs.TK_RBRACE
+                addr.near @a1, m_exp_rbrace
+                invoke expect
+                a0 = defs.NK_RECORD_LIT
+                a1 := s_line
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_ptr:32
+                    t0 = mem64[stack + frame.rflags]
+                    mem32[r0 + defs.AstNode.flags] = t0:32
+                end
+                r0 := s_nid
+                goto .ret
             end
 
             if s_val == defs.TK_LPAREN then
@@ -1016,6 +1183,89 @@ parse_postfix:
                     a0 := s_nid
                     invoke node_ptr
                     mem32[r0 + defs.AstNode.a] = s_lhs:32
+                    t0 = mem64[stack + frame.fptr]
+                    mem64[r0 + defs.AstNode.ptr] = t0
+                    t0 = mem64[stack + frame.flen]
+                    mem64[r0 + defs.AstNode.len] = t0
+                end
+                s_lhs := s_nid
+                goto .loop
+            end
+
+            if r0 == defs.TK_COLON then
+                // Method call sugar: recv:method(args...)
+                invoke peek_line
+                s_line := r0
+                invoke advance
+                invoke cur_tok
+                t0 := r0
+                s_nid:32 = mem32[t0 + defs.Token.kind]
+                if s_nid == defs.TK_IDENT then
+                    s_head = mem64[t0 + defs.Token.ptr]
+                    s_tail:32 = mem32[t0 + defs.Token.len]
+                    mem64[stack + frame.fptr] = s_head
+                    mem64[stack + frame.flen] = s_tail
+                    invoke advance
+                else
+                    a0 := s_line
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    t0 = 0
+                    mem64[stack + frame.fptr] = t0
+                    mem64[stack + frame.flen] = t0
+                end
+                a0 = defs.TK_LPAREN
+                addr.near @a1, m_exp_lparen
+                invoke expect
+                s_head = 0
+                s_tail = 0
+                t0 = 0
+                mem64[stack + frame.argc] = t0
+            .marg_loop:
+                invoke peek_kind
+                if r0 == defs.TK_RPAREN then
+                    goto .marg_done
+                end
+                if r0 == defs.TK_EOF then
+                    goto .marg_done
+                end
+                a0 = 1
+                invoke parse_expr
+                s_nid := r0
+                if s_nid ~= 0 then
+                    if s_head == 0 then
+                        s_head := s_nid
+                        s_tail := s_nid
+                    else
+                        a0 := s_tail
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.next] = s_nid:32
+                        s_tail := s_nid
+                    end
+                    t0 = mem64[stack + frame.argc]
+                    t0 += 1
+                    mem64[stack + frame.argc] = t0
+                end
+                invoke peek_kind
+                if r0 == defs.TK_COMMA then
+                    invoke advance
+                    goto .marg_loop
+                end
+            .marg_done:
+                a0 = defs.TK_RPAREN
+                addr.near @a1, m_exp_rparen
+                invoke expect
+                a0 = defs.NK_METHOD_CALL
+                a1 := s_line
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_lhs:32
+                    mem32[r0 + defs.AstNode.b] = s_head:32
+                    t0 = mem64[stack + frame.argc]
+                    mem32[r0 + defs.AstNode.c] = t0:32
                     t0 = mem64[stack + frame.fptr]
                     mem64[r0 + defs.AstNode.ptr] = t0
                     t0 = mem64[stack + frame.flen]
@@ -1275,6 +1525,9 @@ parse_block:
             if r0 == defs.KW_ELSEIF then
                 goto .done
             end
+            if r0 == defs.KW_WHEN then
+                goto .done
+            end
 
             invoke parse_stmt
             s_st := r0
@@ -1350,6 +1603,178 @@ parse_if_stmt:
                 mem32[r0 + defs.AstNode.a] = s_cond:32
                 mem32[r0 + defs.AstNode.b] = s_then:32
                 mem32[r0 + defs.AstNode.c] = s_else:32
+            end
+            r0 := s_end
+        end
+        ret
+    end
+
+// parse_const_if_stmt(expect_end: arg0, line: arg1) -> const_if_id: ret0
+parse_const_if_stmt:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_end @ abi.s0, s_line @ abi.s1, s_cond @ abi.s2, s_then @ abi.s3, s_else @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_end := a0
+            s_line := a1
+            invoke advance                      // consume 'if' or 'elseif'
+            a0 = 1
+            invoke parse_expr
+            s_cond := r0
+            a0 = defs.KW_THEN
+            addr.near @a1, m_exp_then
+            invoke expect_kw
+            invoke parse_block
+            s_then := r0
+            s_else = 0
+
+            invoke peek_kw
+            if r0 == defs.KW_ELSEIF then
+                invoke peek_line
+                a0 = 0
+                a1 := r0
+                invoke parse_const_if_stmt
+                s_else := r0
+            elseif r0 == defs.KW_ELSE then
+                invoke advance
+                invoke parse_block
+                s_else := r0
+            end
+
+            if s_end ~= 0 then
+                a0 = defs.KW_END
+                addr.near @a1, m_exp_end
+                invoke expect_kw
+            end
+
+            a0 = defs.NK_CONST_IF
+            a1 := s_line
+            invoke alloc_node
+            s_end := r0
+            if s_end ~= 0 then
+                a0 := s_end
+                invoke node_ptr
+                mem32[r0 + defs.AstNode.a] = s_cond:32
+                mem32[r0 + defs.AstNode.b] = s_then:32
+                mem32[r0 + defs.AstNode.c] = s_else:32
+            end
+            r0 := s_end
+        end
+        ret
+    end
+
+// parse_const_if_top(expect_end: arg0, line: arg1) -> const_if_id: ret0
+parse_const_if_top:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_end @ abi.s0, s_line @ abi.s1, s_cond @ abi.s2, s_then @ abi.s3, s_else @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tail: u64, decl: u64), align 16
+            s_end := a0
+            s_line := a1
+            invoke advance                      // consume 'if' or 'elseif'
+            a0 = 1
+            invoke parse_expr
+            s_cond := r0
+            a0 = defs.KW_THEN
+            addr.near @a1, m_exp_then
+            invoke expect_kw
+
+            // Parse then decl list
+            s_then = 0
+            t0 = 0
+            mem64[stack + frame.tail] = t0
+        .then_lp:
+            invoke skip_semis
+            invoke peek_kind
+            if r0 == defs.TK_EOF then
+                goto .then_dn
+            end
+            invoke peek_kw
+            if r0 == defs.KW_END then
+                goto .then_dn
+            end
+            if r0 == defs.KW_ELSE then
+                goto .then_dn
+            end
+            if r0 == defs.KW_ELSEIF then
+                goto .then_dn
+            end
+            invoke parse_top_decl
+            mem64[stack + frame.decl] = r0
+            if r0 ~= 0 then
+                if s_then == 0 then
+                    s_then := r0
+                    mem64[stack + frame.tail] = r0
+                else
+                    a0 = mem64[stack + frame.tail]
+                    invoke node_ptr
+                    t0 = mem64[stack + frame.decl]
+                    mem32[r0 + defs.AstNode.next] = t0:32
+                    mem64[stack + frame.tail] = t0
+                end
+            end
+            goto .then_lp
+        .then_dn:
+
+            s_else = 0
+            invoke peek_kw
+            if r0 == defs.KW_ELSEIF then
+                invoke peek_line
+                a0 = 0
+                a1 := r0
+                invoke parse_const_if_top
+                s_else := r0
+            elseif r0 == defs.KW_ELSE then
+                invoke advance
+                t0 = 0
+                mem64[stack + frame.tail] = t0
+            .else_lp:
+                invoke skip_semis
+                invoke peek_kind
+                if r0 == defs.TK_EOF then
+                    goto .else_dn
+                end
+                invoke peek_kw
+                if r0 == defs.KW_END then
+                    goto .else_dn
+                end
+                invoke parse_top_decl
+                mem64[stack + frame.decl] = r0
+                if r0 ~= 0 then
+                    if s_else == 0 then
+                        s_else := r0
+                        mem64[stack + frame.tail] = r0
+                    else
+                        a0 = mem64[stack + frame.tail]
+                        invoke node_ptr
+                        t0 = mem64[stack + frame.decl]
+                        mem32[r0 + defs.AstNode.next] = t0:32
+                        mem64[stack + frame.tail] = t0
+                    end
+                end
+                goto .else_lp
+            .else_dn:
+            end
+
+            if s_end ~= 0 then
+                a0 = defs.KW_END
+                addr.near @a1, m_exp_end
+                invoke expect_kw
+            end
+
+            a0 = defs.NK_CONST_IF
+            a1 := s_line
+            invoke alloc_node
+            s_end := r0
+            if s_end ~= 0 then
+                a0 := s_end
+                invoke node_ptr
+                mem32[r0 + defs.AstNode.a] = s_cond:32
+                mem32[r0 + defs.AstNode.b] = s_then:32
+                mem32[r0 + defs.AstNode.c] = s_else:32
+                t0 = defs.NFLG_TOP_CONST_IF
+                mem32[r0 + defs.AstNode.flags] = t0:32
             end
             r0 := s_end
         end
@@ -1646,6 +2071,9 @@ parse_stmt:
                 if r0 == defs.KW_ELSEIF then
                     goto .ret_make
                 end
+                if r0 == defs.KW_WHEN then
+                    goto .ret_make
+                end
                 a0 = 1
                 invoke parse_expr
                 s_a := r0
@@ -1671,9 +2099,111 @@ parse_stmt:
                 goto .ret
             end
 
-            // const assert(<expr>)
+            // match <expr> (when <expr>, ... then <block>)* [else <block>] end
+            if r0 == defs.KW_MATCH then
+                invoke advance
+                a0 = 1
+                invoke parse_expr
+                s_a := r0                       // selector expr
+                s_b = 0                         // arm head
+                s_c = 0                         // else block
+                t0 = 0
+                mem64[stack + frame.ptr] = t0   // arm tail
+            .when_loop:
+                invoke skip_semis
+                invoke peek_kw
+                if r0 ~= defs.KW_WHEN then
+                    goto .when_done
+                end
+                invoke peek_line
+                mem64[stack + frame.flags] = r0 // arm line
+                invoke advance
+                t0 = 0
+                mem64[stack + frame.ptr2] = t0  // label head
+                mem64[stack + frame.len2] = t0  // label tail
+            .lbl_loop:
+                a0 = 1
+                invoke parse_expr
+                s_nid := r0
+                if s_nid ~= 0 then
+                    t0 = mem64[stack + frame.ptr2]
+                    if t0 == 0 then
+                        mem64[stack + frame.ptr2] = s_nid
+                        mem64[stack + frame.len2] = s_nid
+                    else
+                        a0 = mem64[stack + frame.len2]
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.next] = s_nid:32
+                        mem64[stack + frame.len2] = s_nid
+                    end
+                end
+                invoke peek_kind
+                if r0 == defs.TK_COMMA then
+                    invoke advance
+                    goto .lbl_loop
+                end
+                a0 = defs.KW_THEN
+                addr.near @a1, m_exp_then
+                invoke expect_kw
+                invoke parse_block
+                mem64[stack + frame.ty2] = r0   // arm body
+                a0 = defs.NK_WHEN_ARM
+                a1 = mem64[stack + frame.flags]
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    t0 = mem64[stack + frame.ptr2]
+                    mem32[r0 + defs.AstNode.a] = t0:32
+                    t0 = mem64[stack + frame.ty2]
+                    mem32[r0 + defs.AstNode.b] = t0:32
+                    if s_b == 0 then
+                        s_b := s_nid
+                        mem64[stack + frame.ptr] = s_nid
+                    else
+                        a0 = mem64[stack + frame.ptr]
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.next] = s_nid:32
+                        mem64[stack + frame.ptr] = s_nid
+                    end
+                end
+                goto .when_loop
+            .when_done:
+                invoke peek_kw
+                if r0 == defs.KW_ELSE then
+                    invoke advance
+                    invoke parse_block
+                    s_c := r0
+                end
+                a0 = defs.KW_END
+                addr.near @a1, m_exp_end
+                invoke expect_kw
+                a0 = defs.NK_MATCH
+                a1 := s_line
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_a:32
+                    mem32[r0 + defs.AstNode.b] = s_b:32
+                    mem32[r0 + defs.AstNode.c] = s_c:32
+                end
+                r0 := s_nid
+                goto .ret
+            end
+
+            // const assert(<expr>) | const if <expr> then ... end
             if r0 == defs.KW_CONST then
                 invoke advance
+                invoke peek_kw
+                if r0 == defs.KW_IF then
+                    a0 = 1
+                    a1 := s_line
+                    invoke parse_const_if_stmt
+                    goto .ret
+                end
                 invoke cur_tok
                 t0 := r0
                 t1:32 = mem32[t0 + defs.Token.kind]
@@ -1817,11 +2347,13 @@ parse_func_decl:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_flags @ abi.s0, s_line @ abi.s1, s_phead @ abi.s2, s_ptail @ abi.s3, s_nid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, pidx: u64, pty: u64, pptr: u64, plen: u64, pline: u64, ret1: u64, ret2: u64, body: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, pidx: u64, pty: u64, pptr: u64, plen: u64, pline: u64, ret1: u64, ret2: u64, body: u64, recv_ty: u64), align 16
             s_flags := a0
             s_line := a1
+            t0 = 0
+            mem64[stack + frame.recv_ty] = t0
 
-            // Function name
+            // Function name (or Type.method)
             invoke cur_tok
             t0 := r0
             t1:32 = mem32[t0 + defs.Token.kind]
@@ -1831,6 +2363,41 @@ parse_func_decl:
                 t1:32 = mem32[t0 + defs.Token.len]
                 mem64[stack + frame.nlen] = t1
                 invoke advance
+                // Optional `.method` for method declarations: function Type.method(...)
+                invoke peek_kind
+                if r0 == defs.TK_DOT then
+                    invoke advance
+                    a0 = defs.NK_TY_NAME
+                    a1 := s_line
+                    invoke alloc_node
+                    mem64[stack + frame.recv_ty] = r0
+                    if r0 ~= 0 then
+                        a0 := r0
+                        invoke node_ptr
+                        t0 = mem64[stack + frame.nptr]
+                        mem64[r0 + defs.AstNode.ptr] = t0
+                        t0 = mem64[stack + frame.nlen]
+                        mem64[r0 + defs.AstNode.len] = t0
+                    end
+                    s_flags |= defs.NFLG_METHOD
+                    invoke cur_tok
+                    t0 := r0
+                    t1:32 = mem32[t0 + defs.Token.kind]
+                    if t1 == defs.TK_IDENT then
+                        t1 = mem64[t0 + defs.Token.ptr]
+                        mem64[stack + frame.nptr] = t1
+                        t1:32 = mem32[t0 + defs.Token.len]
+                        mem64[stack + frame.nlen] = t1
+                        invoke advance
+                    else
+                        a0 := s_line
+                        addr.near @a1, m_exp_ident
+                        invoke sys.diag_err
+                        t0 = 0
+                        mem64[stack + frame.nptr] = t0
+                        mem64[stack + frame.nlen] = t0
+                    end
+                end
             else
                 a0 := s_line
                 addr.near @a1, m_exp_ident
@@ -1987,6 +2554,8 @@ parse_func_decl:
                 mem64[r0 + defs.AstNode.ptr] = t0
                 t0 = mem64[stack + frame.nlen]
                 mem64[r0 + defs.AstNode.len] = t0
+                t0 = mem64[stack + frame.recv_ty]
+                mem64[r0 + defs.AstNode.val] = t0
             end
             r0 := s_nid
         end
@@ -2004,9 +2573,16 @@ parse_top_decl:
             s_line := r0
             invoke peek_kw
 
-            // const <name> [: <Type>] = <expr>  |  const assert(<expr>)
+            // const <name> [: <Type>] = <expr>  |  const assert(<expr>)  |  const if ... end
             if r0 == defs.KW_CONST then
                 invoke advance
+                invoke peek_kw
+                if r0 == defs.KW_IF then
+                    a0 = 1
+                    a1 := s_line
+                    invoke parse_const_if_top
+                    goto .ret
+                end
                 invoke cur_tok
                 t0 := r0
                 t1:32 = mem32[t0 + defs.Token.kind]
@@ -2076,6 +2652,119 @@ parse_top_decl:
                     invoke node_ptr
                     mem32[r0 + defs.AstNode.a] = s_a:32
                     mem32[r0 + defs.AstNode.b] = s_b:32
+                    t0 = mem64[stack + frame.ptr]
+                    mem64[r0 + defs.AstNode.ptr] = t0
+                    t0 = mem64[stack + frame.len]
+                    mem64[r0 + defs.AstNode.len] = t0
+                end
+                r0 := s_nid
+                goto .ret
+            end
+
+            // enum <Name>: <IntType> <Variant> [= <expr>] ... end
+            if r0 == defs.KW_ENUM then
+                invoke advance
+                invoke cur_tok
+                t0 := r0
+                t1:32 = mem32[t0 + defs.Token.kind]
+                if t1 == defs.TK_IDENT then
+                    t1 = mem64[t0 + defs.Token.ptr]
+                    mem64[stack + frame.ptr] = t1
+                    t1:32 = mem32[t0 + defs.Token.len]
+                    mem64[stack + frame.len] = t1
+                    invoke advance
+                else
+                    a0 := s_line
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    t0 = 0
+                    mem64[stack + frame.ptr] = t0
+                    mem64[stack + frame.len] = t0
+                end
+                a0 = defs.TK_COLON
+                addr.near @a1, m_exp_colon
+                invoke expect
+                invoke parse_type
+                mem64[stack + frame.fty] = r0   // underlying type node
+                s_a = 0                         // variant head
+                s_b = 0                         // variant tail
+            .enum_loop:
+                invoke skip_semis
+                invoke peek_kind
+                if r0 == defs.TK_EOF then
+                    goto .enum_done
+                end
+                invoke peek_kw
+                if r0 == defs.KW_END then
+                    goto .enum_done
+                end
+                invoke cur_tok
+                t0 := r0
+                t1:32 = mem32[t0 + defs.Token.line]
+                mem64[stack + frame.fline] = t1
+                t1:32 = mem32[t0 + defs.Token.kind]
+                if t1 == defs.TK_IDENT then
+                    t1 = mem64[t0 + defs.Token.ptr]
+                    mem64[stack + frame.fptr] = t1
+                    t1:32 = mem32[t0 + defs.Token.len]
+                    mem64[stack + frame.flen] = t1
+                    invoke advance
+                else
+                    a0 = mem64[stack + frame.fline]
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    invoke advance
+                    goto .enum_loop
+                end
+                s_nid = 0
+                invoke peek_kind
+                if r0 == defs.TK_EQ then
+                    invoke advance
+                    a0 = 1
+                    invoke parse_expr
+                    s_nid := r0
+                end
+                a0 = defs.NK_ENUM_VARIANT
+                a1 = mem64[stack + frame.fline]
+                invoke alloc_node
+                s_c := r0
+                if s_c ~= 0 then
+                    a0 := s_c
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_nid:32
+                    t0 = mem64[stack + frame.fptr]
+                    mem64[r0 + defs.AstNode.ptr] = t0
+                    t0 = mem64[stack + frame.flen]
+                    mem64[r0 + defs.AstNode.len] = t0
+                    if s_a == 0 then
+                        s_a := s_c
+                        s_b := s_c
+                    else
+                        a0 := s_b
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.next] = s_c:32
+                        s_b := s_c
+                    end
+                end
+                invoke peek_kind
+                if r0 == defs.TK_COMMA then
+                    invoke advance
+                end
+                goto .enum_loop
+            .enum_done:
+                a0 = defs.KW_END
+                addr.near @a1, m_exp_end
+                invoke expect_kw
+                a0 = defs.NK_ENUM_DECL
+                a1 := s_line
+                invoke alloc_node
+                s_nid := r0
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    t0 = mem64[stack + frame.fty]
+                    mem32[r0 + defs.AstNode.a] = t0:32
+                    mem32[r0 + defs.AstNode.b] = s_a:32
                     t0 = mem64[stack + frame.ptr]
                     mem64[r0 + defs.AstNode.ptr] = t0
                     t0 = mem64[stack + frame.len]
@@ -2672,6 +3361,14 @@ kind_name:
             addr.near @r0, k_region
             ret
         end
+        if a0 == defs.NK_ENUM_DECL then
+            addr.near @r0, k_enum
+            ret
+        end
+        if a0 == defs.NK_ENUM_VARIANT then
+            addr.near @r0, k_enum_var
+            ret
+        end
         if a0 == defs.NK_TY_NAME then
             addr.near @r0, k_ty_name
             ret
@@ -2728,6 +3425,18 @@ kind_name:
             addr.near @r0, k_local2
             ret
         end
+        if a0 == defs.NK_MATCH then
+            addr.near @r0, k_match
+            ret
+        end
+        if a0 == defs.NK_WHEN_ARM then
+            addr.near @r0, k_when
+            ret
+        end
+        if a0 == defs.NK_CONST_IF then
+            addr.near @r0, k_const_if
+            ret
+        end
         if a0 == defs.NK_INT_LIT then
             addr.near @r0, k_int
             ret
@@ -2782,6 +3491,22 @@ kind_name:
         end
         if a0 == defs.NK_OFFSETOF then
             addr.near @r0, k_offsetof
+            ret
+        end
+        if a0 == defs.NK_ENUM_DOT then
+            addr.near @r0, k_enum_dot
+            ret
+        end
+        if a0 == defs.NK_METHOD_CALL then
+            addr.near @r0, k_mcall
+            ret
+        end
+        if a0 == defs.NK_RECORD_LIT then
+            addr.near @r0, k_rec_lit
+            ret
+        end
+        if a0 == defs.NK_RECORD_FIELD then
+            addr.near @r0, k_rec_fld
             ret
         end
         addr.near @r0, k_none
@@ -2926,6 +3651,51 @@ dump_ast:
                 a1 := s_nind
                 invoke dump_ast
                 a0:32 = mem32[s_ptr + defs.AstNode.b]
+                a1 := s_nind
+                invoke dump_list
+                goto .ret
+            end
+            if s_kind == defs.NK_METHOD_CALL then
+                a0:32 = mem32[s_ptr + defs.AstNode.a]
+                a1 := s_nind
+                invoke dump_ast
+                a0:32 = mem32[s_ptr + defs.AstNode.b]
+                a1 := s_nind
+                invoke dump_list
+                goto .ret
+            end
+            if s_kind == defs.NK_ENUM_DECL then
+                a0:32 = mem32[s_ptr + defs.AstNode.a]
+                a1 := s_nind
+                invoke dump_ast
+                a0:32 = mem32[s_ptr + defs.AstNode.b]
+                a1 := s_nind
+                invoke dump_list
+                goto .ret
+            end
+            if s_kind == defs.NK_MATCH then
+                a0:32 = mem32[s_ptr + defs.AstNode.a]
+                a1 := s_nind
+                invoke dump_ast
+                a0:32 = mem32[s_ptr + defs.AstNode.b]
+                a1 := s_nind
+                invoke dump_list
+                a0:32 = mem32[s_ptr + defs.AstNode.c]
+                a1 := s_nind
+                invoke dump_ast
+                goto .ret
+            end
+            if s_kind == defs.NK_WHEN_ARM then
+                a0:32 = mem32[s_ptr + defs.AstNode.a]
+                a1 := s_nind
+                invoke dump_list
+                a0:32 = mem32[s_ptr + defs.AstNode.b]
+                a1 := s_nind
+                invoke dump_ast
+                goto .ret
+            end
+            if s_kind == defs.NK_RECORD_LIT then
+                a0:32 = mem32[s_ptr + defs.AstNode.a]
                 a1 := s_nind
                 invoke dump_list
                 goto .ret
