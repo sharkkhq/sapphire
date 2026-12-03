@@ -148,4 +148,42 @@ if [ "$rc_x64" -ne 42 ]; then
 fi
 echo "  PASS: e2e_x64 ($X64_MODE) exited with 42"
 
+echo "=== 5. Dual-ABI Regressions Suite (regressions.hydro) ==="
+run_a64 "$HYDRO_A64" compile "$FIX/regressions.hydro" -o "$TMP/reg_from_a64.asm"
+run_x64 "$HYDRO_X64" compile "$FIX/regressions.hydro" -o "$TMP/reg_from_x64.asm"
+cmp "$TMP/reg_from_a64.asm" "$TMP/reg_from_x64.asm"
+echo "  PASS: regressions.hydro emitted byte-identical .asm on aarch64 and x86_64"
+
+cp "$TMP/reg_from_a64.asm" "$TMP/prog.asm"
+
+"$KY" advise --abi aapcs64 --contracts --strict -I . -I "$TMP" "$TMP/harness.asm"
+"$KY" advise --abi sysv_x64 --contracts --strict -I . -I "$TMP" "$TMP/harness.asm"
+echo "  PASS: emitted regressions.asm passed strict contracts on aapcs64 and sysv_x64"
+
+REG_A64="$TMP/reg_a64"
+REG_X64="$TMP/reg_x64"
+"$KY" as --abi aapcs64 -I . -I "$TMP" "$TMP/harness.asm" -o "$REG_A64"
+"$KY" as --abi sysv_x64 -I . -I "$TMP" "$TMP/harness.asm" -o "$REG_X64"
+chmod +x "$REG_A64" "$REG_X64"
+
+set +e
+run_a64 "$REG_A64"
+rc_reg_a64=$?
+set -e
+if [ "$rc_reg_a64" -ne 42 ]; then
+    echo "  FAIL: reg_a64 ($A64_MODE) exited with $rc_reg_a64 (expected 42)"
+    exit 1
+fi
+echo "  PASS: reg_a64 ($A64_MODE) exited with 42"
+
+set +e
+run_x64 "$REG_X64"
+rc_reg_x64=$?
+set -e
+if [ "$rc_reg_x64" -ne 42 ]; then
+    echo "  FAIL: reg_x64 ($X64_MODE) exited with $rc_reg_x64 (expected 42)"
+    exit 1
+fi
+echo "  PASS: reg_x64 ($X64_MODE) exited with 42"
+
 echo "=== ALL HYDRO TESTS PASSED ==="

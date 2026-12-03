@@ -1,0 +1,322 @@
+-- tests/hydro/fixtures/regressions.hydro
+-- Dual-ABI regression suite exercising subtle Hydro codegen invariants:
+--   1. 17-deep right-nested expression (exact spill demand e0..e16)
+--   2. Nested call argument evaluation safety (no a0/a1 clobber)
+--   3. Non-canonical bool negation (not (2 as bool) == false, etc.)
+--   4. Signed vs unsigned comparisons in if/elseif/while (direct-branch signedness)
+--   5. Short-circuit and/or side effects (RHS must not evaluate when short-circuited)
+--   6. Frameless/lr-free leaf functions, compound assignments, for/while break/continue
+--   7. 2-value tuple return in a leaf function (AAPCS64 a0/a1 == r0/r1 aliasing safety)
+
+const EXPECTED_EXIT: u64 = 42
+
+struct Vec2
+    x: u64
+    y: u64
+end
+
+-- 1. 17-deep right-nested expression (17 additions, 18 ones -> requires frame.e0..frame.e16)
+function deep17(): u64
+    return 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + 1))))))))))))))))
+end
+
+-- 2. Helpers for nested call argument evaluation safety
+function double_val(x: u64): u64
+    return x + x
+end
+
+function add2(a: u64, b: u64): u64
+    return a + b
+end
+
+function add3(a: u64, b: u64, c: u64): u64
+    return a + b + c
+end
+
+function sub2(a: u64, b: u64): u64
+    return a - b
+end
+
+-- 3. Non-canonical bool negation helper (prevents constant folding)
+function neg_bool_u64(x: u64): bool
+    return not (x as bool)
+end
+
+-- 4. Signed vs unsigned comparisons in if / elseif / while
+function test_signed_unsigned(): u64
+    local a: i64 = -5
+    local b: i64 = 3
+    if a < b then
+        -- expected
+    else
+        return 1
+    end
+    if b < a then
+        return 2
+    end
+
+    local c: i64 = -10
+    local d: i64 = -2
+    if d < c then
+        return 3
+    elseif c <= d then
+        -- expected
+    else
+        return 4
+    end
+
+    local e: i64 = -1
+    local f: i64 = -2
+    if e > f then
+        -- expected
+    else
+        return 5
+    end
+    if f >= e then
+        return 6
+    end
+
+    local s: i64 = -3
+    local scnt: u64 = 0
+    while s < 2 do
+        scnt += 1
+        s += 1
+    end
+    if scnt ~= 5 then
+        return 7
+    end
+
+    local hi: u64 = 0xffffffffffffffff
+    local lo: u64 = 1
+    if hi > lo then
+        -- expected (unsigned: 2^64-1 > 1; would fail if lowered as signed)
+    else
+        return 8
+    end
+    if hi < lo then
+        return 9
+    elseif lo <= hi then
+        -- expected
+    else
+        return 10
+    end
+
+    local u: u64 = 0xfffffffffffffffd
+    local ucnt: u64 = 0
+    while u < hi do
+        ucnt += 1
+        u += 1
+    end
+    if ucnt ~= 2 then
+        return 11
+    end
+
+    return 0
+end
+
+-- 5. Short-circuit and/or side-effect probe
+function inc_true(p: *u64): bool
+    p.* += 1
+    return true
+end
+
+function test_short_circuit(): u64
+    local c: u64 = 0
+
+    local b1: bool = false and inc_true(&c)
+    if b1 then
+        return 1
+    end
+    if c ~= 0 then
+        return 2
+    end
+
+    local b2: bool = true or inc_true(&c)
+    if not b2 then
+        return 3
+    end
+    if c ~= 0 then
+        return 4
+    end
+
+    if false and inc_true(&c) then
+        return 5
+    end
+    if c ~= 0 then
+        return 6
+    end
+
+    if true or inc_true(&c) then
+        -- expected
+    else
+        return 7
+    end
+    if c ~= 0 then
+        return 8
+    end
+
+    -- Confirm non-short-circuiting paths DO evaluate RHS
+    local b3: bool = true and inc_true(&c)
+    if not b3 then
+        return 9
+    end
+    if c ~= 1 then
+        return 10
+    end
+
+    local b4: bool = false or inc_true(&c)
+    if not b4 then
+        return 11
+    end
+    if c ~= 2 then
+        return 12
+    end
+
+    return 0
+end
+
+-- 6. Frameless / lr-free leaf functions (0 locals, 0 calls)
+function leaf_add(a: u64, b: u64): u64
+    return a + b
+end
+
+function leaf_sub_imm(a: u64): u64
+    return a - 7
+end
+
+-- 6b. Compound assignments and loop control
+function bump_vec(p: *Vec2, dx: u64, dy: u64)
+    p.x += dx
+    p.y += dy
+end
+
+function test_compound_and_loops(): u64
+    local v: Vec2
+    v.x = 10
+    v.y = 20
+    bump_vec(&v, 5, 7)
+    if v.x ~= 15 or v.y ~= 27 then
+        return 1
+    end
+
+    local arr: [4]u64
+    arr[0] = 1
+    arr[1] = 2
+    arr[2] = 3
+    arr[3] = 4
+    local idx: u64 = 2
+    arr[idx] += 10
+    if arr[0] + arr[1] + arr[2] + arr[3] ~= 20 then
+        return 2
+    end
+
+    -- for with continue + break: 0 + 1 + 3 + 4 + 5 = 13
+    local fsum: u64 = 0
+    for i in 0 ..< 10 do
+        if i == 2 then
+            continue
+        end
+        if i == 6 then
+            break
+        end
+        fsum += i
+    end
+    if fsum ~= 13 then
+        return 3
+    end
+
+    -- while with k += 1, continue + break: 1 + 3 + 4 = 8
+    local k: u64 = 0
+    local wsum: u64 = 0
+    while k < 10 do
+        k += 1
+        if k == 2 then
+            continue
+        end
+        if k == 5 then
+            break
+        end
+        wsum += k
+    end
+    if wsum ~= 8 then
+        return 4
+    end
+
+    return 0
+end
+
+-- 7. 2-value tuple return in a leaf function (a0/a1 == r0/r1 aliasing on AAPCS64)
+function leaf_pair_inc(a: u64, b: u64): (u64, u64)
+    return a + 1, b + 2
+end
+
+export "c" function hydro_main(): u64
+    -- 1. 17-deep right-nested expression
+    if deep17() ~= 18 then
+        return 1
+    end
+
+    -- 2. Nested call argument evaluation safety
+    if add3(10, double_val(7), add2(3, 4)) ~= 31 then
+        return 2
+    end
+    if sub2(100, add2(20, 5)) ~= 75 then
+        return 3
+    end
+
+    -- 3. Non-canonical bool negation
+    if ((not (2 as bool)) as u64) ~= 0 then
+        return 4
+    end
+    if ((not (0 as bool)) as u64) ~= 1 then
+        return 5
+    end
+    if ((not (5 as bool)) as u64) ~= 0 then
+        return 6
+    end
+    if (neg_bool_u64(2) as u64) ~= 0 then
+        return 7
+    end
+    if (neg_bool_u64(0) as u64) ~= 1 then
+        return 8
+    end
+    if (neg_bool_u64(5) as u64) ~= 0 then
+        return 9
+    end
+    if not (2 as bool) then
+        return 10
+    end
+    if not (0 as bool) then
+        -- expected
+    else
+        return 11
+    end
+
+    -- 4. Signed vs unsigned comparisons in if/elseif/while
+    if test_signed_unsigned() ~= 0 then
+        return 12
+    end
+
+    -- 5. Short-circuit and/or side effects
+    if test_short_circuit() ~= 0 then
+        return 13
+    end
+
+    -- 6. Frameless leaf functions, compound assignments, for/while break/continue
+    if leaf_add(19, 23) ~= 42 then
+        return 14
+    end
+    if leaf_sub_imm(49) ~= 42 then
+        return 15
+    end
+    if test_compound_and_loops() ~= 0 then
+        return 16
+    end
+
+    -- 7. 2-value tuple return in a leaf function
+    if leaf_pair_inc(40, 100) ~= 41 then
+        return 17
+    end
+
+    return EXPECTED_EXIT
+end
