@@ -1,6 +1,6 @@
-// tools/kdb/provenance/kdbg.asm — Native x86-64 KDBG v1 Sidecar Reader Library
+// tools/defogger/provenance/kdbg.asm — Native x86-64 KDBG v1 Sidecar Reader Library
 // Pure freestanding Kyogre assembly. Zero OS calls, caller-owned buffers.
-// Matches docs/kdb/kdbg-format.md byte-for-byte.
+// Matches docs/defogger/kdbg-format.md byte-for-byte.
 
 if_arch x86_64
 else

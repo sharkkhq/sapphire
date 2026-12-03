@@ -1,6 +1,6 @@
-// tools/kdb/target/kdp/transport_unix.asm — Linux x86-64 Unix domain socket transport for KDP v1
+// tools/defogger/target/kdp/transport_unix.asm — Linux x86-64 Unix domain socket transport for KDP v1
 // Connects to QEMU -chardev socket,path=...,server=on,wait=off and exchanges COBS-framed KDP packets.
-// Dependencies: std/abi/linux.asm, std/os/linux.asm, tools/kdb/target/kdp/codec.asm
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, tools/defogger/target/kdp/codec.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys

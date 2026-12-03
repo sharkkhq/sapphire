@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpu/commands.asm — Command table & CLI dispatcher for `gpu` subsystem
+// tools/defogger/capture/gpu/commands.asm — Command table & CLI dispatcher for `gpu` subsystem
 // Subcommands:
 //   gpu capture on|off [--out <file.ktr>] [--khd <file.khd>]
 //   gpu capture run [--out <file.ktr>] [--khd <file.khd>] -- <prog> [args...]

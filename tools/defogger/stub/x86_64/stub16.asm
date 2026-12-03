@@ -1,10 +1,10 @@
-// tools/kdb/stub/x86_64/stub16.asm — x86 16-bit Real Mode KDP v1 bare-metal debug stub
+// tools/defogger/stub/x86_64/stub16.asm — x86 16-bit Real Mode KDP v1 bare-metal debug stub
 // Runs target payloads in genuine 16-bit Real Mode (CR0.PE=0, real IVT at 0x0000,
 // segmented CS:IP / DS / ES / SS:SP addressing) and trampolines 16->32->64 into the
 // shared KDP v1 server on IVT[1] (#DB) and IVT[3] (#BP), returning 64->32->16->IRET.
 //
-// Dependencies: tools/kdb/target/kdp/proto.asm, tools/kdb/stub/common/kdp_state.asm,
-//               tools/kdb/stub/common/kdp_server.asm, tools/kdb/stub/board/com1.asm
+// Dependencies: tools/defogger/target/kdp/proto.asm, tools/defogger/stub/common/kdp_state.asm,
+//               tools/defogger/stub/common/kdp_server.asm, tools/defogger/stub/board/com1.asm
 // Regions: rodata, text
 
 import "../../target/kdp/proto.asm" as proto

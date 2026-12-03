@@ -1,4 +1,4 @@
-// tools/kdb/target/common/gpu_entity.asm — Layer 1: Unified GPU Entity Model & Automatic Shader Association
+// tools/defogger/target/common/gpu_entity.asm — Layer 1: Unified GPU Entity Model & Automatic Shader Association
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // Dependencies: std/mem.asm, std/crypto/sha256.asm, target/common/types.asm, target/kfd/abi.asm, target/kfd/client.asm, provenance/kdbg.asm
 

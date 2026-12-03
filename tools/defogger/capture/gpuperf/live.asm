@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/live.asm — Layer 2: Live AMD RDNA2 (GFX10.3) GPU Profiler
+// tools/defogger/capture/gpuperf/live.asm — Layer 2: Live AMD RDNA2 (GFX10.3) GPU Profiler
 // Pure x86-64 Linux syscalls (zero libc).
 // Supports:
 //   1. Own-submission compute profiling (exact per-dispatch counters, SQTT, SPM)

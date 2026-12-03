@@ -1,4 +1,4 @@
-// tools/kdb/replay/gpu/extract.asm — Layer 1: KHD-Guided PM4 State Tracker & Single-Dispatch Extractor
+// tools/defogger/replay/gpu/extract.asm — Layer 1: KHD-Guided PM4 State Tracker & Single-Dispatch Extractor
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // Walks an AMD PM4 IB stream using KHD opcode metadata (KHD_OPF_REG_WRITE, KHD_OPF_DISPATCH),
 // tracks latest SH/CONTEXT/UCONFIG register state, extracts GpuDispatchInfo (shader VA,

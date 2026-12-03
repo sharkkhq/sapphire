@@ -1,4 +1,4 @@
-// tools/kdb/replay/gpu/schema.asm — Layer 0: GPU Replay & Capture-Extension ABI Schema
+// tools/defogger/replay/gpu/schema.asm — Layer 0: GPU Replay & Capture-Extension ABI Schema
 // Zero bytes emitted on import. Zero OS calls.
 // Defines:
 //   1. KGRP ("KGRP") tagged KTR_CHUNK_BLOB wire format for gpucap -> gpureplay

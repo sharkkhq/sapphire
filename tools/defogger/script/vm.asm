@@ -1,5 +1,5 @@
-// tools/kdb/script/vm.asm — Layer 1: Threaded-dispatch Kscript VM (x86-64)
-// Dependencies: tools/kdb/script/types.asm, tools/kdb/script/verifier.asm, std/fmt.asm
+// tools/defogger/script/vm.asm — Layer 1: Threaded-dispatch Kscript VM (x86-64)
+// Dependencies: tools/defogger/script/types.asm, tools/defogger/script/verifier.asm, std/fmt.asm
 // Zero OS calls, zero global mutable state, deterministic.
 // Regions: rodata, text
 

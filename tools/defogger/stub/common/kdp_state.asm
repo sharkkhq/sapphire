@@ -1,4 +1,4 @@
-// tools/kdb/stub/common/kdp_state.asm — Layer 0: Shared KDP stub state struct (0 bytes emitted)
+// tools/defogger/stub/common/kdp_state.asm — Layer 0: Shared KDP stub state struct (0 bytes emitted)
 // Usable by both x86-64 and AArch64 bare-metal stubs.
 // Dependencies: none
 

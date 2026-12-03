@@ -1,4 +1,4 @@
-// tools/kdb/trace/reader.asm — Layer 2: Validating KTR v1 reader & torn-tail recovery
+// tools/defogger/trace/reader.asm — Layer 2: Validating KTR v1 reader & torn-tail recovery
 // Dependencies: event.asm, format.asm, io.asm, crc.asm, codecs.asm (zero OS calls)
 // Regions: text
 

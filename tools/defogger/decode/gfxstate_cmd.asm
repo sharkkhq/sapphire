@@ -1,4 +1,4 @@
-// tools/kdb/decode/gfxstate_cmd.asm — CLI subcommand dispatcher for graphics-pipeline inspection
+// tools/defogger/decode/gfxstate_cmd.asm — CLI subcommand dispatcher for graphics-pipeline inspection
 // Subcommands registered under `gpu`:
 //   gpu draws
 //   gpu draw <n> [state|shaders|rt|depth]

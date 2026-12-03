@@ -1,5 +1,5 @@
-// tools/kdb/core/effects.asm — Pure target-mutation effect ledger (no OS calls)
-// Dependencies: tools/kdb/api/types.asm
+// tools/defogger/core/effects.asm — Pure target-mutation effect ledger (no OS calls)
+// Dependencies: tools/defogger/api/types.asm
 // Regions: text
 
 import "../api/types.asm" as kapi

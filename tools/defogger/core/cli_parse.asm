@@ -1,4 +1,4 @@
-// tools/kdb/core/cli_parse.asm — Pure CLI line tokenizer and argument parsers (no OS calls)
+// tools/defogger/core/cli_parse.asm — Pure CLI line tokenizer and argument parsers (no OS calls)
 // Dependencies: none
 // Regions: text
 

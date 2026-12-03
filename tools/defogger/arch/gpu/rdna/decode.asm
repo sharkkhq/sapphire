@@ -1,5 +1,5 @@
-// tools/kdb/arch/gpu/rdna/decode.asm — Layer 1: Native x86-64 AMD RDNA2 (GFX10.3) & RDNA3 (GFX11) Structured Decoder
-// Dependencies: tools/kdb/arch/gpu/rdna/types.asm, tools/kdb/arch/gpu/rdna/tables.asm
+// tools/defogger/arch/gpu/rdna/decode.asm — Layer 1: Native x86-64 AMD RDNA2 (GFX10.3) & RDNA3 (GFX11) Structured Decoder
+// Dependencies: tools/defogger/arch/gpu/rdna/types.asm, tools/defogger/arch/gpu/rdna/tables.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
 import "types.asm" as rt

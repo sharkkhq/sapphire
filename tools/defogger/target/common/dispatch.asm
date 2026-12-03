@@ -1,5 +1,5 @@
-// tools/kdb/target/common/dispatch.asm — Pure common target vtable dispatch & description helpers (no OS calls)
-// Dependencies: tools/kdb/target/common/types.asm
+// tools/defogger/target/common/dispatch.asm — Pure common target vtable dispatch & description helpers (no OS calls)
+// Dependencies: tools/defogger/target/common/types.asm
 // Regions: text
 
 import "types.asm" as t

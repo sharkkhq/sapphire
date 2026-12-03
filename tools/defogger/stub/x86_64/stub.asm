@@ -1,4 +1,4 @@
-// tools/kdb/stub/x86_64/stub.asm — x86-64 bare-metal KDP v1 debug stub (Wave 3 complete)
+// tools/defogger/stub/x86_64/stub.asm — x86-64 bare-metal KDP v1 debug stub (Wave 3 complete)
 // Features:
 //   - 64-bit IDT: #DB(1), NMI(2), #BP(3), #UD(6), #DF(8), #GP(13), #PF(14),
 //                 PIC IRQ4(0x24) COM1 RX break-in, LAPIC Stop IPI(0xF0), Spurious(0xFF)
@@ -12,9 +12,9 @@
 //   - 32-bit compatibility mode support (CS=0x08, SS=0x10) & mode-aware register reporting (24 x u64 incl. DS/ES)
 //   - Fault-safe memory read/write via #PF/#GP recovery fixup & reentrancy guard
 //
-// Dependencies: tools/kdb/target/kdp/proto.asm, tools/kdb/stub/common/kdp_state.asm,
-//               tools/kdb/stub/common/kdp_server.asm, tools/kdb/stub/common/ksp1.asm,
-//               tools/kdb/stub/board/com1.asm
+// Dependencies: tools/defogger/target/kdp/proto.asm, tools/defogger/stub/common/kdp_state.asm,
+//               tools/defogger/stub/common/kdp_server.asm, tools/defogger/stub/common/ksp1.asm,
+//               tools/defogger/stub/board/com1.asm
 // Regions: rodata, text
 
 import "../../target/kdp/proto.asm" as proto

@@ -1,5 +1,5 @@
-// tools/kdb/core/symmap.asm — Pure Kyogre --map parser and symbol lookup (no OS calls)
-// Dependencies: tools/kdb/api/types.asm, std/str.asm
+// tools/defogger/core/symmap.asm — Pure Kyogre --map parser and symbol lookup (no OS calls)
+// Dependencies: tools/defogger/api/types.asm, std/str.asm
 // Regions: text
 
 import "../api/types.asm" as kapi

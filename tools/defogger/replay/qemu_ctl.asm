@@ -1,4 +1,4 @@
-// tools/kdb/replay/qemu_ctl.asm — Layer 2: QEMU icount RSP reverse controller module
+// tools/defogger/replay/qemu_ctl.asm — Layer 2: QEMU icount RSP reverse controller module
 // Consumed by kdbrec (`kdbrec qemu-ctl --unix <sock> [-ex "<cmd>"]...`).
 // Commands: si, cont, bs (reverse-stepi), bc (reverse-continue),
 //           hbp <hex_addr>, rmhbp <hex_addr>, reg <idx>, mem <hex_addr> <len>
@@ -6,10 +6,10 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "tools/kdb/target/rsp/types.asm" as t
-import "tools/kdb/target/rsp/client.asm" as rspc
-import "tools/kdb/target/rsp/transport_linux.asm" as rsptr
-import "tools/kdb/replay/qemu.asm" as qrev
+import "tools/defogger/target/rsp/types.asm" as t
+import "tools/defogger/target/rsp/client.asm" as rspc
+import "tools/defogger/target/rsp/transport_linux.asm" as rsptr
+import "tools/defogger/replay/qemu.asm" as qrev
 
 if_arch x86
     bits 64

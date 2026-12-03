@@ -1,4 +1,4 @@
-// tools/kdb/stub/x86_64/boot.asm — BIOS 16-bit real -> 32-bit protected -> 64-bit long mode bootstrap
+// tools/defogger/stub/x86_64/boot.asm — BIOS 16-bit real -> 32-bit protected -> 64-bit long mode bootstrap
 // Loaded by SeaBIOS at 0x7C00. Uses INT 0x13 AH=0x42 (EDD LBA read) to load the rest of the
 // image (up to 63 sectors = 31.5 KiB) to 0x7E00, sets up PAE 2 MiB identity paging for
 // 0x00000000..0x01FFFFFF (32 MiB, leaving >= 0x02000000 unmapped for #PF fault-safe tests),

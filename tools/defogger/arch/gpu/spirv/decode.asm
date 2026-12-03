@@ -1,5 +1,5 @@
-// tools/kdb/arch/gpu/spirv/decode.asm — Layer 1: Native x86-64 SPIR-V 1.x Module Parser & Indexer
-// Dependencies: tools/kdb/arch/gpu/spirv/types.asm, tools/kdb/arch/gpu/spirv/tables.asm
+// tools/defogger/arch/gpu/spirv/decode.asm — Layer 1: Native x86-64 SPIR-V 1.x Module Parser & Indexer
+// Dependencies: tools/defogger/arch/gpu/spirv/types.asm, tools/defogger/arch/gpu/spirv/tables.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
 import "types.asm" as st

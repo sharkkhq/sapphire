@@ -1,4 +1,4 @@
-// tools/kdb/arch/a64/types.asm — Layer 0: Native AArch64 (A64) decoder types & constants
+// tools/defogger/arch/a64/types.asm — Layer 0: Native AArch64 (A64) decoder types & constants
 // Dependencies: none (0 bytes emitted on import)
 // Host ISA: freestanding x86-64 (SysV AMD64 ABI)
 

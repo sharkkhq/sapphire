@@ -1,5 +1,5 @@
-// tools/kdb/script/verifier.asm — Layer 1: KSC1 bytecode image verifier (x86-64)
-// Dependencies: tools/kdb/script/types.asm, tools/kdb/trace/crc.asm
+// tools/defogger/script/verifier.asm — Layer 1: KSC1 bytecode image verifier (x86-64)
+// Dependencies: tools/defogger/script/types.asm, tools/defogger/trace/crc.asm
 // Zero OS calls, zero global mutable state, deterministic.
 // Regions: rodata, text
 

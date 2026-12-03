@@ -1,5 +1,5 @@
-// tools/kdb/contract/live.asm — Layer 2: Live Linux ptrace Runtime Contract Runner
-// Consumes tools/kdb/target/linux/{ptrace,breakpoints,memory,xstate}.asm read-only.
+// tools/defogger/contract/live.asm — Layer 2: Live Linux ptrace Runtime Contract Runner
+// Consumes tools/defogger/target/linux/{ptrace,breakpoints,memory,xstate}.asm read-only.
 // Zero hidden globals: all state lives in caller-owned LiveWork (passed via opts.work_buf).
 // Low overhead: installs software breakpoints ONLY at contracted entries + active return sites.
 // Dependencies: contract/{types,engine}.asm, provenance/kdbg.asm, target/linux/*, platform/linux/*

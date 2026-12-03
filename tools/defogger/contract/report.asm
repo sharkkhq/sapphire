@@ -1,4 +1,4 @@
-// tools/kdb/contract/report.asm — Runtime Contract Diagnostic & Provenance Reporter
+// tools/defogger/contract/report.asm — Runtime Contract Diagnostic & Provenance Reporter
 // Prints precise violation/inconclusive/ok diagnostics with source provenance and expansion chain.
 // Dependencies: contract/types.asm, provenance/kdbg.asm, platform/linux/io.asm
 // Regions: text, rodata

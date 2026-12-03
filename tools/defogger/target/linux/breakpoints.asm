@@ -1,7 +1,7 @@
-// tools/kdb/target/linux/breakpoints.asm — Software INT3 and Hardware DR0-DR3 breakpoints
-// Dependencies: tools/kdb/api/types.asm, tools/kdb/core/effects.asm,
-//               tools/kdb/target/linux/abi/ptrace_x64.asm, tools/kdb/platform/linux/sys.asm,
-//               tools/kdb/target/linux/memory.asm, std/mem.asm
+// tools/defogger/target/linux/breakpoints.asm — Software INT3 and Hardware DR0-DR3 breakpoints
+// Dependencies: tools/defogger/api/types.asm, tools/defogger/core/effects.asm,
+//               tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/platform/linux/sys.asm,
+//               tools/defogger/target/linux/memory.asm, std/mem.asm
 // Regions: text
 
 import "std/os/linux.asm" as linux

@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/sys.asm — Linux x86-64 syscalls for /dev/kfd & notification pipe
+// tools/defogger/target/kfd/sys.asm — Linux x86-64 syscalls for /dev/kfd & notification pipe
 // Dependencies: std/abi/linux.asm
 // Regions: text
 

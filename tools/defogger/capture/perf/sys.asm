@@ -1,5 +1,5 @@
-// tools/kdb/capture/perf/sys.asm — Layer 1: Direct Linux x86-64 syscalls for perf capture
-// Dependencies: tools/kdb/capture/perf/abi.asm
+// tools/defogger/capture/perf/sys.asm — Layer 1: Direct Linux x86-64 syscalls for perf capture
+// Dependencies: tools/defogger/capture/perf/abi.asm
 // Regions: text
 
 import "abi.asm" as pabi

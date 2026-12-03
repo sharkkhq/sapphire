@@ -1,4 +1,4 @@
-// tools/kdb/arch/gpu/rdna/tables.asm — Layer 0/1: AMD RDNA2 (GFX10.3) & RDNA3 (GFX11) opcode, format & mnemonic tables
+// tools/defogger/arch/gpu/rdna/tables.asm — Layer 0/1: AMD RDNA2 (GFX10.3) & RDNA3 (GFX11) opcode, format & mnemonic tables
 // Verified against LLVM 23 llvm-objdump (--triple=amdgcn --mcpu=gfx1030 and --mcpu=gfx1100).
 // Dependencies: none (0 bytes emitted on import; emitted via `emit rdna_tbl.rodata`).
 

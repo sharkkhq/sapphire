@@ -1,4 +1,4 @@
-// tools/kdb/arch/gpu/spirv/tables.asm — Layer 0/1: SPIR-V 1.x opcode & mnemonic tables
+// tools/defogger/arch/gpu/spirv/tables.asm — Layer 0/1: SPIR-V 1.x opcode & mnemonic tables
 // Dependencies: none (0 bytes emitted on import; emitted via `emit spv_tbl.rodata`).
 
 SPV_MAX_OPCODE = 401

@@ -1,10 +1,10 @@
-// tools/kdb/arch/x86/decode.asm — Native x86-64 structured x86 (16/32/64-bit) decoder
-// Dependencies: tools/kdb/arch/x86/types.asm, tools/kdb/arch/x86/tables.asm
+// tools/defogger/arch/x86/decode.asm — Native x86-64 structured x86 (16/32/64-bit) decoder
+// Dependencies: tools/defogger/arch/x86/types.asm, tools/defogger/arch/x86/tables.asm
 // Regions: text
 // Host ISA: x86-64 (SysV AMD64 ABI, freestanding, zero OS calls, caller-owned buffers)
 
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/tables.asm" as tbl
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/tables.asm" as tbl
 
 if_arch x86
     bits 64

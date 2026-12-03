@@ -1,13 +1,13 @@
-// tools/kdb/capture/gpuperf_driver.asm — Standalone freestanding `kdbgpuperf` ELF64 driver
+// tools/defogger/capture/gpuperf_driver.asm — Standalone freestanding `defogger-gpuperf` ELF64 driver
 // Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies.
 // Usage:
-//   kdbgpuperf stat|record|report|export [opts...]
-//   kdbgpuperf decode-sqtt <sqtt.bin> [--kdbg <file.kdbg>] [--shader-id N] [--shader-base 0x...]
-//   kdbgpuperf decode-spm <spm.bin> [--sample-size 32]
-//   kdbgpuperf bench --mode alu|mem [--dev /dev/dri/renderD128] [--pstate standard|peak|none]
+//   defogger-gpuperf stat|record|report|export [opts...]
+//   defogger-gpuperf decode-sqtt <sqtt.bin> [--kdbg <file.kdbg>] [--shader-id N] [--shader-base 0x...]
+//   defogger-gpuperf decode-spm <spm.bin> [--sample-size 32]
+//   defogger-gpuperf bench --mode alu|mem [--dev /dev/dri/renderD128] [--pstate standard|peak|none]
 //                    [--sqtt] [--spm] [-o <out.ktr>] [--dump-sqtt <sqtt.bin>] [--dump-spm <spm.bin>]
-//   kdbgpuperf audit [--dev /dev/dri/renderD128]
-//   kdbgpuperf selftest
+//   defogger-gpuperf audit [--dev /dev/dri/renderD128]
+//   defogger-gpuperf selftest
 
 bits 64
 org 0x400000

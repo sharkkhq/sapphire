@@ -1,5 +1,5 @@
-// tools/kdb/capture/perf/out.asm — Minimal stdout formatting & file-read helpers for kdbperf
-// Dependencies: tools/kdb/capture/perf/abi.asm, tools/kdb/capture/perf/sys.asm
+// tools/defogger/capture/perf/out.asm — Minimal stdout formatting & file-read helpers for kdbperf
+// Dependencies: tools/defogger/capture/perf/abi.asm, tools/defogger/capture/perf/sys.asm
 // Regions: rodata, text
 
 import "abi.asm" as pabi

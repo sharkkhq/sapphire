@@ -1,4 +1,4 @@
-// tools/kdb/trace/io.asm — Layer 0: Platform-independent I/O vtable for KTR/KIDX
+// tools/defogger/trace/io.asm — Layer 0: Platform-independent I/O vtable for KTR/KIDX
 // Emits 0 bytes on import. Core trace/ modules perform NO OS syscalls; all storage
 // access goes through this caller-supplied function table.
 // Dependencies: none (genuinely freestanding)

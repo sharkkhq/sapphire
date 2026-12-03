@@ -1,4 +1,4 @@
-// tools/kdb/replay/native/iouring.asm — Deterministic io_uring SQ/CQ ring recorder & replayer
+// tools/defogger/replay/native/iouring.asm — Deterministic io_uring SQ/CQ ring recorder & replayer
 // Dependencies: abi.asm, mem.asm
 // Regions: text
 

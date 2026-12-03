@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/rgp_fmt.asm — Layer 0: Radeon GPU Profiler (.rgp) SQTT File Format ABI
+// tools/defogger/capture/gpuperf/rgp_fmt.asm — Layer 0: Radeon GPU Profiler (.rgp) SQTT File Format ABI
 // Zero bytes emitted on import; zero OS dependencies.
 //
 // Format version: RGP SQTT File Format v1.6 (SQTT_FILE_MAGIC_NUMBER = 0x50303042)

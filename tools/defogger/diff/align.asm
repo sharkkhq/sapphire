@@ -1,4 +1,4 @@
-// tools/kdb/diff/align.asm — Layer 1: Pure-Logic Cross-Architecture Differential Engine
+// tools/defogger/diff/align.asm — Layer 1: Pure-Logic Cross-Architecture Differential Engine
 // Extracts provenance anchors (contract boundaries, source lines, syscalls) from x86-64 and
 // AArch64 KTR v1 traces + KDBG v1 sidecars, normalizes ABI registers & ASLR addresses,
 // aligns with bounded window (O(N*W)), and detects first divergence + transient reconvergence.

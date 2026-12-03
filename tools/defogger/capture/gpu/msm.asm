@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpu/msm.asm — Layer 2: Qualcomm Adreno (Linux freedreno MSM DRM) capture decoder
+// tools/defogger/capture/gpu/msm.asm — Layer 2: Qualcomm Adreno (Linux freedreno MSM DRM) capture decoder
 // Ground truth: Linux kernel uAPI <drm/msm_drm.h> (/usr/include/drm/msm_drm.h, Linux 6.x),
 // cross-checked against std/abi/drm.asm (0 mismatches).
 //

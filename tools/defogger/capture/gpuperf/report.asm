@@ -1,8 +1,8 @@
-// tools/kdb/capture/gpuperf/report.asm — Layer 2: GPU Perf Report Formatter & Perfetto Exporter
+// tools/defogger/capture/gpuperf/report.asm — Layer 2: GPU Perf Report Formatter & Perfetto Exporter
 // Formats counter metrics (with explicit evidence classes), SQTT wave/instruction/stall summaries,
 // SPM time-series summaries, KTR trace reports, and deterministic Perfetto .pftrace protobuf output.
-// Dependencies: tools/kdb/platform/linux/io.asm, tools/kdb/api/event.asm, tools/kdb/trace/reader.asm,
-//               tools/kdb/export/perfetto.asm, tools/kdb/capture/gpuperf/abi.asm, pm4_emit.asm
+// Dependencies: tools/defogger/platform/linux/io.asm, tools/defogger/api/event.asm, tools/defogger/trace/reader.asm,
+//               tools/defogger/export/perfetto.asm, tools/defogger/capture/gpuperf/abi.asm, pm4_emit.asm
 
 import "../../platform/linux/io.asm" as io
 import "../../api/event.asm" as ev

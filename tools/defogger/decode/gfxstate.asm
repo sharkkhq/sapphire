@@ -1,4 +1,4 @@
-// tools/kdb/decode/gfxstate.asm — Layer 1: Freestanding AMD GFX10.3 Draw-State Tracker
+// tools/defogger/decode/gfxstate.asm — Layer 1: Freestanding AMD GFX10.3 Draw-State Tracker
 // Walks captured GFX IBs with KHD, maintains full Context/SH/UCONFIG register shadows with
 // CONTEXT_CONTROL / CLEAR_STATE / LOAD_* semantics, decodes RDNA2 V#/T#/S# descriptors,
 // resolves bound shader VAs -> BO -> SHA-256 -> .kdbg SHADERS -> source, and emits per-draw snapshots.

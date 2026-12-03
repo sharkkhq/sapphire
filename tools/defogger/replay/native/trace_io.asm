@@ -1,6 +1,6 @@
-// tools/kdb/replay/native/trace_io.asm — Trace directory manifest & KTR v1 record writer/reader
-// Dependencies: std/abi/linux.asm, std/str.asm, tools/kdb/api/event.asm,
-//               tools/kdb/trace/{format,crc,writer,reader,linux_io}.asm, abi.asm, sys.asm
+// tools/defogger/replay/native/trace_io.asm — Trace directory manifest & KTR v1 record writer/reader
+// Dependencies: std/abi/linux.asm, std/str.asm, tools/defogger/api/event.asm,
+//               tools/defogger/trace/{format,crc,writer,reader,linux_io}.asm, abi.asm, sys.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys

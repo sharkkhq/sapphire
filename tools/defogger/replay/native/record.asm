@@ -1,6 +1,6 @@
-// tools/kdb/replay/native/record.asm — Deterministic native rr-style recorder
-// Dependencies: std/abi/linux.asm, std/str.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
-//               tools/kdb/platform/linux/{sys,io}.asm, tools/kdb/trace/{format,writer,linux_io}.asm,
+// tools/defogger/replay/native/record.asm — Deterministic native rr-style recorder
+// Dependencies: std/abi/linux.asm, std/str.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+//               tools/defogger/platform/linux/{sys,io}.asm, tools/defogger/trace/{format,writer,linux_io}.asm,
 //               abi.asm, sys.asm, mem.asm, perf.asm, syscalls.asm, trace_io.asm
 // Regions: rodata, text
 

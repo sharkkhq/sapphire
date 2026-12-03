@@ -1,4 +1,4 @@
-// tools/kdb/replay/gpu/exec.asm — Layer 2: Live Linux AMDGPU Replay & GPU Reverse Engine
+// tools/defogger/replay/gpu/exec.asm — Layer 2: Live Linux AMDGPU Replay & GPU Reverse Engine
 // Pure Kyogre x86-64 assembly: zero libc, zero libdrm, zero global mutable state.
 // Drives /dev/dri/renderD* directly via raw Linux syscalls:
 //   - Opens render node only (never card*, never sysfs/debugfs)

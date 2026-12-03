@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/guard.asm — Layer 2: Fail-Closed Live SPM/SQTT Safety Guards (Issue #4)
+// tools/defogger/capture/gpuperf/guard.asm — Layer 2: Fail-Closed Live SPM/SQTT Safety Guards (Issue #4)
 // Pure x86-64 Linux syscalls (zero libc, zero heap, 100% offline unit-testable with mocked sysfs).
 //
 // Refuses live SPM or SQTT unless ALL THREE preconditions hold:

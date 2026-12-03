@@ -1,4 +1,4 @@
-// tools/kdb/target/rsp/rspcli.asm — Standalone native x86-64 CLI driver for the kdb RSP client
+// tools/defogger/target/rsp/rspcli.asm — Standalone native x86-64 CLI driver for the kdb RSP client
 // Pure Kyogre assembly, W^X ELF64 executable, zero libc.
 // Usage: rspcli (--tcp <port> | --unix <path>) [--transcript <file>] [-ex <cmd>]...
 // Commands: describe, regs, reg <name|num>, setreg <name|num> <hex>,

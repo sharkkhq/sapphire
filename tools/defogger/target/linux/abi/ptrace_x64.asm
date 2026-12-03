@@ -1,6 +1,6 @@
-// tools/kdb/target/linux/abi/ptrace_x64.asm — Layer 0: Linux x86-64 ptrace & wait4 ABI (0 bytes emitted)
+// tools/defogger/target/linux/abi/ptrace_x64.asm — Layer 0: Linux x86-64 ptrace & wait4 ABI (0 bytes emitted)
 // Dependencies: none
-// Verified against docs/kdb/research/cpu-debug.md §§5-6
+// Verified against docs/defogger/research/cpu-debug.md §§5-6
 
 // ---- x86-64 Syscall Numbers (ptrace/process/memory) ----
 SYS_FORK             = 57

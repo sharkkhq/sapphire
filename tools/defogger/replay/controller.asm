@@ -1,17 +1,17 @@
-// tools/kdb/replay/controller.asm — High-level replay session controller (KTR + in-memory KIDX)
+// tools/defogger/replay/controller.asm — High-level replay session controller (KTR + in-memory KIDX)
 // Pure Kyogre x86-64 assembly.
-// Dependencies: std/mem.asm, tools/kdb/trace/{format,io,reader,index,linux_io}.asm,
-//               tools/kdb/replay/{schema,reverse}.asm
+// Dependencies: std/mem.asm, tools/defogger/trace/{format,io,reader,index,linux_io}.asm,
+//               tools/defogger/replay/{schema,reverse}.asm
 // Regions: rodata, text
 
 import "std/mem.asm" as mem
-import "tools/kdb/trace/format.asm" as fmt
-import "tools/kdb/trace/io.asm" as io
-import "tools/kdb/trace/reader.asm" as rdr
-import "tools/kdb/trace/index.asm" as kidx
-import "tools/kdb/trace/linux_io.asm" as kio
-import "tools/kdb/replay/schema.asm" as sch
-import "tools/kdb/replay/reverse.asm" as rev
+import "tools/defogger/trace/format.asm" as fmt
+import "tools/defogger/trace/io.asm" as io
+import "tools/defogger/trace/reader.asm" as rdr
+import "tools/defogger/trace/index.asm" as kidx
+import "tools/defogger/trace/linux_io.asm" as kio
+import "tools/defogger/replay/schema.asm" as sch
+import "tools/defogger/replay/reverse.asm" as rev
 
 if_arch x86
     bits 64

@@ -1,4 +1,4 @@
-// tools/kdb/diff/slice.asm — Layer 1: Backward Dynamic Data-Dependence Slicer & Root-Cause Aligner
+// tools/defogger/diff/slice.asm — Layer 1: Backward Dynamic Data-Dependence Slicer & Root-Cause Aligner
 // Reconstructs register + memory def-use chains from KTR v1 traces (KTR_CHUNK_REG_IMAGE +
 // KTR_CHUNK_CODE + KTR_CHUNK_BLOB "KDRD" deltas) + x86-64 / AArch64 decoded operands.
 // Aligns slices from both sides by provenance and reports the earliest diverging root-cause

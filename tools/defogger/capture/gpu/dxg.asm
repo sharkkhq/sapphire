@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpu/dxg.asm — Layer 2: WSL2 /dev/dxg (WDDM D3DKMT) capture decoder
+// tools/defogger/capture/gpu/dxg.asm — Layer 2: WSL2 /dev/dxg (WDDM D3DKMT) capture decoder
 // Ground truth: Microsoft WSL2-Linux-Kernel include/uapi/misc/d3dkmthk.h (linux-msft-wsl-6.18.y),
 // cross-checked against std/abi/dxg.asm (0 mismatches).
 //

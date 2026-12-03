@@ -1,7 +1,7 @@
-// tools/kdb/target/kfd/hazard.asm — Declarative AMDKFD Device/Kernel Hazard Guard
+// tools/defogger/target/kfd/hazard.asm — Declarative AMDKFD Device/Kernel Hazard Guard
 // Pure freestanding x86-64 assembly: zero OS calls, zero heap, 100% offline testable.
 // Refuses operations on (gfx_target, kernel_version, op) combinations with recorded
-// kernel oops/deadlock hazards documented in docs/kdb/gpu-waves.md.
+// kernel oops/deadlock hazards documented in docs/defogger/gpu-waves.md.
 
 import "abi.asm" as kabi
 
@@ -50,7 +50,7 @@ struct KfdHazardRule
     max_patch:      u16         // +18
     flags:          u32         // +20  KFD_HAZARD_FLAG_*
     summary_ptr:    u64         // +24  NUL-terminated human-readable hazard summary
-    doc_anchor_ptr: u64         // +32  NUL-terminated docs/kdb/gpu-waves.md#<anchor>
+    doc_anchor_ptr: u64         // +32  NUL-terminated docs/defogger/gpu-waves.md#<anchor>
 end
 assert KfdHazardRule.flags == 20
 assert KfdHazardRule.summary_ptr == 24
@@ -105,22 +105,22 @@ region rodata, align=8
 s_haz_gfx1032_sum:
     byte "NULL dereference in suspend_queues+0x6d8 (CR2=0x88) on gfx1032 (100301) under Linux 7.2.x without complete ptrace-observed ACQUIRE_VM on all KFD GPU nodes", 0
 s_haz_gfx1032_doc:
-    byte "docs/kdb/gpu-waves.md#kernel-hazard-2-gfx1032-suspend-oops", 0
+    byte "docs/defogger/gpu-waves.md#kernel-hazard-2-gfx1032-suspend-oops", 0
 
 s_haz_sigkill_sum:
     byte "SIGKILL while KFD DBG_TRAP is active wedges kfd_process_notifier_release / synchronize_srcu under Linux 7.2.x", 0
 s_haz_sigkill_doc:
-    byte "docs/kdb/gpu-waves.md#kernel-hazard-1-sigkill-deadlock", 0
+    byte "docs/defogger/gpu-waves.md#kernel-hazard-1-sigkill-deadlock", 0
 
 s_haz_spm_sum:
     byte "RLC SPM ring DMA writes land in kernel VMID 0 (hang + failed mode1 reset -62) without AMDGPU_VM_OP_RESERVE_VMID on same VM, Mesa-ordered teardown, and non-display GPU (issue #4)", 0
 s_haz_spm_doc:
-    byte "docs/kdb/gpu-perf.md#vmid-routing-root-cause-issue-4", 0
+    byte "docs/defogger/gpu-perf.md#vmid-routing-root-cause-issue-4", 0
 
 s_haz_sqtt_sum:
     byte "SQTT thread trace requires AMDGPU_VM_OP_RESERVE_VMID on same VM, non-display GPU, and Mesa-ordered FINISH_DONE/BUSY teardown (issue #4)", 0
 s_haz_sqtt_doc:
-    byte "docs/kdb/gpu-perf.md#vmid-routing-root-cause-issue-4", 0
+    byte "docs/defogger/gpu-perf.md#vmid-routing-root-cause-issue-4", 0
 
 align 8
 kfd_hazard_table:

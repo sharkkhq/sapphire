@@ -1,4 +1,4 @@
-// tools/kdb/core/cmd_table.asm — Pure declarative CLI command registry, lookup, dispatch, and help generator
+// tools/defogger/core/cmd_table.asm — Pure declarative CLI command registry, lookup, dispatch, and help generator
 // Dependencies: none (zero OS calls)
 // Regions: text
 

@@ -1,4 +1,4 @@
-// tools/kdb/target/kdp/proto.asm — Layer 0: KDP v1 wire constants & structs (0 bytes emitted)
+// tools/defogger/target/kdp/proto.asm — Layer 0: KDP v1 wire constants & structs (0 bytes emitted)
 // Usable on both x86-64 and AArch64, host and bare-metal stubs.
 // Dependencies: none
 

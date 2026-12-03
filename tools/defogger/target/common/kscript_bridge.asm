@@ -1,8 +1,8 @@
-// tools/kdb/target/common/kscript_bridge.asm — Kscript host bridge: bindings, W^X native JIT, KSP1 slots
-// Consumes tools/kdb/script/ without modifying it.
-// Dependencies: tools/kdb/script/{types,compiler,verifier,vm,pred_stub,pred_jit}.asm,
-//               tools/kdb/target/common/{types,dispatch}.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
-//               tools/kdb/platform/linux/sys.asm, std/mem.asm
+// tools/defogger/target/common/kscript_bridge.asm — Kscript host bridge: bindings, W^X native JIT, KSP1 slots
+// Consumes tools/defogger/script/ without modifying it.
+// Dependencies: tools/defogger/script/{types,compiler,verifier,vm,pred_stub,pred_jit}.asm,
+//               tools/defogger/target/common/{types,dispatch}.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+//               tools/defogger/platform/linux/sys.asm, std/mem.asm
 // Regions: text, rodata
 
 import "std/mem.asm" as mem

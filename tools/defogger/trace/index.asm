@@ -1,4 +1,4 @@
-// tools/kdb/trace/index.asm — Layer 2: KIDX sidecar index builder & query engine
+// tools/defogger/trace/index.asm — Layer 2: KIDX sidecar index builder & query engine
 // Dependencies: event.asm, format.asm, io.asm, crc.asm, reader.asm (zero OS calls)
 // Regions: text
 

@@ -1,6 +1,6 @@
-// tools/kdb/script/types.asm — Layer 0: Kscript types, opcodes, image & ABI structs (0 bytes emitted)
+// tools/defogger/script/types.asm — Layer 0: Kscript types, opcodes, image & ABI structs (0 bytes emitted)
 // Dependencies: none (genuinely freestanding, zero OS calls)
-// Specification: docs/kdb/kscript.md
+// Specification: docs/defogger/kscript.md
 
 // ---- Magic Numbers (little-endian ASCII) ----
 KS_IMG_MAGIC        = 0x3143534b    // "KSC1" — full Kscript bytecode image

@@ -1,5 +1,5 @@
-// tools/kdb/script/pred_jit.asm — Layer 1: Optional host-side native x86-64 codegen for KSP1 predicates
-// Dependencies: tools/kdb/script/types.asm, tools/kdb/script/pred_stub.asm
+// tools/defogger/script/pred_jit.asm — Layer 1: Optional host-side native x86-64 codegen for KSP1 predicates
+// Dependencies: tools/defogger/script/types.asm, tools/defogger/script/pred_stub.asm
 // Zero OS calls: writes machine code into a caller-supplied buffer (caller handles W^X mprotect).
 // Generated ABI: fn(rdi=KsBindings*, rsi=KsBudget*) -> rax (KSP_RES_FALSE/TRUE/UNKNOWN/ERROR)
 // Regions: rodata, text

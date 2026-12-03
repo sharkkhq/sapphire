@@ -1,6 +1,6 @@
-// tools/kdb/target/common/adapter_native.asm — Common target adapter for Linux x86-64 ptrace
-// Dependencies: tools/kdb/api/types.asm, tools/kdb/target/common/types.asm,
-//               tools/kdb/target/linux/{abi/ptrace_x64,ptrace,memory,breakpoints}.asm
+// tools/defogger/target/common/adapter_native.asm — Common target adapter for Linux x86-64 ptrace
+// Dependencies: tools/defogger/api/types.asm, tools/defogger/target/common/types.asm,
+//               tools/defogger/target/linux/{abi/ptrace_x64,ptrace,memory,breakpoints}.asm
 // Regions: text, rodata
 
 import "../../api/types.asm" as kapi

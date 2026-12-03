@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpu/ktr_emit.asm — Layer 2: GPU capture events -> KTR v1 stream emitter
+// tools/defogger/capture/gpu/ktr_emit.asm — Layer 2: GPU capture events -> KTR v1 stream emitter
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // Dependencies: api/event.asm, trace/format.asm, trace/writer.asm, target/linux/drm_abi.asm, capture/gpu/state.asm.
 

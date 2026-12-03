@@ -1,5 +1,5 @@
-// tools/kdb/trace/test_driver.asm — Freestanding x86-64 KTR v1 / KIDX test & benchmark driver
-// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/kdb/trace/test_driver.asm -o build/kdb/ktr_test
+// tools/defogger/trace/test_driver.asm — Freestanding x86-64 KTR v1 / KIDX test & benchmark driver
+// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/trace/test_driver.asm -o build/defogger/ktr_test
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
@@ -40,7 +40,7 @@ s_crc_vec:      byte "123456789"
 s_flag_bench:   byte "--bench", 0
 s_flag_events:  byte "--events", 0
 s_flag_dir:     byte "--dir", 0
-s_def_dir:      byte "build/kdb", 0
+s_def_dir:      byte "build/defogger", 0
 s_ktr_a:        byte "/test_a.ktr", 0
 s_ktr_b:        byte "/test_b.ktr", 0
 s_idx_a:        byte "/test_a.kidx", 0

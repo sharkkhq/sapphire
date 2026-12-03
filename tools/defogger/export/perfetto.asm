@@ -1,7 +1,7 @@
-// tools/kdb/export/perfetto.asm — Pure-assembly Perfetto Protobuf (.pftrace) & Chrome JSON exporter
+// tools/defogger/export/perfetto.asm — Pure-assembly Perfetto Protobuf (.pftrace) & Chrome JSON exporter
 // Freestanding: zero OS calls, deterministic byte output from any KTR v1 file.
-// Dependencies: tools/kdb/api/event.asm, tools/kdb/trace/format.asm, tools/kdb/trace/reader.asm,
-//               tools/kdb/capture/perf/abi.asm
+// Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/format.asm, tools/defogger/trace/reader.asm,
+//               tools/defogger/capture/perf/abi.asm
 // Regions: rodata, text
 
 import "../api/event.asm" as ev

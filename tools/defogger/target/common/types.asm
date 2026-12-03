@@ -1,4 +1,4 @@
-// tools/kdb/target/common/types.asm — Layer 0: Common target interface, vtable, caps, and callback contracts
+// tools/defogger/target/common/types.asm — Layer 0: Common target interface, vtable, caps, and callback contracts
 // Dependencies: none (0 bytes emitted on import)
 
 // ---- Target Backend Kind ----

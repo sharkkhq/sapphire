@@ -1,4 +1,4 @@
-# `tools/kdb/arch/a64/` — Native AArch64 (A64) Structured Decoder & Formatter
+# `tools/defogger/arch/a64/` — Native AArch64 (A64) Structured Decoder & Formatter
 
 Freestanding, pure Kyogre x86-64 assembly library implementing a structured AArch64 (A64) decoder (`a64_decode`) and `llvm-objdump` / Kyogre-compatible formatter (`a64_format`).
 
@@ -74,7 +74,7 @@ end
 | 10,000,000 random 32-bit words (`A64DEC_SWEEP_10M=1`) | 10,000,000 | 4,047,586 | 0 (0.0000%) | 0 | 4,047,586 / 4,047,586 (100.0000%) | 4,047,586 / 4,047,586 (100.0000%) |
 
 - **Throughput**: ~59.6 M insns/sec (~227 MB/s) native x86-64 decoding over `./kyogre` (16.0M insns in 269 ms).
-- **Opt-in 10M sweep**: run `A64DEC_SWEEP_10M=1 bash tests/kdb/test_a64dec.sh`.
+- **Opt-in 10M sweep**: run `A64DEC_SWEEP_10M=1 bash tests/defogger/test_a64dec.sh`.
 
 ## ISA Coverage
 

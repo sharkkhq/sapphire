@@ -1,10 +1,10 @@
-// tools/kdb/arch/a64/format.asm — Native x86-64 AArch64 instruction formatter
-// Dependencies: tools/kdb/arch/a64/types.asm, tools/kdb/arch/a64/tables.asm
+// tools/defogger/arch/a64/format.asm — Native x86-64 AArch64 instruction formatter
+// Dependencies: tools/defogger/arch/a64/types.asm, tools/defogger/arch/a64/tables.asm
 // Regions: text, rodata
 // Host ISA: x86-64 (SysV AMD64 ABI, freestanding, zero OS calls, caller-owned buffers)
 
-import "tools/kdb/arch/a64/types.asm" as t
-import "tools/kdb/arch/a64/tables.asm" as tbl
+import "tools/defogger/arch/a64/types.asm" as t
+import "tools/defogger/arch/a64/tables.asm" as tbl
 
 if_arch x86
     bits 64

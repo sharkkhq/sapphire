@@ -1,10 +1,10 @@
-// tools/kdb/target/kdp/kdpcli.asm — Freestanding x86-64 KDP v1 test CLI (no libc, W^X ELF64)
+// tools/defogger/target/kdp/kdpcli.asm — Freestanding x86-64 KDP v1 test CLI (no libc, W^X ELF64)
 // Usage:
 //   kdpcli --unit
 //   kdpcli selftest <unix_sock> <sw_bp_hex> <hw_bp_hex> <wp_hex> <unmapped_hex> <done_hex>
 //
 // Dependencies: std/abi/elf64.asm, std/abi/linux.asm, std/os/linux.asm, std/str.asm,
-//               tools/kdb/target/kdp/{proto,codec,transport_unix,client}.asm
+//               tools/defogger/target/kdp/{proto,codec,transport_unix,client}.asm
 
 bits 64
 org 0x400000

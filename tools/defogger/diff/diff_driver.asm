@@ -1,4 +1,4 @@
-// tools/kdb/diff/kdbdiff.asm — Standalone Differential Debugging Driver (`kdbdiff`)
+// tools/defogger/diff/kdbdiff.asm — Standalone Differential Debugging Driver (`kdbdiff`)
 // Usage:
 //   kdbdiff record-x64 <out.ktr> <binary> [args...]
 //   kdbdiff record-a64 <port> <out.ktr> [max_steps]
@@ -808,15 +808,15 @@ emit gdiff.rodata
 emit dctbl.rodata
 
 s_usage:
-    byte "usage: kdbdiff record-x64 <out.ktr> <binary> [args...]\n"
-    byte "       kdbdiff record-a64 <port> <out.ktr> [max_steps]\n"
-    byte "       kdbdiff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>\n"
-    byte "       kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>\n", 0
+    byte "usage: defogger-diff record-x64 <out.ktr> <binary> [args...]\n"
+    byte "       defogger-diff record-a64 <port> <out.ktr> [max_steps]\n"
+    byte "       defogger-diff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>\n"
+    byte "       defogger-diff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>\n", 0
 s_cmd_rx64:  byte "record-x64", 0
 s_cmd_ra64:  byte "record-a64", 0
 s_cmd_trace: byte "trace", 0
 s_cmd_gpu:   byte "gpu", 0
-s_err_io:    byte "kdbdiff: I/O or format parse error\n", 0
+s_err_io:    byte "defogger-diff: I/O or format parse error\n", 0
 s_rec_ok:    byte "recorded x86-64 trace steps=", 0
 s_rec_a64_ok: byte "recorded aarch64 trace steps=", 0
 s_div_hdr:   byte "[FIRST_DIVERGENCE] sym=", 0

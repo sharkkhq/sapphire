@@ -1,17 +1,17 @@
-// tools/kdb/adapters/qemu/ingest.asm — Ingest QEMU TCG plugin binary stream into KTR v1
+// tools/defogger/adapters/qemu/ingest.asm — Ingest QEMU TCG plugin binary stream into KTR v1
 // Pure Kyogre x86-64 assembly.
-// Dependencies: std/abi/linux.asm, std/mem.asm, tools/kdb/api/event.asm,
-//               tools/kdb/trace/{format,crc,writer,linux_io}.asm, tools/kdb/replay/schema.asm
+// Dependencies: std/abi/linux.asm, std/mem.asm, tools/defogger/api/event.asm,
+//               tools/defogger/trace/{format,crc,writer,linux_io}.asm, tools/defogger/replay/schema.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "tools/kdb/api/event.asm" as ev
-import "tools/kdb/trace/format.asm" as fmt
-import "tools/kdb/trace/crc.asm" as crc
-import "tools/kdb/trace/writer.asm" as ktrw
-import "tools/kdb/trace/linux_io.asm" as kio
-import "tools/kdb/replay/schema.asm" as sch
+import "tools/defogger/api/event.asm" as ev
+import "tools/defogger/trace/format.asm" as fmt
+import "tools/defogger/trace/crc.asm" as crc
+import "tools/defogger/trace/writer.asm" as ktrw
+import "tools/defogger/trace/linux_io.asm" as kio
+import "tools/defogger/replay/schema.asm" as sch
 
 if_arch x86
     bits 64

@@ -1,20 +1,20 @@
-// tools/kdb/replay/reverse.asm — Exact reverse-debugging state reconstruction engine over KTR v1
+// tools/defogger/replay/reverse.asm — Exact reverse-debugging state reconstruction engine over KTR v1
 // Pure Kyogre x86-64 assembly. Zero OS calls (all I/O via KtrIoVtable).
-// Dependencies: std/mem.asm, tools/kdb/api/event.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
-//               tools/kdb/trace/{format,io,crc,reader,index}.asm, tools/kdb/replay/schema.asm
+// Dependencies: std/mem.asm, tools/defogger/api/event.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+//               tools/defogger/trace/{format,io,crc,reader,index}.asm, tools/defogger/replay/schema.asm
 // Regions: text
 
 import "std/mem.asm" as mem
-import "tools/kdb/api/event.asm" as ev
-import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/kdb/trace/format.asm" as fmt
-import "tools/kdb/trace/io.asm" as io
-import "tools/kdb/trace/crc.asm" as crc
-import "tools/kdb/trace/lz4.asm" as lz4
-import "tools/kdb/trace/reader.asm" as rdr
-import "tools/kdb/trace/index.asm" as kidx
-import "tools/kdb/replay/schema.asm" as sch
-import "tools/kdb/replay/delta_codec.asm" as dcod
+import "tools/defogger/api/event.asm" as ev
+import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "tools/defogger/trace/format.asm" as fmt
+import "tools/defogger/trace/io.asm" as io
+import "tools/defogger/trace/crc.asm" as crc
+import "tools/defogger/trace/lz4.asm" as lz4
+import "tools/defogger/trace/reader.asm" as rdr
+import "tools/defogger/trace/index.asm" as kidx
+import "tools/defogger/replay/schema.asm" as sch
+import "tools/defogger/replay/delta_codec.asm" as dcod
 
 if_arch x86
     bits 64

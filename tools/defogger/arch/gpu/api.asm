@@ -1,5 +1,5 @@
-// tools/kdb/arch/gpu/api.asm — Layer 1: Unified `gpu disas` Dispatch API (for kdb CLI wiring)
-// Dependencies: tools/kdb/arch/gpu/{rdna,ir3,spirv}/{types,tables,decode,format}.asm
+// tools/defogger/arch/gpu/api.asm — Layer 1: Unified `gpu disas` Dispatch API (for kdb CLI wiring)
+// Dependencies: tools/defogger/arch/gpu/{rdna,ir3,spirv}/{types,tables,decode,format}.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
 import "rdna/types.asm" as rt

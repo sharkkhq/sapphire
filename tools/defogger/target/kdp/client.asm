@@ -1,5 +1,5 @@
-// tools/kdb/target/kdp/client.asm — Host-side KDP v1 client library (Linux x86-64)
-// Dependencies: tools/kdb/target/kdp/proto.asm, codec.asm, transport_unix.asm
+// tools/defogger/target/kdp/client.asm — Host-side KDP v1 client library (Linux x86-64)
+// Dependencies: tools/defogger/target/kdp/proto.asm, codec.asm, transport_unix.asm
 // Regions: text
 
 import "proto.asm" as proto

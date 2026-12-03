@@ -1,5 +1,5 @@
-// tools/kdb/arch/gpu/rdna/format.asm — Layer 1: Native x86-64 AMD RDNA2/RDNA3 Formatter
-// Dependencies: tools/kdb/arch/gpu/rdna/types.asm, tools/kdb/arch/gpu/rdna/tables.asm
+// tools/defogger/arch/gpu/rdna/format.asm — Layer 1: Native x86-64 AMD RDNA2/RDNA3 Formatter
+// Dependencies: tools/defogger/arch/gpu/rdna/types.asm, tools/defogger/arch/gpu/rdna/tables.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
 import "types.asm" as rt

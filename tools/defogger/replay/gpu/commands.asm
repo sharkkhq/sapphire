@@ -1,4 +1,4 @@
-// tools/kdb/replay/gpu/commands.asm — Layer 2: CLI Dispatcher for GPU Replay, Reverse & Differential
+// tools/defogger/replay/gpu/commands.asm — Layer 2: CLI Dispatcher for GPU Replay, Reverse & Differential
 // Subcommands (under `gpu` in kdb or top-level in standalone `kdbgpurep`):
 //   plan        <capture.ktr> [--submit <n>] [--dispatch <k> --khd <file.khd>]
 //   replay      <capture.ktr> [--dev <renderD*>] [--submit <n>] [--dispatch <k> --khd <file.khd>] [--repeat <N>] [--no-verify] [--dry-run]

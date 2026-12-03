@@ -1,4 +1,4 @@
-// tools/kdb/diff/gpu_bufdiff.asm — Layer 1: Typed GPU Output Buffer Differential & Provenance Attribution
+// tools/defogger/diff/gpu_bufdiff.asm — Layer 1: Typed GPU Output Buffer Differential & Provenance Attribution
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // Supports element-typed comparisons (u8, u32, i32, f32 with explicit IEEE-754 ULP tolerance, u64),
 // writing-dispatch identification from KHD-tracked COMPUTE_USER_DATA_0..7 buffer VAs,

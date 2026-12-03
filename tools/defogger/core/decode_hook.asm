@@ -1,14 +1,14 @@
-// tools/kdb/core/decode_hook.asm — Pure disassembly hook wired to native x86 decoder (no OS calls)
-// Dependencies: tools/kdb/arch/x86/{types,tables,decode,format}.asm
+// tools/defogger/core/decode_hook.asm — Pure disassembly hook wired to native x86 decoder (no OS calls)
+// Dependencies: tools/defogger/arch/x86/{types,tables,decode,format}.asm
 // Regions: text
 
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/decode.asm" as x86d
-import "tools/kdb/arch/x86/format.asm" as x86f
-import "tools/kdb/arch/a64/types.asm" as a64t
-import "tools/kdb/arch/a64/decode.asm" as a64d
-import "tools/kdb/arch/a64/format.asm" as a64f
-import "tools/kdb/target/common/types.asm" as ct
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/decode.asm" as x86d
+import "tools/defogger/arch/x86/format.asm" as x86f
+import "tools/defogger/arch/a64/types.asm" as a64t
+import "tools/defogger/arch/a64/decode.asm" as a64d
+import "tools/defogger/arch/a64/format.asm" as a64f
+import "tools/defogger/target/common/types.asm" as ct
 
 if_arch x86
     bits 64

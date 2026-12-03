@@ -1,8 +1,8 @@
-// tools/kdb/target/linux/ptrace.asm — Linux x86-64 ptrace target lifecycle, wait4 decoding, stepping, regs
-// Dependencies: std/abi/linux.asm, std/os/linux.asm, tools/kdb/api/types.asm,
-//               tools/kdb/core/effects.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
-//               tools/kdb/platform/linux/sys.asm, tools/kdb/platform/linux/io.asm,
-//               tools/kdb/target/linux/breakpoints.asm
+// tools/defogger/target/linux/ptrace.asm — Linux x86-64 ptrace target lifecycle, wait4 decoding, stepping, regs
+// Dependencies: std/abi/linux.asm, std/os/linux.asm, tools/defogger/api/types.asm,
+//               tools/defogger/core/effects.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+//               tools/defogger/platform/linux/sys.asm, tools/defogger/platform/linux/io.asm,
+//               tools/defogger/target/linux/breakpoints.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys

@@ -1,5 +1,5 @@
-// tools/kdb/replay/native/perf.asm — Zen 4 Retired Conditional Branch PMU counter helpers
-// Dependencies: tools/kdb/platform/linux/sys.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
+// tools/defogger/replay/native/perf.asm — Zen 4 Retired Conditional Branch PMU counter helpers
+// Dependencies: tools/defogger/platform/linux/sys.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
 //               abi.asm, sys.asm
 // Regions: text
 

@@ -1,4 +1,4 @@
-// tools/kdb/stub/aarch64/stub.asm — AArch64 bare-metal KDP v1 debug stub (QEMU virt, Wave 3 complete)
+// tools/defogger/stub/aarch64/stub.asm — AArch64 bare-metal KDP v1 debug stub (QEMU virt, Wave 3 complete)
 // Features:
 //   - Entry at EL1 or EL2 (drops EL2 -> EL1h cleanly, clears MDCR_EL2.TDE, records PSCI conduit)
 //   - Identity MMU: GICD/GICR/PL011 (0x08000000..0x091FFFFF) as Device-nGnRnE,
@@ -12,9 +12,9 @@
 //   - In-stub KSP1 conditional breakpoints (verified on receipt, budgeted, zero host round-trip when false)
 //   - Fault-safe memory read/write via EL1h Data Abort fixup & reentrancy guard
 //
-// Dependencies: tools/kdb/target/kdp/proto.asm, tools/kdb/stub/common/kdp_state.asm,
-//               tools/kdb/stub/common/kdp_server.asm, tools/kdb/stub/common/ksp1.asm,
-//               tools/kdb/stub/board/pl011.asm
+// Dependencies: tools/defogger/target/kdp/proto.asm, tools/defogger/stub/common/kdp_state.asm,
+//               tools/defogger/stub/common/kdp_server.asm, tools/defogger/stub/common/ksp1.asm,
+//               tools/defogger/stub/board/pl011.asm
 // Regions: text
 
 import "../../target/kdp/proto.asm" as proto

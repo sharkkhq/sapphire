@@ -1,5 +1,5 @@
-// tools/kdb/arch/gpu/ir3/format.asm — Layer 1: Native x86-64 Adreno A7xx ir3 Formatter
-// Dependencies: tools/kdb/arch/gpu/ir3/types.asm, tools/kdb/arch/gpu/ir3/tables.asm
+// tools/defogger/arch/gpu/ir3/format.asm — Layer 1: Native x86-64 Adreno A7xx ir3 Formatter
+// Dependencies: tools/defogger/arch/gpu/ir3/types.asm, tools/defogger/arch/gpu/ir3/tables.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
 import "types.asm" as it

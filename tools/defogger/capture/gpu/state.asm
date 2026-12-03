@@ -1,6 +1,6 @@
-// tools/kdb/capture/gpu/state.asm — Layer 1: Pure freestanding GPU capture state & VA/BO/IB/calibration model
+// tools/defogger/capture/gpu/state.asm — Layer 1: Pure freestanding GPU capture state & VA/BO/IB/calibration model
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// Dependencies: std/abi/drm.asm, tools/kdb/target/linux/drm_abi.asm, tools/kdb/decode/pm4.asm.
+// Dependencies: std/abi/drm.asm, tools/defogger/target/linux/drm_abi.asm, tools/defogger/decode/pm4.asm.
 
 if_arch x86
     bits 64

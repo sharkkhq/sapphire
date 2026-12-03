@@ -1,4 +1,4 @@
-// tools/kdb/capture/perf/report.asm — Layer 2: Perf KTR Attribution & Report Engine
+// tools/defogger/capture/perf/report.asm — Layer 2: Perf KTR Attribution & Report Engine
 // Maps sample IPs to source lines (.kdbg), annotated x86 disassembly, IBS cache-miss/latency,
 // LBR mispredict rates, and hottest basic blocks reconstructed from LBR stacks.
 // Dependencies: event.asm, trace/format.asm, trace/reader.asm, provenance/kdbg.asm,
@@ -108,7 +108,7 @@ if_arch x86_64
 end
 
 region rodata, align=8
-s_rep_hdr:       byte "=== kdbperf report ===\n", 0
+s_rep_hdr:       byte "=== defogger-perf report ===\n", 0
 s_rep_evid:      byte "[EVIDENCE] PMC overflow: SAMPLED (arbitrary skid); IBS Op: SAMPLED (tagged-op RIP); LbrExtV2: SAMPLED (16-deep taken branches)\n", 0
 s_rep_totals:    byte "Events: pmc_samples=", 0
 s_rep_ibs_op:    byte " ibs_op=", 0

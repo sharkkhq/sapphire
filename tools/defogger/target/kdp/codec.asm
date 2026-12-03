@@ -1,6 +1,6 @@
-// tools/kdb/target/kdp/codec.asm — Pure dual-arch KDP v1 CRC32C, COBS, and frame codec
+// tools/defogger/target/kdp/codec.asm — Pure dual-arch KDP v1 CRC32C, COBS, and frame codec
 // Zero OS calls, allocation-free; shared by host client and bare-metal stubs (x86-64 & AArch64).
-// Dependencies: tools/kdb/target/kdp/proto.asm
+// Dependencies: tools/defogger/target/kdp/proto.asm
 // Regions: text
 
 import "proto.asm" as proto

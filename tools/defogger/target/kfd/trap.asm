@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/trap.asm — GFX10.3 Trap Classification, Wave State Control & Watchpoints
+// tools/defogger/target/kfd/trap.asm — GFX10.3 Trap Classification, Wave State Control & Watchpoints
 // Pure Kyogre x86-64 assembly, zero libc, zero heap allocation, contract-verified.
 //
 // Sources:
@@ -167,7 +167,7 @@ region text, align=16
 if_arch x86_64
 
     // kfd_trap_check_hazard(sess=rdi, dbg_op=rsi) -> rax = 0 (safe) or -EPERM (hazard blocked)
-    // Delegates to official tools/kdb/target/kfd/hazard.asm via kfd_check_suspend_hazard.
+    // Delegates to official tools/defogger/target/kfd/hazard.asm via kfd_check_suspend_hazard.
     kfd_trap_check_hazard:
         cmp esi, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
         jne .safe

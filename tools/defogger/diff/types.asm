@@ -1,4 +1,4 @@
-// tools/kdb/diff/types.asm — Layer 0: Differential Debugging Engine Types & Constants
+// tools/defogger/diff/types.asm — Layer 0: Differential Debugging Engine Types & Constants
 // Pure freestanding Kyogre assembly. Zero OS calls, 0 bytes emitted on import.
 
 if_arch x86

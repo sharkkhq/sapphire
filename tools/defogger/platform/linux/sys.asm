@@ -1,5 +1,5 @@
-// tools/kdb/platform/linux/sys.asm — Linux x86-64 process/ptrace/memory syscalls
-// Dependencies: std/abi/linux.asm, tools/kdb/target/linux/abi/ptrace_x64.asm
+// tools/defogger/platform/linux/sys.asm — Linux x86-64 process/ptrace/memory syscalls
+// Dependencies: std/abi/linux.asm, tools/defogger/target/linux/abi/ptrace_x64.asm
 // Regions: text
 
 import "../../target/linux/abi/ptrace_x64.asm" as pt

@@ -1,4 +1,4 @@
-// tools/kdb/stub/board/pl011.asm — AArch64 QEMU virt PL011 polled UART driver (0x09000000)
+// tools/defogger/stub/board/pl011.asm — AArch64 QEMU virt PL011 polled UART driver (0x09000000)
 // Dependencies: none
 // Regions: text
 

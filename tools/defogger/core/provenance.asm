@@ -1,6 +1,6 @@
-// tools/kdb/core/provenance.asm — Pure provenance interface + Kyogre --list reader (no OS calls)
+// tools/defogger/core/provenance.asm — Pure provenance interface + Kyogre --list reader (no OS calls)
 // Designed so Lane C's .kdbg sidecar reader can plug into ProvTable/lookup_addr cleanly.
-// Dependencies: tools/kdb/api/types.asm
+// Dependencies: tools/defogger/api/types.asm
 // Regions: text
 
 import "../api/types.asm" as kapi

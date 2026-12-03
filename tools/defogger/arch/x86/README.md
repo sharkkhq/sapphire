@@ -1,4 +1,4 @@
-# `tools/kdb/arch/x86/` — Native x86 (16/32/64-bit) Structured Decoder & Formatter
+# `tools/defogger/arch/x86/` — Native x86 (16/32/64-bit) Structured Decoder & Formatter
 
 Freestanding, pure Kyogre x86-64 assembly library implementing a table-driven structured decoder (`x86_decode`) and Intel/Kyogre syntax formatter (`x86_format`) for 16-bit real, 32-bit protected, and 64-bit long-mode x86 machine code.
 
@@ -94,10 +94,10 @@ Across a 30 MB (10 MB × 16/32/64-bit) deterministic random-byte sweep (~12.5M i
 ## Usage Example
 
 ```asm
-import "tools/kdb/arch/x86/types.asm" as x86t
-import "tools/kdb/arch/x86/tables.asm" as x86tbl
-import "tools/kdb/arch/x86/decode.asm" as x86d
-import "tools/kdb/arch/x86/format.asm" as x86f
+import "tools/defogger/arch/x86/types.asm" as x86t
+import "tools/defogger/arch/x86/tables.asm" as x86tbl
+import "tools/defogger/arch/x86/decode.asm" as x86d
+import "tools/defogger/arch/x86/format.asm" as x86f
 
 // ... call x86d.x86_decode(ctx, insn) and x86f.x86_format(insn, 0, buf, cap) ...
 
@@ -109,7 +109,7 @@ emit x86tbl.rodata
 
 ## Oracle Normalization Rules (vs `objdump -M intel`)
 
-The oracle comparator (`tests/kdb/test_x86dec.sh`) enforces **100% length match**, **100% mnemonic match**, and **≥99.9% normalized text match** against GNU `objdump -M intel`. Only pure syntax-convention differences between GNU `objdump` and canonical Intel/Kyogre formatting are normalized:
+The oracle comparator (`tests/defogger/test_x86dec.sh`) enforces **100% length match**, **100% mnemonic match**, and **≥99.9% normalized text match** against GNU `objdump -M intel`. Only pure syntax-convention differences between GNU `objdump` and canonical Intel/Kyogre formatting are normalized:
 
 1. **Comments & Whitespace**: strip `# ...` objdump annotations, lowercase, collapse whitespace and spacing around `,`, `+`, `-`, `*`.
 2. **Display-Only Prefix Tokens**: strip redundant objdump prefix annotations (`addr32`, `addr16`, `data16`, `data32`, `rex.w`, `notrack`, `cs`, `ds`, `es`, `ss`, `bnd`) emitted before mnemonics (e.g. TLS `data16 rex.W call`, multi-byte `cs nop`).

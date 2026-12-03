@@ -1,5 +1,5 @@
-// tools/kdb/diff/tracer_a64.asm — Layer 2: AArch64 RSP Single-Step KTR v1 Tracer
-// Consumes tools/kdb/target/rsp/* read-only to connect to `qemu-aarch64 -g <port>`,
+// tools/defogger/diff/tracer_a64.asm — Layer 2: AArch64 RSP Single-Step KTR v1 Tracer
+// Consumes tools/defogger/target/rsp/* read-only to connect to `qemu-aarch64 -g <port>`,
 // single-step until target exit or max_steps, and emit KTR v1 KTR_CHUNK_REG_IMAGE chunks
 // containing KtrRegSnapA64 snapshots (280 bytes each).
 // Zero hidden globals: caller supplies TracerA64Work*.

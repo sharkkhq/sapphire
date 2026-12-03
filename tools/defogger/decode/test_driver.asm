@@ -1,5 +1,5 @@
-// tools/kdb/decode/test_driver.asm — Native x86-64 Kyogre ELF Test Driver & Offline PM4 Decoder CLI
-// Compiles cleanly with `./kyogre as --abi sysv_x64 -I . -I <khd_dir> tools/kdb/decode/test_driver.asm -o khd_driver`.
+// tools/defogger/decode/test_driver.asm — Native x86-64 Kyogre ELF Test Driver & Offline PM4 Decoder CLI
+// Compiles cleanly with `./kyogre as --abi sysv_x64 -I . -I <khd_dir> tools/defogger/decode/test_driver.asm -o khd_driver`.
 // Zero GPU/DRM/device access. 100% offline.
 
 bits 64
@@ -8,9 +8,9 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
 import "std/fmt.asm" as fmt
-import "tools/kdb/desc/schema.asm" as khd
-import "tools/kdb/desc/lookup.asm" as klook
-import "tools/kdb/decode/pm4.asm" as dec
+import "tools/defogger/desc/schema.asm" as khd
+import "tools/defogger/desc/lookup.asm" as klook
+import "tools/defogger/decode/pm4.asm" as dec
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)

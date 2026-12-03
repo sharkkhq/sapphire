@@ -1,4 +1,4 @@
-// tools/kdb/capture/perf/commands.asm — Command table for kdb CLI integration
+// tools/defogger/capture/perf/commands.asm — Command table for kdb CLI integration
 // Emits 0 bytes on import; consumers emit rodata to register `perf` subcommands.
 
 if_arch x86

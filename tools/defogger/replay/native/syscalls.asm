@@ -1,5 +1,5 @@
-// tools/kdb/replay/native/syscalls.asm — Whitelisted syscall classifier & output-buffer model
-// Dependencies: std/abi/linux.asm, tools/kdb/target/linux/abi/ptrace_x64.asm, abi.asm
+// tools/defogger/replay/native/syscalls.asm — Whitelisted syscall classifier & output-buffer model
+// Dependencies: std/abi/linux.asm, tools/defogger/target/linux/abi/ptrace_x64.asm, abi.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys

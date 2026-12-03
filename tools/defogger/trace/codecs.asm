@@ -1,5 +1,5 @@
-// tools/kdb/trace/codecs.asm — Layer 1: KTR v1 columnar batch codecs (RAW, RLE, zigzag+LEB128 delta)
-// Dependencies: tools/kdb/api/event.asm, tools/kdb/trace/format.asm (zero OS calls)
+// tools/defogger/trace/codecs.asm — Layer 1: KTR v1 columnar batch codecs (RAW, RLE, zigzag+LEB128 delta)
+// Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/format.asm (zero OS calls)
 // Regions: rodata, text
 
 import "../api/event.asm" as ev

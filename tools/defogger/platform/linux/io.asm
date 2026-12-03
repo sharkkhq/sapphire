@@ -1,4 +1,4 @@
-// tools/kdb/platform/linux/io.asm — Linux x86-64 stdout/stderr formatting & file I/O helpers
+// tools/defogger/platform/linux/io.asm — Linux x86-64 stdout/stderr formatting & file I/O helpers
 // Dependencies: std/abi/linux.asm, std/os/linux.asm, std/str.asm, std/fmt.asm
 // Regions: text
 

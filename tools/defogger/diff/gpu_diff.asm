@@ -1,4 +1,4 @@
-// tools/kdb/diff/gpu_diff.asm — Layer 1: RDNA2 vs RDNA3 PM4 Packet-Stream Semantic Differential
+// tools/defogger/diff/gpu_diff.asm — Layer 1: RDNA2 vs RDNA3 PM4 Packet-Stream Semantic Differential
 // Decodes two AMD PM4 binary command streams via KHD v1 (KHD_GEN_AMD_GFX103 vs KHD_GEN_AMD_GFX11),
 // skips NOP/filler packets, aligns packets by semantic intent (register name / opcode semantics),
 // and reports field-level bitfield/payload differences.

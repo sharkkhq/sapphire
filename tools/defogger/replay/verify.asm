@@ -1,13 +1,13 @@
-// tools/kdb/replay/verify.asm — Forward-oracle vs backward-reconstruction round-trip verifier
+// tools/defogger/replay/verify.asm — Forward-oracle vs backward-reconstruction round-trip verifier
 // Pure Kyogre x86-64 assembly. Zero OS calls.
-// Dependencies: tools/kdb/target/linux/abi/ptrace_x64.asm, tools/kdb/trace/crc.asm,
-//               tools/kdb/replay/{schema,reverse}.asm
+// Dependencies: tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/trace/crc.asm,
+//               tools/defogger/replay/{schema,reverse}.asm
 // Regions: text
 
-import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/kdb/trace/crc.asm" as crc
-import "tools/kdb/replay/schema.asm" as sch
-import "tools/kdb/replay/reverse.asm" as rev
+import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "tools/defogger/trace/crc.asm" as crc
+import "tools/defogger/replay/schema.asm" as sch
+import "tools/defogger/replay/reverse.asm" as rev
 
 if_arch x86
     bits 64

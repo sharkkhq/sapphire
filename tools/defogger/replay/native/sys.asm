@@ -1,4 +1,4 @@
-// tools/kdb/replay/native/sys.asm — Thin Linux x86-64 syscall helpers for native rr
+// tools/defogger/replay/native/sys.asm — Thin Linux x86-64 syscall helpers for native rr
 // Dependencies: abi.asm, std/abi/linux.asm
 // Regions: text
 

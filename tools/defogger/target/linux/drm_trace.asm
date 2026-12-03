@@ -1,4 +1,4 @@
-// tools/kdb/target/linux/drm_trace.asm — Layer 2: Linux ptrace syscall-stop DRM capture & transcript replay
+// tools/defogger/target/linux/drm_trace.asm — Layer 2: Linux ptrace syscall-stop DRM capture & transcript replay
 // Supports live amdgpu ptrace capture, CLOCK_MONOTONIC <-> AMDGPU_INFO_TIMESTAMP calibration,
 // WAIT_CS(timeout=0) fence polling, RELEASE_MEM EOP timestamp readback, and offline KGPU transcript replay.
 // Includes design hooks for msm/Adreno and dxg.

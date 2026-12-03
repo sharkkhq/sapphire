@@ -1,4 +1,4 @@
-// tools/kdb/api/types.asm — Layer 0: Core kdb records, IDs, and constants (0 bytes emitted)
+// tools/defogger/api/types.asm — Layer 0: Core kdb records, IDs, and constants (0 bytes emitted)
 // Dependencies: none
 
 // ---- Target State ----

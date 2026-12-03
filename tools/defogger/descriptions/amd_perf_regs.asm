@@ -1,4 +1,4 @@
-// tools/kdb/descriptions/amd_perf_regs.asm — Layer 0: AMD RDNA2 (GFX10.3) Performance Counter,
+// tools/defogger/descriptions/amd_perf_regs.asm — Layer 0: AMD RDNA2 (GFX10.3) Performance Counter,
 // SQTT (Thread Trace), and SPM (Streaming Perf Monitor) Register Constants & Bitfields.
 // Sources: Mesa 26.x src/amd/registers/gfx103.json, src/amd/common/{ac_perfcounter_gfx10,ac_sqtt,ac_spm}.c.
 // 0 bytes emitted on import; zero dependencies. Single-source input to tools/gpu-specgen -> amd_regs_gen.asm.

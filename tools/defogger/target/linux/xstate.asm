@@ -1,6 +1,6 @@
-// tools/kdb/target/linux/xstate.asm — CPUID(0xD) XSAVE discovery + NT_X86_XSTATE fetch & dump
-// Dependencies: tools/kdb/api/types.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
-//               tools/kdb/platform/linux/sys.asm, tools/kdb/platform/linux/io.asm, std/mem.asm
+// tools/defogger/target/linux/xstate.asm — CPUID(0xD) XSAVE discovery + NT_X86_XSTATE fetch & dump
+// Dependencies: tools/defogger/api/types.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+//               tools/defogger/platform/linux/sys.asm, tools/defogger/platform/linux/io.asm, std/mem.asm
 // Regions: text
 
 import "../../api/types.asm" as kapi

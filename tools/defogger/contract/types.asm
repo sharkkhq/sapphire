@@ -1,4 +1,4 @@
-// tools/kdb/contract/types.asm — Layer 0: Runtime Contract Engine Types & Constants
+// tools/defogger/contract/types.asm — Layer 0: Runtime Contract Engine Types & Constants
 // Pure freestanding Kyogre assembly. Zero OS calls, 0 bytes emitted on import.
 
 if_arch x86
@@ -46,7 +46,7 @@ CT_EVID_A64_SIMD          = 1 << 8
 CT_EVID_A64_SVE           = 1 << 9
 CT_EVID_A64_FP_FLAGS      = 1 << 10
 
-// ---- Contract Flag Bits (matches kdbg.asm CT_FLAGS / docs/kdb/kdbg-format.md) ----
+// ---- Contract Flag Bits (matches kdbg.asm CT_FLAGS / docs/defogger/kdbg-format.md) ----
 CT_F_CLOB_FLAGS    = 1 << 0
 CT_F_HAS_STACK_MAX = 1 << 1
 CT_F_HAS_STACK_NET = 1 << 2

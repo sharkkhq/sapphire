@@ -1,5 +1,5 @@
-// tools/kdb/replay/schema.asm — Layer 0: Record/Replay delta, keyframe & QEMU wire schemas
-// Emits 0 bytes on import. Documented in docs/kdb/record-replay.md.
+// tools/defogger/replay/schema.asm — Layer 0: Record/Replay delta, keyframe & QEMU wire schemas
+// Emits 0 bytes on import. Documented in docs/defogger/record-replay.md.
 // Dependencies: none (genuinely freestanding)
 
 // ---- Source IDs ----

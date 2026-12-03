@@ -1,5 +1,5 @@
-// tools/kdb/replay/native.asm — Standalone pure-assembly driver `kdbrr` for rr-style native record/replay
-// Build: ./kyogre as --abi sysv_x64 --gc -I . tools/kdb/replay/native.asm -o kdbrr
+// tools/defogger/replay/native.asm — Standalone pure-assembly driver `kdbrr` for rr-style native record/replay
+// Build: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/replay/native.asm -o kdbrr
 // Usage:
 //   kdbrr record <trace_dir> [--] <prog> [args...]
 //   kdbrr replay <trace_dir> [--to <event>]
@@ -55,7 +55,7 @@ s_cmd_replay:   byte "replay", 0
 s_cmd_check:    byte "check", 0
 s_flag_to:      byte "--to", 0
 s_dashdash:     byte "--", 0
-s_usage:        byte "Usage:\n  kdbrr record <trace_dir> [--] <prog> [args...]\n  kdbrr replay <trace_dir> [--to <event>]\n  kdbrr check  <trace_dir>\n", 0
+s_usage:        byte "Usage:\n  defogger-rr record <trace_dir> [--] <prog> [args...]\n  defogger-rr replay <trace_dir> [--to <event>]\n  defogger-rr check  <trace_dir>\n", 0
 
 // ---- Emit library code ----
 emit linux.text

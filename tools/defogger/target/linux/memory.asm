@@ -1,5 +1,5 @@
-// tools/kdb/target/linux/memory.asm — Target memory reads (process_vm_readv) and PEEK/POKETEXT byte patching
-// Dependencies: std/abi/linux.asm, tools/kdb/target/linux/abi/ptrace_x64.asm, tools/kdb/platform/linux/sys.asm
+// tools/defogger/target/linux/memory.asm — Target memory reads (process_vm_readv) and PEEK/POKETEXT byte patching
+// Dependencies: std/abi/linux.asm, tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/platform/linux/sys.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys

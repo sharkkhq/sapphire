@@ -1,5 +1,5 @@
-// tools/kdb/diff/tracer_x64.asm — Layer 2: x86-64 ptrace Single-Step KTR v1 Tracer
-// Spawns a child via tools/kdb/target/linux/ptrace.asm, single-steps until exit or max_steps,
+// tools/defogger/diff/tracer_x64.asm — Layer 2: x86-64 ptrace Single-Step KTR v1 Tracer
+// Spawns a child via tools/defogger/target/linux/ptrace.asm, single-steps until exit or max_steps,
 // and writes KTR_CHUNK_REG_IMAGE chunks containing KtrRegSnapX64 snapshots (416 bytes each).
 // Compatible with BOTH `kdbcheck offline` and `kdbdiff trace`.
 // Zero hidden globals: caller supplies TracerX64Work*.

@@ -1,6 +1,6 @@
-// tools/kdb/capture/perf/ktr_emit.asm — Layer 2: Perf record -> KTR event conversion
-// Dependencies: tools/kdb/api/event.asm, tools/kdb/trace/format.asm, tools/kdb/trace/writer.asm,
-//               tools/kdb/capture/perf/abi.asm, tools/kdb/capture/perf/sys.asm
+// tools/defogger/capture/perf/ktr_emit.asm — Layer 2: Perf record -> KTR event conversion
+// Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/format.asm, tools/defogger/trace/writer.asm,
+//               tools/defogger/capture/perf/abi.asm, tools/defogger/capture/perf/sys.asm
 // Regions: text
 
 import "../../api/event.asm" as ev

@@ -1,4 +1,4 @@
-// tools/kdb/contract/kdbcheck.asm — Standalone Runtime Contract Validation Driver (`kdbcheck`)
+// tools/defogger/contract/kdbcheck.asm — Standalone Runtime Contract Validation Driver (`kdbcheck`)
 // Usage:
 //   kdbcheck live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
 //   kdbcheck offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
@@ -16,13 +16,13 @@ import "std/mem.asm" as mem
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 import "../api/types.asm" as kapi
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/tables.asm" as tbl
-import "tools/kdb/arch/x86/decode.asm" as x86dec
-import "tools/kdb/arch/x86/format.asm" as x86fmt
-import "tools/kdb/arch/a64/tables.asm" as a64tbl
-import "tools/kdb/arch/a64/decode.asm" as a64dec
-import "tools/kdb/arch/a64/format.asm" as a64fmt
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/tables.asm" as tbl
+import "tools/defogger/arch/x86/decode.asm" as x86dec
+import "tools/defogger/arch/x86/format.asm" as x86fmt
+import "tools/defogger/arch/a64/tables.asm" as a64tbl
+import "tools/defogger/arch/a64/decode.asm" as a64dec
+import "tools/defogger/arch/a64/format.asm" as a64fmt
 import "../core/decode_hook.asm" as dec
 import "../provenance/kdbg.asm" as kdbg
 import "../trace/format.asm" as kfmt
@@ -480,19 +480,19 @@ emit off.text
 emit ctbl.rodata
 
 s_usage:
-    byte "usage: kdbcheck live [--sym <name>] [--poison <bytes>] <kdbg> <binary> [args...]\n"
-    byte "       kdbcheck live-rsp [--sym <name>] [--poison <bytes>] <kdbg> <host:port|port|unix:/path>\n"
-    byte "       kdbcheck live-kdp [--sym <name>] [--poison <bytes>] <kdbg> <unix_sock>\n"
-    byte "       kdbcheck offline [--sym <name>] <kdbg> <trace.ktr> [binary]\n", 0
+    byte "usage: defogger-check live [--sym <name>] [--poison <bytes>] <kdbg> <binary> [args...]\n"
+    byte "       defogger-check live-rsp [--sym <name>] [--poison <bytes>] <kdbg> <host:port|port|unix:/path>\n"
+    byte "       defogger-check live-kdp [--sym <name>] [--poison <bytes>] <kdbg> <unix_sock>\n"
+    byte "       defogger-check offline [--sym <name>] <kdbg> <trace.ktr> [binary]\n", 0
 s_live:      byte "live", 0
 s_live_rsp:  byte "live-rsp", 0
 s_live_kdp:  byte "live-kdp", 0
 s_offline:   byte "offline", 0
 s_opt_sym:   byte "--sym", 0
 s_opt_psn:   byte "--poison", 0
-s_err_kdbg:  byte "kdbcheck: failed to read or parse .kdbg\n", 0
-s_err_sym:   byte "kdbcheck: symbol not found in .kdbg\n", 0
-s_err_run:   byte "kdbcheck: execution/trace error\n", 0
+s_err_kdbg:  byte "defogger-check: failed to read or parse .kdbg\n", 0
+s_err_sym:   byte "defogger-check: symbol not found in .kdbg\n", 0
+s_err_run:   byte "defogger-check: execution/trace error\n", 0
 
 align 4096
 text_end:

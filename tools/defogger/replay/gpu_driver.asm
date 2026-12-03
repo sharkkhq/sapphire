@@ -1,5 +1,5 @@
-// tools/kdb/replay/gpu_driver.asm — Standalone freestanding x86-64 `kdbgpurep` CLI driver
-// Built with: ./kyogre as --abi sysv_x64 -I . tools/kdb/replay/gpu_driver.asm -o kdbgpurep
+// tools/defogger/replay/gpu_driver.asm — Standalone freestanding x86-64 `defogger-gpurep` CLI driver
+// Built with: ./kyogre as --abi sysv_x64 -I . tools/defogger/replay/gpu_driver.asm -o defogger-gpurep
 // Supports: plan, replay, goto submit, diff-replay, diff-cap.
 
 bits 64
@@ -14,28 +14,28 @@ import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 
-import "tools/kdb/api/event.asm" as ev
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/trace/crc.asm" as crc
-import "tools/kdb/trace/format.asm" as kfmt
-import "tools/kdb/trace/io.asm" as kio_if
-import "tools/kdb/trace/lz4.asm" as lz4
-import "tools/kdb/trace/codecs.asm" as codecs
-import "tools/kdb/trace/reader.asm" as krd
-import "tools/kdb/trace/linux_io.asm" as lio
-import "tools/kdb/desc/schema.asm" as khd
-import "tools/kdb/desc/lookup.asm" as klook
-import "tools/kdb/provenance/kdbg.asm" as kdbg
-import "tools/kdb/diff/types.asm" as dt
-import "tools/kdb/diff/align.asm" as aln
-import "tools/kdb/diff/gpu_diff.asm" as gdiff
-import "tools/kdb/diff/gpu_bufdiff.asm" as gbd
-import "tools/kdb/replay/gpu/schema.asm" as rsch
-import "tools/kdb/replay/gpu/plan.asm" as gplan
-import "tools/kdb/replay/gpu/extract.asm" as gext
-import "tools/kdb/replay/gpu/exec.asm" as gexec
-import "tools/kdb/replay/gpu/commands.asm" as grcmd
+import "tools/defogger/api/event.asm" as ev
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/trace/crc.asm" as crc
+import "tools/defogger/trace/format.asm" as kfmt
+import "tools/defogger/trace/io.asm" as kio_if
+import "tools/defogger/trace/lz4.asm" as lz4
+import "tools/defogger/trace/codecs.asm" as codecs
+import "tools/defogger/trace/reader.asm" as krd
+import "tools/defogger/trace/linux_io.asm" as lio
+import "tools/defogger/desc/schema.asm" as khd
+import "tools/defogger/desc/lookup.asm" as klook
+import "tools/defogger/provenance/kdbg.asm" as kdbg
+import "tools/defogger/diff/types.asm" as dt
+import "tools/defogger/diff/align.asm" as aln
+import "tools/defogger/diff/gpu_diff.asm" as gdiff
+import "tools/defogger/diff/gpu_bufdiff.asm" as gbd
+import "tools/defogger/replay/gpu/schema.asm" as rsch
+import "tools/defogger/replay/gpu/plan.asm" as gplan
+import "tools/defogger/replay/gpu/extract.asm" as gext
+import "tools/defogger/replay/gpu/exec.asm" as gexec
+import "tools/defogger/replay/gpu/commands.asm" as grcmd
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)

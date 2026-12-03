@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/commands.asm — `gpu` KFD Wave-Debug CLI Commands for kdb
+// tools/defogger/target/kfd/commands.asm — `gpu` KFD Wave-Debug CLI Commands for kdb
 // Registers top-level `gpu` command and implements:
 //   gpu attach [pid]       — KFD GET_VERSION + DBG_TRAP ENABLE + GET_DEVICE_SNAPSHOT
 //   gpu detach             — Resume queues, reset launch mode, DBG_TRAP DISABLE, close fds
@@ -9,7 +9,7 @@
 //   gpu events             — Drain DBG_TRAP QUERY_DEBUG_EVENT queue
 //   gpu waves              — Read CWSR save areas and list saved waves
 //   gpu wave <id> regs     — Print HWREGs, SGPRs (s0..s15), VGPRs (v0..v3 lane 0)
-//   gpu wave <id> disas [n]— Disassemble n instructions at wave PC via tools/kdb/arch/gpu/rdna
+//   gpu wave <id> disas [n]— Disassemble n instructions at wave PC via tools/defogger/arch/gpu/rdna
 
 import "std/str.asm" as str
 import "../../platform/linux/io.asm" as io
@@ -86,13 +86,13 @@ s_flag_unsafe:  byte "--unsafe-known-kernel-bug", 0
 s_haz_pfx:      byte "gpu: HAZARD: ", 0
 s_haz_see:      byte "gpu: see ", 0
 s_haz_refused:  byte "gpu: refused (use --unsafe-known-kernel-bug in interactive mode to override)", 10, 0
-s_haz_vm_need:  byte "gpu: evidence required: launch/trace debuggee under kdb before first /dev/kfd open so AMDKFD_IOC_ACQUIRE_VM (ret=0) is observed on every KFD GPU node (late attach cannot soundly prove pdd->drm_priv != NULL)", 10, 0
+s_haz_vm_need:  byte "gpu: evidence required: launch/trace debuggee under defogger before first /dev/kfd open so AMDKFD_IOC_ACQUIRE_VM (ret=0) is observed on every KFD GPU node (late attach cannot soundly prove pdd->drm_priv != NULL)", 10, 0
 s_haz_nobatch:  byte "gpu: --unsafe-known-kernel-bug is refused in batch/script/non-interactive mode", 10, 0
 s_haz_prompt:   byte "gpu: confirm unsafe override? type 'yes': ", 0
 s_haz_cancel:   byte "gpu: override cancelled", 10, 0
 
 s_ok_attach:    byte "gpu: attached pid=", 0
-s_warn_sigkill: byte "WARNING: Do NOT SIGKILL kdb while KFD DBG_TRAP is attached; on Linux 7.2.15 amdgpu/KFD this can wedge kfd_process_notifier_release / synchronize_srcu in D-state (see docs/kdb/gpu-waves.md). Use 'gpu detach' or SIGTERM/SIGINT.", 10, 0
+s_warn_sigkill: byte "WARNING: Do NOT SIGKILL defogger while KFD DBG_TRAP is attached; on Linux 7.2.15 amdgpu/KFD this can wedge kfd_process_notifier_release / synchronize_srcu in D-state (see docs/defogger/gpu-waves.md). Use 'gpu detach' or SIGTERM/SIGINT.", 10, 0
 s_kfd_ver:      byte " kfd=", 0
 s_dot:          byte ".", 0
 s_rt_state:     byte " runtime_state=", 0

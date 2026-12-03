@@ -1,4 +1,4 @@
-// tools/kdb/arch/x86/types.asm — Layer 0: Native x86 16/32/64 decoder types & constants
+// tools/defogger/arch/x86/types.asm — Layer 0: Native x86 16/32/64 decoder types & constants
 // Dependencies: none (0 bytes emitted on import)
 // Target: freestanding x86-64 (SysV AMD64 ABI)
 

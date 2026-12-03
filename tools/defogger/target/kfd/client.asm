@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/client.asm — AMDKFD 1.23 Debugger Session & Wave Control Client
+// tools/defogger/target/kfd/client.asm — AMDKFD 1.23 Debugger Session & Wave Control Client
 // Pure Kyogre x86-64 assembly, zero libc, zero heap allocation, contract-verified.
 // Implements gpu-live.md §6.B steps 7 and 9:
 //   - GET_VERSION, DBG_TRAP ENABLE/DISABLE with notification pipe, mandatory cleanup

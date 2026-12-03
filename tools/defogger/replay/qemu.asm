@@ -1,11 +1,11 @@
-// tools/kdb/replay/qemu.asm — QEMU icount record/replay RSP reverse-debugging helpers
-// Pure Kyogre x86-64 assembly. Consumes tools/kdb/target/rsp/{types,proto,client}.asm.
+// tools/defogger/replay/qemu.asm — QEMU icount record/replay RSP reverse-debugging helpers
+// Pure Kyogre x86-64 assembly. Consumes tools/defogger/target/rsp/{types,proto,client}.asm.
 // Adds reverse-step (`bs`) and reverse-continue (`bc`) over QEMU's gdbstub in rr=replay mode.
 // Regions: rodata, text
 
-import "tools/kdb/target/rsp/types.asm" as t
-import "tools/kdb/target/rsp/proto.asm" as proto
-import "tools/kdb/target/rsp/client.asm" as rspc
+import "tools/defogger/target/rsp/types.asm" as t
+import "tools/defogger/target/rsp/proto.asm" as proto
+import "tools/defogger/target/rsp/client.asm" as rspc
 
 if_arch x86
     bits 64

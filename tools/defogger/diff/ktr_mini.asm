@@ -1,4 +1,4 @@
-// tools/kdb/diff/ktr_mini.asm — Layer 1: Minimal KTR v1 File & Chunk Writer (no alias conflicts)
+// tools/defogger/diff/ktr_mini.asm — Layer 1: Minimal KTR v1 File & Chunk Writer (no alias conflicts)
 // Emits standard KTR v1 headers, CRC32C-verified KTR_CHUNK_REG_IMAGE chunks, and 24B trailers.
 // Dependencies: trace/format.asm (as kfmt), trace/crc.asm (as kcrc), std/os/linux.asm, std/mem.asm
 // Regions: text

@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/signal.asm — Async-Signal-Safe KFD Cleanup Signal Handlers (Linux x86-64)
+// tools/defogger/target/kfd/signal.asm — Async-Signal-Safe KFD Cleanup Signal Handlers (Linux x86-64)
 // Installs an alternate signal stack (sigaltstack) and rt_sigaction handlers for:
 //   - Termination/async signals: SIGTERM(15), SIGINT(2), SIGHUP(1), SIGPIPE(13)
 //   - Fatal synchronous signals: SIGSEGV(11), SIGBUS(7), SIGFPE(8), SIGILL(4), SIGABRT(6)

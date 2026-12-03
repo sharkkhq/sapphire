@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/spm_dec.asm — Layer 1: Freestanding AMD GFX10.3 SPM Ring Decoder
+// tools/defogger/capture/gpuperf/spm_dec.asm — Layer 1: Freestanding AMD GFX10.3 SPM Ring Decoder
 // Zero OS calls. Decodes RLC SPM ring buffer written by hardware:
 //   - Bytes [0..31]: header; u32[0] = total bytes written by RLC (ptr_granularity=1 on GFX10.3)
 //   - Bytes [32..32+bytes_written): array of samples, each sample_size bytes (multiple of 32B)

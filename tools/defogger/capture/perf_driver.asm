@@ -1,6 +1,6 @@
-// tools/kdb/capture/perf_driver.asm — Standalone freestanding x86-64 `kdbperf` CLI driver
+// tools/defogger/capture/perf_driver.asm — Standalone freestanding x86-64 `defogger-perf` CLI driver
 // Subcommands: stat, record, report, export, commands, --help
-// Built with: ./kyogre as --abi sysv_x64 -I . tools/kdb/capture/perf_driver.asm -o kdbperf
+// Built with: ./kyogre as --abi sysv_x64 -I . tools/defogger/capture/perf_driver.asm -o defogger-perf
 
 bits 64
 org 0x400000
@@ -1664,10 +1664,10 @@ s_opt_bin:       byte "--bin", 0
 s_opt_fmt:       byte "--format", 0
 s_fmt_json:      byte "json", 0
 
-s_help_hdr:      byte "kdbperf — pure-assembly AMD Zen 4 performance capture, attribution & export\nUsage:\n", 0
+s_help_hdr:      byte "defogger-perf — pure-assembly AMD Zen 4 performance capture, attribution & export\nUsage:\n", 0
 s_indent:        byte "  ", 0
 s_indent2:       byte "    ", 0
-s_stat_hdr:      byte "=== kdbperf stat (AMD Family 19h Zen 4 PMCs) ===\n", 0
+s_stat_hdr:      byte "=== defogger-perf stat (AMD Family 19h Zen 4 PMCs) ===\n", 0
 s_st_raw:        byte "  raw=", 0
 s_st_en:         byte " enabled_ns=", 0
 s_st_rn:         byte " running_ns=", 0
@@ -1679,7 +1679,7 @@ s_st_ipc:        byte "IPC estimate: ", 0
 s_st_bmr:        byte "Branch mispredict rate: ", 0
 s_dot:           byte ".", 0
 s_pct:           byte "%", 0
-s_rec_done:      byte "kdbperf record: pmc_samples=", 0
+s_rec_done:      byte "defogger-perf record: pmc_samples=", 0
 s_rec_lbr:       byte " lbr_entries=", 0
 s_rec_ibs_op:    byte " ibs_op=", 0
 s_rec_ibs_fet:   byte " ibs_fetch=", 0
@@ -1690,11 +1690,11 @@ s_unc_hdr:       byte "Uncore PMUs: amd_l3=", 0
 s_unc_df:        byte " amd_df=", 0
 s_unc_gen:       byte " amd_uncore=", 0
 s_unc_absent:    byte "absent", 0
-s_exp_done:      byte "kdbperf export: events=", 0
+s_exp_done:      byte "defogger-perf export: events=", 0
 s_exp_bytes:     byte " bytes=", 0
-s_err_args:      byte "kdbperf: invalid arguments (run `kdbperf --help`)\n", 0
-s_err_io:        byte "kdbperf: I/O or KTR format error\n", 0
-s_err_spawn:     byte "kdbperf: failed to spawn target program\n", 0
+s_err_args:      byte "defogger-perf: invalid arguments (run `defogger-perf --help`)\n", 0
+s_err_io:        byte "defogger-perf: I/O or KTR format error\n", 0
+s_err_spawn:     byte "defogger-perf: failed to spawn target program\n", 0
 
 align 4096
 text_end:

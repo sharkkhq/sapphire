@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/break.asm — GPU Software Breakpoints, s_trap Patching & Lane-Aware Conditions
+// tools/defogger/target/kfd/break.asm — GPU Software Breakpoints, s_trap Patching & Lane-Aware Conditions
 // Pure Kyogre x86-64 assembly, zero libc, zero heap allocation, contract-verified.
 //
 // Features:

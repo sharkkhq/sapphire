@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/abi.asm — Layer 0: AMD RDNA2 (GFX10.3) GPU Perf, SQTT & SPM ABI
+// tools/defogger/capture/gpuperf/abi.asm — Layer 0: AMD RDNA2 (GFX10.3) GPU Perf, SQTT & SPM ABI
 // Zero bytes emitted on import; zero OS dependencies.
 // Sources:
 //   - Mesa 26.x src/amd/common/{ac_perfcounter_gfx10,ac_sqtt,ac_spm,ac_pm4,ac_cmdbuf_cp}.c

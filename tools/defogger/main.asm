@@ -1,4 +1,4 @@
-// tools/kdb/main.asm — kdb native x86-64 freestanding debugger (M0 ptrace vertical slice)
+// tools/defogger/main.asm — kdb native x86-64 freestanding debugger (M0 ptrace vertical slice)
 // Pure Kyogre assembly, W^X ELF64 executable, zero libc / zero PT_INTERP / zero DT_NEEDED.
 
 bits 64
@@ -13,15 +13,15 @@ import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 
 import "api/types.asm" as kapi
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/tables.asm" as tbl
-import "tools/kdb/arch/x86/decode.asm" as x86d
-import "tools/kdb/arch/x86/format.asm" as x86f
-import "tools/kdb/arch/a64/types.asm" as a64t
-import "tools/kdb/arch/a64/tables.asm" as a64tbl
-import "tools/kdb/arch/a64/decode.asm" as a64d
-import "tools/kdb/arch/a64/format.asm" as a64f
-import "tools/kdb/provenance/kdbg.asm" as kdbg
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/tables.asm" as tbl
+import "tools/defogger/arch/x86/decode.asm" as x86d
+import "tools/defogger/arch/x86/format.asm" as x86f
+import "tools/defogger/arch/a64/types.asm" as a64t
+import "tools/defogger/arch/a64/tables.asm" as a64tbl
+import "tools/defogger/arch/a64/decode.asm" as a64d
+import "tools/defogger/arch/a64/format.asm" as a64f
+import "tools/defogger/provenance/kdbg.asm" as kdbg
 import "target/linux/abi/ptrace_x64.asm" as pt
 import "platform/linux/sys.asm" as psys
 import "platform/linux/io.asm" as io
@@ -140,9 +140,9 @@ import "stub/gpu/trap_gfx103.asm" as gtrap
 import "target/kfd/trap.asm" as kfdtrap
 import "target/kfd/break.asm" as kfdbrk
 import "target/kfd/break_cmd.asm" as kfdbcmd
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
-import "tools/kdb/arch/gpu/rdna/format.asm" as rdnafmt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rdnatbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rdnadec
+import "tools/defogger/arch/gpu/rdna/format.asm" as rdnafmt
 import "diff/gpu_bufdiff.asm" as gbd
 import "replay/gpu/schema.asm" as rsch
 import "replay/gpu/plan.asm" as gplan
@@ -10081,7 +10081,7 @@ s_caps_bpext_no:
     byte "amd_range_watch: unavailable (no AMD bpext)\n", 0
 
 s_help:
-    byte "kdb M0 commands: run <prog> [args], attach <pid>, detach, kill,\n"
+    byte "defogger M0 commands: run <prog> [args], attach <pid>, detach, kill,\n"
     byte "  break|b <addr|sym>, hbreak|hb <addr|sym>, delete|d <id>, info break|bl,\n"
     byte "  continue|c, si [n], regs, xregs, x/<n>[bhwg][x] <addr|sym>, maps,\n"
     byte "  caps, effects, sym [name|addr], where, list [addr|sym], u [addr|sym], quit\n", 0
@@ -10110,7 +10110,7 @@ c_native:      byte "native", 0
 c_remote:      byte "remote", 0
 c_kdp:         byte "kdp", 0
 
-s_help_hdr:    byte "kdb commands:\n", 0
+s_help_hdr:    byte "defogger commands:\n", 0
 s_tgt_hdr:     byte "target: ", 0
 s_tgt_native_ok: byte "native-linux-x86_64\n", 0
 s_tgt_arch:    byte " (arch=", 0
@@ -10356,7 +10356,7 @@ s_ch_help:     byte "List all registered commands", 0
 
 s_cn_quit:     byte "quit", 0
 s_cal_quit:    byte "q", 0
-s_ch_quit:     byte "Exit kdb", 0
+s_ch_quit:     byte "Exit defogger", 0
 
 s_cn_tui:      byte "tui", 0
 s_ca_tui:      byte "", 0
@@ -10393,7 +10393,7 @@ s_opt_i:          byte "-i", 0
 s_opt_kdbg:       byte "--kdbg", 0
 s_opt_sym:        byte "--sym", 0
 s_opt_poison:     byte "--poison", 0
-s_def_rec_ktr:    byte ".kdb_live_rec.ktr", 0
+s_def_rec_ktr:    byte ".defogger_live_rec.ktr", 0
 
 s_rec_start_ok:   byte "RECORD_START file=", 0
 s_rec_stop_ok:    byte "RECORD_STOP steps=", 0

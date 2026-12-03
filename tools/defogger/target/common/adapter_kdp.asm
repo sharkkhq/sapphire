@@ -1,7 +1,7 @@
-// tools/kdb/target/common/adapter_kdp.asm — Common target adapter for KDP v1 client
-// Consumes tools/kdb/target/kdp/ without modifying it.
-// Dependencies: tools/kdb/api/types.asm, tools/kdb/target/common/types.asm,
-//               tools/kdb/target/kdp/{proto,codec,transport_unix,client}.asm, std/mem.asm
+// tools/defogger/target/common/adapter_kdp.asm — Common target adapter for KDP v1 client
+// Consumes tools/defogger/target/kdp/ without modifying it.
+// Dependencies: tools/defogger/api/types.asm, tools/defogger/target/common/types.asm,
+//               tools/defogger/target/kdp/{proto,codec,transport_unix,client}.asm, std/mem.asm
 // Regions: text, rodata
 
 import "std/mem.asm" as mem

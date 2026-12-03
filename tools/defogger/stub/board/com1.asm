@@ -1,4 +1,4 @@
-// tools/kdb/stub/board/com1.asm — x86-64 16550 polled UART driver (COM1 at 0x3F8)
+// tools/defogger/stub/board/com1.asm — x86-64 16550 polled UART driver (COM1 at 0x3F8)
 // Dependencies: none
 // Regions: text
 

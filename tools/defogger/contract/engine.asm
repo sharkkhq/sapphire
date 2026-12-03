@@ -1,4 +1,4 @@
-// tools/kdb/contract/engine.asm — Layer 1: Pure-Logic Runtime Contract Validation Engine
+// tools/defogger/contract/engine.asm — Layer 1: Pure-Logic Runtime Contract Validation Engine
 // Zero OS calls, caller-owned state. Consumes KDBG v1 and native x86 decoder.
 // Dependencies: contract/types.asm, provenance/kdbg.asm, arch/x86/{types,decode}.asm,
 //               target/linux/abi/ptrace_x64.asm, api/types.asm, std/mem.asm
@@ -6,11 +6,11 @@
 
 import "types.asm" as ct
 import "../provenance/kdbg.asm" as kdbg
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/decode.asm" as x86dec
-import "tools/kdb/arch/a64/types.asm" as a64t
-import "tools/kdb/arch/a64/tables.asm" as a64tbl
-import "tools/kdb/arch/a64/decode.asm" as a64dec
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/decode.asm" as x86dec
+import "tools/defogger/arch/a64/types.asm" as a64t
+import "tools/defogger/arch/a64/tables.asm" as a64tbl
+import "tools/defogger/arch/a64/decode.asm" as a64dec
 import "../target/linux/abi/ptrace_x64.asm" as pt
 import "../api/types.asm" as kapi
 import "std/mem.asm" as mem

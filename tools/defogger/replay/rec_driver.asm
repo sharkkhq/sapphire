@@ -1,4 +1,4 @@
-// tools/kdb/replay/kdbrec.asm — Standalone pure-assembly record/replay CLI driver
+// tools/defogger/replay/kdbrec.asm — Standalone pure-assembly record/replay CLI driver
 // Pure Kyogre x86-64 W^X ELF64 executable, zero libc.
 // Usage:
 //   kdbrec record [--keyframe N] [--max-steps N] -o <out.ktr> -- <prog> [args...]
@@ -16,42 +16,42 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as sfmt
 import "std/crypto/sha256.asm" as sha
-import "tools/kdb/api/event.asm" as ev
-import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as pio
-import "tools/kdb/core/effects.asm" as eff
-import "tools/kdb/target/linux/memory.asm" as tmem
-import "tools/kdb/target/linux/breakpoints.asm" as bpt
-import "tools/kdb/target/linux/xstate.asm" as xs
-import "tools/kdb/target/linux/ptrace.asm" as ptc
-import "tools/kdb/arch/x86/tables.asm" as tbl
-import "tools/kdb/arch/x86/decode.asm" as x86dec
-import "tools/kdb/arch/x86/format.asm" as x86fmt
-import "tools/kdb/arch/a64/tables.asm" as a64tbl
-import "tools/kdb/arch/a64/decode.asm" as a64dec
-import "tools/kdb/arch/a64/format.asm" as a64fmt
-import "tools/kdb/core/decode_hook.asm" as dec
-import "tools/kdb/target/rsp/proto.asm" as rspp
-import "tools/kdb/target/rsp/client.asm" as rspc
-import "tools/kdb/target/rsp/transport_linux.asm" as rsptr
-import "tools/kdb/trace/crc.asm" as crc
-import "tools/kdb/trace/lz4.asm" as lz4
-import "tools/kdb/trace/codecs.asm" as codecs
-import "tools/kdb/trace/writer.asm" as ktrw
-import "tools/kdb/trace/reader.asm" as rdr
-import "tools/kdb/trace/index.asm" as kidx
-import "tools/kdb/trace/linux_io.asm" as kio
-import "tools/kdb/replay/schema.asm" as sch
-import "tools/kdb/replay/delta_codec.asm" as dcod
-import "tools/kdb/capture/audit.asm" as aud
-import "tools/kdb/replay/reverse.asm" as rev
-import "tools/kdb/replay/verify.asm" as ver
-import "tools/kdb/replay/controller.asm" as ctrl
-import "tools/kdb/replay/commands.asm" as rcmd
-import "tools/kdb/adapters/qemu/ingest.asm" as qing
-import "tools/kdb/replay/qemu.asm" as qrev
-import "tools/kdb/replay/qemu_ctl.asm" as qctl
+import "tools/defogger/api/event.asm" as ev
+import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as pio
+import "tools/defogger/core/effects.asm" as eff
+import "tools/defogger/target/linux/memory.asm" as tmem
+import "tools/defogger/target/linux/breakpoints.asm" as bpt
+import "tools/defogger/target/linux/xstate.asm" as xs
+import "tools/defogger/target/linux/ptrace.asm" as ptc
+import "tools/defogger/arch/x86/tables.asm" as tbl
+import "tools/defogger/arch/x86/decode.asm" as x86dec
+import "tools/defogger/arch/x86/format.asm" as x86fmt
+import "tools/defogger/arch/a64/tables.asm" as a64tbl
+import "tools/defogger/arch/a64/decode.asm" as a64dec
+import "tools/defogger/arch/a64/format.asm" as a64fmt
+import "tools/defogger/core/decode_hook.asm" as dec
+import "tools/defogger/target/rsp/proto.asm" as rspp
+import "tools/defogger/target/rsp/client.asm" as rspc
+import "tools/defogger/target/rsp/transport_linux.asm" as rsptr
+import "tools/defogger/trace/crc.asm" as crc
+import "tools/defogger/trace/lz4.asm" as lz4
+import "tools/defogger/trace/codecs.asm" as codecs
+import "tools/defogger/trace/writer.asm" as ktrw
+import "tools/defogger/trace/reader.asm" as rdr
+import "tools/defogger/trace/index.asm" as kidx
+import "tools/defogger/trace/linux_io.asm" as kio
+import "tools/defogger/replay/schema.asm" as sch
+import "tools/defogger/replay/delta_codec.asm" as dcod
+import "tools/defogger/capture/audit.asm" as aud
+import "tools/defogger/replay/reverse.asm" as rev
+import "tools/defogger/replay/verify.asm" as ver
+import "tools/defogger/replay/controller.asm" as ctrl
+import "tools/defogger/replay/commands.asm" as rcmd
+import "tools/defogger/adapters/qemu/ingest.asm" as qing
+import "tools/defogger/replay/qemu.asm" as qrev
+import "tools/defogger/replay/qemu_ctl.asm" as qctl
 
 if_arch x86
     bits 64
@@ -120,7 +120,7 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
 
 align 8
-s_usage:      byte "usage: kdbrec record|replay|qemu-ingest|qemu-ctl ...", 10, 0
+s_usage:      byte "usage: defogger-rec record|replay|qemu-ingest|qemu-ctl ...", 10, 0
 s_cmd_rec:    byte "record", 0
 s_cmd_rep:    byte "replay", 0
 s_cmd_qing:   byte "qemu-ingest", 0

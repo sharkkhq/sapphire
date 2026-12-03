@@ -1,4 +1,4 @@
-// tools/kdb/trace/writer.asm — Layer 2: Streaming crash-safe KTR v1 writer
+// tools/defogger/trace/writer.asm — Layer 2: Streaming crash-safe KTR v1 writer
 // Dependencies: event.asm, format.asm, io.asm, crc.asm, codecs.asm (zero OS calls)
 // Regions: text
 

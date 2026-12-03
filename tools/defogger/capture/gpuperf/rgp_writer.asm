@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/rgp_writer.asm — Layer 1/2: Pure-Assembly RGP (.rgp) Exporter
+// tools/defogger/capture/gpuperf/rgp_writer.asm — Layer 1/2: Pure-Assembly RGP (.rgp) Exporter
 // Writes deterministic Radeon GPU Profiler SQTT v1.6 files matching Mesa src/amd/common/ac_rgp.c
 // and ac_rgp_elf_object_pack.c for AMD RDNA2 (GFX10.3).
 // Zero libc, zero external runtime dependencies.
@@ -112,7 +112,7 @@ end
 
 region rodata, align=8
 s_rgp_cpu_vendor:   byte "AuthenticAMD", 0
-s_rgp_cpu_brand:    byte "x86_64 (kdb deterministic)", 0
+s_rgp_cpu_brand:    byte "x86_64 (defogger deterministic)", 0
 s_rgp_name_1032:    byte "NAVI22", 0
 s_rgp_name_1036:    byte "RAPHAEL_MENDOCINO", 0
 s_rgp_name_gfx103:  byte "GFX10_3", 0

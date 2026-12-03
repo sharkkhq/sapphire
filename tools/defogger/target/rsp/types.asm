@@ -1,4 +1,4 @@
-// tools/kdb/target/rsp/types.asm — Layer 0: GDB RSP client structs, constants, error codes (0 bytes emitted)
+// tools/defogger/target/rsp/types.asm — Layer 0: GDB RSP client structs, constants, error codes (0 bytes emitted)
 // Dependencies: none
 
 // ---- Return / Error Codes ----

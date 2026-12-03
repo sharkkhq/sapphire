@@ -1,5 +1,5 @@
-// tools/kdb/contract/live_common.asm — Layer 2: Common-Target Live Contract Runner (AArch64 / x86-64 via RSP/KDP/Native)
-// Consumes tools/kdb/target/common/{types,dispatch}.asm read-only (zero modifications to target/common).
+// tools/defogger/contract/live_common.asm — Layer 2: Common-Target Live Contract Runner (AArch64 / x86-64 via RSP/KDP/Native)
+// Consumes tools/defogger/target/common/{types,dispatch}.asm read-only (zero modifications to target/common).
 // Supports per-thread activation stacks (eng.cur_tid), AArch64 (x0..x30, sp, x30/LR return addr, NZCV,
 // stack_net, stack_max poison lower-bound), and x86-64 over any TargetHandle.
 // Zero hidden globals: caller supplies CommonLiveWork*.

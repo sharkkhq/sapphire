@@ -1,4 +1,4 @@
-// tools/kdb/trace/crc.asm — Layer 1: CRC32C (Castagnoli 0x82F63B78), SW + SSE4.2 HW
+// tools/defogger/trace/crc.asm — Layer 1: CRC32C (Castagnoli 0x82F63B78), SW + SSE4.2 HW
 // Dependencies: none (genuinely freestanding, zero OS calls)
 // Regions: rodata, text
 

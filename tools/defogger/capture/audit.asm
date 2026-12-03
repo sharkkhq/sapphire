@@ -1,28 +1,28 @@
-// tools/kdb/capture/audit.asm — Tier A single-step audit recorder -> KTR v1
-// Pure Kyogre x86-64 assembly. Consumes tools/kdb/{target/linux,arch/x86,trace}.
-// Dependencies: std/abi/linux.asm, std/mem.asm, tools/kdb/api/{types,event}.asm,
-//               tools/kdb/target/linux/{abi/ptrace_x64,ptrace,memory,xstate}.asm,
-//               tools/kdb/platform/linux/sys.asm, tools/kdb/arch/x86/{types,decode}.asm,
-//               tools/kdb/trace/{format,writer,linux_io}.asm, tools/kdb/replay/schema.asm
+// tools/defogger/capture/audit.asm — Tier A single-step audit recorder -> KTR v1
+// Pure Kyogre x86-64 assembly. Consumes tools/defogger/{target/linux,arch/x86,trace}.
+// Dependencies: std/abi/linux.asm, std/mem.asm, tools/defogger/api/{types,event}.asm,
+//               tools/defogger/target/linux/{abi/ptrace_x64,ptrace,memory,xstate}.asm,
+//               tools/defogger/platform/linux/sys.asm, tools/defogger/arch/x86/{types,decode}.asm,
+//               tools/defogger/trace/{format,writer,linux_io}.asm, tools/defogger/replay/schema.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "tools/kdb/api/types.asm" as kapi
-import "tools/kdb/api/event.asm" as ev
-import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/kdb/target/linux/ptrace.asm" as ptc
-import "tools/kdb/target/linux/xstate.asm" as xs
-import "tools/kdb/target/linux/memory.asm" as tmem
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/decode.asm" as x86dec
-import "tools/kdb/trace/format.asm" as fmt
-import "tools/kdb/trace/lz4.asm" as lz4
-import "tools/kdb/trace/writer.asm" as ktrw
-import "tools/kdb/trace/linux_io.asm" as kio
-import "tools/kdb/replay/schema.asm" as sch
-import "tools/kdb/replay/delta_codec.asm" as dcod
+import "tools/defogger/api/types.asm" as kapi
+import "tools/defogger/api/event.asm" as ev
+import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "tools/defogger/target/linux/ptrace.asm" as ptc
+import "tools/defogger/target/linux/xstate.asm" as xs
+import "tools/defogger/target/linux/memory.asm" as tmem
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/decode.asm" as x86dec
+import "tools/defogger/trace/format.asm" as fmt
+import "tools/defogger/trace/lz4.asm" as lz4
+import "tools/defogger/trace/writer.asm" as ktrw
+import "tools/defogger/trace/linux_io.asm" as kio
+import "tools/defogger/replay/schema.asm" as sch
+import "tools/defogger/replay/delta_codec.asm" as dcod
 
 if_arch x86
     bits 64

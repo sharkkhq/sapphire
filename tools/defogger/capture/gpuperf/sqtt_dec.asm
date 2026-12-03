@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/sqtt_dec.asm — Layer 1: Freestanding AMD RDNA2 (GFX10.3) SQTT
+// tools/defogger/capture/gpuperf/sqtt_dec.asm — Layer 1: Freestanding AMD RDNA2 (GFX10.3) SQTT
 // Hardware Thread Trace Bitstream Decoder & .kdbg GPU Provenance Attribution.
 // Zero OS calls.
 // Citations:

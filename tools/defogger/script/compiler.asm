@@ -1,5 +1,5 @@
-// tools/kdb/script/compiler.asm — Layer 1: Kscript lexer, parser, static checker & KSC1 emitter
-// Dependencies: tools/kdb/script/types.asm, tools/kdb/script/verifier.asm, tools/kdb/trace/crc.asm
+// tools/defogger/script/compiler.asm — Layer 1: Kscript lexer, parser, static checker & KSC1 emitter
+// Dependencies: tools/defogger/script/types.asm, tools/defogger/script/verifier.asm, tools/defogger/trace/crc.asm
 // Zero OS calls, zero global mutable state, deterministic.
 // Regions: rodata, text
 

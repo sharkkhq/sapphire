@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/cwsr.asm — Pure freestanding GFX10.3 CWSR Context Save Area Parser
+// tools/defogger/target/kfd/cwsr.asm — Pure freestanding GFX10.3 CWSR Context Save Area Parser
 // Zero OS calls, zero libc, zero heap allocation; 100% offline testable.
 //
 // Layout citations:

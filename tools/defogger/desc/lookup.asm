@@ -1,5 +1,5 @@
-// tools/kdb/desc/lookup.asm — Layer 1: Freestanding KHD v1 Validator & O(log n) Lookup Library (x86-64)
-// Dependencies: Layer 0 (tools/kdb/desc/schema.asm).
+// tools/defogger/desc/lookup.asm — Layer 1: Freestanding KHD v1 Validator & O(log n) Lookup Library (x86-64)
+// Dependencies: Layer 0 (tools/defogger/desc/schema.asm).
 // Zero OS calls, zero allocations, 0 bytes emitted on import.
 // All exported routines carry machine-checked contracts (`kyogre advise --abi sysv_x64 --contracts`).
 

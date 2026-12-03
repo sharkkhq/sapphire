@@ -1,7 +1,7 @@
-// tools/kdb/stub/gpu/rdna2_isa.asm — Pure Kyogre RDNA2 (GFX10.3) Scalar ISA Encoding Constants
+// tools/defogger/stub/gpu/rdna2_isa.asm — Pure Kyogre RDNA2 (GFX10.3) Scalar ISA Encoding Constants
 // Zero bytes emitted on import. All encodings verified bit-for-bit against
 // `llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1030 --show-encoding` and decoded by
-// `tools/kdb/arch/gpu/rdna/decode.asm`.
+// `tools/defogger/arch/gpu/rdna/decode.asm`.
 
 // ---- Scalar Register Numbers (GFX10.3) ----
 RDNA2_VCC_LO   = 0x6A

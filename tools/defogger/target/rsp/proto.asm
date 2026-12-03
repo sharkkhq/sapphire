@@ -1,6 +1,6 @@
-// tools/kdb/target/rsp/proto.asm — Pure GDB RSP wire protocol (no OS calls)
+// tools/defogger/target/rsp/proto.asm — Pure GDB RSP wire protocol (no OS calls)
 // Framing ($...#xx), checksum, escaping, RLE decode, ack/no-ack, buffered rx, Ctrl-C, hex codecs.
-// Dependencies: tools/kdb/target/rsp/types.asm
+// Dependencies: tools/defogger/target/rsp/types.asm
 // Regions: text
 
 import "types.asm" as t

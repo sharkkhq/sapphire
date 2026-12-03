@@ -1,6 +1,6 @@
-// tools/kdb/replay/native/mem.asm — Tracee register & memory access helpers for native rr
-// Dependencies: tools/kdb/target/linux/abi/ptrace_x64.asm, tools/kdb/platform/linux/sys.asm,
-//               tools/kdb/target/linux/memory.asm, tools/kdb/trace/crc.asm, std/abi/linux.asm,
+// tools/defogger/replay/native/mem.asm — Tracee register & memory access helpers for native rr
+// Dependencies: tools/defogger/target/linux/abi/ptrace_x64.asm, tools/defogger/platform/linux/sys.asm,
+//               tools/defogger/target/linux/memory.asm, tools/defogger/trace/crc.asm, std/abi/linux.asm,
 //               std/fmt.asm, sys.asm
 // Regions: rodata, text
 

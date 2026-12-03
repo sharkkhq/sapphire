@@ -1,5 +1,5 @@
-// tools/kdb/api/event.asm — Layer 0: KDB unified event envelope & trace data model
-// Emits 0 bytes on import. Shared schema documented in docs/kdb/ktr-format.md.
+// tools/defogger/api/event.asm — Layer 0: KDB unified event envelope & trace data model
+// Emits 0 bytes on import. Shared schema documented in docs/defogger/ktr-format.md.
 // Dependencies: none (genuinely freestanding)
 
 KTR_EVENT_SCHEMA_V1 = 1

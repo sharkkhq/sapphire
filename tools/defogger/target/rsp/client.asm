@@ -1,7 +1,7 @@
-// tools/kdb/target/rsp/client.asm — Pure high-level GDB RSP client (no OS calls)
+// tools/defogger/target/rsp/client.asm — Pure high-level GDB RSP client (no OS calls)
 // Implements qSupported, QStartNoAckMode, vCont?, ?, g/G, p/P, m/M/X, c/s/vCont,
 // Z0-Z4/z, H, qfThreadInfo/qsThreadInfo, T/S/W/X stop replies, O console, qRcmd, D, k, Ctrl-C.
-// Dependencies: tools/kdb/target/rsp/types.asm, tools/kdb/target/rsp/proto.asm, std/mem.asm
+// Dependencies: tools/defogger/target/rsp/types.asm, tools/defogger/target/rsp/proto.asm, std/mem.asm
 // Regions: text, rodata
 
 import "std/mem.asm" as mem

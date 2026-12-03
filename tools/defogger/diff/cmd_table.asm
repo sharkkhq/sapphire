@@ -1,4 +1,4 @@
-// tools/kdb/diff/cmd_table.asm — Command Registration Table for Lane A Integration
+// tools/defogger/diff/cmd_table.asm — Command Registration Table for Lane A Integration
 // Pure declarative metadata (zero OS calls). Lane A's command dispatcher can import this
 // module and register the differential debugging subcommands without modifying diff/.
 

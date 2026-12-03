@@ -1,5 +1,5 @@
-// tools/kdb/trace/lz4.asm — Layer 1: Pure-assembly deterministic LZ4 block codec
-// Dependencies: tools/kdb/trace/format.asm (zero OS calls, zero global state)
+// tools/defogger/trace/lz4.asm — Layer 1: Pure-assembly deterministic LZ4 block codec
+// Dependencies: tools/defogger/trace/format.asm (zero OS calls, zero global state)
 // Regions: text
 
 import "format.asm" as fmt

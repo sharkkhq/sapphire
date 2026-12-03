@@ -1,7 +1,7 @@
-// tools/kdb/capture/perf/abi.asm — Layer 0: Linux perf_event_open ABI, AMD Zen 4 PMC/IBS/LBR constants
+// tools/defogger/capture/perf/abi.asm — Layer 0: Linux perf_event_open ABI, AMD Zen 4 PMC/IBS/LBR constants
 // Emits 0 bytes on import. Zero OS calls.
 // References: Linux include/uapi/linux/perf_event.h, AMD PPR Family 19h (pub 55901),
-//             docs/kdb/research/cpu-debug.md §1.2-1.3, §5.7, §7.
+//             docs/defogger/research/cpu-debug.md §1.2-1.3, §5.7, §7.
 
 if_arch x86
     bits 64

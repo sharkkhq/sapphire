@@ -1,4 +1,4 @@
-// tools/kdb/target/kfd/abi.asm — Linux AMDKFD 1.23 UAPI & GFX10.3 CWSR ABI (0 bytes emitted)
+// tools/defogger/target/kfd/abi.asm — Linux AMDKFD 1.23 UAPI & GFX10.3 CWSR ABI (0 bytes emitted)
 // Sources:
 //   - Linux 7.2.15 include/uapi/linux/kfd_ioctl.h (KFD_IOCTL_MAJOR_VERSION=1, MINOR=23)
 //   - Linux 7.2.15 include/uapi/linux/kfd_sysfs.h

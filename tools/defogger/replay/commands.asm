@@ -1,9 +1,9 @@
-// tools/kdb/replay/commands.asm — Command registration table for lane A (tools/kdb/main.asm)
+// tools/defogger/replay/commands.asm — Command registration table for lane A (tools/defogger/main.asm)
 // Pure Kyogre x86-64 assembly. Zero OS calls.
 // Integration hook for lane A:
-//   import "tools/kdb/replay/commands.asm" as rcmd
+//   import "tools/defogger/replay/commands.asm" as rcmd
 //   Iterate rcmd.kdbr_cmd_table[0..rcmd.KDBR_CMD_COUNT) or call rcmd.kdbr_lookup_cmd(name_ptr, name_len)
-//   to dispatch KDBR_CMD_* commands into tools/kdb/{capture/audit,replay/{reverse,verify,controller}}.asm.
+//   to dispatch KDBR_CMD_* commands into tools/defogger/{capture/audit,replay/{reverse,verify,controller}}.asm.
 // Regions: rodata, text
 
 if_arch x86

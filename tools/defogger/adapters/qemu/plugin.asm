@@ -1,18 +1,18 @@
-// tools/kdb/adapters/qemu/plugin.asm — Pure Kyogre x86-64 QEMU TCG Plugin (no libc, no GLib)
+// tools/defogger/adapters/qemu/plugin.asm — Pure Kyogre x86-64 QEMU TCG Plugin (no libc, no GLib)
 // Built via:
-//   ./kyogre as --arch x86 --abi sysv_x64 --format elf64-obj -I . tools/kdb/adapters/qemu/plugin.asm -o libkdb_tcg.o
+//   ./kyogre as --arch x86 --abi sysv_x64 --format elf64-obj -I . tools/defogger/adapters/qemu/plugin.asm -o libkdb_tcg.o
 //   ld -shared libkdb_tcg.o -o libkdb_tcg.so
 //
 // Exports QEMU Plugin API v7 symbols: qemu_plugin_version (7), qemu_plugin_install.
 // Calls QEMU host plugin API via C ABI externs; performs output I/O via raw Linux syscalls.
 // Plugin arguments: out=<path>[,max=<N>]
-// Emits 48-byte QemuTcgEvent records (tools/kdb/replay/schema.asm).
+// Emits 48-byte QemuTcgEvent records (tools/defogger/replay/schema.asm).
 // Honest provenance: TCG instruction exec callbacks run BEFORE execution, so insn events
 // are emitted as attempted (never falsely claiming architectural retirement); discontinuities
 // are captured via qemu_plugin_register_vcpu_discon_cb.
 
 import "std/abi/linux.asm" as sys
-import "tools/kdb/replay/schema.asm" as sch
+import "tools/defogger/replay/schema.asm" as sch
 
 if_arch x86
     bits 64

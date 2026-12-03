@@ -1,7 +1,7 @@
-// tools/kdb/replay/native/replay.asm — Deterministic native rr-style replayer, verifier & checker
-// Dependencies: std/abi/linux.asm, tools/kdb/target/linux/abi/ptrace_x64.asm,
-//               tools/kdb/target/linux/memory.asm, tools/kdb/platform/linux/{sys,io}.asm,
-//               tools/kdb/trace/{format,reader,linux_io}.asm, abi.asm, sys.asm, mem.asm,
+// tools/defogger/replay/native/replay.asm — Deterministic native rr-style replayer, verifier & checker
+// Dependencies: std/abi/linux.asm, tools/defogger/target/linux/abi/ptrace_x64.asm,
+//               tools/defogger/target/linux/memory.asm, tools/defogger/platform/linux/{sys,io}.asm,
+//               tools/defogger/trace/{format,reader,linux_io}.asm, abi.asm, sys.asm, mem.asm,
 //               perf.asm, trace_io.asm
 // Regions: rodata, text
 

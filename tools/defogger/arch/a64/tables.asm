@@ -1,5 +1,5 @@
-// tools/kdb/arch/a64/tables.asm — Layer 0/1: AArch64 decoder & formatter tables
-// Dependencies: tools/kdb/arch/a64/types.asm (0 bytes emitted on import)
+// tools/defogger/arch/a64/tables.asm — Layer 0/1: AArch64 decoder & formatter tables
+// Dependencies: tools/defogger/arch/a64/types.asm (0 bytes emitted on import)
 // Regions: rodata
 
 // ---- Mnemonic IDs ----

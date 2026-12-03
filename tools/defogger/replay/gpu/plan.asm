@@ -1,4 +1,4 @@
-// tools/kdb/replay/gpu/plan.asm — Layer 1: Pure freestanding GPU Replay Plan Builder & Validator
+// tools/defogger/replay/gpu/plan.asm — Layer 1: Pure freestanding GPU Replay Plan Builder & Validator
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // Loads KGRP-tagged KTR_CHUNK_BLOB records from a validated KtrReader into GpuReplayPlan,
 // validates VA non-overlap and BO availability (refusing precisely, never fabricating),

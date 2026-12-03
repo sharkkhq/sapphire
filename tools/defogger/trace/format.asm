@@ -1,5 +1,5 @@
-// tools/kdb/trace/format.asm — Layer 0: KTR v1 & KIDX v1 on-disk structures and constants
-// Emits 0 bytes on import. Specification: docs/kdb/ktr-format.md
+// tools/defogger/trace/format.asm — Layer 0: KTR v1 & KIDX v1 on-disk structures and constants
+// Emits 0 bytes on import. Specification: docs/defogger/ktr-format.md
 // Dependencies: none (genuinely freestanding)
 
 // ---- Magic Numbers (little-endian ASCII) ----

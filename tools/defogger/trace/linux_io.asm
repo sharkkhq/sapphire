@@ -1,6 +1,6 @@
-// tools/kdb/trace/linux_io.asm — Layer 2: Linux x86-64 KtrIoVtable implementation
-// The ONLY file in tools/kdb/trace/ permitted to execute Linux syscalls.
-// Dependencies: std/abi/linux.asm, tools/kdb/trace/io.asm
+// tools/defogger/trace/linux_io.asm — Layer 2: Linux x86-64 KtrIoVtable implementation
+// The ONLY file in tools/defogger/trace/ permitted to execute Linux syscalls.
+// Dependencies: std/abi/linux.asm, tools/defogger/trace/io.asm
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys

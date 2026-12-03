@@ -1,10 +1,10 @@
-// tools/kdb/capture/gpuperf/ktr_emit.asm — Layer 2: GPU Perf / SQTT / SPM -> KTR v1 Emitter
+// tools/defogger/capture/gpuperf/ktr_emit.asm — Layer 2: GPU Perf / SQTT / SPM -> KTR v1 Emitter
 // Emits:
 //   - EVT_GPU_COUNTER (24): per-slot hardware counters with explicit evidence class
 //   - EVT_GPU_WAVE (11): SQTT wave start/end intervals (consumed by TUI/GUI GPU wave lane)
 //   - EVT_GPU_SQTT_INST (25): per-instruction latency, stall cycles & .kdbg source line
 //   - EVT_GPU_SPM_SAMPLE (26): periodic SPM counter time-series samples
-// Dependencies: tools/kdb/api/event.asm, tools/kdb/trace/writer.asm, tools/kdb/capture/gpuperf/abi.asm
+// Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/writer.asm, tools/defogger/capture/gpuperf/abi.asm
 
 import "../../api/event.asm" as ev
 import "../../trace/writer.asm" as wr

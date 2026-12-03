@@ -1,4 +1,4 @@
-// tools/kdb/desc/schema.asm — Layer 0: KHD v1 Binary Hardware Description Schema
+// tools/defogger/desc/schema.asm — Layer 0: KHD v1 Binary Hardware Description Schema
 // Zero dependencies, 0 bytes emitted on import.
 // All offsets in KHD binary images are u32 byte offsets relative to image base (zero host pointers).
 

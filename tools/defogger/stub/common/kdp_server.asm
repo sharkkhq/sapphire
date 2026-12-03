@@ -1,6 +1,6 @@
-// tools/kdb/stub/common/kdp_server.asm — Dual-arch KDP v1 bare-metal stub protocol engine
+// tools/defogger/stub/common/kdp_server.asm — Dual-arch KDP v1 bare-metal stub protocol engine
 // Shared by x86-64 and AArch64 stubs. Zero OS calls, allocation-free, bounded buffers.
-// Dependencies: tools/kdb/target/kdp/proto.asm, tools/kdb/target/kdp/codec.asm, kdp_state.asm
+// Dependencies: tools/defogger/target/kdp/proto.asm, tools/defogger/target/kdp/codec.asm, kdp_state.asm
 // Regions: text
 
 import "../../target/kdp/proto.asm" as proto

@@ -1,5 +1,5 @@
-// tools/kdb/script/pred_stub.asm — Layer 1: Compact KSP1 bare-metal stub predicate compiler, verifier & evaluator
-// Dependencies: tools/kdb/script/types.asm, tools/kdb/script/verifier.asm
+// tools/defogger/script/pred_stub.asm — Layer 1: Compact KSP1 bare-metal stub predicate compiler, verifier & evaluator
+// Dependencies: tools/defogger/script/types.asm, tools/defogger/script/verifier.asm
 // Zero OS calls, zero dynamic allocation, <=256B bytecode, <=32 stack cells.
 // Regions: rodata, text
 

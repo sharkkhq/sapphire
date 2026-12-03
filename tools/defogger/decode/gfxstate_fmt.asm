@@ -1,4 +1,4 @@
-// tools/kdb/decode/gfxstate_fmt.asm — Layer 1: Pure freestanding formatters for GFX draw-state & image inspection
+// tools/defogger/decode/gfxstate_fmt.asm — Layer 1: Pure freestanding formatters for GFX draw-state & image inspection
 // Formats:
 //   - gfx_fmt_draws:        `gpu draws` (draw list + per-draw timeline with EOP timestamps)
 //   - gfx_fmt_draw_state:   `gpu draw <n> state` (full pipeline state, descriptors, preamble)

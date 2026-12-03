@@ -1,4 +1,4 @@
-// tools/kdb/capture/perf/ring.asm — Layer 1: perf_event_open counting groups & mmap ring reader
+// tools/defogger/capture/perf/ring.asm — Layer 1: perf_event_open counting groups & mmap ring reader
 // Dependencies: abi.asm, sys.asm
 // Regions: rodata, text
 

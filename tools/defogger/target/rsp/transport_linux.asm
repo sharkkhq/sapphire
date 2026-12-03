@@ -1,7 +1,7 @@
-// tools/kdb/target/rsp/transport_linux.asm — Linux x86-64 TCP (127.0.0.1) & Unix-domain socket transport for RSP
+// tools/defogger/target/rsp/transport_linux.asm — Linux x86-64 TCP (127.0.0.1) & Unix-domain socket transport for RSP
 // Implements RspTransport vtable (read_fn, write_fn, close_fn) with optional hex transcript logging.
 // Dependencies: std/abi/linux.asm, std/os/linux.asm, std/mem.asm, std/str.asm,
-//               tools/kdb/target/rsp/types.asm, tools/kdb/target/rsp/proto.asm
+//               tools/defogger/target/rsp/types.asm, tools/defogger/target/rsp/proto.asm
 // Regions: text
 
 import "std/abi/linux.asm" as sys

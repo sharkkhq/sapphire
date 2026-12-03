@@ -1,4 +1,4 @@
-// tools/kdb/arch/x86/tables.asm — Compact table-driven x86 16/32/64 opcode & name tables
+// tools/defogger/arch/x86/tables.asm — Compact table-driven x86 16/32/64 opcode & name tables
 // Auto-generated structured read-only tables (region rodata, 0 bytes emitted on import)
 
 // ---- Operand Encoding IDs ----

@@ -1,4 +1,4 @@
-// tools/kdb/contract/offline.asm — Layer 2: Offline KTR v1 Trace Runtime Contract Validator
+// tools/defogger/contract/offline.asm — Layer 2: Offline KTR v1 Trace Runtime Contract Validator
 // Validates KTR v1 header + CRC32C chunks, replays KTR_CHUNK_REG_IMAGE snapshots against
 // KDBG v1 + optional binary image for exact stack_max, GP/SIMD/flags preservation,
 // output definedness, and CPU tier checks.

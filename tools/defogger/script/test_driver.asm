@@ -1,5 +1,5 @@
-// tools/kdb/script/test_driver.asm — Native x86-64 Kscript Test & Benchmark Driver
-// Freestanding ELF64 built with `./kyogre as --arch x86 --abi sysv_x64 --gc -I . tools/kdb/script/test_driver.asm -o kscript_test`.
+// tools/defogger/script/test_driver.asm — Native x86-64 Kscript Test & Benchmark Driver
+// Freestanding ELF64 built with `./kyogre as --arch x86 --abi sysv_x64 --gc -I . tools/defogger/script/test_driver.asm -o kscript_test`.
 // Zero GPU/DRM/display access. Deterministic.
 
 bits 64
@@ -9,13 +9,13 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/fmt.asm" as fmt
-import "tools/kdb/trace/crc.asm" as crc
-import "tools/kdb/script/types.asm" as ks
-import "tools/kdb/script/verifier.asm" as ver
-import "tools/kdb/script/vm.asm" as vm
-import "tools/kdb/script/compiler.asm" as comp
-import "tools/kdb/script/pred_stub.asm" as pstub
-import "tools/kdb/script/pred_jit.asm" as pjit
+import "tools/defogger/trace/crc.asm" as crc
+import "tools/defogger/script/types.asm" as ks
+import "tools/defogger/script/verifier.asm" as ver
+import "tools/defogger/script/vm.asm" as vm
+import "tools/defogger/script/compiler.asm" as comp
+import "tools/defogger/script/pred_stub.asm" as pstub
+import "tools/defogger/script/pred_jit.asm" as pjit
 
 SYS_MPROTECT      = 10
 SYS_CLOCK_GETTIME = 228

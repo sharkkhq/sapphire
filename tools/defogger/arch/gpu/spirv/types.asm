@@ -1,4 +1,4 @@
-// tools/kdb/arch/gpu/spirv/types.asm — Layer 0: SPIR-V 1.x module parser & formatter types
+// tools/defogger/arch/gpu/spirv/types.asm — Layer 0: SPIR-V 1.x module parser & formatter types
 // Dependencies: none (0 bytes emitted on import)
 // Host ISA: freestanding x86-64 (SysV AMD64 ABI)
 

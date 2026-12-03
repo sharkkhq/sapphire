@@ -1,4 +1,4 @@
-// tools/kdb/arch/gpu/rdna/types.asm — Layer 0: AMD RDNA2 (GFX10.3) & RDNA3 (GFX11) decoder types & constants
+// tools/defogger/arch/gpu/rdna/types.asm — Layer 0: AMD RDNA2 (GFX10.3) & RDNA3 (GFX11) decoder types & constants
 // Dependencies: none (0 bytes emitted on import)
 // Host ISA: freestanding x86-64 (SysV AMD64 ABI)
 

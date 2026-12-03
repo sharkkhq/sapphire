@@ -1,4 +1,4 @@
-// tools/kdb/capture/gpuperf/pm4_emit.asm — Layer 1: Freestanding AMD GFX10.3 PM4 Builders
+// tools/defogger/capture/gpuperf/pm4_emit.asm — Layer 1: Freestanding AMD GFX10.3 PM4 Builders
 // for Performance Counters, SQTT (Thread Trace), SPM (Streaming Perf Monitor) & Counter Math.
 // Zero OS calls; operates purely on caller-owned AmdPm4Stream and memory buffers.
 // Citations:

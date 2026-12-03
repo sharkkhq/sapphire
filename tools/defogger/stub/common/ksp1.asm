@@ -1,5 +1,5 @@
-// tools/kdb/stub/common/ksp1.asm — Dual-arch (x86-64 + AArch64) KSP1 in-stub predicate verifier & evaluator
-// Ported from tools/kdb/script/pred_stub.asm for freestanding bare-metal KDP stubs.
+// tools/defogger/stub/common/ksp1.asm — Dual-arch (x86-64 + AArch64) KSP1 in-stub predicate verifier & evaluator
+// Ported from tools/defogger/script/pred_stub.asm for freestanding bare-metal KDP stubs.
 // Zero OS calls, zero dynamic allocation, <=256B bytecode, <=32 stack cells, hard fuel & mem budgets.
 // Dependencies: none
 // Regions: rodata, text
@@ -18,7 +18,7 @@ KSP_OP_COUNT        = 0x2D
 KSP_MAX_FUEL        = 256           // max opcodes evaluated per hit
 KSP_MAX_MEM_READS   = 16            // max fault-safe memory reads per hit
 
-// Value tags (matching tools/kdb/script/types.asm)
+// Value tags (matching tools/defogger/script/types.asm)
 KSP_VAL_U64         = 0
 KSP_VAL_I64         = 1
 KSP_VAL_U8          = 2
