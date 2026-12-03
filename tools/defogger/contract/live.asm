@@ -66,7 +66,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 208
         stack_net 0
     end
     contract ct_live_scan_poison
@@ -103,20 +103,65 @@ region text, align=16
 if_arch x86_64
 
 // ct_live_paint_poison(rdi=pid, rsi=entry_rsp, rdx=len_bytes) -> rax=painted_bytes
+// Fast path: single process_vm_writev(311) using up to 8 iovecs over 512B ct_poison_slab.
+// Top-down guard-page invariant: accept fast path ONLY when rax == total_bytes;
+// otherwise fall back to downward PTRACE_POKEDATA from aligned_rsp - 8.
 ct_live_paint_poison:
     push rbx
     push r12
     push r13
     push r14
-    mov ebx, edi
+    sub rsp, 152                // [0..127]=local_iov[8], [128..143]=remote_iov[1], [144..151]=align
+    mov ebx, edi                // pid
     mov r12, rsi
-    and r12, -8
+    and r12, -8                 // aligned_rsp
     mov r13, rdx
-    and r13, -8
+    and r13, -8                 // total_bytes
+    test r13, r13
+    jz .pp_zero
     cmp r13, 4096
     jbe .pp_go
     mov r13d, 4096
 .pp_go:
+    // Build up to 8 local iovec entries pointing at 512B ct_poison_slab
+    lea r8, [ct_poison_slab]
+    mov rcx, r13                // remaining
+    xor edx, edx                // liovcnt = 0
+.pp_iov_lp:
+    test rcx, rcx
+    jz .pp_iov_done
+    mov rax, rcx
+    cmp rax, 512
+    jbe .pp_iov_chunk
+    mov eax, 512
+.pp_iov_chunk:
+    mov r9, rdx
+    shl r9, 4
+    mov qword [rsp + r9], r8
+    mov qword [rsp + r9 + 8], rax
+    inc rdx
+    sub rcx, rax
+    jmp .pp_iov_lp
+.pp_iov_done:
+    // Remote iovec: { base = aligned_rsp - total_bytes, len = total_bytes }
+    mov rax, r12
+    sub rax, r13
+    mov qword [rsp + 128], rax
+    mov qword [rsp + 136], r13
+
+    // Linux x86-64 process_vm_writev(pid, local_iov, liovcnt, remote_iov, 1, 0)
+    mov edi, ebx
+    mov rsi, rsp
+    // rdx = liovcnt
+    lea r10, [rsp + 128]
+    mov r8d, 1
+    xor r9d, r9d
+    mov eax, 311
+    syscall
+    cmp rax, r13
+    je .pp_fast_ok
+
+    // Fallback: downward PTRACE_POKEDATA preserves guard-page partial-paint semantics
     xor r14d, r14d
 .pp_lp:
     cmp r14, r13
@@ -131,8 +176,14 @@ ct_live_paint_poison:
     js .pp_done
     add r14, 8
     jmp .pp_lp
+.pp_fast_ok:
+    mov r14, r13
+    jmp .pp_done
+.pp_zero:
+    xor r14d, r14d
 .pp_done:
     mov rax, r14
+    add rsp, 152
     pop r14
     pop r13
     pop r12
@@ -733,6 +784,19 @@ ct_live_run:
     pop r12
     pop rbx
     ret
+
+// 512-byte constant poison pattern slab (64 * CT_POISON_PATTERN) in RX segment
+// (kept in text region because consumers emit live.text without live.rodata)
+align 16
+ct_poison_slab:
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
 
 end
 end
