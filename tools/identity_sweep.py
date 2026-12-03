@@ -2,7 +2,7 @@
 """Byte-identity sweep comparing OLD vs NEW kyogre binaries over a fixed corpus.
 
 Compares exit codes, stdout/stderr, and all emitted artifacts (-o, --map, --list,
---defogger, --depfile, --expand, dis outputs, advise outputs, negative diagnostics)
+--defogger, --deps, expand, disasm outputs, check/advise outputs, negative diagnostics)
 in parallel. Caches OLD outputs under .cache/identity_sweep/ keyed by
 (old_bin_sha256, transitive_input_hashes, flags) so repeat runs only execute NEW.
 """
@@ -117,8 +117,8 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
     artifacts_spec: Dict[str, Path] = {}
     cmd: List[str] = [str(binary)]
 
-    if kind == "as":
-        cmd.append("as")
+    if kind in ("build", "as"):
+        cmd.append("build")
         cmd.extend(flags)
         out_bin = tmp_dir / "out.bin"
         artifacts_spec["out.bin"] = out_bin
@@ -135,25 +135,35 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
                 p = tmp_dir / "out.defogger"
                 cmd.extend(["--defogger", str(p)])
                 artifacts_spec["out.defogger"] = p
-            elif extra == "depfile":
+            elif extra in ("deps", "depfile"):
                 p = tmp_dir / "out.d"
-                cmd.extend(["--depfile", str(p)])
+                cmd.extend(["--deps", str(p)])
                 artifacts_spec["out.d"] = p
-            elif extra == "expand":
-                cmd.append("--expand")
         cmd.extend([inp, "-o", str(out_bin)])
+        p = subprocess.run(cmd, cwd=root, capture_output=True)
+    elif kind == "expand":
+        cmd.append("expand")
+        cmd.extend(flags)
+        out_exp = tmp_dir / "out.asm"
+        artifacts_spec["out.asm"] = out_exp
+        cmd.extend([inp, "-o", str(out_exp)])
+        p = subprocess.run(cmd, cwd=root, capture_output=True)
+    elif kind == "check":
+        cmd.append("check")
+        cmd.extend(flags)
+        cmd.append(inp)
         p = subprocess.run(cmd, cwd=root, capture_output=True)
     elif kind == "advise":
         cmd.append("advise")
         cmd.extend(flags)
         cmd.append(inp)
         p = subprocess.run(cmd, cwd=root, capture_output=True)
-    elif kind == "dis":
-        # First assemble the input (using entry["as_flags"]) into tmp_dir/in.bin, then dis it.
-        # Note: for pure dis identity, we assemble with `binary` itself (or a fixed bin?
-        # Assembling with `binary` tests as+dis end-to-end; if `as` already matched, any diff is `dis`).
+    elif kind in ("disasm", "dis"):
+        # First assemble the input (using entry["build_flags"]) into tmp_dir/in.bin, then disasm it.
+        # Assembling with `binary` tests build+disasm end-to-end; if `build` already matched, any diff is `disasm`.
         as_bin = tmp_dir / "dis_in.bin"
-        as_cmd = [str(binary), "as"] + list(entry.get("as_flags", [])) + [inp, "-o", str(as_bin)]
+        build_flags = list(entry.get("build_flags", entry.get("as_flags", [])))
+        as_cmd = [str(binary), "build"] + build_flags + [inp, "-o", str(as_bin)]
         p_as = subprocess.run(as_cmd, cwd=root, capture_output=True)
         if p_as.returncode != 0:
             return {
@@ -162,10 +172,10 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
                 "stderr_sha": hashlib.sha256(_normalize_bytes(p_as.stderr, tmp_dir)).hexdigest(),
                 "stderr_head": _normalize_bytes(p_as.stderr, tmp_dir).decode("utf-8", errors="replace")[:400],
                 "artifacts": {},
-                "stage_err": "as_failed",
+                "stage_err": "build_failed",
             }
         dis_out = tmp_dir / "dis.asm"
-        cmd = [str(binary), "dis"] + flags + [str(as_bin), "-o", str(dis_out)]
+        cmd = [str(binary), "disasm"] + flags + [str(as_bin), "-o", str(dis_out)]
         artifacts_spec["dis.asm"] = dis_out
         p = subprocess.run(cmd, cwd=root, capture_output=True)
     elif kind == "cli":
@@ -203,7 +213,7 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
 def _cache_key(old_sha: str, input_sha: str, entry: dict) -> str:
     payload = json.dumps(
         {
-            "v": 1,
+            "v": 2,
             "old_sha": old_sha,
             "input_sha": input_sha,
             "id": entry["id"],
@@ -211,7 +221,7 @@ def _cache_key(old_sha: str, input_sha: str, entry: dict) -> str:
             "input": entry.get("input", ""),
             "args": entry.get("args", []),
             "flags": entry.get("flags", []),
-            "as_flags": entry.get("as_flags", []),
+            "build_flags": entry.get("build_flags", entry.get("as_flags", [])),
             "artifacts": entry.get("artifacts", []),
             "expect_fail": bool(entry.get("expect_fail", False)),
         },
@@ -331,7 +341,7 @@ def main() -> int:
     for e in entries:
         inp = e.get("input", "")
         if inp:
-            inc_dirs = _extract_include_dirs(ROOT, list(e.get("flags", [])) + list(e.get("as_flags", [])))
+            inc_dirs = _extract_include_dirs(ROOT, list(e.get("flags", [])) + list(e.get("build_flags", e.get("as_flags", []))))
             input_shas[e["id"]] = hasher.hash_tree(ROOT / inp, inc_dirs)
         else:
             input_shas[e["id"]] = ""

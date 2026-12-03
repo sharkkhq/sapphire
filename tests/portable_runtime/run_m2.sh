@@ -63,7 +63,7 @@ run_m2_target() {
     fi
 
     local bin="$TMP/driver_m2_${target}"
-    "$KY" as --abi "$target" -I "$ROOT" "$driver" -o "$bin"
+    "$KY" build --target "$target" -I "$ROOT" "$driver" -o "$bin"
     chmod +x "$bin"
 
     local out_file="$TMP/out_${target}.txt"

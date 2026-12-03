@@ -27,7 +27,7 @@ skip=0
 echo "=== Defogger GPU Breakpoint / Trap Handler Test Suite (Lane B: gpubreak) ==="
 
 # 1. Offline unit test: RDNA2 trap handler decode, s_trap encoding, stop classifier, lane-aware conditions
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/gpubreak/test_gpubreak_offline.asm" -o "$SCRATCH/test_gpubreak_offline"
 chmod +x "$SCRATCH/test_gpubreak_offline"
 off_out="$("$SCRATCH/test_gpubreak_offline")"
@@ -39,7 +39,7 @@ echo "[PASS] offline RDNA2 trap handler decode + s_trap + classifier + lane cond
 pass=$((pass + 1))
 
 # 2. Offline build of pure-Kyogre live GPU breakpoint/watch/memviol fixture + .defogger provenance
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm" \
     --defogger "$SCRATCH/kfd_gpubreak_fixture.defogger" \
     -o "$SCRATCH/kfd_gpubreak_fixture"
@@ -50,7 +50,7 @@ pass=$((pass + 1))
 
 # 3. Offline Defogger CLI `gbreak` registration & not-attached guards
 if [ -x "$DEFOGGER" ]; then
-    gb_out="$("$DEFOGGER" -ex "gbreak list" -ex "gbreak status" -ex "gbreak set 0x1000" -ex "quit")"
+    gb_out="$("$DEFOGGER" -e "gbreak list" -e "gbreak status" -e "gbreak set 0x1000" -e "quit")"
     echo "$gb_out" | grep -q 'gpu_breakpoints=0' || { echo "FAIL: gbreak list: $gb_out"; exit 1; }
     echo "$gb_out" | grep -q 'gbreak: not attached' || { echo "FAIL: gbreak guard: $gb_out"; exit 1; }
     echo "[PASS] offline Defogger gbreak CLI registration and not-attached guards"

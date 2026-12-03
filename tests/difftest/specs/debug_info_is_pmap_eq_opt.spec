@@ -22,7 +22,8 @@ ref_const include once "tests/difftest/fixtures/wp8_core_stub.asm" as core
 arg s cstr
 compare ret0
 
-case match     s="--path-prefix-map=a=b" expect ret0=1
-case no_eq     s="--path-prefix-map"     expect ret0=0
+case match     s="--remap-path=a=b" expect ret0=1
+case no_eq     s="--remap-path"     expect ret0=0
+case legacy    s="--path-prefix-map=a=b" expect ret0=0
 case other_opt s="--defogger"            expect ret0=0
 case empty     s=""                      expect ret0=0

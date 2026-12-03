@@ -675,7 +675,7 @@ def _kyogre_batch_list(bits: int, insns: List[str], tmpdir: str, tag: str) -> Tu
         for ins in insns:
             f.write(ins + "\n")
     p = subprocess.run(
-        [KYOGRE_BIN, "as", "--arch", "x86", "--list", lst, asm, "-o", out],
+        [KYOGRE_BIN, "build", "--target", "x86", "--list", lst, asm, "-o", out],
         text=True,
         capture_output=True,
     )
@@ -765,7 +765,7 @@ def run_kyogre_rejected_parallel(bits: int, insns: List[str]) -> Dict[int, Optio
             with open(asm, "w") as f:
                 f.write(f"bits {bits}\n{ins}\n")
             p = subprocess.run(
-                [KYOGRE_BIN, "as", "--arch", "x86", asm, "-o", out],
+                [KYOGRE_BIN, "build", "--target", "x86", asm, "-o", out],
                 text=True,
                 capture_output=True,
             )

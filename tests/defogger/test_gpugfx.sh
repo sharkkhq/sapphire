@@ -27,16 +27,16 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> 1. Build KHD table, sample_gfx.defogger, defogger-gpuimg & offline GFX capture fixture"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 --remap-path "$ROOT/=" \
     --defogger "$SCRATCH/sample_gfx.defogger" "$FIX/sample_gfx.asm" -o "$SCRATCH/sample_gfx.bin"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune \
     "$ROOT/tools/defogger/ui/gpuimg_gui.asm" -o "$SCRATCH/defogger-gpuimg"
 chmod +x "$SCRATCH/defogger-gpuimg"
 
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target sysv_x64 \
         "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
@@ -46,32 +46,32 @@ python3 -B "$FIX/gen_gfx_fixture.py" "$SCRATCH/sample_gfx.bin" "$SCRATCH/sample_
 
 echo "==> 2. Offline GFX draw-state tracker, .defogger shader hash resolution, LOAD_*, T#/S#, RT/DB & determinism"
 "$DEFOGGER" -g "$SCRATCH/sample_gfx.defogger" \
-    -ex "gpu bin $SCRATCH/sample_gfx.bin" \
-    -ex "gpu capture replay $SCRATCH/gfx_capture.kgpu --khd $SCRATCH/amd_pm4.khd" \
-    -ex "gpu draws" \
-    -ex "gpu draw 0 state" \
-    -ex "gpu draw 0 shaders" \
-    -ex "gpu draw 0 rt" \
-    -ex "gpu draw 0 depth" \
-    -ex "gpu draw 1 state" \
-    -ex "gpu draw 1 rt" \
-    -ex "gpu image 0x10020000" \
-    -ex "gpu image 0x10060000" \
-    -ex "quit" > "$SCRATCH/gfx1.out"
+    -e "gpu bin $SCRATCH/sample_gfx.bin" \
+    -e "gpu capture replay $SCRATCH/gfx_capture.kgpu --khd $SCRATCH/amd_pm4.khd" \
+    -e "gpu draws" \
+    -e "gpu draw 0 state" \
+    -e "gpu draw 0 shaders" \
+    -e "gpu draw 0 rt" \
+    -e "gpu draw 0 depth" \
+    -e "gpu draw 1 state" \
+    -e "gpu draw 1 rt" \
+    -e "gpu image 0x10020000" \
+    -e "gpu image 0x10060000" \
+    -e "quit" > "$SCRATCH/gfx1.out"
 
 "$DEFOGGER" -g "$SCRATCH/sample_gfx.defogger" \
-    -ex "gpu bin $SCRATCH/sample_gfx.bin" \
-    -ex "gpu capture replay $SCRATCH/gfx_capture.kgpu --khd $SCRATCH/amd_pm4.khd" \
-    -ex "gpu draws" \
-    -ex "gpu draw 0 state" \
-    -ex "gpu draw 0 shaders" \
-    -ex "gpu draw 0 rt" \
-    -ex "gpu draw 0 depth" \
-    -ex "gpu draw 1 state" \
-    -ex "gpu draw 1 rt" \
-    -ex "gpu image 0x10020000" \
-    -ex "gpu image 0x10060000" \
-    -ex "quit" > "$SCRATCH/gfx2.out"
+    -e "gpu bin $SCRATCH/sample_gfx.bin" \
+    -e "gpu capture replay $SCRATCH/gfx_capture.kgpu --khd $SCRATCH/amd_pm4.khd" \
+    -e "gpu draws" \
+    -e "gpu draw 0 state" \
+    -e "gpu draw 0 shaders" \
+    -e "gpu draw 0 rt" \
+    -e "gpu draw 0 depth" \
+    -e "gpu draw 1 state" \
+    -e "gpu draw 1 rt" \
+    -e "gpu image 0x10020000" \
+    -e "gpu image 0x10060000" \
+    -e "quit" > "$SCRATCH/gfx2.out"
 
 cmp "$SCRATCH/gfx1.out" "$SCRATCH/gfx2.out"
 
@@ -172,20 +172,20 @@ if [ "${DEFOGGER_GPU_LIVE:-0}" = "1" ]; then
         exit 1
     fi
 
-    nice -n 10 "$KYOGRE" as --arch x86 --path-prefix-map "$ROOT/=" \
-        --defogger "$SCRATCH/amd_cube.defogger" -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target x86 --remap-path "$ROOT/=" \
+        --defogger "$SCRATCH/amd_cube.defogger" \
         "$ROOT/examples/gpu/amd_hw_3d_cube.asm" -o "$SCRATCH/amd_cube"
     chmod +x "$SCRATCH/amd_cube"
 
     flock -w 600 /tmp/kdb-gpu.lock timeout --signal=TERM 30s "$DEFOGGER" -g "$SCRATCH/amd_cube.defogger" \
-        -ex "gpu bin $SCRATCH/amd_cube" \
-        -ex "gpu capture run --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_cube" \
-        -ex "gpu draws" \
-        -ex "gpu draw 0 state" \
-        -ex "gpu draw 0 shaders" \
-        -ex "gpu draw 0 rt" \
-        -ex "gpu draw 0 depth" \
-        -ex "quit" > "$SCRATCH/live.out"
+        -e "gpu bin $SCRATCH/amd_cube" \
+        -e "gpu capture run --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_cube" \
+        -e "gpu draws" \
+        -e "gpu draw 0 state" \
+        -e "gpu draw 0 shaders" \
+        -e "gpu draw 0 rt" \
+        -e "gpu draw 0 depth" \
+        -e "quit" > "$SCRATCH/live.out"
 
     kdb_assert_grep_file "$SCRATCH/live.out" "gfx draws=[1-9]"
     kdb_assert_grep_file "$SCRATCH/live.out" "DRAW_INDEX_AUTO verts=36"

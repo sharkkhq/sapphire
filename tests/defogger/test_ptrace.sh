@@ -48,7 +48,7 @@ assert_not_contains() {
 
 # Build defogger if not already present
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 
@@ -64,7 +64,7 @@ assert_contains "${PHDRS}" "GNU_STACK" "defogger must have PT_GNU_STACK"
 echo "PASS: ELF freestanding W^X verified (${DEFOGGER_SIZE} bytes)"
 
 echo "== 2. Contract verification =="
-ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/main.asm")"
+ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/main.asm")"
 # Verify 0 findings and 0 UNPROVEN on all lane-owned files (main.asm, core/, target/common/, target/linux/, platform/linux/)
 OWNED_FINDINGS="$(grep -E "tools/defogger/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
 if [[ -n "${OWNED_FINDINGS}" ]]; then
@@ -75,7 +75,7 @@ echo "PASS: kyogre advise --contracts clean (0 findings, 0 UNPROVEN on owned fil
 
 echo "== 3. Assemble CPU fixtures =="
 for f in basic sigtrap pagebuf avx sleepy; do
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
+    nice -n 10 "${KYOGRE}" build --target sysv_x64 \
         --map "${SCRATCH}/${f}.map" --list "${SCRATCH}/${f}.list" \
         "${ROOT}/tests/defogger/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
     chmod +x "${SCRATCH}/${f}"
@@ -121,14 +121,14 @@ echo "PASS: break/regs/step/memory/source/hit-twice/exit"
 
 echo "== 5. Test byte restore on delete =="
 OUT2="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" \
-    -ex "run ${SCRATCH}/basic" \
-    -ex "x/1b add_ten" \
-    -ex "break add_ten" \
-    -ex "x/1b add_ten" \
-    -ex "delete 1" \
-    -ex "x/1b add_ten" \
-    -ex "effects" \
-    -ex "kill")"
+    -e "run ${SCRATCH}/basic" \
+    -e "x/1b add_ten" \
+    -e "break add_ten" \
+    -e "x/1b add_ten" \
+    -e "delete 1" \
+    -e "x/1b add_ten" \
+    -e "effects" \
+    -e "kill")"
 # Extract the 3 x/1b lines
 X_LINES="$(grep '^0x0000000000400' <<< "${OUT2}")"
 BYTE_BEFORE="$(sed -n '1p' <<< "${X_LINES}" | awk '{print $2}')"
@@ -142,35 +142,35 @@ echo "PASS: byte restore on delete (${BYTE_BEFORE} -> ${BYTE_PATCHED} -> ${BYTE_
 echo "== 6. Test application SIGTRAP distinguished =="
 AFTER_TRAP_ADDR="$(awk '/sigtrap\.after_trap/{print $1}' "${SCRATCH}/sigtrap.map")"
 OUT3="$("${DEFOGGER}" -m "${SCRATCH}/sigtrap.map" \
-    -ex "run ${SCRATCH}/sigtrap" \
-    -ex "c" \
-    -ex "c")"
+    -e "run ${SCRATCH}/sigtrap" \
+    -e "c" \
+    -e "c")"
 assert_contains "${OUT3}" "stopped by signal 5 (SIGTRAP, application) at ${AFTER_TRAP_ADDR}" "app SIGTRAP must not rewind RIP"
 assert_contains "${OUT3}" "killed by signal 5" "unhandled app SIGTRAP delivered on continue"
 echo "PASS: application SIGTRAP distinguished (RIP not rewound)"
 
 echo "== 7. Test page-boundary partial read =="
 OUT4_PARTIAL="$("${DEFOGGER}" -m "${SCRATCH}/pagebuf.map" \
-    -ex "run ${SCRATCH}/pagebuf" \
-    -ex "break ready_point" \
-    -ex "c" \
-    -ex "x/16b 0x600ff8" \
-    -ex "kill")"
+    -e "run ${SCRATCH}/pagebuf" \
+    -e "break ready_point" \
+    -e "c" \
+    -e "x/16b 0x600ff8" \
+    -e "kill")"
 assert_contains "${OUT4_PARTIAL}" "aa bb cc dd ee ff 11 22" "valid 8 bytes before unmapped page"
 assert_contains "${OUT4_PARTIAL}" "partial read: 8/16 bytes" "partial read across page boundary"
 echo "PASS: page-boundary partial read (8/16 bytes, aa bb cc dd ee ff 11 22)"
 
 echo "== 8. Test hardware breakpoint (hbreak via DR0-DR3) =="
 OUT5="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" \
-    -ex "run ${SCRATCH}/basic" \
-    -ex "hbreak add_ten" \
-    -ex "info break" \
-    -ex "c" \
-    -ex "c" \
-    -ex "info break" \
-    -ex "delete 1" \
-    -ex "effects" \
-    -ex "c")"
+    -e "run ${SCRATCH}/basic" \
+    -e "hbreak add_ten" \
+    -e "info break" \
+    -e "c" \
+    -e "c" \
+    -e "info break" \
+    -e "delete 1" \
+    -e "effects" \
+    -e "c")"
 assert_contains "${OUT5}" "hbreak 1 at " "hbreak set"
 assert_contains "${OUT5}" "hw dr0" "hbreak dr0 slot"
 assert_contains "${OUT5}" "hit hbreak 1 at " "hbreak hit"
@@ -182,11 +182,11 @@ echo "PASS: hardware breakpoint (hbreak DR0, hit twice, clear)"
 
 echo "== 9. Test xregs known AVX values =="
 OUT6="$("${DEFOGGER}" -m "${SCRATCH}/avx.map" \
-    -ex "run ${SCRATCH}/avx" \
-    -ex "break check_point" \
-    -ex "c" \
-    -ex "xregs" \
-    -ex "kill")"
+    -e "run ${SCRATCH}/avx" \
+    -e "break check_point" \
+    -e "c" \
+    -e "xregs" \
+    -e "kill")"
 assert_contains "${OUT6}" "ymm0 = 0x3132333435363738 0x2122232425262728 0x1112131415161718 0x0102030405060708" "ymm0 known value"
 assert_contains "${OUT6}" "ymm1 = 0x0f1e2d3c4b5a6978 0xdeadbeefcafebabe 0x2233445566778899 0xaabbccddeeff0011" "ymm1 known value"
 echo "PASS: xregs AVX YMM0/YMM1 known values"
@@ -198,11 +198,11 @@ SLEEPY_PID=$!
 read -r READY_LINE < "${SCRATCH}/ready.fifo"
 [[ "${READY_LINE}" == "R" ]] || fail "sleepy fixture did not signal readiness"
 OUT7A="$("${DEFOGGER}" -m "${SCRATCH}/sleepy.map" \
-    -ex "attach ${SLEEPY_PID}" \
-    -ex "x/1b spin_lp" \
-    -ex "break spin_lp" \
-    -ex "x/1b spin_lp" \
-    -ex "detach")"
+    -e "attach ${SLEEPY_PID}" \
+    -e "x/1b spin_lp" \
+    -e "break spin_lp" \
+    -e "x/1b spin_lp" \
+    -e "detach")"
 assert_contains "${OUT7A}" "attached pid ${SLEEPY_PID}" "attach to own sleepy fixture"
 assert_contains "${OUT7A}" "detached" "detach succeeded"
 X7A="$(grep '^0x0000000000400' <<< "${OUT7A}")"
@@ -211,9 +211,9 @@ PATCHED_SLEEPY="$(sed -n '2p' <<< "${X7A}" | awk '{print $2}')"
 [[ "${PATCHED_SLEEPY}" == "cc" ]] || fail "expected cc while attached bp active, got '${PATCHED_SLEEPY}'"
 # Re-attach and confirm byte was restored on detach!
 OUT7B="$("${DEFOGGER}" -m "${SCRATCH}/sleepy.map" \
-    -ex "attach ${SLEEPY_PID}" \
-    -ex "x/1b spin_lp" \
-    -ex "kill")"
+    -e "attach ${SLEEPY_PID}" \
+    -e "x/1b spin_lp" \
+    -e "kill")"
 RESTORED_SLEEPY="$(grep '^0x0000000000400' <<< "${OUT7B}" | awk '{print $2}')"
 wait "${SLEEPY_PID}" 2>/dev/null || true
 SLEEPY_PID=""
@@ -221,7 +221,7 @@ SLEEPY_PID=""
 echo "PASS: attach/detach to own fixture + byte restored (${ORIG_SLEEPY} -> cc -> ${RESTORED_SLEEPY})"
 
 echo "== 11. Test bad PID error =="
-OUT8="$("${DEFOGGER}" -ex "attach 999999999")"
+OUT8="$("${DEFOGGER}" -e "attach 999999999")"
 assert_contains "${OUT8}" "error: attach failed" "bad pid error message"
 echo "PASS: bad PID error handled cleanly"
 

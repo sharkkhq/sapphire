@@ -31,9 +31,9 @@ emit gspv.text
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    "$KY" advise --abi "$abi" -I . --contracts --strict "$TMP/wp6_contracts.asm" > "$TMP/adv_strict_${abi}.txt"
-    "$KY" advise --abi "$abi" -I . --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
-    ./bootstrap/kyogre advise --abi "$abi" -I . --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_c_${abi}.txt"
+    "$KY" check --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_strict_${abi}.txt"
+    "$KY" advise --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
+    ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
     if [ "$cnt" -ne 17 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
@@ -359,7 +359,7 @@ EOF
 
 # 4. Build & run native x86-64 (--abi sysv_x64) + dump SPIR-V modules for spirv-val
 mkdir -p "$TMP/spv_mods"
-"$KY" as --abi sysv_x64 -I . --format elf64-obj "$TMP/wp6_wrap_port.asm" -o "$TMP/wp6_x64.o"
+"$KY" build --target sysv_x64 --emit obj "$TMP/wp6_wrap_port.asm" -o "$TMP/wp6_x64.o"
 gcc -O2 "$TMP/wp6_driver.c" "$TMP/wp6_x64.o" -o "$TMP/wp6_drv_x64"
 "$TMP/wp6_drv_x64" "$TMP/out_x64.bin" "$TMP/spv_mods"
 sz_x64="$(wc -c < "$TMP/out_x64.bin")"
@@ -374,9 +374,9 @@ if command -v spirv-val >/dev/null 2>&1; then
     echo "  PASS: spirv-val validated ${mod_cnt}/6 generated SPIR-V 1.0 modules"
 fi
 
-# 5. Build & run emulated AArch64 (--abi aapcs64)
+# 5. Build & run emulated AArch64 (--target aapcs64)
 if [ "$A64_CAN_RUN" = "1" ]; then
-    "$KY" as --abi aapcs64 -I . --format elf64-obj "$TMP/wp6_wrap_port.asm" -o "$TMP/wp6_a64.o"
+    "$KY" build --target aapcs64 --emit obj "$TMP/wp6_wrap_port.asm" -o "$TMP/wp6_a64.o"
     $A64_CC -O2 "$TMP/wp6_driver.c" "$TMP/wp6_a64.o" -o "$TMP/wp6_drv_a64"
     run_a64 "$TMP/wp6_drv_a64" "$TMP/out_a64.bin"
     sz_a64="$(wc -c < "$TMP/out_a64.bin")"
@@ -401,7 +401,7 @@ k_spirv_lower_prov: b gspv.spirv_lower_shader_ir_prov
 emit gspv.text
 end
 EOF
-        "$KY" as --arch aarch64 -I "$TMP/ref" --format elf64-obj "$TMP/wp6_wrap_ref.asm" -o "$TMP/wp6_ref.o"
+        "$KY" build --target aarch64 -I "$TMP/ref" --emit obj "$TMP/wp6_wrap_ref.asm" -o "$TMP/wp6_ref.o"
         $A64_CC -O2 "$TMP/wp6_driver.c" "$TMP/wp6_ref.o" -o "$TMP/wp6_drv_ref"
         run_a64 "$TMP/wp6_drv_ref" "$TMP/out_ref.bin"
         sz_ref="$(wc -c < "$TMP/out_ref.bin")"

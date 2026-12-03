@@ -655,6 +655,12 @@ if_arch aarch64
         stack_max 512
         stack_net 0
     end
+    contract write_expand_with_notes_to
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
     contract write_expand_with_notes
         inputs    state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
@@ -1004,6 +1010,12 @@ elseif_arch x86
         inputs    abi.arg0, abi.arg1, abi.arg2, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 512
+        stack_net 0
+    end
+    contract write_expand_with_notes_to
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
     contract write_expand_with_notes
@@ -5090,13 +5102,24 @@ ext_flush_notes_at:
     end
 
 // write_expand_with_notes()
-// Interleaves elided `:=` notes with `core_emit.we_emit_one_stmt` for `--expand`.
+// Wrapper: calls write_expand_with_notes_to(0) to print to stdout.
 write_expand_with_notes:
+    do portable
+        let a0 @ abi.arg0
+        a0 = 0
+        tail_invoke write_expand_with_notes_to
+    end
+
+align 4
+// write_expand_with_notes_to(arg0=out_path_or_0) -> ret0=0 on success, non-zero on write error
+// Interleaves elided `:=` notes with `core_emit.we_emit_one_stmt` for `expand`.
+write_expand_with_notes_to:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let i @ abi.s0, nlen @ abi.s1, reg_p @ abi.s2, j @ abi.s3, slen @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bin_copy: u64, bin_len: u64, printed: u64, stmts_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bin_copy: u64, bin_len: u64, printed: u64, stmts_p: u64, out_path: u64, ret_val: u64), align 16
+            mem64[stack + frame.out_path] = a0
             i = mem64[state + kyogre.ST_OUT_BUF]
             nlen = mem64[state + kyogre.ST_OUT_LEN]
             mem64[stack + frame.bin_len] = nlen
@@ -5211,11 +5234,33 @@ write_expand_with_notes:
                 end
             end
 
-            a2 = mem64[state + kyogre.ST_OUT_LEN]
-            if a2 ~= 0 then
-                a0 = 1
+            t0 = 0
+            mem64[stack + frame.ret_val] = t0
+            a0 = mem64[stack + frame.out_path]
+            t1 = 0
+            if a0 ~= 0 then
+                t0:32 = mem8[a0]
+                if t0:32 == '-' then
+                    t0:32 = mem8[a0 + 1]
+                    if t0:32 == 0 then
+                        t1 = 1
+                    end
+                end
+            else
+                t1 = 1
+            end
+            if t1 ~= 0 then
+                a2 = mem64[state + kyogre.ST_OUT_LEN]
+                if a2 ~= 0 then
+                    a0 = 1
+                    a1 = mem64[state + kyogre.ST_OUT_BUF]
+                    invoke sys.write_fd
+                end
+            else
                 a1 = mem64[state + kyogre.ST_OUT_BUF]
-                invoke sys.write_fd
+                a2 = mem64[state + kyogre.ST_OUT_LEN]
+                invoke sys.write_file
+                mem64[stack + frame.ret_val] = r0
             end
 
             a1 = mem64[stack + frame.bin_copy]
@@ -5236,6 +5281,7 @@ write_expand_with_notes:
                 a3 += 1
                 a2 -= 1
             end
+            r0 = mem64[stack + frame.ret_val]
         end
         ret
     end

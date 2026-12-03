@@ -1294,7 +1294,7 @@ def build_and_run(
     bin_path = stage_dir / f"driver_{abi}"
 
     asm = subprocess.run(
-        [str(kyogre_bin), "as", "--abi", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), str(driver_path), "-o", str(bin_path)],
+        [str(kyogre_bin), "build", "--target", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), str(driver_path), "-o", str(bin_path)],
         capture_output=True,
         text=True,
     )

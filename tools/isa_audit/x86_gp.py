@@ -239,7 +239,7 @@ def kyogre_assemble(bits: int, lines: Sequence[str], tmpdir: str, tag: str = "a"
         f.write(f"bits {bits}\n")
         for ln in lines:
             f.write(ln + "\n")
-    rc, stdout, stderr = run_cmd([KYOGRE_BIN, "as", "--arch", "x86", src, "-o", out])
+    rc, stdout, stderr = run_cmd([KYOGRE_BIN, "build", "--target", "x86", src, "-o", out])
     if rc != 0:
         return None, (stderr or stdout).strip()
     with open(out, "rb") as f:
@@ -252,7 +252,7 @@ def kyogre_disasm(bits: int, data: bytes, tmpdir: str, tag: str = "d") -> Tuple[
     with open(inp, "wb") as f:
         f.write(data)
     rc, stdout, stderr = run_cmd(
-        [KYOGRE_BIN, "dis", "--arch", "x86", "--bits", str(bits), "--source", inp, "-o", out]
+        [KYOGRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", inp, "-o", out]
     )
     if rc != 0:
         return None, (stderr or stdout).strip()
@@ -2048,7 +2048,7 @@ def run_decode_sweep(
         f.write(buf)
 
     # 1. Batch kyogre dis (listing mode)
-    rc_k, out_k, err_k = run_cmd([KYOGRE_BIN, "dis", "--arch", "x86", "--bits", str(bits), bin_path])
+    rc_k, out_k, err_k = run_cmd([KYOGRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), bin_path])
     if rc_k != 0:
         return {}, [Failure("sweep_err", "sweep", bits, "", f"kyogre dis failed: {err_k}")]
     ky_map = _parse_kyogre_listing(out_k)

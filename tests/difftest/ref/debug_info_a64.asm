@@ -1159,7 +1159,7 @@ record_elf_layout:
 PMAP_MAX = 64
 
 align 4
-// is_pmap_eq_opt(x0=arg) -> x0=1 if starts with "--path-prefix-map=", else 0
+// is_pmap_eq_opt(x0=arg) -> x0=1 if starts with "--remap-path=", else 0
 is_pmap_eq_opt:
     adr x1, .ipm_pfx
     mov x2, 0
@@ -1177,7 +1177,7 @@ is_pmap_eq_opt:
 .ipm_no:
     mov x0, 0
     ret
-.ipm_pfx: byte "--path-prefix-map=", 0
+.ipm_pfx: byte "--remap-path=", 0
 
 align 4
 // add_path_prefix_map(x0=arg_cstr "OLD=NEW") -> x0=1/0

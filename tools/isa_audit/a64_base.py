@@ -918,7 +918,7 @@ def assemble_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) 
         with open(sfile, "w") as f:
             f.write(src)
         r = subprocess.run(
-            [kyogre_bin, "as", "--arch", "aarch64", sfile, "-o", raw],
+            [kyogre_bin, "build", "--target", "aarch64", sfile, "-o", raw],
             capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -936,7 +936,7 @@ def disasm_kyogre(kyogre_bin: str, data: bytes) -> Tuple[Optional[List[str]], st
         with open(raw, "wb") as f:
             f.write(data)
         r = subprocess.run(
-            [kyogre_bin, "dis", "--arch", "aarch64", "--source", raw],
+            [kyogre_bin, "disasm", "--target", "aarch64", "--format", "asm", raw],
             capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -1660,7 +1660,7 @@ def _batch_probe_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = Fal
                 with open(sfile, "w") as f:
                     f.write(src)
                 r = subprocess.run(
-                    [kyogre_bin, "as", "--arch", "aarch64", sfile, "-o", raw],
+                    [kyogre_bin, "build", "--target", "aarch64", sfile, "-o", raw],
                     capture_output=True, text=True
                 )
                 if r.returncode < 0 or r.returncode >= 128:
@@ -2092,7 +2092,7 @@ def _run_branch_range_acceptance(kyogre_bin: str) -> Tuple[int, Dict[str, int], 
                 ko = os.path.join(d, f"br_{idx}.bin")
                 with open(kf, "w") as f:
                     f.write(ksrc)
-                rk = subprocess.run([kyogre_bin, "as", "--arch", "aarch64", kf, "-o", ko],
+                rk = subprocess.run([kyogre_bin, "build", "--target", "aarch64", kf, "-o", ko],
                                     capture_output=True, text=True)
                 if rk.returncode < 0 or rk.returncode >= 128:
                     stats["ky_only"] += 1

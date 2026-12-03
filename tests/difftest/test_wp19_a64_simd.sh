@@ -40,14 +40,14 @@ EOF
 cat src/a64_simd.asm >> "$TMP/wp19_contracts.asm"
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
+    out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
     if [ "$cnt" -ne 34 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP19 strict contracts on $abi (got $cnt/34):"
         printf '%s\n' "$out" | tail -n 30
         exit 1
     fi
-    out_seed="$("$SEED" advise --abi "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
+    out_seed="$("$SEED" advise --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt_seed="$(printf '%s\n' "$out_seed" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
     if [ "$cnt_seed" -ne 34 ] || printf '%s\n' "$out_seed" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: WP19 C17 seed contracts on $abi (got $cnt_seed/34):"
@@ -456,9 +456,9 @@ EOF
 make_enc_driver "src/a64_simd.asm" "$TMP/enc_port.asm"
 make_enc_driver "tests/difftest/ref/a64_simd_a64.asm" "$TMP/enc_ref.asm"
 
-"$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_port.asm" -o "$TMP/enc_x64"
-"$KY" as --abi aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_port.asm" -o "$TMP/enc_a64"
-"$KY" as --abi aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_ref.asm" -o "$TMP/enc_ref"
+"$KY" build --target sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_port.asm" -o "$TMP/enc_x64"
+"$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_port.asm" -o "$TMP/enc_a64"
+"$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_ref.asm" -o "$TMP/enc_ref"
 chmod +x "$TMP/enc_x64" "$TMP/enc_a64" "$TMP/enc_ref"
 
 "$TMP/enc_x64" < "$TMP/corpus.asm" > "$TMP/out_x64.bin"
@@ -634,9 +634,9 @@ python3 -c 'import random; r=random.Random(2026); open("'"$TMP"'/words.bin","wb"
 make_dis_driver "src/a64_simd.asm" "$TMP/dis_port.asm"
 make_dis_driver "tests/difftest/ref/a64_simd_a64.asm" "$TMP/dis_ref.asm"
 
-"$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_port.asm" -o "$TMP/dis_x64"
-"$KY" as --abi aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_port.asm" -o "$TMP/dis_a64"
-"$KY" as --abi aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_ref.asm" -o "$TMP/dis_ref"
+"$KY" build --target sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_port.asm" -o "$TMP/dis_x64"
+"$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_port.asm" -o "$TMP/dis_a64"
+"$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_ref.asm" -o "$TMP/dis_ref"
 chmod +x "$TMP/dis_x64" "$TMP/dis_a64" "$TMP/dis_ref"
 
 "$TMP/dis_x64" < "$TMP/words.bin" > "$TMP/dis_x64.txt"

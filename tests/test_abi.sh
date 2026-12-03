@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 KY="./kyogre"
 
-echo "=== 1. --abi Profiles, if_abi/elseif_abi, Arch Implication & Conflict Checks ==="
+echo "=== 1. Canonical --target Profiles, if_abi/elseif_abi & Strict Rejection Checks ==="
 cat > "$TMP/cond.asm" <<'EOF'
 if_abi sysv_x64
     byte 1
@@ -60,49 +60,41 @@ check_hex() {
 
 for pair in \
     "sysv_x64:0110b0:sysv_x64" \
-    "linux_x86_64:0110b0:sysv_x64" \
     "win64_x64:0220a0:win64_x64" \
-    "windows_x86_64:0220a0:win64_x64" \
     "aapcs64:0310b0:aapcs64" \
-    "linux_aarch64:0310b0:aapcs64" \
     "win64_a64:0420a0:win64_a64" \
-    "win_arm64:0420a0:win64_a64" \
     "darwin_a64:0510c0:darwin_a64" \
-    "macos_aarch64:0510c0:darwin_a64" \
-    "darwin_x64:0610c0:darwin_x64" \
-    "macos_x86_64:0610c0:darwin_x64"
+    "darwin_x64:0610c0:darwin_x64"
 do
-    IFS=':' read -r abi exp canon <<< "$pair"
-    "$KY" as --abi "$abi" --map "$TMP/m.txt" "$TMP/cond.asm" -o "$TMP/out.bin"
-    check_hex "$TMP/out.bin" "$exp" "--abi $abi"
+    IFS=':' read -r tgt exp canon <<< "$pair"
+    "$KY" build --target "$tgt" --map "$TMP/m.txt" "$TMP/cond.asm" -o "$TMP/out.bin"
+    check_hex "$TMP/out.bin" "$exp" "--target $tgt"
     grep -q "^abi:        $canon\$" "$TMP/m.txt" || { echo "FAIL: map missing canonical abi $canon"; cat "$TMP/m.txt"; exit 1; }
 done
 
-# Order-independent shorthand --arch + --abi
-"$KY" as --arch aarch64 --abi win64 "$TMP/cond.asm" -o "$TMP/out.bin"
-check_hex "$TMP/out.bin" "0420a0" "--arch aarch64 --abi win64"
-"$KY" as --abi win64 --arch aarch64 "$TMP/cond.asm" -o "$TMP/out.bin"
-check_hex "$TMP/out.bin" "0420a0" "--abi win64 --arch aarch64"
+# Bare arch canonical targets (x86, aarch64) preserve no-ABI behavior & --map format
+for bare in x86 aarch64; do
+    "$KY" build --target "$bare" --map "$TMP/m0.txt" "$TMP/cond.asm" -o "$TMP/out.bin"
+    check_hex "$TMP/out.bin" "000000" "--target $bare"
+    ! grep -q "^abi:" "$TMP/m0.txt"
+done
 
-# No --abi preserves legacy behavior & --map format
-"$KY" as --arch x86 --map "$TMP/m0.txt" "$TMP/cond.asm" -o "$TMP/out.bin"
-check_hex "$TMP/out.bin" "000000" "no --abi"
-! grep -q "^abi:" "$TMP/m0.txt"
-
-# Conflicting --arch/--abi and unknown ABI must fail
-for bad in \
-    "--arch x86 --abi aapcs64" \
-    "--arch aarch64 --abi sysv_x64" \
-    "--arch x86 --abi darwin_a64" \
-    "--arch aarch64 --abi win64_x64" \
-    "--abi nonexistent_abi"
+# Non-canonical target aliases and unknown targets must fail with exit 2
+for bad_tgt in \
+    linux_x86_64 windows_x86_64 linux_aarch64 win_arm64 macos_aarch64 macos_x86_64 \
+    arm64 amd64 x86_64 none nonexistent_target
 do
-    if "$KY" as $bad "$TMP/cond.asm" -o "$TMP/out.bin" 2>"$TMP/err"; then
-        echo "FAIL: expected failure for $bad"
+    set +e
+    "$KY" build --target "$bad_tgt" "$TMP/cond.asm" -o "$TMP/out.bin" 2>"$TMP/err"
+    rc=$?
+    set -e
+    if [ "$rc" -ne 2 ]; then
+        echo "FAIL: expected exit 2 for --target $bad_tgt, got $rc"
+        cat "$TMP/err"
         exit 1
     fi
 done
-echo "PASS: --abi profiles, if_abi/elseif_abi, implication & conflicts verified"
+echo "PASS: all 8 canonical --target profiles, if_abi/elseif_abi & strict non-canonical rejection (exit 2) verified"
 
 echo "=== 2. *_abixyz.asm Unit Selection, Logical Module Names, -I Precedence & Escape ==="
 mkdir -p "$TMP/unit" "$TMP/inc1" "$TMP/inc2"
@@ -174,35 +166,35 @@ emit worker.text
 EOF
 
 # Without --abi: selects literal worker.asm (0x00)
-"$KY" as --arch x86 "$TMP/unit/app.asm" -o "$TMP/app_raw.bin"
-check_hex "$TMP/app_raw.bin" "00" "no --abi selects literal worker.asm"
+"$KY" build --target x86 "$TMP/unit/app.asm" -o "$TMP/app_raw.bin"
+check_hex "$TMP/app_raw.bin" "00" "no --target selects literal worker.asm"
 
-# --abi sysv_x64: selects worker_abisysv_x64.asm (logical module name `worker`)
-"$KY" as --abi sysv_x64 --map "$TMP/app_sysv.map" "$TMP/unit/app.asm" -o "$TMP/app_sysv.bin"
+# --target sysv_x64: selects worker_abisysv_x64.asm (logical module name `worker`)
+"$KY" build --target sysv_x64 --map "$TMP/app_sysv.map" "$TMP/unit/app.asm" -o "$TMP/app_sysv.bin"
 test "$(od -An -tx1 -N1 "$TMP/app_sysv.bin" | tr -d ' \n')" = "11"
 grep -q "module worker .*worker_abisysv_x64.asm" "$TMP/app_sysv.map"
 
-# --abi win64_x64: selects worker_abiwin64_x64.asm
-"$KY" as --abi win64_x64 --map "$TMP/app_win.map" "$TMP/unit/app.asm" -o "$TMP/app_win.bin"
+# --target win64_x64: selects worker_abiwin64_x64.asm
+"$KY" build --target win64_x64 --map "$TMP/app_win.map" "$TMP/unit/app.asm" -o "$TMP/app_win.bin"
 test "$(od -An -tx1 -N1 "$TMP/app_win.bin" | tr -d ' \n')" = "22"
 grep -q "module worker .*worker_abiwin64_x64.asm" "$TMP/app_win.map"
 
-# --abi aapcs64: selects worker_abiaapcs64.asm + advise verifies its contract
-"$KY" as --abi aapcs64 --map "$TMP/app_a64.map" "$TMP/unit/app.asm" -o "$TMP/app_a64.bin"
+# --target aapcs64: selects worker_abiaapcs64.asm + advise verifies its contract
+"$KY" build --target aapcs64 --map "$TMP/app_a64.map" "$TMP/unit/app.asm" -o "$TMP/app_a64.bin"
 test "$(od -An -tx1 -N1 "$TMP/app_a64.bin" | tr -d ' \n')" = "33"
 grep -q "module worker .*worker_abiaapcs64.asm" "$TMP/app_a64.map"
-"$KY" advise --abi aapcs64 --contracts "$TMP/unit/app.asm" | grep -q '\[PROVEN  \] worker.ret_id'
+"$KY" advise --target aapcs64 --contracts "$TMP/unit/app.asm" | grep -q '\[PROVEN  \] worker.ret_id'
 
-# --abi darwin_x64: no darwin_x64 variant exists -> falls back cleanly to generic worker.asm
-"$KY" as --abi darwin_x64 "$TMP/unit/app.asm" -o "$TMP/app_dar.bin"
+# --target darwin_x64: no darwin_x64 variant exists -> falls back cleanly to generic worker.asm
+"$KY" build --target darwin_x64 "$TMP/unit/app.asm" -o "$TMP/app_dar.bin"
 check_hex "$TMP/app_dar.bin" "00" "darwin_x64 fallback to generic worker.asm"
 
-# Explicit suffixed path escape: literal worker_abisysv_x64.asm under --abi win64_x64
+# Explicit suffixed path escape: literal worker_abisysv_x64.asm under --target win64_x64
 cat > "$TMP/unit/escape.asm" <<'EOF'
 import "worker_abisysv_x64.asm" as w
 emit w.text
 EOF
-"$KY" as --abi win64_x64 --map "$TMP/esc.map" "$TMP/unit/escape.asm" -o "$TMP/esc.bin"
+"$KY" build --target win64_x64 --map "$TMP/esc.map" "$TMP/unit/escape.asm" -o "$TMP/esc.bin"
 test "$(od -An -tx1 -N1 "$TMP/esc.bin" | tr -d ' \n')" = "11"
 grep -q "module w .*worker_abisysv_x64.asm" "$TMP/esc.map"
 
@@ -215,11 +207,11 @@ cat > "$TMP/inc_test.asm" <<'EOF'
 import "modx.asm"
 emit modx.text
 EOF
-"$KY" as --abi sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm" -o "$TMP/inc_a.bin"
+"$KY" build --target sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm" -o "$TMP/inc_a.bin"
 check_hex "$TMP/inc_a.bin" "a1" "-I dir1 generic beats -I dir2 variant"
 # Case B: once dir1 ALSO has the ABI variant, dir1 ABI variant beats dir1 generic!
 printf 'region text\nbyte 0xA9\nend\n' > "$TMP/inc1/modx_abisysv_x64.asm"
-"$KY" as --abi sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm" -o "$TMP/inc_b.bin"
+"$KY" build --target sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm" -o "$TMP/inc_b.bin"
 check_hex "$TMP/inc_b.bin" "a9" "-I dir1 ABI variant beats dir1 generic"
 
 echo "PASS: *_abixyz.asm resolution, logical module naming, escape & -I precedence verified"
@@ -321,10 +313,10 @@ emit imp.text
 EOF
 
 for arch in x86 aarch64; do
-    "$KY" as --arch "$arch" "$TMP/use_direct.asm" -o "$TMP/al_dir_${arch}.bin"
-    "$KY" as --arch "$arch" "$TMP/use_alias.asm" -o "$TMP/al_al_${arch}.bin"
+    "$KY" build --target "$arch" "$TMP/use_direct.asm" -o "$TMP/al_dir_${arch}.bin"
+    "$KY" build --target "$arch" "$TMP/use_alias.asm" -o "$TMP/al_al_${arch}.bin"
     cmp "$TMP/al_dir_${arch}.bin" "$TMP/al_al_${arch}.bin"
-    "$KY" advise --arch "$arch" --contracts "$TMP/use_alias.asm" | grep -q '\[PROVEN  \] use_alias.caller'
+    "$KY" advise --target "$arch" --contracts "$TMP/use_alias.asm" | grep -q '\[PROVEN  \] use_alias.caller'
 done
 
 # ELF64 export of canonical alias must be section-relative (NOT SHN_ABS) and survive ld -shared relocation!
@@ -339,7 +331,7 @@ region text, alloc, exec
     emit imp.text
 end
 EOF
-"$KY" as --arch x86 --format elf64-obj "$TMP/alias_obj.asm" -o "$TMP/alias_obj.o"
+"$KY" build --target x86 --emit obj "$TMP/alias_obj.asm" -o "$TMP/alias_obj.o"
 readelf -Ws "$TMP/alias_obj.o" | grep -E 'FUNC[[:space:]]+GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+pub_inc$'
 if readelf -Ws "$TMP/alias_obj.o" | grep -E 'ABS[[:space:]]+pub_inc'; then
     echo "FAIL: exported alias must not be SHN_ABS"
@@ -356,7 +348,7 @@ alias a = b
 alias b = a
 qword a
 EOF
-if "$KY" as --arch x86 "$TMP/cyc.asm" -o "$TMP/cyc.bin" 2>"$TMP/err"; then
+if "$KY" build --target x86 "$TMP/cyc.asm" -o "$TMP/cyc.bin" 2>"$TMP/err"; then
     echo "FAIL: cyclic alias should fail"
     exit 1
 fi
@@ -364,7 +356,7 @@ cat > "$TMP/unres.asm" <<'EOF'
 alias a = does_not_exist
 qword a
 EOF
-if "$KY" as --arch x86 "$TMP/unres.asm" -o "$TMP/unres.bin" 2>"$TMP/err"; then
+if "$KY" build --target x86 "$TMP/unres.asm" -o "$TMP/unres.bin" 2>"$TMP/err"; then
     echo "FAIL: unresolved alias should fail"
     exit 1
 fi
@@ -440,8 +432,8 @@ EOF
 
 # Verify on ALL 6 canonical ABI profiles (assemble + 100% PROVEN contract + 0 findings)
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    "$KY" as --abi "$abi" "$TMP/abi_sum_run.asm" -o "$TMP/abi_sum_${abi}.bin"
-    "$KY" advise --abi "$abi" --contracts "$TMP/abi_sum_run.asm" > "$TMP/abi_sum_${abi}.ct"
+    "$KY" build --target "$abi" "$TMP/abi_sum_run.asm" -o "$TMP/abi_sum_${abi}.bin"
+    "$KY" advise --target "$abi" --contracts "$TMP/abi_sum_run.asm" > "$TMP/abi_sum_${abi}.ct"
     grep -q '\[PROVEN  \] m.sum_u64' "$TMP/abi_sum_${abi}.ct" || { echo "FAIL contract $abi"; cat "$TMP/abi_sum_${abi}.ct"; exit 1; }
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/abi_sum_${abi}.ct"
 done
@@ -468,8 +460,8 @@ bits 64
 import "abi_sum.asm" as m
 emit m.text
 EOF
-"$KY" as --abi win64_x64 "$TMP/sum_w64_use.asm" -o "$TMP/sum_w64_abi.bin"
-"$KY" as --arch x86 "$TMP/sum_w64_ref.asm" -o "$TMP/sum_w64_ref.bin"
+"$KY" build --target win64_x64 "$TMP/sum_w64_use.asm" -o "$TMP/sum_w64_abi.bin"
+"$KY" build --target x86 "$TMP/sum_w64_ref.asm" -o "$TMP/sum_w64_ref.bin"
 cmp "$TMP/sum_w64_abi.bin" "$TMP/sum_w64_ref.bin"
 
 # Verify out-of-range ABI role (e.g. abi.arg4 on win64_x64, abi.ret1 on win64_x64, abi.fs0 on sysv_x64) is rejected!
@@ -479,7 +471,7 @@ do
     let x @ abi.arg4
 end
 EOF
-if "$KY" as --abi win64_x64 "$TMP/bad_w64_arg.asm" -o "$TMP/bad.bin" 2>/dev/null; then
+if "$KY" build --target win64_x64 "$TMP/bad_w64_arg.asm" -o "$TMP/bad.bin" 2>/dev/null; then
     echo "FAIL: abi.arg4 should be rejected on win64_x64"
     exit 1
 fi
@@ -492,7 +484,7 @@ contract f
 end
 f: ret
 EOF
-if "$KY" as --abi sysv_x64 "$TMP/bad_sysv_fs.asm" -o "$TMP/bad.bin" 2>/dev/null; then
+if "$KY" build --target sysv_x64 "$TMP/bad_sysv_fs.asm" -o "$TMP/bad.bin" 2>/dev/null; then
     echo "FAIL: abi.fs0 should be rejected on sysv_x64"
     exit 1
 fi
@@ -526,12 +518,13 @@ win64_vec_work:
     ret
 EOF
 
-"$KY" as --abi win64_x64 --expand "$TMP/win64_xmm.asm" -o "$TMP/win64_xmm.bin" > "$TMP/win64_xmm.exp"
+"$KY" build --target win64_x64 "$TMP/win64_xmm.asm" -o "$TMP/win64_xmm.bin"
+"$KY" expand --target win64_x64 "$TMP/win64_xmm.asm" > "$TMP/win64_xmm.exp"
 grep -q "movdqu \[rsp + 0x30\], xmm6" "$TMP/win64_xmm.exp"
 grep -q "movdqu \[rsp + 0x40\], xmm7" "$TMP/win64_xmm.exp"
 grep -q "movdqu xmm7, \[rsp + 0x40\]" "$TMP/win64_xmm.exp"
 grep -q "movdqu xmm6, \[rsp + 0x30\]" "$TMP/win64_xmm.exp"
-"$KY" advise --abi win64_x64 --contracts "$TMP/win64_xmm.asm" > "$TMP/win64_xmm.ct"
+"$KY" advise --target win64_x64 --contracts "$TMP/win64_xmm.asm" > "$TMP/win64_xmm.ct"
 grep -q '\[PROVEN  \] win64_xmm.win64_vec_work' "$TMP/win64_xmm.ct" || { cat "$TMP/win64_xmm.ct"; exit 1; }
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/win64_xmm.ct"
 
@@ -551,7 +544,7 @@ bad_xmm:
     end
     ret
 EOF
-"$KY" advise --abi win64_x64 --contracts "$TMP/win64_xmm_bad.asm" | grep -q '\[VIOLATED\] win64_xmm_bad.bad_xmm'
+"$KY" advise --target win64_x64 --contracts "$TMP/win64_xmm_bad.asm" | grep -q '\[VIOLATED\] win64_xmm_bad.bad_xmm'
 
 # Cross-ABI portable frame using abi.lr + abi.s0 + outargs abi.SHADOW_SIZE
 cat > "$TMP/xabi_frame.asm" <<'EOF'
@@ -575,8 +568,8 @@ xabi_fn:
     ret
 EOF
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    "$KY" as --abi "$abi" "$TMP/xabi_frame.asm" -o "$TMP/xabi_frame_${abi}.bin"
-    "$KY" advise --abi "$abi" --contracts "$TMP/xabi_frame.asm" | grep -q '\[PROVEN  \] xabi_frame.xabi_fn'
+    "$KY" build --target "$abi" "$TMP/xabi_frame.asm" -o "$TMP/xabi_frame_${abi}.bin"
+    "$KY" advise --target "$abi" --contracts "$TMP/xabi_frame.asm" | grep -q '\[PROVEN  \] xabi_frame.xabi_fn'
 done
 echo "PASS: x86-64 XMM frame save/restore, Win64 contract proofs, abi.lr/s0/fs0 & shadow outargs verified"
 
@@ -657,7 +650,7 @@ f:
 EOF
 
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    "$KY" as --abi "$abi" "$TMP/layouts.asm" -o "$TMP/layouts_${abi}.bin"
+    "$KY" build --target "$abi" "$TMP/layouts.asm" -o "$TMP/layouts_${abi}.bin"
 done
 
 # Cross-check CInner & COuter offsets/sizes against real C compiler oracle on host
@@ -720,10 +713,10 @@ end
 EOF
 for pair in "sysv_x64:x86" "aapcs64:aarch64"; do
     IFS=':' read -r abi arch <<< "$pair"
-    "$KY" as --abi "$abi" -I . "$TMP/sys_trap_new.asm" -o "$TMP/st_new_${abi}.bin"
-    "$KY" as --arch "$arch" -I . "$TMP/sys_trap_ref.asm" -o "$TMP/st_ref_${abi}.bin"
+    "$KY" build --target "$abi" "$TMP/sys_trap_new.asm" -o "$TMP/st_new_${abi}.bin"
+    "$KY" build --target "$arch" "$TMP/sys_trap_ref.asm" -o "$TMP/st_ref_${abi}.bin"
     cmp "$TMP/st_new_${abi}.bin" "$TMP/st_ref_${abi}.bin"
-    "$KY" advise --abi "$abi" -I . --contracts "$TMP/sys_trap_new.asm" | grep -q '\[PROVEN  \] sys_trap_new.sys_write'
+    "$KY" advise --target "$abi" --contracts "$TMP/sys_trap_new.asm" | grep -q '\[PROVEN  \] sys_trap_new.sys_write'
 done
 
 # 7b. dll_import emits 0 bytes on declaration and byte-identical PE32+ IAT/IDT/ILT/Hint-Name tables when emitted!
@@ -735,7 +728,7 @@ dll_import k32, "KERNEL32.dll"
     ExitProcess
 end
 EOF
-"$KY" as --abi win64_x64 "$TMP/dll_zero.asm" -o "$TMP/dll_zero.bin"
+"$KY" build --target win64_x64 "$TMP/dll_zero.asm" -o "$TMP/dll_zero.bin"
 test "$(wc -c < "$TMP/dll_zero.bin")" -eq 0
 
 cat > "$TMP/dll_new.asm" <<'EOF'
@@ -776,8 +769,8 @@ hn_ExitProcess: word 0
     cstr "ExitProcess"
 EOF
 for abi in win64_x64 win64_a64; do
-    "$KY" as --abi "$abi" "$TMP/dll_new.asm" -o "$TMP/dll_new_${abi}.bin"
-    "$KY" as --abi "$abi" "$TMP/dll_ref.asm" -o "$TMP/dll_ref_${abi}.bin"
+    "$KY" build --target "$abi" "$TMP/dll_new.asm" -o "$TMP/dll_new_${abi}.bin"
+    "$KY" build --target "$abi" "$TMP/dll_ref.asm" -o "$TMP/dll_ref_${abi}.bin"
     cmp "$TMP/dll_new_${abi}.bin" "$TMP/dll_ref_${abi}.bin"
 done
 echo "PASS: sys_trap & dll_import verified byte-for-byte identical (0B on decl, Win64 x64 & ARM64)"
@@ -870,24 +863,24 @@ test_ext:
     ret
 EOF
 
-"$KY" as --abi sysv_x64 "$TMP/ext_new.asm" -o "$TMP/ext_new_x64.bin"
-"$KY" as --arch x86 "$TMP/ext_ref_x64.asm" -o "$TMP/ext_ref_x64.bin"
+"$KY" build --target sysv_x64 "$TMP/ext_new.asm" -o "$TMP/ext_new_x64.bin"
+"$KY" build --target x86 "$TMP/ext_ref_x64.asm" -o "$TMP/ext_ref_x64.bin"
 cmp "$TMP/ext_new_x64.bin" "$TMP/ext_ref_x64.bin"
 
-"$KY" as --abi aapcs64 "$TMP/ext_new.asm" -o "$TMP/ext_new_a64.bin"
-"$KY" as --arch aarch64 "$TMP/ext_ref_a64.asm" -o "$TMP/ext_ref_a64.bin"
+"$KY" build --target aapcs64 "$TMP/ext_new.asm" -o "$TMP/ext_new_a64.bin"
+"$KY" build --target aarch64 "$TMP/ext_ref_a64.asm" -o "$TMP/ext_ref_a64.bin"
 cmp "$TMP/ext_new_a64.bin" "$TMP/ext_ref_a64.bin"
 
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    "$KY" as --abi "$abi" "$TMP/ext_new.asm" -o "$TMP/ext_${abi}.bin"
-    "$KY" advise --abi "$abi" --contracts "$TMP/ext_new.asm" | grep -q '\[PROVEN  \] ext_new.test_ext'
+    "$KY" build --target "$abi" "$TMP/ext_new.asm" -o "$TMP/ext_${abi}.bin"
+    "$KY" advise --target "$abi" --contracts "$TMP/ext_new.asm" | grep -q '\[PROVEN  \] ext_new.test_ext'
 done
 
 # Reject smem store & unsupported AArch64 scale
 printf 'bits 64\ndo\n let p @ rdi, v @ rax\n smem8[p] = v\nend\n' > "$TMP/bad_smem.asm"
-! "$KY" as --abi sysv_x64 "$TMP/bad_smem.asm" -o "$TMP/bad.bin" 2>/dev/null
+! "$KY" build --target sysv_x64 "$TMP/bad_smem.asm" -o "$TMP/bad.bin" 2>/dev/null
 printf 'do\n let p @ x0, i @ x1, v @ x2\n v = mem64[p + i * 2]\nend\n' > "$TMP/bad_sc.asm"
-! "$KY" as --abi aapcs64 "$TMP/bad_sc.asm" -o "$TMP/bad.bin" 2>/dev/null
+! "$KY" build --target aapcs64 "$TMP/bad_sc.asm" -o "$TMP/bad.bin" 2>/dev/null
 echo "PASS: smem8/16/32, scaled indexed memW[p + i * S] & invoke byte-identical & PROVEN across all 6 ABIs"
 
 echo "=== 9. End-to-End Native Execution (x86-64 SysV + AArch64 AAPCS64 ELF64 .o Link) ==="
@@ -1014,15 +1007,15 @@ int main(void) {
 EOF
 
 # x86-64 native execution
-"$KY" as --abi sysv_x64 --format elf64-obj "$TMP/e2e/obj.asm" -o "$TMP/e2e/lib_x64.o"
-"$KY" advise --abi sysv_x64 --contracts "$TMP/e2e/adv.asm" | grep -q '\[PROVEN  \] lib.eval_items'
+"$KY" build --target sysv_x64 --emit obj "$TMP/e2e/obj.asm" -o "$TMP/e2e/lib_x64.o"
+"$KY" advise --target sysv_x64 --contracts "$TMP/e2e/adv.asm" | grep -q '\[PROVEN  \] lib.eval_items'
 $CLANG $CLANG_FLAGS "$TMP/e2e/main.c" "$TMP/e2e/lib_x64.o" -o "$TMP/e2e/run_x64"
 "$TMP/e2e/run_x64" | grep -q "E2E_OK 1148"
 
 # AArch64 native/QEMU execution (when aarch64 toolchain available)
 if [ "$A64_CAN_RUN" = "1" ]; then
-    "$KY" as --abi aapcs64 --format elf64-obj "$TMP/e2e/obj.asm" -o "$TMP/e2e/lib_a64.o"
-    "$KY" advise --abi aapcs64 --contracts "$TMP/e2e/adv.asm" | grep -q '\[PROVEN  \] lib.eval_items'
+    "$KY" build --target aapcs64 --emit obj "$TMP/e2e/obj.asm" -o "$TMP/e2e/lib_a64.o"
+    "$KY" advise --target aapcs64 --contracts "$TMP/e2e/adv.asm" | grep -q '\[PROVEN  \] lib.eval_items'
     "$A64_CC" "$TMP/e2e/main.c" "$TMP/e2e/lib_a64.o" -o "$TMP/e2e/run_a64"
     run_a64 "$TMP/e2e/run_a64" | grep -q "E2E_OK 1148"
 fi
@@ -1085,19 +1078,19 @@ sh_bin:
 EOF
 
 # Verify combo (_gpu + _abi), _gpu only, and byte-identical shader emission!
-"$KY" as --abi sysv_x64 --gpu amd_rdna2 --map "$TMP/gpu_r2.map" "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_r2.bin"
+"$KY" build --target sysv_x64 --gpu amd_rdna2 --map "$TMP/gpu_r2.map" "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_r2.bin"
 test "$(od -An -tx1 -N1 "$TMP/gpu_r2.bin" | tr -d ' \n')" = "22"
 grep -q "^gpu:        amd_rdna2\$" "$TMP/gpu_r2.map"
 grep -q "module gpu .*drv_gpuamd_rdna2.asm" "$TMP/gpu_r2.map"
 
-"$KY" as --abi aapcs64 --gpu adreno_a7xx --map "$TMP/gpu_a1.map" "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_a1.bin"
+"$KY" build --target aapcs64 --gpu adreno_a7xx --map "$TMP/gpu_a1.map" "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_a1.bin"
 test "$(od -An -tx1 -N1 "$TMP/gpu_a1.bin" | tr -d ' \n')" = "a1"
 grep -q "module gpu .*drv_gpuadreno_a7xx_abiaapcs64.asm" "$TMP/gpu_a1.map"
 
-"$KY" as --abi win64_a64 --gpu adreno_a7xx "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_a2.bin"
+"$KY" build --target win64_a64 --gpu adreno_a7xx "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_a2.bin"
 test "$(od -An -tx1 -N1 "$TMP/gpu_a2.bin" | tr -d ' \n')" = "a2"
 
-"$KY" as --abi sysv_x64 --gpu spirv10 "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_spv.bin"
+"$KY" build --target sysv_x64 --gpu spirv10 "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_spv.bin"
 test "$(od -An -tx1 -N1 "$TMP/gpu_spv.bin" | tr -d ' \n')" = "00"
 
 # Byte-identity of `emit s_add as gpu.target` vs explicit `emit s_add as amd_rdna2` / `adreno_a7xx` / `spirv10`
@@ -1113,13 +1106,24 @@ sh: emit s_add as gpu.target
 EOF
 for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10 shader_ir; do
     sed "s/gpu\.target/$tgt/" "$TMP/gpu_unit/sh_dyn.asm" > "$TMP/gpu_unit/sh_exp.asm"
-    "$KY" as --gpu "$tgt" "$TMP/gpu_unit/sh_dyn.asm" -o "$TMP/sh_d_${tgt}.bin"
-    "$KY" as "$TMP/gpu_unit/sh_exp.asm" -o "$TMP/sh_e_${tgt}.bin"
+    "$KY" build --gpu "$tgt" "$TMP/gpu_unit/sh_dyn.asm" -o "$TMP/sh_d_${tgt}.bin"
+    "$KY" build "$TMP/gpu_unit/sh_exp.asm" -o "$TMP/sh_e_${tgt}.bin"
     cmp "$TMP/sh_d_${tgt}.bin" "$TMP/sh_e_${tgt}.bin"
 done
-echo "PASS: --gpu profiles, if_gpu, gpu.* constants, emit as gpu.target & *_gpu*_abi*.asm verified"
+# Non-canonical --gpu aliases must be rejected with exit 2
+for bad_gpu in rdna2 rdna3 adreno spirv unknown_gpu; do
+    set +e
+    "$KY" build --gpu "$bad_gpu" "$TMP/gpu_unit/sh_dyn.asm" -o "$TMP/sh_bad.bin" 2>"$TMP/err"
+    rc=$?
+    set -e
+    if [ "$rc" -ne 2 ]; then
+        echo "FAIL: expected exit 2 for --gpu $bad_gpu, got $rc"
+        exit 1
+    fi
+done
+echo "PASS: canonical --gpu profiles, non-canonical --gpu rejection, if_gpu, gpu.* constants, emit as gpu.target & *_gpu*_abi*.asm verified"
 
-echo "=== 11. Assembly-Time Dead-Routine Elimination (--gc) ==="
+echo "=== 11. Assembly-Time Dead-Routine Elimination (--prune) ==="
 mkdir -p "$TMP/gc_unit"
 
 # 11a. x86-64 raw mode: live + transitive helper + alias chain + data table + fall-through vs dead routines/tables
@@ -1171,8 +1175,10 @@ emit lib.text
 emit anon.text
 EOF
 
-"$KY" as --abi sysv_x64 --map "$TMP/gc_x64_no.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_no.bin"
-"$KY" as --abi sysv_x64 --gc --map "$TMP/gc_x64_yes.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_yes.bin"
+"$KY" build --target sysv_x64 --map "$TMP/gc_x64_no.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_no.bin"
+"$KY" build --target sysv_x64 --prune --map "$TMP/gc_x64_yes.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_yes.bin"
+"$KY" build --target sysv_x64 --prune --no-prune "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_noprune.bin"
+cmp "$TMP/gc_x64_no.bin" "$TMP/gc_x64_noprune.bin"
 SZ_NO=$(wc -c < "$TMP/gc_x64_no.bin")
 SZ_YES=$(wc -c < "$TMP/gc_x64_yes.bin")
 test "$SZ_YES" -lt "$SZ_NO"
@@ -1217,12 +1223,12 @@ _start:
 emit lib.text
 EOF
 
-"$KY" as --abi aapcs64 --map "$TMP/gc_a64_no.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_no.bin"
-"$KY" as --abi aapcs64 --gc --map "$TMP/gc_a64_yes.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_yes.bin"
+"$KY" build --target aapcs64 --map "$TMP/gc_a64_no.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_no.bin"
+"$KY" build --target aapcs64 --prune --map "$TMP/gc_a64_yes.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_yes.bin"
 test "$(wc -c < "$TMP/gc_a64_yes.bin")" -lt "$(wc -c < "$TMP/gc_a64_no.bin")"
 grep -q "^gc:         kept 4/6 imported routines, pruned 2 " "$TMP/gc_a64_yes.map"
 
-# 11c. --format elf64-obj --gc + native C execution (x86-64 SysV & AArch64 AAPCS64)
+# 11c. --emit obj --prune + native C execution (x86-64 SysV & AArch64 AAPCS64)
 cat > "$TMP/gc_unit/obj_x64.asm" <<'EOF'
 bits 64
 import "lib_x64.asm" as lib
@@ -1244,8 +1250,8 @@ int main(void) {
 }
 EOF
 
-"$KY" as --abi sysv_x64 --format elf64-obj "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_no.o"
-"$KY" as --abi sysv_x64 --format elf64-obj --gc "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_yes.o"
+"$KY" build --target sysv_x64 --emit obj "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_no.o"
+"$KY" build --target sysv_x64 --emit obj --prune "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_yes.o"
 test "$(wc -c < "$TMP/gc_obj_yes.o")" -lt "$(wc -c < "$TMP/gc_obj_no.o")"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_fn"
@@ -1266,11 +1272,11 @@ emit lib.text
 end
 EOF
 
-"$KY" as --abi aapcs64 --format elf64-obj "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_no.o"
-"$KY" as --abi aapcs64 --format elf64-obj --gc "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_yes.o"
+"$KY" build --target aapcs64 --emit obj "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_no.o"
+"$KY" build --target aapcs64 --emit obj --prune "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_yes.o"
 test "$(wc -c < "$TMP/gc_a64_yes.o")" -lt "$(wc -c < "$TMP/gc_a64_no.o")"
 if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >/dev/null 2>&1; then
     aarch64-linux-gnu-gcc -static "$TMP/gc_unit/driver.c" "$TMP/gc_a64_yes.o" -o "$TMP/gc_a64_run"
     qemu-aarch64 "$TMP/gc_a64_run"
 fi
-echo "PASS: --gc assembly-time dead-routine elimination verified (x86-64 + AArch64, raw + elf64-obj, fall-through, aliases, native E2E)"
+echo "PASS: --prune assembly-time dead-routine elimination verified (x86-64 + AArch64, raw + elf64-obj, fall-through, aliases, native E2E)"

@@ -40,7 +40,7 @@ record_a64() {
 }
 
 echo "==> [1/5] Contract verification on tools/defogger/diff/ modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/defogger/diff/diff_driver.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$ROOT/tools/defogger/diff/diff_driver.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -F 'tools/defogger/diff/' | grep -v '\.\./' | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -F 'tools/defogger/diff/' | grep -v '\.\./' >&2
     echo "ERROR: contract violation or UNPROVEN in tools/defogger/diff/" >&2
@@ -49,16 +49,16 @@ fi
 echo "[PASS] 0 contract violations, 0 UNPROVEN in tools/defogger/diff/"
 
 echo "==> [2/5] Assembling defogger-diff, amd_pm4.khd, and diff fixtures..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/diff/diff_driver.asm" -o "$SCRATCH/defogger-diff"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/defogger/fixtures/diff/gen_gpu_diff.asm" -o "$SCRATCH/gen_gpu_diff"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/diff/diff_driver.asm" -o "$SCRATCH/defogger-diff"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tests/defogger/fixtures/diff/gen_gpu_diff.asm" -o "$SCRATCH/gen_gpu_diff"
 chmod +x "$SCRATCH/defogger-diff" "$SCRATCH/gen_gpu_diff"
 
 for name in algo_portable algo_bug algo_transient algo_deep_bug algo_simd_bug; do
-    nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target sysv_x64 \
         --defogger "$SCRATCH/${name}_x64.defogger" \
         "$ROOT/tests/defogger/fixtures/diff/${name}.asm" -o "$SCRATCH/${name}_x64"
-    nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target aapcs64 \
         --defogger "$SCRATCH/${name}_a64.defogger" \
         "$ROOT/tests/defogger/fixtures/diff/${name}.asm" -o "$SCRATCH/${name}_a64"
     chmod +x "$SCRATCH/${name}_x64" "$SCRATCH/${name}_a64"
@@ -186,7 +186,7 @@ text_end:
     align 4096
 rw_start:
 ASM
-    nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" "$SCRATCH/bench_1m.asm" -o "$SCRATCH/bench_1m"
+    nice -n 10 "$KYOGRE" build --target aapcs64 "$SCRATCH/bench_1m.asm" -o "$SCRATCH/bench_1m"
     chmod +x "$SCRATCH/bench_1m"
     nice -n 10 timeout 180 qemu-aarch64 -g "${PORTS[5]}" -cpu max "$SCRATCH/bench_1m" </dev/null >/dev/null 2>&1 &
     QPID_1M=$!

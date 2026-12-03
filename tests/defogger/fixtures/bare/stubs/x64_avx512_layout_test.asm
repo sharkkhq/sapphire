@@ -13,7 +13,7 @@
 //      and ZMM16 (+1664) + sets XSTATE_BV |= 0xE7 (+512), executes XRSTOR64 [buf_a], then XSAVE64 [buf_b],
 //      and verifies every patched byte survived the real Zen 4 AVX-512 hardware round-trip.
 //
-// Build: kyogre as --abi sysv_x64 -I . tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm -o avx512_test
+// Build: kyogre build --target sysv_x64 tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm -o avx512_test
 
 bits 64
 org 0x400000

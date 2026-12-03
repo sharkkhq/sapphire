@@ -19,16 +19,16 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> 1. Build AMD & Adreno KHD tables & standalone defogger-gpu driver"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/adreno_a7xx.asm" -o "$SCRATCH/adreno_a7xx.khd"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/capture/gpu_driver.asm" -o "$SCRATCH/defogger-gpu"
 chmod +x "$SCRATCH/defogger-gpu"
 
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target sysv_x64 \
         "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
@@ -37,33 +37,33 @@ fi
 echo "==> 2. Offline KGPU transcript replay, PM4 decode (symbolic/bitfield/raw + nested IB), BO unavailable, calibration & KTR"
 python3 "$ROOT/tests/defogger/fixtures/gpucap/gen_transcript.py" "$SCRATCH/offline.kgpu"
 
-# Run via unified Defogger CLI (-ex batch commands)
+# Run via unified Defogger CLI (-e batch commands)
 "$DEFOGGER" \
-    -ex "gpu capture on --khd $SCRATCH/amd_pm4.khd" \
-    -ex "gpu capture replay $SCRATCH/offline.kgpu --out $SCRATCH/offline1.ktr --khd $SCRATCH/amd_pm4.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 symbolic" \
-    -ex "gpu ib 0 bitfield" \
-    -ex "gpu ib 0 raw" \
-    -ex "gpu ib 1 all" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x10000000" \
-    -ex "gpu bo 0x10020000" \
-    -ex "gpu capture off" \
-    -ex "quit" > "$SCRATCH/offline1.out"
+    -e "gpu capture on --khd $SCRATCH/amd_pm4.khd" \
+    -e "gpu capture replay $SCRATCH/offline.kgpu --out $SCRATCH/offline1.ktr --khd $SCRATCH/amd_pm4.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 symbolic" \
+    -e "gpu ib 0 bitfield" \
+    -e "gpu ib 0 raw" \
+    -e "gpu ib 1 all" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x10000000" \
+    -e "gpu bo 0x10020000" \
+    -e "gpu capture off" \
+    -e "quit" > "$SCRATCH/offline1.out"
 
 # Second run for determinism check
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/offline.kgpu --out $SCRATCH/offline2.ktr --khd $SCRATCH/amd_pm4.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 symbolic" \
-    -ex "gpu ib 0 bitfield" \
-    -ex "gpu ib 0 raw" \
-    -ex "gpu ib 1 all" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x10000000" \
-    -ex "gpu bo 0x10020000" \
-    -ex "quit" > "$SCRATCH/offline2.out"
+    -e "gpu capture replay $SCRATCH/offline.kgpu --out $SCRATCH/offline2.ktr --khd $SCRATCH/amd_pm4.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 symbolic" \
+    -e "gpu ib 0 bitfield" \
+    -e "gpu ib 0 raw" \
+    -e "gpu ib 1 all" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x10000000" \
+    -e "gpu bo 0x10020000" \
+    -e "quit" > "$SCRATCH/offline2.out"
 
 # Determinism: KTR files must be byte-identical
 cmp "$SCRATCH/offline1.ktr" "$SCRATCH/offline2.ktr"
@@ -105,7 +105,7 @@ kdb_assert_grep_file "$SCRATCH/drv.out" "ib_followed=1"
 echo "    OK: offline amdgpu transcript replay, KHD PM4 decode, nested IB, BO unavailable & determinism passed"
 
 echo "==> 2b. Offline MSM (Adreno) & WSL2 DXG raw-ioctl replay (Kyogre Adreno PM4 emitter + edge cases)"
-nice -n 10 "$KYOGRE" as --arch aarch64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target aarch64 \
     "$ROOT/tests/defogger/fixtures/gpucap/emit_adreno_ib.asm" -o "$SCRATCH/emit_adreno_ib"
 chmod +x "$SCRATCH/emit_adreno_ib"
 timeout 10s qemu-aarch64 "$SCRATCH/emit_adreno_ib" > "$SCRATCH/adreno_ibs.bin"
@@ -113,24 +113,24 @@ python3 "$ROOT/tests/defogger/fixtures/gpucap/gen_vendor_transcripts.py" "$SCRAT
 
 # --- MSM (Adreno freedreno DRM) replay + determinism ---
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/msm_adreno.kgpu --out $SCRATCH/msm1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 all" \
-    -ex "gpu ib 1 symbolic" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x20000000" \
-    -ex "gpu bo 0x20020000" \
-    -ex "quit" > "$SCRATCH/msm1.out"
+    -e "gpu capture replay $SCRATCH/msm_adreno.kgpu --out $SCRATCH/msm1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 all" \
+    -e "gpu ib 1 symbolic" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x20000000" \
+    -e "gpu bo 0x20020000" \
+    -e "quit" > "$SCRATCH/msm1.out"
 
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/msm_adreno.kgpu --out $SCRATCH/msm2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 all" \
-    -ex "gpu ib 1 symbolic" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x20000000" \
-    -ex "gpu bo 0x20020000" \
-    -ex "quit" > "$SCRATCH/msm2.out"
+    -e "gpu capture replay $SCRATCH/msm_adreno.kgpu --out $SCRATCH/msm2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 all" \
+    -e "gpu ib 1 symbolic" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x20000000" \
+    -e "gpu bo 0x20020000" \
+    -e "quit" > "$SCRATCH/msm2.out"
 
 cmp "$SCRATCH/msm1.out" "$SCRATCH/msm2.out"
 cmp "$SCRATCH/msm1.ktr" "$SCRATCH/msm2.ktr"
@@ -152,24 +152,24 @@ kdb_assert_grep_file "$SCRATCH/msm1.out" "bo: handle=2 size=4096 domains=0x0 fla
 
 # --- DXG (WSL2 /dev/dxg D3DKMT) replay + determinism ---
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/dxg_adreno.kgpu --out $SCRATCH/dxg1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 all" \
-    -ex "gpu ib 1 symbolic" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x20000000" \
-    -ex "gpu bo 0x20020000" \
-    -ex "quit" > "$SCRATCH/dxg1.out"
+    -e "gpu capture replay $SCRATCH/dxg_adreno.kgpu --out $SCRATCH/dxg1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 all" \
+    -e "gpu ib 1 symbolic" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x20000000" \
+    -e "gpu bo 0x20020000" \
+    -e "quit" > "$SCRATCH/dxg1.out"
 
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/dxg_adreno.kgpu --out $SCRATCH/dxg2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 all" \
-    -ex "gpu ib 1 symbolic" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x20000000" \
-    -ex "gpu bo 0x20020000" \
-    -ex "quit" > "$SCRATCH/dxg2.out"
+    -e "gpu capture replay $SCRATCH/dxg_adreno.kgpu --out $SCRATCH/dxg2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 all" \
+    -e "gpu ib 1 symbolic" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x20000000" \
+    -e "gpu bo 0x20020000" \
+    -e "quit" > "$SCRATCH/dxg2.out"
 
 cmp "$SCRATCH/dxg1.out" "$SCRATCH/dxg2.out"
 cmp "$SCRATCH/dxg1.ktr" "$SCRATCH/dxg2.ktr"
@@ -201,30 +201,30 @@ PY
 
 # --- Synthetic edge cases (truncated structs/arrays, unknown ioctls, unavailable BOs, errno) ---
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/msm_edge.kgpu --out $SCRATCH/msme1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 symbolic" \
-    -ex "quit" > "$SCRATCH/msme1.out"
+    -e "gpu capture replay $SCRATCH/msm_edge.kgpu --out $SCRATCH/msme1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 symbolic" \
+    -e "quit" > "$SCRATCH/msme1.out"
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/msm_edge.kgpu --out $SCRATCH/msme2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 symbolic" \
-    -ex "quit" > "$SCRATCH/msme2.out"
+    -e "gpu capture replay $SCRATCH/msm_edge.kgpu --out $SCRATCH/msme2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 symbolic" \
+    -e "quit" > "$SCRATCH/msme2.out"
 cmp "$SCRATCH/msme1.out" "$SCRATCH/msme2.out"
 cmp "$SCRATCH/msme1.ktr" "$SCRATCH/msme2.ktr"
 kdb_assert_grep_file "$SCRATCH/msme1.out" "submits=2 bos=0 vas=1 ctxs=0 ioctls=5 cals=0"
 kdb_assert_grep_file "$SCRATCH/msme1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
 
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 symbolic" \
-    -ex "quit" > "$SCRATCH/dxge1.out"
+    -e "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 symbolic" \
+    -e "quit" > "$SCRATCH/dxge1.out"
 "$DEFOGGER" \
-    -ex "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 symbolic" \
-    -ex "quit" > "$SCRATCH/dxge2.out"
+    -e "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
+    -e "gpu submits" \
+    -e "gpu ib 0 symbolic" \
+    -e "quit" > "$SCRATCH/dxge2.out"
 cmp "$SCRATCH/dxge1.out" "$SCRATCH/dxge2.out"
 cmp "$SCRATCH/dxge1.ktr" "$SCRATCH/dxge2.ktr"
 kdb_assert_grep_file "$SCRATCH/dxge1.out" "submits=2 bos=1 vas=0 ctxs=0 ioctls=6 cals=0"
@@ -285,18 +285,18 @@ if [ -n "$BUSY_GPU" ]; then
 fi
 
 # Build smallest suitable Kyogre GPU compute-ring program with branch ./kyogre
-nice -n 10 "$KYOGRE" as --arch x86 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target x86 \
     "$ROOT/examples/gpu/amd_phase1.asm" -o "$SCRATCH/amd_phase1"
 chmod +x "$SCRATCH/amd_phase1"
 
 # Run live ptrace capture under defogger with bounded timeout
 timeout 15s nice -n 10 "$DEFOGGER" \
-    -ex "gpu capture run --out $SCRATCH/live.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_phase1" \
-    -ex "gpu submits" \
-    -ex "gpu ib 0 all" \
-    -ex "gpu timeline" \
-    -ex "gpu bo 0x10000000" \
-    -ex "quit" > "$SCRATCH/live.out"
+    -e "gpu capture run --out $SCRATCH/live.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_phase1" \
+    -e "gpu submits" \
+    -e "gpu ib 0 all" \
+    -e "gpu timeline" \
+    -e "gpu bo 0x10000000" \
+    -e "quit" > "$SCRATCH/live.out"
 
 # Verify live capture assertions
 kdb_assert_grep_file "$SCRATCH/live.out" "gpu capture: complete"

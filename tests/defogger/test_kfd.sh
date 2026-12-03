@@ -25,7 +25,7 @@ skip=0
 echo "=== Defogger KFD Wave-Debug Test Suite ==="
 
 # 1. Offline unit test: KFD 1.23 ABI + GFX10.3 CWSR parser + RDNA2 wave PC disassembly
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/test_cwsr_driver.asm" -o "$SCRATCH/test_cwsr_driver"
 chmod +x "$SCRATCH/test_cwsr_driver"
 cwsr_out="$("$SCRATCH/test_cwsr_driver")"
@@ -34,7 +34,7 @@ echo "[PASS] offline KFD ABI + GFX10.3 CWSR + RDNA2 disas ($cwsr_out)"
 pass=$((pass + 1))
 
 # 2. Offline unit test: signal-handler cleanup path with mock ioctl/close vtable
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/test_kfd_sig_driver.asm" -o "$SCRATCH/test_kfd_sig_driver"
 chmod +x "$SCRATCH/test_kfd_sig_driver"
 sig_out="$("$SCRATCH/test_kfd_sig_driver")"
@@ -46,7 +46,7 @@ echo "[PASS] offline KFD signal-handler cleanup path ($sig_out)"
 pass=$((pass + 1))
 
 # 2b. Offline unit test: declarative device/kernel hazard guard (mocked uname + device/queue snapshots)
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/test_kfd_hazard_driver.asm" -o "$SCRATCH/test_kfd_hazard_driver"
 chmod +x "$SCRATCH/test_kfd_hazard_driver"
 haz_out="$("$SCRATCH/test_kfd_hazard_driver")"
@@ -74,13 +74,13 @@ echo "[PASS] offline KFD declarative device/kernel hazard guard (13 checks, soun
 pass=$((pass + 1))
 
 # 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .defogger)
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
 chmod +x "$SCRATCH/kfd_idle"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_compute.asm" -o "$SCRATCH/kfd_compute"
 chmod +x "$SCRATCH/kfd_compute"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     --defogger "$SCRATCH/kfd_spin.defogger" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
@@ -89,11 +89,11 @@ pass=$((pass + 1))
 
 # 4. Offline Defogger CLI `gpu` command registration, guards, & .defogger shader provenance mapping
 if [ -x "$DEFOGGER" ]; then
-    gpu_help="$("$DEFOGGER" -ex "gpu attach" -ex "gpu info" -ex "gpu shader foo 0x1000" -ex "quit")"
+    gpu_help="$("$DEFOGGER" -e "gpu attach" -e "gpu info" -e "gpu shader foo 0x1000" -e "quit")"
     echo "$gpu_help" | grep -q 'gpu: no target pid' || { echo "FAIL: gpu attach guard missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: not attached' || { echo "FAIL: gpu not-attached error missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: no .defogger loaded' || { echo "FAIL: gpu no-defogger guard missing: $gpu_help"; exit 1; }
-    gpu_sh="$("$DEFOGGER" -g "$SCRATCH/kfd_spin.defogger" -ex "gpu shader kfd_spin.kfd_spin 0x700000000000" -ex "gpu shader 0 0x700000001000" -ex "gpu shader nonexistent 0x1000" -ex "quit")"
+    gpu_sh="$("$DEFOGGER" -g "$SCRATCH/kfd_spin.defogger" -e "gpu shader kfd_spin.kfd_spin 0x700000000000" -e "gpu shader 0 0x700000001000" -e "gpu shader nonexistent 0x1000" -e "quit")"
     echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000000000 size=256' || { echo "FAIL: gpu shader by name: $gpu_sh"; exit 1; }
     echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000001000 size=256' || { echo "FAIL: gpu shader by id: $gpu_sh"; exit 1; }
     echo "$gpu_sh" | grep -q 'gpu: shader not found in .defogger' || { echo "FAIL: gpu shader missing guard: $gpu_sh"; exit 1; }
@@ -193,12 +193,12 @@ try:
     assert line == b"READY\n", f"unexpected inferior line: {line!r}"
     kdb_p = subprocess.Popen(
         [kdb_bin,
-         "-ex", f"attach {inf.pid}",
-         "-ex", "gpu attach",
-         "-ex", "gpu info",
-         "-ex", "gpu detach",
-         "-ex", "detach",
-         "-ex", "quit"],
+         "-e", f"attach {inf.pid}",
+         "-e", "gpu attach",
+         "-e", "gpu info",
+         "-e", "gpu detach",
+         "-e", "detach",
+         "-e", "quit"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     rc = graceful_wait(kdb_p, "kdb", deadline_s=8.0, grace_s=5.0)
@@ -367,18 +367,18 @@ try:
     pid, gpu, qid, shader_va, out_va = m.groups()
     kdb_p = subprocess.Popen(
         [kdb_bin, "-g", defogger_path,
-         "-ex", f"attach {pid}",
-         "-ex", "gpu attach",
-         "-ex", f"gpu shader kfd_spin.kfd_spin {shader_va}",
-         "-ex", "gpu events",
-         "-ex", "gpu suspend",
-         "-ex", "gpu waves",
-         "-ex", "gpu wave 0 regs",
-         "-ex", "gpu wave 0 disas 6",
-         "-ex", "gpu resume",
-         "-ex", "gpu detach",
-         "-ex", "detach",
-         "-ex", "quit"],
+         "-e", f"attach {pid}",
+         "-e", "gpu attach",
+         "-e", f"gpu shader kfd_spin.kfd_spin {shader_va}",
+         "-e", "gpu events",
+         "-e", "gpu suspend",
+         "-e", "gpu waves",
+         "-e", "gpu wave 0 regs",
+         "-e", "gpu wave 0 disas 6",
+         "-e", "gpu resume",
+         "-e", "gpu detach",
+         "-e", "detach",
+         "-e", "quit"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     rc = graceful_wait(kdb_p, "kdb", deadline_s=8.0, grace_s=5.0)

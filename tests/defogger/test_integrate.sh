@@ -81,12 +81,12 @@ wait_for_listen() {
 }
 
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 
 echo "== 1. Declarative command table & generated help =="
-HELP_OUT="$("${DEFOGGER}" -ex "help")"
+HELP_OUT="$("${DEFOGGER}" -e "help")"
 assert_contains "${HELP_OUT}" "defogger commands:" "help header"
 assert_contains "${HELP_OUT}" "target native | remote" "target command in generated help"
 assert_contains "${HELP_OUT}" "cond <bp_id> <kscript>" "cond command in generated help"
@@ -96,7 +96,7 @@ assert_contains "${HELP_OUT}" "source <file.ks|file.kdb>" "source command in gen
 echo "PASS: declarative command table & generated help"
 
 echo "== 2. Exact rwatch: same-value write must NOT be reported as read =="
-nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
+nice -n 10 "${KYOGRE}" build --target sysv_x64 \
     --map "${SCRATCH}/rwatch_sameval.map" \
     "${ROOT}/tests/defogger/fixtures/cpu/rwatch_sameval.asm" -o "${SCRATCH}/rwatch_sameval"
 chmod +x "${SCRATCH}/rwatch_sameval"
@@ -104,13 +104,13 @@ AFTER_SAME_WR="$(sym_addr "${SCRATCH}/rwatch_sameval.map" "rwatch_sameval.after_
 AFTER_READ="$(sym_addr "${SCRATCH}/rwatch_sameval.map" "rwatch_sameval.after_read")"
 
 OUT_RW="$("${DEFOGGER}" -m "${SCRATCH}/rwatch_sameval.map" \
-    -ex "run ${SCRATCH}/rwatch_sameval" \
-    -ex "break before_test" \
-    -ex "c" \
-    -ex "rwatch g_val 8" \
-    -ex "c" \
-    -ex "regs rcx" \
-    -ex "c")"
+    -e "run ${SCRATCH}/rwatch_sameval" \
+    -e "break before_test" \
+    -e "c" \
+    -e "rwatch g_val 8" \
+    -e "c" \
+    -e "regs rcx" \
+    -e "c")"
 assert_not_contains "${OUT_RW}" "hit watchpoint 2 at ${AFTER_SAME_WR}" "same-value write must NOT trigger rwatch"
 assert_contains "${OUT_RW}" "hit watchpoint 2 at ${AFTER_READ}" "real read MUST trigger rwatch at after_read"
 assert_contains "${OUT_RW}" "rcx=0x1122334455667788" "rcx holds read value"
@@ -118,22 +118,22 @@ assert_contains "${OUT_RW}" "exited with code 0" "rwatch_sameval exited 0"
 echo "PASS: exact rwatch (same-value write ignored, real read caught)"
 
 echo "== 3. Threaded AMD bpext range watchpoints propagated on clone =="
-CAPS_OUT="$("${DEFOGGER}" -ex "caps")"
+CAPS_OUT="$("${DEFOGGER}" -e "caps")"
 if grep -Fq "amd_range_watch: available" <<< "${CAPS_OUT}"; then
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
+    nice -n 10 "${KYOGRE}" build --target sysv_x64 \
         --map "${SCRATCH}/threads_range.map" \
         "${ROOT}/tests/defogger/fixtures/cpu/threads_range.asm" -o "${SCRATCH}/threads_range"
     chmod +x "${SCRATCH}/threads_range"
     WORKER_AFTER="$(sym_addr "${SCRATCH}/threads_range.map" "threads_range.worker_after_write")"
 
     OUT_TR="$("${DEFOGGER}" -m "${SCRATCH}/threads_range.map" \
-        -ex "run ${SCRATCH}/threads_range" \
-        -ex "break before_clone" \
-        -ex "c" \
-        -ex "watch g_range64 64" \
-        -ex "c" \
-        -ex "info threads" \
-        -ex "c")"
+        -e "run ${SCRATCH}/threads_range" \
+        -e "break before_clone" \
+        -e "c" \
+        -e "watch g_range64 64" \
+        -e "c" \
+        -e "info threads" \
+        -e "c")"
     assert_contains "${OUT_TR}" "watchpoint 2 at " "64B range watchpoint set before clone"
     assert_contains "${OUT_TR}" "hit watchpoint 2 at ${WORKER_AFTER}" "range watchpoint propagated to cloned worker thread"
     assert_contains "${OUT_TR}" "exited with code 0" "threads_range exited 0"
@@ -143,7 +143,7 @@ else
 fi
 
 echo "== 4. Kscript: cond (native JIT), eval, assert, source/-x .ks exit status =="
-nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
+nice -n 10 "${KYOGRE}" build --target sysv_x64 \
     --map "${SCRATCH}/basic.map" --defogger "${SCRATCH}/basic.defogger" \
     "${ROOT}/tests/defogger/fixtures/cpu/basic.asm" -o "${SCRATCH}/basic"
 chmod +x "${SCRATCH}/basic"
@@ -157,17 +157,17 @@ assert { mem64(0x1000) known? not } "unmapped mem is unknown"
 EOF
 
 OUT_KS="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" \
-    -ex "run ${SCRATCH}/basic" \
-    -ex "break add_ten" \
-    -ex "cond 1 reg.rdi 10 =" \
-    -ex "c" \
-    -ex "regs rdi" \
-    -ex "eval reg.rbx" \
-    -ex "eval mem64(sym(\"g_buf\"))" \
-    -ex "eval mem64(0x1000)" \
-    -ex "source ${SCRATCH}/check_ok.ks" \
-    -ex "info break" \
-    -ex "c")"
+    -e "run ${SCRATCH}/basic" \
+    -e "break add_ten" \
+    -e "cond 1 reg.rdi 10 =" \
+    -e "c" \
+    -e "regs rdi" \
+    -e "eval reg.rbx" \
+    -e "eval mem64(sym(\"g_buf\"))" \
+    -e "eval mem64(0x1000)" \
+    -e "source ${SCRATCH}/check_ok.ks" \
+    -e "info break" \
+    -e "c")"
 assert_contains "${OUT_KS}" "condition set on breakpoint 1 (kscript, native jit)" "native JIT predicate installed"
 assert_contains "${OUT_KS}" "rdi=0x000000000000000a" "Kscript cond skipped rdi=0 and stopped at rdi=10"
 assert_contains "${OUT_KS}" "0x1122334455667788" "eval reg.rbx and mem64(sym)"
@@ -178,9 +178,9 @@ assert_contains "${OUT_KS}" "exited with code 42" "basic exited 42"
 
 # Failing assert must return exit code 1; unknown assert must return exit code 2 (inconclusive)
 set +e
-"${DEFOGGER}" -ex "assert 1 2 =" >/dev/null
+"${DEFOGGER}" -e "assert 1 2 =" >/dev/null
 RC_FAIL=$?
-"${DEFOGGER}" -ex "assert unknown" >/dev/null
+"${DEFOGGER}" -e "assert unknown" >/dev/null
 RC_UNK=$?
 cat > "${SCRATCH}/fail.ks" <<'EOF'
 assert { 1 2 = } "intentional fail"
@@ -194,9 +194,9 @@ set -e
 echo "PASS: Kscript cond (native JIT), eval, assert, source/-x .ks exit status (fail=1, unknown=2)"
 
 echo "== 5. Headless QEMU target remote (RSP): x86-64 & AArch64 uniform command parity =="
-nice -n 10 "${KYOGRE}" as --arch x86 --abi sysv_x64 -I "${ROOT}" --map "${SCRATCH}/user_x64.map" \
+nice -n 10 "${KYOGRE}" build --target sysv_x64 --map "${SCRATCH}/user_x64.map" \
     "${ROOT}/tests/defogger/fixtures/bare/user_x64.asm" -o "${SCRATCH}/user_x64"
-nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" --map "${SCRATCH}/user_a64.map" \
+nice -n 10 "${KYOGRE}" build --target aarch64 --map "${SCRATCH}/user_a64.map" \
     "${ROOT}/tests/defogger/fixtures/bare/user_a64.asm" -o "${SCRATCH}/user_a64"
 chmod +x "${SCRATCH}/user_x64" "${SCRATCH}/user_a64"
 
@@ -274,12 +274,12 @@ echo "PASS: headless QEMU target remote (RSP) x86-64 & AArch64 uniform parity"
 echo "== 6. Headless QEMU target kdp: x86-64 & AArch64 uniform command parity =="
 X64_IMG="${SCRATCH}/x64_stub.img"
 X64_MAP="${SCRATCH}/x64_stub.map"
-nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" \
+nice -n 10 "${KYOGRE}" build --target x86 \
     "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_image.asm" -o "${X64_IMG}" --map "${X64_MAP}"
 
 A64_IMG="${SCRATCH}/a64_stub.bin"
 A64_MAP="${SCRATCH}/a64_stub.map"
-nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" \
+nice -n 10 "${KYOGRE}" build --target aarch64 \
     "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_image.asm" -o "${A64_IMG}" --map "${A64_MAP}"
 
 KDP_X64_SW="$(sym_addr "${X64_MAP}" "x64_image.payload_sw_bp")"

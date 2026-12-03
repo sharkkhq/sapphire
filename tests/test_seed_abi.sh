@@ -25,12 +25,12 @@ parity_raw() {
     shift
     local seed_out="$TMP/seed.bin"
     local self_out="$TMP/self.bin"
-    if ! "$SEED" as "$@" -o "$seed_out" 2>"$TMP/seed.err"; then
+    if ! "$SEED" build "$@" -o "$seed_out" 2>"$TMP/seed.err"; then
         echo "FAIL ($label): seed failed:"
         cat "$TMP/seed.err"
         exit 1
     fi
-    if ! "$SELF" as "$@" -o "$self_out" 2>"$TMP/self.err"; then
+    if ! "$SELF" build "$@" -o "$self_out" 2>"$TMP/self.err"; then
         echo "FAIL ($label): self-host failed:"
         cat "$TMP/self.err"
         exit 1
@@ -49,12 +49,12 @@ parity_obj() {
     shift
     local seed_out="$TMP/seed.o"
     local self_out="$TMP/self.o"
-    if ! "$SEED" as --format elf64-obj "$@" -o "$seed_out" 2>"$TMP/seed.err"; then
+    if ! "$SEED" build --emit obj "$@" -o "$seed_out" 2>"$TMP/seed.err"; then
         echo "FAIL ($label): seed elf64-obj failed:"
         cat "$TMP/seed.err"
         exit 1
     fi
-    if ! "$SELF" as --format elf64-obj "$@" -o "$self_out" 2>"$TMP/self.err"; then
+    if ! "$SELF" build --emit obj "$@" -o "$self_out" 2>"$TMP/self.err"; then
         echo "FAIL ($label): self-host elf64-obj failed:"
         cat "$TMP/self.err"
         exit 1
@@ -71,18 +71,36 @@ parity_obj() {
 parity_neg() {
     local label="$1"
     shift
-    if "$SEED" as "$@" -o "$TMP/neg_seed.bin" 2>/dev/null; then
+    if "$SEED" build "$@" -o "$TMP/neg_seed.bin" 2>/dev/null; then
         echo "FAIL ($label): seed unexpectedly accepted negative case"
         exit 1
     fi
-    if "$SELF" as "$@" -o "$TMP/neg_self.bin" 2>/dev/null; then
+    if "$SELF" build "$@" -o "$TMP/neg_self.bin" 2>/dev/null; then
         echo "FAIL ($label): self-host unexpectedly accepted negative case"
         exit 1
     fi
     NEG_CNT=$((NEG_CNT + 1))
 }
 
-echo "=== 1. --abi Profiles, Aliases, if_abi/elseif_abi, --map Parity ==="
+# Require BOTH seed and self-host to reject a CLI usage error with exit 2
+parity_neg_cli() {
+    local label="$1"
+    shift
+    local rc_seed=0 rc_self=0
+    set +e
+    "$SEED" build "$@" -o "$TMP/neg_seed.bin" 2>/dev/null
+    rc_seed=$?
+    "$SELF" build "$@" -o "$TMP/neg_self.bin" 2>/dev/null
+    rc_self=$?
+    set -e
+    if [ "$rc_seed" -ne 2 ] || [ "$rc_self" -ne 2 ]; then
+        echo "FAIL ($label): expected exit 2 from both seed ($rc_seed) and self-host ($rc_self)"
+        exit 1
+    fi
+    NEG_CNT=$((NEG_CNT + 1))
+}
+
+echo "=== 1. Canonical --target Profiles, if_abi/elseif_abi, --map Parity ==="
 cat > "$TMP/cond.asm" <<'EOF'
 if_abi sysv_x64
     byte 1
@@ -123,40 +141,21 @@ if_abi none
 end
 EOF
 
-for pair in \
-    "sysv_x64:sysv_x64" \
-    "linux_x86_64:sysv_x64" \
-    "sysv_amd64:sysv_x64" \
-    "win64_x64:win64_x64" \
-    "windows_x86_64:win64_x64" \
-    "aapcs64:aapcs64" \
-    "linux_aarch64:aapcs64" \
-    "sysv_aarch64:aapcs64" \
-    "win64_a64:win64_a64" \
-    "windows_aarch64:win64_a64" \
-    "win_arm64:win64_a64" \
-    "darwin_a64:darwin_a64" \
-    "macos_aarch64:darwin_a64" \
-    "darwin_x64:darwin_x64" \
-    "macos_x86_64:darwin_x64"
-do
-    IFS=':' read -r abi canon <<< "$pair"
-    parity_raw "cond --abi $abi" --abi "$abi" "$TMP/cond.asm"
-    "$SEED" as --abi "$abi" --map "$TMP/m_seed.txt" "$TMP/cond.asm" -o "$TMP/m_seed.bin"
-    "$SELF" as --abi "$abi" --map "$TMP/m_self.txt" "$TMP/cond.asm" -o "$TMP/m_self.bin"
+for canon in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
+    parity_raw "cond --target $canon" --target "$canon" "$TMP/cond.asm"
+    "$SEED" build --target "$canon" --map "$TMP/m_seed.txt" "$TMP/cond.asm" -o "$TMP/m_seed.bin"
+    "$SELF" build --target "$canon" --map "$TMP/m_self.txt" "$TMP/cond.asm" -o "$TMP/m_self.bin"
     grep -q "^abi:        $canon\$" "$TMP/m_seed.txt"
     grep -q "^abi:        $canon\$" "$TMP/m_self.txt"
 done
 
-parity_raw "cond --arch aarch64 --abi win64" --arch aarch64 --abi win64 "$TMP/cond.asm"
-parity_raw "cond --abi win64 --arch aarch64" --abi win64 --arch aarch64 "$TMP/cond.asm"
-parity_raw "cond --abi sysv --arch x86" --abi sysv --arch x86 "$TMP/cond.asm"
-parity_raw "cond --abi darwin --arch aarch64" --abi darwin --arch aarch64 "$TMP/cond.asm"
-parity_raw "cond --abi none" --abi none "$TMP/cond.asm"
-parity_raw "cond no --abi" --arch x86 "$TMP/cond.asm"
-
-"$SEED" as --arch x86 --map "$TMP/m0_seed.txt" "$TMP/cond.asm" -o "$TMP/m0_seed.bin"
-! grep -q "^abi:" "$TMP/m0_seed.txt"
+for bare in x86 aarch64; do
+    parity_raw "cond --target $bare" --target "$bare" "$TMP/cond.asm"
+    "$SEED" build --target "$bare" --map "$TMP/m0_seed.txt" "$TMP/cond.asm" -o "$TMP/m0_seed.bin"
+    "$SELF" build --target "$bare" --map "$TMP/m0_self.txt" "$TMP/cond.asm" -o "$TMP/m0_self.bin"
+    ! grep -q "^abi:" "$TMP/m0_seed.txt"
+    ! grep -q "^abi:" "$TMP/m0_self.txt"
+done
 
 echo "=== 2. *_abixyz.asm Unit Selection, Logical Module Names, -I & Escape ==="
 mkdir -p "$TMP/unit" "$TMP/inc1" "$TMP/inc2"
@@ -196,12 +195,12 @@ import "worker_abisysv_x64.asm" as w
 emit w.text
 EOF
 
-parity_raw "unit no --abi" --arch x86 "$TMP/unit/app.asm"
-parity_raw "unit sysv_x64" --abi sysv_x64 "$TMP/unit/app.asm"
-parity_raw "unit win64_x64" --abi win64_x64 "$TMP/unit/app.asm"
-parity_raw "unit aapcs64" --abi aapcs64 "$TMP/unit/app.asm"
-parity_raw "unit darwin_x64 fallback" --abi darwin_x64 "$TMP/unit/app.asm"
-parity_raw "unit escape" --abi win64_x64 "$TMP/unit/escape.asm"
+parity_raw "unit no --abi" --target x86 "$TMP/unit/app.asm"
+parity_raw "unit sysv_x64" --target sysv_x64 "$TMP/unit/app.asm"
+parity_raw "unit win64_x64" --target win64_x64 "$TMP/unit/app.asm"
+parity_raw "unit aapcs64" --target aapcs64 "$TMP/unit/app.asm"
+parity_raw "unit darwin_x64 fallback" --target darwin_x64 "$TMP/unit/app.asm"
+parity_raw "unit escape" --target win64_x64 "$TMP/unit/escape.asm"
 
 printf 'region text\nbyte 0xA1\nend\n' > "$TMP/inc1/modx.asm"
 printf 'region text\nbyte 0xB2\nend\n' > "$TMP/inc2/modx_abisysv_x64.asm"
@@ -209,9 +208,9 @@ cat > "$TMP/inc_test.asm" <<'EOF'
 import "modx.asm"
 emit modx.text
 EOF
-parity_raw "-I dir1 generic beats dir2 variant" --abi sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm"
+parity_raw "-I dir1 generic beats dir2 variant" --target sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm"
 printf 'region text\nbyte 0xA9\nend\n' > "$TMP/inc1/modx_abisysv_x64.asm"
-parity_raw "-I dir1 variant beats dir1 generic" --abi sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm"
+parity_raw "-I dir1 variant beats dir1 generic" --target sysv_x64 -I "$TMP/inc1" -I "$TMP/inc2" "$TMP/inc_test.asm"
 
 echo "=== 3. Canonical Zero-Byte Symbol Aliases (raw + elf64-obj) ==="
 cat > "$TMP/impl.asm" <<'EOF'
@@ -266,10 +265,10 @@ region text, alloc, exec
 end
 EOF
 
-parity_raw "alias sysv_x64" --abi sysv_x64 "$TMP/use_alias.asm"
-parity_raw "alias aapcs64" --abi aapcs64 "$TMP/use_alias.asm"
-parity_obj "alias elf64-obj sysv_x64" --abi sysv_x64 "$TMP/alias_obj.asm"
-parity_obj "alias elf64-obj aapcs64" --abi aapcs64 "$TMP/alias_obj.asm"
+parity_raw "alias sysv_x64" --target sysv_x64 "$TMP/use_alias.asm"
+parity_raw "alias aapcs64" --target aapcs64 "$TMP/use_alias.asm"
+parity_obj "alias elf64-obj sysv_x64" --target sysv_x64 "$TMP/alias_obj.asm"
+parity_obj "alias elf64-obj aapcs64" --target aapcs64 "$TMP/alias_obj.asm"
 
 echo "=== 4. ABI Constants, Contracts & let @ abi.<role> Across All 6 Profiles ==="
 cat > "$TMP/abi_sum.asm" <<'EOF'
@@ -345,7 +344,7 @@ emit m.text
 EOF
 
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    parity_raw "abi_sum $abi" --abi "$abi" "$TMP/abi_sum_run.asm"
+    parity_raw "abi_sum $abi" --target "$abi" "$TMP/abi_sum_run.asm"
 done
 
 echo "=== 5. Frame Save (abi.lr, abi.sN, abi.fsN, xmm6..xmm7, outargs abi.SHADOW_SIZE) ==="
@@ -373,7 +372,7 @@ win64_vec_work:
     end
     ret
 EOF
-parity_raw "win64_xmm" --abi win64_x64 "$TMP/win64_xmm.asm"
+parity_raw "win64_xmm" --target win64_x64 "$TMP/win64_xmm.asm"
 
 cat > "$TMP/xabi_frame.asm" <<'EOF'
 bits 64
@@ -396,7 +395,7 @@ xabi_fn:
     ret
 EOF
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    parity_raw "xabi_frame $abi" --abi "$abi" "$TMP/xabi_frame.asm"
+    parity_raw "xabi_frame $abi" --target "$abi" "$TMP/xabi_frame.asm"
 done
 
 echo "=== 6. Struct layout=c/abi/packed, ALIGN, ptr/usize/c_long ==="
@@ -468,7 +467,7 @@ f:
     ret
 EOF
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    parity_raw "layouts $abi" --abi "$abi" "$TMP/layouts.asm"
+    parity_raw "layouts $abi" --target "$abi" "$TMP/layouts.asm"
 done
 
 echo "=== 7. sys_trap & dll_import ==="
@@ -488,8 +487,8 @@ sys_write:
     sys_trap lsys.SYS_WRITE
     ret
 EOF
-parity_raw "sys_trap sysv_x64" --abi sysv_x64 -I . "$TMP/sys_trap_new.asm"
-parity_raw "sys_trap aapcs64" --abi aapcs64 -I . "$TMP/sys_trap_new.asm"
+parity_raw "sys_trap sysv_x64" --target sysv_x64 "$TMP/sys_trap_new.asm"
+parity_raw "sys_trap aapcs64" --target aapcs64 "$TMP/sys_trap_new.asm"
 
 cat > "$TMP/dll_new.asm" <<'EOF'
 bits 64
@@ -503,8 +502,8 @@ emit k32_iat
 emit k32_idt
 emit k32_rdata
 EOF
-parity_raw "dll_import win64_x64" --abi win64_x64 "$TMP/dll_new.asm"
-parity_raw "dll_import win64_a64" --abi win64_a64 "$TMP/dll_new.asm"
+parity_raw "dll_import win64_x64" --target win64_x64 "$TMP/dll_new.asm"
+parity_raw "dll_import win64_a64" --target win64_a64 "$TMP/dll_new.asm"
 
 echo "=== 8. Scoped smem8/16/32, Scaled Indexed memW[p + i * S] & invoke ==="
 cat > "$TMP/ext_new.asm" <<'EOF'
@@ -551,7 +550,7 @@ test_ext:
     ret
 EOF
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
-    parity_raw "scoped_ext $abi" --abi "$abi" "$TMP/ext_new.asm"
+    parity_raw "scoped_ext $abi" --target "$abi" "$TMP/ext_new.asm"
 done
 
 echo "=== 9. E2E Combined Module (raw + elf64-obj) ==="
@@ -657,8 +656,8 @@ end
 EOF
 
 for abi in sysv_x64 aapcs64; do
-    parity_raw "e2e raw $abi" --abi "$abi" "$TMP/e2e/raw.asm"
-    parity_obj "e2e elf64-obj $abi" --abi "$abi" "$TMP/e2e/obj.asm"
+    parity_raw "e2e raw $abi" --target "$abi" "$TMP/e2e/raw.asm"
+    parity_obj "e2e elf64-obj $abi" --target "$abi" "$TMP/e2e/obj.asm"
 done
 
 echo "=== 10. Repo std/ Modules & tests/fixtures/** Parity ==="
@@ -666,8 +665,8 @@ cat > "$TMP/std_math3d.asm" <<'EOF'
 import "std/gfx/math3d.asm" as m3d
 emit m3d.text
 EOF
-parity_raw "std/gfx/math3d.asm sysv_x64 (_abisysv_x64)" --abi sysv_x64 -I . "$TMP/std_math3d.asm"
-parity_raw "std/gfx/math3d.asm aapcs64 (generic)" --abi aapcs64 -I . "$TMP/std_math3d.asm"
+parity_raw "std/gfx/math3d.asm sysv_x64 (_abisysv_x64)" --target sysv_x64 "$TMP/std_math3d.asm"
+parity_raw "std/gfx/math3d.asm aapcs64 (generic)" --target aapcs64 "$TMP/std_math3d.asm"
 
 cat > "$TMP/std_abi_hdrs.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
@@ -677,61 +676,61 @@ import "std/abi/win32.asm" as w32
 qword elf.ELFCLASS64, lsys.SYS_WRITE, pe.IMAGE_DOS_SIGNATURE, w32.STD_OUTPUT_HANDLE
 EOF
 for abi in sysv_x64 win64_x64 aapcs64 win64_a64; do
-    parity_raw "std/abi headers $abi" --abi "$abi" -I . "$TMP/std_abi_hdrs.asm"
+    parity_raw "std/abi headers $abi" --target "$abi" "$TMP/std_abi_hdrs.asm"
 done
 
 for fix in tests/fixtures/*.asm; do
-    parity_raw "fixture $fix (no --abi)" --arch x86 "$fix"
-    parity_raw "fixture $fix (sysv_x64)" --abi sysv_x64 "$fix"
-    parity_raw "fixture $fix (win64_x64)" --abi win64_x64 "$fix"
-    parity_raw "fixture $fix (darwin_x64)" --abi darwin_x64 "$fix"
+    parity_raw "fixture $fix (no --abi)" --target x86 "$fix"
+    parity_raw "fixture $fix (sysv_x64)" --target sysv_x64 "$fix"
+    parity_raw "fixture $fix (win64_x64)" --target win64_x64 "$fix"
+    parity_raw "fixture $fix (darwin_x64)" --target darwin_x64 "$fix"
 done
 
 echo "=== 11. Negative Cases (Both Seed & Self-Host Must Reject) ==="
-parity_neg "conflict x86+aapcs64" --arch x86 --abi aapcs64 "$TMP/cond.asm"
-parity_neg "conflict aarch64+sysv_x64" --arch aarch64 --abi sysv_x64 "$TMP/cond.asm"
-parity_neg "conflict x86+darwin_a64" --arch x86 --abi darwin_a64 "$TMP/cond.asm"
-parity_neg "conflict aarch64+win64_x64" --arch aarch64 --abi win64_x64 "$TMP/cond.asm"
-parity_neg "unknown --abi" --abi nonexistent_abi "$TMP/cond.asm"
+parity_neg_cli "non-canonical linux_x86_64" --target linux_x86_64 "$TMP/cond.asm"
+parity_neg_cli "non-canonical arm64" --target arm64 "$TMP/cond.asm"
+parity_neg_cli "non-canonical amd64" --target amd64 "$TMP/cond.asm"
+parity_neg_cli "non-canonical none" --target none "$TMP/cond.asm"
+parity_neg_cli "unknown --target" --target nonexistent_target "$TMP/cond.asm"
 
 printf 'if_abi bogus_profile\nbyte 1\nend\n' > "$TMP/neg_ifabi.asm"
-parity_neg "unknown if_abi pred" --abi sysv_x64 "$TMP/neg_ifabi.asm"
+parity_neg "unknown if_abi pred" --target sysv_x64 "$TMP/neg_ifabi.asm"
 
 printf 'alias a = b\nalias b = a\nqword a\n' > "$TMP/neg_cyc.asm"
-parity_neg "cyclic alias" --arch x86 "$TMP/neg_cyc.asm"
+parity_neg "cyclic alias" --target x86 "$TMP/neg_cyc.asm"
 
 printf 'alias a = does_not_exist\nqword a\n' > "$TMP/neg_unres.asm"
-parity_neg "unresolved alias" --arch x86 "$TMP/neg_unres.asm"
+parity_neg "unresolved alias" --target x86 "$TMP/neg_unres.asm"
 
 printf 'bits 64\ndo\n let x @ abi.arg4\nend\n' > "$TMP/neg_w64_arg4.asm"
-parity_neg "win64_x64 abi.arg4" --abi win64_x64 "$TMP/neg_w64_arg4.asm"
+parity_neg "win64_x64 abi.arg4" --target win64_x64 "$TMP/neg_w64_arg4.asm"
 
 printf 'bits 64\ndo\n let x @ abi.ret1\nend\n' > "$TMP/neg_w64_ret1.asm"
-parity_neg "win64_x64 abi.ret1" --abi win64_x64 "$TMP/neg_w64_ret1.asm"
+parity_neg "win64_x64 abi.ret1" --target win64_x64 "$TMP/neg_w64_ret1.asm"
 
 printf 'bits 64\ncontract f\n inputs abi.fs0\n outputs none\n clobbers none\nend\nf: ret\n' > "$TMP/neg_sysv_fs0.asm"
-parity_neg "sysv_x64 abi.fs0" --abi sysv_x64 "$TMP/neg_sysv_fs0.asm"
+parity_neg "sysv_x64 abi.fs0" --target sysv_x64 "$TMP/neg_sysv_fs0.asm"
 
 printf 'bits 64\ndo\n let x @ abi.arg6\nend\n' > "$TMP/neg_sysv_arg6.asm"
-parity_neg "sysv_x64 abi.arg6" --abi sysv_x64 "$TMP/neg_sysv_arg6.asm"
+parity_neg "sysv_x64 abi.arg6" --target sysv_x64 "$TMP/neg_sysv_arg6.asm"
 
 printf 'bits 64\ndo\n let x @ abi.arg0\nend\n' > "$TMP/neg_noabi_role.asm"
-parity_neg "abi.arg0 without --abi" --arch x86 "$TMP/neg_noabi_role.asm"
+parity_neg "abi.arg0 without --abi" --target x86 "$TMP/neg_noabi_role.asm"
 
 printf 'bits 64\nmov eax, abi.SHADOW_SIZE\n' > "$TMP/neg_noabi_const.asm"
-parity_neg "abi.SHADOW_SIZE without --abi" --arch x86 "$TMP/neg_noabi_const.asm"
+parity_neg "abi.SHADOW_SIZE without --abi" --target x86 "$TMP/neg_noabi_const.asm"
 
 printf 'bits 64\nmov abi.arg0, 1\n' > "$TMP/neg_raw_op_x64.asm"
-parity_neg "raw operand abi.arg0 x64" --abi sysv_x64 "$TMP/neg_raw_op_x64.asm"
+parity_neg "raw operand abi.arg0 x64" --target sysv_x64 "$TMP/neg_raw_op_x64.asm"
 
 printf 'mov abi.arg0, 1\n' > "$TMP/neg_raw_op_a64.asm"
-parity_neg "raw operand abi.arg0 a64" --abi aapcs64 "$TMP/neg_raw_op_a64.asm"
+parity_neg "raw operand abi.arg0 a64" --target aapcs64 "$TMP/neg_raw_op_a64.asm"
 
 printf 'bits 64\ndo\n let p @ rdi, v @ rax\n smem8[p] = v\nend\n' > "$TMP/neg_smem_store.asm"
-parity_neg "smem8 store" --abi sysv_x64 "$TMP/neg_smem_store.asm"
+parity_neg "smem8 store" --target sysv_x64 "$TMP/neg_smem_store.asm"
 
 printf 'do\n let p @ x0, i @ x1, v @ x2\n v = mem64[p + i * 2]\nend\n' > "$TMP/neg_a64_scale.asm"
-parity_neg "a64 bad mem64 scale" --abi aapcs64 "$TMP/neg_a64_scale.asm"
+parity_neg "a64 bad mem64 scale" --target aapcs64 "$TMP/neg_a64_scale.asm"
 
 TOTAL=$((POS_RAW + POS_OBJ + NEG_CNT))
 echo "================================================================"

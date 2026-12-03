@@ -7,7 +7,7 @@
 //            and ZT0 (64B if SME2), stops at brk #3, host reads/verifies/writes ZA+ZT0 via chunked
 //            KDP bulk transfer, guest stores ZA to 0x40550000 & ZT0 to 0x40570000 and stops at brk #4.
 //
-// Build: kyogre as --arch aarch64 -I . tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm -o a64_w4_sve.bin --map a64_w4_sve.map
+// Build: kyogre build --target aarch64 tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm -o a64_w4_sve.bin --map a64_w4_sve.map
 
 org 0x40200000
 

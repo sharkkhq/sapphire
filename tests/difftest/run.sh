@@ -30,10 +30,10 @@ echo "=== 1. Differential execution specs (mode=$MODE, parallel) ==="
 $DIFFTEST --quiet --mode "$MODE" --jobs "$JOBS" --kyogre "$KY" --root "$ROOT" "$SCRIPT_DIR"/specs/*.spec
 
 echo "=== 2. New fixture verification (tests/difftest/fixtures/streq.asm) ==="
-"$KY" as --abi aapcs64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_a64.bin"
-"$KY" as --abi sysv_x64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_x64.bin"
+"$KY" build --target aapcs64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_a64.bin"
+"$KY" build --target sysv_x64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_x64.bin"
 awk '/^streq:/,/^    end$/' tests/difftest/ref/sys_a64.asm > "$TMP/streq_orig_a64.asm"
-"$KY" as --abi aapcs64 "$TMP/streq_orig_a64.asm" -o "$TMP/streq_orig_a64.bin"
+"$KY" build --target aapcs64 "$TMP/streq_orig_a64.asm" -o "$TMP/streq_orig_a64.bin"
 
 sz_port_a64="$(wc -c < "$TMP/streq_port_a64.bin")"
 sz_orig_a64="$(wc -c < "$TMP/streq_orig_a64.bin")"
@@ -45,13 +45,13 @@ fi
 echo "  PASS: streq AArch64 = ${sz_port_a64} bytes (byte-identical to src/sys.asm streq); x86-64 = ${sz_port_x64} bytes"
 
 for abi in aapcs64 sysv_x64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict tests/difftest/fixtures/streq.asm)"
+    out="$("$KY" check --target "$abi" --contracts tests/difftest/fixtures/streq.asm)"
     if ! printf '%s\n' "$out" | grep -q '\[PROVEN  \]' || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: advise --abi $abi --contracts --strict tests/difftest/fixtures/streq.asm"
+        echo "FAIL: check --target $abi --contracts tests/difftest/fixtures/streq.asm"
         printf '%s\n' "$out"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict tests/difftest/fixtures/streq.asm -> PROVEN (0 findings)"
+    echo "  PASS: check --target $abi --contracts tests/difftest/fixtures/streq.asm -> PROVEN (0 findings)"
 done
 
 echo "=== 3. Harness self-test (proving failure detection) ==="

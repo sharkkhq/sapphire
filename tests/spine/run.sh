@@ -23,8 +23,8 @@ run_target() {
     local bin_seed="$TMP/spine_${abi}_seed"
     local outfile="$TMP/out_${abi}.txt"
 
-    "$KY"   as --abi "$abi" tests/spine/kyogre.asm -o "$bin"
-    "$SEED" as --abi "$abi" tests/spine/kyogre.asm -o "$bin_seed"
+    "$KY"   build --target "$abi" tests/spine/kyogre.asm -o "$bin"
+    "$SEED" build --target "$abi" tests/spine/kyogre.asm -o "$bin_seed"
     cmp -s "$bin" "$bin_seed" || {
         echo "FAIL [$abi]: ./kyogre and ./bootstrap/kyogre produced different spine binaries"
         exit 1
@@ -129,23 +129,23 @@ include "src/sys.asm"
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I . "$TMP/check_sys.asm")"
-    summary="$(printf '%s\n' "$out" | grep '^# advise summary:' || true)"
+    out="$("$KY" check --target "$abi" --contracts "$TMP/check_sys.asm")"
+    summary="$(printf '%s\n' "$out" | grep '^# check summary:' || true)"
     if ! printf '%s\n' "$summary" | grep -q '47 proven, 0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL [advise $abi src/sys.asm]: unexpected summary: $summary"
+        echo "FAIL [check $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1
     fi
-    echo "  PASS [advise $abi src/sys.asm]: $summary"
+    echo "  PASS [check $abi src/sys.asm]: $summary"
 
-    out_tags="$("$KY" advise --abi "$abi" --contracts --strict -I . tests/difftest/fixtures/kyogre_tags.asm)"
-    sum_tags="$(printf '%s\n' "$out_tags" | grep '^# advise summary:' || true)"
+    out_tags="$("$KY" check --target "$abi" --contracts tests/difftest/fixtures/kyogre_tags.asm)"
+    sum_tags="$(printf '%s\n' "$out_tags" | grep '^# check summary:' || true)"
     if ! printf '%s\n' "$sum_tags" | grep -q '3 proven, 0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL [advise $abi kyogre_tags.asm]: unexpected summary: $sum_tags"
+        echo "FAIL [check $abi kyogre_tags.asm]: unexpected summary: $sum_tags"
         printf '%s\n' "$out_tags" | tail -n 30
         exit 1
     fi
-    echo "  PASS [advise $abi kyogre_tags.asm]: $sum_tags"
+    echo "  PASS [check $abi kyogre_tags.asm]: $sum_tags"
 done
 
 echo "PASS: spine test passed on both targets!"

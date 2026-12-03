@@ -39,27 +39,27 @@ sym_addr() {
 }
 
 echo "=== 1. Contract verification (kyogre advise --contracts) ==="
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/target/kdp/codec.asm"
-nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/defogger/target/kdp/codec.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/target/kdp/transport_unix.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/target/kdp/client.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/board/com1.asm"
-nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/board/pl011.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/common/kdp_server.asm"
-nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/common/kdp_server.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/common/ksp1.asm"
-nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/common/ksp1.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/x86_64/stub.asm"
-nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/x86_64/stub16.asm"
-nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/defogger/stub/aarch64/stub.asm"
-nice -n 10 "${KYOGRE}" advise --strict --arch aarch64 --abi aapcs64 --contracts -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm" >/dev/null
-nice -n 10 "${KYOGRE}" advise --strict --arch x86 --contracts -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm" >/dev/null
-nice -n 10 "${KYOGRE}" advise --strict --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm" >/dev/null
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/target/kdp/codec.asm"
+nice -n 10 "${KYOGRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/target/kdp/codec.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/target/kdp/transport_unix.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/target/kdp/client.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/board/com1.asm"
+nice -n 10 "${KYOGRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/stub/board/pl011.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/common/kdp_server.asm"
+nice -n 10 "${KYOGRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/stub/common/kdp_server.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/common/ksp1.asm"
+nice -n 10 "${KYOGRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/stub/common/ksp1.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/x86_64/stub.asm"
+nice -n 10 "${KYOGRE}" advise --target sysv_x64 --contracts "${ROOT}/tools/defogger/stub/x86_64/stub16.asm"
+nice -n 10 "${KYOGRE}" advise --target aapcs64  --contracts "${ROOT}/tools/defogger/stub/aarch64/stub.asm"
+nice -n 10 "${KYOGRE}" check --target aapcs64 --contracts "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm" >/dev/null
+nice -n 10 "${KYOGRE}" check --target x86 --contracts "${ROOT}/tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm" >/dev/null
+nice -n 10 "${KYOGRE}" check --target sysv_x64 --contracts "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm" >/dev/null
 echo "PASS: all KDP & stub modules passed advise --contracts with 0 findings"
 
 echo "=== 2. Build kdpcli & run KDP v1 codec unit tests ==="
 KDPCLI="${SCRATCH}/kdpcli"
-nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/defogger/target/kdp/kdpcli.asm" -o "${KDPCLI}"
+nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tools/defogger/target/kdp/kdpcli.asm" -o "${KDPCLI}"
 chmod +x "${KDPCLI}"
 PHDRS="$(readelf -lW "${KDPCLI}")"
 if grep -Fq "INTERP" <<< "${PHDRS}" || grep -Fq "DYNAMIC" <<< "${PHDRS}"; then
@@ -71,11 +71,11 @@ echo "kdpcli size: $(stat -c%s "${KDPCLI}") bytes (freestanding W^X ELF64)"
 echo "=== 3. Build x86-64 & AArch64 bare-metal stub images & check footprint ==="
 X64_IMG="${SCRATCH}/x64_stub.img"
 X64_MAP="${SCRATCH}/x64_stub.map"
-nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_image.asm" -o "${X64_IMG}" --map "${X64_MAP}"
+nice -n 10 "${KYOGRE}" build --target x86 "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_image.asm" -o "${X64_IMG}" --map "${X64_MAP}"
 
 A64_IMG="${SCRATCH}/a64_stub.bin"
 A64_MAP="${SCRATCH}/a64_stub.map"
-nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_image.asm" -o "${A64_IMG}" --map "${A64_MAP}"
+nice -n 10 "${KYOGRE}" build --target aarch64 "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_image.asm" -o "${A64_IMG}" --map "${A64_MAP}"
 
 X64_STUB_START="$(sym_addr "${X64_MAP}" "x64_image.stub_code_start")"
 X64_STUB_END="$(sym_addr "${X64_MAP}" "x64_image.stub_code_end")"
@@ -165,7 +165,7 @@ echo "=== 7. Wave 3 x86-64 QEMU TCG test (-cpu max -smp 2: SMP + AVX-512 + KSP1 
 X64_W3_IMG="${SCRATCH}/x64_w3.img"
 X64_W3_MAP="${SCRATCH}/x64_w3.map"
 X64_W3_SOCK="${SCRATCH}/x64_w3.sock"
-nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_w3_image.asm" -o "${X64_W3_IMG}" --map "${X64_W3_MAP}"
+nice -n 10 "${KYOGRE}" build --target x86 "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_w3_image.asm" -o "${X64_W3_IMG}" --map "${X64_W3_MAP}"
 X64_AVX_BP="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.bsp_avx_bp")"
 X64_AVX_DONE="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.bsp_avx_done")"
 X64_COND_BP="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.bsp_cond_bp")"
@@ -191,7 +191,7 @@ echo "=== 8. Wave 3 AArch64 QEMU TCG test (virt GICv3 -cpu max -smp 2: SMP + Q15
 A64_W3_IMG="${SCRATCH}/a64_w3.bin"
 A64_W3_MAP="${SCRATCH}/a64_w3.map"
 A64_W3_SOCK="${SCRATCH}/a64_w3.sock"
-nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_w3_image.asm" -o "${A64_W3_IMG}" --map "${A64_W3_MAP}"
+nice -n 10 "${KYOGRE}" build --target aarch64 "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_w3_image.asm" -o "${A64_W3_IMG}" --map "${A64_W3_MAP}"
 A64_FP_BP="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_fp_bp")"
 A64_FP_DONE="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_fp_done")"
 A64_HWBP6="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_hwbp6_target")"
@@ -218,7 +218,7 @@ echo "=== 9. Wave 3 x86 16-bit Real Mode QEMU TCG test (IVT + seg:off CS=0x1000)
 X16_IMG="${SCRATCH}/x16.img"
 X16_MAP="${SCRATCH}/x16.map"
 X16_SOCK="${SCRATCH}/x16.sock"
-nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x16_image.asm" -o "${X16_IMG}" --map "${X16_MAP}"
+nice -n 10 "${KYOGRE}" build --target x86 "${ROOT}/tests/defogger/fixtures/bare/stubs/x16_image.asm" -o "${X16_IMG}" --map "${X16_MAP}"
 X16_STUB_START="$(sym_addr "${X16_MAP}" "x16_image.stub_code_start")"
 X16_STUB_END="$(sym_addr "${X16_MAP}" "x16_image.stub_code_end")"
 echo "x86-16 stub text+rodata:  $(( X16_STUB_END - X16_STUB_START )) bytes (budget <= 32768)"
@@ -243,7 +243,7 @@ echo "=== 10. Wave 3 x86 32-bit Protected Mode QEMU TCG test (CS=0x08, ptr_bytes
 X32_IMG="${SCRATCH}/x32.img"
 X32_MAP="${SCRATCH}/x32.map"
 X32_SOCK="${SCRATCH}/x32.sock"
-nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x32_image.asm" -o "${X32_IMG}" --map "${X32_MAP}"
+nice -n 10 "${KYOGRE}" build --target x86 "${ROOT}/tests/defogger/fixtures/bare/stubs/x32_image.asm" -o "${X32_IMG}" --map "${X32_MAP}"
 X32_BP="$(sym_addr "${X32_MAP}" "x32_image.pm32_bp")"
 X32_DONE="$(sym_addr "${X32_MAP}" "x32_image.pm32_done")"
 
@@ -266,7 +266,7 @@ echo "PASS: x86 32-bit protected mode stub verified under headless QEMU TCG"
 echo "=== 11. Wave 4 AArch64 full SVE + SME + SME2 + KDP chunked bulk transfer (VL = 128, 256, 512, 2048 bits) ==="
 A64_W4_IMG="${SCRATCH}/a64_w4_sve.bin"
 A64_W4_MAP="${SCRATCH}/a64_w4_sve.map"
-nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm" -o "${A64_W4_IMG}" --map "${A64_W4_MAP}"
+nice -n 10 "${KYOGRE}" build --target aarch64 "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm" -o "${A64_W4_IMG}" --map "${A64_W4_MAP}"
 
 for VL_CFG in "128:1:1" "256:2:1" "512:4:1" "2048:16:1"; do
     IFS=':' read -r VL_BITS VQ EXPECT_SME <<< "${VL_CFG}"
@@ -292,7 +292,7 @@ echo "=== 12. Wave 4 x86-16 Real Mode Hardware DR0-DR7 Breakpoints & Watchpoints
 X16_HW_IMG="${SCRATCH}/x16_w4_hw.img"
 X16_HW_MAP="${SCRATCH}/x16_w4_hw.map"
 X16_HW_SOCK="${SCRATCH}/x16_w4_hw.sock"
-nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm" -o "${X16_HW_IMG}" --map "${X16_HW_MAP}"
+nice -n 10 "${KYOGRE}" build --target x86 "${ROOT}/tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm" -o "${X16_HW_IMG}" --map "${X16_HW_MAP}"
 
 nice -n 10 timeout 20 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
@@ -312,7 +312,7 @@ echo "PASS: x86-16 real-mode DR0-DR7 HW breakpoints & watchpoints verified under
 
 echo "=== 13. Wave 4 x86-64 AVX-512 Offline XSAVE Layout Verification (native Zen 4 CPUID 0xD, no KVM) ==="
 AVX512_BIN="${SCRATCH}/x64_avx512_layout_test"
-nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm" -o "${AVX512_BIN}"
+nice -n 10 "${KYOGRE}" build --target sysv_x64 "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm" -o "${AVX512_BIN}"
 chmod +x "${AVX512_BIN}"
 "${AVX512_BIN}"
 

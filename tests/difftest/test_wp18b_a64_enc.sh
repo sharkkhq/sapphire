@@ -28,7 +28,7 @@ EOF
 cat src/a64_enc.asm >> "$TMP/wp18b_contracts.asm"
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp18b_contracts.asm" 2>&1 || true)"
+    out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp18b_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp18b_contracts\.' || true)"
     if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP18b strict contracts on $abi (got $cnt/35):"
@@ -264,9 +264,9 @@ EOF
 make_driver "src/a64_enc.asm" "$TMP/drv_port.asm"
 make_driver "tests/difftest/ref/a64_enc_a64.asm" "$TMP/drv_ref.asm"
 
-"$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_x64"
-"$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_a64"
-"$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_ref.asm"  -o "$TMP/drv_ref"
+"$KY" build --target sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_x64"
+"$KY" build --target aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_port.asm" -o "$TMP/drv_a64"
+"$KY" build --target aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_ref.asm"  -o "$TMP/drv_ref"
 chmod +x "$TMP/drv_x64" "$TMP/drv_a64" "$TMP/drv_ref"
 
 cat > "$TMP/corpus.asm" <<'EOF'

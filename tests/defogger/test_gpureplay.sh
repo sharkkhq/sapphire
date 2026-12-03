@@ -19,18 +19,18 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> 1. Build AMD KHD table, standalone defogger-gpurep driver, and shader-provenance .defogger"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tools/defogger/replay/gpu_driver.asm" -o "$SCRATCH/defogger-gpurep"
 chmod +x "$SCRATCH/defogger-gpurep"
 
-nice -n 10 "$KYOGRE" as --arch x86 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target x86 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" \
     "$ROOT/examples/gpu/amd_sgemm_atomic.asm" -o "$SCRATCH/amd_sgemm_atomic"
 chmod +x "$SCRATCH/amd_sgemm_atomic"
 
 if [ ! -x "$DEFOGGER" ]; then
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target sysv_x64 \
         "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
     chmod +x "$SCRATCH/defogger"
     DEFOGGER="$SCRATCH/defogger"
@@ -50,7 +50,7 @@ kdb_assert_grep_file "$SCRATCH/plan1.out" "dispatch #1 shader_va=0x0000000010010
 kdb_assert_grep_file "$SCRATCH/plan1.out" "\[GPU_EXTRACT\] dispatch=#1 ib_bytes="
 
 # Verify unified Defogger CLI produces identical output
-"$DEFOGGER" -ex "gpu plan $SCRATCH/fx/valid_a.ktr --khd $SCRATCH/amd_pm4.khd --dispatch 1" -ex "quit" > "$SCRATCH/kdb_plan.out"
+"$DEFOGGER" -e "gpu plan $SCRATCH/fx/valid_a.ktr --khd $SCRATCH/amd_pm4.khd --dispatch 1" -e "quit" > "$SCRATCH/kdb_plan.out"
 cmp "$SCRATCH/plan1.out" "$SCRATCH/kdb_plan.out"
 
 # 2b. VA collision refusal (must fail non-zero and never fabricate)
@@ -162,7 +162,7 @@ if [ ! -r /dev/dri/renderD128 ] || [ ! -r /dev/dri/renderD129 ]; then
     exit 1
 fi
 
-nice -n 10 "$KYOGRE" as --arch x86 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target x86 \
     "$ROOT/examples/gpu/amd_phase1.asm" -o "$SCRATCH/amd_phase1"
 chmod +x "$SCRATCH/amd_phase1"
 
@@ -172,8 +172,8 @@ run_live_locked() {
 
 # 4a. Capture amd_sgemm_atomic (compute shader with LDS + barrier + global atomic)
 run_live_locked "$DEFOGGER" \
-    -ex "gpu capture run --out $SCRATCH/sgemm.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_sgemm_atomic" \
-    -ex "quit" > "$SCRATCH/cap_sgemm.out"
+    -e "gpu capture run --out $SCRATCH/sgemm.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_sgemm_atomic" \
+    -e "quit" > "$SCRATCH/cap_sgemm.out"
 kdb_assert_grep_file "$SCRATCH/cap_sgemm.out" "gpu capture: complete"
 
 # 4b. Replay 3x bit-exact on renderD128 (gfx1032)
@@ -203,8 +203,8 @@ kdb_assert_grep_file "$SCRATCH/diff_dual.out" "\[GPU_DIFF_REPLAY_MATCH\] dev_a=0
 
 # 4f. Capture & replay amd_phase1 on both GPUs (--no-verify because RELEASE_MEM writes live GPU timestamp)
 run_live_locked "$DEFOGGER" \
-    -ex "gpu capture run --out $SCRATCH/phase1.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_phase1" \
-    -ex "quit" > "$SCRATCH/cap_p1.out"
+    -e "gpu capture run --out $SCRATCH/phase1.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_phase1" \
+    -e "quit" > "$SCRATCH/cap_p1.out"
 kdb_assert_grep_file "$SCRATCH/cap_p1.out" "gpu capture: complete"
 run_live_locked "$SCRATCH/defogger-gpurep" replay "$SCRATCH/phase1.ktr" \
     --dev /dev/dri/renderD128 --repeat 3 --no-verify > "$SCRATCH/rep_p1_128.out"

@@ -436,48 +436,142 @@ _start:
     mov dword [g_diff_has_res], 0
     mov byte [g_last_prog_path], 0
 
-    // Parse CLI arguments: -g <defogger>, -d <dir>, -m <map>, -l <list>, -x <script>, -ex <cmd>
+    // Parse CLI arguments:
+    //   -h, --help
+    //   -g, --defogger <FILE>     -d, --source-dir <DIR>
+    //   -m, --map <FILE>          -l, --list <FILE>
+    //   -x, --script <FILE>       -e, --command <CMD>
+    //   (plus --opt=val forms for all value flags)
     mov ebx, 1
 .arg_lp:
     cmp rbx, r12
     jae .args_done
     mov r15, qword [r13 + rbx * 8]  // argv[i]
-    // Check "-g"
+    // Check "-h" / "--help"
+    mov rdi, r15
+    lea rsi, [s_opt_h]
+    call str.eq
+    test rax, rax
+    jnz .opt_help
+    mov rdi, r15
+    lea rsi, [s_opt_help]
+    call str.eq
+    test rax, rax
+    jnz .opt_help
+    // Check "-g" / "--defogger" / "--defogger="
     mov rdi, r15
     lea rsi, [s_opt_g]
     call str.eq
     test rax, rax
     jnz .opt_g
-    // Check "-d"
+    mov rdi, r15
+    lea rsi, [s_opt_defogger]
+    call str.eq
+    test rax, rax
+    jnz .opt_g
+    mov rdi, r15
+    lea rsi, [s_opt_defogger_eq]
+    call cli_prefix
+    test rax, rax
+    jz .chk_d
+    mov r15, rax
+    jmp .opt_g_val
+.chk_d:
+    // Check "-d" / "--source-dir" / "--source-dir="
     mov rdi, r15
     lea rsi, [s_opt_d]
     call str.eq
     test rax, rax
     jnz .opt_d
-    // Check "-m"
+    mov rdi, r15
+    lea rsi, [s_opt_source_dir]
+    call str.eq
+    test rax, rax
+    jnz .opt_d
+    mov rdi, r15
+    lea rsi, [s_opt_source_dir_eq]
+    call cli_prefix
+    test rax, rax
+    jz .chk_m
+    mov r15, rax
+    jmp .opt_d_val
+.chk_m:
+    // Check "-m" / "--map" / "--map="
     mov rdi, r15
     lea rsi, [s_opt_m]
     call str.eq
     test rax, rax
     jnz .opt_m
-    // Check "-l"
+    mov rdi, r15
+    lea rsi, [s_opt_map]
+    call str.eq
+    test rax, rax
+    jnz .opt_m
+    mov rdi, r15
+    lea rsi, [s_opt_map_eq]
+    call cli_prefix
+    test rax, rax
+    jz .chk_l
+    mov r15, rax
+    jmp .opt_m_val
+.chk_l:
+    // Check "-l" / "--list" / "--list="
     mov rdi, r15
     lea rsi, [s_opt_l]
     call str.eq
     test rax, rax
     jnz .opt_l
-    // Check "-x"
+    mov rdi, r15
+    lea rsi, [s_opt_list]
+    call str.eq
+    test rax, rax
+    jnz .opt_l
+    mov rdi, r15
+    lea rsi, [s_opt_list_eq]
+    call cli_prefix
+    test rax, rax
+    jz .chk_x
+    mov r15, rax
+    jmp .opt_l_val
+.chk_x:
+    // Check "-x" / "--script" / "--script="
     mov rdi, r15
     lea rsi, [s_opt_x]
     call str.eq
     test rax, rax
     jnz .opt_x
-    // Check "-ex"
     mov rdi, r15
-    lea rsi, [s_opt_ex]
+    lea rsi, [s_opt_script]
     call str.eq
     test rax, rax
-    jnz .opt_ex
+    jnz .opt_x
+    mov rdi, r15
+    lea rsi, [s_opt_script_eq]
+    call cli_prefix
+    test rax, rax
+    jz .chk_e
+    mov r15, rax
+    jmp .opt_x_val
+.chk_e:
+    // Check "-e" / "--command" / "--command="
+    mov rdi, r15
+    lea rsi, [s_opt_e]
+    call str.eq
+    test rax, rax
+    jnz .opt_e
+    mov rdi, r15
+    lea rsi, [s_opt_command]
+    call str.eq
+    test rax, rax
+    jnz .opt_e
+    mov rdi, r15
+    lea rsi, [s_opt_command_eq]
+    call cli_prefix
+    test rax, rax
+    jz .chk_unknown
+    mov r15, rax
+    jmp .opt_e_val
+.chk_unknown:
     // Unknown flag
     lea rdi, [s_err_arg]
     call io.write_cstr
@@ -487,11 +581,18 @@ _start:
     mov edi, 2
     call linux.exit
 
+.opt_help:
+    lea rdi, [s_cli_usage]
+    call io.write_cstr
+    xor edi, edi
+    call linux.exit
+
 .opt_g:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
     mov r15, qword [r13 + rbx * 8]
+.opt_g_val:
     mov rdi, r15
     lea rsi, [g_dfg_buf]
     mov edx, 524288
@@ -518,6 +619,7 @@ _start:
     cmp rbx, r12
     jae .arg_missing
     mov r15, qword [r13 + rbx * 8]
+.opt_d_val:
     mov rdi, r15
     call str.len
     lea rdi, [g_srcpath]
@@ -531,7 +633,9 @@ _start:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
-    mov rdi, qword [r13 + rbx * 8]
+    mov r15, qword [r13 + rbx * 8]
+.opt_m_val:
+    mov rdi, r15
     lea rsi, [g_map_buf]
     mov edx, 262144
     call io.read_file
@@ -548,7 +652,9 @@ _start:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
-    mov rdi, qword [r13 + rbx * 8]
+    mov r15, qword [r13 + rbx * 8]
+.opt_l_val:
+    mov rdi, r15
     lea rsi, [g_list_buf]
     mov edx, 524288
     call io.read_file
@@ -565,30 +671,32 @@ _start:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
+    mov r15, qword [r13 + rbx * 8]
+.opt_x_val:
     mov eax, dword [g_batch_cnt]
     cmp eax, 80
-    jae .arg_next
-    mov rdx, qword [r13 + rbx * 8]
+    jae .err_batch_full
     lea rcx, [g_batch_ops]
     mov byte [rcx + rax], 2
     lea rcx, [g_batch_ptrs]
-    mov qword [rcx + rax * 8], rdx
+    mov qword [rcx + rax * 8], r15
     inc eax
     mov dword [g_batch_cnt], eax
     jmp .arg_next
 
-.opt_ex:
+.opt_e:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
+    mov r15, qword [r13 + rbx * 8]
+.opt_e_val:
     mov eax, dword [g_batch_cnt]
     cmp eax, 80
-    jae .arg_next
-    mov rdx, qword [r13 + rbx * 8]
+    jae .err_batch_full
     lea rcx, [g_batch_ops]
     mov byte [rcx + rax], 1
     lea rcx, [g_batch_ptrs]
-    mov qword [rcx + rax * 8], rdx
+    mov qword [rcx + rax * 8], r15
     inc eax
     mov dword [g_batch_cnt], eax
 .arg_next:
@@ -601,10 +709,16 @@ _start:
     mov edi, 2
     call linux.exit
 
+.err_batch_full:
+    lea rdi, [s_err_batch_full]
+    call io.write_cstr
+    mov edi, 2
+    call linux.exit
+
 .err_load_file:
     lea rdi, [s_err_open]
     call io.write_cstr
-    mov rdi, qword [r13 + rbx * 8]
+    mov rdi, r15
     call io.write_cstr
     call io.write_nl
     mov edi, 1
@@ -668,6 +782,32 @@ _start:
     call kfdcli.kfd_detach
     mov edi, dword [g_exit_code]
     call linux.exit
+
+// ---- Helper: cli_prefix(str=rdi, prefix=rsi) -> rax=ptr after prefix or 0 ----
+contract cli_prefix
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rdi, rsi, flags
+    stack_max 0
+    stack_net 0
+end
+cli_prefix:
+.lp:
+    movzx ecx, byte [rsi]
+    test ecx, ecx
+    jz .hit
+    movzx edx, byte [rdi]
+    cmp ecx, edx
+    jne .no
+    inc rdi
+    inc rsi
+    jmp .lp
+.hit:
+    mov rax, rdi
+    ret
+.no:
+    xor eax, eax
+    ret
 
 // ---- Helper: read_stdin_line(buf=rdi, cap=rsi) -> (rax=len, rdx=got_line) ----
 contract read_stdin_line
@@ -9846,13 +9986,38 @@ emit rdnatbl.rodata
 emit rdnafmt.rodata
 
 // ---- Read-Only Strings ----
-s_gbreak_argv0: byte "gbreak", 0
-s_opt_g:       byte "-g", 0
-s_opt_d:       byte "-d", 0
-s_opt_m:       byte "-m", 0
-s_opt_l:       byte "-l", 0
-s_opt_x:       byte "-x", 0
-s_opt_ex:      byte "-ex", 0
+s_gbreak_argv0:      byte "gbreak", 0
+s_opt_h:             byte "-h", 0
+s_opt_help:          byte "--help", 0
+s_opt_g:             byte "-g", 0
+s_opt_defogger:      byte "--defogger", 0
+s_opt_defogger_eq:   byte "--defogger=", 0
+s_opt_d:             byte "-d", 0
+s_opt_source_dir:    byte "--source-dir", 0
+s_opt_source_dir_eq: byte "--source-dir=", 0
+s_opt_m:             byte "-m", 0
+s_opt_map:           byte "--map", 0
+s_opt_map_eq:        byte "--map=", 0
+s_opt_l:             byte "-l", 0
+s_opt_list:          byte "--list", 0
+s_opt_list_eq:       byte "--list=", 0
+s_opt_x:             byte "-x", 0
+s_opt_script:        byte "--script", 0
+s_opt_script_eq:     byte "--script=", 0
+s_opt_e:             byte "-e", 0
+s_opt_command:       byte "--command", 0
+s_opt_command_eq:    byte "--command=", 0
+s_cli_usage:
+    byte "Usage: defogger [OPTIONS]\n"
+    byte "Options:\n"
+    byte "  -g, --defogger <FILE>     Load .defogger provenance sidecar\n"
+    byte "  -d, --source-dir <DIR>    Add source search directory\n"
+    byte "  -m, --map <FILE>          Load .map symbol table\n"
+    byte "  -l, --list <FILE>         Load .lst listing\n"
+    byte "  -x, --script <FILE>       Execute command script file\n"
+    byte "  -e, --command <CMD>       Execute single command\n"
+    byte "  -h, --help                Show this help message\n", 0
+s_err_batch_full:    byte "error: too many batch commands/scripts (max 80)\n", 0
 
 c_quit:        byte "quit", 0
 c_q:           byte "q", 0

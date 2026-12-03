@@ -1100,7 +1100,7 @@ def _assemble_kyogre(kyogre: str, lines: List[str], tmpdir: str, tag: str) -> Tu
     with open(src, "w") as f:
         for ln in lines:
             f.write(ln + "\n")
-    r = subprocess.run([kyogre, "as", "--arch", "aarch64", src, "-o", binf],
+    r = subprocess.run([kyogre, "build", "--target", "aarch64", src, "-o", binf],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return False, [], r.stderr
@@ -1112,7 +1112,7 @@ def _disasm_kyogre(kyogre: str, words: List[int], tmpdir: str, tag: str) -> List
     binf = os.path.join(tmpdir, f"{tag}_dis.bin")
     with open(binf, "wb") as f:
         f.write(struct.pack(f"<{len(words)}I", *words))
-    r = subprocess.run([kyogre, "dis", "--arch", "aarch64", "--source", binf],
+    r = subprocess.run([kyogre, "disasm", "--target", "aarch64", "--format", "asm", binf],
                        capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"kyogre dis failed: {r.stderr}")
@@ -1300,7 +1300,7 @@ def _batch_probe_kyogre_fpsimd(kyogre: str, lines: List[str], tmpdir: str) -> Tu
             with open(sfile, "w") as f:
                 f.write("\n".join(lines[i] for i in active) + "\n")
             r = subprocess.run(
-                [kyogre, "as", "--arch", "aarch64", sfile, "-o", binf],
+                [kyogre, "build", "--target", "aarch64", sfile, "-o", binf],
                 capture_output=True, text=True
             )
             if r.returncode < 0 or r.returncode >= 128:
@@ -1646,7 +1646,7 @@ def _run_fp_literal_range_acceptance(kyogre: str, tmpdir: str) -> Tuple[int, Dic
             ko = os.path.join(tmpdir, f"fplit_{idx}.bin")
             with open(kf, "w") as f:
                 f.write(f"bits 64\norg 0x{base_org:x}\ntgt = 0x{base_org + delta:x}\n{prefix}tgt\n")
-            rk = subprocess.run([kyogre, "as", "--arch", "aarch64", kf, "-o", ko],
+            rk = subprocess.run([kyogre, "build", "--target", "aarch64", kf, "-o", ko],
                                 capture_output=True, text=True)
             if rk.returncode < 0 or rk.returncode >= 128:
                 st["ky_only"] += 1
@@ -2008,7 +2008,7 @@ def run_audit(args) -> int:
             binf = os.path.join(tmpdir, f"inv_{idx}.bin")
             with open(src, "w") as f:
                 f.write(ic.asm + "\n")
-            r = subprocess.run([kyogre, "as", "--arch", "aarch64", src, "-o", binf],
+            r = subprocess.run([kyogre, "build", "--target", "aarch64", src, "-o", binf],
                                capture_output=True, text=True)
             if r.returncode != 0 and (r.stderr.strip() or r.stdout.strip()):
                 return idx, True, ""

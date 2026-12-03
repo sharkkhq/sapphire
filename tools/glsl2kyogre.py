@@ -4784,7 +4784,7 @@ def _compile_one_bin_worker(item):
         f.write("\nsh_bin:\n")
         f.write(f"    emit {slug} as gpu.target\n")
         f.write("    dword sh_bin.INSTRLEN, sh_bin.FULLREGS, sh_bin.CONSTVEC4S, sh_bin.BUF_CBASE, sh_bin.USER_CBASE, sh_bin.BRANCHSTACK, sh_bin.LOCAL_X, sh_bin.LOCAL_Y, sh_bin.LOCAL_Z, sh_bin.NUM_BUFS\n")
-    r = subprocess.run([kyogre_bin, 'as', '--gpu', gpu_tgt, tmp_asm, '-o', tmp_out], capture_output=True)
+    r = subprocess.run([kyogre_bin, 'build', '--gpu', gpu_tgt, tmp_asm, '-o', tmp_out], capture_output=True)
     if os.path.exists(tmp_asm): os.remove(tmp_asm)
     if r.returncode != 0 or not os.path.exists(tmp_out):
         if os.path.exists(tmp_out): os.remove(tmp_out)

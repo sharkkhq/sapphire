@@ -56,15 +56,15 @@ run_x64() {
 }
 
 echo "=== 1. Hydro Compiler Strict Contract Proofs (aapcs64 + sysv_x64) ==="
-"$KY" advise --abi aapcs64 --contracts --strict -I . tools/hydro/hydro.asm
-"$KY" advise --abi sysv_x64 --contracts --strict -I . tools/hydro/hydro.asm
+"$KY" check --target aapcs64 --contracts tools/hydro/hydro.asm
+"$KY" check --target sysv_x64 --contracts tools/hydro/hydro.asm
 echo "  PASS: hydro.asm strict contracts proven on aapcs64 and sysv_x64"
 
 echo "=== 2. Cross-Build hydro_a64 & hydro_x64 + Byte-Identical Emission Check ==="
 HYDRO_A64="$TMP/hydro_a64"
 HYDRO_X64="$TMP/hydro_x64"
-"$KY" as --abi aapcs64 -I . tools/hydro/hydro.asm -o "$HYDRO_A64"
-"$KY" as --abi sysv_x64 -I . tools/hydro/hydro.asm -o "$HYDRO_X64"
+"$KY" build --target aapcs64 tools/hydro/hydro.asm -o "$HYDRO_A64"
+"$KY" build --target sysv_x64 tools/hydro/hydro.asm -o "$HYDRO_X64"
 chmod +x "$HYDRO_A64" "$HYDRO_X64"
 
 if [ -z "$A64_MODE" ] || [ -z "$X64_MODE" ]; then
@@ -118,14 +118,14 @@ echo "=== 4. Phase 1 End-to-End Advice & Dual-Arch Execution ==="
 cp "$TMP/e2e_from_a64.asm" "$TMP/prog.asm"
 cp "$FIX/harness.asm" "$TMP/harness.asm"
 
-"$KY" advise --abi aapcs64 --contracts --strict -I . -I "$TMP" "$TMP/harness.asm"
-"$KY" advise --abi sysv_x64 --contracts --strict -I . -I "$TMP" "$TMP/harness.asm"
+"$KY" check --target aapcs64 --contracts -I "$TMP" "$TMP/harness.asm"
+"$KY" check --target sysv_x64 --contracts -I "$TMP" "$TMP/harness.asm"
 echo "  PASS: emitted e2e_suite.asm passed strict contracts on aapcs64 and sysv_x64"
 
 E2E_A64="$TMP/e2e_a64"
 E2E_X64="$TMP/e2e_x64"
-"$KY" as --abi aapcs64 -I . -I "$TMP" "$TMP/harness.asm" -o "$E2E_A64"
-"$KY" as --abi sysv_x64 -I . -I "$TMP" "$TMP/harness.asm" -o "$E2E_X64"
+"$KY" build --target aapcs64 -I "$TMP" "$TMP/harness.asm" -o "$E2E_A64"
+"$KY" build --target sysv_x64 -I "$TMP" "$TMP/harness.asm" -o "$E2E_X64"
 chmod +x "$E2E_A64" "$E2E_X64"
 
 set +e
@@ -156,14 +156,14 @@ echo "  PASS: regressions.hydro emitted byte-identical .asm on aarch64 and x86_6
 
 cp "$TMP/reg_from_a64.asm" "$TMP/prog.asm"
 
-"$KY" advise --abi aapcs64 --contracts --strict -I . -I "$TMP" "$TMP/harness.asm"
-"$KY" advise --abi sysv_x64 --contracts --strict -I . -I "$TMP" "$TMP/harness.asm"
+"$KY" check --target aapcs64 --contracts -I "$TMP" "$TMP/harness.asm"
+"$KY" check --target sysv_x64 --contracts -I "$TMP" "$TMP/harness.asm"
 echo "  PASS: emitted regressions.asm passed strict contracts on aapcs64 and sysv_x64"
 
 REG_A64="$TMP/reg_a64"
 REG_X64="$TMP/reg_x64"
-"$KY" as --abi aapcs64 -I . -I "$TMP" "$TMP/harness.asm" -o "$REG_A64"
-"$KY" as --abi sysv_x64 -I . -I "$TMP" "$TMP/harness.asm" -o "$REG_X64"
+"$KY" build --target aapcs64 -I "$TMP" "$TMP/harness.asm" -o "$REG_A64"
+"$KY" build --target sysv_x64 -I "$TMP" "$TMP/harness.asm" -o "$REG_X64"
 chmod +x "$REG_A64" "$REG_X64"
 
 set +e

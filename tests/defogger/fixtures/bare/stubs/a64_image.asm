@@ -3,7 +3,7 @@
 //   + AArch64 KDP v1 stub
 //   + deterministic test payload (loop, call, known store, completion BRK #1)
 //
-// Build: kyogre as --arch aarch64 -I . tests/defogger/fixtures/bare/stubs/a64_image.asm -o a64_stub.bin --map a64_stub.map
+// Build: kyogre build --target aarch64 tests/defogger/fixtures/bare/stubs/a64_image.asm -o a64_stub.bin --map a64_stub.map
 // QEMU virt loads a Linux AArch64 Image (magic "ARM\x64", text_offset=0) at 0x40200000.
 
 org 0x40200000

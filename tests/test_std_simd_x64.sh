@@ -210,7 +210,7 @@ emit sf64.text_avx2_fma
 end
 EOF
 
-./kyogre as --arch x86 --format elf64-obj -I . "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
+./kyogre build --target x86 --emit obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
 ld.lld -shared "$TMP/x64_lib.o" -o "$TMP/libstdsimd_x64.so"
 echo "PASS: x86-64 ELF64 .o (SSE2 + AVX2 + AVX2/FMA3 + ABI trampoline) assembled & linked via ld.lld!"
 
@@ -510,7 +510,7 @@ buf_a:      fill 128, 0
 buf_b:      fill 128, 0
 file_end:
 ASM_EOF
-    ./kyogre as --arch x86 -I . "$TMP/x64_qemu_rt.asm" -o "$TMP/x64_qemu_rt"
+    ./kyogre build --target x86 "$TMP/x64_qemu_rt.asm" -o "$TMP/x64_qemu_rt"
     chmod +x "$TMP/x64_qemu_rt"
     out=$(qemu-x86_64 -cpu max "$TMP/x64_qemu_rt")
     echo "PASS: x86-64 shared library exports $sym_cnt symbols & qemu-x86_64 freestanding runtime succeeded: $out"

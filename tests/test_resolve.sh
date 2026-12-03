@@ -22,11 +22,11 @@ EOF
 
 (
     cd "$TMP/isolated"
-    "$KY" as --abi aapcs64 use_std.asm -o out_sh.bin
-    "$SEED" as --abi aapcs64 use_std.asm -o out_c17.bin
+    "$KY" build --target aapcs64 use_std.asm -o out_sh.bin
+    "$SEED" build --target aapcs64 use_std.asm -o out_c17.bin
     cmp out_sh.bin out_c17.bin
-    "$KY" as --abi sysv_x64 use_std.asm -o out_sh_x64.bin
-    "$SEED" as --abi sysv_x64 use_std.asm -o out_c17_x64.bin
+    "$KY" build --target sysv_x64 use_std.asm -o out_sh_x64.bin
+    "$SEED" build --target sysv_x64 use_std.asm -o out_c17_x64.bin
     cmp out_sh_x64.bin out_c17_x64.bin
 )
 echo "PASS: std/ auto-resolves from /tmp with zero -I flags (C17 == selfhost on aapcs64 + sysv_x64)"
@@ -50,8 +50,8 @@ EOF
 
 (
     cd "$TMP/proj/src/sub"
-    "$KY" as --abi aapcs64 app.asm -o "$TMP/proj_sh.bin"
-    "$SEED" as --abi aapcs64 app.asm -o "$TMP/proj_c17.bin"
+    "$KY" build --target aapcs64 app.asm -o "$TMP/proj_sh.bin"
+    "$SEED" build --target aapcs64 app.asm -o "$TMP/proj_c17.bin"
     cmp "$TMP/proj_sh.bin" "$TMP/proj_c17.bin"
 )
 echo "PASS: upward kyogre.toml discovery + [packages] resolution matches C17 == selfhost"
@@ -68,8 +68,8 @@ EOF
 
 (
     cd "$TMP/cwdproj"
-    "$KY" as --abi sysv_x64 apps/main.asm -o "$TMP/cwd_sh.bin"
-    "$SEED" as --abi sysv_x64 apps/main.asm -o "$TMP/cwd_c17.bin"
+    "$KY" build --target sysv_x64 apps/main.asm -o "$TMP/cwd_sh.bin"
+    "$SEED" build --target sysv_x64 apps/main.asm -o "$TMP/cwd_c17.bin"
     cmp "$TMP/cwd_sh.bin" "$TMP/cwd_c17.bin"
 )
 echo "PASS: invocation CWD acts as project root fallback with zero -I flags"
@@ -84,10 +84,10 @@ EOF
 
 (
     cd "$TMP/proj/src/sub"
-    ! "$KY" as --abi aapcs64 escape_std.asm -o "$TMP/bad1.bin" 2>/dev/null
-    ! "$SEED" as --abi aapcs64 escape_std.asm -o "$TMP/bad1.bin" 2>/dev/null
-    ! "$KY" as --abi aapcs64 escape_pkg.asm -o "$TMP/bad2.bin" 2>/dev/null
-    ! "$SEED" as --abi aapcs64 escape_pkg.asm -o "$TMP/bad2.bin" 2>/dev/null
+    ! "$KY" build --target aapcs64 escape_std.asm -o "$TMP/bad1.bin" 2>/dev/null
+    ! "$SEED" build --target aapcs64 escape_std.asm -o "$TMP/bad1.bin" 2>/dev/null
+    ! "$KY" build --target aapcs64 escape_pkg.asm -o "$TMP/bad2.bin" 2>/dev/null
+    ! "$SEED" build --target aapcs64 escape_pkg.asm -o "$TMP/bad2.bin" 2>/dev/null
 )
 echo "PASS: '..' traversal in std/ and [packages] rejected by both selfhost and C17"
 
@@ -99,10 +99,10 @@ neg_toml() {
     mkdir -p "$d"
     printf '%s\n' "$body" > "$d/kyogre.toml"
     printf 'nop\n' > "$d/ok.asm"
-    if (cd "$d" && "$KY" as --abi sysv_x64 ok.asm -o out.bin 2>/dev/null); then
+    if (cd "$d" && "$KY" build --target sysv_x64 ok.asm -o out.bin 2>/dev/null); then
         echo "FAIL: selfhost accepted invalid kyogre.toml ($name)"; exit 1
     fi
-    if (cd "$d" && "$SEED" as --abi sysv_x64 ok.asm -o out.bin 2>/dev/null); then
+    if (cd "$d" && "$SEED" build --target sysv_x64 ok.asm -o out.bin 2>/dev/null); then
         echo "FAIL: C17 seed accepted invalid kyogre.toml ($name)"; exit 1
     fi
 }

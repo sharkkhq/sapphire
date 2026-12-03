@@ -14,7 +14,7 @@ expect_fail_diag() {
     local label="$1"
     local file="$2"
     shift 2
-    # Remaining args: --abi/--arch flags, then "--", then expected substrings
+    # Remaining args: --target flags, then "--", then expected substrings
     local flags=()
     while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
         flags+=("$1")
@@ -22,7 +22,7 @@ expect_fail_diag() {
     done
     shift # consume "--"
 
-    if "$KY" as "${flags[@]}" "$file" -o "$TMP/out.bin" 2>"$TMP/err"; then
+    if "$KY" build "${flags[@]}" "$file" -o "$TMP/out.bin" 2>"$TMP/err"; then
         echo "FAIL ($label): expected assembly failure, but succeeded"
         exit 1
     fi
@@ -49,8 +49,8 @@ load_or_zero:
     ret
 EOF
 
-"$KY" as --abi sysv_x64 "$TMP/motivating.asm" -o "$TMP/mot_x64.bin"
-expect_fail_diag "motivating aapcs64" "$TMP/motivating.asm" --abi aapcs64 -- \
+"$KY" build --target sysv_x64 "$TMP/motivating.asm" -o "$TMP/mot_x64.bin"
+expect_fail_diag "motivating aapcs64" "$TMP/motivating.asm" --target aapcs64 -- \
     "addr_in" "result" "x0" "aapcs64"
 echo "PASS: motivating example passes on sysv_x64 and fails on aapcs64 with clear diagnostic"
 
@@ -63,8 +63,8 @@ f:
     end
     ret
 EOF
-"$KY" as --abi sysv_x64 "$TMP/ret1_arg1.asm" -o "$TMP/out.bin"
-expect_fail_diag "ret1/arg1 aapcs64" "$TMP/ret1_arg1.asm" --abi aapcs64 -- \
+"$KY" build --target sysv_x64 "$TMP/ret1_arg1.asm" -o "$TMP/out.bin"
+expect_fail_diag "ret1/arg1 aapcs64" "$TMP/ret1_arg1.asm" --target aapcs64 -- \
     "abi.ret1" "abi.arg1" "x1" "aapcs64"
 
 cat > "$TMP/ret1_arg2.asm" <<'EOF'
@@ -75,8 +75,8 @@ f:
     end
     ret
 EOF
-"$KY" as --abi aapcs64 "$TMP/ret1_arg2.asm" -o "$TMP/out.bin"
-expect_fail_diag "ret1/arg2 sysv_x64" "$TMP/ret1_arg2.asm" --abi sysv_x64 -- \
+"$KY" build --target aapcs64 "$TMP/ret1_arg2.asm" -o "$TMP/out.bin"
+expect_fail_diag "ret1/arg2 sysv_x64" "$TMP/ret1_arg2.asm" --target sysv_x64 -- \
     "abi.ret1" "abi.arg2" "rdx" "sysv_x64"
 echo "PASS: ret1/arg1 and ret1/arg2 collisions verified"
 
@@ -89,7 +89,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "w2/x2 aarch64" "$TMP/w2_x2.asm" --arch aarch64 -- \
+expect_fail_diag "w2/x2 aarch64" "$TMP/w2_x2.asm" --target aarch64 -- \
     "w2" "x2" "aarch64"
 
 cat > "$TMP/alias_w2.asm" <<'EOF'
@@ -101,7 +101,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "p/w2 aapcs64" "$TMP/alias_w2.asm" --abi aapcs64 -- \
+expect_fail_diag "p/w2 aapcs64" "$TMP/alias_w2.asm" --target aapcs64 -- \
     "p" "w2" "x2" "aapcs64"
 
 cat > "$TMP/colon32.asm" <<'EOF'
@@ -113,7 +113,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "p:32/x2 aapcs64" "$TMP/colon32.asm" --abi aapcs64 -- \
+expect_fail_diag "p:32/x2 aapcs64" "$TMP/colon32.asm" --target aapcs64 -- \
     "p:32" "x2" "aapcs64"
 
 cat > "$TMP/eax_rax.asm" <<'EOF'
@@ -124,7 +124,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "eax/rax x86" "$TMP/eax_rax.asm" --arch x86 -- \
+expect_fail_diag "eax/rax x86" "$TMP/eax_rax.asm" --target x86 -- \
     "eax" "rax" "x86_64"
 
 cat > "$TMP/ah_rax.asm" <<'EOF'
@@ -135,7 +135,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "ah/rax sysv_x64" "$TMP/ah_rax.asm" --abi sysv_x64 -- \
+expect_fail_diag "ah/rax sysv_x64" "$TMP/ah_rax.asm" --target sysv_x64 -- \
     "ah" "rax" "sysv_x64"
 
 cat > "$TMP/eax_rdx_ok.asm" <<'EOF'
@@ -146,7 +146,7 @@ f:
     end
     ret
 EOF
-"$KY" as --arch x86 "$TMP/eax_rdx_ok.asm" -o "$TMP/out.bin"
+"$KY" build --target x86 "$TMP/eax_rdx_ok.asm" -o "$TMP/out.bin"
 echo "PASS: width-view collisions verified"
 
 echo "=== 4. Three-Name Form ==="
@@ -159,8 +159,8 @@ f:
     end
     ret
 EOF
-"$KY" as --abi sysv_x64 "$TMP/three_ok.asm" -o "$TMP/out.bin"
-"$KY" as --abi aapcs64 "$TMP/three_ok.asm" -o "$TMP/out.bin"
+"$KY" build --target sysv_x64 "$TMP/three_ok.asm" -o "$TMP/out.bin"
+"$KY" build --target aapcs64 "$TMP/three_ok.asm" -o "$TMP/out.bin"
 
 cat > "$TMP/three_bad_ac.asm" <<'EOF'
 bits 64
@@ -171,8 +171,8 @@ f:
     end
     ret
 EOF
-"$KY" as --abi sysv_x64 "$TMP/three_bad_ac.asm" -o "$TMP/out.bin"
-expect_fail_diag "three_bad_ac aapcs64" "$TMP/three_bad_ac.asm" --abi aapcs64 -- \
+"$KY" build --target sysv_x64 "$TMP/three_bad_ac.asm" -o "$TMP/out.bin"
+expect_fail_diag "three_bad_ac aapcs64" "$TMP/three_bad_ac.asm" --target aapcs64 -- \
     "a" "c" "x0" "aapcs64"
 
 cat > "$TMP/three_bad_bc.asm" <<'EOF'
@@ -184,8 +184,8 @@ f:
     end
     ret
 EOF
-"$KY" as --abi aapcs64 "$TMP/three_bad_bc.asm" -o "$TMP/out.bin"
-expect_fail_diag "three_bad_bc sysv_x64" "$TMP/three_bad_bc.asm" --abi sysv_x64 -- \
+"$KY" build --target aapcs64 "$TMP/three_bad_bc.asm" -o "$TMP/out.bin"
+expect_fail_diag "three_bad_bc sysv_x64" "$TMP/three_bad_bc.asm" --target sysv_x64 -- \
     "b" "c" "rdx" "sysv_x64"
 echo "PASS: three-name form verified"
 
@@ -199,7 +199,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "unknown ident" "$TMP/unk_ident.asm" --abi sysv_x64 -- "nope"
+expect_fail_diag "unknown ident" "$TMP/unk_ident.asm" --target sysv_x64 -- "nope"
 
 cat > "$TMP/unk_abi.asm" <<'EOF'
 bits 64
@@ -209,7 +209,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "unavailable abi.arg6 on sysv_x64" "$TMP/unk_abi.asm" --abi sysv_x64 -- "abi.arg6"
+expect_fail_diag "unavailable abi.arg6 on sysv_x64" "$TMP/unk_abi.asm" --target sysv_x64 -- "abi.arg6"
 
 cat > "$TMP/wrong_arch_reg.asm" <<'EOF'
 bits 64
@@ -219,7 +219,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "x0 on x86_64" "$TMP/wrong_arch_reg.asm" --arch x86 -- "x0"
+expect_fail_diag "x0 on x86_64" "$TMP/wrong_arch_reg.asm" --target x86 -- "x0"
 
 cat > "$TMP/one_arg.asm" <<'EOF'
 bits 64
@@ -229,7 +229,7 @@ f:
     end
     ret
 EOF
-expect_fail_diag "single operand" "$TMP/one_arg.asm" --arch x86 -- "assert_distinct"
+expect_fail_diag "single operand" "$TMP/one_arg.asm" --target x86 -- "assert_distinct"
 echo "PASS: unknown names and malformed forms rejected"
 
 echo "=== 6. Lexical Scope ==="
@@ -245,8 +245,8 @@ f:
     end
     ret
 EOF
-"$KY" as --abi sysv_x64 "$TMP/scope_ok.asm" -o "$TMP/out.bin"
-"$KY" as --abi aapcs64 "$TMP/scope_ok.asm" -o "$TMP/out.bin"
+"$KY" build --target sysv_x64 "$TMP/scope_ok.asm" -o "$TMP/out.bin"
+"$KY" build --target aapcs64 "$TMP/scope_ok.asm" -o "$TMP/out.bin"
 
 cat > "$TMP/scope_oob.asm" <<'EOF'
 bits 64
@@ -260,10 +260,10 @@ f:
     end
     ret
 EOF
-expect_fail_diag "out-of-scope alias" "$TMP/scope_oob.asm" --abi sysv_x64 -- "inner"
+expect_fail_diag "out-of-scope alias" "$TMP/scope_oob.asm" --target sysv_x64 -- "inner"
 echo "PASS: lexical scope verified"
 
-echo "=== 7. Zero-Byte Check & --expand / --list ==="
+echo "=== 7. Zero-Byte Check & expand / --list ==="
 cat > "$TMP/zb_without.asm" <<'EOF'
 bits 64
 sum2:
@@ -289,11 +289,13 @@ sum2:
 EOF
 
 for abi in sysv_x64 aapcs64; do
-    "$KY" as --abi "$abi" --expand --list "$TMP/lst_no.txt" "$TMP/zb_without.asm" -o "$TMP/no.bin" > "$TMP/exp_no.txt"
-    "$KY" as --abi "$abi" --expand --list "$TMP/lst_yes.txt" "$TMP/zb_with.asm" -o "$TMP/yes.bin" > "$TMP/exp_yes.txt"
+    "$KY" build --target "$abi" --list "$TMP/lst_no.txt" "$TMP/zb_without.asm" -o "$TMP/no.bin"
+    "$KY" expand --target "$abi" "$TMP/zb_without.asm" > "$TMP/exp_no.txt"
+    "$KY" build --target "$abi" --list "$TMP/lst_yes.txt" "$TMP/zb_with.asm" -o "$TMP/yes.bin"
+    "$KY" expand --target "$abi" "$TMP/zb_with.asm" > "$TMP/exp_yes.txt"
     cmp "$TMP/no.bin" "$TMP/yes.bin" || { echo "FAIL: bytes differ on $abi"; exit 1; }
     if grep -q "assert_distinct" "$TMP/exp_yes.txt"; then
-        echo "FAIL: --expand emitted assert_distinct on $abi"
+        echo "FAIL: expand emitted assert_distinct on $abi"
         cat "$TMP/exp_yes.txt"
         exit 1
     fi
@@ -302,17 +304,17 @@ for abi in sysv_x64 aapcs64; do
         cat "$TMP/lst_yes.txt"
         exit 1
     fi
-    # Check identical number of instruction lines in --expand
+    # Check identical number of instruction lines in expand
     n_no=$(grep -vc '^#' "$TMP/exp_no.txt" || true)
     n_yes=$(grep -vc '^#' "$TMP/exp_yes.txt" || true)
     if [ "$n_no" != "$n_yes" ]; then
-        echo "FAIL: --expand line count differs on $abi ($n_no vs $n_yes)"
+        echo "FAIL: expand line count differs on $abi ($n_no vs $n_yes)"
         exit 1
     fi
 done
-echo "PASS: zero-byte identity and clean --expand/--list verified"
+echo "PASS: zero-byte identity and clean expand/--list verified"
 
-echo "=== 8. advise --contracts --strict Unaffected ==="
+echo "=== 8. check --contracts Unaffected ==="
 cat > "$TMP/adv_fix.asm" <<'EOF'
 bits 64
 
@@ -335,9 +337,9 @@ add_pair:
 EOF
 
 for abi in sysv_x64 aapcs64; do
-    "$KY" advise --abi "$abi" --contracts --strict "$TMP/adv_fix.asm" > "$TMP/adv.out"
-    grep -q "PROVEN" "$TMP/adv.out" || { echo "FAIL: advise not PROVEN on $abi"; cat "$TMP/adv.out"; exit 1; }
+    "$KY" check --target "$abi" --contracts "$TMP/adv_fix.asm" > "$TMP/adv.out"
+    grep -q "PROVEN" "$TMP/adv.out" || { echo "FAIL: check not PROVEN on $abi"; cat "$TMP/adv.out"; exit 1; }
 done
-echo "PASS: advise --contracts --strict unaffected on sysv_x64 and aapcs64"
+echo "PASS: check --contracts unaffected on sysv_x64 and aapcs64"
 
 echo "ALL assert_distinct TESTS PASSED!"

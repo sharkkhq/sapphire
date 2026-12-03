@@ -348,7 +348,7 @@ def _batch_disasm_probes(bits: int, probes: List[bytes]) -> Tuple[List[Tuple[int
             f.write(blob)
 
         # 1. Kyogre dis
-        pk = subprocess.run([KYOGRE, "dis", "--arch", "x86", "--bits", str(bits), bf],
+        pk = subprocess.run([KYOGRE, "disasm", "--target", "x86", "--bits", str(bits), bf],
                             text=True, capture_output=True)
         # Parse offset -> (next_offset, text)
         ky_lines: List[Tuple[int, str]] = []

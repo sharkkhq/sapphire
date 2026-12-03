@@ -17,7 +17,7 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> Checking Kyogre contracts on Kscript modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/defogger/script/test_driver.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/script/test_driver.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2
@@ -33,8 +33,8 @@ PROVEN_CNT="$(echo "$ADV_OUT" | grep -c '^\[PROVEN' || true)"
 echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
 echo "==> Assembling kscript_test twice to verify deterministic codegen..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/script/test_driver.asm" -o "$SCRATCH/kscript_test_1"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/script/test_driver.asm" -o "$SCRATCH/kscript_test_2"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/script/test_driver.asm" -o "$SCRATCH/kscript_test_1"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/script/test_driver.asm" -o "$SCRATCH/kscript_test_2"
 cmp -s "$SCRATCH/kscript_test_1" "$SCRATCH/kscript_test_2"
 chmod +x "$SCRATCH/kscript_test_1"
 echo "[PASS] deterministic assembly (byte-identical ELF64)"

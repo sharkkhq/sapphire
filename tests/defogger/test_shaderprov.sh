@@ -28,7 +28,7 @@ fi
 
 echo "=== [1/6] Build pure-assembly GPU shader provenance verifier ==="
 HARNESS="$SCRATCH/harness"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     "$ROOT/tests/defogger/fixtures/shaderprov/harness.asm" -o "$HARNESS"
 chmod +x "$HARNESS"
 
@@ -91,9 +91,9 @@ sh_fs_spv:
     emit sh.test_fs as spirv10
 EOF
 
-nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_plain.bin"
-nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" --defogger "$SCRATCH/multi1.defogger" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_defogger.bin"
-nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" --defogger "$SCRATCH/multi2.defogger" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_defogger2.bin"
+nice -n 10 "$KYOGRE" build --target x86 -I "$SCRATCH" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_plain.bin"
+nice -n 10 "$KYOGRE" build --target x86 -I "$SCRATCH" --defogger "$SCRATCH/multi1.defogger" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_defogger.bin"
+nice -n 10 "$KYOGRE" build --target x86 -I "$SCRATCH" --defogger "$SCRATCH/multi2.defogger" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_defogger2.bin"
 
 cmp "$SCRATCH/multi_plain.bin" "$SCRATCH/multi_defogger.bin"
 cmp "$SCRATCH/multi1.defogger" "$SCRATCH/multi2.defogger"
@@ -223,7 +223,7 @@ for sid in range(sh_cnt):
 print(f"  spot-checks PASS (9 shaders, aliases + EXP_INCLUDE verified, spirv-val checked={spv_checked})")
 PYEOF
 
-echo "=== [4/6] ELF64 object mode (--format elf64-obj) with embedded GPU shader ==="
+echo "=== [4/6] ELF64 object mode (--emit obj) with embedded GPU shader ==="
 cat > "$SCRATCH/obj_shader.asm" <<'EOF'
 bits 64
 import "sh_lib.asm" as sh
@@ -233,8 +233,8 @@ sh_blob:
     emit sh.test_cs as amd_rdna3
 end
 EOF
-nice -n 10 "$KYOGRE" as --arch x86 --format elf64-obj -I "$SCRATCH" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_plain.o"
-nice -n 10 "$KYOGRE" as --arch x86 --format elf64-obj -I "$SCRATCH" --defogger "$SCRATCH/obj.defogger" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_defogger.o"
+nice -n 10 "$KYOGRE" build --target x86 --emit obj -I "$SCRATCH" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_plain.o"
+nice -n 10 "$KYOGRE" build --target x86 --emit obj -I "$SCRATCH" --defogger "$SCRATCH/obj.defogger" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_defogger.o"
 cmp "$SCRATCH/obj_plain.o" "$SCRATCH/obj_defogger.o"
 OUT="$("$HARNESS" "$SCRATCH/obj_defogger.o" "$SCRATCH/obj.defogger")"
 echo "  elf64-obj harness: $OUT"
@@ -251,8 +251,8 @@ for ex in \
     examples/gpu/amd_sgemm_atomic.asm; do
     base="$(basename "$ex" .asm)"
     for tgt in amd_rdna2 amd_rdna3; do
-        nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu "$tgt" -I "$ROOT" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}.bin"
-        nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu "$tgt" -I "$ROOT" --defogger "$SCRATCH/${base}_${tgt}.defogger" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}_k.bin"
+        nice -n 10 "$KYOGRE" build --target sysv_x64 --gpu "$tgt" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}.bin"
+        nice -n 10 "$KYOGRE" build --target sysv_x64 --gpu "$tgt" --defogger "$SCRATCH/${base}_${tgt}.defogger" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}_k.bin"
         cmp "$SCRATCH/${base}_${tgt}.bin" "$SCRATCH/${base}_${tgt}_k.bin"
         out="$("$HARNESS" "$SCRATCH/${base}_${tgt}_k.bin" "$SCRATCH/${base}_${tgt}.defogger")"
         echo "  $base ($tgt): $out"
@@ -265,21 +265,21 @@ for ex in \
     examples/gpu/adreno_hw_3d_cube.asm \
     examples/gpu/adreno_hw_tex_pbr.asm; do
     base="$(basename "$ex" .asm)"
-    nice -n 10 "$KYOGRE" as --arch aarch64 --gpu adreno_a7xx -I "$ROOT" "$ROOT/$ex" -o "$SCRATCH/${base}.bin"
-    nice -n 10 "$KYOGRE" as --arch aarch64 --gpu adreno_a7xx -I "$ROOT" --defogger "$SCRATCH/${base}.defogger" "$ROOT/$ex" -o "$SCRATCH/${base}_k.bin"
+    nice -n 10 "$KYOGRE" build --target aarch64 --gpu adreno_a7xx "$ROOT/$ex" -o "$SCRATCH/${base}.bin"
+    nice -n 10 "$KYOGRE" build --target aarch64 --gpu adreno_a7xx --defogger "$SCRATCH/${base}.defogger" "$ROOT/$ex" -o "$SCRATCH/${base}_k.bin"
     cmp "$SCRATCH/${base}.bin" "$SCRATCH/${base}_k.bin"
     out="$("$HARNESS" "$SCRATCH/${base}_k.bin" "$SCRATCH/${base}.defogger")"
     echo "  $base (adreno_a7xx): $out"
 done
 
 # Aquarium (all VFX presets, built in scratch dir, never touching root aquarium)
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu amd_rdna2 --gc -I "$ROOT" -I "$ROOT/examples/gpu/aquarium_shaders" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 --gpu amd_rdna2 --prune -I "$ROOT/examples/gpu/aquarium_shaders" \
     "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_plain"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu amd_rdna2 --gc -I "$ROOT" -I "$ROOT/examples/gpu/aquarium_shaders" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 --gpu amd_rdna2 --prune -I "$ROOT/examples/gpu/aquarium_shaders" \
     --defogger "$SCRATCH/aquarium.defogger" "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_defogger"
 cmp "$SCRATCH/aquarium_plain" "$SCRATCH/aquarium_defogger"
 out="$("$HARNESS" "$SCRATCH/aquarium_defogger" "$SCRATCH/aquarium.defogger")"
-echo "  aquarium (amd_rdna2, --gc): $out"
+echo "  aquarium (amd_rdna2, --prune): $out"
 
 echo "=== [6/6] Corrupt GPU table rejection tests ==="
 python3 - "$SCRATCH/multi1.defogger" "$SCRATCH" <<'PYEOF'

@@ -1548,7 +1548,7 @@ record_elf_layout:
 PMAP_MAX = 64
 
 align 4
-// is_pmap_eq_opt(arg) -> 1 if starts with "--path-prefix-map=", else 0
+// is_pmap_eq_opt(arg) -> 1 if starts with "--remap-path=", else 0
 is_pmap_eq_opt:
     do portable
         let arg @ abi.arg0, pfx @ abi.arg1, idx @ abi.arg2
@@ -1571,7 +1571,7 @@ is_pmap_eq_opt:
         res = 0
         ret
     end
-_ipm_pfx: byte "--path-prefix-map=", 0
+_ipm_pfx: byte "--remap-path=", 0
 
 align 4
 // add_path_prefix_map(arg_cstr "OLD=NEW") -> 1/0

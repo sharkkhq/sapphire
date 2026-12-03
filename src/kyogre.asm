@@ -234,8 +234,9 @@ struct State
     pkg_names:       u64
     pkg_paths:       u64
     pkg_len:         u64
+    expand_out:      u64
 end
-assert State.SIZE == 1056
+assert State.SIZE == 1064
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -369,6 +370,7 @@ ST_STD_DIR         = State.std_dir
 ST_PKG_NAMES       = State.pkg_names
 ST_PKG_PATHS       = State.pkg_paths
 ST_PKG_LEN         = State.pkg_len
+ST_EXPAND_OUT      = State.expand_out
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -930,420 +932,71 @@ DI_SIZE = DataItem.SIZE
 align 4
 host_main:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_argc @ abi.s0, s_argv @ abi.s1, in_path @ abi.s2, out_path @ abi.s3, idx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_arg: u64, tmp_arg: u64), align 16
+        let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64), align 16
             s_argc = a0
             s_argv = a1
 
-            // Need at least 2 args (prog + subcommand)
             if s_argc <s 2 then
-                goto .usage_err
+                a0 = 2
+                addr.near @a1, msg_missing_verb
+                invoke sys.write_cstr
+                a0 = 2
+                invoke cli.print_usage
+                goto .exit_usage
             end
 
             a0 = mem64[s_argv + 8]          // argv[1]
-            addr.near @a1, str_as
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_as
+            invoke cli.parse_verb
+            verb = r0
+
+            if verb == cli.VERB_HELP then
+                a0 = 1
+                invoke cli.print_usage
+                a0 = 0
+                invoke sys.exit
             end
 
-            a0 = mem64[s_argv + 8]
-            addr.near @a1, str_asm
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_as
+            if verb == cli.VERB_NONE then
+                a0 = 2
+                addr.near @a1, msg_bad_verb
+                invoke sys.write_cstr
+                a0 = 2
+                invoke cli.print_usage
+                goto .exit_usage
             end
 
-            a0 = mem64[s_argv + 8]
-            addr.near @a1, str_dis
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_dis
+            a0 = cli.CFG_SIZE
+            invoke sys.alloc
+            mem64[stack + frame.cfg] = r0
+
+            a0 = verb
+            a1 = s_argc
+            a2 = s_argv
+            a3 = mem64[stack + frame.cfg]
+            invoke cli.parse_verb_args
+            if r0 == cli.PARSE_HELP then
+                a0 = 1
+                invoke cli.print_usage
+                a0 = 0
+                invoke sys.exit
+            end
+            if r0 ~= cli.PARSE_OK then
+                goto .exit_usage
             end
 
-            a0 = mem64[s_argv + 8]
-            addr.near @a1, str_advise
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .do_advise
+            t0 = mem64[stack + frame.cfg]
+            in_path = mem64[t0 + cli.CFG_IN]
+            out_path = mem64[t0 + cli.CFG_OUT]
+
+            if verb == cli.VERB_DISASM then
+                goto .do_disasm
             end
 
-            a0 = mem64[s_argv + 8]
-            addr.near @a1, str_h
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-
-            a0 = mem64[s_argv + 8]
-            addr.near @a1, str_help
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-
-            a0 = 2
-            addr.near @a1, msg_bad_sub
-            invoke sys.write_cstr
-            goto .exit_err
-
-        .usage_ok:
-            a0 = 1
-            addr.near @a1, msg_usage
-            invoke sys.write_cstr
-            a0 = 0
-            invoke sys.exit
-
-        .usage_err:
-            a0 = 2
-            addr.near @a1, msg_usage
-            invoke sys.write_cstr
-            goto .exit_err
-
-        // ---- Subcommand: as ----
-        .do_as:
-            in_path = 0
-            out_path = 0
-            idx = 2
-        .as_arg_loop:
-            if idx >=s s_argc then
-                goto .as_arg_done
-            end
-            t0 = mem64[s_argv + idx * 8]    // arg = argv[i]
-            mem64[stack + frame.cur_arg] = t0
-
-            a0 = t0
-            addr.near @a1, str_raw
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_next
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_h
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_help
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_a
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_arch
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_arch
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_arch
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_abi
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_abi
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_gpu
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_gpu
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_o
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_out
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_map
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_map
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_list
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_list
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_defogger
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_defogger
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_depfile
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_depfile
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_pmap
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_pmap
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            invoke debug_info.is_pmap_eq_opt
-            if r0 ~= 0 then
-                goto .as_opt_pmap_eq
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_expand
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_expand
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_gc
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_gc
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_format
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .as_opt_fmt
-            end
-
-            // -I <dir>, -I<dir>, -D <spec>, -D<spec>, or positional input
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0]
-            if t1:32 ~= '-' then
-                goto .as_pos_arg
-            end
-            t1 = mem8[t0 + 1]
-            if t1:32 == 'I' then
-                goto .as_opt_inc
-            end
-            if t1:32 == 'D' then
-                goto .as_opt_def
-            end
-            goto .bad_opt
-
-        .as_pos_arg:
-            if in_path ~= 0 then
-                goto .bad_opt
-            end
-            in_path = mem64[stack + frame.cur_arg]
-            goto .as_next
-
-        .as_opt_inc:
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0 + 2]
-            if t1:32 ~= 0 then
-                a0 = t0
-                a0 += 2
-            else
-                idx += 1
-                if idx >=s s_argc then
-                    goto .bad_opt
-                end
-                a0 = mem64[s_argv + idx * 8]
-            end
-            invoke core_decl.add_inc_dir
-            goto .as_next
-
-        .as_opt_def:
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0 + 2]
-            if t1:32 ~= 0 then
-                a0 = t0
-                a0 += 2
-            else
-                idx += 1
-                if idx >=s s_argc then
-                    goto .bad_opt
-                end
-                a0 = mem64[s_argv + idx * 8]
-            end
-            invoke core_decl.add_cli_define
-            if r0 == 0 then
-                goto .bad_opt
-            end
-            goto .as_next
-
-        .as_opt_arch:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            a0 = mem64[s_argv + idx * 8]
-            invoke parse_arch_arg
-            if r0 <s 0 then
-                goto .bad_arch
-            end
-            mem64[state + ST_ARCH] = r0
-            t0 = 1
-            mem64[state + ST_ARCH_EXPLICIT] = t0
-            goto .as_next
-
-        .as_opt_abi:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_ABI_NAME] = t0
-            goto .as_next
-
-        .as_opt_gpu:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_GPU_NAME] = t0
-            goto .as_next
-
-        .as_opt_out:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            out_path = mem64[s_argv + idx * 8]
-            goto .as_next
-
-        .as_opt_map:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_MAP_PATH] = t0
-            goto .as_next
-
-        .as_opt_list:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_LIST_PATH] = t0
-            goto .as_next
-
-        .as_opt_defogger:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_DEFOGGER_PATH] = t0
-            goto .as_next
-
-        .as_opt_depfile:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_DEP_PATH] = t0
-            goto .as_next
-
-        .as_opt_pmap:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            a0 = mem64[s_argv + idx * 8]
-            invoke debug_info.add_path_prefix_map
-            if r0 == 0 then
-                goto .bad_opt
-            end
-            goto .as_next
-
-        .as_opt_pmap_eq:
-            a0 = mem64[stack + frame.cur_arg]
-            a0 += 18
-            invoke debug_info.add_path_prefix_map
-            if r0 == 0 then
-                goto .bad_opt
-            end
-            goto .as_next
-
-        .as_opt_expand:
-            t0 = 1
-            mem64[state + ST_SHOW_EXPAND] = t0
-            goto .as_next
-
-        .as_opt_gc:
-            t0 = 1
-            mem64[state + ST_GC_ENABLED] = t0
-            goto .as_next
-
-        .as_opt_fmt:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[stack + frame.tmp_arg] = t0
-            a0 = t0
-            addr.near @a1, str_fmt_raw
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0
-                mem64[state + ST_OUT_FMT] = t0
-                goto .as_next
-            end
-            a0 = mem64[stack + frame.tmp_arg]
-            addr.near @a1, str_fmt_elfobj
-            invoke sys.streq
-            if r0 == 0 then
-                goto .bad_opt
-            end
-            t0 = FMT_ELF64_OBJ
-            mem64[state + ST_OUT_FMT] = t0
-
-        .as_next:
-            idx += 1
-            goto .as_arg_loop
-
-        .as_arg_done:
-            invoke finalize_abi_opt
-            if r0 == 0 then
-                goto .bad_abi
-            end
-            invoke finalize_gpu_opt
-            if r0 == 0 then
-                goto .bad_gpu
-            end
-            if in_path == 0 then
-                goto .missing_in
-            end
-            if out_path == 0 then
-                t0 = mem64[state + ST_OUT_FMT]
-                if t0 == FMT_ELF64_OBJ then
-                    addr.near @out_path, str_default_obj
-                else
-                    addr.near @out_path, str_default_out
-                end
-            end
+            // Common assembly pipeline for build, check, advise, expand
             invoke toml.discover_and_load
             if r0 == 0 then
                 goto .exit_err
@@ -1355,7 +1008,35 @@ host_main:
                 goto .exit_err
             end
 
-            // Write output binary
+            if verb == cli.VERB_BUILD then
+                goto .do_build_out
+            end
+            if verb == cli.VERB_EXPAND then
+                goto .do_expand_out
+            end
+
+            // check or advise
+            invoke advise.run_advise
+            s_argc = r0
+            a2 = mem64[state + ST_OUT_LEN]
+            if a2 ~= 0 then
+                a0 = 1
+                a1 = mem64[state + ST_OUT_BUF]
+                invoke sys.write_fd
+            end
+            a0 = s_argc
+            invoke sys.exit
+
+        .do_build_out:
+            if out_path == 0 then
+                t0 = mem64[state + ST_OUT_FMT]
+                if t0 == FMT_ELF64_OBJ then
+                    addr.near @out_path, str_default_obj
+                else
+                    addr.near @out_path, str_default_out
+                end
+            end
+
             a0 = out_path
             a1 = mem64[state + ST_OUT_BUF]
             a2 = mem64[state + ST_OUT_LEN]
@@ -1364,7 +1045,6 @@ host_main:
                 goto .write_err
             end
 
-            // Optional --defogger <file> provenance sidecar (runs before --expand/--list/--map while ST_OUT_BUF holds exact binary)
             a0 = mem64[state + ST_DEFOGGER_PATH]
             if a0 ~= 0 then
                 invoke debug_info.write_defogger_file
@@ -1373,18 +1053,6 @@ host_main:
                 end
             end
 
-            // Optional --expand output to stdout (restores ST_OUT_BUF/ST_OUT_LEN for --list/--map)
-            t0 = mem64[state + ST_SHOW_EXPAND]
-            if t0 ~= 0 then
-                t1 = mem64[state + ST_EXPAND_NOTE_LEN]
-                if t1 ~= 0 then
-                    invoke ext.write_expand_with_notes
-                else
-                    invoke core_emit.write_expand_stdout
-                end
-            end
-
-            // Optional --list <file> output (runs before --map so binary bytes are still in ST_OUT_BUF)
             a0 = mem64[state + ST_LIST_PATH]
             if a0 ~= 0 then
                 invoke core_emit.write_list_file
@@ -1393,7 +1061,6 @@ host_main:
                 end
             end
 
-            // Optional --map <file> output
             a0 = mem64[state + ST_MAP_PATH]
             if a0 ~= 0 then
                 invoke core_emit.write_map_file
@@ -1402,7 +1069,6 @@ host_main:
                 end
             end
 
-            // Optional --depfile <file> Makefile dependency output
             a0 = mem64[state + ST_DEP_PATH]
             if a0 ~= 0 then
                 a1 = out_path
@@ -1415,187 +1081,53 @@ host_main:
             a0 = 0
             invoke sys.exit
 
-        // ---- Subcommand: dis ----
-        .do_dis:
-            t0 = 64
-            mem64[state + ST_DIS_BITS] = t0
-            t0 = 0
-            mem64[state + ST_DIS_SRC] = t0
-            mem64[state + ST_ORG] = t0
-            in_path = 0
-            out_path = 0
-            idx = 2
-        .dis_arg_loop:
-            if idx >=s s_argc then
-                goto .dis_arg_done
+        .do_expand_out:
+            a0 = mem64[state + ST_EXPAND_OUT]
+            t1 = mem64[state + ST_EXPAND_NOTE_LEN]
+            if t1 ~= 0 then
+                invoke ext.write_expand_with_notes_to
+            else
+                invoke core_emit.write_expand_to
             end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[stack + frame.cur_arg] = t0
-
-            a0 = t0
-            addr.near @a1, str_a
-            invoke sys.streq
             if r0 ~= 0 then
-                goto .dis_opt_arch
+                goto .write_err
             end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_arch
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_arch
-            end
+            a0 = 0
+            invoke sys.exit
 
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_b
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_bits
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_bits
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_bits
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_org
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_org
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_s
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_src
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_source
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_src
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_o
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .dis_opt_out
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_h
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_help
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0]
-            if t1:32 == '-' then
-                goto .bad_opt
-            end
-
-            if in_path ~= 0 then
-                goto .bad_opt
-            end
-            in_path = t0
-            goto .dis_next
-
-        .dis_opt_arch:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            a0 = mem64[s_argv + idx * 8]
-            invoke parse_arch_arg
-            if r0 <s 0 then
-                goto .bad_arch
-            end
-            mem64[state + ST_ARCH] = r0
-            goto .dis_next
-
-        .dis_opt_bits:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            a0 = mem64[s_argv + idx * 8]
-            invoke sys.parse_u64
-            if r1 == 0 then
-                goto .bad_opt
-            end
-            if r0 ~= 16 then
-                if r0 ~= 32 then
-                    if r0 ~= 64 then
-                        goto .bad_opt
-                    end
-                end
-            end
-            mem64[state + ST_DIS_BITS] = r0
-            goto .dis_next
-
-        .dis_opt_org:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            a0 = mem64[s_argv + idx * 8]
-            invoke sys.parse_u64
-            if r1 == 0 then
-                goto .bad_opt
-            end
-            mem64[state + ST_ORG] = r0
-            goto .dis_next
-
-        .dis_opt_src:
-            t0 = 1
-            mem64[state + ST_DIS_SRC] = t0
-            goto .dis_next
-
-        .dis_opt_out:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            out_path = mem64[s_argv + idx * 8]
-
-        .dis_next:
-            idx += 1
-            goto .dis_arg_loop
-
-        .dis_arg_done:
-            if in_path == 0 then
-                goto .missing_in
-            end
+        .do_disasm:
             a0 = in_path
             invoke sys.read_file
             if r0 == 0 then
                 goto .read_err
             end
-            mem64[stack + frame.cur_arg] = r0   // buf
-            mem64[stack + frame.tmp_arg] = r1   // len
+            mem64[stack + frame.dis_buf] = r0
+            mem64[stack + frame.dis_len] = r1
 
             t0 = 0
             mem64[state + ST_OUT_LEN] = t0
             t0 = mem64[state + ST_ARCH]
-            a0 = mem64[stack + frame.cur_arg]
-            a1 = mem64[stack + frame.tmp_arg]
+            a0 = mem64[stack + frame.dis_buf]
+            a1 = mem64[stack + frame.dis_len]
             if t0 == ARCH_AARCH64 then
                 invoke a64_dis.disasm_buffer
             else
                 invoke x86_dis.disasm_buffer
             end
 
+            t1 = 0
             if out_path ~= 0 then
+                t0:32 = mem8[out_path]
+                if t0:32 == '-' then
+                    t0:32 = mem8[out_path + 1]
+                    if t0:32 == 0 then
+                        t1 = 1
+                    end
+                end
+            else
+                t1 = 1
+            end
+            if t1 == 0 then
                 a0 = out_path
                 a1 = mem64[state + ST_OUT_BUF]
                 a2 = mem64[state + ST_OUT_LEN]
@@ -1604,344 +1136,16 @@ host_main:
                     goto .write_err
                 end
             else
-                a0 = 1
-                a1 = mem64[state + ST_OUT_BUF]
                 a2 = mem64[state + ST_OUT_LEN]
-                invoke sys.write_fd
+                if a2 ~= 0 then
+                    a0 = 1
+                    a1 = mem64[state + ST_OUT_BUF]
+                    invoke sys.write_fd
+                end
             end
             a0 = 0
             invoke sys.exit
 
-        // ---- Subcommand: advise ----
-        .do_advise:
-            t0 = 1
-            mem64[state + ST_COLLECT_ADV] = t0
-            in_path = 0
-            idx = 2
-        .adv_arg_loop:
-            if idx >=s s_argc then
-                goto .adv_arg_done
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[stack + frame.cur_arg] = t0
-
-            a0 = t0
-            addr.near @a1, str_h
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_help
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .usage_ok
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_a
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_arch
-            end
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_arch
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_arch
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_abi
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_abi
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_gpu
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_gpu
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_format
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_fmt
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_contracts
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_contracts
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_explain
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_explain
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_intent
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_intent
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_strict
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_strict
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_hide
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_hide
-            end
-
-            a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_gc
-            invoke sys.streq
-            if r0 ~= 0 then
-                goto .adv_opt_gc
-            end
-
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0]
-            if t1:32 ~= '-' then
-                goto .adv_pos_arg
-            end
-            t1 = mem8[t0 + 1]
-            if t1:32 == 'I' then
-                goto .adv_opt_inc
-            end
-            if t1:32 == 'D' then
-                goto .adv_opt_def
-            end
-            goto .bad_opt
-
-        .adv_pos_arg:
-            if in_path ~= 0 then
-                goto .bad_opt
-            end
-            in_path = mem64[stack + frame.cur_arg]
-            goto .adv_next
-
-        .adv_opt_inc:
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0 + 2]
-            if t1:32 ~= 0 then
-                a0 = t0
-                a0 += 2
-            else
-                idx += 1
-                if idx >=s s_argc then
-                    goto .bad_opt
-                end
-                a0 = mem64[s_argv + idx * 8]
-            end
-            invoke core_decl.add_inc_dir
-            goto .adv_next
-
-        .adv_opt_def:
-            t0 = mem64[stack + frame.cur_arg]
-            t1 = mem8[t0 + 2]
-            if t1:32 ~= 0 then
-                a0 = t0
-                a0 += 2
-            else
-                idx += 1
-                if idx >=s s_argc then
-                    goto .bad_opt
-                end
-                a0 = mem64[s_argv + idx * 8]
-            end
-            invoke core_decl.add_cli_define
-            if r0 == 0 then
-                goto .bad_opt
-            end
-            goto .adv_next
-
-        .adv_opt_arch:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            a0 = mem64[s_argv + idx * 8]
-            invoke parse_arch_arg
-            if r0 <s 0 then
-                goto .bad_arch
-            end
-            mem64[state + ST_ARCH] = r0
-            t0 = 1
-            mem64[state + ST_ARCH_EXPLICIT] = t0
-            goto .adv_next
-
-        .adv_opt_abi:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_ABI_NAME] = t0
-            goto .adv_next
-
-        .adv_opt_gpu:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_GPU_NAME] = t0
-            goto .adv_next
-
-        .adv_opt_fmt:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[stack + frame.tmp_arg] = t0
-            a0 = t0
-            addr.near @a1, str_fmt_raw
-            invoke sys.streq
-            if r0 ~= 0 then
-                t0 = 0
-                mem64[state + ST_OUT_FMT] = t0
-                goto .adv_next
-            end
-            a0 = mem64[stack + frame.tmp_arg]
-            addr.near @a1, str_fmt_elfobj
-            invoke sys.streq
-            if r0 == 0 then
-                goto .bad_opt
-            end
-            t0 = FMT_ELF64_OBJ
-            mem64[state + ST_OUT_FMT] = t0
-            goto .adv_next
-
-        .adv_opt_contracts:
-            t0 = mem64[state + ST_ADV_FLAGS]
-            t0 |= ADVF_CONTRACTS
-            mem64[state + ST_ADV_FLAGS] = t0
-            goto .adv_next
-
-        .adv_opt_explain:
-            t0 = mem64[state + ST_ADV_FLAGS]
-            t0 |= ADVF_EXPLAIN
-            mem64[state + ST_ADV_FLAGS] = t0
-            goto .adv_next
-
-        .adv_opt_intent:
-            t0 = mem64[state + ST_ADV_FLAGS]
-            t0 |= ADVF_INTENT
-            mem64[state + ST_ADV_FLAGS] = t0
-            goto .adv_next
-
-        .adv_opt_strict:
-            t0 = mem64[state + ST_ADV_FLAGS]
-            t0 |= ADVF_STRICT
-            mem64[state + ST_ADV_FLAGS] = t0
-            goto .adv_next
-
-        .adv_opt_gc:
-            t0 = 1
-            mem64[state + ST_GC_ENABLED] = t0
-            goto .adv_next
-
-        .adv_opt_hide:
-            idx += 1
-            if idx >=s s_argc then
-                goto .bad_opt
-            end
-            t0 = mem64[s_argv + idx * 8]
-            mem64[stack + frame.tmp_arg] = t0
-            a1 = mem64[state + ST_ADV_HIDES]
-            if a1 == 0 then
-                a0 = 64 * 8
-                invoke sys.alloc
-                a1 = r0
-                mem64[state + ST_ADV_HIDES] = a1
-            end
-            a2 = mem64[state + ST_ADV_HIDE_LEN]
-            if a2 <s 64 then
-                t0 = mem64[stack + frame.tmp_arg]
-                mem64[a1 + a2 * 8] = t0
-                a2 += 1
-                mem64[state + ST_ADV_HIDE_LEN] = a2
-            end
-
-        .adv_next:
-            idx += 1
-            goto .adv_arg_loop
-
-        .adv_arg_done:
-            invoke finalize_abi_opt
-            if r0 == 0 then
-                goto .bad_abi
-            end
-            invoke finalize_gpu_opt
-            if r0 == 0 then
-                goto .bad_gpu
-            end
-            if in_path == 0 then
-                goto .missing_in
-            end
-            invoke toml.discover_and_load
-            if r0 == 0 then
-                goto .exit_err
-            end
-            invoke toml.discover_std
-            a0 = in_path
-            invoke core_emit.assemble_file
-            if r0 == 0 then
-                goto .exit_err
-            end
-
-            invoke advise.run_advise
-            s_argc = r0
-            a2 = mem64[state + ST_OUT_LEN]
-            if a2 ~= 0 then
-                a0 = 1
-                a1 = mem64[state + ST_OUT_BUF]
-                invoke sys.write_fd
-            end
-            a0 = s_argc
-            invoke sys.exit
-
-        .missing_in:
-            a0 = 2
-            addr.near @a1, msg_missing_in
-            invoke sys.write_cstr
-            goto .exit_err
-        .bad_opt:
-            a0 = 2
-            addr.near @a1, msg_bad_opt
-            invoke sys.write_cstr
-            goto .exit_err
-        .bad_arch:
-            a0 = 2
-            addr.near @a1, msg_bad_arch
-            invoke sys.write_cstr
-            goto .exit_err
-        .bad_abi:
-            a0 = 2
-            addr.near @a1, msg_bad_abi
-            invoke sys.write_cstr
-            goto .exit_err
-        .bad_gpu:
-            a0 = 2
-            addr.near @a1, msg_bad_gpu
-            invoke sys.write_cstr
-            goto .exit_err
         .read_err:
             a0 = 2
             addr.near @a1, msg_read_err
@@ -1953,6 +1157,9 @@ host_main:
             invoke sys.write_cstr
         .exit_err:
             a0 = 1
+            invoke sys.exit
+        .exit_usage:
+            a0 = 2
             invoke sys.exit
         end
         ret
@@ -2218,23 +1425,7 @@ finalize_gpu_opt:
         ret
     end
 
-// ---- CLI String Constants ----
-str_as:          byte "as", 0
-str_asm:         byte "asm", 0
-str_dis:         byte "dis", 0
-str_advise:      byte "advise", 0
-str_contracts:   byte "--contracts", 0
-str_explain:     byte "--explain", 0
-str_intent:      byte "--intent", 0
-str_strict:      byte "--strict", 0
-str_hide:        byte "--hide", 0
-str_h:           byte "-h", 0
-str_help:        byte "--help", 0
-str_raw:         byte "--raw", 0
-str_a:           byte "-a", 0
-str_arch:        byte "--arch", 0
-str_abi:         byte "--abi", 0
-str_gpu:         byte "--gpu", 0
+// ---- Language Tag Tables & Host Messages ----
 str_gpu_a7xx:    byte "adreno_a7xx", 0
 str_gpu_adreno:  byte "adreno", 0
 str_gpu_a7:      byte "a7xx", 0
@@ -2328,22 +1519,6 @@ gpu_name_tbl:
     qword 0, 0
 gpu_canon_tbl:
     qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir
-str_b:           byte "-b", 0
-str_bits:        byte "--bits", 0
-str_org:         byte "--org", 0
-str_s:           byte "-s", 0
-str_source:      byte "--source", 0
-str_o:           byte "-o", 0
-str_map:         byte "--map", 0
-str_list:        byte "--list", 0
-str_defogger:    byte "--defogger", 0
-str_depfile:     byte "--depfile", 0
-str_pmap:        byte "--path-prefix-map", 0
-str_expand:      byte "--expand", 0
-str_gc:          byte "--gc", 0
-str_format:      byte "--format", 0
-str_fmt_raw:     byte "raw", 0
-str_fmt_elfobj:  byte "elf64-obj", 0
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
 str_x86:         byte "x86", 0
@@ -2353,24 +1528,16 @@ str_amd64:       byte "amd64", 0
 str_aarch64:     byte "aarch64", 0
 str_arm64:       byte "arm64", 0
 
-msg_usage:
-    byte "Kyogre Assembly Toolchain\n"
-    byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--defogger <file>] [--depfile <file>] [--path-prefix-map OLD=NEW]... <input.asm> [-o <output.bin>]\n"
-    byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
-    byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--strict] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
-msg_oom:        byte "fatal: mmap failed\n", 0
-msg_bad_sub:    byte "error: unknown subcommand (expected 'as', 'asm', 'dis', or 'advise')\n", 0
-msg_missing_in: byte "error: missing input file\n", 0
-msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
-msg_bad_arch:   byte "error: unknown architecture\n", 0
-msg_bad_abi:    byte "error: unknown or arch-incompatible ABI profile\n", 0
-msg_bad_gpu:    byte "error: unknown GPU target profile\n", 0
-msg_read_err:   byte "error: cannot read input file\n", 0
-msg_write_err:  byte "error: cannot write output file\n", 0
+msg_oom:          byte "fatal: mmap failed\n", 0
+msg_missing_verb: byte "error: missing command\n", 0
+msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
+msg_read_err:     byte "error: cannot read input file\n", 0
+msg_write_err:    byte "error: cannot write output file\n", 0
 
 align 4
 include once "sys.asm"
+align 4
+include once "cli.asm"
 align 4
 include once "toml.asm"
 align 4

@@ -17,7 +17,7 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> Checking Kyogre contracts on native rr modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2
@@ -34,11 +34,11 @@ echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
 echo "==> Assembling defogger-rr and 24 rr fixtures..."
 DEFOGGER_RR="$SCRATCH/defogger-rr"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/replay/native.asm" -o "$DEFOGGER_RR"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/replay/native.asm" -o "$DEFOGGER_RR"
 chmod +x "$DEFOGGER_RR"
 
 for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported mt_rr vdso_clock xstate_vec big_read map_shared_excl map_shared_refuse more_syscalls rseq_refuse fork_pipe exec_helper vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_det iouring_ops iouring_sqpoll_refuse; do
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" "$ROOT/tests/defogger/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
+    nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tests/defogger/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
     chmod +x "$SCRATCH/$f"
 done
 

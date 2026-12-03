@@ -1,5 +1,5 @@
 // tests/hydro/fixtures/harness.asm — Dual-arch Linux ELF64 runner for Hydro-compiled .asm
-// Assembled with: ./kyogre as --abi aapcs64|sysv_x64 -I . -I <tmp> harness.asm -o <bin>
+// Assembled with: ./kyogre build --target aapcs64|sysv_x64 -I <tmp> harness.asm -o <bin>
 
 if_arch aarch64
 elseif_arch x86

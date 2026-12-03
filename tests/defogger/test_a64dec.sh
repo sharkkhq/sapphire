@@ -16,7 +16,7 @@ import "tools/defogger/arch/a64/tables.asm" as tbl
 import "tools/defogger/arch/a64/decode.asm" as a64d
 import "tools/defogger/arch/a64/format.asm" as a64f
 EOF
-nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
+nice -n 10 "$KYOGRE" build --target x86 "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
 imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
 if [ "$imp_sz" -ne 0 ]; then
     echo "FAIL: import-only emitted $imp_sz bytes (expected 0)"
@@ -37,7 +37,7 @@ emit a64f.text
 emit a64f.rodata
 emit tbl.rodata
 EOF
-adv_out=$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I . "$SCRATCH/adv_check.asm")
+adv_out=$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/adv_check.asm")
 if echo "$adv_out" | grep -qE '\[(VIOLATED|UNPROVEN)\]|\[[a-z0-9-]+\]$'; then
     echo "FAIL: kyogre advise reported findings:"
     echo "$adv_out"
@@ -47,7 +47,7 @@ proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
 echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
 
 echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
-nice -n 10 "$KYOGRE" as --arch x86 -I . tests/defogger/fixtures/a64dec/harness.asm -o "$SCRATCH/harness"
+nice -n 10 "$KYOGRE" build --target x86 tests/defogger/fixtures/a64dec/harness.asm -o "$SCRATCH/harness"
 chmod +x "$SCRATCH/harness"
 unit_out=$("$SCRATCH/harness" unit)
 if [ "$unit_out" != "UNIT_PASS" ]; then
@@ -139,7 +139,7 @@ emit math.text
 emit fmt.text
 emit sf32.text
 EOF
-nice -n 10 "$KYOGRE" as --arch aarch64 -I . "$SCRATCH/std_a64.asm" -o "$SCRATCH/std_a64.bin"
+nice -n 10 "$KYOGRE" build --target aarch64 "$SCRATCH/std_a64.asm" -o "$SCRATCH/std_a64.bin"
 python3 - "$SCRATCH/std_a64.bin" "$SCRATCH/std_a64.elf" <<'PYEOF'
 import struct, sys
 code = open(sys.argv[1], "rb").read()

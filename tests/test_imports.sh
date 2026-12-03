@@ -109,8 +109,8 @@ emit ty.text
 emit tz.text
 EOF
 
-"$KY" as --arch aarch64 --raw --map "$TMP/s1_a.map" --list "$TMP/s1_a.lst" --defogger "$TMP/s1_a.defogger" "$TMP/s1/main.asm" -o "$TMP/s1_a.bin"
-"$KY" as --arch aarch64 --raw --map "$TMP/s1_b.map" --list "$TMP/s1_b.lst" --defogger "$TMP/s1_b.defogger" "$TMP/s1/main.asm" -o "$TMP/s1_b.bin"
+"$KY" build --target aarch64 --map "$TMP/s1_a.map" --list "$TMP/s1_a.lst" --defogger "$TMP/s1_a.defogger" "$TMP/s1/main.asm" -o "$TMP/s1_a.bin"
+"$KY" build --target aarch64 --map "$TMP/s1_b.map" --list "$TMP/s1_b.lst" --defogger "$TMP/s1_b.defogger" "$TMP/s1/main.asm" -o "$TMP/s1_b.bin"
 cmp "$TMP/s1_a.bin" "$TMP/s1_b.bin"
 cmp "$TMP/s1_a.map" "$TMP/s1_b.map"
 cmp "$TMP/s1_a.lst" "$TMP/s1_b.lst"
@@ -133,14 +133,14 @@ dfg = open(sys.argv[2], "rb").read()
 assert dfg[:4] == b"DFGR", f"Bad Defogger magic: {dfg[:4]!r}"
 PY
 
-# Verify --gc works across colliding lexical aliases and prunes dead_x / dead_y
-"$KY" as --arch aarch64 --raw --gc --map "$TMP/s1_gc.map" "$TMP/s1/main.asm" -o "$TMP/s1_gc.bin"
+# Verify --prune works across colliding lexical aliases and prunes dead_x / dead_y
+"$KY" build --target aarch64 --prune --map "$TMP/s1_gc.map" "$TMP/s1/main.asm" -o "$TMP/s1_gc.bin"
 if grep -q 'dead_x\|dead_y' "$TMP/s1_gc.map"; then
-    echo "FAIL: --gc failed to prune dead_x/dead_y across colliding aliases"
+    echo "FAIL: --prune failed to prune dead_x/dead_y across colliding aliases"
     cat "$TMP/s1_gc.map"
     exit 1
 fi
-echo "PASS: same alias different targets + alias directive + structs + --gc + deterministic --map/--list/--defogger"
+echo "PASS: same alias different targets + alias directive + structs + --prune + deterministic --map/--list/--defogger"
 
 echo "=== 2. Same module imported under different aliases (cross-file and same-file) ==="
 mkdir -p "$TMP/s2"
@@ -183,7 +183,7 @@ emit a.text
 emit u1.text
 emit u2.text
 EOF
-"$KY" as --arch aarch64 --raw --map "$TMP/s2.map" "$TMP/s2/main.asm" -o "$TMP/s2.bin"
+"$KY" build --target aarch64 --map "$TMP/s2.map" "$TMP/s2/main.asm" -o "$TMP/s2.bin"
 # shared.asm must appear only ONCE in --map
 test "$(grep -c 'shared\.asm' "$TMP/s2.map")" -eq 1 || { echo "FAIL: shared.asm emitted/loaded more than once"; cat "$TMP/s2.map"; exit 1; }
 echo "PASS: same module under different aliases de-duplicated cleanly"
@@ -228,7 +228,7 @@ emit L.text
 emit R.text
 emit B.text
 EOF
-"$KY" as --arch aarch64 --raw --map "$TMP/s3.map" "$TMP/s3/main.asm" -o "$TMP/s3.bin"
+"$KY" build --target aarch64 --map "$TMP/s3.map" "$TMP/s3/main.asm" -o "$TMP/s3.bin"
 test "$(grep -c 'base\.asm' "$TMP/s3.map")" -eq 1 || { echo "FAIL: diamond base.asm loaded more than once"; cat "$TMP/s3.map"; exit 1; }
 echo "PASS: diamond imports verified"
 
@@ -251,7 +251,7 @@ assert x.V == 123
     mov x0, x.V
     ret
 EOF
-"$KY" as --arch aarch64 --raw "$TMP/s4/main.asm" -o "$TMP/s4.bin"
+"$KY" build --target aarch64 "$TMP/s4/main.asm" -o "$TMP/s4.bin"
 echo "PASS: nested imports reusing same alias verified"
 
 echo "=== 5. Negative checks: true ambiguity in one file & no lexical leakage ==="
@@ -265,7 +265,7 @@ import "d1/same.asm" as t
 import "d2/same.asm" as t
     ret
 EOF
-if "$KY" as --arch aarch64 --raw "$TMP/s5/ambig_alias.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
+if "$KY" build --target aarch64 "$TMP/s5/ambig_alias.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
     echo "FAIL: expected error on duplicate alias in one file"
     exit 1
 fi
@@ -276,7 +276,7 @@ import "d1/same.asm"
 import "d2/same.asm"
     ret
 EOF
-if "$KY" as --arch aarch64 --raw "$TMP/s5/ambig_bare.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
+if "$KY" build --target aarch64 "$TMP/s5/ambig_bare.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
     echo "FAIL: expected error on duplicate bare module name in one file"
     exit 1
 fi
@@ -291,13 +291,13 @@ import "leak_child.asm" as c
     mov x0, priv.A
     ret
 EOF
-if "$KY" as --arch aarch64 --raw "$TMP/s5/leak_main.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
+if "$KY" build --target aarch64 "$TMP/s5/leak_main.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
     echo "FAIL: child's private alias leaked into parent module"
     exit 1
 fi
 echo "PASS: all negative ambiguity and lexical-scoping checks passed"
 
-echo "=== 6. --depfile Makefile dependency generation (import, include, incbin, dedup, byte-identity) ==="
+echo "=== 6. --deps Makefile dependency generation (import, include, incbin, dedup, byte-identity) ==="
 mkdir -p "$TMP/s6/sub"
 printf '\xde\xad\xbe\xef' > "$TMP/s6/sub/blob.bin"
 cat > "$TMP/s6/sub/leaf.asm" <<'EOF'
@@ -318,9 +318,9 @@ include "inc_hdr.asm"
     ret
     incbin "sub/blob.bin"
 EOF
-"$KY" as --arch aarch64 --raw "$TMP/s6/main.asm" -o "$TMP/s6/out_nodep.bin"
-"$KY" as --arch aarch64 --raw --depfile "$TMP/s6/out.d" "$TMP/s6/main.asm" -o "$TMP/s6/out.bin"
-cmp -s "$TMP/s6/out_nodep.bin" "$TMP/s6/out.bin" || { echo "FAIL: --depfile changed output bytes"; exit 1; }
+"$KY" build --target aarch64 "$TMP/s6/main.asm" -o "$TMP/s6/out_nodep.bin"
+"$KY" build --target aarch64 --deps "$TMP/s6/out.d" "$TMP/s6/main.asm" -o "$TMP/s6/out.bin"
+cmp -s "$TMP/s6/out_nodep.bin" "$TMP/s6/out.bin" || { echo "FAIL: --deps changed output bytes"; exit 1; }
 DEP_LINE="$(head -n 1 "$TMP/s6/out.d")"
 for expect in "$TMP/s6/out.bin:" "$TMP/s6/main.asm" "$TMP/s6/sub/leaf.asm" "$TMP/s6/inc_hdr.asm" "$TMP/s6/sub/blob.bin"; do
     echo "$DEP_LINE" | grep -qF "$expect" || { echo "FAIL: depfile missing $expect: $DEP_LINE"; exit 1; }
@@ -329,5 +329,5 @@ done
 test "$(echo "$DEP_LINE" | grep -o 'sub/leaf\.asm' | wc -l)" -eq 1 || { echo "FAIL: duplicate dep in $DEP_LINE"; exit 1; }
 # Phony target lines (-MP style) must exist for each dep
 grep -qxF "$TMP/s6/sub/blob.bin:" "$TMP/s6/out.d" || { echo "FAIL: missing phony target for incbin dep"; exit 1; }
-echo "PASS: --depfile verified (import, include, incbin, dedup, -MP phony targets, byte-identity)"
+echo "PASS: --deps verified (import, include, incbin, dedup, -MP phony targets, byte-identity)"
 echo "ALL IMPORT ALIAS TESTS PASSED!"

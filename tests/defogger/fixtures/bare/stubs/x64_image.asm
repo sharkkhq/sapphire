@@ -3,7 +3,7 @@
 //   + x86-64 KDP v1 stub
 //   + deterministic test payload (loop, call, known store, completion trap)
 //
-// Build: kyogre as --arch x86 -I . tests/defogger/fixtures/bare/stubs/x64_image.asm -o x64_stub.img --map x64_stub.map
+// Build: kyogre build --target x86 tests/defogger/fixtures/bare/stubs/x64_image.asm -o x64_stub.img --map x64_stub.map
 
 org 0x7C00
 

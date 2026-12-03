@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/bare/x86_boot.asm — Tiny 16-bit BIOS boot sector for headless qemu-system-x86_64 RSP tests
-// Assembled with: ./kyogre as --arch x86 --raw tests/defogger/fixtures/bare/x86_boot.asm -o x86_boot.bin
+// Assembled with: ./kyogre build --target x86 tests/defogger/fixtures/bare/x86_boot.asm -o x86_boot.bin
 // Loaded by SeaBIOS at 0x7c00 (CS=0, IP=0x7c00). Sets known GP regs, hits bp_here, then stores to [0x0500] in a loop.
 
 bits 16

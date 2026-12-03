@@ -24,19 +24,20 @@ fi
 pass=0
 fail=0
 
-# Compare seed vs selfhost advise output & exit status byte-for-byte.
+# Compare seed vs selfhost advise/check output & exit status byte-for-byte.
 check_parity() {
     local desc="$1"
-    shift
+    local verb="$2"
+    shift 2
     local out_sh="$SCRATCH/sh.out"
     local out_seed="$SCRATCH/seed.out"
     local rc_sh=0
     local rc_seed=0
 
     set +e
-    "$SELFHOST" advise "$@" > "$out_sh" 2>&1
+    "$SELFHOST" "$verb" "$@" > "$out_sh" 2>&1
     rc_sh=$?
-    "$SEED" advise "$@" > "$out_seed" 2>&1
+    "$SEED" "$verb" "$@" > "$out_seed" 2>&1
     rc_seed=$?
     set -e
 
@@ -293,8 +294,8 @@ emit text
 emit rodata
 EOF
 
-check_parity "cb_slots_x64 (--arch x86 --abi sysv_x64 --contracts)" --arch x86 --abi sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm"
-check_parity "cb_slots_x64 (--arch x86 --abi sysv_x64 --contracts --strict)" --arch x86 --abi sysv_x64 --contracts --strict "$SCRATCH/cb_slots_x64.asm"
+check_parity "cb_slots_x64 (advise --target sysv_x64 --contracts)" advise --target sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm"
+check_parity "cb_slots_x64 (check --target sysv_x64 --contracts)" check --target sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm"
 
 echo "==> 2. AArch64 callback slot stores (test_advise_callbacks.sh fixture 2)..."
 cat > "$SCRATCH/cb_slots_a64.asm" << 'EOF'
@@ -381,8 +382,8 @@ a64_pop_unp:
     ret
 EOF
 
-check_parity "cb_slots_a64 (--arch aarch64 --contracts)" --arch aarch64 --contracts "$SCRATCH/cb_slots_a64.asm"
-check_parity "cb_slots_a64 (--abi aapcs64 --contracts --strict)" --abi aapcs64 --contracts --strict "$SCRATCH/cb_slots_a64.asm"
+check_parity "cb_slots_a64 (advise --target aarch64 --contracts)" advise --target aarch64 --contracts "$SCRATCH/cb_slots_a64.asm"
+check_parity "cb_slots_a64 (check --target aapcs64 --contracts)" check --target aapcs64 --contracts "$SCRATCH/cb_slots_a64.asm"
 
 echo "==> 3. Indirect jump tables (x86-64 + AArch64, test_advise_callbacks.sh fixture 3)..."
 cat > "$SCRATCH/jt_x64.asm" << 'EOF'
@@ -493,8 +494,8 @@ emit rodata
 emit data
 EOF
 
-check_parity "jt_x64 (--arch x86 --abi sysv_x64 --contracts)" --arch x86 --abi sysv_x64 --contracts "$SCRATCH/jt_x64.asm"
-check_parity "jt_x64 (--arch x86 --abi sysv_x64 --contracts --strict)" --arch x86 --abi sysv_x64 --contracts --strict "$SCRATCH/jt_x64.asm"
+check_parity "jt_x64 (advise --target sysv_x64 --contracts)" advise --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm"
+check_parity "jt_x64 (check --target sysv_x64 --contracts)" check --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm"
 
 cat > "$SCRATCH/jt_a64.asm" << 'EOF'
 contract a64_jt_ok
@@ -528,10 +529,10 @@ emit text
 emit rodata
 EOF
 
-check_parity "jt_a64 (--arch aarch64 --contracts --strict)" --arch aarch64 --contracts --strict "$SCRATCH/jt_a64.asm"
-check_parity "jt_a64 (--abi aapcs64 --contracts --strict)" --abi aapcs64 --contracts --strict "$SCRATCH/jt_a64.asm"
+check_parity "jt_a64 (check --target aarch64 --contracts)" check --target aarch64 --contracts "$SCRATCH/jt_a64.asm"
+check_parity "jt_a64 (check --target aapcs64 --contracts)" check --target aapcs64 --contracts "$SCRATCH/jt_a64.asm"
 
-echo "==> 4. --strict unproven-only & finding-only (test_advise_callbacks.sh fixture 4)..."
+echo "==> 4. check unproven-only & finding-only (test_advise_callbacks.sh fixture 4)..."
 cat > "$SCRATCH/strict_unp_only.asm" << 'EOF'
 bits 64
 contract u
@@ -545,7 +546,7 @@ u:
     call rdi
     ret
 EOF
-check_parity "strict_unp_only (--arch x86 --strict)" --arch x86 --strict "$SCRATCH/strict_unp_only.asm"
+check_parity "strict_unp_only (check --target x86)" check --target x86 "$SCRATCH/strict_unp_only.asm"
 
 cat > "$SCRATCH/strict_finding.asm" << 'EOF'
 bits 64
@@ -554,13 +555,13 @@ f:
     ret
 EOF
 set +e
-SH_SF="$("$SELFHOST" advise --arch x86 --strict "$SCRATCH/strict_finding.asm" 2>&1)"
+SH_SF="$("$SELFHOST" check --target x86 "$SCRATCH/strict_finding.asm" 2>&1)"
 RC_SH_SF=$?
-SEED_SF="$("$SEED" advise --arch x86 --strict "$SCRATCH/strict_finding.asm" 2>&1)"
+SEED_SF="$("$SEED" check --target x86 "$SCRATCH/strict_finding.asm" 2>&1)"
 RC_SEED_SF=$?
 set -e
-SH_SUM="$(echo "$SH_SF" | grep '^# advise summary:')"
-SEED_SUM="$(echo "$SEED_SF" | grep '^# advise summary:')"
+SH_SUM="$(echo "$SH_SF" | grep '^# check summary:')"
+SEED_SUM="$(echo "$SEED_SF" | grep '^# check summary:')"
 if [ "$RC_SH_SF" -eq "$RC_SEED_SF" ] && [ "$SH_SUM" = "$SEED_SUM" ]; then
     pass=$((pass + 1))
 else
@@ -610,8 +611,8 @@ caller_unann:
     call rsi
     ret
 EOF
-check_parity "cb_sound_x64 (--arch x86 --abi sysv_x64 --contracts)" --arch x86 --abi sysv_x64 --contracts "$SCRATCH/cb_sound_x64.asm"
-check_parity "cb_sound_x64 (--arch x86 --abi sysv_x64 --contracts --strict)" --arch x86 --abi sysv_x64 --contracts --strict "$SCRATCH/cb_sound_x64.asm"
+check_parity "cb_sound_x64 (advise --target sysv_x64 --contracts)" advise --target sysv_x64 --contracts "$SCRATCH/cb_sound_x64.asm"
+check_parity "cb_sound_x64 (check --target sysv_x64 --contracts)" check --target sysv_x64 --contracts "$SCRATCH/cb_sound_x64.asm"
 
 cat > "$SCRATCH/cb_sound_a64.asm" << 'EOF'
 contract cb_ok
@@ -653,8 +654,8 @@ caller_unann:
     blr x2
     ret
 EOF
-check_parity "cb_sound_a64 (--arch aarch64 --contracts)" --arch aarch64 --contracts "$SCRATCH/cb_sound_a64.asm"
-check_parity "cb_sound_a64 (--abi aapcs64 --contracts --strict)" --abi aapcs64 --contracts --strict "$SCRATCH/cb_sound_a64.asm"
+check_parity "cb_sound_a64 (advise --target aarch64 --contracts)" advise --target aarch64 --contracts "$SCRATCH/cb_sound_a64.asm"
+check_parity "cb_sound_a64 (check --target aapcs64 --contracts)" check --target aapcs64 --contracts "$SCRATCH/cb_sound_a64.asm"
 
 echo "==> 6. Cross-module callback contracts, vtables, data directives, & provenance edge cases..."
 cat > "$SCRATCH/cb_iface.asm" << 'EOF'
@@ -750,8 +751,8 @@ emit text
 emit rodata
 EOF
 
-check_parity "cb_user_x64 cross-module (--arch x86 --abi sysv_x64 --contracts -I)" \
-    --arch x86 --abi sysv_x64 --contracts -I "$SCRATCH" "$SCRATCH/cb_user_x64.asm"
+check_parity "cb_user_x64 cross-module (advise --target sysv_x64 --contracts -I)" \
+    advise --target sysv_x64 --contracts -I "$SCRATCH" "$SCRATCH/cb_user_x64.asm"
 
 echo "=== Seed vs Self-Host Callback Parity Summary: $pass passed, $fail failed ==="
 if [ "$fail" -ne 0 ]; then

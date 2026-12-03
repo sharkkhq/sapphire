@@ -2,7 +2,7 @@
 """Data-driven parallel strict contract proof runner for WP modules.
 
 Reads tests/difftest/wp_contracts.json and verifies each entry across
---abi aapcs64 and --abi sysv_x64 on self-hosted ./kyogre (--strict) and
+--target aapcs64 and --target sysv_x64 on self-hosted ./kyogre (check) and
 C17 seed ./bootstrap/kyogre in parallel.
 """
 
@@ -80,9 +80,9 @@ def _run_one(
     seed_mode = entry.get("seed_mode", "counts")
 
     cmd_sh = [
-        str(kyogre), "advise",
+        str(kyogre), "check",
         "-I", str(env_dir), "-I", str(root),
-        "--abi", abi, "--contracts", "--strict",
+        "--target", abi, "--contracts",
         str(driver),
     ]
     p_sh = subprocess.run(cmd_sh, capture_output=True, text=True)
@@ -105,9 +105,10 @@ def _run_one(
             return eid, abi, False, f"FAIL {eid} ({abi}): selfhost {pref} got {got}, expected {want}"
 
     if seed_mode != "none":
-        cmd_seed = [str(seed), "advise", "-I", str(env_dir), "-I", str(root), "--abi", abi, "--contracts"]
         if seed_mode == "diff_exact_strict_hide_imm":
-            cmd_seed += ["--strict", "--hide", "smaller-immediate"]
+            cmd_seed = [str(seed), "check", "-I", str(env_dir), "-I", str(root), "--target", abi, "--contracts", "--hide", "smaller-immediate"]
+        else:
+            cmd_seed = [str(seed), "advise", "-I", str(env_dir), "-I", str(root), "--target", abi, "--contracts"]
         cmd_seed.append(str(driver))
         p_seed = subprocess.run(cmd_seed, capture_output=True, text=True)
         seed_out = p_seed.stdout

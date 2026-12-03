@@ -1,0 +1,3 @@
+# Kyogre repository manifest
+[packages]
+defogger = "tools/defogger"

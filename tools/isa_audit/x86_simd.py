@@ -1068,7 +1068,7 @@ def _kyogre_assemble_batch(bits: int, insns: List[str], tmpdir: str) -> Tuple[bo
         for ins in insns:
             f.write(ins + "\n")
     p = subprocess.run(
-        [KYOGRE, "as", "--arch", "x86", "--list", lst, asm, "-o", out],
+        [KYOGRE, "build", "--target", "x86", "--list", lst, asm, "-o", out],
         text=True, capture_output=True,
     )
     if p.returncode != 0:
@@ -1137,7 +1137,7 @@ def run_kyogre_dis_and_rt(bits: int, chunks: List[Tuple[int, bytes]]) -> Tuple[D
         with open(binf, "wb") as f:
             f.write(blob)
         p = subprocess.run(
-            [KYOGRE, "dis", "--arch", "x86", "--bits", str(bits), binf],
+            [KYOGRE, "disasm", "--target", "x86", "--bits", str(bits), binf],
             text=True, capture_output=True,
         )
         for line in p.stdout.splitlines():
@@ -1187,7 +1187,7 @@ def test_riprel_cases() -> Tuple[int, List[str]]:
         k_rt = os.path.join(d, "riprel_rt.bin")
         with open(k_asm, "w") as f:
             f.write("bits 64\n" + "\n".join(insns) + "\ntgt:\n\tnop\n")
-        p = subprocess.run([KYOGRE, "as", "--arch", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
+        p = subprocess.run([KYOGRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
         if p.returncode != 0:
             return 0, [f"RIP-rel kyogre assemble failed: {p.stderr.strip()}"]
         g_s = os.path.join(d, "rip.s")
@@ -1204,8 +1204,8 @@ def test_riprel_cases() -> Tuple[int, List[str]]:
         errs: List[str] = []
         if kb != gb:
             errs.append(f"RIP-rel encoding mismatch: ky={kb.hex(' ')} vs gas={gb.hex(' ')}")
-        subprocess.run([KYOGRE, "dis", "--arch", "x86", "--bits", "64", "--source", k_bin, "-o", k_dis], check=True)
-        p3 = subprocess.run([KYOGRE, "as", "--arch", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
+        subprocess.run([KYOGRE, "disasm", "--target", "x86", "--bits", "64", "--format", "asm", k_bin, "-o", k_dis], check=True)
+        p3 = subprocess.run([KYOGRE, "build", "--target", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
         if p3.returncode != 0 or open(k_rt, "rb").read() != kb:
             errs.append(f"RIP-rel round-trip mismatch: {p3.stderr.strip()}")
         return (len(insns) if not errs else 0), errs
@@ -1238,7 +1238,7 @@ def test_x87_wait_prefixed() -> Tuple[int, List[str]]:
             k_rt = os.path.join(d, "x87w_rt.bin")
             with open(k_asm, "w") as f:
                 f.write(f"bits {bits}\n" + "\n".join(ky_insns) + "\n")
-            p = subprocess.run([KYOGRE, "as", "--arch", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
+            p = subprocess.run([KYOGRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
             if p.returncode != 0:
                 errs.append(f"[bits={bits}] x87 wait-prefixed kyogre asm failed: {p.stderr.strip()}")
                 continue
@@ -1257,8 +1257,8 @@ def test_x87_wait_prefixed() -> Tuple[int, List[str]]:
             if kb != gb:
                 errs.append(f"[bits={bits}] x87 wait-prefixed mismatch: ky={kb.hex(' ')} vs gas={gb.hex(' ')}")
                 continue
-            subprocess.run([KYOGRE, "dis", "--arch", "x86", "--bits", str(bits), "--source", k_bin, "-o", k_dis], check=True)
-            p3 = subprocess.run([KYOGRE, "as", "--arch", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
+            subprocess.run([KYOGRE, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", k_bin, "-o", k_dis], check=True)
+            p3 = subprocess.run([KYOGRE, "build", "--target", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
             if p3.returncode != 0 or open(k_rt, "rb").read() != kb:
                 errs.append(f"[bits={bits}] x87 wait-prefixed round-trip mismatch: {p3.stderr.strip()}")
                 continue
@@ -1277,7 +1277,7 @@ def check_negative_cases(negs: List[NegCase]) -> Tuple[int, List[Tuple[NegCase, 
             out = os.path.join(d, "neg.bin")
             with open(asm, "w") as f:
                 f.write(f"bits {nc.bits}\n{nc.ky_asm}\n")
-            p = subprocess.run([KYOGRE, "as", "--arch", "x86", asm, "-o", out],
+            p = subprocess.run([KYOGRE, "build", "--target", "x86", asm, "-o", out],
                                text=True, capture_output=True)
             if p.returncode != 0:
                 return nc, True, ""

@@ -17,7 +17,7 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> Checking Kyogre contracts on KTR/KIDX modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/defogger/trace/test_driver.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --prune --contracts "$ROOT/tools/defogger/trace/test_driver.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2
@@ -74,15 +74,15 @@ caller_unann:
     call rsi
     ret
 EOF
-CB_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts "$SCRATCH/cb_sound.asm" 2>&1 || true)"
+CB_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/cb_sound.asm" 2>&1 || true)"
 echo "$CB_OUT" | grep -q '^\[PROVEN  \] cb_sound\.caller_ok ' || { echo "FAIL: caller_ok not PROVEN"; echo "$CB_OUT"; exit 1; }
 echo "$CB_OUT" | grep -q '^\[VIOLATED\] cb_sound\.caller_viol ' || { echo "FAIL: caller_viol not VIOLATED"; echo "$CB_OUT"; exit 1; }
 echo "$CB_OUT" | grep -q '^\[UNPROVEN\] cb_sound\.caller_unann ' || { echo "FAIL: caller_unann not UNPROVEN"; echo "$CB_OUT"; exit 1; }
 echo "[PASS] advisor callback + advise:contract soundness (PROVEN/VIOLATED/UNPROVEN)"
 
 echo "==> Assembling ktr_test twice to verify deterministic codegen..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/trace/test_driver.asm" -o "$SCRATCH/ktr_test_1"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/trace/test_driver.asm" -o "$SCRATCH/ktr_test_2"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/trace/test_driver.asm" -o "$SCRATCH/ktr_test_1"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/trace/test_driver.asm" -o "$SCRATCH/ktr_test_2"
 cmp -s "$SCRATCH/ktr_test_1" "$SCRATCH/ktr_test_2"
 chmod +x "$SCRATCH/ktr_test_1"
 echo "[PASS] deterministic assembly (byte-identical ELF64)"

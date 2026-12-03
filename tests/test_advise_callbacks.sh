@@ -277,7 +277,7 @@ emit text
 emit rodata
 EOF
 
-OUT1="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm" 2>&1 || true)"
+OUT1="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/cb_slots_x64.asm" 2>&1 || true)"
 expect_grep "pop_good PROVEN"          '^\[PROVEN  \] cb_slots_x64\.pop_good ' "$OUT1"
 expect_grep "pop_null PROVEN"          '^\[PROVEN  \] cb_slots_x64\.pop_null ' "$OUT1"
 expect_grep "pop_bad_in VIOLATED"      '^\[VIOLATED\] cb_slots_x64\.pop_bad_in ' "$OUT1"
@@ -366,7 +366,7 @@ a64_pop_unp:
     ret
 EOF
 
-OUT2="$(nice -n 10 "$KYOGRE" advise --arch aarch64 --contracts "$SCRATCH/cb_slots_a64.asm" 2>&1 || true)"
+OUT2="$(nice -n 10 "$KYOGRE" advise --target aarch64 --contracts "$SCRATCH/cb_slots_a64.asm" 2>&1 || true)"
 expect_grep "a64_pop_ok PROVEN"     '^\[PROVEN  \] cb_slots_a64\.a64_pop_ok ' "$OUT2"
 expect_grep "a64_pop_viol VIOLATED" '^\[VIOLATED\] cb_slots_a64\.a64_pop_viol ' "$OUT2"
 expect_grep "a64_pop_unp UNPROVEN"  '^\[UNPROVEN\] cb_slots_a64\.a64_pop_unp ' "$OUT2"
@@ -480,7 +480,7 @@ emit rodata
 emit data
 EOF
 
-OUT3="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1 || true)"
+OUT3="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1 || true)"
 expect_grep "dispatch_ok PROVEN"         '^\[PROVEN  \] jt_x64\.dispatch_ok ' "$OUT3"
 expect_grep "dispatch_viol VIOLATED"     '^\[VIOLATED\] jt_x64\.dispatch_viol ' "$OUT3"
 expect_grep "dispatch_writable UNPROVEN" '^\[UNPROVEN\] jt_x64\.dispatch_writable ' "$OUT3"
@@ -519,24 +519,24 @@ emit text
 emit rodata
 EOF
 
-OUT4="$(nice -n 10 "$KYOGRE" advise --arch aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1 || true)"
+OUT4="$(nice -n 10 "$KYOGRE" advise --target aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1 || true)"
 expect_grep "a64_jt_ok PROVEN" '^\[PROVEN  \] jt_a64\.a64_jt_ok ' "$OUT4"
 
-echo "==> Test 4: --strict flag (exit status & summary counts)..."
-OUT5="$(nice -n 10 "$KYOGRE" advise --arch aarch64 --contracts --strict "$SCRATCH/jt_a64.asm" 2>&1)"
-expect_grep "strict clean summary" '^# advise summary: 1 proven, 0 violated, 0 unproven, 0 findings$' "$OUT5"
+echo "==> Test 4: check command (strict exit status & summary counts)..."
+OUT5="$(nice -n 10 "$KYOGRE" check --target aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1)"
+expect_grep "check clean summary" '^# check summary: 1 proven, 0 violated, 0 unproven, 0 findings$' "$OUT5"
 
 set +e
-OUT6="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts --strict "$SCRATCH/jt_x64.asm" 2>&1)"
+OUT6="$(nice -n 10 "$KYOGRE" check --target sysv_x64 --contracts "$SCRATCH/jt_x64.asm" 2>&1)"
 RC6=$?
 set -e
 if [ "$RC6" -ne 0 ]; then
     pass=$((pass + 1))
 else
-    echo "FAIL: --strict should exit nonzero on VIOLATED/UNPROVEN" >&2
+    echo "FAIL: check should exit nonzero on VIOLATED/UNPROVEN" >&2
     fail=$((fail + 1))
 fi
-expect_grep "strict violated/unproven summary" '^# advise summary: 1 proven, 1 violated, 3 unproven, 4 findings$' "$OUT6"
+expect_grep "check violated/unproven summary" '^# check summary: 1 proven, 1 violated, 3 unproven, 4 findings$' "$OUT6"
 
 cat > "$SCRATCH/strict_finding.asm" << 'EOF'
 bits 64
@@ -545,16 +545,16 @@ f:
     ret
 EOF
 set +e
-OUT7="$(nice -n 10 "$KYOGRE" advise --arch x86 --strict "$SCRATCH/strict_finding.asm" 2>&1)"
+OUT7="$(nice -n 10 "$KYOGRE" check --target x86 "$SCRATCH/strict_finding.asm" 2>&1)"
 RC7=$?
 set -e
 if [ "$RC7" -ne 0 ]; then
     pass=$((pass + 1))
 else
-    echo "FAIL: --strict should exit nonzero on findings without contracts" >&2
+    echo "FAIL: check should exit nonzero on findings without contracts" >&2
     fail=$((fail + 1))
 fi
-expect_grep "strict finding-only summary" '^# advise summary: 0 proven, 0 violated, 0 unproven, 1 findings$' "$OUT7"
+expect_grep "check finding-only summary" '^# check summary: 0 proven, 0 violated, 0 unproven, 1 findings$' "$OUT7"
 
 cat > "$SCRATCH/strict_unp_only.asm" << 'EOF'
 bits 64
@@ -570,16 +570,16 @@ u:
     ret
 EOF
 set +e
-OUT8="$(nice -n 10 "$KYOGRE" advise --arch x86 --strict "$SCRATCH/strict_unp_only.asm" 2>&1)"
+OUT8="$(nice -n 10 "$KYOGRE" check --target x86 "$SCRATCH/strict_unp_only.asm" 2>&1)"
 RC8=$?
 set -e
 if [ "$RC8" -ne 0 ]; then
     pass=$((pass + 1))
 else
-    echo "FAIL: --strict should exit nonzero on UNPROVEN even without --contracts" >&2
+    echo "FAIL: check should exit nonzero on UNPROVEN even without --contracts" >&2
     fail=$((fail + 1))
 fi
-expect_grep "strict unproven-only summary" '^# advise summary: 0 proven, 0 violated, 1 unproven, 1 findings$' "$OUT8"
+expect_grep "check unproven-only summary" '^# check summary: 0 proven, 0 violated, 1 unproven, 1 findings$' "$OUT8"
 
 echo "=== Summary: $pass passed, $fail failed ==="
 if [ "$fail" -ne 0 ]; then

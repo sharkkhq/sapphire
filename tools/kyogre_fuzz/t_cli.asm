@@ -17,10 +17,10 @@ region text, requires=asimd, align=16
 
 c_exe_sh:    byte "./kyogre", 0
 c_exe_c17:   byte "./bootstrap/kyogre", 0
-c_arg_as:    byte "as", 0
-c_arg_dis:   byte "dis", 0
+c_arg_as:    byte "build", 0
+c_arg_dis:   byte "disasm", 0
 c_arg_adv:   byte "advise", 0
-c_arg_arch:  byte "--arch", 0
+c_arg_arch:  byte "--target", 0
 c_arg_a64:   byte "aarch64", 0
 c_arg_x86:   byte "x86", 0
 c_arg_o:     byte "-o", 0

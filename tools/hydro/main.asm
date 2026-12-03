@@ -1,9 +1,17 @@
 // tools/hydro/main.asm — Hydro CLI driver and compiler pipeline orchestration
-// Portable across AArch64 (--abi aapcs64) and x86-64 (--abi sysv_x64).
+// Portable across AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
 
 // ---- Function Contracts ----
 
 contract cstr_eq
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstr_prefix
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
@@ -48,6 +56,31 @@ cstr_eq:
             a += 1
             b += 1
         until ca:32 == 0
+        res = 0
+        ret
+    end
+
+align 4
+// cstr_prefix(arg0=s, arg1=prefix) -> ret0=ptr after prefix if matched, 0 otherwise
+cstr_prefix:
+    do portable
+        let s @ abi.arg0, p @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
+        let res @ abi.ret0
+        repeat
+            cb = mem8[p]
+            if cb:32 == 0 then
+                if_arch x86
+                    mov rax, rdi
+                end
+                ret
+            end
+            ca = mem8[s]
+            if ca:32 ~= cb:32 then
+                break
+            end
+            s += 1
+            p += 1
+        until cb:32 == 0
         res = 0
         ret
     end
@@ -200,11 +233,24 @@ host_main:
                     goto .done
                 end
 
-                // -o <out.asm>
+                // -o / --output / --output=<file>
                 a0 = cur_arg
                 addr.near @a1, .s_flag_o
                 invoke cstr_eq
+                if r0 == 0 then
+                    a0 = cur_arg
+                    addr.near @a1, .s_flag_output
+                    invoke cstr_eq
+                end
                 if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 == defs.CMD_CHECK then
+                        a0 = 2
+                        addr.near @a1, .s_err_o_check
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
                     idx += 1
                     if idx >=s s_argc then
                         a0 = 2
@@ -218,21 +264,69 @@ host_main:
                     idx += 1
                     continue
                 end
-
-                // --abi <aapcs64|sysv_x64|portable>
                 a0 = cur_arg
-                addr.near @a1, .s_flag_abi
-                invoke cstr_eq
+                addr.near @a1, .s_flag_output_eq
+                invoke cstr_prefix
                 if r0 ~= 0 then
+                    cur_arg = r0
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 == defs.CMD_CHECK then
+                        a0 = 2
+                        addr.near @a1, .s_err_o_check
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    mem64[stack + frame.out_p] = cur_arg
+                    idx += 1
+                    continue
+                end
+
+                // -t / --target / --target=<portable|aapcs64|sysv_x64>
+                a0 = cur_arg
+                addr.near @a1, .s_flag_t
+                invoke cstr_eq
+                if r0 == 0 then
+                    a0 = cur_arg
+                    addr.near @a1, .s_flag_target
+                    invoke cstr_eq
+                end
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 ~= defs.CMD_COMPILE then
+                        a0 = 2
+                        addr.near @a1, .s_err_target_cmd
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
                     idx += 1
                     if idx >=s s_argc then
                         a0 = 2
-                        addr.near @a1, .s_err_abi_arg
+                        addr.near @a1, .s_err_target_arg
                         invoke sys.write_cstr
                         r0 = 1
                         goto .done
                     end
                     cur_arg = mem64[s_argv + idx * 8]
+                    r0 = 1
+                else
+                    a0 = cur_arg
+                    addr.near @a1, .s_flag_target_eq
+                    invoke cstr_prefix
+                    if r0 ~= 0 then
+                        cur_arg = r0
+                    end
+                end
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 ~= defs.CMD_COMPILE then
+                        a0 = 2
+                        addr.near @a1, .s_err_target_cmd
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
                     a0 = cur_arg
                     addr.near @a1, .s_abi_aapcs64
                     invoke cstr_eq
@@ -255,7 +349,7 @@ host_main:
                                 mem64[stack + frame.abi_mode] = a0
                             else
                                 a0 = 2
-                                addr.near @a1, .s_err_abi_val
+                                addr.near @a1, .s_err_target_val
                                 invoke sys.write_cstr
                                 r0 = 1
                                 goto .done
@@ -264,6 +358,16 @@ host_main:
                     end
                     idx += 1
                     continue
+                end
+
+                // Reject unknown options starting with '-'
+                a0 = mem8[cur_arg]
+                if a0:32 == 45 then
+                    a0 = 2
+                    addr.near @a1, .s_err_opt
+                    invoke sys.write_cstr
+                    r0 = 1
+                    goto .done
                 end
 
                 // Positional input file
@@ -395,29 +499,36 @@ host_main:
         ret
     end
 
-.s_flag_help:    byte "--help", 0
-.s_flag_h:       byte "-h", 0
-.s_flag_o:       byte "-o", 0
-.s_flag_abi:     byte "--abi", 0
-.s_cmd_compile:  byte "compile", 0
-.s_cmd_lex:      byte "lex", 0
-.s_cmd_parse:    byte "parse", 0
-.s_cmd_check:    byte "check", 0
-.s_abi_aapcs64:  byte "aapcs64", 0
-.s_abi_sysv_x64: byte "sysv_x64", 0
-.s_abi_portable: byte "portable", 0
-.s_ok:           byte "ok\n", 0
-.s_err_cmd:      byte "hydro: unknown command\n", 0
-.s_err_o_arg:    byte "hydro: missing argument for -o\n", 0
-.s_err_abi_arg:  byte "hydro: missing argument for --abi\n", 0
-.s_err_abi_val:  byte "hydro: unknown --abi value (expected aapcs64 or sysv_x64)\n", 0
-.s_err_extra:    byte "hydro: unexpected extra argument\n", 0
-.s_err_no_input: byte "hydro: missing input file\n", 0
-.s_err_read:     byte "hydro: failed to read input file\n", 0
+.s_flag_help:      byte "--help", 0
+.s_flag_h:         byte "-h", 0
+.s_flag_o:         byte "-o", 0
+.s_flag_output:    byte "--output", 0
+.s_flag_output_eq: byte "--output=", 0
+.s_flag_t:         byte "-t", 0
+.s_flag_target:    byte "--target", 0
+.s_flag_target_eq: byte "--target=", 0
+.s_cmd_compile:    byte "compile", 0
+.s_cmd_lex:        byte "lex", 0
+.s_cmd_parse:      byte "parse", 0
+.s_cmd_check:      byte "check", 0
+.s_abi_aapcs64:    byte "aapcs64", 0
+.s_abi_sysv_x64:   byte "sysv_x64", 0
+.s_abi_portable:   byte "portable", 0
+.s_ok:             byte "ok\n", 0
+.s_err_cmd:        byte "hydro: unknown command\n", 0
+.s_err_opt:        byte "hydro: unknown option\n", 0
+.s_err_o_arg:      byte "hydro: missing argument for -o/--output\n", 0
+.s_err_o_check:    byte "hydro: -o/--output is not valid for check\n", 0
+.s_err_target_arg: byte "hydro: missing argument for -t/--target\n", 0
+.s_err_target_cmd: byte "hydro: -t/--target is only valid for compile\n", 0
+.s_err_target_val: byte "hydro: unknown -t/--target value (expected portable, aapcs64, or sysv_x64)\n", 0
+.s_err_extra:      byte "hydro: unexpected extra argument\n", 0
+.s_err_no_input:   byte "hydro: missing input file\n", 0
+.s_err_read:       byte "hydro: failed to read input file\n", 0
 .s_usage:
     byte "Usage:\n"
-    byte "  hydro compile <in.hydro> [-o <out.asm>] [--abi aapcs64|sysv_x64]\n"
-    byte "  hydro lex     <in.hydro> [-o <out>]\n"
-    byte "  hydro parse   <in.hydro> [-o <out>]\n"
+    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64]\n"
+    byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
+    byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro>\n"
-    byte "  hydro --help\n", 0
+    byte "  hydro -h, --help\n", 0

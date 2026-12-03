@@ -36,31 +36,31 @@ import "std/gfx/ppm.asm" as ppm
 import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 EOF
-"$KYOGRE" asm --arch aarch64 -I . "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
-"$SELFHOST" asm --arch aarch64 -I . "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
+"$KYOGRE" build --target aarch64 "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
+"$SELFHOST" build --target aarch64 "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
 cmp "$TMP/zero1.bin" "$TMP/zero2.bin"
 test "$(wc -c < "$TMP/zero1.bin")" -eq 0
 echo "    OK: 0 bytes emitted on import (reference + selfhost parity)"
 
 echo "==> 2. Independent composability & 100% contract verification (20 D3D12 / 37 Vulkan)"
-"$KYOGRE" advise --arch aarch64 -I . --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_ref.txt"
-"$SELFHOST" advise --arch aarch64 -I . --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
+"$KYOGRE" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_ref.txt"
+"$SELFHOST" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
 cmp "$TMP/adv_d12_ref.txt" "$TMP/adv_d12_sh.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -eq 20
 
-"$KYOGRE" advise --arch aarch64 -I . --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_ref.txt"
-"$SELFHOST" advise --arch aarch64 -I . --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
+"$KYOGRE" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_ref.txt"
+"$SELFHOST" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
 cmp "$TMP/adv_vk_ref.txt" "$TMP/adv_vk_sh.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -eq 37
 echo "    OK: D3D12 (20/20 PROVEN) + Vulkan (37/37 PROVEN), 0 findings, exact advisor parity"
 
 echo "==> 3. Standalone Windows 11 ARM64 PE32+ build parity (reference vs selfhost)"
-"$KYOGRE" asm --arch aarch64 -I . examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
-"$SELFHOST" asm --arch aarch64 -I . examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_sh.exe"
+"$KYOGRE" build --target aarch64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
+"$SELFHOST" build --target aarch64 examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_sh.exe"
 cmp "$TMP/d3d12_ref.exe" "$TMP/d3d12_sh.exe"
 
-"$KYOGRE" asm --arch aarch64 -I . examples/gfx/vk_mesh.asm -o "$TMP/vk_ref.exe"
-"$SELFHOST" asm --arch aarch64 -I . examples/gfx/vk_mesh.asm -o "$TMP/vk_sh.exe"
+"$KYOGRE" build --target aarch64 examples/gfx/vk_mesh.asm -o "$TMP/vk_ref.exe"
+"$SELFHOST" build --target aarch64 examples/gfx/vk_mesh.asm -o "$TMP/vk_sh.exe"
 cmp "$TMP/vk_ref.exe" "$TMP/vk_sh.exe"
 echo "    OK: d3d12_mesh.exe ($(wc -c < "$TMP/d3d12_sh.exe") B) and vk_mesh.exe ($(wc -c < "$TMP/vk_sh.exe") B) byte-for-byte identical"
 
@@ -118,8 +118,8 @@ emit spve.text
 emit vkrt.text
 end
 EOF
-    "$KYOGRE" asm --arch aarch64 -I . --format elf64-obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt1.o"
-    "$SELFHOST" asm --arch aarch64 -I . --format elf64-obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt2.o"
+    "$KYOGRE" build --target aarch64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt1.o"
+    "$SELFHOST" build --target aarch64 --emit obj "$TMP/gfx_rt.asm" -o "$TMP/gfx_rt2.o"
     cmp "$TMP/gfx_rt1.o" "$TMP/gfx_rt2.o"
 
     cat > "$TMP/gfx_rt_test.c" << 'EOF'
@@ -279,12 +279,12 @@ emit mat.text
 emit m3d.text
 emit gltf.text
 EOF
-    "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
-    "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
+    "$SELFHOST" advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
+    "$KYOGRE"   advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
     cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -eq 86
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
-    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/mat_gltf_adv.asm")"
+    test -z "$("$SELFHOST" advise --target aarch64 "$TMP/mat_gltf_adv.asm")"
     # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
     cat > "$TMP/mg_z.asm" << 'EOF'
 import "std/parse.asm" as prs
@@ -292,7 +292,7 @@ import "std/json.asm" as json
 import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 EOF
-    "$SELFHOST" as --arch x86 -I . "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
+    "$SELFHOST" build --target x86 "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
     test "$(wc -c < "$TMP/mg_z_x86.bin")" -eq 0
     # Verify freestanding Layer 1 boundary (zero OS/syscall references)
     if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/parse.asm std/json.asm std/gfx/material.asm std/gfx/gltf.asm; then
@@ -339,8 +339,8 @@ emit m3d.text
 emit gltf.text
 end
 EOF
-    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/mg_wrap.asm" -o "$TMP/mg.o"
-    "$KYOGRE"   as --arch aarch64 --format elf64-obj -I . "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
+    "$SELFHOST" build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg.o"
+    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
     cmp "$TMP/mg.o" "$TMP/mg_c17.o"
     cat > "$TMP/mg_test.c" << 'EOF'
 #include <assert.h>
@@ -527,12 +527,12 @@ import "std/gfx/image.asm" as img
 org 0x400000
 emit img.text
 EOF
-    "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
-    "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/img_adv.asm" > "$TMP/img_adv_c17.txt"
+    "$SELFHOST" advise --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
+    "$KYOGRE"   advise --target aarch64 --contracts "$TMP/img_adv.asm" > "$TMP/img_adv_c17.txt"
     cmp "$TMP/img_adv.txt" "$TMP/img_adv_c17.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/img_adv.txt")" -eq 5
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/img_adv.txt"
-    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/img_adv.asm")"
+    test -z "$("$SELFHOST" advise --target aarch64 "$TMP/img_adv.asm")"
     if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gfx/image.asm; then
         echo "FAIL: std/gfx/image.asm must remain freestanding"; exit 1
     fi
@@ -552,8 +552,8 @@ k_gen_pbr: b img.img_gen_pbr_tile
 emit img.text
 end
 EOF
-    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/img_wrap.asm" -o "$TMP/img.o"
-    "$KYOGRE"   as --arch aarch64 --format elf64-obj -I . "$TMP/img_wrap.asm" -o "$TMP/img_c17.o"
+    "$SELFHOST" build --target aarch64 --emit obj "$TMP/img_wrap.asm" -o "$TMP/img.o"
+    "$KYOGRE"   build --target aarch64 --emit obj "$TMP/img_wrap.asm" -o "$TMP/img_c17.o"
     cmp "$TMP/img.o" "$TMP/img_c17.o"
     cat > "$TMP/img_test.c" << 'EOF'
 #include <assert.h>

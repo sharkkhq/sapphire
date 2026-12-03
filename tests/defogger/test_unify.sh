@@ -64,7 +64,7 @@ wait_for_file_gt() {
 }
 
 echo "=== [1/6] Unified help lists all module command tables ==="
-HELP_OUT="$("$DEFOGGER" -ex help -ex quit)"
+HELP_OUT="$("$DEFOGGER" -e help -e quit)"
 for cmd in "target " "record|rec" "reverse-stepi|rsi" "reverse-continue|rc" \
            "last-write|lw" "goto|g" "when|w" "verify|v" "open " "rr " \
            "perf " "contract " "diff " "tui " "eval " "assert " "source "; do
@@ -121,7 +121,7 @@ region bss, address=file_end
 end
 EOF
 
-nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" --defogger "$SCRATCH/unify_prog.defogger" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 --defogger "$SCRATCH/unify_prog.defogger" \
     --map "$SCRATCH/unify_prog.map" "$SCRATCH/unify_prog.asm" -o "$SCRATCH/unify_prog"
 chmod +x "$SCRATCH/unify_prog"
 SLOT_ADDR="$(awk '/g_slot$/ { print $1; exit }' "$SCRATCH/unify_prog.map" | sed 's/^0x//')"
@@ -129,20 +129,20 @@ SLOT_ADDR="$(awk '/g_slot$/ { print $1; exit }' "$SCRATCH/unify_prog.map" | sed 
 
 echo "=== [3/6] Full live session script: run -> break -> record -> si N -> rsi -> last-write -> contract -> perf stat -> detach ==="
 SESS_OUT="$(nice -n 10 "$DEFOGGER" -g "$SCRATCH/unify_prog.defogger" \
-    -ex "run $SCRATCH/unify_prog" \
-    -ex "break good_add" \
-    -ex "c" \
-    -ex "record start $SCRATCH/live.ktr" \
-    -ex "si 7" \
-    -ex "record stop" \
-    -ex "when" \
-    -ex "reverse-stepi" \
-    -ex "last-write 0x$SLOT_ADDR" \
-    -ex "verify" \
-    -ex "contract check $SCRATCH/unify_prog.defogger $SCRATCH/unify_prog" \
-    -ex "perf stat --core-only -- $SCRATCH/unify_prog" \
-    -ex "detach" \
-    -ex "quit" 2>&1)"
+    -e "run $SCRATCH/unify_prog" \
+    -e "break good_add" \
+    -e "c" \
+    -e "record start $SCRATCH/live.ktr" \
+    -e "si 7" \
+    -e "record stop" \
+    -e "when" \
+    -e "reverse-stepi" \
+    -e "last-write 0x$SLOT_ADDR" \
+    -e "verify" \
+    -e "contract check $SCRATCH/unify_prog.defogger $SCRATCH/unify_prog" \
+    -e "perf stat --core-only -- $SCRATCH/unify_prog" \
+    -e "detach" \
+    -e "quit" 2>&1)"
 
 echo "$SESS_OUT" | grep -q "RECORD_START file=" || { echo "$SESS_OUT"; fail "missing RECORD_START"; }
 echo "$SESS_OUT" | grep -q "RECORD_STOP steps=7" || { echo "$SESS_OUT"; fail "missing RECORD_STOP steps=7"; }
@@ -161,7 +161,7 @@ import os, pty, select, signal, struct, fcntl, termios, time, sys
 kdb, prog, defogger = sys.argv[1], sys.argv[2], sys.argv[3]
 pid, fd = pty.fork()
 if pid == 0:
-    os.execv(kdb, [kdb, "-g", defogger, "-ex", f"run {prog}", "-ex", "tui", "-ex", "detach", "-ex", "quit"])
+    os.execv(kdb, [kdb, "-g", defogger, "-e", f"run {prog}", "-e", "tui", "-e", "detach", "-e", "quit"])
 
 # Set 100x30 terminal size
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
@@ -317,14 +317,14 @@ t.start()
 
 res = subprocess.run(
     [kdb,
-     "-ex", f"target remote unix:{sock_path}",
-     "-ex", "maps",
-     "-ex", "disas 0x7c00 3",
-     "-ex", "target nonstop on",
-     "-ex", "si",
-     "-ex", "reverse-stepi",
-     "-ex", "detach",
-     "-ex", "quit"],
+     "-e", f"target remote unix:{sock_path}",
+     "-e", "maps",
+     "-e", "disas 0x7c00 3",
+     "-e", "target nonstop on",
+     "-e", "si",
+     "-e", "reverse-stepi",
+     "-e", "detach",
+     "-e", "quit"],
     capture_output=True, text=True, timeout=10
 )
 t.join(timeout=2)
@@ -341,7 +341,7 @@ echo "[PASS] RSP QNonStop (%Stop + vStopped), qXfer:memory-map:read (RAM/ROM/FLA
 
 echo "=== [6/6] Headless QEMU rr=replay RSP reverse (bs/bc) through unified defogger ==="
 if command -v qemu-system-aarch64 >/dev/null 2>&1; then
-    nice -n 10 "$KYOGRE" as --arch aarch64 --raw -I "$ROOT" \
+    nice -n 10 "$KYOGRE" build --target aarch64 \
         --map "$SCRATCH/a64_bare.map" \
         "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
     python3 - "$SCRATCH/rr_snap.qcow2" <<'PY'
@@ -390,15 +390,15 @@ PY
     wait_for_sock "$RR_SOCK"
 
     QOUT="$(nice -n 10 timeout 10 "$DEFOGGER" \
-        -ex "target remote unix:$RR_SOCK" \
-        -ex "hbreak 0x$A64_LOOP" \
-        -ex "c" \
-        -ex "si 3" \
-        -ex "reverse-stepi 3" \
-        -ex "hbreak 0x$A64_BP_HERE" \
-        -ex "reverse-continue" \
-        -ex "detach" \
-        -ex "quit" 2>&1)"
+        -e "target remote unix:$RR_SOCK" \
+        -e "hbreak 0x$A64_LOOP" \
+        -e "c" \
+        -e "si 3" \
+        -e "reverse-stepi 3" \
+        -e "hbreak 0x$A64_BP_HERE" \
+        -e "reverse-continue" \
+        -e "detach" \
+        -e "quit" 2>&1)"
     kill -9 "$QPID" 2>/dev/null || true
     wait "$QPID" 2>/dev/null || true
     QEMU_PIDS=()

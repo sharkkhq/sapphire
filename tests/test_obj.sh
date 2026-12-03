@@ -6,7 +6,7 @@ KYOGRE="./kyogre"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== Priority 4 Verification: Relocatable ELF64 Objects (--format elf64-obj) ==="
+echo "=== Priority 4 Verification: Relocatable ELF64 Objects (--emit obj) ==="
 
 # ----------------------------------------------------------------------------
 # 1. Native AArch64: C <-> Asm, cross-object refs, GCC & Clang, GNU ld & LLD,
@@ -199,12 +199,12 @@ int main(void) {
 }
 EOF
 
-# Assemble with both `asm` and `as` subcommands
-"$KYOGRE" asm --arch aarch64 --format elf64-obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
-"$KYOGRE" as  --arch aarch64 --format elf64-obj "$TMP/a64_extra.asm" -o "$TMP/a64_extra.o"
+# Assemble relocatable ELF64 objects with `build --emit obj`
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_extra.asm" -o "$TMP/a64_extra.o"
 
 # Verify deterministic/reproducible byte-identical object generation
-"$KYOGRE" asm --arch aarch64 --format elf64-obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib_2.o"
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib_2.o"
 cmp "$TMP/a64_lib.o" "$TMP/a64_lib_2.o"
 echo "PASS: AArch64 .o generation is byte-identical reproducible!"
 
@@ -294,7 +294,7 @@ int main(void) {
 }
 EOF
 
-"$KYOGRE" asm --arch aarch64 --format elf64-obj -I . "$TMP/std_mem_lib.asm" -o "$TMP/std_mem_lib.o"
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/std_mem_lib.asm" -o "$TMP/std_mem_lib.o"
 $A64_CC -O2 "$TMP/test_std_c.c" "$TMP/std_mem_lib.o" -o "$TMP/app_std_c"
 run_a64 "$TMP/app_std_c"
 echo "PASS: Freestanding std/mem.asm packaged into ELF64 .o and called from C!"
@@ -313,7 +313,7 @@ custom_fn:
 	ret
 end
 EOF
-"$KYOGRE" asm --arch aarch64 --format elf64-obj "$TMP/no_infer.asm" -o "$TMP/no_infer.o"
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/no_infer.asm" -o "$TMP/no_infer.o"
 # .text with no attributes must have NO flags (flags column empty, not AX)
 TEXT_LINE=$(readelf -SW "$TMP/no_infer.o" | grep ' \.text ')
 if echo "$TEXT_LINE" | grep -q ' AX '; then
@@ -373,7 +373,7 @@ ptr_slot:
 	.quad ext_var+16
 EOF
 
-"$KYOGRE" asm --arch aarch64 --format elf64-obj "$TMP/a64_reloc_ky.asm" -o "$TMP/a64_reloc_ky.o"
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/a64_reloc_ky.asm" -o "$TMP/a64_reloc_ky.o"
 $A64_AS "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_gas.o"
 $A64_CLANG -c "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_clang.o"
 
@@ -431,8 +431,8 @@ x64_ptr:
 	.quad ext_var + 24
 EOF
 
-"$KYOGRE" asm --arch x86 --format elf64-obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky.o"
-"$KYOGRE" asm --arch x86 --format elf64-obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky_2.o"
+"$KYOGRE" build --target x86 --emit obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky.o"
+"$KYOGRE" build --target x86 --emit obj "$TMP/x64_reloc_ky.asm" -o "$TMP/x64_reloc_ky_2.o"
 cmp "$TMP/x64_reloc_ky.o" "$TMP/x64_reloc_ky_2.o"
 echo "PASS: x86-64 .o generation is byte-identical reproducible!"
 
@@ -500,7 +500,7 @@ uint64_t c_helper(uint64_t x) { return x * 2; }
 uint64_t entry_from_c(uint64_t x) { return x64_compute(x) + x64_global; }
 EOF
 
-"$KYOGRE" asm --arch x86 --format elf64-obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
+"$KYOGRE" build --target x86 --emit obj "$TMP/x64_lib.asm" -o "$TMP/x64_lib.o"
 $CLANG --target=x86_64-linux-gnu -O2 -fPIC -c "$TMP/x64_c.c" -o "$TMP/x64_c.o"
 ld.lld -shared "$TMP/x64_lib.o" "$TMP/x64_c.o" -o "$TMP/libx64_test.so"
 readelf --dyn-syms -W "$TMP/libx64_test.so" | grep -q "FUNC.*GLOBAL.*x64_compute"

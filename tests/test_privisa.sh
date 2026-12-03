@@ -23,7 +23,7 @@ def check_x86(bits, triple, pairs, mattr=None):
         f.write(f"bits {bits}\n")
         for k_s, _ in pairs:
             f.write("    " + k_s + "\n")
-    subprocess.check_call([ky, "as", "--arch", "x86", asm_p, "-o", bin_p])
+    subprocess.check_call([ky, "build", "--target", "x86", asm_p, "-o", bin_p])
     k_bytes = open(bin_p, "rb").read()
 
     cmd = ["llvm-mc", f"--triple={triple}", "--show-encoding"]
@@ -43,7 +43,7 @@ def check_x86(bits, triple, pairs, mattr=None):
             one_b = os.path.join(scratch, "one.bin")
             with open(one_a, "w") as f:
                 f.write(f"bits {bits}\n    {k_s}\n")
-            subprocess.check_call([ky, "as", "--arch", "x86", one_a, "-o", one_b])
+            subprocess.check_call([ky, "build", "--target", "x86", one_a, "-o", one_b])
             kb = open(one_b, "rb").read()
             o2 = subprocess.check_output(cmd, input=f".intel_syntax noprefix\n{'.code16' if bits==16 else ''}\n{l_s}\n", text=True)
             lb = bytes(int(x,16) for x in [l.split("encoding: [")[1].split("]")[0] for l in o2.splitlines() if "encoding:" in l][0].split(","))
@@ -51,8 +51,8 @@ def check_x86(bits, triple, pairs, mattr=None):
                 print(f"  DIFF ({k_s}): kyogre={kb.hex()} llvm={lb.hex()}")
         sys.exit(1)
 
-    subprocess.check_call([ky, "dis", "--arch", "x86", "--bits", str(bits), "--source", bin_p, "-o", rt_asm])
-    subprocess.check_call([ky, "as", "--arch", "x86", rt_asm, "-o", rt_bin])
+    subprocess.check_call([ky, "disasm", "--target", "x86", "--bits", str(bits), "--format", "asm", bin_p, "-o", rt_asm])
+    subprocess.check_call([ky, "build", "--target", "x86", rt_asm, "-o", rt_bin])
     rt_bytes = open(rt_bin, "rb").read()
     if rt_bytes != k_bytes:
         print(f"FAIL x86 bits={bits} round-trip mismatch!")
@@ -174,10 +174,10 @@ b_ice = os.path.join(scratch, "ice.bin")
 r_ice = os.path.join(scratch, "ice_rt.asm")
 rb_ice = os.path.join(scratch, "ice_rt.bin")
 open(p_ice, "w").write("bits 64\n    icebp\n    int1\n")
-subprocess.check_call([ky, "as", "--arch", "x86", p_ice, "-o", b_ice])
+subprocess.check_call([ky, "build", "--target", "x86", p_ice, "-o", b_ice])
 assert open(b_ice, "rb").read() == b"\xf1\xf1"
-subprocess.check_call([ky, "dis", "--arch", "x86", "--bits", "64", "--source", b_ice, "-o", r_ice])
-subprocess.check_call([ky, "as", "--arch", "x86", r_ice, "-o", rb_ice])
+subprocess.check_call([ky, "disasm", "--target", "x86", "--bits", "64", "--format", "asm", b_ice, "-o", r_ice])
+subprocess.check_call([ky, "build", "--target", "x86", r_ice, "-o", rb_ice])
 assert open(rb_ice, "rb").read() == b"\xf1\xf1"
 print("PASS x86-64: icebp/int1 (0xF1) + round-trip OK")
 
@@ -251,11 +251,11 @@ open(p16f, "w").write("""bits 16
     jmp far fword [bx]
     call far [bx]
 """)
-subprocess.check_call([ky, "as", "--arch", "x86", p16f, "-o", b16f])
+subprocess.check_call([ky, "build", "--target", "x86", p16f, "-o", b16f])
 expected_16f = bytes.fromhex("cb ca0200 ea34120800 66ea000010000800 9a34120800 ff2f 66ff2f ff1f")
 assert open(b16f, "rb").read() == expected_16f
-subprocess.check_call([ky, "dis", "--arch", "x86", "--bits", "16", "--source", b16f, "-o", r16f])
-subprocess.check_call([ky, "as", "--arch", "x86", r16f, "-o", rb16f])
+subprocess.check_call([ky, "disasm", "--target", "x86", "--bits", "16", "--format", "asm", b16f, "-o", r16f])
+subprocess.check_call([ky, "build", "--target", "x86", r16f, "-o", rb16f])
 assert open(rb16f, "rb").read() == expected_16f
 print("PASS x86-16: far mode-switch ptr16:16/32 + m16:16/32 + retf exact bytes + round-trip OK")
 
@@ -272,7 +272,7 @@ for bad_desc, src in [
     bp = os.path.join(scratch, "bad.asm")
     bo = os.path.join(scratch, "bad.bin")
     open(bp, "w").write(src)
-    r = subprocess.run([ky, "as", "--arch", "x86", bp, "-o", bo], capture_output=True)
+    r = subprocess.run([ky, "build", "--target", "x86", bp, "-o", bo], capture_output=True)
     if r.returncode == 0:
         print(f"FAIL: expected rejection for {bad_desc}")
         sys.exit(1)
@@ -365,7 +365,7 @@ with open(a_asm, "w") as f:
     f.write("bits 64\n")
     for k_s, _ in a64_pairs:
         f.write("    " + k_s + "\n")
-subprocess.check_call([ky, "as", "--arch", "aarch64", a_asm, "-o", a_bin])
+subprocess.check_call([ky, "build", "--target", "aarch64", a_asm, "-o", a_bin])
 ak_bytes = open(a_bin, "rb").read()
 
 out = subprocess.check_output(["llvm-mc", "--triple=aarch64", "-mattr=+v8.7a", "--show-encoding"],
@@ -377,8 +377,8 @@ for line in out.splitlines():
         al_bytes.extend(int(x, 16) for x in enc_str.split(","))
 assert ak_bytes == bytes(al_bytes), "AArch64 oracle mismatch!"
 
-subprocess.check_call([ky, "dis", "--arch", "aarch64", "--source", a_bin, "-o", a_rt_asm])
-subprocess.check_call([ky, "as", "--arch", "aarch64", a_rt_asm, "-o", a_rt_bin])
+subprocess.check_call([ky, "disasm", "--target", "aarch64", "--format", "asm", a_bin, "-o", a_rt_asm])
+subprocess.check_call([ky, "build", "--target", "aarch64", a_rt_asm, "-o", a_rt_bin])
 assert open(a_rt_bin, "rb").read() == ak_bytes, "AArch64 round-trip mismatch!"
 print(f"PASS AArch64: {len(a64_pairs)} forms oracle + round-trip OK")
 PY

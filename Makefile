@@ -22,15 +22,15 @@ bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/
 bootstrap: bootstrap/kyogre
 
 kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gfx/spirv.asm
-	./bootstrap/kyogre as --abi $(HOST_ABI) src/kyogre.asm -o kyogre.s1
+	./bootstrap/kyogre build --target $(HOST_ABI) src/kyogre.asm -o kyogre.s1
 	chmod +x kyogre.s1
-	./kyogre.s1 as --abi $(HOST_ABI) src/kyogre.asm -o $@
+	./kyogre.s1 build --target $(HOST_ABI) src/kyogre.asm -o $@
 	chmod +x $@
 	cmp kyogre.s1 $@
 	rm -f kyogre.s1
 
 rebuild: kyogre
-	./kyogre as --abi $(HOST_ABI) src/kyogre.asm -o kyogre.next
+	./kyogre build --target $(HOST_ABI) src/kyogre.asm -o kyogre.next
 	chmod +x kyogre.next
 	mv kyogre.next kyogre
 
@@ -121,7 +121,7 @@ test-asan:
 	$(MAKE) -C bootstrap test-asan
 
 kyogre_fuzz: kyogre tools/kyogre_fuzz/*.asm std/*.asm std/gfx/*.asm std/gpu/*.asm std/gpu/adreno/*.asm
-	./kyogre as --abi aapcs64 -I . tools/kyogre_fuzz/main.asm -o $@
+	./kyogre build --target aapcs64 tools/kyogre_fuzz/main.asm -o $@
 	chmod +x $@
 
 fuzz: kyogre_fuzz bootstrap/kyogre
@@ -132,13 +132,13 @@ fuzz: kyogre_fuzz bootstrap/kyogre
 
 aquarium: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm examples/gpu/aquarium_shaders/vfxlab_shaders.asm examples/gpu/aquarium_shaders/vfxlab_data.asm examples/gpu/aquarium_shaders/aquarium_catalog.asm
 	rm -f $@
-	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I . -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o $@
+	./kyogre build --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o $@
 	chmod +x $@
 
 aquarium-all: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm examples/gpu/aquarium_shaders/vfxlab_shaders.asm examples/gpu/aquarium_shaders/vfxlab_data.asm
 	python3 tools/glsl2kyogre.py build-all ~/Downloads/glsl-studies-main ~/Downloads/vfx.lab-main -o .cache/aquarium_all --kyogre ./kyogre --gpu amd_rdna2
 	rm -f aquarium
-	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I .cache/aquarium_all -I . examples/gpu/aquarium.asm -o aquarium
+	./kyogre build --target sysv_x64 --gpu amd_rdna2 --prune -I .cache/aquarium_all examples/gpu/aquarium.asm -o aquarium
 	chmod +x aquarium
 
 aquarium-browser:

@@ -201,7 +201,7 @@ def main():
                 self_out = os.path.join(tmp, f"self_{width_tag}_{abi}.bin")
                 seed_out = os.path.join(tmp, f"seed_{width_tag}_{abi}.bin")
                 for exe, outp, tag in [(SELF, self_out, "self"), (SEED, seed_out, "seed")]:
-                    r = subprocess.run([exe, "as", "--abi", abi, src_path, "-o", outp],
+                    r = subprocess.run([exe, "build", "--target", abi, src_path, "-o", outp],
                                        capture_output=True, text=True)
                     if r.returncode != 0:
                         sys.stderr.write(f"FAIL ({tag} {abi} w{width_tag}): unexpected error:\n{r.stderr}\n")
@@ -227,7 +227,7 @@ def main():
                     f.write(f"f:\n    do portable\n        let a @ abi.arg0\n        a{sfx} &= {lit}\n        ret\n    end\n")
                 for abi in ("aapcs64", "sysv_x64"):
                     for exe, tag in [(SELF, "self"), (SEED, "seed")]:
-                        r = subprocess.run([exe, "as", "--abi", abi, rsrc, "-o", os.path.join(tmp, "out.bin")],
+                        r = subprocess.run([exe, "build", "--target", abi, rsrc, "-o", os.path.join(tmp, "out.bin")],
                                            capture_output=True, text=True)
                         if r.returncode == 0:
                             sys.stderr.write(f"FAIL ({tag} {abi} w{width_tag} {lit}): unexpectedly accepted\n")

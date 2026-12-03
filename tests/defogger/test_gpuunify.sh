@@ -35,7 +35,7 @@ if [ ! -x "$DEFOGGER" ]; then
 fi
 
 # Assemble kfd_spin.asm with --defogger for real RDNA2 shader + SHADERS/SHADER_RANGES/SHADER_REGS tables
-nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 \
     --defogger "$SCRATCH/kfd_spin.defogger" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
@@ -144,24 +144,24 @@ PY
 
 OUT="$SCRATCH/offline_cli.out"
 nice -n 10 "$DEFOGGER" -g "$SCRATCH/kfd_spin.defogger" \
-    -ex "gpu help" \
-    -ex "gpu complete s" \
-    -ex "gpu image $SCRATCH/kfd_spin" \
-    -ex "gpu cwsr $SCRATCH/cwsr_fixture.bin 0x10000000" \
-    -ex "gpu shaders" \
-    -ex "info threads" \
-    -ex "thread w0" \
-    -ex "info threads" \
-    -ex "regs" \
-    -ex "regs f32" \
-    -ex "regs i32" \
-    -ex "regs all" \
-    -ex "where" \
-    -ex "list" \
-    -ex "disas 6" \
-    -ex "x/4wx 0x10000000" \
-    -ex "x/4wx 0xdeadbeef0000" \
-    -ex "quit" > "$OUT" 2>&1
+    -e "gpu help" \
+    -e "gpu complete s" \
+    -e "gpu image $SCRATCH/kfd_spin" \
+    -e "gpu cwsr $SCRATCH/cwsr_fixture.bin 0x10000000" \
+    -e "gpu shaders" \
+    -e "info threads" \
+    -e "thread w0" \
+    -e "info threads" \
+    -e "regs" \
+    -e "regs f32" \
+    -e "regs i32" \
+    -e "regs all" \
+    -e "where" \
+    -e "list" \
+    -e "disas 6" \
+    -e "x/4wx 0x10000000" \
+    -e "x/4wx 0xdeadbeef0000" \
+    -e "quit" > "$OUT" 2>&1
 
 nice -n 10 python3 - "$OUT" <<'PY'
 import sys
@@ -202,11 +202,11 @@ echo "[PASS] offline unified GPU CLI (entity model, SHA-256 auto shader, regs la
 pass=$((pass + 1))
 
 # 5. Unified CPU+GPU Timeline in TUI (`defogger-tui`) and GUI (`defogger-gui`) with `--gpu-shader` + `--khd`
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/ui/tui_driver.asm" -o "$SCRATCH/defogger-tui"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/tui_driver.asm" -o "$SCRATCH/defogger-tui"
 chmod +x "$SCRATCH/defogger-tui"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$SCRATCH/defogger-gui"
+nice -n 10 "$KYOGRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$SCRATCH/defogger-gui"
 chmod +x "$SCRATCH/defogger-gui"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 
 # Generate synthetic CPU+GPU KTR+KIDX trace using defogger-tui --gen-ktr
 nice -n 10 "$SCRATCH/defogger-tui" --gen-ktr "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" 128
@@ -336,21 +336,21 @@ try:
     kdb_p = subprocess.Popen(
         [kdb_bin,
          "-g", defogger_path,
-         "-ex", f"attach {inf.pid}",
-         "-ex", f"gpu image {spin_bin}",
-         "-ex", "gpu attach",
-         "-ex", "gpu events",
-         "-ex", "gpu suspend",
-         "-ex", "gpu waves",
-         "-ex", "info threads",
-         "-ex", "thread w0",
-         "-ex", "regs",
-         "-ex", "where",
-         "-ex", "disas 6",
-         "-ex", "gpu resume",
-         "-ex", "gpu detach",
-         "-ex", "detach",
-         "-ex", "quit"],
+         "-e", f"attach {inf.pid}",
+         "-e", f"gpu image {spin_bin}",
+         "-e", "gpu attach",
+         "-e", "gpu events",
+         "-e", "gpu suspend",
+         "-e", "gpu waves",
+         "-e", "info threads",
+         "-e", "thread w0",
+         "-e", "regs",
+         "-e", "where",
+         "-e", "disas 6",
+         "-e", "gpu resume",
+         "-e", "gpu detach",
+         "-e", "detach",
+         "-e", "quit"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     rc = graceful_wait(kdb_p, "kdb", deadline_s=15.0, grace_s=5.0)

@@ -15,15 +15,15 @@ endif
 
 $(HYDRO_BIN): tools/hydro/hydro.asm $(KYOGRE)
 	@mkdir -p $(dir $(HYDRO_DEP))
-	$(KYOGRE) as --abi $(HOST_ABI) -I . --depfile $(HYDRO_DEP) tools/hydro/hydro.asm -o $(HYDRO_BIN)
+	$(KYOGRE) build --target $(HOST_ABI) --deps $(HYDRO_DEP) tools/hydro/hydro.asm -o $(HYDRO_BIN)
 	chmod +x $(HYDRO_BIN)
 
 -include $(HYDRO_DEP)
 
 # Strict contract verification on BOTH portable CPU ABIs (aapcs64 + sysv_x64)
 advise-hydro: $(KYOGRE)
-	$(KYOGRE) advise --abi aapcs64 --contracts --strict -I . tools/hydro/hydro.asm
-	$(KYOGRE) advise --abi sysv_x64 --contracts --strict -I . tools/hydro/hydro.asm
+	$(KYOGRE) check --target aapcs64 --contracts tools/hydro/hydro.asm
+	$(KYOGRE) check --target sysv_x64 --contracts tools/hydro/hydro.asm
 
 test-hydro: $(HYDRO_BIN)
 	bash tests/hydro/run.sh

@@ -26,7 +26,7 @@ include once "src/debug_info.asm" as debug_info
 EOF
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp8_contracts.asm")"
+    out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp8_contracts.asm")"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] debug_info\.' || true)"
     if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP8 strict contracts on $abi (got $cnt/35):"
@@ -166,8 +166,8 @@ align 8
 file_end:
 EOF
 
-"$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_x64"
-"$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_a64"
+"$KY" build --target sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_x64"
+"$KY" build --target aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_a64"
 chmod +x "$TMP/sha256_x64" "$TMP/sha256_a64"
 
 python3 - "$TMP/sha256_x64" "$TMP/sha256_a64" <<'PYEOF'

@@ -150,6 +150,12 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
+    contract write_expand_to
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
     contract write_expand_stdout
         inputs    state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
@@ -176,6 +182,12 @@ elseif_arch x86
     end
     contract we_emit_one_stmt
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract write_expand_to
+        inputs    abi.arg0, state
+        outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
@@ -3205,10 +3217,20 @@ we_emit_one_stmt:
 
 align 4
 // write_expand_stdout()
-// Prints all sugar/mechanical expanded labels & concrete instructions (`--expand`) to stdout.
-// Supports both flat binary (`raw`) and relocatable ELF64 object (`elf64-obj`) modes.
-// Preserves ST_OUT_BUF bytes & ST_OUT_LEN so subsequent --list / --map work identically.
+// Prints all sugar/mechanical expanded labels & concrete instructions to stdout.
 write_expand_stdout:
+    do portable
+        let a0 @ abi.arg0
+        a0 = 0
+        tail_invoke write_expand_to
+    end
+
+align 4
+// write_expand_to(arg0=out_path_or_0) -> ret0=0 on success, non-zero on write error
+// Prints all sugar/mechanical expanded labels & concrete instructions to out_path (or stdout if 0 or "-").
+// Supports both flat binary (`bin`) and relocatable ELF64 object (`obj`) modes.
+// Preserves ST_OUT_BUF bytes & ST_OUT_LEN.
+write_expand_to:
     do portable
         let a0 @ abi.arg0
         let a1 @ abi.arg1
@@ -3223,7 +3245,8 @@ write_expand_stdout:
         let p3 @ abi.s3
         let p4 @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bin_copy: u64, bin_len: u64, reg_rec: u64, reg_stmts: u64, reg_slen: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bin_copy: u64, bin_len: u64, reg_rec: u64, reg_stmts: u64, reg_slen: u64, out_path: u64, ret_val: u64), align 16
+            mem64[stack + frame.out_path] = a0
             p0 = mem64[state + kyogre.ST_OUT_BUF]
             p1 = mem64[state + kyogre.ST_OUT_LEN]
             mem64[stack + frame.bin_len] = p1
@@ -3316,13 +3339,35 @@ write_expand_stdout:
             goto .we_rlp
 
         .we_flush:
-            a0 = 1                      // stdout
-            a1 = mem64[state + kyogre.ST_OUT_BUF]
-            a2 = mem64[state + kyogre.ST_OUT_LEN]
-            if a2 ~= 0 then
-                invoke sys.write_fd
+            t0 = 0
+            mem64[stack + frame.ret_val] = t0
+            a0 = mem64[stack + frame.out_path]
+            t1 = 0
+            if a0 ~= 0 then
+                t0:32 = mem8[a0]
+                if t0:32 == '-' then
+                    t0:32 = mem8[a0 + 1]
+                    if t0:32 == 0 then
+                        t1 = 1
+                    end
+                end
+            else
+                t1 = 1
             end
-            // Restore original binary bytes into ST_OUT_BUF & ST_OUT_LEN for --list / --map
+            if t1 ~= 0 then
+                a0 = 1                      // stdout
+                a1 = mem64[state + kyogre.ST_OUT_BUF]
+                a2 = mem64[state + kyogre.ST_OUT_LEN]
+                if a2 ~= 0 then
+                    invoke sys.write_fd
+                end
+            else
+                a1 = mem64[state + kyogre.ST_OUT_BUF]
+                a2 = mem64[state + kyogre.ST_OUT_LEN]
+                invoke sys.write_file
+                mem64[stack + frame.ret_val] = r0
+            end
+            // Restore original binary bytes into ST_OUT_BUF & ST_OUT_LEN
             a1 = mem64[stack + frame.bin_copy]
             a2 = mem64[stack + frame.bin_len]
             a3 = mem64[state + kyogre.ST_OUT_BUF]
@@ -3341,6 +3386,7 @@ write_expand_stdout:
                 a3 += 1
                 a2 -= 1
             end
+            r0 = mem64[stack + frame.ret_val]
         end
         ret
     end

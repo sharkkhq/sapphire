@@ -20,7 +20,7 @@ import "std/simd/f64.asm" as sf64
 EOF
 
 for arch in aarch64 x86; do
-    ./kyogre as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}.bin"
+    ./kyogre build --target "$arch" "$TMP/import_only.asm" -o "$TMP/imp_${arch}.bin"
     sz=$(wc -c < "$TMP/imp_${arch}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: importing std/simd/* emitted $sz bytes on $arch (expected 0)"; exit 1
@@ -76,34 +76,34 @@ emit sf64.text_avx2_fma
 EOF
 
 # Verify --map exposes explicit CPU feature requirements (and AVX2 memory/non-fused FP do NOT pull in fma3)
-./kyogre as --arch aarch64 -I . --map "$TMP/a64.map" "$TMP/emit_all_a64.asm" -o "$TMP/all_a64.bin"
+./kyogre build --target aarch64 --map "$TMP/a64.map" "$TMP/emit_all_a64.asm" -o "$TMP/all_a64.bin"
 grep -q '^requires:   asimd$' "$TMP/a64.map"
 
-./kyogre as --arch x86 -I . --map "$TMP/x64_avx2.map" "$TMP/emit_mem_avx2_only.asm" -o "$TMP/x64_avx2.bin"
+./kyogre build --target x86 --map "$TMP/x64_avx2.map" "$TMP/emit_mem_avx2_only.asm" -o "$TMP/x64_avx2.bin"
 grep -q '^requires:   sse2+avx2$' "$TMP/x64_avx2.map"
 if grep '\[emitted\]' "$TMP/x64_avx2.map" | grep -q 'fma3'; then
     echo "FAIL: emitted AVX2-only memory/FP region unexpectedly required fma3!"; exit 1
 fi
 
-./kyogre as --arch x86 -I . --map "$TMP/x64_all.map" "$TMP/emit_all_x64.asm" -o "$TMP/all_x64.bin"
+./kyogre build --target x86 --map "$TMP/x64_all.map" "$TMP/emit_all_x64.asm" -o "$TMP/all_x64.bin"
 grep -q '^requires:   sse2+avx2+fma3$' "$TMP/x64_all.map"
 grep -q 'requires=avx2+fma3' "$TMP/x64_all.map"
 
 # Clean disassembly on both architectures
-./kyogre dis --arch aarch64 --org 0x400000 "$TMP/all_a64.bin" > "$TMP/all_a64.dis"
+./kyogre disasm --target aarch64 --org 0x400000 "$TMP/all_a64.bin" > "$TMP/all_a64.dis"
 if grep -q '\.word ' "$TMP/all_a64.dis"; then
     echo "FAIL: AArch64 std/simd/ disassembly had undecoded words"; exit 1
 fi
-./kyogre dis --arch x86 --bits 64 --org 0x400000 "$TMP/all_x64.bin" > "$TMP/all_x64.dis"
+./kyogre disasm --target x86 --bits 64 --org 0x400000 "$TMP/all_x64.bin" > "$TMP/all_x64.dis"
 if grep -q 'db 0x' "$TMP/all_x64.dis"; then
     echo "FAIL: x86-64 std/simd/ disassembly had undecoded bytes"; exit 1
 fi
 
 # Zero advise findings (including cpu-feature-mismatch) and 100% contract proofs
 # AArch64: 6 (cpu) + 7 (mem) + 12 (f32) + 10 (f64) = 35 contracts
-adv_a64=$(./kyogre advise --arch aarch64 -I . "$TMP/emit_all_a64.asm")
+adv_a64=$(./kyogre advise --target aarch64 "$TMP/emit_all_a64.asm")
 if [ -n "$adv_a64" ]; then echo "FAIL: aarch64 advise findings:\n$adv_a64"; exit 1; fi
-ct_a64=$(./kyogre advise --arch aarch64 --contracts -I . "$TMP/emit_all_a64.asm")
+ct_a64=$(./kyogre advise --target aarch64 --contracts "$TMP/emit_all_a64.asm")
 p_a64=$(printf '%s\n' "$ct_a64" | grep -c '^\[PROVEN' || true)
 if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected 35/35 AArch64 contracts PROVEN (got $p_a64):"
@@ -111,9 +111,9 @@ if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPRO
 fi
 
 # x86-64: 6 (cpu) + 14 (mem) + 19 (f32) + 17 (f64) = 56 contracts
-adv_x64=$(./kyogre advise --arch x86 -I . "$TMP/emit_all_x64.asm")
+adv_x64=$(./kyogre advise --target x86 "$TMP/emit_all_x64.asm")
 if [ -n "$adv_x64" ]; then echo "FAIL: x86-64 advise findings:\n$adv_x64"; exit 1; fi
-ct_x64=$(./kyogre advise --arch x86 --contracts -I . "$TMP/emit_all_x64.asm")
+ct_x64=$(./kyogre advise --target x86 --contracts "$TMP/emit_all_x64.asm")
 p_x64=$(printf '%s\n' "$ct_x64" | grep -c '^\[PROVEN' || true)
 if [ "$p_x64" -ne 56 ] || printf '%s\n' "$ct_x64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected 56/56 x86-64 contracts PROVEN (got $p_x64):"
@@ -129,7 +129,7 @@ import "$TMP/mem_mut_a64.asm" as smem
 org 0x400000
 emit smem.text
 EOF
-mut_out_a64=$(./kyogre advise --arch aarch64 --contracts "$TMP/mut_a64.asm" || true)
+mut_out_a64=$(./kyogre advise --target aarch64 --contracts "$TMP/mut_a64.asm" || true)
 if ! printf '%s\n' "$mut_out_a64" | grep -q '^\[VIOLATED\] smem\.copy'; then
     echo "FAIL: AArch64 vector-clobber mutation was not caught by advisor!"; echo "$mut_out_a64"; exit 1
 fi
@@ -142,7 +142,7 @@ bits 64
 org 0x400000
 emit smem.text_avx2
 EOF
-mut_out_x64=$(./kyogre advise --arch x86 --contracts "$TMP/mut_x64.asm" || true)
+mut_out_x64=$(./kyogre advise --target x86 --contracts "$TMP/mut_x64.asm" || true)
 if ! printf '%s\n' "$mut_out_x64" | grep -q '^\[VIOLATED\] smem\.copy_avx2'; then
     echo "FAIL: x86-64 YMM vector-clobber mutation was not caught by advisor!"; echo "$mut_out_x64"; exit 1
 fi
@@ -157,7 +157,7 @@ region avx2_only, requires=avx2
 end
 emit avx2_only
 EOF
-mut_feat_out=$(./kyogre advise --arch x86 "$TMP/mut_feat.asm" || true)
+mut_feat_out=$(./kyogre advise --target x86 "$TMP/mut_feat.asm" || true)
 if ! printf '%s\n' "$mut_feat_out" | grep -q '\[cpu-feature-mismatch\]'; then
     echo "FAIL: FMA3 inside AVX2-only region was not caught by advisor!"; echo "$mut_feat_out"; exit 1
 fi
@@ -184,7 +184,7 @@ emit base_sse2
 emit mid_reg
 emit hi_reg
 EOF
-mut_trans_out=$(./kyogre advise --arch x86 "$TMP/mut_trans.asm" || true)
+mut_trans_out=$(./kyogre advise --target x86 "$TMP/mut_trans.asm" || true)
 if ! printf '%s\n' "$mut_trans_out" | grep -q '\[cpu-feature-mismatch\]'; then
     echo "FAIL: transitive call from requires=sse2 into AVX2 region was not caught!"; echo "$mut_trans_out"; exit 1
 fi
@@ -208,7 +208,7 @@ vpsadbw ymm2, ymm2, ymm7
 vextractf128 xmm4, ymm0, 1
 vextractf128 xmmword ptr [rdi + 16], ymm15, 0
 EOF
-./kyogre as --arch x86 "$TMP/x64_extra.asm" -o "$TMP/x64_extra_k.bin"
+./kyogre build --target x86 "$TMP/x64_extra.asm" -o "$TMP/x64_extra_k.bin"
 clang $CLANG_FLAGS --target=x86_64-linux-gnu -c "$TMP/x64_extra.s" -o "$TMP/x64_extra_c.o"
 objcopy -O binary --only-section=.text "$TMP/x64_extra_c.o" "$TMP/x64_extra_c.bin"
 cmp "$TMP/x64_extra_k.bin" "$TMP/x64_extra_c.bin"
@@ -391,7 +391,7 @@ emit sf64.text
 end
 EOF
 
-./kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
+./kyogre build --target aarch64 --emit obj "$TMP/a64_lib.asm" -o "$TMP/a64_lib.o"
 
 # Compile separate Clang -O3 -ffast-math baselines for apples-to-apples benchmarking
 cat > "$TMP/clang_fast.c" <<'EOF'

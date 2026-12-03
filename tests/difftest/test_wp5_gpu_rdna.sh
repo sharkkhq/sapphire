@@ -30,9 +30,9 @@ emit rdna.text
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    "$KY" advise --abi "$abi" -I . --contracts --strict "$TMP/wp5_contracts.asm" > "$TMP/adv_strict_${abi}.txt"
-    "$KY" advise --abi "$abi" -I . --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
-    ./bootstrap/kyogre advise --abi "$abi" -I . --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_c_${abi}.txt"
+    "$KY" check --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_strict_${abi}.txt"
+    "$KY" advise --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_sh_${abi}.txt"
+    ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp5_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
     if [ "$cnt" -ne 16 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
@@ -544,7 +544,7 @@ int main(int argc, char **argv) {
 EOF
 
 # 4. Build & run native x86-64 (--abi sysv_x64)
-"$KY" as --abi sysv_x64 -I . --format elf64-obj "$TMP/wp5_wrap_port.asm" -o "$TMP/wp5_x64.o"
+"$KY" build --target sysv_x64 --emit obj "$TMP/wp5_wrap_port.asm" -o "$TMP/wp5_x64.o"
 gcc -O2 "$TMP/wp5_driver.c" "$TMP/wp5_x64.o" -o "$TMP/wp5_drv_x64"
 "$TMP/wp5_drv_x64" "$TMP/out_x64.bin"
 sz_x64="$(wc -c < "$TMP/out_x64.bin")"
@@ -552,7 +552,7 @@ echo "  RUN:  sysv_x64 [NATIVE]   -> ${sz_x64} bytes"
 
 # 5. Build & run emulated AArch64 (--abi aapcs64)
 if [ "$A64_CAN_RUN" = "1" ]; then
-    "$KY" as --abi aapcs64 -I . --format elf64-obj "$TMP/wp5_wrap_port.asm" -o "$TMP/wp5_a64.o"
+    "$KY" build --target aapcs64 --emit obj "$TMP/wp5_wrap_port.asm" -o "$TMP/wp5_a64.o"
     $A64_CC -O2 "$TMP/wp5_driver.c" "$TMP/wp5_a64.o" -o "$TMP/wp5_drv_a64"
     run_a64 "$TMP/wp5_drv_a64" "$TMP/out_a64.bin"
     sz_a64="$(wc -c < "$TMP/out_a64.bin")"
@@ -645,7 +645,7 @@ emit shir.text
 emit rdna.text
 end
 EOF
-        "$KY" as --arch aarch64 -I "$TMP/ref" --format elf64-obj "$TMP/wp5_wrap_ref.asm" -o "$TMP/wp5_ref.o"
+        "$KY" build --target aarch64 -I "$TMP/ref" --emit obj "$TMP/wp5_wrap_ref.asm" -o "$TMP/wp5_ref.o"
         $A64_CC -O2 "$TMP/wp5_driver.c" "$TMP/wp5_ref.o" -o "$TMP/wp5_drv_ref"
         run_a64 "$TMP/wp5_drv_ref" "$TMP/out_ref.bin"
         sz_ref="$(wc -c < "$TMP/out_ref.bin")"

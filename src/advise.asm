@@ -4040,7 +4040,7 @@ d_s_ex_act:   byte "  actual: ", 0
 d_s_ex_can:   byte "  candidate: ", 0
 d_s_ex_evs:   byte "  evidence: ", 0
 d_s_ex_cs:    byte "  cost scope: ", 0
-d_s_sum_pre:  byte "# advise summary: ", 0
+d_s_sum_pre:  byte "# check summary: ", 0
 d_s_sum_prov: byte " proven, ", 0
 d_s_sum_viol: byte " violated, ", 0
 d_s_sum_unpr: byte " unproven, ", 0

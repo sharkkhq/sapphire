@@ -96,8 +96,8 @@ verify_goldens() {
     local g_a64="$SCRIPT_DIR/golden_a64.asm"
 
     # x86-64 golden: assemble with ./kyogre and ./bootstrap/kyogre
-    "$KY"   as --arch x86 "$g_x64" -o "$TMP/g_x64_sh.bin"
-    "$SEED" as --arch x86 "$g_x64" -o "$TMP/g_x64_c17.bin"
+    "$KY"   build --target x86 "$g_x64" -o "$TMP/g_x64_sh.bin"
+    "$SEED" build --target x86 "$g_x64" -o "$TMP/g_x64_c17.bin"
     if ! cmp -s "$TMP/g_x64_sh.bin" "$TMP/g_x64_c17.bin"; then
         echo "FAIL: x86-64 golden differs between ./kyogre and ./bootstrap/kyogre"
         return 1
@@ -111,13 +111,13 @@ verify_goldens() {
         echo "  expected: $EXPECTED_X64_HEX"
         return 1
     fi
-    echo "PASS [golden_x64]: 30 bytes; ./kyogre == ./bootstrap/kyogre --arch x86 == docs/portable-assembly.md table"
-    echo "  cmd: ./kyogre as --arch x86 tests/portable_runtime/golden_x64.asm vs ./bootstrap/kyogre as --arch x86"
+    echo "PASS [golden_x64]: 30 bytes; ./kyogre == ./bootstrap/kyogre --target x86 == docs/portable-assembly.md table"
+    echo "  cmd: ./kyogre build --target x86 tests/portable_runtime/golden_x64.asm vs ./bootstrap/kyogre build --target x86"
     dump_hex_spaced "$TMP/g_x64_sh.bin"
 
     # AArch64 golden: assemble with ./kyogre and ./bootstrap/kyogre, compare with src/sys.asm's strlen
-    "$KY"   as --arch aarch64 "$g_a64" -o "$TMP/g_a64_sh.bin"
-    "$SEED" as --arch aarch64 "$g_a64" -o "$TMP/g_a64_c17.bin"
+    "$KY"   build --target aarch64 "$g_a64" -o "$TMP/g_a64_sh.bin"
+    "$SEED" build --target aarch64 "$g_a64" -o "$TMP/g_a64_c17.bin"
     if ! cmp -s "$TMP/g_a64_sh.bin" "$TMP/g_a64_c17.bin"; then
         echo "FAIL: AArch64 golden differs between ./kyogre and ./bootstrap/kyogre"
         return 1
@@ -125,8 +125,8 @@ verify_goldens() {
 
     # Extract strlen from src/sys.asm directly and assemble with both assemblers
     awk '/^strlen:/,/^    end$/' "$ROOT/src/sys.asm" > "$TMP/sys_strlen.asm"
-    "$KY"   as --abi aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_sh.bin"
-    "$SEED" as --abi aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_c17.bin"
+    "$KY"   build --target aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_sh.bin"
+    "$SEED" build --target aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_c17.bin"
     if ! cmp -s "$TMP/g_a64_sh.bin" "$TMP/sys_a64_sh.bin" || ! cmp -s "$TMP/g_a64_sh.bin" "$TMP/sys_a64_c17.bin"; then
         echo "FAIL: AArch64 golden differs from src/sys.asm strlen"
         return 1
@@ -140,8 +140,8 @@ verify_goldens() {
         echo "  expected: $EXPECTED_A64_HEX"
         return 1
     fi
-    echo "PASS [golden_a64]: 36 bytes; ./kyogre == ./bootstrap/kyogre --arch aarch64 == src/sys.asm strlen"
-    echo "  cmd: ./kyogre as --arch aarch64 tests/portable_runtime/golden_a64.asm vs ./bootstrap/kyogre + src/sys.asm extract"
+    echo "PASS [golden_a64]: 36 bytes; ./kyogre == ./bootstrap/kyogre --target aarch64 == src/sys.asm strlen"
+    echo "  cmd: ./kyogre build --target aarch64 tests/portable_runtime/golden_a64.asm vs ./bootstrap/kyogre + src/sys.asm extract"
     dump_hex_spaced "$TMP/g_a64_sh.bin"
 }
 
@@ -191,7 +191,7 @@ run_target() {
     local bin="$stage/driver"
     local asm_err="$stage/asm.err"
 
-    if ! "$KY" as --abi "$target" -I "$stage/inc" -I "$impl_dir" -I "$ROOT" "$driver" -o "$bin" 2>"$asm_err"; then
+    if ! "$KY" build --target "$target" -I "$stage/inc" -I "$impl_dir" -I "$ROOT" "$driver" -o "$bin" 2>"$asm_err"; then
         echo "FAIL [$target ($mode)] assembly failed for $impl_path:"
         sed 's/^/  /' "$asm_err"
         LAST_BUILD_FAILED=1

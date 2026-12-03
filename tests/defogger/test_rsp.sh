@@ -59,7 +59,7 @@ wait_for_listen() {
 
 echo "==> 1. Checking Kyogre contracts on RSP modules (rspcli + mock_test)..."
 for src in "$ROOT/tools/defogger/target/rsp/rspcli.asm" "$ROOT/tools/defogger/target/rsp/mock_test.asm"; do
-    ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$src" 2>&1)"
+    ADV_OUT="$(nice -n 10 "$KYOGRE" advise --target sysv_x64 --contracts "$src" 2>&1)"
     if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[contract-violation\]'; then
         echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[contract-violation\]' >&2
         echo "ERROR: contract violation detected in $src" >&2
@@ -69,27 +69,27 @@ done
 echo "[PASS] 0 contract violations"
 
 echo "==> 2. Assembling rspcli deterministically & mock_test..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_1"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_2"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_1"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_2"
 cmp -s "$SCRATCH/rspcli_1" "$SCRATCH/rspcli_2"
 chmod +x "$SCRATCH/rspcli_1"
 RSPCLI="$SCRATCH/rspcli_1"
 echo "[PASS] deterministic assembly (byte-identical ELF64)"
 
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/target/rsp/mock_test.asm" -o "$SCRATCH/mock_test"
+nice -n 10 "$KYOGRE" build --target sysv_x64 "$ROOT/tools/defogger/target/rsp/mock_test.asm" -o "$SCRATCH/mock_test"
 chmod +x "$SCRATCH/mock_test"
 
 echo "==> 3. Running pure-assembly mock-peer replay & protocol stress tests..."
 nice -n 10 "$SCRATCH/mock_test" "$ROOT/tests/defogger/fixtures/protocols/qemu_a64_golden.rsp"
 
 echo "==> 4. Assembling QEMU guest fixtures with kyogre..."
-nice -n 10 "$KYOGRE" as --arch x86 --raw --map "$SCRATCH/x86_boot.map" \
+nice -n 10 "$KYOGRE" build --target x86 --map "$SCRATCH/x86_boot.map" \
     "$ROOT/tests/defogger/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
-nice -n 10 "$KYOGRE" as --arch aarch64 --raw --map "$SCRATCH/a64_bare.map" \
+nice -n 10 "$KYOGRE" build --target aarch64 --map "$SCRATCH/a64_bare.map" \
     "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" --map "$SCRATCH/user_x64.map" \
+nice -n 10 "$KYOGRE" build --target sysv_x64 --map "$SCRATCH/user_x64.map" \
     "$ROOT/tests/defogger/fixtures/bare/user_x64.asm" -o "$SCRATCH/user_x64"
-nice -n 10 "$KYOGRE" as --arch aarch64 -I "$ROOT" --map "$SCRATCH/user_a64.map" \
+nice -n 10 "$KYOGRE" build --target aarch64 --map "$SCRATCH/user_a64.map" \
     "$ROOT/tests/defogger/fixtures/bare/user_a64.asm" -o "$SCRATCH/user_a64"
 chmod +x "$SCRATCH/user_x64" "$SCRATCH/user_a64"
 
@@ -110,25 +110,25 @@ QEMU_PIDS+=("$QPID")
 wait_for_sock "$X86_SOCK"
 
 OUT="$(nice -n 10 timeout 15 "$RSPCLI" --unix "$X86_SOCK" \
-    -ex "describe" \
-    -ex "threads" \
-    -ex "hbreak $X86_BP 1" \
-    -ex "cont" \
-    -ex "reg rip" \
-    -ex "reg rax" \
-    -ex "reg rbx" \
-    -ex "reg rcx" \
-    -ex "reg rdx" \
-    -ex "unhbreak $X86_BP 1" \
-    -ex "step" \
-    -ex "watch 0x500 2" \
-    -ex "cont" \
-    -ex "unwatch 0x500 2" \
-    -ex "step" \
-    -ex "mem 0x500 2" \
-    -ex "wmem 0x510 cafebabe" \
-    -ex "mem 0x510 4" \
-    -ex "detach")"
+    -e "describe" \
+    -e "threads" \
+    -e "hbreak $X86_BP 1" \
+    -e "cont" \
+    -e "reg rip" \
+    -e "reg rax" \
+    -e "reg rbx" \
+    -e "reg rcx" \
+    -e "reg rdx" \
+    -e "unhbreak $X86_BP 1" \
+    -e "step" \
+    -e "watch 0x500 2" \
+    -e "cont" \
+    -e "unwatch 0x500 2" \
+    -e "step" \
+    -e "mem 0x500 2" \
+    -e "wmem 0x510 cafebabe" \
+    -e "mem 0x510 4" \
+    -e "detach")"
 kdb_assert_grep "$OUT" "arch=i386:x86-64"
 kdb_assert_grep "$OUT" "threads:1"
 kdb_assert_grep "$OUT" "rip=0x7c18"
@@ -157,24 +157,24 @@ QEMU_PIDS+=("$QPID")
 wait_for_sock "$A64_SOCK"
 
 OUT="$(nice -n 10 timeout 15 "$RSPCLI" --unix "$A64_SOCK" \
-    -ex "describe" \
-    -ex "threads" \
-    -ex "break $A64_BP 4" \
-    -ex "cont" \
-    -ex "reg pc" \
-    -ex "reg x0" \
-    -ex "reg x1" \
-    -ex "reg x2" \
-    -ex "unbreak $A64_BP 4" \
-    -ex "step" \
-    -ex "watch 0x40300000 8" \
-    -ex "cont" \
-    -ex "unwatch 0x40300000 8" \
-    -ex "step" \
-    -ex "mem 0x40300000 8" \
-    -ex "wmem 0x40300008 deadbeef" \
-    -ex "mem 0x40300008 4" \
-    -ex "detach")"
+    -e "describe" \
+    -e "threads" \
+    -e "break $A64_BP 4" \
+    -e "cont" \
+    -e "reg pc" \
+    -e "reg x0" \
+    -e "reg x1" \
+    -e "reg x2" \
+    -e "unbreak $A64_BP 4" \
+    -e "step" \
+    -e "watch 0x40300000 8" \
+    -e "cont" \
+    -e "unwatch 0x40300000 8" \
+    -e "step" \
+    -e "mem 0x40300000 8" \
+    -e "wmem 0x40300008 deadbeef" \
+    -e "mem 0x40300008 4" \
+    -e "detach")"
 kdb_assert_grep "$OUT" "arch=aarch64"
 kdb_assert_grep "$OUT" "threads:1"
 kdb_assert_grep "$OUT" "pc=0x40200014"
@@ -198,15 +198,15 @@ QEMU_PIDS+=("$QPID")
 kdb_wait_for_listen "$PORT_X64" "$QPID"
 
 OUT="$(nice -n 10 timeout 10 "$RSPCLI" --tcp "$PORT_X64" \
-    -ex "describe" \
-    -ex "break $UX64_BP 1" \
-    -ex "cont" \
-    -ex "reg rax" \
-    -ex "reg rbx" \
-    -ex "reg rcx" \
-    -ex "unbreak $UX64_BP 1" \
-    -ex "step" \
-    -ex "detach")"
+    -e "describe" \
+    -e "break $UX64_BP 1" \
+    -e "cont" \
+    -e "reg rax" \
+    -e "reg rbx" \
+    -e "reg rcx" \
+    -e "unbreak $UX64_BP 1" \
+    -e "step" \
+    -e "detach")"
 kdb_assert_grep "$OUT" "arch=i386:x86-64"
 kdb_assert_grep "$OUT" "rax=0x1122334455667788"
 kdb_assert_grep "$OUT" "rbx=0xdeadbeefcafebabe"
@@ -223,15 +223,15 @@ QEMU_PIDS+=("$QPID")
 kdb_wait_for_listen "$PORT_A64" "$QPID"
 
 OUT="$(nice -n 10 timeout 10 "$RSPCLI" --tcp "$PORT_A64" \
-    -ex "describe" \
-    -ex "break $UA64_BP 4" \
-    -ex "cont" \
-    -ex "reg x0" \
-    -ex "reg x1" \
-    -ex "reg x2" \
-    -ex "unbreak $UA64_BP 4" \
-    -ex "step" \
-    -ex "detach")"
+    -e "describe" \
+    -e "break $UA64_BP 4" \
+    -e "cont" \
+    -e "reg x0" \
+    -e "reg x1" \
+    -e "reg x2" \
+    -e "unbreak $UA64_BP 4" \
+    -e "step" \
+    -e "detach")"
 kdb_assert_grep "$OUT" "arch=aarch64"
 kdb_assert_grep "$OUT" "x0=0x1122334455667788"
 kdb_assert_grep "$OUT" "x1=0xdeadbeefcafebabe"

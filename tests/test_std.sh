@@ -24,8 +24,8 @@ import "std/os/linux.asm" as linux
 EOF
 
 for arch in aarch64 x86; do
-    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}_c.bin"
-    ./kyogre as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}_sh.bin"
+    ./bootstrap/kyogre build --target "$arch" "$TMP/import_only.asm" -o "$TMP/imp_${arch}_c.bin"
+    ./kyogre build --target "$arch" "$TMP/import_only.asm" -o "$TMP/imp_${arch}_sh.bin"
     sz_c=$(wc -c < "$TMP/imp_${arch}_c.bin")
     sz_sh=$(wc -c < "$TMP/imp_${arch}_sh.bin")
     if [ "$sz_c" -ne 0 ] || [ "$sz_sh" -ne 0 ]; then
@@ -60,16 +60,16 @@ emit linux.text
 EOF
 
 for arch in aarch64 x86; do
-    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/emit_all.asm" -o "$TMP/all_${arch}_c.bin"
-    ./kyogre as --arch "$arch" -I . "$TMP/emit_all.asm" -o "$TMP/all_${arch}_sh.bin"
+    ./bootstrap/kyogre build --target "$arch" "$TMP/emit_all.asm" -o "$TMP/all_${arch}_c.bin"
+    ./kyogre build --target "$arch" "$TMP/emit_all.asm" -o "$TMP/all_${arch}_sh.bin"
     cmp "$TMP/all_${arch}_c.bin" "$TMP/all_${arch}_sh.bin"
-    adv_out=$(./bootstrap/kyogre advise --arch "$arch" -I . "$TMP/emit_all.asm")
+    adv_out=$(./bootstrap/kyogre advise --target "$arch" "$TMP/emit_all.asm")
     if [ -n "$adv_out" ]; then
         echo "FAIL: kyogre advise reported findings on std/ ($arch):"
         echo "$adv_out"
         exit 1
     fi
-    ct_out=$(./bootstrap/kyogre advise --arch "$arch" --contracts -I . "$TMP/emit_all.asm")
+    ct_out=$(./bootstrap/kyogre advise --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
     if [ "$proven_cnt" -ne 37 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: expected all 37 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
@@ -557,8 +557,8 @@ s_ok:         byte "STD_OK\n"
 file_end:
 EOF
 
-./bootstrap/kyogre as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_c"
-./kyogre as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
+./bootstrap/kyogre build --target aarch64 "$TMP/std_runtime.asm" -o "$TMP/std_rt_c"
+./kyogre build --target aarch64 "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
 cmp "$TMP/std_rt_c" "$TMP/std_rt_sh"
 chmod +x "$TMP/std_rt_sh"
 out=$(run_a64 "$TMP/std_rt_sh")
@@ -576,8 +576,8 @@ fi
 if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math.asm std/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm; then
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
-# Disassemble full x86-64 std/ output cleanly via kyogre dis
-./bootstrap/kyogre dis --arch x86 --bits 64 --org 0x400000 "$TMP/all_x86_c.bin" > "$TMP/all_x86.dis"
+# Disassemble full x86-64 std/ output cleanly via kyogre disasm
+./bootstrap/kyogre disasm --target x86 --bits 64 --org 0x400000 "$TMP/all_x86_c.bin" > "$TMP/all_x86.dis"
 if grep -q 'db 0x' "$TMP/all_x86.dis"; then
     echo "FAIL: x86-64 std/ disassembly contained undecoded bytes"; exit 1
 fi
@@ -593,12 +593,12 @@ org 0x400000
 emit prs.text
 emit json.text
 EOF
-    ./kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
-    ./bootstrap/kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
+    ./kyogre advise --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
+    ./bootstrap/kyogre advise --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
     cmp "$TMP/pj_sc_c17.txt" "$TMP/pj_sc_sh.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_sc_sh.txt")" -eq 40
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_sc_sh.txt"
-    test -z "$(./kyogre advise --arch aarch64 -I . "$TMP/pj_scalar.asm")"
+    test -z "$(./kyogre advise --target aarch64 "$TMP/pj_scalar.asm")"
 
     # 5b. Full parse + json (scalar + fp) contract parity & native AArch64 unit/fuzz tests
     cat > "$TMP/pj_adv.asm" <<'EOF'
@@ -610,12 +610,12 @@ emit prs.text_fp
 emit json.text
 emit json.text_fp
 EOF
-    ./kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
-    ./bootstrap/kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
+    ./kyogre advise --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
+    ./bootstrap/kyogre advise --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
     cmp "$TMP/pj_ct_c17.txt" "$TMP/pj_ct_sh.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_ct_sh.txt")" -eq 48
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_ct_sh.txt"
-    test -z "$(./kyogre advise --arch aarch64 -I . "$TMP/pj_adv.asm")"
+    test -z "$(./kyogre advise --target aarch64 "$TMP/pj_adv.asm")"
 
     cat > "$TMP/pj_wrap.asm" <<'EOF'
 import "std/parse.asm" as prs
@@ -732,8 +732,8 @@ emit json.text
 emit json.text_fp
 end
 EOF
-    ./kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/pj_wrap.asm" -o "$TMP/pj_sh.o"
-    ./bootstrap/kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/pj_wrap.asm" -o "$TMP/pj_c17.o"
+    ./kyogre build --target aarch64 --emit obj "$TMP/pj_wrap.asm" -o "$TMP/pj_sh.o"
+    ./bootstrap/kyogre build --target aarch64 --emit obj "$TMP/pj_wrap.asm" -o "$TMP/pj_c17.o"
     cmp "$TMP/pj_c17.o" "$TMP/pj_sh.o"
 
     cat > "$TMP/pj_test.c" <<'EOF'
@@ -927,20 +927,20 @@ emit algo.text
 EOF
 
 for arch in aarch64 x86; do
-    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_c.bin"
-    ./kyogre as --arch "$arch" -I . "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_sh.bin"
+    ./bootstrap/kyogre build --target "$arch" "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_c.bin"
+    ./kyogre build --target "$arch" "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_sh.bin"
     sz_c=$(wc -c < "$TMP/algo_imp_${arch}_c.bin")
     sz_sh=$(wc -c < "$TMP/algo_imp_${arch}_sh.bin")
     if [ "$sz_c" -ne 0 ] || [ "$sz_sh" -ne 0 ]; then
         echo "FAIL: std/algo.asm import emitted bytes on $arch (c=$sz_c, sh=$sz_sh)"; exit 1
     fi
 
-    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_c.bin"
-    ./kyogre as --arch "$arch" -I . "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_sh.bin"
+    ./bootstrap/kyogre build --target "$arch" "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_c.bin"
+    ./kyogre build --target "$arch" "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_sh.bin"
     cmp "$TMP/algo_${arch}_c.bin" "$TMP/algo_${arch}_sh.bin"
 
-    ./bootstrap/kyogre advise --arch "$arch" -I . "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_c.txt"
-    ./kyogre advise --arch "$arch" -I . "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
+    ./bootstrap/kyogre advise --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_c.txt"
+    ./kyogre advise --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
     cmp "$TMP/algo_adv_${arch}_c.txt" "$TMP/algo_adv_${arch}_sh.txt"
     if [ -s "$TMP/algo_adv_${arch}_sh.txt" ]; then
         echo "FAIL: kyogre advise reported findings on std/algo.asm ($arch):"
@@ -948,8 +948,8 @@ for arch in aarch64 x86; do
         exit 1
     fi
 
-    ./bootstrap/kyogre advise --arch "$arch" --contracts -I . "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_c.txt"
-    ./kyogre advise --arch "$arch" --contracts -I . "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
+    ./bootstrap/kyogre advise --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_c.txt"
+    ./kyogre advise --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
     cmp "$TMP/algo_ct_${arch}_c.txt" "$TMP/algo_ct_${arch}_sh.txt"
     proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/algo_ct_${arch}_sh.txt" || true)
     if [ "$proven_cnt" -ne 17 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/algo_ct_${arch}_sh.txt"; then
@@ -958,7 +958,7 @@ for arch in aarch64 x86; do
         exit 1
     fi
 done
-./bootstrap/kyogre dis --arch x86 --bits 64 --org 0x400000 "$TMP/algo_x86_c.bin" > "$TMP/algo_x86.dis"
+./bootstrap/kyogre disasm --target x86 --bits 64 --org 0x400000 "$TMP/algo_x86_c.bin" > "$TMP/algo_x86.dis"
 if grep -q 'db 0x' "$TMP/algo_x86.dis"; then
     echo "FAIL: x86-64 std/algo.asm disassembly contained undecoded bytes"; exit 1
 fi
@@ -1349,16 +1349,16 @@ int main(void) {
 EOF
 
 if [ "$A64_CAN_RUN" = "1" ]; then
-    ./kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_sh.o"
-    ./bootstrap/kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_c17.o"
+    ./kyogre build --target aarch64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_sh.o"
+    ./bootstrap/kyogre build --target aarch64 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_c17.o"
     cmp "$TMP/algo_a64_c17.o" "$TMP/algo_a64_sh.o"
     $A64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_a64_sh.o" -o "$TMP/algo_test_a64"
     run_a64 "$TMP/algo_test_a64"
 fi
 
 if [ "$HOST_ARCH" = "x86_64" ]; then
-    ./kyogre as --arch x86 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_sh.o"
-    ./bootstrap/kyogre as --arch x86 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_c17.o"
+    ./kyogre build --target x86 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_sh.o"
+    ./bootstrap/kyogre build --target x86 --emit obj "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_c17.o"
     cmp "$TMP/algo_x64_c17.o" "$TMP/algo_x64_sh.o"
     X64_CC="${CC:-$(command -v gcc || command -v clang)}"
     $X64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_x64_sh.o" -o "$TMP/algo_test_x64"

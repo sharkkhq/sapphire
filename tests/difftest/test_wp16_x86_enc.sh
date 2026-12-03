@@ -28,7 +28,7 @@ EOF
 cat src/x86_enc.asm >> "$TMP/wp16_contracts.asm"
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp16_contracts.asm" 2>&1 || true)"
+    out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp16_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp16_contracts\.' || true)"
     if [ "$cnt" -ne 29 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP16 strict contracts on $abi (got $cnt/29):"
@@ -516,9 +516,9 @@ run_corpus() {
     make_driver "src/x86_enc.asm" "$TMP/drv_port_${bits}.asm" "$bits"
     make_driver "tests/difftest/ref/x86_enc_a64.asm" "$TMP/drv_ref_${bits}.asm" "$bits"
 
-    "$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_x64_${bits}"
-    "$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_a64_${bits}"
-    "$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_ref_${bits}.asm"  -o "$TMP/drv_ref_${bits}"
+    "$KY" build --target sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_x64_${bits}"
+    "$KY" build --target aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_port_${bits}.asm" -o "$TMP/drv_a64_${bits}"
+    "$KY" build --target aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/drv_ref_${bits}.asm"  -o "$TMP/drv_ref_${bits}"
     chmod +x "$TMP/drv_x64_${bits}" "$TMP/drv_a64_${bits}" "$TMP/drv_ref_${bits}"
 
     "$TMP/drv_x64_${bits}" < "$corpus" > "$TMP/out_x64_${bits}.bin"

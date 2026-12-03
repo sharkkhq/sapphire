@@ -34,12 +34,12 @@ include once "src/x86_simd.asm" as x86_simd
 EOF
 
 for abi in aapcs64 sysv_x64; do
-    if ! "$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}.txt" 2>&1; then
-        echo "FAIL: WP17 advise ($abi) exited non-zero:"
+    if ! "$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}.txt" 2>&1; then
+        echo "FAIL: WP17 check ($abi) exited non-zero:"
         grep -E 'error:|VIOLATED|UNPROVEN|findings' "$TMP/adv_${abi}.txt" | head -n 40
         exit 1
     fi
-    "$SEED" advise --abi "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}_seed.txt"
+    "$SEED" advise --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}_seed.txt"
     diff -u <(grep '^\[' "$TMP/adv_${abi}_seed.txt") <(grep '^\[' "$TMP/adv_${abi}.txt")
     if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_${abi}.txt"; then
         echo "FAIL: WP17 contracts ($abi) had VIOLATED/UNPROVEN:"
@@ -473,7 +473,7 @@ include once "$simd_inc" as x86_simd
 
 file_end:
 EOF
-    "$KY" as --abi "$target_abi" -I "$TMP/env" -I "$ROOT" "$TMP/harness_${target_abi}_${use_ref}.asm" -o "$out_bin"
+    "$KY" build --target "$target_abi" -I "$TMP/env" -I "$ROOT" "$TMP/harness_${target_abi}_${use_ref}.asm" -o "$out_bin"
     chmod +x "$out_bin"
 }
 
