@@ -9,7 +9,7 @@ include once "sys.asm"
 include once "lexer.asm"
 include once "parser.asm"
 include once "sema.asm"
-include once "emit.asm"
+include once "emit.asm" as codegen
 include once "main.asm"
 
 file_end:

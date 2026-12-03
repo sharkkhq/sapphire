@@ -368,8 +368,8 @@ SFLG_HAS_CALLS  = 64    // function makes calls
 // sema.asm:
 //   sema.check_module(root_node: abi.arg0) -> ok: abi.ret0             [1=ok, 0=err]
 //
-// emit.asm:
-//   emit.emit_module(root_node: abi.arg0) -> ok: abi.ret0              [1=ok, 0=err]
+// emit.asm (included as `codegen`):
+//   codegen.emit_module(root_node: abi.arg0) -> ok: abi.ret0           [1=ok, 0=err]
 //
 // main.asm:
 //   main.host_main(argc: abi.arg0, argv: abi.arg1) -> exit_code: abi.ret0
