@@ -163,6 +163,191 @@ contract disasm_simd_op
     stack_max 576
     stack_net 0
 end
+if_arch aarch64
+    contract apply_rm_op
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 640
+        stack_net 0
+    end
+    contract enc_0op_1op
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_vex_fma_bcast
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_vex_perm_gather
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract enc_vex_extr_p4
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_tbl_legacy
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_tbl_vex
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_tbl_simd
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract enc_packed_shifts
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_conv_msk
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_movdq
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_pextr_pinsr_mmx
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract try_encode
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 1280
+        stack_net 0
+    end
+elseif_arch x86
+    contract apply_rm_op
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 640
+        stack_net 0
+    end
+    contract enc_0op_1op
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_vex_fma_bcast
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_vex_perm_gather
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract enc_vex_extr_p4
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_tbl_legacy
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_tbl_vex
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_tbl_simd
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract enc_packed_shifts
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_conv_msk
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_movdq
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract enc_pextr_pinsr_mmx
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 896
+        stack_net 0
+    end
+    contract try_encode
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 1280
+        stack_net 0
+    end
+end
 
 align 4
 // Helper: set_vex(es*, map, pp, L, W, vvvv)

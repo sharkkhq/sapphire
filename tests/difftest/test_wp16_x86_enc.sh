@@ -24,22 +24,6 @@ include once "src/lexer.asm" as lexer
 include once "tests/difftest/fixtures/wp18b_core_stub.asm" as core
 include once "tests/difftest/fixtures/wp16_expr_stub.asm" as expr
 include once "tests/difftest/fixtures/wp16_x86_simd_stub.asm" as x86_simd
-
-if_arch aarch64
-    contract encode_stmt
-        inputs    abi.arg0, abi.arg1, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-elseif_arch x86
-    contract encode_stmt
-        inputs    abi.arg0, abi.arg1, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-end
 EOF
 cat src/x86_enc.asm >> "$TMP/wp16_contracts.asm"
 
