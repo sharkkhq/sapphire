@@ -1,6 +1,6 @@
 # Kyogre Assembly Guidance System
 
-The `kyogre advise` command reads an assembly program and points out specific choices the author could make. A finding names the source line, explains what the machine does, and offers a change only when the evidence supports it. The author makes every edit. The first edition covers raw x86-64 and AArch64 instructions and the scoped `do … end` extension.
+The `kyogre advise` command reads an assembly program and points out specific choices the author could make. A finding names the source line, explains what the machine does, and offers a change only when the evidence supports it. The author makes every edit. It covers raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do portable … end` assembly.
 
 ## What the author sees
 
@@ -13,7 +13,7 @@ One finding normally fits in two lines. The header gives the source location and
 
 | Command | Behavior |
 | --- | --- |
-| `kyogre advise FILE` | Analyze using the normal target, mode, include and layout settings. Print proven opportunities in source order. |
+| `kyogre advise FILE` | Analyze using the normal target, mode, include, and layout settings (`--arch`, `--abi`, `--gpu`, `-I`, `-D`, `--format`, `--gc`). Print proven opportunities in source order. |
 | `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question must point to an observable machine effect and state the choice that belongs to the author. |
 | `kyogre advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
 | `kyogre advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
@@ -49,14 +49,36 @@ The first rules preserve every explicit data access. An ordinary load can fault,
 
 Unknown liveness can disqualify a proven opportunity. It does not turn the same unproved suggestion into an intent question. An intent rule needs its own independently provable observation. No finding means no enabled rule established a useful claim for this input.
 
-## Initial rules
+## Implemented rules
+
+### Default proven rules (`src/advise_rules.asm`)
 
 | Rule and target | Emit when | Keep quiet when |
 | --- | --- | --- |
 | `smaller-immediate` · x86-64 | `mov r64, k` loads a plain unsigned 32-bit literal into an eligible data register. A write to its 32-bit view establishes the identical full 64-bit value and preserves flags. Both encodings are measured and the second is shorter. | The literal is negative or needs more than 32 bits, the operand has a relocation or an explicit encoding constraint, or there is no saving. |
+| `zero-idiom` · x86-64 | `mov r64/r32, 0` can be written `xor r32, r32` when every modified flag is proven dead on all outgoing paths. | Any flag written by `xor` may be observed downstream, or the operand is relocatable. |
+| `test-immediate-zero` · x86-64 | `cmp r, 0` can be written `test r, r` when CF, OF, and AF differences are proven dead. | Any differing flag may be observed downstream. |
 | `repeat-zero-test` · x86-64 | A register `sub` immediately precedes a `repeat` loop’s `until n == 0`. Its full-width result is the same physical `n` tested by the guard. Reusing ZF gives the same branch outcome, and every differing flag is proven dead or has an identical defined value before inspection. | Another entry bypasses the producer, the widths differ, or CF, OF or AF could escape with a different value or definedness. An unmodeled successor blocks the proof. |
 | `zero-branch` · AArch64 | Raw `cmp Xn, #0` and `b.eq L` or `b.ne L` can be written `cbz Xn, L` or `cbnz Xn, L`. The same target is reachable, entry is through the compare, and differences in NZCV are unobserved on both paths. | A label admits entry at the conditional branch, downstream code can read the compare’s flags, or the proposed target is out of range. A scoped guard that already emits `cbz` or `cbnz` has no saving. |
-| `flag-source` · AArch64, intent only | At the bottom of a `repeat`, a plain `sub` updates the count immediately before `until flags.z`. Every path into that guard passes the decrement. The decrement preserves Z. Say where Z came from only if its producer is known. | The decrement is `subs`, the guard already tests the count, control can enter past the decrement, or the suggested spelling is unavailable in this profile. |
+| `branch-to-next` · x86-64 & AArch64 | An unconditional branch (`jmp`/`b`) targets the immediately following instruction. | The branch is conditional or does not target the next instruction. |
+| `redundant-move` · x86-64 & AArch64 | A full-width 64-bit register self-copy (`mov r64, r64`) has no observable effect. | The move is 32-bit (which zero-extends `[63:32]`) or was already elided by `:=` in `do portable`. |
+| `multiply-add` · AArch64 | `mul tmp, a, b` followed by `add dst, acc, tmp` can be fused into `madd dst, a, b, acc` when `tmp` is dead after the `add`. | Another entry reaches the `add`, or `tmp` remains live. |
+| `address-arithmetic` · x86-64 | Adjacent register `mov`/`add`/`shl` arithmetic can be replaced by a single `lea` when flags are proven dead. | Flags written by the original arithmetic are live, or the addressing mode is not encodable. |
+| `constant-materialization` · x86-64 & AArch64 | A constant-load sequence has a shorter legal single-instruction or reduced-instruction encoding on the active target. | The value requires a relocation or has no shorter encoding. |
+| `direct-match-dispatch` · x86-64 & AArch64 | A `match` arm written `when k then goto L end` can use direct `when k goto L` dispatch without skip labels or exit jumps. | The arm body contains more than a direct jump. |
+
+### Intent questions (`--intent`, `src/advise_rules.asm` & `src/advise_intent.asm`)
+
+| Rule and target | Observation |
+| --- | --- |
+| `flag-source` · AArch64 | At the bottom of a `repeat`, a plain `sub` updates the count immediately before `until flags.z`. Because plain `sub` preserves Z, the guard tests an earlier flag rather than the new count. |
+| `paired-memory` · AArch64 | Adjacent loads or stores to contiguous offsets from the same base may be eligible for `ldp`/`stp`. |
+| `indexed-memory` · AArch64 | A load/store paired with an adjacent base-register bump may be eligible for pre- or post-indexed addressing. |
+| `tail-call` · x86-64 & AArch64 | A direct `call`/`bl` immediately followed by `ret` may be eligible for a tail call (`jmp`/`b` or `tail_invoke`). |
+| `leaf-frame` · x86-64 & AArch64 | A routine sets up and tears down a stack frame despite containing no calls. |
+| `loop-backedge` · x86-64 & AArch64 | A loop structure has a branch/backedge arrangement that may be simplified. |
+| `accumulator-chain` · x86-64 & AArch64 | A loop carries a single serial dependency chain across iterations that may benefit from multiple accumulators. |
+| `vectorization` · x86-64 & AArch64 | A scalar loop body exhibits a regular memory/ALU pattern that may be a candidate for explicit SIMD. |
 
 ## Worked example with a loop
 
@@ -133,4 +155,4 @@ Sort findings by source origin, position and rule ID. When alternatives compete 
 | AArch64 flag-preserving decrement before `until flags.z` | Default output is empty for this rule. `--intent` reports the flag dependency. Seed Z both ways while keeping the count fixed to demonstrate the distinction. |
 | Suppression, aliases, alignment and parallel runs | A suppressed rule disappears at its chosen scope, alias names point to the right source statement, alignment can absorb a local saving, and repeated runs produce the same report. |
 
-[Scoped Extensions for Raw Assembly](https://chatgpt.com/space/page_e06be968c8988191a5343df22dc20b5e) · [Intel 64 and IA-32 Architectures Software Developer’s Manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [Arm A64 Instruction Set Architecture Guide](https://documentation-service.arm.com/static/68cd1a81cccf2a5517018d62)
+[Scoped Extensions for Raw Assembly](scoped-assembly-extensions.md) · [Portable CPU Assembly](portable-assembly.md) · [Intel 64 and IA-32 Architectures Software Developer’s Manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [Arm A64 Instruction Set Architecture Guide](https://documentation-service.arm.com/static/68cd1a81cccf2a5517018d62)

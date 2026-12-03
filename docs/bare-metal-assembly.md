@@ -1,6 +1,6 @@
 # Kyogre Bare-Metal Assembly Specification
 
-**Kyogre Assembly Toolchain · x86 (16/32/64-bit) and AArch64 · flat binary output**
+**Kyogre Assembly Toolchain · x86 (16/32/64-bit) and AArch64 · raw flat binary (`--format raw`, default) and relocatable ELF64 object (`--format elf64-obj`) output**
 
 > **Overarching Design Invariant**: Kyogre may abstract notation, but never machine behavior. Every instruction, register modification, memory access, allocation, and control transfer must be explicitly requested or follow a documented, deterministic expansion.
 
@@ -77,7 +77,7 @@ Each source file contributes one namespace, named for its filename without the e
 | `padto offset` or `padto offset, value` | Fill to an absolute file offset. If the image already extends past it, report the overrun in bytes. |
 | `include "path.asm"` | Place a module here and continue immediately after its final byte. |
 
-`align` and `padto` also default to zero fill. An image address equals `org` plus file offset. Data and instructions may be freely interleaved. Labels and module boundaries add zero bytes. The author arranges control flow around any inline data. A flat image has one address space and contains exactly the emitted bytes, starting at offset zero.
+`align` and `padto` also default to zero fill. An image address equals `org` plus file offset. Data and instructions may be freely interleaved. Labels and module boundaries add zero bytes. The author arranges control flow around any inline data. A flat image has one address space and contains exactly the emitted bytes, starting at offset zero. Beyond this bare-metal core, the toolchain also supports `cstr`, `f32`, `f64`, `incbin`, `import`, `region`/`emit`, `struct`/`enum`, `assert`, `alias`, `export`/`extern`, `contract`, `frame`, `pin`, `dll_import`, and `if_arch`/`if_abi`/`if_gpu`/`if_const` (see [abi-profiles.md](abi-profiles.md) and [portable-assembly.md](portable-assembly.md)).
 
 Source text and strings use UTF-8. Double quotes emit the enclosed bytes in a `byte` directive. Strings get a terminator only when one is written, as in `byte "OK", 0`. Literals recognize `\\`, `\"`, `\'`, `\n`, `\r`, `\t`, `\0`, and `\xNN` for exactly two hexadecimal digits. A character literal denotes exactly one byte. A data field of width W accepts values from −2^(W−1) through 2^W−1, where W is measured in bits. Out-of-range values are errors.
 
@@ -175,7 +175,7 @@ write:
 	ret
 ```
 
-The visible result is `OK` at the upper left. `lodsb` loads the character into AL. AH already holds its color attribute. `stosw` then writes the complete VGA cell and advances DI. The caller chose the registers consumed by those instructions. A proposed Kyogre command is `ky as --raw boot.asm -o boot.bin`. The output has a 41-byte code and data prefix, 469 zero bytes, then `55 AA` at offsets 510 and 511.
+The visible result is `OK` at the upper left. `lodsb` loads the character into AL. AH already holds its color attribute. `stosw` then writes the complete VGA cell and advances DI. The caller chose the registers consumed by those instructions. Assemble with `kyogre as --raw boot.asm -o boot.bin` (or `kyogre as --arch x86 boot.asm -o boot.bin`). The output has a 41-byte code and data prefix, 469 zero bytes, then `55 AA` at offsets 510 and 511.
 
 ## Acceptance examples
 
@@ -195,4 +195,4 @@ Kyogre assembles and disassembles (with round-trip parity) the privileged and sy
 - **x86 (bits 16/32/64):** `mov` to/from `cr0/2/3/4/8`, `dr0..3/6/7`, and segment registers (reg and `m16`); `lgdt`/`lidt`/`sgdt`/`sidt`/`lldt`/`ltr`/`sldt`/`str`/`lar`/`lsl`/`verr`/`verw`; `rdmsr`/`wrmsr`/`rdtsc`/`rdtscp`/`rdpmc`/`cpuid`; `in`/`out` (`imm8` and `dx`, 8/16/32-bit) and `insb/w/d`/`outsb/w/d`; `cli`/`sti`/`hlt`/`pause`/`invlpg`/`wbinvd`/`invd`/`clts`/`swapgs`/`sysret(q)`/`sysenter`/`sysexit(q)`/`iret(w/d/q)`/`icebp`(`int1`)/`int`/`into`; `rdfsbase`/`rdgsbase`/`wrfsbase`/`wrgsbase`; far `jmp`/`call`/`ljmp`/`lcall` (`seg:off` with `word`/`dword` override, `far [mem]` with `word`/`dword`/`fword`/`qword`/`tword`), `retf`/`retfq`/`retf imm16`; `fxsave(64)`/`fxrstor(64)`/`xsave(64)`/`xrstor(64)`/`xsaveopt(64)`/`xsavec(64)`/`xsaves(64)`/`xrstors(64)`/`xgetbv`/`xsetbv`; AVX-512 EVEX 512-bit ZMM moves (`vmovdqu64`/`vmovdqu32`/`vmovdqa64`/`vmovdqa32`/`vmovups`/`vmovaps` with `zmm0..zmm31` and `disp8*64`) and VEX opmask moves (`kmovw`/`kmovq` with `k0..k7`); plus `inc`/`dec` memory operands, 2/3-operand `imul`, `bt`/`bts`/`btr`/`btc`, `crc32`, `popcnt`/`lzcnt`/`tzcnt`.
 - **AArch64:** `mrs`/`msr` for debug (`mdscr_el1`, `oslar/oslsr/osdlr_el1`, `dbgbvr/dbgbcr/dbgwvr/dbgwcr<0..15>_el1`, `mdccsr_el0`, `dbgdtr/rx/tx_el0`, `dbgprcr/dbgclaimset/dbgclaimclr/dbgauthstatus_el1`), ID (`id_aa64{dfr,pfr,isar,mmfr}*_el1`, `midr/mpidr/revidr_el1`, `ctr_el0`), PMU (`pmcr_el0`, `pmcntenset/clr`, `pmccntr`, `pmevcntr/typer<0..30>_el0`, `pmselr`, `pmxevcntr/typer`, `pmuserenr`, `pmovsclr/set`), timers (`cntfrq/cntpct/cntvct_el0`), EL1/EL2/EL3 control (`spsr/elr/esr/far/vbar/sctlr/tcr/mair/ttbr0/1`, `hcr_el2`, `mdcr_el2/3`, `scr_el3`, `sp_el0..2`, `tpidr*`, `currentel`, `daif`, `spsel`, `nzcv`, `fpcr`, `fpsr`), and generic `S<op0>_<op1>_C<n>_C<m>_<op2>` syntax; `hvc`/`smc`/`eret`/`drps`/`hlt`/`brk`/`dcps1..3`; `dmb`/`dsb`/`isb` domain variants; `ic`/`dc`/`tlbi`/`at` system maintenance ops.
 
-Instruction semantics and the boot handoff follow the processor and firmware references. The source grammar, defaults, and proposed Kyogre option are choices made in this draft. [Intel architecture manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [SeaBIOS disk boot implementation](https://github.com/coreboot/seabios/blob/master/src/boot.c) · [VGA text memory layout](https://os.itec.kit.edu/downloads/01_08_device_drivers.pdf)
+Instruction semantics and the boot handoff follow the processor and firmware references. The source grammar, defaults, and CLI options above are implemented by the self-hosted Kyogre toolchain (`src/kyogre.asm`). [Intel architecture manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [SeaBIOS disk boot implementation](https://github.com/coreboot/seabios/blob/master/src/boot.c) · [VGA text memory layout](https://os.itec.kit.edu/downloads/01_08_device_drivers.pdf)

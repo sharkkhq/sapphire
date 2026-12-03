@@ -179,24 +179,24 @@ Acceptance:
 
 Delivered in the self-hosted assembler (`make test-portable`):
 
-1. **Indexed-store leaf (`tests/fixtures/portable/bb_push_u8.asm`):** ported from `src/elf64_obj.asm:106–113` (`bb_push_u8`). AArch64 is 6 instructions / 24 bytes and is **byte-identical** to `src/elf64_obj.asm:107–113` assembled in isolation; x86-64 is 6 instructions / 20 bytes and matches the seed-assembled golden. An additional `indexed_mem.asm` fixture verifies `mem8/16/32/64` indexed stores and loads (`[base + idx]`, `[base + idx * access_bytes]`, `[base + const]`) on both targets (44B AArch64, 38B x86-64).
+1. **Indexed-store leaf (`tests/fixtures/portable/bb_push_u8.asm`):** ported from the original AArch64 `bb_push_u8` in `src/elf64_obj.asm`. AArch64 is 6 instructions / 24 bytes and is **byte-identical** to the original AArch64 routine assembled in isolation; x86-64 is 6 instructions / 20 bytes and matches the seed-assembled golden. An additional `indexed_mem.asm` fixture verifies `mem8/16/32/64` indexed stores and loads (`[base + idx]`, `[base + idx * access_bytes]`, `[base + const]`) on both targets (44B AArch64, 38B x86-64).
 2. **Minimal `abi.lr` frame + `invoke` (`tests/fixtures/portable/call_leaf.asm`):** verifies the exact `frame save abi.lr, align 16` + `invoke` sequence on both targets (`sub sp, sp, 16; str x30, [sp]; bl add_leaf; ldr x30, [sp]; add sp, sp, 16; ret` vs `sub rsp, 8; call add_leaf; add rsp, 8; ret`), with `advise --contracts --strict` reporting `PROVEN` (`stack peak=16, net=0` on both targets, including x86-64's 8-byte return-slot accounting).
-3. **Real non-leaf with saves, locals spill/reload, and `invoke` (`tests/fixtures/portable/make_node.asm`):** ported from `src/expr.asm:4–19` (`make_node`), using `frame save abi.lr, abi.s0, abi.s1, locals(file_spill: u64), align 16`, `mem64[stack + frame.file_spill]`, and `invoke alloc_node`.
-   - AArch64 delta vs `src/expr.asm:5–19` in isolation: `make_node` is 16 instructions / 64 bytes (`stack peak=32`) vs 14 instructions / 56 bytes (`stack peak=48`) in the hand-written original (+8 bytes / +2 instructions, −16 bytes stack peak). Reason: the original manually pairs `stp x29, x30, [sp, -32]!` (saving unused `x29`) and dynamically pushes `str x2, [sp, -16]!` / `ldr x2, [sp], 16`, whereas the explicit `frame` recipe allocates a single 32-byte static frame holding `file_spill` at `[sp]` and `{x30, x19, x20}` at `[sp, 8..24]`.
+3. **Real non-leaf with saves, locals spill/reload, and `invoke` (`tests/fixtures/portable/make_node.asm`):** ported from the original AArch64 `make_node` in `src/expr.asm`, using `frame save abi.lr, abi.s0, abi.s1, locals(file_spill: u64), align 16`, `mem64[stack + frame.file_spill]`, and `invoke alloc_node`.
+   - AArch64 delta vs the original AArch64 `make_node` in isolation: `make_node` is 16 instructions / 64 bytes (`stack peak=32`) vs 14 instructions / 56 bytes (`stack peak=48`) in the hand-written original (+8 bytes / +2 instructions, −16 bytes stack peak). Reason: the original manually pairs `stp x29, x30, [sp, -32]!` (saving unused `x29`) and dynamically pushes `str x2, [sp, -16]!` / `ldr x2, [sp], 16`, whereas the explicit `frame` recipe allocates a single 32-byte static frame holding `file_spill` at `[sp]` and `{x30, x19, x20}` at `[sp, 8..24]`.
    - x86-64 `make_node` is 16 instructions / 50 bytes (`push rbx; push rbp; sub rsp, 24; ...; add rsp, 24; pop rbp; pop rbx; ret`, `stack peak=48` including the 8-byte call return slot) and matches the seed-assembled golden.
 4. **Contracts & negative fixtures:** all positive fixtures pass `advise --abi <p> --contracts --strict` (`PROVEN`, 0 findings) on both targets. Negative fixtures verify diagnostics on both targets for: physical register in portable `frame save` / `invoke` / index; non-portable role (`abi.s6`) in `frame save`; `invoke` of an uncontracted callee (`[UNPROVEN]`) and clobber violation (`[VIOLATED]`) via `advise`; out-of-bounds and negative `stack` spill offsets; `stack` outside a `frame`; `align 8` and omitted `align 16` on a frame containing `invoke`; nested `frame`; invalid index scale.
 5. **Runtime (`tests/portable_runtime/run_m2.sh`):** additive drivers (`driver_m2_x64.asm`, `driver_m2_a64.asm`) execute `bb_push_u8`, `call_leaf`, and `make_node` on x86-64 (`NATIVE`) and AArch64 (`EMULATED` under qemu-user on an x86-64 host), checking buffer contents/length/sentinel, call return value, callee-saved register preservation, and spilled field reload.
 
-## Bootstrap seed
+## Bootstrap seed & completed migration
 
-The C17 seed (`bootstrap/`, `sharkkhq/kyogre-c17`) assembles `src/` at stage 0, so `src/` cannot use portable syntax until the seed implements the same subset. Order: the seed gains `--abi` profiles, ABI roles and the contract/frame support `src/` needs, with cross-seed parity tests; then the portable subset; only then does `src/` adopt portable syntax.
+The C17 Stage-0 seed (`bootstrap/`, `sharkkhq/kyogre-c17`) implements full parity for `--abi` profiles, ABI roles, `pin`, contracts, `frame`, and the `do portable` subset, verified continuously by `make test-seed-abi` and `make test-seed-portable`.
 
-## Migration after milestone 1
+All five migration phases are complete (see [portable-migration.md](portable-migration.md) for the full work-package log and measured deltas):
 
-1. `assert_distinct` (if not already landed), an indexed-store leaf (`src/elf64_obj.asm`), and a small non-leaf using an explicit existing frame.
-2. Seed parity for everything above.
-3. The executable spine: `pin`, target `_start`, ELF `e_machine`, syscall wrappers.
-4. Call-connected slices of `src/`, with explicit saves, spills and adapters in register-heavy routines. Routines with more than six arguments move to caller-owned parameter records.
-5. The host-side GPU lowerers imported by `src/kyogre.asm` (`std/gpu/shader_ir.asm`, `adreno/ir3.asm`, `amd/rdna.asm`, `spirv.asm`).
+1. `assert_distinct`, indexed-store leaves, and explicit portable `frame` recipes (`make test-portable`).
+2. C17 seed parity for every portable feature (`make test-seed-portable`).
+3. The dual-architecture executable spine (`src/spine.asm`): `pin state`, target `_start`, ELF `e_machine`, and Linux syscall wrappers (`make test-spine`).
+4. All routines across `src/`, with caller-owned parameter records for `>6`-argument routines and strict contract proofs (`720/720 PROVEN` on `src/kyogre.asm`).
+5. The host-side GPU lowerers imported by `src/kyogre.asm` (`std/gpu/shader_ir.asm`, `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, `std/gpu/spirv.asm`).
 
-Each batch records AArch64 byte and time deltas against a measured baseline. Mechanical leaf ports must be byte-identical on AArch64. The finish line is native `s1 == s2 == s3` on each host with the correct ELF machine type and no emulation, plus identical outputs from both host builds for the same output target.
+`make` selects `HOST_ABI` natively from `uname -m` (`sysv_x64` on x86-64, `aapcs64` on AArch64/arm64; overrideable via `HOST_ABI=...`), and `make test-selfhost` verifies `s1 == s2 == s3` for every runnable profile plus cross-host byte-identity for both targets.

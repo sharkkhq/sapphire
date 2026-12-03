@@ -2,7 +2,7 @@
 
 Inside `do … end`, the Kyogre assembler accepts a small set of Lua-like spellings alongside raw instructions. Each spelling expands at assembly time into ordinary instructions and labels for the selected machine. The author chooses the registers, memory accesses and entry conventions. The first profiles below cover x86-64 and AArch64.
 
-Every extension form has a machine-effect contract for each target that accepts it. The initial forms below define the core. The numbered stages are proposed additions with specified expansions, so each can be adopted independently when its prerequisites are present.
+Every extension form has a machine-effect contract for each target that accepts it. The core forms, Stages 1–3, and the Kyogre ergonomic extensions below are all implemented in the self-hosted assembler (`src/ext.asm`) and C17 bootstrap seed (`bootstrap/`). For the cross-architecture portable profile built on top of `do … end`, see [portable-assembly.md](portable-assembly.md) (`do portable … end`).
 
 ## A loop and its exact expansion
 
@@ -158,7 +158,7 @@ Keep each form’s operand rule, expansion and effects together in the assembler
 
 ## Stage 1 word operations and native flag guards
 
-These proposed additions can be adopted one family at a time. The data operations inherit the one-instruction, sequential contracts above. None needs any incoming flag, scratch register, implicit stack access, or internally read flag. Register operations access no data memory. Memory operations use the existing `memW` register, memory and zero-extension contracts.
+Implemented in `src/ext.asm`. These word operations inherit the one-instruction, sequential contracts above. None needs any incoming flag, scratch register, implicit stack access, or internally read flag. Register operations access no data memory. Memory operations use the existing `memW` register, memory and zero-extension contracts.
 
 | Spelling | x86-64 expansion | AArch64 expansion |
 | --- | --- | --- |
@@ -194,7 +194,7 @@ After a flag-setting subtraction of `0 - 1`, x86 `sub` sets CF and AArch64 `subs
 
 ## Stage 2 structured branches
 
-The proposed `while`, `elseif` and `else` forms reuse `F` and `J`. Each arm or loop body has a lexical scope. An `elseif` guard is outside the preceding arm’s scope. The first true guard selects its arm, and remaining guards are skipped. Every successful nonfinal arm emits a jump to the common exit, even if its source ends with an explicit transfer. This gives empty arms and unreachable code the same mechanical expansion rule.
+Implemented in `src/ext.asm`. `while`, `elseif` and `else` reuse `F` and `J`. Each arm or loop body has a lexical scope. An `elseif` guard is outside the preceding arm’s scope. The first true guard selects its arm, and remaining guards are skipped. Every successful nonfinal arm emits a jump to the common exit, even if its source ends with an explicit transfer. This gives empty arms and unreachable code the same mechanical expansion rule.
 
 | Spelling | What it contributes | Static instructions beyond bodies |
 | --- | --- | --- |
@@ -206,7 +206,7 @@ For a complete chain with h guarded arms, emit each arm’s false branch once, p
 
 ## Stage 3 explicit transfers
 
-Each proposed transfer below resolves to one `J` and inherits its complete contract on the active target. It has no fallthrough on its executed path. These forms do not save a return address. `break` and `continue` bind to the nearest lexically enclosing loop, even inside a nested `if`. Either form outside a loop is an assembly error.
+Implemented in `src/ext.asm`. Each transfer below resolves to one `J` and inherits its complete contract on the active target. It has no fallthrough on its executed path. These forms do not save a return address. `break` and `continue` bind to the nearest lexically enclosing loop, even inside a nested `if`. Either form outside a loop is an assembly error.
 
 | Source form | Exact target of the direct branch |
 | --- | --- |
@@ -221,8 +221,9 @@ A `goto` may name a visible user label across a lexical block boundary. Alias bi
 
 Kyogre adds the following zero-overhead forms inside `do … end`, each obeying the same single-expansion, zero-scratch, byte-identity guarantee:
 
-- **Paired alias lists**: `let a @ x0, b @ x1, c @ x2` binds each pair left-to-right in the current scope (0 bytes).
-- **Constant-offset memory access**: `d = memW[p + expr]` / `memW[p - expr] = s` (`mem8`/`mem16`/`mem32`/`mem64`) emits a single native displacement load or store (`mov`/`movzx` with disp32 on x86-64; scaled `ldr`/`str` or unscaled `ldur`/`stur` on AArch64).
+- **Paired alias lists**: `let a @ x0, b @ x1, c @ x2` binds each pair left-to-right in the current scope (0 bytes). When `--abi` is active, `abi.<role>` names (e.g. `abi.arg0`, `abi.s0`) are also accepted as register targets.
+- **Constant-offset and scaled-index memory access**: `d = memW[p + expr]` / `memW[p - expr] = s` (`mem8`/`mem16`/`mem32`/`mem64`) emits a single native displacement load or store (`mov`/`movzx` with disp32 on x86-64; scaled `ldr`/`str` or unscaled `ldur`/`stur` on AArch64). Sign-extending loads `d = smem8[p]`, `d = smem16[p]`, `d = smem32[p]` (`movsx`/`movsxd` on x86-64; `ldrsb`/`ldrsh`/`ldrsw` on AArch64; stores rejected) and register-indexed forms `memW[p + idx]`, `memW[p + idx * S]`, `smemW[p + idx * S]` (`S` in `{1, 2, 4, 8}`, rejecting scales unsupported by AArch64 width) also expand 1:1.
+- **Direct calls**: `invoke <label>` / `invoke <mod>.<label>` emits `call` on x86-64 or `bl` on AArch64 and is contract-verified by `kyogre advise`.
 - **Single-instruction constant loads**: `d = k` (literal, named constant, or `mod.CONST`) emits a single native `mov` (rejecting constants that require multiple instructions on AArch64).
 - **Compound update operators**: `d += rhs`, `d -= rhs`, `d &= s`, `d |= s`, `d ~= s`, `d <<= k`, `d >>= k` expand identically to `d = d <op> rhs`.
 - **General value comparison guards**: `a == rhs`, `a ~= rhs`, and explicit-signedness ordered comparisons (`<u`, `<=u`, `>u`, `>=u`, `<s`, `<=s`, `>s`, `>=s`) emit `cmp a, rhs` + inverted branch (explicitly clobbering flags). Literal `r == 0` / `r ~= 0` preserves the zero-test fast path (`test`+`jnz`/`jz` or `cbnz`/`cbz`). Bare `<`, `<=`, `>`, `>=` without `u`/`s` are rejected.
@@ -254,4 +255,4 @@ Native reference manuals supply the instruction semantics for these profiles. [I
 
 Replacing a block with its specified raw expansion must produce **byte-for-byte identical machine code** with the same target, mode, image layout and encoding settings. All emitted instructions go through the base assembler’s usual operand checks, fixups and branch sizing. Private labels never change the owner of a user-written `.local` label. An out-of-range branch gets the same treatment as the corresponding raw branch. The extension cannot invent a spill, a stack frame, an address lookup, a helper call or an extra comparison. An expansion listing can show every instruction beside the source line that produced it.
 
-The handwritten x86-64 reference above assembles to 22 bytes with short branches. It was executed with a null cursor and zero count, and with an initial all-ones sum and bytes `1, 2, 255`. The results were `9` from an empty input seeded with `9`, and `257` from the wrapping sum. An AArch64 reference using `x0` for the cursor, `x1` for the count, `x2` for the sum and `x3` for the byte assembled to seven instructions (28 bytes). These checks exercise the proposed native sequences. Mixed-source byte identity is the acceptance test for an implementation.
+The handwritten x86-64 reference above assembles to 22 bytes with short branches. It was executed with a null cursor and zero count, and with an initial all-ones sum and bytes `1, 2, 255`. The results were `9` from an empty input seeded with `9`, and `257` from the wrapping sum. An AArch64 reference using `x0` for the cursor, `x1` for the count, `x2` for the sum and `x3` for the byte assembled to seven instructions (28 bytes). These native sequences and mixed-source byte-identity checks are verified continuously by `tests/test_selfhost.sh`.

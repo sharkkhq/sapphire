@@ -65,12 +65,13 @@ Available when `--abi` is active (0 bytes emitted):
 
 - **Constants** (usable in expressions, `outargs`, `assert`, `struct`, etc.):
   `abi.SHADOW_SIZE`, `abi.STACK_ALIGN`, `abi.PTR_SIZE`, `abi.LONG_SIZE`, `abi.INT_ARGS`, `abi.FP_ARGS`, `abi.RED_ZONE`, `abi.IS_WINDOWS`, `abi.IS_LP64`.
-- **Register roles** (usable in `contract`, `frame save`, and `do ... end` `let` bindings):
+- **Register roles** (usable in `contract`, `frame save`, and `do ... end` / `do portable ... end` `let` bindings):
   - `abi.arg0..arg7`, `abi.ret0..ret1`, `abi.farg0..farg7`, `abi.fret0..fret1`
   - `abi.s0..s9` (callee-saved GP), `abi.fs0..fs9` (callee-saved FP/SIMD; `xmm6..xmm15` on Win64 x64, `d8..d15` on AArch64)
   - `abi.t0..t1` (dedicated scratch GP outside argument/return registers: `r10..r11` on x86-64, `x9..x10` on AArch64)
   - `abi.lr` (`x30` on AArch64; 0-instruction no-op in `frame save` and `contract` on x86-64)
   - `abi.volatile`, `abi.volatile_gp`, `abi.callee_saved_gp`, `abi.callee_saved_vec` (contract masks; `x18` is preserved on AArch64)
+- **Pinned global registers (`pin`)**: top-level `pin <name> @ <profile>:<reg>[, …]` reserves a callee-saved GP register image-wide for `do portable` and `contract` (see [portable-assembly.md](portable-assembly.md)).
 
 ### XMM Frame Preservation (`frame save`)
 
@@ -97,6 +98,7 @@ Available when `--abi` is active (0 bytes emitted):
   - Sign-extending loads: `d = smem8[p]`, `d = smem16[p]`, `d = smem32[p]` (`movsx`/`movsxd` on x86-64; `ldrsb`/`ldrsh`/`ldrsw` on AArch64; stores rejected).
   - Scaled register-indexed memory: `memW[p + idx]`, `memW[p + idx * S]`, `smemW[p + idx * S]` (`S` in `{1, 2, 4, 8}`; single-instruction native addressing, rejecting scales unsupported by AArch64 width).
   - Direct call: `invoke <label>` / `invoke <mod>.<label>` (`call` on x86-64; `bl` on AArch64; contract-verified by `advise`).
+  - For the full portable CPU profile (`do portable … end`, including `:=`, `sext*`/`zext*`, `addr.near`, `addr_stack`, `tail_invoke`, `invoke_ind`, and `tail_invoke_ind`), see [portable-assembly.md](portable-assembly.md).
 
 ---
 
@@ -112,6 +114,7 @@ Pass `--gpu <target>` orthogonally alongside `--arch` / `--abi` on `as|asm` and 
 | `spirv10` | `spirv`, `vulkan` | `4` | `4` | `4096` | `32` |
 | `shader_ir` | `ir` | `4` | `4` | `4096` | `32` |
 
+- **Additional `gpu.*` constants** (0 bytes emitted): `gpu.MIN_BUF_ALIGN` (`4`/`256`/`256`/`16`/`4`), `gpu.MAX_WG_SIZE` (`1024`), `gpu.TEX_SLOT_BYTES` (`80`/`48`/`48`/`0`/`0`), `gpu.IS_AMD`, `gpu.IS_ADRENO`, `gpu.IS_SPIRV`, and `gpu.TARGET_ID`.
 - **`if_gpu <pred>` / `elseif_gpu <pred>`**: exact target names plus `amd`/`rdna` and `none`.
 - **`emit <shader> as gpu.target`**: lowers portable shaders directly to the active `--gpu` target with 0 runtime cost.
 - **Combined file resolution specificity** (per search directory, file-relative then `-I` in order):
@@ -120,7 +123,7 @@ Pass `--gpu <target>` orthogonally alongside `--arch` / `--abi` on `as|asm` and 
   3. `<stem>_abi<abi><ext>` (e.g., `std/gfx/math3d_abisysv_x64.asm`)
   4. `<stem><ext>` (generic fallback)
 - **Unified Zero-Cost 3D Graphics & Swapchain (`std/gpu/`)**:
-  - `import "std/gpu/backend.asm" as gpu` exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
+  - `import "std/gpu/backend.asm" as gpu` (resolved via `--gpu`/`--abi` to `backend_gpuadreno_a7xx_abiaapcs64.asm`, `backend_gpuadreno_a7xx_abiwin64_a64.asm`, `backend_gpuamd_rdna2.asm`, or `backend_gpuamd_rdna3.asm`) exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
   - `import "std/gpu/swapchain.asm" as swap` provides caller-owned N-slot zero-copy DMA-BUF Wayland + X11/SHM presentation (`swap_init`, `swap_rebind`, `swap_acquire`, `swap_submit_present`, `swap_destroy`).
 
 ---

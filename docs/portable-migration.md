@@ -1,9 +1,11 @@
 # Portable Assembly Migration Plan (`src/*.asm` + `std/gpu/*.asm`)
 
-Measured migration plan for converting Kyogre's self-hosted AArch64 toolchain to single-source portable assembly (`do portable … end`, [portable-assembly.md](portable-assembly.md)) so it builds and self-hosts natively on both x86-64 (`--abi sysv_x64`) and AArch64 (`--abi aapcs64`).
+**Status: Complete.** All 20 work packages (WP0–WP20c) and the native host-build switch are merged. Every routine in `src/` and the imported `std/gpu` lowerers is written in `do portable … end` ([portable-assembly.md](portable-assembly.md)), `Makefile` selects `HOST_ABI` natively from `uname -m` (`sysv_x64` or `aapcs64`), `tests/test_selfhost.sh` proves `s1 == s2 == s3` plus cross-host byte-identity, and `advise --contracts` proves **720/720** contracts on `src/kyogre.asm` (see [Finish line](#finish-line-native-self-hosting-on-x86-64-and-aarch64) below).
+
+The inventory, baseline numbers, and per-WP result logs below are preserved as the historical record of the migration (note that `tools/kdb` / `tests/kdb` in historical WP reports was later rebranded to `tools/defogger` / `tests/defogger`).
 
 **Baseline commit:** `6cbdf7ec1ba7ffe84a1e97fd3f7ceecc9275f794`  
-**Prebuilt AArch64 image:** `./kyogre` = **427,488 bytes** (ceiling `assert file_end - ehdr <= 448 * 1024` = 458,752 B at `src/kyogre.asm:2155`; **31.3 KiB** headroom).  
+**Prebuilt AArch64 baseline image:** `./kyogre` = **427,488 bytes** (original ceiling `assert file_end - ehdr <= 448 * 1024` = 458,752 B, later raised and removed after WP16).  
 **Reproducibility:** All counts below are produced by the read-only scripts in `tools/migration/` (outputs go to the gitignored `.cache/migration/`):
 
 ```bash
@@ -1489,11 +1491,17 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 - **Differential execution (`tests/difftest/specs/wp13_*.spec`, 9 specs, 96 vectors):** All 96 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP13 `tests/difftest/ref/ext_a64.asm`) modes.
 - **`--abi sysv_x64` status:** **0 errors in `src/ext.asm`** (down from 1,808); only the 162 pre-WP20c CLI driver errors in `src/kyogre.asm` remain on this branch.
 
+## WP20c Results (`src/kyogre.asm` CLI driver + final `advise` contract reconciliation)
+
+- **Scope completed (`66d3cd4`, `c178fe7`):** Converted the CLI driver and option parsing in `src/kyogre.asm` (`host_main`, `parse_arch_arg`, `finalize_abi_opt`, `finalize_gpu_opt`, and subcommand dispatch for `as`/`asm`, `dis`, `advise`) to `do portable … end`.
+- **Bridge removal & contracts:** Removed the temporary 9-argument `advise.push_finding` compatibility bridge (`src/advise.asm` / `src/advise_contracts.asm` now use `push_finding_rec` uniformly) and enabled the 27 remaining deferred `advise` contracts across `src/advise.asm`, `src/advise_contracts.asm`, `src/advise_rules.asm`, and `src/advise_intent.asm`.
+- **Verification:** Added CLI option-parsing difftests and CLI-behavior vectors to the identity corpus (`tools/identity_corpus.json`), and raised `SYM_MAX` in `src/core.asm` to `65536` (resolving the temporary stage-2 symbol-table ceiling noted in WP17/WP20a).
+
 ## Finish line: native self-hosting on x86-64 and AArch64
 
 With WP13 and WP20c merged, every routine in `src/` and the imported `std/gpu` lowerers is portable assembly, and `src/kyogre.asm` assembles under both `--abi aapcs64` and `--abi sysv_x64`.
 
 - `make` now selects `HOST_ABI` from `uname -m` (`x86_64` → `sysv_x64`, `aarch64`/`arm64` → `aapcs64`; override with `HOST_ABI=…`), so `./kyogre` is a native binary for the build host. No emulation is needed to build or run the toolchain.
-- `tests/test_selfhost.sh` §1 checks the fixed point `s1 == s2 == s3` for every profile the host can execute (x86-64 natively, AArch64 natively or through qemu-user binfmt) and, when both run, that the x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets. The C17 seed produces the same images at stage 0.
+- `tests/test_selfhost.sh` §1 checks the fixed point `s1 == s2 == s3` for every profile the host can execute (x86-64 natively, AArch64 natively or through qemu-user binfmt) and, when both run, that the x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets. The C17 seed (`bootstrap/kyogre`) produces the same images at stage 0.
 - Measured on the x86-64 development host: native self-compile 0.31 s versus 0.74 s for the AArch64 image under qemu; `make check-full` 115 s versus 170 s.
-- Contracts proven by `advise --contracts` on `src/kyogre.asm`: 717, with 0 violated and 0 unproven.
+- Contracts proven by `advise --contracts` on `src/kyogre.asm`: **720/720 PROVEN** (up from 717 at WP20c merge after subsequent helper contracts), with 0 violated and 0 unproven.
