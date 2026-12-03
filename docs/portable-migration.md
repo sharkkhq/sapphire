@@ -1455,3 +1455,36 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module x86_simd`)** | | **0 `if_arch` + 0 `if_abi`** | **29,056** | **37,592** | **+8,536** | **15/28 in `src/`, 28/28 both ABIs (+5 sibling)** | **39 (+157)** |
 
 *†Net deltas include all split category helpers (`try_encode` + 11 helpers: `13,468 B → 18,072 B` = `+4,604 B`; `disasm_simd_op` + 6 helpers: `8,048 B → 11,828 B` = `+3,780 B`). Data tables (`t_pp_pfx..simd_tbl` = 6,788 B) are verbatim unchanged.*
+
+---
+
+## WP13 Results (`src/ext.asm`)
+
+**Baseline (commit `c8e3986`, pre-WP13):**
+- `./kyogre` (`--abi aapcs64`): **532,376 bytes** (`module ext`: **34,900 B**, `module core`: **23,344 B**)
+
+**Post-WP13:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **535,424 bytes** (**+3,048 B / +0.57%**)
+  - `module ext` (88 routines + tables, replacing `ext_emit_alu_ri_have_expr` fall-through with standalone `ext_emit_alu_re` / `ext_emit_alu_ri`): `34,900 B` → `37,916 B` (**+3,016 B**)
+  - `module core` (removed temporary `outargs 8` + `if_arch` arm for `ext.parse_do_block`): `23,344 B` → `23,372 B` (**+28 B**)
+  - Alignment delta: **+4 B**
+- **Native arms:** **0 `if_arch` arms and 0 `if_abi` arms** across all 88 routines in `src/ext.asm` (100% pure `do portable`). Rewrote `ext_fmt_phys_reg`'s `udiv`/`msub` by 10 (for AArch64 `x0..x30`) as a bounded portable subtraction loop, rewrote all `csel`/`cset` sites as structured `if … else … end`, and used `:=` (static-binding-elided copy) everywhere.
+- **Interface & parameter-record changes (1 external caller edit in `src/core.asm`):**
+  - `ext.parse_do_block(ParseDoArgs*)` (`PDOA_*`, 56 B): replaced 7-arg signature (`x0..x6`), removing WP11's temporary `outargs 8` and `if_arch` arm in `src/core.asm:parse_file_tokens` (and updated WP11 stub fixtures).
+  - Unified `ExtMemArgs` (64 B, `EMA_*`) for `ext_parse_mem_access(ctx, line, ExtMemArgs*) -> ok` (replacing 6-register return `x0..x5`), `ext_emit_load(ExtMemArgs*)`, `ext_emit_store(ExtMemArgs*)`, `ext_xop_mem(X86Op*, ExtMemArgs*)`, and `ext_aop_mem(A64Op*, ExtMemArgs*)` (all module-private).
+  - `PortCheckArgs` (56 B, `PCA_*`) for `ext_record_port_check(PortCheckArgs*)` and `RecordMatchArmArgs` (56 B, `RMAA_*`) for `ext_record_match_arm(RecordMatchArmArgs*)` (both module-private).
+  - All 20+ `s>5` routines reduced to `abi.s0..s4` + static `frame locals(...)` (0 dynamic `str/stp [sp, -16]!` pushes; `abi.s5`/`r15` reserved for `pin state`).
+  - Promoted `ext_emit_one_note`'s 4 inline string literals to module-level `ext_s_eon_*` labels.
+- **Contracts (`src/kyogre.asm`: 574 → 690/690 PROVEN on this branch, +116 contracts, 0 violated, 0 unproven, 0 findings, seed == selfhost byte-for-byte):**
+  - `src/ext.asm`: **88/88** (100%) unconditionally contracted and PROVEN directly in `src/`, plus verified on both `--abi aapcs64` and `--abi sysv_x64` via the new `wp13` entry in `tests/difftest/wp_contracts.json`.
+  - Enabled **28** newly-provable deferred contracts across 7 sibling files:
+    - `src/core_abi.asm` (+2: `parse_dll_import`, `parse_pin_decl` → **17/17**, 100%)
+    - `src/core_decl.asm` (+1: `parse_struct_decl` → **27/27**, 100%)
+    - `src/core.asm` (+4: `parse_include`, `parse_include_ex`, `pft_dir_inc_imp`, `parse_file_tokens` → **54/54**, 100%)
+    - `src/x86_x87.asm` (+2: `emit_mem_x87`, `try_encode` → **5/5**, 100%)
+    - `src/x86_simd.asm` (+13: `apply_rm_op`, 11 `enc_*`, `try_encode` → **28/28**, 100%)
+    - `src/x86_enc.asm` (+1: `encode_stmt` → **29/29**, 100%)
+    - `src/core_emit.asm` (+5: `assemble_file`, `layout_and_emit_obj`, `we_emit_one_stmt`, `write_expand_stdout`, `write_list_file` → **16/16**, 100%)
+  - `core_emit.assemble_file` and `ext.write_expand_with_notes` are now both PROVEN, unblocking `kyogre.host_main` upon merge with WP20c.
+- **Differential execution (`tests/difftest/specs/wp13_*.spec`, 9 specs, 96 vectors):** All 96 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP13 `tests/difftest/ref/ext_a64.asm`) modes.
+- **`--abi sysv_x64` status:** **0 errors in `src/ext.asm`** (down from 1,808); only the 162 pre-WP20c CLI driver errors in `src/kyogre.asm` remain on this branch.
