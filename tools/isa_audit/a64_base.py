@@ -1127,9 +1127,9 @@ def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = Fal
     dis_rt_pass = 0
 
     if ky_dis_lines is None or len(ky_dis_lines) != len(dis_indices):
-        print(f"  ERROR: kyogre dis line count mismatch: got {len(ky_dis_lines) if ky_dis_lines else 'None'} expected {len(dis_indices)}: {dis_err}")
+        print(f"  ERROR: kyogre disasm line count mismatch: got {len(ky_dis_lines) if ky_dis_lines else 'None'} expected {len(dis_indices)}: {dis_err}")
     else:
-        # Round-trip re-assemble kyogre dis output in batches!
+        # Round-trip re-assemble kyogre disasm output in batches!
         rt_cases = [
             ValidCase(cases[idx].family, cases[idx].mnemonic, cases[idx].form, ky_dis_lines[k])
             for k, idx in enumerate(dis_indices)
@@ -1422,7 +1422,7 @@ def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
         non-base/deferred extension; any missing base-ISA form is a FAILURE.
       - Kyogre decoded must NOT be oracle-unallocated (bogus decode = FAILURE),
         must match oracle disassembly text after normalization (text mismatch = FAILURE),
-        and non-PC-rel words must round-trip via `kyogre as` (RT mismatch = FAILURE).
+        and non-PC-rel words must round-trip via `kyogre build` (RT mismatch = FAILURE).
     """
     n_per_class = 50000 if full else 5000
     rng = random.Random(20261201)
@@ -1635,7 +1635,7 @@ def _batch_probe_llvm(lines: List[str], add_label: bool = False) -> Tuple[List[b
 
 def _batch_probe_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) -> Tuple[List[bool], Dict[int, str]]:
     """
-    Fast batch acceptance probe using `./kyogre as --arch aarch64`.
+    Fast batch acceptance probe using `./kyogre build --target aarch64`.
     Iterates on surviving lines per chunk so pass-2/encoding errors are caught
     even when pass-1 parse errors exist in the same chunk.
     Returns (accepted_flags, error_msgs_by_index).

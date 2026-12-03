@@ -14,7 +14,7 @@ The governing invariant still holds. A reader can identify every instruction, re
 
 ### Profiles and registers
 
-The first profile pair is little-endian LP64 Linux, selected by `--abi aapcs64` and `--abi sysv_x64`. A portable block outside a supported `--abi` profile is an error.
+The first profile pair is little-endian LP64 Linux, selected by `--target aapcs64` and `--target sysv_x64`. A portable block outside a supported ABI `--target` is an error.
 
 Inside a portable block, general-purpose operands are logical names bound with `let name @ abi.<role>`, using the existing ABI roles (`src/core_abi.asm`):
 
@@ -51,7 +51,7 @@ pin state @ sysv_x64:r15, aapcs64:x28
   - **64-bit `d := s`:** emits one native 64-bit `mov` (`mov Xd, Xs` on `aapcs64`, `mov d, s` on `sysv_x64`, identical to `d = s`) when `phys(d) ≠ phys(s)`; emits **zero instructions (0 bytes)** when `phys(d) == phys(s)`, because a full-width 64-bit self-copy leaves the physical register and all flags unchanged on both profiles.
   - **32-bit `d:32 := s:32`:** elides **only** when a 32-bit self-write is architecturally a no-op. On both `aapcs64` and `sysv_x64`, a 32-bit `mov` (`mov Wd, Ws` / `mov d32, s32`) zero-extends bits `[31:0]` into bits `[63:32]` and is **not** a no-op even when `phys(d) == phys(s)` (`mov w0, w0` / `mov eax, eax` clears the upper 32 bits). Consequently, on both initial profiles `d:32 := s:32` always emits one native 32-bit `mov`.
   - **Flags:** unchanged in both emitted and elided cases (x86-64 `mov` and AArch64 `mov`/`orr` preserve all flags).
-  - **Visibility & `advise`:** `--expand` prints an explicit note line (`// := elided: <reg>≡<reg>`) with source span at the statement's position whenever `:=` elides, so nothing is hidden. Because an elided `:=` emits no instruction, `advise` does not report `[redundant-move]`; `d = s` semantics are unchanged (always emits `mov` and still triggers `[redundant-move]` for 64-bit self-copies).
+  - **Visibility & `advise`:** `kyogre expand` prints an explicit note line (`// := elided: <reg>≡<reg>`) with source span at the statement's position whenever `:=` elides, so nothing is hidden. Because an elided `:=` emits no instruction, `advise` does not report `[redundant-move]`; `d = s` semantics are unchanged (always emits `mov` and still triggers `[redundant-move]` for 64-bit self-copies).
 - Unary in-place operations: `d = -d` (two's-complement negate) and `d = ~d` (bitwise NOT), plus `:32` views (`d:32 = -d:32`, `d:32 = ~d:32`). Only the in-place spelling is core; `d = -s` or `d = ~s` with `s ≠ d` is an error (write `d = s` then `d = -d`).
 - Immediates:
   - Add/sub/compare literals are limited to `0..4095` in this profile.
@@ -63,13 +63,13 @@ pin state @ sysv_x64:r15, aapcs64:x28
 - Register sign- and zero-extension: `d = sext8(s)`, `d = sext16(s)`, `d = sext32(s)` (and `:32` destination for `sext8`/`sext16`; `d:32 = sext32(s)` is rejected), plus 1:1 zero-extensions `d = zext8(s)` and `d = zext16(s)` (32-bit zero-extension is `d:32 = s:32`). All 14 portable roles have 8-bit/16-bit/32-bit views on x86-64 (using a REX prefix for `bpl`/`sil`/`dil`/`r8b..r15b`).
 - 32-bit views: `name:32` reads/writes the 32-bit view; a 32-bit write zero-extends on both initial profiles.
 - Memory: exactly one access per `mem8/16/32/64` zero-extending load or low-width store, `smem8/16/32` sign-extending load. Addressing: `[base]`, `[base + const]` when encodable on the target, `[base + idx]`, `[base + idx * access_bytes]`. Out-of-range displacements are errors, never silently re-encoded. On AArch64, when both the scaled unsigned-offset and unscaled forms fit, the scaled form is chosen.
-- Near PC-relative addressing (`addr.near @d, sym`): loads the 64-bit address of a data or code symbol (including function addresses for indirect calls) in one native instruction — `adr Xd, sym` on AArch64 (±1 MiB signed 21-bit range; out-of-range is an assembly error with no silent fallback to `adrp`+`add`) and `lea d, [rel sym]` on x86-64 (RIP-relative). In `--format elf64-obj`, emits `R_AARCH64_ADR_PREL_LO21` (AArch64) or `R_X86_64_PC32` (x86-64). Preserves flags on both targets. Destination must be a 64-bit `@alias` (physical registers and `:32` are rejected). The existing two-instruction `addr` mechanical recipe is unchanged.
+- Near PC-relative addressing (`addr.near @d, sym`): loads the 64-bit address of a data or code symbol (including function addresses for indirect calls) in one native instruction — `adr Xd, sym` on AArch64 (±1 MiB signed 21-bit range; out-of-range is an assembly error with no silent fallback to `adrp`+`add`) and `lea d, [rel sym]` on x86-64 (RIP-relative). In `--emit obj`, emits `R_AARCH64_ADR_PREL_LO21` (AArch64) or `R_X86_64_PC32` (x86-64). Preserves flags on both targets. Destination must be a 64-bit `@alias` (physical registers and `:32` are rejected). The existing two-instruction `addr` mechanical recipe is unchanged.
 - Control flow: the existing structured forms (`if`, `while`, `repeat … until`) with value guards only: signed/unsigned comparisons and equality/zero tests through the existing `ext` comparators. Bare `flags.*` is rejected in portable notation. Equality with zero is `test`+`jz/jnz` on x86-64 and `cbz/cbnz` on AArch64.
 - `ret` is written explicitly.
 
 Per-target expansions and flag effects for the extended core ALU/shift/unary/extend forms:
 
-| Portable form | AArch64 (`--abi aapcs64`) | x86-64 (`--abi sysv_x64`) | Flag effects (A64 / x86-64) |
+| Portable form | AArch64 (`--target aapcs64`) | x86-64 (`--target sysv_x64`) | Flag effects (A64 / x86-64) |
 |---|---|---|---|
 | `d := s` | `mov Xd, Xs` if `Xd ≠ Xs`; 0 insns if `Xd == Xs` | `mov d, s` if `d ≠ s`; 0 insns if `d == s` | A64 preserves NZCV; x86 preserves all flags |
 | `d:32 := s:32` | `mov Wd, Ws` (never elided: zero-extends `[63:32]`) | `mov d32, s32` (never elided: zero-extends `[63:32]`) | A64 preserves NZCV; x86 preserves all flags |
@@ -97,9 +97,9 @@ Per-target expansions and flag effects for the extended core ALU/shift/unary/ext
 - **Direct calls (`invoke label`):** emits `bl label` (AArch64) or `call label` (x86-64) on pre-positioned arguments. Physical register names as targets are rejected. An `invoke` inside a portable `frame` requires `align 16` on that frame.
 - **Direct tail calls (`tail_invoke label`):** emits `b label` (AArch64) or `jmp label` (x86-64). Allowed only outside a `frame … end` block (error inside an open frame, since no epilogue is implied). Physical register names as targets are rejected.
 - **Indirect calls and tail calls (`invoke_ind @r`, `tail_invoke_ind @r`):** emit `blr Xr` / `br Xr` (AArch64) or `call r` / `jmp r` (x86-64) through a 64-bit `@alias` (physical registers and `:32` are rejected). `invoke_ind` follows the same frame/alignment rules as `invoke` (requires `align 16` inside a portable `frame`); `tail_invoke_ind` is allowed only outside a `frame`. `advise --contracts` treats both conservatively as unknown indirect transfers (`UNPROVEN` unless annotated via `// advise:callback`, matching existing `blr`/`br`/`call r`/`jmp r` handling).
-- **Exact per-target expansions** (shown by `--expand` with resolved registers and source lines):
+- **Exact per-target expansions** (shown by `kyogre expand` with resolved registers and source lines):
 
-| Portable form | AArch64 (`--abi aapcs64`) | x86-64 (`--abi sysv_x64`) |
+| Portable form | AArch64 (`--target aapcs64`) | x86-64 (`--target sysv_x64`) |
 |---|---|---|
 | `addr.near @d, sym` | `adr Xd, sym` | `lea d, [rel sym]` |
 | `frame save abi.lr, align 16` … `end` | `sub sp, sp, 16; str x30, [sp]` … `ldr x30, [sp]; add sp, sp, 16` | `sub rsp, 8` … `add rsp, 8` |
@@ -125,8 +125,8 @@ Zero-byte assertion that two names occupy different physical registers on the ac
 
 ### Visibility and verification
 
-- `--expand` shows every native statement emitted by the portable block, including native-arm instructions and `ret`, with resolved physical registers (including pinned registers) and source spans. `--list` and `--map` agree on final bytes and ranges, and `--map` records the active profile and any active `pins:` bindings.
-- `kyogre advise --abi <profile> --contracts --strict` is run independently per target. A portable routine is accepted only when every target in the build matrix proves its contract.
+- `kyogre expand` shows every native statement emitted by the portable block, including native-arm instructions and `ret`, with resolved physical registers (including pinned registers) and source spans. `--list` and `--map` agree on final bytes and ranges, and `--map` records the active profile and any active `pins:` bindings.
+- `kyogre check --target <profile> --contracts` is run independently per target. A portable routine is accepted only when every target in the build matrix proves its contract.
 
 ## Milestone 1: one real leaf, one native escape
 
@@ -169,9 +169,9 @@ Plus one native-escape fixture: an `abi.arg2` alias resolved through `@value:32`
 
 Acceptance:
 
-1. For each profile, the self-hosted assembler's portable routine bytes equal a handwritten native golden assembled by the C17 seed with `--arch`. `--expand` instruction sequences, resolved registers and source spans match the table above. Ordinary `do` fixtures keep their bytes.
-2. The escape fixture produces exact bytes on both targets, the inactive arm emits nothing, and `advise --abi <profile> --contracts --strict` reports `PROVEN` with no findings for both fixtures on both targets.
-3. Negative fixtures fail with a diagnostic: bare `flags.z`; unavailable role (`abi.arg6` on SysV); physical register outside a native arm; `+= 4096`; invalid operand in the selected native arm; register-named alias (`ch`); portable block without a supported `--abi`.
+1. For each profile, the self-hosted assembler's portable routine bytes equal a handwritten native golden assembled by the C17 seed with `--target`. `kyogre expand` instruction sequences, resolved registers and source spans match the table above. Ordinary `do` fixtures keep their bytes.
+2. The escape fixture produces exact bytes on both targets, the inactive arm emits nothing, and `kyogre check --target <profile> --contracts` reports `PROVEN` with no findings for both fixtures on both targets.
+3. Negative fixtures fail with a diagnostic: bare `flags.z`; unavailable role (`abi.arg6` on SysV); physical register outside a native arm; `+= 4096`; invalid operand in the selected native arm; register-named alias (`ch`); portable block without a supported ABI `--target`.
 4. Runtime: `strlen` returns exact lengths for `""`, `"Kyogre"`, bytes `0x80, 0xff`, a string whose NUL is the last byte before a `PROT_NONE` page, and a NUL as the only accessible byte, with no access across the guard. x86-64 runs natively on an x86-64 host; AArch64 runs natively on an AArch64 host, or under qemu-user (recorded as emulated).
 5. `make kyogre`, `make test-selfhost` (`s1 == s2 == s3`) and all existing suites stay green.
 
@@ -180,16 +180,16 @@ Acceptance:
 Delivered in the self-hosted assembler (`make test-portable`):
 
 1. **Indexed-store leaf (`tests/fixtures/portable/bb_push_u8.asm`):** ported from the original AArch64 `bb_push_u8` in `src/elf64_obj.asm`. AArch64 is 6 instructions / 24 bytes and is **byte-identical** to the original AArch64 routine assembled in isolation; x86-64 is 6 instructions / 20 bytes and matches the seed-assembled golden. An additional `indexed_mem.asm` fixture verifies `mem8/16/32/64` indexed stores and loads (`[base + idx]`, `[base + idx * access_bytes]`, `[base + const]`) on both targets (44B AArch64, 38B x86-64).
-2. **Minimal `abi.lr` frame + `invoke` (`tests/fixtures/portable/call_leaf.asm`):** verifies the exact `frame save abi.lr, align 16` + `invoke` sequence on both targets (`sub sp, sp, 16; str x30, [sp]; bl add_leaf; ldr x30, [sp]; add sp, sp, 16; ret` vs `sub rsp, 8; call add_leaf; add rsp, 8; ret`), with `advise --contracts --strict` reporting `PROVEN` (`stack peak=16, net=0` on both targets, including x86-64's 8-byte return-slot accounting).
+2. **Minimal `abi.lr` frame + `invoke` (`tests/fixtures/portable/call_leaf.asm`):** verifies the exact `frame save abi.lr, align 16` + `invoke` sequence on both targets (`sub sp, sp, 16; str x30, [sp]; bl add_leaf; ldr x30, [sp]; add sp, sp, 16; ret` vs `sub rsp, 8; call add_leaf; add rsp, 8; ret`), with `kyogre check --contracts` reporting `PROVEN` (`stack peak=16, net=0` on both targets, including x86-64's 8-byte return-slot accounting).
 3. **Real non-leaf with saves, locals spill/reload, and `invoke` (`tests/fixtures/portable/make_node.asm`):** ported from the original AArch64 `make_node` in `src/expr.asm`, using `frame save abi.lr, abi.s0, abi.s1, locals(file_spill: u64), align 16`, `mem64[stack + frame.file_spill]`, and `invoke alloc_node`.
    - AArch64 delta vs the original AArch64 `make_node` in isolation: `make_node` is 16 instructions / 64 bytes (`stack peak=32`) vs 14 instructions / 56 bytes (`stack peak=48`) in the hand-written original (+8 bytes / +2 instructions, −16 bytes stack peak). Reason: the original manually pairs `stp x29, x30, [sp, -32]!` (saving unused `x29`) and dynamically pushes `str x2, [sp, -16]!` / `ldr x2, [sp], 16`, whereas the explicit `frame` recipe allocates a single 32-byte static frame holding `file_spill` at `[sp]` and `{x30, x19, x20}` at `[sp, 8..24]`.
    - x86-64 `make_node` is 16 instructions / 50 bytes (`push rbx; push rbp; sub rsp, 24; ...; add rsp, 24; pop rbp; pop rbx; ret`, `stack peak=48` including the 8-byte call return slot) and matches the seed-assembled golden.
-4. **Contracts & negative fixtures:** all positive fixtures pass `advise --abi <p> --contracts --strict` (`PROVEN`, 0 findings) on both targets. Negative fixtures verify diagnostics on both targets for: physical register in portable `frame save` / `invoke` / index; non-portable role (`abi.s6`) in `frame save`; `invoke` of an uncontracted callee (`[UNPROVEN]`) and clobber violation (`[VIOLATED]`) via `advise`; out-of-bounds and negative `stack` spill offsets; `stack` outside a `frame`; `align 8` and omitted `align 16` on a frame containing `invoke`; nested `frame`; invalid index scale.
+4. **Contracts & negative fixtures:** all positive fixtures pass `kyogre check --target <p> --contracts` (`PROVEN`, 0 findings) on both targets. Negative fixtures verify diagnostics on both targets for: physical register in portable `frame save` / `invoke` / index; non-portable role (`abi.s6`) in `frame save`; `invoke` of an uncontracted callee (`[UNPROVEN]`) and clobber violation (`[VIOLATED]`) via `advise`; out-of-bounds and negative `stack` spill offsets; `stack` outside a `frame`; `align 8` and omitted `align 16` on a frame containing `invoke`; nested `frame`; invalid index scale.
 5. **Runtime (`tests/portable_runtime/run_m2.sh`):** additive drivers (`driver_m2_x64.asm`, `driver_m2_a64.asm`) execute `bb_push_u8`, `call_leaf`, and `make_node` on x86-64 (`NATIVE`) and AArch64 (`EMULATED` under qemu-user on an x86-64 host), checking buffer contents/length/sentinel, call return value, callee-saved register preservation, and spilled field reload.
 
 ## Bootstrap seed & completed migration
 
-The C17 Stage-0 seed (`bootstrap/`, `sharkkhq/kyogre-c17`) implements full parity for `--abi` profiles, ABI roles, `pin`, contracts, `frame`, and the `do portable` subset, verified continuously by `make test-seed-abi` and `make test-seed-portable`.
+The C17 Stage-0 seed (`bootstrap/`, `sharkkhq/kyogre-c17`) implements full parity for `--target` ABI profiles, ABI roles, `pin`, contracts, `frame`, and the `do portable` subset, verified continuously by `make test-seed-abi` and `make test-seed-portable`.
 
 All five migration phases are complete (see [portable-migration.md](portable-migration.md) for the full work-package log and measured deltas):
 

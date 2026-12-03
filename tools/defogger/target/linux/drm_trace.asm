@@ -8,8 +8,8 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/abi/linux.asm" as sys
-import "../../../../std/abi/drm.asm" as drm
+import "std/abi/linux.asm" as sys
+import "std/abi/drm.asm" as drm
 import "abi/ptrace_x64.asm" as pt
 import "../../platform/linux/sys.asm" as psys
 import "drm_abi.asm" as dabi

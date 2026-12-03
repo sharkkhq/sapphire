@@ -1,5 +1,5 @@
 // Freestanding, libc-free AArch64 Linux runtime verification driver for `strlen`.
-// Assembled with: ./kyogre as --abi aapcs64 -I <staged_inc_dir> -I . driver_a64.asm -o <out>
+// Assembled with: ./kyogre build --target aapcs64 -I <staged_inc_dir> driver_a64.asm -o <out>
 // Includes "strlen_impl.asm" (providing `strlen_impl.strlen`: input x0, result x0).
 
 import "std/abi/elf64.asm" as elf

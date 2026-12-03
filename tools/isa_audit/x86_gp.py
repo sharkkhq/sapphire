@@ -4,8 +4,8 @@
 Enumerates instruction forms x operand widths x addressing modes x CPU modes,
 checks:
   1. Encoding parity against llvm-mc (primary) and GNU as (secondary).
-  2. Decoding parity via `kyogre dis` on oracle-produced bytes.
-  3. Round-trip parity (`kyogre dis --source` -> `kyogre as` == oracle bytes).
+  2. Decoding parity via `kyogre disasm` on oracle-produced bytes.
+  3. Round-trip parity (`kyogre disasm --format asm` -> `kyogre build` == oracle bytes).
   4. Explicit rejection of architecturally invalid instruction forms.
 
 Uses batched invocations with binary-search bisection on failure for speed.
@@ -1627,13 +1627,13 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
         dis_src, derr = kyogre_disasm(c.bits, oracle_bytes, tmpdir, "dis1")
         if dis_src is None:
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre dis failed on {oracle_bytes.hex()}: {derr}")
+                           f"kyogre disasm failed on {oracle_bytes.hex()}: {derr}")
         # Check for unknown `db 0x...` lines
         dis_lines = [ln.strip() for ln in dis_src.splitlines()
                      if ln.strip() and not ln.strip().startswith(";") and not ln.strip().lower().startswith("bits ")]
         if any(re.match(r"^(db|byte)\s+0x", ln, re.I) for ln in dis_lines):
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre dis emitted raw byte(s) for {oracle_bytes.hex()}: {dis_lines}")
+                           f"kyogre disasm emitted raw byte(s) for {oracle_bytes.hex()}: {dis_lines}")
         # Disassembly text-parity check against llvm-mc --disassemble
         llvm_dis = llvm_disasm(c.bits, oracle_bytes)
         if llvm_dis is not None and len(llvm_dis) == 1 and len(dis_lines) == 1:
@@ -1657,12 +1657,12 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
         dis_src, derr = kyogre_disasm(c.bits, oracle_bytes, tmpdir, "dis_lbl")
         if dis_src is None:
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre dis failed on snippet {oracle_bytes.hex()}: {derr}")
+                           f"kyogre disasm failed on snippet {oracle_bytes.hex()}: {derr}")
         dis_lines = [ln.strip() for ln in dis_src.splitlines()
                      if ln.strip() and not ln.strip().startswith(";") and not ln.strip().lower().startswith("bits ")]
         if any(re.match(r"^(db|byte)\s+0x", ln, re.I) for ln in dis_lines):
             return Failure("dis", c.category, c.bits, c.ky_asm,
-                           f"kyogre dis emitted raw byte(s) for snippet {oracle_bytes.hex()}: {dis_lines}")
+                           f"kyogre disasm emitted raw byte(s) for snippet {oracle_bytes.hex()}: {dis_lines}")
     return None
 
 
@@ -1734,7 +1734,7 @@ _SIMD_X87_PREFIXES = (
     "crc32",  # handled in GP, won't hit unknown
 )
 
-# Core GP mnemonics that MUST be decoded by kyogre dis (missing => FAILURE!)
+# Core GP mnemonics that MUST be decoded by kyogre disasm (missing => FAILURE!)
 _CORE_GP_MNEMS = {
     "add", "or", "adc", "sbb", "and", "sub", "xor", "cmp", "test",
     "not", "neg", "inc", "dec", "mul", "imul", "div", "idiv",
@@ -1804,7 +1804,7 @@ def _extract_mnem(dis_line: str) -> str:
 
 
 def _classify_unknown(probe: bytes, oracle_line: str) -> str:
-    """Classify a probe that kyogre dis emitted as `byte 0x...`."""
+    """Classify a probe that kyogre disasm emitted as `byte 0x...`."""
     if not oracle_line:
         return "oracle_invalid"
     low = oracle_line.strip().lower()
@@ -1919,7 +1919,7 @@ def generate_sweep_probes(bits: int, full: bool) -> List[bytes]:
 
 
 def _parse_kyogre_listing(listing: str) -> Dict[int, Tuple[int, str]]:
-    """Parse `kyogre dis` listing (`00000000:  <insn>`) into {offset: (length, text)}."""
+    """Parse `kyogre disasm` listing (`00000000:  <insn>`) into {offset: (length, text)}."""
     entries: List[Tuple[int, str]] = []
     for ln in listing.splitlines():
         m = re.match(r"^([0-9a-fA-F]+):\s+(.*)$", ln.strip())
@@ -2047,10 +2047,10 @@ def run_decode_sweep(
     with open(bin_path, "wb") as f:
         f.write(buf)
 
-    # 1. Batch kyogre dis (listing mode)
+    # 1. Batch kyogre disasm (listing mode)
     rc_k, out_k, err_k = run_cmd([KYOGRE_BIN, "disasm", "--target", "x86", "--bits", str(bits), bin_path])
     if rc_k != 0:
-        return {}, [Failure("sweep_err", "sweep", bits, "", f"kyogre dis failed: {err_k}")]
+        return {}, [Failure("sweep_err", "sweep", bits, "", f"kyogre disasm failed: {err_k}")]
     ky_map = _parse_kyogre_listing(out_k)
 
     # 2. Batch GNU objdump (listing mode)

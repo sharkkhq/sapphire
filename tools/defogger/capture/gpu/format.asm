@@ -6,8 +6,8 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/fmt.asm" as fmt
-import "../../../../std/abi/drm.asm" as drm
+import "std/fmt.asm" as fmt
+import "std/abi/drm.asm" as drm
 import "../../target/linux/drm_abi.asm" as dabi
 import "../../decode/pm4.asm" as pm4
 import "state.asm" as gst

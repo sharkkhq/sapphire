@@ -2,7 +2,7 @@
 
 This specification defines Kyogre's backend-agnostic GPU shader language extension — elevating the freestanding portable IR (`std/gpu/shader_ir.asm`) into a first-class, zero-overhead assembly construct that lowers to multiple GPU ISAs from a single source definition.
 
-> **Core Invariant:** *Abstract notation, never machine behavior.* A `shader` block declares explicit virtual registers, explicit buffer/texture bindings, explicit scalar uniforms, and deterministic operations. It emits **0 bytes** on declaration or `import`, and lowers 1:1 to inspectable GPU machine code (`--expand`, `--list`, `--map`) only where explicitly emitted via `emit`.
+> **Core Invariant:** *Abstract notation, never machine behavior.* A `shader` block declares explicit virtual registers, explicit buffer/texture bindings, explicit scalar uniforms, and deterministic operations. It emits **0 bytes** on declaration or `import`, and lowers 1:1 to inspectable GPU machine code (`kyogre expand`, `--list`, `--map`) only where explicitly emitted via `emit`.
 
 ---
 
@@ -54,7 +54,7 @@ end
 
 - **Block opener**: `shader compute <name>, local=(lx, ly, lz) [, shared=<bytes>]`, `shader vertex <name>`, or `shader fragment <name>`. `shader` is registered in `is_end_closed_opener()` in `src/core.asm` so conditional skipping (`if_arch ... end`) handles nested `end` tokens accurately.
 - **Zero-byte declaration & module export**: Like `region`, declaring a `shader` advances `$` by **0 bytes** and may live inside any `import`ed module (`import "shaders/xor.asm" as sh`).
-- **Explicit virtual registers (`v0..v127`) & host-independent naming**: No implicit register allocation or hidden spilling. `let alias @ vN`, `buffer` (`0..3`), `uniform` (`0..63`), and `texture` (`0..3`) names are validated against a fixed, host-CPU-independent shader keyword/register set — never against host AArch64/x86-64 register names — so portable shaders assemble identically under `--arch aarch64` and `--arch x86`.
+- **Explicit virtual registers (`v0..v127`) & host-independent naming**: No implicit register allocation or hidden spilling. `let alias @ vN`, `buffer` (`0..3`), `uniform` (`0..63`), and `texture` (`0..3`) names are validated against a fixed, host-CPU-independent shader keyword/register set — never against host AArch64/x86-64 register names — so portable shaders assemble identically under `--target aarch64` and `--target x86`.
   - On Adreno A7xx (`adreno_a7xx`), virtual registers cap at `v0..v31`: shaders using only `v0..v15` allocate `full_regs=6` (scratch `r5`), while shaders using `v16..v31` automatically promote to `full_regs=10` (scratch `r9`).
   - On AMD RDNA 2/3 (`amd_rdna2`, `amd_rdna3`), virtual registers scale dynamically up to `v0..v127`.
 - **Explicit operators** (1:1 correspondence to `ShaderIrOp`, opcodes `0..69`):
@@ -76,7 +76,7 @@ end
 
 ## 3. Target-Explicit Emission (`emit ... as <target>`)
 
-Emitting a shader selects its exact target binary format at the emission site — either explicitly or via `gpu.target` when `--gpu <target>` is passed to `kyogre as`:
+Emitting a shader selects its exact target binary format at the emission site — either explicitly or via `gpu.target` when `--gpu <target>` is passed to `kyogre build`:
 
 ```asm
 align 128

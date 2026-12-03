@@ -9,8 +9,8 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/gpu/amd/pm4_regs.asm" as apm4r
-import "../../../../std/gpu/amd/gfx10_regs.asm" as ag10r
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "../../desc/schema.asm" as khd
 import "../../desc/lookup.asm" as klook
 import "schema.asm" as rsch

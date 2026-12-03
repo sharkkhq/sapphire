@@ -24,7 +24,7 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/abi/drm.asm" as drm
+import "std/abi/drm.asm" as drm
 import "../../target/linux/abi/ptrace_x64.asm" as pt
 import "../../platform/linux/sys.asm" as psys
 import "../../target/linux/drm_abi.asm" as dabi

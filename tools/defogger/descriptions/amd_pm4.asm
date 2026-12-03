@@ -1,5 +1,5 @@
 // tools/defogger/descriptions/amd_pm4.asm — KHD v1 Hardware Description for AMD PM4 (RDNA2 gfx10.3 & RDNA3 gfx11)
-// Compiles directly with `./kyogre as --raw -I . tools/defogger/descriptions/amd_pm4.asm -o amd_pm4.khd`.
+// Compiles directly with `./kyogre build tools/defogger/descriptions/amd_pm4.asm -o amd_pm4.khd`.
 // Imports generated register/bitfield tables from tools/defogger/descriptions/amd_regs_gen.asm
 // (single source of truth: std/gpu/amd/gfx10_regs.asm & gfx10_3d_regs.asm).
 

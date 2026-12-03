@@ -1,5 +1,5 @@
 // tools/defogger/replay/native.asm — Standalone pure-assembly driver `kdbrr` for rr-style native record/replay
-// Build: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/replay/native.asm -o kdbrr
+// Build: ./kyogre build --target sysv_x64 --prune tools/defogger/replay/native.asm -o kdbrr
 // Usage:
 //   kdbrr record <trace_dir> [--] <prog> [args...]
 //   kdbrr replay <trace_dir> [--to <event>]

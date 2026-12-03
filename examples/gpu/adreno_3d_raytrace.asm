@@ -11,8 +11,8 @@
 //   5. Verifies all 65,536 GPU pixels + 6 geometric scene landmarks (sky, sphere highlight, diffuse, shadow,
 //      lit ivory & charcoal checkerboard) and optionally writes a 196,623-byte P6 PPM via `--out <path.ppm>`
 //
-// Build (byte-for-byte identical under ./kyogre-selfhost and ./kyogre):
-//   ./kyogre-selfhost as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o adreno_3d_raytrace
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gpu/adreno_3d_raytrace.asm -o adreno_3d_raytrace
 //   chmod +x adreno_3d_raytrace && ./adreno_3d_raytrace [--out /tmp/adreno_3d.ppm]
 
 bits 64

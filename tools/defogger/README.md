@@ -5,7 +5,7 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 ## Rules
 
 - Everything that ships is Kyogre assembly: no libc, no C runtime, no dynamic loader. Use `std/` through `import` and `emit`.
-- Every exported routine has a `contract` block, and `kyogre advise --contracts` must report zero findings.
+- Every exported routine has a `contract` block, and `kyogre check --contracts` must report zero findings.
 - Host-architecture code is selected with `if_arch`. Target ISA decoding is selected by data: an x86-64 host decodes every ISA.
 - `core/`, `trace/`, `decode/`, `desc/` and `script/` make no OS calls. The caller supplies buffers and arenas.
 - Unknown stays unknown. A decoder that hits an unsupported encoding reports it as unknown and never guesses.
@@ -17,13 +17,20 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 `tools/defogger/build.mk` is included by the root `Makefile`:
 
 ```sh
-make defogger           # Build freestanding x86-64 defogger binary (via ./kyogre as --abi sysv_x64)
-make advise-defogger    # Run kyogre advise --abi sysv_x64 --contracts --strict on tools/defogger/main.asm
-make test-defogger      # Run all 29 Defogger suites (incl. 37-entry strict advise gate)
+make defogger           # Build freestanding x86-64 defogger binary (via ./kyogre build --target sysv_x64)
+make advise-defogger    # Run kyogre check --target sysv_x64 --contracts on tools/defogger/main.asm
+make test-defogger      # Run all 29 Defogger suites (incl. 37-entry strict check gate)
 make clean-defogger     # Remove defogger binary and depfile
 ```
 
 The same targets can also be invoked directly via `make -f tools/defogger/build.mk <target>`.
+
+## CLI
+
+```sh
+./defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
+           [-l|--list <FILE>] [-x|--script <FILE>] [-e|--command <CMD>] [-h|--help]
+```
 
 ## Module layout
 

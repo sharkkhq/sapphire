@@ -14,11 +14,11 @@
 
 if_abi sysv_x64
 
-import "../../std/mem.asm" as mem
-import "../../std/gfx/math3d.asm" as m3d
-import "../../std/gpu/types.asm" as gt
-import "../../std/gpu/mem.asm" as gmem
-import "../../std/gpu/backend.asm" as gpu
+import "std/mem.asm" as mem
+import "std/gfx/math3d.asm" as m3d
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/backend.asm" as gpu
 import "aquarium_shaders/vfxlab_shaders.asm" as vsh
 import "aquarium_shaders/vfxlab_data.asm" as vdat
 

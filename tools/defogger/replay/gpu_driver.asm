@@ -1,5 +1,5 @@
 // tools/defogger/replay/gpu_driver.asm — Standalone freestanding x86-64 `defogger-gpurep` CLI driver
-// Built with: ./kyogre as --abi sysv_x64 -I . tools/defogger/replay/gpu_driver.asm -o defogger-gpurep
+// Built with: ./kyogre build --target sysv_x64 tools/defogger/replay/gpu_driver.asm -o defogger-gpurep
 // Supports: plan, replay, goto submit, diff-replay, diff-cap.
 
 bits 64

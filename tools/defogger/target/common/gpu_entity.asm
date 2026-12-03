@@ -6,8 +6,8 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/mem.asm" as mem
-import "../../../../std/crypto/sha256.asm" as sha
+import "std/mem.asm" as mem
+import "std/crypto/sha256.asm" as sha
 import "types.asm" as ct
 import "../kfd/abi.asm" as kabi
 import "../kfd/client.asm" as kfd

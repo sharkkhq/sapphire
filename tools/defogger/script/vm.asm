@@ -5,7 +5,7 @@
 
 import "types.asm" as ks
 import "verifier.asm" as ver
-import "../../../std/fmt.asm" as fmt
+import "std/fmt.asm" as fmt
 
 if_arch x86
     bits 64

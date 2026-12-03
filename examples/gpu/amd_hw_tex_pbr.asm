@@ -6,7 +6,7 @@
 // 256-bit `SQ_IMG_RSRC` T# + 128-bit `SQ_IMG_SAMP` S#) and rendered on Radeon RX 6700 XT / 610M!
 //
 // Build & run:
-//   ./kyogre as --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm -o /tmp/amd_tex && chmod +x /tmp/amd_tex && /tmp/amd_tex
+//   ./kyogre build --target x86 examples/gpu/amd_hw_tex_pbr.asm -o /tmp/amd_tex && chmod +x /tmp/amd_tex && /tmp/amd_tex
 //   /tmp/amd_tex --ppm > /tmp/amd_tex.ppm
 
 bits 64

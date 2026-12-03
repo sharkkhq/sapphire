@@ -2,8 +2,8 @@
 // ZERO C compiler, ZERO linker, ZERO glslc/shaderc — composes Kyogre's zero-cost stdlib:
 // pe64, win32, cli, ppm, win32_io, win32_window, math3d, mesh, vulkan, spirv_emit, vk_rt, vk_win32.
 //
-// Build (byte-for-byte identical under ./kyogre and ./kyogre-selfhost):
-//   ./kyogre-selfhost asm --arch aarch64 -I . examples/gfx/vk_mesh.asm -o vk_mesh.exe
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gfx/vk_mesh.asm -o vk_mesh.exe
 // Usage on Windows:
 //   vk_mesh.exe                        (live 1280x720 window; SPACE pauses, ESC exits)
 //   vk_mesh.exe --snapshot out.ppm     (render 1 GPU frame, readback to CPU, save PPM)

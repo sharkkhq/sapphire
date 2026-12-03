@@ -65,5 +65,5 @@ Offline `"KGPU"` v1 transcripts support `TREC_RAW_IOCTL` (type `14`) carrying ra
 
 ## Building & Testing
 
-- Standalone driver: `./kyogre as --abi sysv_x64 -I . tools/defogger/capture/gpu_driver.asm -o defogger-gpu`
+- Standalone driver: `./kyogre build --target sysv_x64 tools/defogger/capture/gpu_driver.asm -o defogger-gpu`
 - Offline verification suite (covers `amdgpu`, `msm`/Adreno, and `dxg`/WSL2 transcripts): `bash tests/defogger/test_gpucap.sh` (also run by `make test-defogger`).

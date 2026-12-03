@@ -12,7 +12,7 @@
 
 ## Build & Usage
 
-`Makefile` builds `./kyogre_fuzz` as a freestanding AArch64 ELF64 binary (`./kyogre as --abi aapcs64 -I . tools/kyogre_fuzz/main.asm -o kyogre_fuzz`), and `make fuzz` verifies bit-identical determinism on `json` (`--seed 12345 --ops 200`) before running `--target all --seed 42`:
+`Makefile` builds `./kyogre_fuzz` as a freestanding AArch64 ELF64 binary (`./kyogre build --target aapcs64 tools/kyogre_fuzz/main.asm -o kyogre_fuzz`), and `make fuzz` verifies bit-identical determinism on `json` (`--seed 12345 --ops 200`) before running `--target all --seed 42`:
 
 ```bash
 make kyogre_fuzz
@@ -45,10 +45,10 @@ make fuzz
 | `gpu_mem` | `t_gpu_mem.asm` | 500 | `GpuPool`/`GpuArena` state-machine model checker (overlap, alignment, double-free, negative ops, 100% coalescing to 1 free block) |
 | `gpu_ir` | `t_gpu_ir.asm` | 1000 | Structured + raw random `ShaderIr` → `ir3` + `spirv` + `amd/rdna` lowering, native SPIR-V 1.0 structural/merge-CFG validator, 256B RDNA/`ir3` alignment & register/unit bounds, tight `cap` |
 | `gpu_pm4` | `t_gpu_pm4.asm` | 1500 | `GfxDrawDesc` + `Pm4Stream` atomic rollback on tight `cap` + native PM4 Type-4/Type-7 odd-parity packet decoder |
-| `asm_diff` | `t_cli.asm` | 80 | Structured + mutated AArch64/x86-64 `.asm` → `./kyogre` vs `./bootstrap/kyogre` crash/hang/exit-class/byte parity + `dis` check |
-| `shader_asm` | `t_cli.asm` | 80 | Structured + mutated `shader compute/vertex/fragment` → `./kyogre as` (`adreno_a7xx`/`spirv10`/`shader_ir`) crash/hang fuzzer |
+| `asm_diff` | `t_cli.asm` | 80 | Structured + mutated AArch64/x86-64 `.asm` → `./kyogre` vs `./bootstrap/kyogre` crash/hang/exit-class/byte parity + `disasm` check |
+| `shader_asm` | `t_cli.asm` | 80 | Structured + mutated `shader compute/vertex/fragment` → `./kyogre build` (`adreno_a7xx`/`spirv10`/`shader_ir`) crash/hang fuzzer |
 | `advise_diff` | `t_cli.asm` | 80 | Structured + mutated contract/frame `.asm` → `./kyogre advise --contracts` vs `./bootstrap/kyogre` parity |
-| `dis_diff` | `t_cli.asm` | 120 | Random 4..64B machine code → `./kyogre dis` vs `./bootstrap/kyogre dis` exit parity + AArch64 `dis1 -> as -> dis2` fixed-point soundness oracle (+ x86 crash/hang check) |
+| `dis_diff` | `t_cli.asm` | 120 | Random 4..64B machine code → `./kyogre disasm` vs `./bootstrap/kyogre disasm` exit parity + AArch64 `disasm1 -> build -> disasm2` fixed-point soundness oracle (+ x86 crash/hang check) |
 
 ## Extending with a New Target
 

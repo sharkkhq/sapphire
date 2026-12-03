@@ -18,9 +18,9 @@ The following are observations from this checkout, not assumptions from the proj
 
 | Evidence inspected | Consequence |
 |---|---|
-| `src/kyogre.asm` builds natively for the host via `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) in the root `Makefile`. (Originally, before the portable toolchain migration, it was AArch64-only.) | The assembler's **implementation host ABI** (`HOST_ABI`) is independent of its output target (`--arch`/`--abi`). On x86-64 hosts, `./kyogre` runs natively without QEMU. |
+| `src/kyogre.asm` builds natively for the host via `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) in the root `Makefile`. (Originally, before the portable toolchain migration, it was AArch64-only.) | The assembler's **implementation host ABI** (`HOST_ABI`) is independent of its output target (`--target`). On x86-64 hosts, `./kyogre` runs natively without QEMU. |
 | `src/x86_dis.asm` and `src/a64_dis.asm` are coupled to assembler-side state/output helpers. | Defogger uses standalone native structured decoder libraries in `tools/defogger/arch/{x86,a64,gpu}/` rather than coupling to assembler internals. |
-| `src/debug_info.asm` (`--defogger`, `--path-prefix-map`) emits post-layout, post-GC `.defogger` v1 sidecars (with hash-indexed string interning via `str_intern_ht`), read by `tools/defogger/provenance/sidecar.asm`. | Authoritative binary provenance (CPU + GPU shaders) without fragile listing text parsing. |
+| `src/debug_info.asm` (`-g`/`--defogger`, `--remap-path`) emits post-layout, post-prune `.defogger` v1 sidecars (with hash-indexed string interning via `str_intern_ht`), read by `tools/defogger/provenance/sidecar.asm`. | Authoritative binary provenance (CPU + GPU shaders) without fragile listing text parsing. |
 | `src/core_emit.asm` limits displayed instruction-byte columns; listings can abbreviate long encodings. | A listing is a source-location hint, not an authoritative source of all instruction bytes. Read actual ELF/raw bytes and verify file identity. |
 | `docs/assembly-guidance.md` specifies defined/preserved/unspecified/undefined contract states and source-machine-effect links. | Runtime validation must match existing contract semantics; snapshots alone cannot prove input definedness. |
 | `std/README.md` specifies zero-byte imports, explicit `emit`, caller-owned state, AAPCS64/SysV native ABI, and raw Linux errors. | Use the same ownership and composition model. Native ABI calling conventions do not imply linking libc. |
@@ -820,13 +820,13 @@ The root `Makefile` includes `tools/defogger/build.mk` directly (`DEFOGGER_BIN ?
 
 ```sh
 make defogger           # Build freestanding x86-64 defogger binary (tools/defogger/main.asm)
-make advise-defogger    # Run kyogre advise --abi sysv_x64 --contracts --strict on tools/defogger/main.asm
-make test-defogger      # Run all 29 Defogger suites via tools/run_suites.py --tier defogger (incl. 37-entry advise gate)
+make advise-defogger    # Run kyogre check --target sysv_x64 --contracts on tools/defogger/main.asm
+make test-defogger      # Run all 29 Defogger suites via tools/run_suites.py --tier defogger (incl. 37-entry check gate)
 make clean-defogger     # Remove defogger binary and build/defogger/defogger.d
 make check-full         # Full repo pre-push gate including advise-defogger and all 29 Defogger suites
 ```
 
-`tools/defogger/build.mk` assembles `tools/defogger/main.asm` with `--abi sysv_x64 -I . --depfile build/defogger/defogger.d -o defogger` using the native self-hosted `./kyogre` (built for `HOST_ABI` by `make kyogre`). Standalone subsystem drivers, stub images, and the QEMU TCG plugin (`--format elf64-obj`) are built and contract-checked by `tests/defogger/test_advise_gate.sh` and their respective `tests/defogger/test_*.sh` suites.
+`tools/defogger/build.mk` assembles `tools/defogger/main.asm` with `kyogre build --target sysv_x64 --deps build/defogger/defogger.d -o defogger` using the native self-hosted `./kyogre` (built for `HOST_ABI` by `make kyogre`). Standalone subsystem drivers, stub images, and the QEMU TCG plugin (`--emit obj`) are built and contract-checked by `tests/defogger/test_advise_gate.sh` and their respective `tests/defogger/test_*.sh` suites. The unified `defogger` CLI accepts `-h`/`--help`, `-g`/`--defogger <FILE>`, `-d`/`--source-dir <DIR>`, `-m`/`--map <FILE>`, `-l`/`--list <FILE>`, `-x`/`--script <FILE>`, and `-e`/`--command <CMD>`.
 
 All shipped executables use direct W^X ELF64 emission (`std/abi/elf64.asm`) with no `PT_INTERP`, no `DT_NEEDED`, and no libc/CRT dependency. Tests write scratch files under `build/defogger/` with EXIT cleanup.
 

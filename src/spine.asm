@@ -1,5 +1,5 @@
 // Host executable spine (ELF64 header, global state pin, _start bootstrap)
-// Supports AArch64 (--abi aapcs64) and x86-64 (--abi sysv_x64).
+// Supports AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
 
 if_arch aarch64
 elseif_arch x86
@@ -8,8 +8,8 @@ else
     assert 0
 end
 
-import "../std/abi/elf64.asm" as elf
-import "../std/abi/linux.asm" as lsys
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as lsys
 
 pin state @ sysv_x64:r15, aapcs64:x28
 

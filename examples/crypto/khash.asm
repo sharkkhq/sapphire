@@ -9,15 +9,15 @@
 bits 64
 org 0x400000
 
-import "../../std/abi/elf64.asm" as elf
-import "../../std/abi/linux.asm" as sys
-import "../../std/mem.asm" as mem
-import "../../std/os/linux.asm" as linux
-import "../../std/simd/cpu.asm" as cpu
-import "../../std/crypto/sha256.asm" as sha
-import "../../std/crypto/blake2b.asm" as b2b
-import "../../std/crypto/blake3.asm" as blake3
-import "../../std/crypto/argon2.asm" as a2
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
+import "std/simd/cpu.asm" as cpu
+import "std/crypto/sha256.asm" as sha
+import "std/crypto/blake2b.asm" as b2b
+import "std/crypto/blake3.asm" as blake3
+import "std/crypto/argon2.asm" as a2
 
 BENCH_BUF_B   = 1048576         // 1 MiB streaming buffer
 BENCH_ITERS   = 16              // 16 MiB hashed per algorithm

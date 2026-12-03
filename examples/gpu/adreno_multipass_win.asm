@@ -11,7 +11,7 @@
 //     and writes a 256x256 P6 PPM 100% byte-for-byte identical to Linux WSL2 `adreno_multipass_post`!
 //
 // Build:
-//   ./kyogre as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o adreno_multipass_bloom.exe
+//   ./kyogre build --target aarch64 examples/gpu/adreno_multipass_win.asm -o adreno_multipass_bloom.exe
 
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as w32

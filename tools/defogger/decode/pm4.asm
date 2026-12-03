@@ -10,7 +10,7 @@ bits 64
 
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
-import "../../../std/fmt.asm" as fmt
+import "std/fmt.asm" as fmt
 
 // ---- View Mode Bitmask ----
 PM4_VIEW_SYMBOLIC       = 1 << 0

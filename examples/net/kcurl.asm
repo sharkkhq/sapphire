@@ -11,12 +11,12 @@
 bits 64
 org 0x400000
 
-import "../../std/abi/elf64.asm" as elf
-import "../../std/abi/linux.asm" as sys
-import "../../std/os/linux.asm" as linux
-import "../../std/net/http.asm" as http
-import "../../std/net/dns.asm" as dns
-import "../../std/os/net_linux.asm" as net
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "std/net/http.asm" as http
+import "std/net/dns.asm" as dns
+import "std/os/net_linux.asm" as net
 
 REQ_CAP  = 4096
 RESP_CAP = 65536

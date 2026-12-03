@@ -19,7 +19,7 @@ All shipped components are written in pure freestanding Kyogre x86-64 assembly w
 | `tools/defogger/replay/controller.asm` | Session controller binding `RevCtx` + in-memory KIDX sidecar (`ctrl_open`, `ctrl_close`) |
 | `tools/defogger/replay/commands.asm` | Command registration table (`kdbr_cmd_table`, `kdbr_lookup_cmd`) for Lane A (`tools/defogger/main.asm`) |
 | `tools/defogger/replay/rec_driver.asm` | Standalone CLI driver `defogger-rec` (`record`, `replay`, `qemu-ingest`, `qemu-ctl`) |
-| `tools/defogger/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--format elf64-obj` + `ld -shared`, zero libc) |
+| `tools/defogger/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--emit obj` + `ld -shared`, zero libc) |
 | `tools/defogger/adapters/qemu/ingest.asm` | QEMU TCG binary event stream → KTR v1 + deterministic CRC32C hash |
 | `tools/defogger/replay/qemu.asm` | QEMU `rr=replay` RSP reverse helpers (`bs`, `bc`) over `tools/defogger/target/rsp` |
 | `tools/defogger/replay/qemu_ctl.asm` | QEMU RSP reverse controller module (`defogger-rec qemu-ctl`: `si`, `cont`, `bs`, `bc`, `hbp`, `rmhbp`, `reg`, `mem`) |
@@ -75,7 +75,7 @@ No new `EVT_*` kinds were added to `tools/defogger/api/event.asm`. All events us
 ### 4.1 Pure-Kyogre-Asm TCG Plugin (`libkdb_tcg.so`)
 Built without libc or GLib:
 ```sh
-./kyogre as --arch x86 --abi sysv_x64 --format elf64-obj -I . \
+./kyogre build --target sysv_x64 --emit obj \
     tools/defogger/adapters/qemu/plugin.asm -o libkdb_tcg.o
 ld -shared libkdb_tcg.o -o libkdb_tcg.so
 ```

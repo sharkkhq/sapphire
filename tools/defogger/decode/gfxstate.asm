@@ -8,9 +8,9 @@
 if_arch x86_64
 bits 64
 
-import "../../../std/crypto/sha256.asm" as sha
-import "../../../std/gpu/amd/pm4_regs.asm" as pm4r
-import "../../../std/gpu/amd/gfx10_3d_regs.asm" as g3d
+import "std/crypto/sha256.asm" as sha
+import "std/gpu/amd/pm4_regs.asm" as pm4r
+import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "../provenance/sidecar.asm" as sidecar

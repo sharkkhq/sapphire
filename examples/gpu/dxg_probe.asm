@@ -2,8 +2,8 @@
 // ZERO libc, ZERO libdxcore.so, ZERO Mesa/Vulkan/D3D12 — pure selfhosted Kyogre assembly
 // talking directly to /dev/dxg via Linux SYS_OPENAT / SYS_IOCTL.
 //
-// Build (byte-for-byte identical under ./kyogre-selfhost and ./kyogre):
-//   ./kyogre-selfhost as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o dxg_probe
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gpu/dxg_probe.asm -o dxg_probe
 //   chmod +x dxg_probe && ./dxg_probe
 
 bits 64

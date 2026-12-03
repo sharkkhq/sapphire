@@ -124,7 +124,7 @@ Command: enumerate and `cat /sys/class/drm/renderD{128,129}/device/fw_version/*`
 From the session scratch directory:
 
 ```sh
-timeout 30s nice -n 10 /home/sky/Projects/kyogre/kyogre as --arch x86 \
+timeout 30s nice -n 10 /home/sky/Projects/kyogre/kyogre build --target x86 \
   -I /home/sky/Projects/kyogre-wt/kdb \
   /home/sky/Projects/kyogre-wt/kdb/examples/gpu/amd_phase1.asm -o amd_phase1
 wc -c amd_phase1

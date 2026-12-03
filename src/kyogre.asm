@@ -4,11 +4,11 @@
 org 0x400000
 include once "spine.asm"
 
-import "../std/abi/linux.asm" as lsys
-import "../std/gpu/shader_ir.asm" as shir
-import "../std/gpu/adreno/ir3.asm" as gpu_ir3
-import "../std/gpu/spirv.asm" as gpu_spv
-import "../std/gpu/amd/rdna.asm" as gpu_rdna
+import "std/abi/linux.asm" as lsys
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/ir3.asm" as gpu_ir3
+import "std/gpu/spirv.asm" as gpu_spv
+import "std/gpu/amd/rdna.asm" as gpu_rdna
 
 // ---- Architecture & Mode Constants ----
 ARCH_X86     = 0

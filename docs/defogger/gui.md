@@ -2,7 +2,7 @@
 
 Freestanding, pure Kyogre x86-64 assembly, **CPU-rendered Wayland GUI** for `defogger`. Zero libc, zero libwayland, zero `/dev/dri` or GPU dependencies (rendering is strictly isolated from any GPU being debugged via `wl_shm` XRGB8888 buffers).
 
-All **279 routines** in `defogger-gui` (including shared KTR/KIDX/DFGR/KHD/x86/A64/offline-model, TrueType rasterizer, XKB keymap compiler, and path-elision libraries) are verified by `kyogre advise --strict --contracts --arch x86 --abi sysv_x64` with **0 violated, 0 unproven, and 0 findings**.
+All **279 routines** in `defogger-gui` (including shared KTR/KIDX/DFGR/KHD/x86/A64/offline-model, TrueType rasterizer, XKB keymap compiler, and path-elision libraries) are verified by `kyogre check --contracts --target sysv_x64` with **0 violated, 0 unproven, and 0 findings**.
 
 ## 1. Architecture & Module Ownership
 
@@ -57,7 +57,7 @@ All **279 routines** in `defogger-gui` (including shared KTR/KIDX/DFGR/KHD/x86/A
 
 ```sh
 # Build standalone defogger-gui
-nice -n 10 ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/gui_driver.asm -o defogger-gui
+nice -n 10 ./kyogre build --target sysv_x64 --prune tools/defogger/ui/gui_driver.asm -o defogger-gui
 
 # Run full GUI test suite (runs strictly inside isolated headless offscreen Wayland sandbox)
 nice -n 10 bash tests/defogger/test_gui.sh

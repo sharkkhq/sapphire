@@ -13,7 +13,7 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/str.asm" as str
+import "std/str.asm" as str
 import "../../platform/linux/io.asm" as io
 import "../../trace/format.asm" as kfmt
 import "../../trace/writer.asm" as wr

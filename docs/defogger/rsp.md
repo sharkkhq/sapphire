@@ -11,7 +11,7 @@ Pure Kyogre x86-64 assembly GDB Remote Serial Protocol (RSP) client, bounded `ta
 | `tools/defogger/target/rsp/xml.asm` | `qXfer:features:read` pagination + iterative bounded `target.xml` parser (`<architecture>`, `<feature>`, `<reg>`, `<xi:include>`) and `qXfer:memory-map:read` memory-map parser (`fetch_memory_map`, `memmap_find_region`) | None (vtable) |
 | `tools/defogger/target/rsp/client.asm` | High-level RSP operations: `qSupported`, `QStartNoAckMode`, `QNonStop`/`vStopped`, `vCont?`, `?`, `g`/`G`, `p`/`P`, `rsp_read_regs_bulk`, `m`/`M`/`X`, `c`/`s`/`vCont`, `bs`/`bc` (`rsp_reverse_step`/`rsp_reverse_continue`), `Z0`–`Z4`/`z`, `H`, `qfThreadInfo`/`qsThreadInfo`, `T`/`S`/`W`/`X` stop replies, `O` console packets, `qRcmd`, `D`/`D;pid`, `k`, Ctrl-C | None (vtable) |
 | `tools/defogger/target/rsp/transport_linux.asm` | Linux TCP loopback (`127.0.0.1:port`, `TCP_NODELAY`) and Unix-domain socket (`AF_UNIX`) implementation of `RspTransport`, with optional hex transcript logging | Linux sockets |
-| `tools/defogger/target/rsp/rspcli.asm` | Standalone native x86-64 CLI driver (`--tcp`, `--unix`, `--transcript`, `-ex`) | Linux I/O |
+| `tools/defogger/target/rsp/rspcli.asm` | Standalone native x86-64 CLI driver (`--tcp`, `--unix`, `--transcript`, `-e`/`--command`) | Linux I/O |
 | `tools/defogger/target/rsp/mock_test.asm` | Pure-assembly mock-peer replay & protocol stress tests | Linux file/stdout |
 
 ## Conceptual Mapping to `tools/defogger/core` & `tools/defogger/target/linux`
@@ -46,7 +46,7 @@ bash tests/defogger/test_rsp.sh
 ```
 
 This verifies:
-1. `kyogre advise --strict --contracts` reports 0 contract violations, 0 `[UNPROVEN]` routines, and 0 findings on `rspcli.asm` and `mock_test.asm` (indirect transport/console callbacks carry `// advise:contract` annotations).
+1. `kyogre check --contracts` reports 0 contract violations, 0 `[UNPROVEN]` routines, and 0 findings on `rspcli.asm` and `mock_test.asm` (indirect transport/console callbacks carry `// advise:contract` annotations).
 2. Byte-identical deterministic ELF64 assembly of `rspcli`.
 3. Pure-assembly mock-peer replay of `tests/defogger/fixtures/protocols/qemu_a64_golden.rsp` (both normal reads and 1-byte split reads at every boundary), corrupted checksum NAK/retransmit, no-ack mode, RLE + escaping + overflow protection, binary `X`, `O` console packets, unavailable `xx` registers, `qRcmd`, Ctrl-C `0x03`, and bounded XML entity/depth rejections.
 4. Live headless TCG QEMU integration against 4 Kyogre-built guest fixtures in `tests/defogger/fixtures/bare/`:

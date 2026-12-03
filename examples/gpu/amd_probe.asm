@@ -3,7 +3,7 @@
 // prefers the discrete AMD RDNA GPU, and prints hardware telemetry + live GPU timestamp.
 //
 // Build & run:
-//   ./kyogre as --arch x86 -I . examples/gpu/amd_probe.asm -o /tmp/amd_probe && chmod +x /tmp/amd_probe && /tmp/amd_probe
+//   ./kyogre build --target x86 examples/gpu/amd_probe.asm -o /tmp/amd_probe && chmod +x /tmp/amd_probe && /tmp/amd_probe
 
 bits 64
 org 0x400000

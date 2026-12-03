@@ -1,10 +1,10 @@
 // examples/gpu/amd_pbr_viewer.asm — Zero-Copy DMA-BUF Bare-Metal PBR Viewer on Unified Kyogre Graphics API
 // ZERO Vulkan, ZERO OpenGL, ZERO Mesa, ZERO libwayland-client, ZERO libX11, ZERO libc, ZERO vendor register headers!
 // Build:
-//   ./kyogre as --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm -o /tmp/amd_pbr_viewer
+//   ./kyogre build --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm -o /tmp/amd_pbr_viewer
 //
 // Showcases the unified zero-overhead Kyogre Graphics API:
-//   - Assembly-time `--abi sysv_x64 --gpu amd_rdna2` backend & math selection (`*_gpu*` / `*_abi*`)
+//   - Assembly-time `--target sysv_x64 --gpu amd_rdna2` backend & math selection (`*_gpu*` / `*_abi*`)
 //   - `emit viewer_vs as gpu.target` / `emit viewer_fs as gpu.target` + `gpu.SHADER_ALIGN` / `gpu.DEPTH_ALIGN`
 //   - Unified 3D pass API (`gpu.cmd_begin_pass`, `gpu.cmd_set_viewport`, `gpu.cmd_draw_fast`, `gpu.cmd_end_pass`, `gpu.tex_write_desc`)
 //   - Zero-copy N-slot async DMA-BUF swapchain (`std/gpu/swapchain.asm`: Wayland DMA-BUF + X11/SHM fallback + 32px chrome)

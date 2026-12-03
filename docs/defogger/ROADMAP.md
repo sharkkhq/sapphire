@@ -74,7 +74,7 @@ All seven lanes merged. `test-defogger` runs 10 suites (ptrace, cli, ktr, khd, p
 
 ## Wave 3 (complete, merged into `kdb`)
 
-Wave 3 added two extra lanes: J moved import aliases to file scope, and K added the strict `advise` gate. `test-defogger` starts with `tests/defogger/test_advise_gate.sh`: `kyogre advise --strict --contracts` over all 22 entry points, with no allowlist. Other results: exact instruction-level recording with reverse debugging; QEMU TCG plugin and icount record/replay; rr-style native replay at about 1.2× native; PMC/IBS/LBR source attribution; a TUI that navigates 1e8 events in under 54 µs; runtime contracts plus x86↔A64 and RDNA2↔RDNA3 differential debugging; SMP bare-metal stubs with full vector state; zero-residual A64 decoding; µs-level `last_write`/`find_next`.
+Wave 3 added two extra lanes: J moved import aliases to file scope, and K added the strict `check` gate. `test-defogger` starts with `tests/defogger/test_advise_gate.sh`: `kyogre check --contracts` over all 22 entry points, with no allowlist. Other results: exact instruction-level recording with reverse debugging; QEMU TCG plugin and icount record/replay; rr-style native replay at about 1.2× native; PMC/IBS/LBR source attribution; a TUI that navigates 1e8 events in under 54 µs; runtime contracts plus x86↔A64 and RDNA2↔RDNA3 differential debugging; SMP bare-metal stubs with full vector state; zero-residual A64 decoding; µs-level `last_write`/`find_next`.
 
 **Lesson:** lanes that pass in isolation can break each other at merge time (stack budgets, format changes). Every merge must run the full gated `test-defogger`, and widening a contract is never an acceptable fix.
 
@@ -94,7 +94,7 @@ Wave 3 added two extra lanes: J moved import aliases to file scope, and K added 
 
 ## Wave 4 (complete, merged into `kdb`)
 
-One `defogger` binary (421 KiB) carries every command: record, reverse, rr, perf, contract, diff, tui and target. The live TUI and a pure-asm CPU-rendered Wayland GUI share one view model; GUI tests run only in the offscreen sandbox. Decoders: RDNA2/3, ir3 and SPIR-V; x86 and AArch64 at zero residuals (including SVE2 and SME2). The stubs carry full SVE/SME state at any vector length, with KDP bulk transfer. Native replay handles multi-threaded programs and verifies xstate. The streaming recorder costs 12 B/insn. Differential debugging slices back to the root cause. Kscript compiles in an arena (stack 21.6 KiB → 320 B). `--path-prefix-map` plus hash-verified source lookup makes sidecars reproducible. Gate: 24 entries, 20 suites.
+One `defogger` binary (421 KiB) carries every command: record, reverse, rr, perf, contract, diff, tui and target. The live TUI and a pure-asm CPU-rendered Wayland GUI share one view model; GUI tests run only in the offscreen sandbox. Decoders: RDNA2/3, ir3 and SPIR-V; x86 and AArch64 at zero residuals (including SVE2 and SME2). The stubs carry full SVE/SME state at any vector length, with KDP bulk transfer. Native replay handles multi-threaded programs and verifies xstate. The streaming recorder costs 12 B/insn. Differential debugging slices back to the root cause. Kscript compiles in an arena (stack 21.6 KiB → 320 B). `--remap-path` plus hash-verified source lookup makes sidecars reproducible. Gate: 24 entries, 20 suites.
 
 ### Original wave 4 backlog
 

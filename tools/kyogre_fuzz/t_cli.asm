@@ -2,9 +2,9 @@
 // Subprocess differential & crash/hang fuzz targets in 100% pure Kyogre assembly:
 //   - "asm_diff"    : generates structured + mutated AArch64/x86-64 .asm -> runs BOTH ./kyogre
 //                     and ./bootstrap/kyogre; asserts zero crashes/hangs, matching exit class,
-//                     byte-identical emitted binaries when valid, and clean ./kyogre dis!
+//                     byte-identical emitted binaries when valid, and clean ./kyogre disasm!
 //   - "shader_asm"  : generates structured + mutated `shader compute/vertex/fragment` .asm ->
-//                     runs ./kyogre as targeting adreno_a7xx & spirv10; asserts zero crashes/hangs!
+//                     runs ./kyogre build targeting adreno_a7xx & spirv10; asserts zero crashes/hangs!
 //   - "advise_diff" : generates structured + mutated AArch64 contract/frame .asm -> runs BOTH
 //                     ./kyogre advise --contracts and ./bootstrap/kyogre advise --contracts;
 //                     asserts zero crashes/hangs and exit-class parity!
@@ -107,7 +107,7 @@ c_err_crash:  byte "cli: ./kyogre CRASHED or TIMED OUT (signal/timeout < 0)!", 0
 c_err_c17cr:  byte "cli: ./bootstrap/kyogre CRASHED or TIMED OUT!", 0
 c_err_exit:   byte "cli: selfhost vs C17 exit-class mismatch (0 vs non-zero)", 0
 c_err_diff:   byte "cli: selfhost vs C17 emitted DIFFERENT bytes on valid input!", 0
-c_err_dis:    byte "cli: ./kyogre dis crashed or failed on valid binary!", 0
+c_err_dis:    byte "cli: ./kyogre disasm crashed or failed on valid binary!", 0
 c_err_disdiff: byte "cli: dis -> re-assemble round-trip FAILED or MISMATCHED original bytes!", 0
 c_f_disasm:   byte "/dev/shm/kyogre_fuzz_dis.asm", 0
 
@@ -193,7 +193,7 @@ fuzz_asm_diff_one:
         bl fc.fuzz_write_file
         cbz x0, .done_ok
 
-        // Build argv for ./kyogre as --arch <arch> /dev/shm/kyogre_fuzz_in.asm -o /dev/shm/kyogre_fuzz_sh.bin
+        // Build argv for ./kyogre build --target <arch> /dev/shm/kyogre_fuzz_in.asm -o /dev/shm/kyogre_fuzz_sh.bin
         add x25, sp, frame.argv
         adr x0, c_exe_sh
         str x0, [x25, 0]
@@ -276,7 +276,7 @@ fuzz_asm_diff_one:
         b.ne .bad_diff
 
     .dis_chk:
-        // Also verify `./kyogre dis` on the emitted binary never crashes!
+        // Also verify `./kyogre disasm` on the emitted binary never crashes!
         cbz x26, .ok_inc
         adr x0, c_exe_sh
         str x0, [x25, 0]
@@ -605,7 +605,7 @@ fuzz_advise_diff_one:
     ret
 
 // ---- Target 4: fuzz_dis_diff_one(x0=FuzzCtx*, x1=op_idx) -> x0=0 ok / 1 fail ----
-// Feeds raw random machine-code bytes (4..64B) to BOTH ./kyogre dis and ./bootstrap/kyogre dis
+// Feeds raw random machine-code bytes (4..64B) to BOTH ./kyogre disasm and ./bootstrap/kyogre disasm
 // on AArch64 & x86-64, asserting zero crashes/hangs and BYTE-IDENTICAL disassembly output!
 align 4
 fuzz_dis_diff_one:
@@ -686,7 +686,7 @@ fuzz_dis_diff_one:
         cbnz x23, .d_ok_x86             // x86: verified zero crash/hang & exit parity
 
         // AArch64 SOUNDNESS ORACLE: strip "XXXXXXXX:  YYYYYYYY   " prefix from every line of
-        // `./kyogre dis` output, re-assemble with `./kyogre as --arch aarch64`, and verify the
+        // `./kyogre disasm` output, re-assemble with `./kyogre build --target aarch64`, and verify the
         // re-assembled bytes match the EXACT original random 32-bit machine words BIT-FOR-BIT!
         ldr x26, [x19, fc.FuzzCtx.out0_rw_start] // raw dis text
         adr x0, c_f_sh
@@ -769,7 +769,7 @@ fuzz_dis_diff_one:
         cmp x0, x24
         b.ne .d_diff
 
-        // Run `./kyogre dis --arch aarch64 --org 0x200000000 /dev/shm/kyogre_fuzz_c17.bin` -> c_f_sh
+        // Run `./kyogre disasm --target aarch64 --org 0x200000000 /dev/shm/kyogre_fuzz_c17.bin` -> c_f_sh
         // and verify FIXED-POINT: stripped mnemonics/operands of dis2 == dis1 BYTE-FOR-BYTE!
         adr x0, c_exe_sh
         str x0, [x25, 0]

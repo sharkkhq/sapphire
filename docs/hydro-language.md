@@ -42,8 +42,8 @@ One language grammar and typechecker governs both domains; hardware differences 
 Kyogre assembly's core invariant is *"abstract notation, never machine behavior."* Hydro preserves that discipline at the next layer up without pretending to be assembly:
 
 1. **Hydro chooses registers, spill slots, and instruction recipes deterministically** according to a documented lowering policy.
-2. **Emitted Kyogre `.asm` and `ShaderIrOp[]` are first-class artifacts.** Every instruction, frame slot, register move, clobber, constant materialization, portable IR vreg footprint, and backend register count is inspectable (`--expand`, `--list`, `--map`, `--shader-stats`).
-3. **`kyogre advise --contracts --strict` is the CPU translation-validation gate** (auto-generated `contract` per function); **`max_vregs` + uniformity + target capability checks at `emit`** are the GPU gates.
+2. **Emitted Kyogre `.asm` and `ShaderIrOp[]` are first-class artifacts.** Every instruction, frame slot, register move, clobber, constant materialization, portable IR vreg footprint, and backend register count is inspectable (`kyogre expand`, `--list`, `--map`, `--shader-stats`).
+3. **`kyogre check --contracts` is the CPU translation-validation gate** (auto-generated `contract` per function); **`max_vregs` + uniformity + target capability checks at `emit`** are the GPU gates.
 4. **No hidden runtime.** Hydro never silently emits `malloc`, `memcpy`, division helpers, stack probes, GPU submission code, RTTI, exception tables, or hidden startup code.
 5. **Small enough to self-host.** The grammar is LL(1) + Pratt expressions; the entire compiler is designed to fit comfortably as a compact frontend targeting Kyogre `.asm` and `ShaderIrOp`.
 
@@ -352,8 +352,8 @@ source.hydro
   ▼
 source.asm   (readable Kyogre assembly: struct, contract, do portable, frame)
   │
-  ├─► kyogre as --abi <profile> [--format raw|elf64-obj] [--gc] [--list] [--map]
-  └─► kyogre advise --abi <profile> --contracts --strict   (translation validation)
+  ├─► kyogre build --target <profile> [--emit bin|obj] [--prune] [--list] [--map]
+  └─► kyogre check --target <profile> --contracts          (translation validation)
 ```
 
 ### 7.2 Register Allocation & Frame Policy (Two-Stage Evolution)
@@ -373,7 +373,7 @@ A pure lexical register allocator breaks down on loops, joins, and live-across-c
 #### Tier 1 — Deterministic Linear Scan (Planned Optimization)
 - Computes CFG liveness over a tiny typed CFG IR and promotes hot call-crossing scalar locals into callee-saved registers (`abi.s0..sK`, where `K` excludes any `pin`-reserved physical registers on the active target profile).
 - Spills to named `frame locals(...)` slots only when live pressure exceeds the available pool, and weighs callee-saved prologue/epilogue cost against single-use spills.
-- Preserves 100% deterministic, readable `.asm` output and passes the exact same `kyogre advise --contracts --strict` gate.
+- Preserves 100% deterministic, readable `.asm` output and passes the exact same `kyogre check --contracts` gate.
 
 ### 7.3 Exact Lowering Rules & Invariants
 
@@ -419,7 +419,7 @@ end
 - `outputs` = `abi.ret0` (or `abi.ret0, abi.ret1`, or `none`).
 - `clobbers` = volatile registers and flags written by the lowered body and transitive callees.
 - `stack_max` / `stack_net` = derived statically from the emitted `frame` and callee contracts (recursive cycles omit `stack_max`, matching `src/expr.asm`).
-- **Honest proof boundary:** `kyogre advise --contracts --strict` proves register preservation, ABI clobber discipline, and per-activation stack balance. It does *not* prove pointer validity, bounds safety, or recursive call depth; imported contracts are assumed until checked in the same build unit.
+- **Honest proof boundary:** `kyogre check --contracts` proves register preservation, ABI clobber discipline, and per-activation stack balance. It does *not* prove pointer validity, bounds safety, or recursive call depth; imported contracts are assumed until checked in the same build unit.
 
 ---
 
@@ -451,7 +451,7 @@ extern "asm" function tok_ptr(toks: *Token, idx: usize): *Token = "lexer.tok_ptr
 extern "c"   function write(fd: i32, buf: *const u8, len: usize): isize = "write"
 ```
 
-- `extern "asm"` resolves against the imported Kyogre module's `contract` (failing `--strict` if no contract exists).
+- `extern "asm"` resolves against the imported Kyogre module's `contract` (failing `kyogre check` if no contract exists).
 - `extern "c"` uses the target profile's C calling convention (clobbers `abi.volatile`, 0 or 1 return value, never modifies Hydro `pin` registers).
 
 ### 8.2 Regions, Placement, and Conditional Target Arms
@@ -620,7 +620,7 @@ Arena__alloc8:
 Notice:
 - Zero stack traffic, zero prologue/epilogue (`stack_max 0`, `stack_net 0`).
 - `ret_ptr := cur; ret_ok = 1` writes outputs *after* the last read of `self`, `size`, and `pad`, so `aapcs64` (`arg0≡ret0, arg1≡ret1`) and `sysv_x64` (`arg2≡ret1`) register overlaps are completely safe.
-- `kyogre advise --abi aapcs64 --contracts --strict` and `--abi sysv_x64` both prove it directly.
+- `kyogre check --target aapcs64 --contracts` and `--target sysv_x64` both prove it directly.
 
 ---
 

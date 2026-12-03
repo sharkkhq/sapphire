@@ -12,8 +12,8 @@ Scope:
 
 Checks:
   1. Encoding parity (byte-identical vs both GNU as and LLVM mc)
-  2. Decoding text parity (kyogre dis text vs GNU objdump & llvm-mc --disassemble
-     under explicit documented normalization) + round-trip via kyogre as
+  2. Decoding text parity (kyogre disasm text vs GNU objdump & llvm-mc --disassemble
+     under explicit documented normalization) + round-trip via kyogre build
   3. Large randomized + structured encoding-class sweep (default 25k, --full 200k)
      with strict text-parity check on decoded words and classification of every
      Kyogre-unknown word (oracle-unallocated / base-ISA / deferred-with-reason / MISSING=FAIL)
@@ -1115,7 +1115,7 @@ def _disasm_kyogre(kyogre: str, words: List[int], tmpdir: str, tag: str) -> List
     r = subprocess.run([kyogre, "disasm", "--target", "aarch64", "--format", "asm", binf],
                        capture_output=True, text=True)
     if r.returncode != 0:
-        raise RuntimeError(f"kyogre dis failed: {r.stderr}")
+        raise RuntimeError(f"kyogre disasm failed: {r.stderr}")
     out = []
     for ln in r.stdout.splitlines():
         s = ln.strip()
@@ -1280,7 +1280,7 @@ def _batch_probe_llvm_fpsimd(lines: List[str]) -> Tuple[List[bool], Dict[int, st
 
 def _batch_probe_kyogre_fpsimd(kyogre: str, lines: List[str], tmpdir: str) -> Tuple[List[bool], Dict[int, str]]:
     """
-    Fast batch acceptance probe using `./kyogre as --arch aarch64`.
+    Fast batch acceptance probe using `./kyogre build --target aarch64`.
     Iterates on surviving lines per chunk so pass-2 errors are caught even
     when pass-1 parse errors exist in the same chunk.
     """

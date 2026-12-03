@@ -1,7 +1,7 @@
 # Defogger GPU Performance Analysis (`gpuperf`)
 
 Status: **Implemented (Wave 7, Lane C)**
-Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`kyogre advise --abi sysv_x64 --strict --contracts`: 0 violated, 0 unproven, 0 findings).
+Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`kyogre check --target sysv_x64 --contracts`: 0 violated, 0 unproven, 0 findings).
 Targets: **AMD RDNA2 (GFX10.3)** — Navi 22 `gfx1032` (`/dev/dri/renderD128`) and Raphael `gfx1036` (`/dev/dri/renderD129`).
 
 ---
@@ -148,7 +148,7 @@ To build and re-run the offline or opt-in live iGPU suite:
 
 ```bash
 # Build standalone driver
-./kyogre as --abi sysv_x64 -I . tools/defogger/capture/gpuperf_driver.asm -o defogger-gpuperf
+./kyogre build --target sysv_x64 tools/defogger/capture/gpuperf_driver.asm -o defogger-gpuperf
 
 # Offline suite (default, also run by `make test-defogger`)
 bash tests/defogger/test_gpuperf.sh

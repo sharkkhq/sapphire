@@ -47,7 +47,7 @@
 
 ## Disassembly Text-Parity Normalization Rules
 
-`tools/isa_audit/x86_gp.py` checks `kyogre dis` output text directly against `llvm-mc --disassemble -output-asm-variant=1` (and GNU `objdump -M intel` during the decode sweep). Every normalization rule is explicit and justified:
+`tools/isa_audit/x86_gp.py` checks `kyogre disasm` output text directly against `llvm-mc --disassemble -output-asm-variant=1` (and GNU `objdump -M intel` during the decode sweep). Every normalization rule is explicit and justified:
 
 1. **Syntax & formatting:** lowercase, collapse whitespace, strip `ptr` / `short` / `near`, normalize `xmmword` -> `oword` (Kyogre 128-bit memory keyword), normalize `seg:[expr]` <-> `[seg:expr]`, normalize `scale*idx` <-> `idx*scale`, drop redundant `*1` and `+ 0x0`, canonicalize hex/decimal and signed/unsigned immediate equivalence modulo operand width.
 2. **Kyogre style rules (deliberate):**

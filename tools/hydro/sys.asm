@@ -1,8 +1,8 @@
 // tools/hydro/sys.asm — System runtime, bump allocator, file I/O, strings, diagnostics, output buffer
-// Portable across AArch64 (--abi aapcs64) and x86-64 (--abi sysv_x64).
+// Portable across AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
 // All non-exiting functions preserve callee-saved regs, `state`, and `x8` on AArch64.
 
-import "../../std/abi/linux.asm" as lsys
+import "std/abi/linux.asm" as lsys
 
 // ---- Function Contracts ----
 

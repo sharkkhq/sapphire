@@ -16,7 +16,7 @@
 //      verifies the hero frame headlessly with `--snapshot <path.ppm>`
 //
 // Build:
-//   ./kyogre as --arch aarch64 -I . examples/gpu/adreno_gltf_viewer_win.asm -o adreno_gltf_viewer.exe
+//   ./kyogre build --target aarch64 examples/gpu/adreno_gltf_viewer_win.asm -o adreno_gltf_viewer.exe
 // Usage on Windows 11 ARM64:
 //   adreno_gltf_viewer.exe                        (live interactive 640x640 window; SPACE=pause, ESC=exit)
 //   adreno_gltf_viewer.exe --snapshot out.ppm     (headless hero-frame verify + 384x384 P6 PPM)

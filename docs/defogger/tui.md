@@ -2,7 +2,7 @@
 
 Freestanding, pure Kyogre x86-64 assembly terminal user interface for `defogger`, implementing a double-buffered damage-tracked terminal engine, tiling pane manager, command line with history and completion, and 8 strictly virtualized views.
 
-All 262 routines in `defogger-tui` (including imported KTR/KIDX/DFGR/KHD/x86/A64 and path-elision libraries) are verified by `kyogre advise --abi sysv_x64 --contracts` with **0 findings and 0 UNPROVEN**.
+All 262 routines in `defogger-tui` (including imported KTR/KIDX/DFGR/KHD/x86/A64 and path-elision libraries) are verified by `kyogre check --target sysv_x64 --contracts` with **0 findings and 0 UNPROVEN**.
 
 ## 1. Architecture & Module Ownership
 
@@ -97,7 +97,7 @@ Each `UiCmdEntry` holds `{ name_ptr, name_len, help_ptr, help_len, handler }` wh
 
 ```sh
 # Build standalone defogger-tui
-nice -n 10 ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/tui_driver.asm -o defogger-tui
+nice -n 10 ./kyogre build --target sysv_x64 --prune tools/defogger/ui/tui_driver.asm -o defogger-tui
 
 # Interactive offline session
 ./defogger-tui --ktr trace.ktr --kidx trace.kidx --defogger prog.defogger --code prog.bin --src prog.asm --khd amd_pm4.khd

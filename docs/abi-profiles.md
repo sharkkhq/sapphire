@@ -4,44 +4,54 @@ Kyogre keeps **zero runtime mechanisms and zero runtime overhead** across all ta
 
 ---
 
-## 1. First-Class ABI Profiles (`--abi`)
+## 1. First-Class Target & ABI Profiles (`--target`)
 
-Pass `--abi <profile>` to `kyogre as|asm` or `kyogre advise`. Omitting `--abi` preserves raw, ABI-free assembly (`ABI_NONE`).
+Pass `--target <canonical>` to `kyogre build`, `kyogre check`, `kyogre advise`, or `kyogre expand`. Omitting `--target` (or passing a raw architecture target `--target x86` or `--target aarch64`) preserves raw, ABI-free assembly (`ABI_NONE`).
 
-| Canonical Profile | Accepted Aliases | Architecture | Data Model | Shadow Space |
+CLI `--target` accepts **strictly canonical names** (no CLI aliases):
+
+| Canonical `--target` | In-Source `if_abi` / `if_arch` Predicates | Architecture | Data Model | Shadow Space |
 | --- | --- | --- | --- | --- |
-| `sysv_x64` | `linux_x86_64`, `sysv_amd64`, `sysv`/`linux` (on x86) | `x86` (64-bit) | LP64 (`c_long = 8`) | `0` |
-| `win64_x64` | `windows_x86_64`, `win64`/`windows` (on x86) | `x86` (64-bit) | LLP64 (`c_long = 4`) | `32` |
-| `aapcs64` | `linux_aarch64`, `sysv_aarch64`, `sysv`/`linux` (on aarch64) | `aarch64` | LP64 (`c_long = 8`) | `0` |
-| `win64_a64` | `windows_aarch64`, `win_arm64`, `win64`/`windows` (on aarch64) | `aarch64` | LLP64 (`c_long = 4`) | `0` |
-| `darwin_a64` | `macos_aarch64`, `darwin`/`macos` (on aarch64) | `aarch64` | LP64 (`c_long = 8`) | `0` |
-| `darwin_x64` | `macos_x86_64`, `darwin`/`macos` (on x86) | `x86` (64-bit) | LP64 (`c_long = 8`) | `0` |
+| `sysv_x64` | `sysv_x64`, `sysv`, `linux`, `lp64` (arch: `x86`) | `x86` (64-bit) | LP64 (`c_long = 8`) | `0` |
+| `win64_x64` | `win64_x64`, `win64`, `windows`, `llp64` (arch: `x86`) | `x86` (64-bit) | LLP64 (`c_long = 4`) | `32` |
+| `aapcs64` | `aapcs64`, `sysv`, `linux`, `lp64` (arch: `aarch64`) | `aarch64` | LP64 (`c_long = 8`) | `0` |
+| `win64_a64` | `win64_a64`, `win64`, `windows`, `llp64` (arch: `aarch64`) | `aarch64` | LLP64 (`c_long = 4`) | `0` |
+| `darwin_a64` | `darwin_a64`, `darwin`, `macos`, `lp64` (arch: `aarch64`) | `aarch64` | LP64 (`c_long = 8`) | `0` |
+| `darwin_x64` | `darwin_x64`, `darwin`, `macos`, `lp64` (arch: `x86`) | `x86` (64-bit) | LP64 (`c_long = 8`) | `0` |
+| `x86` | `none` (arch: `x86`) | `x86` (16/32/64-bit) | raw (`ABI_NONE`) | `0` |
+| `aarch64` | `none` (arch: `aarch64`) | `aarch64` | raw (`ABI_NONE`) | `0` |
 
-- Specifying `--abi` implies the matching `--arch` when `--arch` is omitted; conflicting `--arch` and `--abi` combinations are rejected.
-- `if_abi <pred>` / `elseif_abi <pred>` supports exact profiles and family predicates (`sysv`, `linux`, `win64`, `windows`, `darwin`, `macos`, `lp64`, `llp64`, `none`).
+- Each ABI target (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`) uniquely selects both the architecture and the ABI profile in a single `--target` flag.
+- While CLI `--target` accepts only canonical names, in-source `if_abi <pred>` / `elseif_abi <pred>` and `if_arch <pred>` predicates continue to support exact canonical names and family/alias predicates (`sysv`, `linux`, `win64`, `windows`, `darwin`, `macos`, `lp64`, `llp64`, `none`).
 - `--map` includes `abi:        <canonical>` whenever an ABI profile is active.
 
 ---
 
-## 2. Platform-Specific File Selection (`*_abixyz.asm`)
+## 2. Module Resolution, `kyogre.toml`, & Platform-Specific File Selection (`*_abixyz.asm`)
 
-When `--abi <xyz>` is active, `import "unit.asm"` and `include [once] "unit.asm"` select the platform-specific implementation deterministically at assembly time:
+Kyogre resolves `import "path.asm"` and `include [once] "path.asm"` deterministically without requiring boilerplate `-I .` flags:
+
+- **`std/` auto-resolution:** Imports starting with `std/` resolve automatically against `--std <dir>` if provided, or otherwise the auto-discovered standard library directory (`<exe_dir>/std`, `<exe_dir>/../std`, `<exe_dir>/../share/kyogre/std`, or `<project_root>/std`).
+- **`kyogre.toml` `[packages]`:** Kyogre walks upward from the current working directory to locate `kyogre.toml` (falling back to `.` as the project root if absent). A `[packages]` table maps package names (excluding reserved `std`, up to 64 entries) to relative paths under the project root (e.g. `mylib = "libs/mylib"`), allowing `import "mylib/unit.asm"` from any file in the project.
+- **Directory search & project-root fallback:** Non-package paths search the containing file's directory first, then each `-I <dir>` in order, then the discovered project root.
+
+When an ABI target `--target <xyz>` is active, `import "unit.asm"` and `include [once] "unit.asm"` select the platform-specific implementation deterministically at assembly time:
 
 ```text
 ops.asm                 # optional generic fallback
-ops_abisysv_x64.asm     # selected under --abi sysv_x64
-ops_abiwin64_x64.asm    # selected under --abi win64_x64
-ops_abiaapcs64.asm      # selected under --abi aapcs64
-ops_abiwin64_a64.asm    # selected under --abi win64_a64
+ops_abisysv_x64.asm     # selected under --target sysv_x64
+ops_abiwin64_x64.asm    # selected under --target win64_x64
+ops_abiaapcs64.asm      # selected under --target aapcs64
+ops_abiwin64_a64.asm    # selected under --target win64_a64
 ```
 
 Resolution rules:
-- Within each search directory (containing file directory first, then each `-I` directory in order), Kyogre probes `<stem>_abi<canonical>.asm` first, then `<stem>.asm`.
+- Within each search directory (containing file directory, then each `-I` directory in order, then project root), Kyogre probes `<stem>_abi<canonical>.asm` first, then `<stem>.asm`.
 - Exactly one file is loaded; generic and platform files are never implicitly concatenated.
 - When `as <alias>` is omitted, the module keeps its **logical namespace** (`ops`), independent of the physical filename (`ops_abisysv_x64.asm`).
 - Diagnostics and `--map` report the exact physical file path assembled.
 - Paths whose basename already contains `_abi` (e.g. `import "ops_abisysv_x64.asm" as w`) bypass substitution and load literally.
-- Without `--abi`, literal resolution is unchanged.
+- Under raw targets (`--target x86` / `--target aarch64` or omitted `--target`), literal resolution is unchanged.
 
 ---
 
@@ -54,14 +64,14 @@ export pipeline_create, function
 
 - Emits **0 bytes** and **0 branch veneers**; valid at top-level or inside regions.
 - Chains resolve transparently with cycle and unresolved-target diagnostics.
-- `kyogre advise --contracts` follows aliases to the canonical target's contract.
-- `--format elf64-obj` exports aliased routines as real **section-relative** `STT_FUNC`/`STT_OBJECT` symbols (preserving section index, offset, and size — never `SHN_ABS`).
+- `kyogre check --contracts` (and `kyogre advise --contracts`) follows aliases to the canonical target's contract.
+- `--emit obj` exports aliased routines as real **section-relative** `STT_FUNC`/`STT_OBJECT` symbols (preserving section index, offset, and size — never `SHN_ABS`).
 
 ---
 
 ## 4. Assembly-Time ABI Roles & Constants (`abi.*`)
 
-Available when `--abi` is active (0 bytes emitted):
+Available when an ABI `--target` is active (0 bytes emitted):
 
 - **Constants** (usable in expressions, `outargs`, `assert`, `struct`, etc.):
   `abi.SHADOW_SIZE`, `abi.STACK_ALIGN`, `abi.PTR_SIZE`, `abi.LONG_SIZE`, `abi.INT_ARGS`, `abi.FP_ARGS`, `abi.RED_ZONE`, `abi.IS_WINDOWS`, `abi.IS_LP64`.
@@ -104,35 +114,35 @@ Available when `--abi` is active (0 bytes emitted):
 
 ## 7. Orthogonal GPU Target Profiles (`--gpu`, `if_gpu`, `*_gpuxyz.asm`, `gpu.target`)
 
-Pass `--gpu <target>` orthogonally alongside `--arch` / `--abi` on `as|asm` and `advise`:
+Pass `--gpu <target>` orthogonally alongside `--target` on `kyogre build`, `kyogre check`, `kyogre advise`, and `kyogre expand`. CLI `--gpu` accepts **strictly canonical target names** (`adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`), while in-source `if_gpu <pred>` / `elseif_gpu <pred>` continues supporting exact names and family/alias predicates (`amd`, `rdna`, `adreno`, `spirv`, `none`, etc.):
 
-| Canonical Target | Aliases | `gpu.SHADER_ALIGN` | `gpu.TEX_PITCH_ALIGN` | `gpu.DEPTH_ALIGN` | `gpu.WAVE_SIZE` |
+| Canonical `--gpu` Target | In-Source `if_gpu` Predicates | `gpu.SHADER_ALIGN` | `gpu.TEX_PITCH_ALIGN` | `gpu.DEPTH_ALIGN` | `gpu.WAVE_SIZE` |
 | --- | --- | --- | --- | --- | --- |
-| `adreno_a7xx` | `adreno`, `a7xx` | `128` | `64` | `4096` | `64` |
-| `amd_rdna2` | `rdna2`, `gfx1030` | `256` | `256` | `65536` | `32` |
-| `amd_rdna3` | `rdna3`, `gfx1100` | `256` | `256` | `65536` | `32` |
-| `spirv10` | `spirv`, `vulkan` | `4` | `4` | `4096` | `32` |
-| `shader_ir` | `ir` | `4` | `4` | `4096` | `32` |
+| `adreno_a7xx` | `adreno_a7xx`, `adreno`, `a7xx` | `128` | `64` | `4096` | `64` |
+| `amd_rdna2` | `amd_rdna2`, `rdna2`, `gfx1030`, `amd`, `rdna` | `256` | `256` | `65536` | `32` |
+| `amd_rdna3` | `amd_rdna3`, `rdna3`, `gfx1100`, `amd`, `rdna` | `256` | `256` | `65536` | `32` |
+| `spirv10` | `spirv10`, `spirv`, `vulkan` | `4` | `4` | `4096` | `32` |
+| `shader_ir` | `shader_ir`, `ir` | `4` | `4` | `4096` | `32` |
 
 - **Additional `gpu.*` constants** (0 bytes emitted): `gpu.MIN_BUF_ALIGN` (`4`/`256`/`256`/`16`/`4`), `gpu.MAX_WG_SIZE` (`1024`), `gpu.TEX_SLOT_BYTES` (`80`/`48`/`48`/`0`/`0`), `gpu.IS_AMD`, `gpu.IS_ADRENO`, `gpu.IS_SPIRV`, and `gpu.TARGET_ID`.
-- **`if_gpu <pred>` / `elseif_gpu <pred>`**: exact target names plus `amd`/`rdna` and `none`.
+- **`if_gpu <pred>` / `elseif_gpu <pred>`**: exact target names plus family/alias predicates (`amd`, `rdna`, `none`, etc.).
 - **`emit <shader> as gpu.target`**: lowers portable shaders directly to the active `--gpu` target with 0 runtime cost.
-- **Combined file resolution specificity** (per search directory, file-relative then `-I` in order):
+- **Combined file resolution specificity** (per search directory: containing file directory, then `-I` in order, then project root):
   1. `<stem>_gpu<gpu>_abi<abi><ext>` (e.g., `std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm`)
   2. `<stem>_gpu<gpu><ext>` (e.g., `std/gpu/backend_gpuamd_rdna2.asm`)
   3. `<stem>_abi<abi><ext>` (e.g., `std/gfx/math3d_abisysv_x64.asm`)
   4. `<stem><ext>` (generic fallback)
 - **Unified Zero-Cost 3D Graphics & Swapchain (`std/gpu/`)**:
-  - `import "std/gpu/backend.asm" as gpu` (resolved via `--gpu`/`--abi` to `backend_gpuadreno_a7xx_abiaapcs64.asm`, `backend_gpuadreno_a7xx_abiwin64_a64.asm`, `backend_gpuamd_rdna2.asm`, or `backend_gpuamd_rdna3.asm`) exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
+  - `import "std/gpu/backend.asm" as gpu` (resolved via `--gpu`/`--target` to `backend_gpuadreno_a7xx_abiaapcs64.asm`, `backend_gpuadreno_a7xx_abiwin64_a64.asm`, `backend_gpuamd_rdna2.asm`, or `backend_gpuamd_rdna3.asm`) exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
   - `import "std/gpu/swapchain.asm" as swap` provides caller-owned N-slot zero-copy DMA-BUF Wayland + X11/SHM presentation (`swap_init`, `swap_rebind`, `swap_acquire`, `swap_submit_present`, `swap_destroy`).
 
 ---
 
-## 8. Assembly-Time Dead-Routine Elimination (`--gc`)
+## 8. Assembly-Time Dead-Routine Elimination (`--prune` / `--no-prune`)
 
-Pass `--gc` on `kyogre as|asm` (or `kyogre advise`) to prune unreachable routines from imported library regions at assembly time with **0 runtime cost**:
+Pass `--prune` on `kyogre build` (or `kyogre check` / `kyogre advise` / `kyogre expand`) to prune unreachable routines from imported library regions at assembly time with **0 runtime cost** (default is `--no-prune`):
 
 - **Granularity & Soundness**: Root-module (`mod 0`) statements, unlabeled imported payload regions, `export`ed symbols, root `assert` targets, and `address=` region anchors are GC roots. Imported library regions are partitioned at top-level `SYM_LABEL` boundaries (attaching preceding `align` directives, keeping local/private labels inside their enclosing routine, and preserving fall-through edges whenever a chunk does not end in an unconditional terminator).
-- **Transitive Tracing**: Walks x86/AArch64 instruction operands, data tables (`qword`/`dword`), `SYM_ALIAS` chains, `SYM_CONST` expressions, and parameterized region bindings across both `--format raw` and `--format elf64-obj`.
+- **Transitive Tracing**: Walks x86/AArch64 instruction operands, data tables (`qword`/`dword`), `SYM_ALIAS` chains, `SYM_CONST` expressions, and parameterized region bindings across both `--emit bin` and `--emit obj`.
 - **Full Auditability**: Compacts dead statements before layout and branch relaxation, and reports `gc: kept K/T imported routines, pruned P (S stmts)` in `--map`.
 

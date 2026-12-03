@@ -11,11 +11,11 @@ Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal 
 ## Why Kyogre?
 
 - **One Self-Hosting Codebase (`src/`)** — `./kyogre` is written in Kyogre's own portable assembly. `make` bootstraps it from the C17 Stage-0 seed (`bootstrap/`) into a native **x86-64** or **AArch64** binary at a byte-identical fixed point (`s1 == s2`), with zero libc and zero runtime dependencies.
-- **Machine-Checkable Contracts (`kyogre advise`)** — Annotate routines with `contract` blocks (inputs, outputs, clobbers, flags, `stack_max`, `stack_net`, `noreturn`) and hardware gates (`requires=avx2+fma3`). `kyogre advise` statically proves or refutes every path without ever rewriting a single instruction.
+- **Machine-Checkable Contracts (`kyogre check` / `kyogre advise`)** — Annotate routines with `contract` blocks (inputs, outputs, clobbers, flags, `stack_max`, `stack_net`, `noreturn`) and hardware gates (`requires=avx2+fma3`). `kyogre check` and `kyogre advise` statically prove or refute every path without ever rewriting a single instruction.
 - **Zero-Overhead Structure & Portability** — Lexical register aliases (`let acc @ x0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, checked `frame save ... locals(...)` blocks, and `do portable` blocks that emit native x86-64 and AArch64 from one source.
 - **Hydro (`./hydro`)** — A clean, Lua-inspired systems language (written itself in pure portable Kyogre assembly) that compiles straight to readable, contract-proven Kyogre `.asm` for both `aapcs64` and `sysv_x64`.
 - **Assembly-Time Portable GPU Shaders** — Write `shader compute ... end` right alongside your CPU code and emit native **Adreno A7xx (`ir3`)**, **AMD RDNA2/RDNA3**, or **SPIR-V 1.0** at assembly time — no Vulkan, LLVM, or runtime shader compiler required.
-- **Flat Binaries *or* C-Interop ELF64 Objects** — Emit boot sectors and freestanding executables by default, or link seamlessly with GCC/Clang/LD/LLD via `--format elf64-obj`, `export`/`extern`, and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
+- **Flat Binaries *or* C-Interop ELF64 Objects** — Emit boot sectors and freestanding executables by default, or link seamlessly with GCC/Clang/LD/LLD via `--emit obj`, `export`/`extern`, and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
 - **Defogger (`./defogger`) & Freestanding `std/`** — Ship with a pure-assembly CPU/GPU debugger & time-travel tracer (`tools/defogger/`) plus a zero-byte-on-import standard library (`std/`) with full NEON & AVX2/FMA3 SIMD kernels.
 
 ---
@@ -53,8 +53,8 @@ sum_u64:
 ```
 
 ```bash
-./kyogre as --arch aarch64 sum.asm -o sum.bin --list sum.lst
-./kyogre advise --contracts --strict --arch aarch64 sum.asm
+./kyogre build --target aarch64 sum.asm -o sum.bin --list sum.lst
+./kyogre check --contracts --target aarch64 sum.asm
 ```
 
 ### 2. Write Once for x86-64 and AArch64 (`do portable`)
@@ -94,8 +94,8 @@ cstr_eq:
 ```
 
 ```bash
-./kyogre as --abi sysv_x64 cstr_eq.asm -o cstr_eq_x64.bin
-./kyogre as --abi aapcs64  cstr_eq.asm -o cstr_eq_a64.bin
+./kyogre build --target sysv_x64 cstr_eq.asm -o cstr_eq_x64.bin
+./kyogre build --target aapcs64  cstr_eq.asm -o cstr_eq_a64.bin
 ```
 
 ### 3. First-Class Portable GPU Shaders
@@ -201,8 +201,8 @@ end
 ```bash
 ./hydro check   app.hydro                         # Type, layout & definite-init check
 ./hydro compile app.hydro -o app.asm              # Emit readable portable Kyogre .asm
-./kyogre advise --abi sysv_x64 --contracts --strict app.asm
-./kyogre as     --abi sysv_x64 --format elf64-obj app.asm -o app.o
+./kyogre check  --target sysv_x64 --contracts app.asm
+./kyogre build  --target sysv_x64 --emit obj app.asm -o app.o
 ```
 
 Both AArch64-hosted and x86-64-hosted `./hydro` binaries emit **byte-identical** `.asm` output.
@@ -235,25 +235,51 @@ make test-gpu       # Adreno/AMD/SPIR-V portable shader & GPU tests
 
 ## CLI Cheat Sheet
 
+All options accept both `--opt val` and `--opt=val` uniformly.
+
 ```bash
-# Assemble flat binary (default) or linkable ELF64 object
-kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>] \
-              [-D <NAME[=VAL]>] [--gc] [--expand] [--format raw|elf64-obj] \
-              [--map <file>] [--list <file>] [--defogger <file>] [--depfile <file>] \
-              <input.asm> [-o <output>]
+# Assemble flat binary (default: --emit bin) or linkable ELF64 object (--emit obj)
+kyogre build [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
+             [-p|--prune|-P|--no-prune] [-S|--std <DIR>] [-I|--include <DIR>]... \
+             [-D|--define <NAME[=INT]>]... [-o|--output <FILE>] [-g|--defogger <FILE>] \
+             [-m|--map <FILE>] [-l|--list <FILE>] [-d|--deps <FILE>] \
+             [-r|--remap-path <OLD=NEW>]... <input.asm>
+
+# Prove contracts, CPU feature tiers, and static hygiene (exits non-zero on findings)
+kyogre check [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
+             [-p|--prune|-P|--no-prune] [-S|--std <DIR>] [-I|--include <DIR>]... \
+             [-D|--define <NAME[=INT]>]... [-c|--contracts] [-x|--explain] \
+             [-H|--hide <RULE>]... <input.asm>
+
+# Advisory analysis with optional intent hints (read-only)
+kyogre advise [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
+              [-p|--prune|-P|--no-prune] [-S|--std <DIR>] [-I|--include <DIR>]... \
+              [-D|--define <NAME[=INT]>]... [-c|--contracts] [-x|--explain] \
+              [-i|--intent] [-H|--hide <RULE>]... <input.asm>
 
 # Disassemble raw binary to listing or re-assemblable source
-kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] \
-           <input.bin> [-o <output.asm>]
+kyogre disassemble|disasm [-t|--target <TARGET>] [-b|--bits 16|32|64] [-O|--org <ADDR>] \
+                          [-f|--format listing|asm] [-o|--output <FILE>] <input.bin>
 
-# Prove contracts, CPU feature tiers, and static hygiene (read-only)
-kyogre advise [--arch x86|aarch64] [--abi <profile>] [--contracts] [--strict] \
-              [--explain] [--intent] [--hide <rule>] <input.asm>
+# Expand macros, imports, and scoped blocks without emitting machine code
+kyogre expand [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
+              [-p|--prune|-P|--no-prune] [-S|--std <DIR>] [-I|--include <DIR>]... \
+              [-D|--define <NAME[=INT]>]... [-r|--remap-path <OLD=NEW>]... \
+              [-o|--output <FILE>] <input.asm>
 
 # Compile or validate Hydro source
-hydro compile <in.hydro> [-o <out.asm>] [--abi aapcs64|sysv_x64]
-hydro check|parse|lex <in.hydro>
+hydro compile <in.hydro> [-o|--output <out.asm>] [-t|--target portable|aapcs64|sysv_x64]
+hydro check   <in.hydro>
+hydro lex|parse <in.hydro> [-o|--output <out>]
+
+# Launch Defogger debugger
+defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
+         [-l|--list <FILE>] [-x|--script <FILE>] [-e|--command <CMD>] [-h|--help]
 ```
+
+- **Canonical `--target` values:** `x86` (default), `aarch64`, `sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`.
+- **Canonical `--gpu` values:** `adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`.
+- **Automatic `std/` & `kyogre.toml` resolution:** `import "std/..."` resolves automatically relative to the `kyogre` executable (overrideable via `-S`/`--std <DIR>`), eliminating `-I .` boilerplate. The project root is discovered from the nearest `kyogre.toml` walking upward from the invocation directory (or the invocation directory itself), and `kyogre.toml` supports `[packages]` entries (`name = "relative/path"`).
 
 ---
 

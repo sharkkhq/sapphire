@@ -7,8 +7,8 @@
 //   4. Verifies ALL 65,536 GPU-computed pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
 //   5. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/gfx/ppm.asm and writes to disk
 //
-// Build (byte-for-byte identical under ./kyogre-selfhost and ./kyogre):
-//   ./kyogre-selfhost as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o adreno_compute_ppm
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gpu/adreno_compute_ppm.asm -o adreno_compute_ppm
 //   chmod +x adreno_compute_ppm && ./adreno_compute_ppm [--out /tmp/adreno_xor.ppm]
 
 bits 64

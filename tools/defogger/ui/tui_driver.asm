@@ -1,7 +1,7 @@
 // tools/defogger/ui/tui_driver.asm — Standalone Pure-Assembly Offline TUI Driver (`defogger-tui`)
 // Opens a KTR trace (+ .kidx, optional .defogger, .khd, code/source) offline and runs the
 // interactive terminal UI or `--bench` frame/navigation latency benchmark.
-// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/tui_driver.asm -o defogger-tui
+// Built with: ./kyogre build --target sysv_x64 --prune tools/defogger/ui/tui_driver.asm -o defogger-tui
 
 if_arch x86_64
 else

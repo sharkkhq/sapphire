@@ -8,7 +8,7 @@
 //   3. Drives Adreno A7xx hardware 3D rasterization + 8-varying VPC + TPL1 hardware bilinear texture
 //      sampling + per-pixel GGX/Blinn-Phong PBR fragment lighting + TILE6_3 Z32 depth in ONE IB1!
 //
-// Build: ./kyogre as --arch aarch64 -I . examples/gpu/adreno_hw_tex_pbr.asm -o adreno_hw_tex_pbr
+// Build: ./kyogre build --target aarch64 examples/gpu/adreno_hw_tex_pbr.asm -o adreno_hw_tex_pbr
 // Run:   ./adreno_hw_tex_pbr          (prints stats & verifies live TPL1 textured PBR pixels)
 //        ./adreno_hw_tex_pbr --ppm    (writes 256x256 P6 PPM to stdout)
 

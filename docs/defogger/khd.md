@@ -3,7 +3,7 @@
 KHD ("Kyogre Hardware Description") is a declarative, self-relative, read-only binary table format for describing GPU/hardware devices, register files, registers, bitfields, enumerations, command-packet families, packet opcodes/bodies, and command-stream protocols.
 
 **Key design invariants:**
-- **Descriptions are Kyogre assembly.** Source descriptions are ordinary `.asm` files (using `struct`, constants, `import`, and data directives) compiled directly by `./kyogre as --raw` into compact `.khd` binary tables. No external runtime parser (XML/YAML/JSON) is ever linked into `defogger`.
+- **Descriptions are Kyogre assembly.** Source descriptions are ordinary `.asm` files (using `struct`, constants, `import`, and data directives) compiled directly by `./kyogre build` into compact `.khd` binary tables. No external runtime parser (XML/YAML/JSON) is ever linked into `defogger`.
 - **Self-relative, zero-pointer ABI.** Every reference inside a `.khd` image is a `u32` byte offset from the start of the image. The binary image is deterministic, position-independent, and safe to inspect in place.
 - **No executable code in descriptions.** Decoders treat `.khd` bytes strictly as read-only structured data.
 - **O(log n) lookup.** Register tables are sorted by `(space_id, offset)`, packet opcode tables by `(family_id, opcode)`, and enumeration slices by `value`.
@@ -219,7 +219,7 @@ go run ./tools/gpu-specgen -format khd-adreno-asm \
   -out tools/defogger/descriptions/adreno_regs_gen.asm
 ```
 
-The top-level KHD descriptions (`tools/defogger/descriptions/amd_pm4.asm`, `tools/defogger/descriptions/amd_perf_pm4.asm` for GFX10.3 perf/SQTT/SPM streams, and `tools/defogger/descriptions/adreno_a7xx.asm`) import these generated register tables alongside hand-authored packet family, opcode, field, enum, device, space, and protocol definitions, and compile directly with `./kyogre as --raw`.
+The top-level KHD descriptions (`tools/defogger/descriptions/amd_pm4.asm`, `tools/defogger/descriptions/amd_perf_pm4.asm` for GFX10.3 perf/SQTT/SPM streams, and `tools/defogger/descriptions/adreno_a7xx.asm`) import these generated register tables alongside hand-authored packet family, opcode, field, enum, device, space, and protocol definitions, and compile directly with `./kyogre build`.
 
 ---
 

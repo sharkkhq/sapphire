@@ -325,7 +325,7 @@ def _classify_unknown(oracle_text: Optional[str]) -> str:
 
 
 def _batch_disasm_probes(bits: int, probes: List[bytes]) -> Tuple[List[Tuple[int, str]], List[Tuple[int, str]]]:
-    """Decode each probe's FIRST instruction using both kyogre dis and llvm-objdump.
+    """Decode each probe's FIRST instruction using both kyogre disasm and llvm-objdump.
 
     Packs each probe into a 16-byte padded slot (padded with 0x90 NOPs) so we can
     disassemble thousands of probes in ONE invocation of kyogre and ONE of llvm-objdump!

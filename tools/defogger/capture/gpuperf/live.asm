@@ -11,11 +11,11 @@
 //        ([EXACT PER-DISPATCH]).
 //   3. KFD PROFILER ioctl probe (documents exact errno refusal when unprivileged).
 
-import "../../../../std/gpu/amd/pm4.asm" as apm4
-import "../../../../std/gpu/amd/pm4_regs.asm" as apm4r
-import "../../../../std/gpu/amd/gfx10_regs.asm" as ag10r
-import "../../../../std/gpu/amd/compute.asm" as acs
-import "../../../../std/abi/drm.asm" as drm
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
+import "std/gpu/amd/compute.asm" as acs
+import "std/abi/drm.asm" as drm
 import "../../core/effects.asm" as eff
 import "abi.asm" as gpabi
 import "pm4_emit.asm" as gppm4

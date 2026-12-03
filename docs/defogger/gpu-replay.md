@@ -25,26 +25,26 @@ Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-gu
 
 ## Commands
 
-All commands work via both the unified `defogger` CLI (`gpu <subcmd> ...`) and the standalone `defogger-gpurep` binary:
+All commands work via both the unified `defogger` CLI (`gpu <subcmd> ...`; flags: `-h/--help`, `-g/--defogger`, `-d/--source-dir`, `-m/--map`, `-l/--list`, `-x/--script`, `-e/--command`) and the standalone `defogger-gpurep` binary:
 
 ```sh
 # 1. Inspect & validate a capture offline (VA collision / unavailable-BO checks + KHD dispatch scan)
-defogger -ex "gpu plan capture.ktr --khd amd_pm4.khd [--submit 0] [--dispatch 1]" -ex quit
+defogger -e "gpu plan capture.ktr --khd amd_pm4.khd [--submit 0] [--dispatch 1]" -e quit
 
 # 2. Deterministic live replay on a render node (bit-exact post-submit verification, N-times repeat)
-defogger -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 [--submit 0] [--repeat 3] [--no-verify] [--dry-run]" -ex quit
+defogger -e "gpu replay capture.ktr --dev /dev/dri/renderD128 [--submit 0] [--repeat 3] [--no-verify] [--dry-run]" -e quit
 
 # 3. Single-dispatch extracted replay (KHD-guided register state tracking + standalone IB)
-defogger -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 --submit 0 --dispatch 0 --khd amd_pm4.khd" -ex quit
+defogger -e "gpu replay capture.ktr --dev /dev/dri/renderD128 --submit 0 --dispatch 0 --khd amd_pm4.khd" -e quit
 
 # 4. GPU reverse: restore BO state and replay forward to any submit <n>
-defogger -ex "gpu goto submit capture.ktr <n> [--dev /dev/dri/renderD128] [--dry-run]" -ex quit
+defogger -e "gpu goto submit capture.ktr <n> [--dev /dev/dri/renderD128] [--dry-run]" -e quit
 
 # 5. Cross-GPU differential replay (gfx1032 vs gfx1036) with typed comparison, ULP tolerance & .defogger provenance
-defogger -ex "gpu diff-replay capture.ktr --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 --khd amd_pm4.khd --defogger prog.defogger --type f32 --ulp 1" -ex quit
+defogger -e "gpu diff-replay capture.ktr --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 --khd amd_pm4.khd --defogger prog.defogger --type f32 --ulp 1" -e quit
 
 # 6. Two-capture offline differential (KHD semantic PM4 alignment + post-submit buffer diff + .defogger attribution)
-defogger -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --defogger prog.defogger --type f32 --ulp 1" -ex quit
+defogger -e "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --defogger prog.defogger --type f32 --ulp 1" -e quit
 ```
 
 ## Safety & Evidence Invariants

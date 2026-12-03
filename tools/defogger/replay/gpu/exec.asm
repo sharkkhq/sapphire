@@ -11,9 +11,9 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/abi/linux.asm" as sys
-import "../../../../std/abi/drm.asm" as drm
-import "../../../../std/os/linux.asm" as linux
+import "std/abi/linux.asm" as sys
+import "std/abi/drm.asm" as drm
+import "std/os/linux.asm" as linux
 import "../../target/linux/drm_abi.asm" as dabi
 import "schema.asm" as rsch
 import "plan.asm" as gplan

@@ -112,7 +112,7 @@ s_d_gpm4:    byte "std/gpu/adreno/pm4 + gfx.asm odd-parity decoder & atomic roll
 s_d_asm:     byte "./kyogre vs ./bootstrap/kyogre differential assembler + disasm fuzzer", 0
 s_d_sh:      byte "./kyogre shader compute/vertex/fragment compiler crash/hang fuzzer", 0
 s_d_adv:     byte "./kyogre vs ./bootstrap/kyogre advise --contracts differential fuzzer", 0
-s_d_dis:     byte "./kyogre dis vs ./bootstrap/kyogre dis random-bytes differential fuzzer", 0
+s_d_dis:     byte "./kyogre disasm vs ./bootstrap/kyogre disasm random-bytes differential fuzzer", 0
 
 s_hdr_list:  byte "kyogre_fuzz targets (100% pure Kyogre assembly, TigerBeetle swarm + PROT_NONE guard pages):\n", 0
 s_two_sp:    byte "  ", 0

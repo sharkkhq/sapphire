@@ -17,7 +17,7 @@
 //   - GpuPool dynamic alloc/free/coalescing + full WDDM slab_free + dev_close lifecycle!
 //
 // Build & run:
-//   ./kyogre as --arch aarch64 -I . examples/gpu/adreno_multipass_post.asm -o /tmp/adreno_p4
+//   ./kyogre build --target aarch64 examples/gpu/adreno_multipass_post.asm -o /tmp/adreno_p4
 //   chmod +x /tmp/adreno_p4 && /tmp/adreno_p4 /tmp/gpu_p4_bloom.ppm
 
 import "std/abi/linux.asm" as sys

@@ -2,8 +2,8 @@
 // Composes Kyogre's zero-cost stdlib: pe64, win32, cli, ppm, win32_io, win32_window,
 // math3d, mesh, dxgi, d3d12, d3d12_rt, d3d12_win32.
 //
-// Build (byte-for-byte identical under ./kyogre and ./kyogre-selfhost):
-//   ./kyogre-selfhost asm --arch aarch64 -I . examples/gfx/d3d12_mesh.asm -o d3d12_mesh.exe
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gfx/d3d12_mesh.asm -o d3d12_mesh.exe
 // Usage on Windows:
 //   d3d12_mesh.exe                        (live 1280x720 window; SPACE pauses, ESC exits)
 //   d3d12_mesh.exe --snapshot out.ppm     (render 1 GPU frame, readback to CPU, save PPM)

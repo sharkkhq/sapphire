@@ -9,8 +9,8 @@
 //   5. Exhaustively verifies ALL 65,536 GPU-computed RGBA8 pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
 //   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/gfx/ppm.asm
 //
-// Build (byte-for-byte identical under ./kyogre-selfhost and ./kyogre):
-//   ./kyogre-selfhost as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
 //   chmod +x adreno_shader_lang && ./adreno_shader_lang [--out /tmp/adreno_lang_xor.ppm]
 
 bits 64

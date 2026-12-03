@@ -1,7 +1,7 @@
 // tools/defogger/target/linux/drm_abi.asm — Layer 0: Linux DRM/AMDGPU/MSM/DXG capture ABI & driver hooks
 // Zero bytes emitted on import. Dependencies: std/abi/drm.asm.
 
-import "../../../../std/abi/drm.asm" as drm
+import "std/abi/drm.asm" as drm
 
 // ---- Linux x86-64 Syscall Numbers (for ptrace syscall-stop dispatch) ----
 SYS_OPEN             = 2

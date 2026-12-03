@@ -1,5 +1,5 @@
 // Freestanding, libc-free x86-64 Linux runtime verification driver for `strlen`.
-// Assembled with: ./kyogre as --abi sysv_x64 -I <staged_inc_dir> -I . driver_x64.asm -o <out>
+// Assembled with: ./kyogre build --target sysv_x64 -I <staged_inc_dir> driver_x64.asm -o <out>
 // Includes "strlen_impl.asm" (providing `strlen_impl.strlen`: input rdi, result rax).
 
 import "std/abi/elf64.asm" as elf

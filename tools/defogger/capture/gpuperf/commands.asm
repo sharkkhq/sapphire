@@ -3,7 +3,7 @@
 // Dependencies: std/str.asm, tools/defogger/platform/linux/io.asm, trace/writer.asm,
 //               trace/linux_io.asm, core/effects.asm, gpuperf/{abi,pm4_emit,ktr_emit,live,report}.asm
 
-import "../../../../std/str.asm" as str
+import "std/str.asm" as str
 import "../../platform/linux/io.asm" as io
 import "../../trace/format.asm" as kfmt
 import "../../trace/writer.asm" as wr

@@ -7,7 +7,7 @@
 - **Strictly optional**: zero mandatory startup code, zero runtime, zero implicit mutable state, zero mandatory allocator, zero implicit OS dependencies, zero automatic binary placement, zero mandatory symbols.
 - **Explicit layout via `import` / `region` / `emit`**: importing a `std/` module advances `$` by **0 bytes**. Code and data are emitted only where the program explicitly writes `emit <mod>.<region>`.
 - **Lexical per-module aliases**: `import "path" as alias` binds `alias` only within the importing file. Independent modules may reuse the same alias for different targets, or import the same module under different aliases; de-duplication by canonical path ensures each module is loaded once.
-- **Deterministic resolution**: pass `-I <path-to-repo>` (or `-I std`). Resolution checks file-relative paths first, then supplied `-I` directories in order — no hidden system paths or environment variables.
+- **Deterministic resolution**: `import "std/..."` resolves automatically relative to the `kyogre` executable (overrideable via `-S`/`--std <DIR>`), eliminating `-I .` boilerplate. Project root is discovered from the nearest `kyogre.toml` walking upward from the invocation directory (or the invocation directory itself), with optional `[packages]` entries (`name = "relative/path"`). File-relative paths and explicit `-I`/`--include` directories are searched deterministically with no hidden environment variables.
 - **Single portable import path**: consumers write identical `import` lines and symbol names across AArch64 and x86-64; each architecture uses its own native instruction idioms internally.
 
 ## Layer Hierarchy
@@ -19,11 +19,11 @@
 | **Layer 1 (SIMD)** | Freestanding SIMD routines (requires FP/SIMD unit enabled; explicit CPU feature regions) | Layer 0 | `std/simd/{cpu,mem,f32,f64}.asm`, `std/gfx/{math3d,math3d_abisysv_x64,mesh}.asm` |
 | **Layer 2** | OS interfaces, syscalls, networking, windowing, hardware GPU runtimes, and swapchains | Layers 0–1 | `std/os/{linux,net_linux,wayland,x11,linux_window,win32_io,win32_window}.asm`, `std/gfx/{d3d12_win32,vk_win32}.asm`, `std/gpu/dxg/{rt,win32}.asm`, `std/gpu/drm/amdgpu_rt.asm`, `std/gpu/backend/{adreno_dxg,adreno_win32,amd_drm}.asm`, `std/gpu/backend_gpu*.asm`, `std/gpu/swapchain.asm` |
 
-### ABI & GPU Target Suffix Resolution
+### Target & GPU Suffix Resolution
 
-When assembling with `--abi <profile>` and/or `--gpu <target>`, `import` automatically resolves target-specialized module variants when present (falling back to the base filename):
-- `import "std/gfx/math3d.asm" as m3d` resolves to `std/gfx/math3d_abisysv_x64.asm` under `--abi sysv_x64`.
-- `import "std/gpu/backend.asm" as gpu` resolves to `std/gpu/backend_gpuamd_rdna2.asm`, `std/gpu/backend_gpuamd_rdna3.asm`, `std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm`, or `std/gpu/backend_gpuadreno_a7xx_abiwin64_a64.asm` based on `--gpu` and `--abi`.
+When assembling with `-t`/`--target <TARGET>` and/or `-G`/`--gpu <GPU>`, `import` automatically resolves target-specialized module variants when present (falling back to the base filename):
+- `import "std/gfx/math3d.asm" as m3d` resolves to `std/gfx/math3d_abisysv_x64.asm` under `--target sysv_x64`.
+- `import "std/gpu/backend.asm" as gpu` resolves to `std/gpu/backend_gpuamd_rdna2.asm`, `std/gpu/backend_gpuamd_rdna3.asm`, `std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm`, or `std/gpu/backend_gpuadreno_a7xx_abiwin64_a64.asm` based on `--gpu` and `--target`.
 
 ## Additional Documentation
 

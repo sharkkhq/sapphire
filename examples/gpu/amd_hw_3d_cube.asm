@@ -7,7 +7,7 @@
 // proving the GFX10.3 hardware Depth Block (DB, FRAG_LESS) actively occludes every back-face pixel!
 //
 // Build & run:
-//   ./kyogre as --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm -o /tmp/amd_cube && chmod +x /tmp/amd_cube && /tmp/amd_cube
+//   ./kyogre build --target x86 examples/gpu/amd_hw_3d_cube.asm -o /tmp/amd_cube && chmod +x /tmp/amd_cube && /tmp/amd_cube
 
 bits 64
 org 0x400000

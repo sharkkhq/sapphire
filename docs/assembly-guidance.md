@@ -1,6 +1,6 @@
 # Kyogre Assembly Guidance System
 
-The `kyogre advise` command reads an assembly program and points out specific choices the author could make. A finding names the source line, explains what the machine does, and offers a change only when the evidence supports it. The author makes every edit. It covers raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do portable … end` assembly.
+The Kyogre toolchain separates **advisory review** (`kyogre advise`) from the **strict verification gate** (`kyogre check`). Both read an assembly program, analyze raw x86-64 and AArch64 instructions, the scoped `do … end` extension, and portable `do portable … end` assembly, and write a read-only report to standard output without creating an image or modifying source. A finding names the source line, explains what the machine does, and offers a change only when the evidence supports it. The author makes every edit.
 
 ## What the author sees
 
@@ -13,14 +13,14 @@ One finding normally fits in two lines. The header gives the source location and
 
 | Command | Behavior |
 | --- | --- |
-| `kyogre advise FILE` | Analyze using the normal target, mode, include, and layout settings (`--arch`, `--abi`, `--gpu`, `-I`, `-D`, `--format`, `--gc`). Print proven opportunities in source order. |
+| `kyogre advise FILE` | **Advisory review.** Analyze using the normal target, mode, include, and layout settings (`--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`). Print proven opportunities in source order and exit `0` regardless of findings. |
 | `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question must point to an observable machine effect and state the choice that belongs to the author. |
 | `kyogre advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
 | `kyogre advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
-| `kyogre advise FILE --contracts` | Print the contract verification table (`[PROVEN  ]`, `[VIOLATED]`, `[UNPROVEN]`). |
-| `kyogre advise FILE --strict` | Print a `# advise summary: N proven, M violated, K unproven, F findings` line and exit nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. |
+| `kyogre advise FILE --contracts` | Print the contract verification table (`[PROVEN  ]`, `[VIOLATED]`, `[UNPROVEN]`) in advisory mode. |
+| `kyogre check FILE [--contracts]` | **Strict verification gate.** Runs the same analysis and prints `# check summary: N proven, M violated, K unproven, F findings`, exiting nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. Accepts `--target`, `--gpu`, `--std`, `-I`, `-D`, `--emit`, `--prune`/`--no-prune`, `--contracts`, `--intent`, `--explain`, and `--hide RULE`. |
 
-Ordinary assembly runs independently of guidance. `advise` reads its inputs and writes a report to standard output. It creates no image, changes no source, and has no apply mode. A valid, completed analysis exits successfully with any number of findings. With none, standard output is empty. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default assembly path does no guidance analysis.
+Ordinary assembly (`kyogre build`) runs independently of guidance and verification. `advise` and `check` read their inputs and write a report to standard output; neither creates an image, changes source, or has an apply mode. `kyogre advise` is for interactive review and exits `0` on any valid assembly regardless of findings (with none, standard output is empty). `kyogre check` is the CI/build gate: it always emits `# check summary: N proven, M violated, K unproven, F findings` and exits nonzero on any violation, unproven contract, or finding. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default `kyogre build` path does no guidance analysis.
 
 For a deliberate spelling that recurs in review, a trailing `// advise:ignore RULE` on the reported statement hides that rule at that statement only. The base assembler treats it as an ordinary comment. The advisor reads the lexer’s comment spans, so quoted text and commented-out statements cannot create a suppression. Suppression changes reporting only.
 

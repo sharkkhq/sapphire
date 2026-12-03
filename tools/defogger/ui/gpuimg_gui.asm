@@ -8,7 +8,7 @@
 //   - Per-draw timeline strip with EOP timestamps from captured KGPU transcripts
 //   - Built-in `--selftest` mathematical verification suite (bijectivity, formats, diff, last-writer)
 //
-// Build: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/gpuimg_gui.asm -o defogger-gpuimg
+// Build: ./kyogre build --target sysv_x64 --prune tools/defogger/ui/gpuimg_gui.asm -o defogger-gpuimg
 
 if_arch x86_64
 else

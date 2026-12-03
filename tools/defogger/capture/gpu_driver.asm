@@ -1,5 +1,5 @@
 // tools/defogger/capture/gpu_driver.asm — Standalone freestanding x86-64 `defogger-gpu` CLI driver
-// Built with: ./kyogre as --abi sysv_x64 -I . tools/defogger/capture/gpu_driver.asm -o defogger-gpu
+// Built with: ./kyogre build --target sysv_x64 tools/defogger/capture/gpu_driver.asm -o defogger-gpu
 // Supports: capture on|off|run|replay, submits, ib <n> [view], timeline, bo <va>.
 // Also supports multiple chained commands separated by ";" on argv for single-process testing.
 

@@ -1,7 +1,7 @@
 # Writing Applications: Kyogre Assembly vs. Hydro
 
 > **Status:** Language comparison (paired with [`hydro-language.md`](hydro-language.md), [`hydro-shaders.md`](hydro-shaders.md), and [`hydro-complexity-audit.md`](hydro-complexity-audit.md)). A Tier-0 CPU Hydro compiler (`./hydro`) is implemented and tested in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make advise-hydro`, `make test-hydro`). The application examples below illustrate the **full target Hydro language**, including features specified for upcoming phases (`import`, `pin`, `:method` sugar, `match`, record literals `{ ..., ..0 }`, `const if`, typed inline `asm portable (...)`, and GPU `shader`/`emit`).  
-> **Purpose:** Show concrete, real-world application code taken directly from this repository — written in **current Kyogre assembly** vs. **Hydro** — and highlight what disappears (register bookkeeping, duplicated per-arch contracts, manual struct-offset plumbing, argument shuffling) versus what stays identical (zero runtime, exact memory layout, `shader ... end`, `region`/`emit`, and `kyogre advise --contracts --strict` proofs).
+> **Purpose:** Show concrete, real-world application code taken directly from this repository — written in **current Kyogre assembly** vs. **Hydro** — and highlight what disappears (register bookkeeping, duplicated per-arch contracts, manual struct-offset plumbing, argument shuffling) versus what stays identical (zero runtime, exact memory layout, `shader ... end`, `region`/`emit`, and `kyogre check --contracts` proofs).
 
 ---
 
@@ -114,7 +114,7 @@ end
 ### What Changed (and What Didn't)
 
 - **Gone:** 20 lines of hand-maintained `contract` headers, manual `frame locals(...)`, manual `[rsp + frame.ts + sys.Timespec.tv_sec]` offset arithmetic, x86-only `lea`/`movzx`/`shr`, and separate AArch64 porting work.
-- **Unchanged:** `ts` and `buf` are still exact stack allocations in `frame locals(...)`, zero heap memory is touched, `1_000_000_000` is materialized deterministically via `movi`, and `kyogre advise --contracts --strict` proves both generated contracts on both architectures.
+- **Unchanged:** `ts` and `buf` are still exact stack allocations in `frame locals(...)`, zero heap memory is touched, `1_000_000_000` is materialized deterministically via `movi`, and `kyogre check --contracts` proves both generated contracts on both architectures.
 
 ---
 
@@ -917,4 +917,4 @@ function bswap32(x: u32): u32
 end
 ```
 
-Because Hydro compiles directly to `.asm` and imports `.asm` modules natively (`import "../../std/crypto/sha256.asm" as sha`), an application can keep its hand-tuned SIMD crypto kernels and ELF W^X headers in Kyogre `.asm` while writing 90% of the surrounding server, CLI, compiler, or GPU driver cleanly in Hydro — with **one unified `kyogre advise --contracts --strict` proof** across the entire binary.
+Because Hydro compiles directly to `.asm` and imports `.asm` modules natively (`import "../../std/crypto/sha256.asm" as sha`), an application can keep its hand-tuned SIMD crypto kernels and ELF W^X headers in Kyogre `.asm` while writing 90% of the surrounding server, CLI, compiler, or GPU driver cleanly in Hydro — with **one unified `kyogre check --contracts` proof** across the entire binary.

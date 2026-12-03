@@ -13,7 +13,7 @@
 //   6. Verifies all GPU-written values + nonzero hardware timestamp directly from mapped GPU memory!
 //
 // Build & run:
-//   ./kyogre as --arch x86 -I . examples/gpu/amd_phase1.asm -o /tmp/amd_phase1 && chmod +x /tmp/amd_phase1 && /tmp/amd_phase1
+//   ./kyogre build --target x86 examples/gpu/amd_phase1.asm -o /tmp/amd_phase1 && chmod +x /tmp/amd_phase1 && /tmp/amd_phase1
 
 bits 64
 org 0x400000

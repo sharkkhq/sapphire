@@ -8,7 +8,7 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/abi/drm.asm" as drm
+import "std/abi/drm.asm" as drm
 import "../../trace/format.asm" as kfmt
 import "../../trace/reader.asm" as krd
 import "../../target/linux/drm_abi.asm" as dabi

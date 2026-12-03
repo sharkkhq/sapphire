@@ -1,5 +1,5 @@
 // Freestanding, libc-free x86-64 Linux runtime verification driver for Milestone 2 portable fixtures.
-// Assembled with: ./kyogre as --abi sysv_x64 -I . tests/portable_runtime/driver_m2_x64.asm -o <out>
+// Assembled with: ./kyogre build --target sysv_x64 tests/portable_runtime/driver_m2_x64.asm -o <out>
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys

@@ -9,7 +9,7 @@
 //       (verified via <sysfs_root>/renderD*/device <-> cardN/device <-> cardN-*/status != "connected").
 //   (c) Explicit environment acknowledgement: KDB_GPU_PROFILING_ACK=issue-4-fixed.
 
-import "../../../../std/str.asm" as str
+import "std/str.asm" as str
 import "abi.asm" as gpabi
 
 if_arch x86

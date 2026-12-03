@@ -1,15 +1,15 @@
 // examples/gpu/aquarium.asm — "The Aquarium": Bare-Metal Multi-Exhibit Procedural Shader Showcase
 //
 // Zero libc, zero Vulkan/OpenGL/Mesa/SDL/GLFW, zero vendor GPU imports!
-// Built purely with Kyogre's unified --abi / --gpu / --gc stack:
+// Built purely with Kyogre's unified --target / --gpu / --prune stack:
 //   - Portable Shader IR exhibits compiled from glsl-studies-main & vfx.lab-main
 //     via optional frontend tools/glsl2kyogre.py (`examples/gpu/aquarium_shaders/`)
 //   - Unified zero-cost GPU compute backend (`import "std/gpu/backend.asm" as gpu`)
 //   - Zero-copy double-buffered DMA-BUF Wayland + X11/SHM swapchain (`std/gpu/swapchain.asm`)
 //   - Strict W^X ELF64 binary (RX text/rodata/shaders + non-exec RW BSS + NX GNU_STACK)
 //
-// Build (AMD RDNA 2 / RX 6700 XT, with assembly-time dead-routine --gc):
-//   ./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o aquarium
+// Build (AMD RDNA 2 / RX 6700 XT, with assembly-time dead-routine --prune):
+//   ./kyogre build --target sysv_x64 --gpu amd_rdna2 --prune -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o aquarium
 //   chmod +x aquarium && ./aquarium
 //
 // Controls:
@@ -29,20 +29,20 @@ if_arch x86_64
 bits 64
 org 0x400000
 
-import "../../std/abi/elf64.asm" as elf
-import "../../std/abi/linux.asm" as sys
-import "../../std/abi/wayland.asm" as wl
-import "../../std/mem.asm" as mem
-import "../../std/os/linux.asm" as linux
-import "../../std/os/wayland.asm" as wayland
-import "../../std/os/x11.asm" as x11
-import "../../std/os/linux_window.asm" as lwin
-import "../../std/gfx/font5x7.asm" as f57
-import "../../std/gfx/math3d.asm" as m3d
-import "../../std/gpu/types.asm" as gt
-import "../../std/gpu/mem.asm" as gmem
-import "../../std/gpu/backend.asm" as gpu
-import "../../std/gpu/swapchain.asm" as swap
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/abi/wayland.asm" as wl
+import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
+import "std/os/wayland.asm" as wayland
+import "std/os/x11.asm" as x11
+import "std/os/linux_window.asm" as lwin
+import "std/gfx/font5x7.asm" as f57
+import "std/gfx/math3d.asm" as m3d
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/backend.asm" as gpu
+import "std/gpu/swapchain.asm" as swap
 import "aquarium_shaders/vfxlab_shaders.asm" as vsh
 import "aquarium_shaders/vfxlab_data.asm" as vdat
 import "aquarium_catalog.asm" as cat
@@ -1850,7 +1850,7 @@ _start:
     call linux.exit
 
 // ============================================================================
-// Imported Library Code Regions (Strict RX Segment — --gc prunes unused routines!)
+// Imported Library Code Regions (Strict RX Segment — --prune prunes unused routines!)
 // ============================================================================
 emit mem.text
 emit linux.text

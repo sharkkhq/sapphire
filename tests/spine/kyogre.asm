@@ -1,10 +1,10 @@
 // Minimal host spine test image exercising src/spine.asm + src/sys.asm
-// on both x86-64 (--abi sysv_x64, native) and AArch64 (--abi aapcs64, qemu).
+// on both x86-64 (--target sysv_x64, native) and AArch64 (--target aapcs64, qemu).
 
 org 0x400000
 include once "../../src/spine.asm"
 
-import "../../std/abi/linux.asm" as lsys
+import "std/abi/linux.asm" as lsys
 
 SYS_OPENAT     = lsys.SYS_OPENAT
 SYS_CLOSE      = lsys.SYS_CLOSE

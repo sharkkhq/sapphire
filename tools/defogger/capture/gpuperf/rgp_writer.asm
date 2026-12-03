@@ -16,7 +16,7 @@
 //  10. Per-SE SqttDesc (type=1, v0.2, 32B) + SqttData (type=2, v0.0, 24B + raw SQTT stream)
 //  11. SpmDb (type=8, v2.0, 40B + timestamps + counter_info + values) if SPM ring provided
 
-import "../../../../std/abi/drm.asm" as drm
+import "std/abi/drm.asm" as drm
 import "abi.asm" as gpabi
 import "rgp_fmt.asm" as rgpf
 

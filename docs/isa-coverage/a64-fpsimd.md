@@ -11,7 +11,7 @@
   - Valid forms tested: **4,575** (4,374 default)
   - Encoding parity (byte-identical vs both oracles): **4,575 / 4,575** (0 mismatches, 0 oracle disagreements)
   - Decoding **text** parity (vs GNU `objdump` & `llvm-mc --disassemble`): **4,575 / 4,575** (0 unknowns, 0 text mismatches)
-  - Decoding round-trip parity (`kyogre dis` → `kyogre as`): **4,575 / 4,575** (0 failures)
+  - Decoding round-trip parity (`kyogre disasm` → `kyogre build`): **4,575 / 4,575** (0 failures)
   - Structured + randomized encoding-space sweep (**200,000** words; **25,000** default):
     - Decoded by Kyogre: **92,593** (**0** wrong / unallocated / text-mismatch)
     - Unknown (`dword`) classification: `oracle_unallocated=101,738`, `base_isa_lane3=234`, `deferred_with_reason=5,435`, **`MISSING=0`**

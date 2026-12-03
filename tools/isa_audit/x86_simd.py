@@ -4,8 +4,8 @@
 Tests instruction FORMS (mnemonics x operand combinations x widths x addressing
 modes x CPU modes) against llvm-mc and GNU as/objdump oracles:
   1. Encoding parity (byte-identical to oracles)
-  2. Decoding parity (kyogre dis on oracle bytes matches llvm-mc semantically)
-  3. Round-trip parity (kyogre as on kyogre dis output reproduces oracle bytes)
+  2. Decoding parity (kyogre disasm on oracle bytes matches llvm-mc semantically)
+  3. Round-trip parity (kyogre build on kyogre disasm output reproduces oracle bytes)
   4. Negative rejection (architecturally invalid forms fail with non-zero exit)
 """
 
@@ -1240,7 +1240,7 @@ def test_x87_wait_prefixed() -> Tuple[int, List[str]]:
                 f.write(f"bits {bits}\n" + "\n".join(ky_insns) + "\n")
             p = subprocess.run([KYOGRE, "build", "--target", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
             if p.returncode != 0:
-                errs.append(f"[bits={bits}] x87 wait-prefixed kyogre asm failed: {p.stderr.strip()}")
+                errs.append(f"[bits={bits}] x87 wait-prefixed kyogre build failed: {p.stderr.strip()}")
                 continue
             g_s = os.path.join(d, "x87w.s")
             g_o = os.path.join(d, "x87w.o")

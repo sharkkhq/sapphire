@@ -14,8 +14,8 @@
 //   5. Submit raw PM4 IB1 (null_rendering=0), signal monitored fence from GPU, wait on CPU
 //   6. Invalidate cache, verify all 3 GPU-written values + monitored fence + device_exec_state == ACTIVE
 //
-// Build (byte-for-byte identical under ./kyogre-selfhost and ./kyogre):
-//   ./kyogre-selfhost as --arch aarch64 -I . examples/gpu/adreno_phase1.asm -o adreno_phase1
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gpu/adreno_phase1.asm -o adreno_phase1
 //   chmod +x adreno_phase1 && ./adreno_phase1
 
 bits 64

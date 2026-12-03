@@ -22,7 +22,7 @@ if_arch x86
     bits 64
 end
 
-import "../../../../std/abi/dxg.asm" as dxg
+import "std/abi/dxg.asm" as dxg
 import "../../target/linux/drm_abi.asm" as dabi
 import "../../api/event.asm" as ev
 import "state.asm" as gst

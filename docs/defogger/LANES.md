@@ -56,7 +56,7 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 
 ## Done criteria
 
-- Your new suite passes, and so does the full gate: `nice -n 10 make test-defogger` (or `nice -n 10 make -f tools/defogger/build.mk test-defogger`). That target runs all 29 Defogger suites via `tools/run_suites.py --tier defogger`, including `tests/defogger/test_advise_gate.sh` (`kyogre advise --strict --contracts` over all 37 entry points). Register any new entry point in the gate.
+- Your new suite passes, and so does the full gate: `nice -n 10 make test-defogger` (or `nice -n 10 make -f tools/defogger/build.mk test-defogger`). That target runs all 29 Defogger suites via `tools/run_suites.py --tier defogger`, including `tests/defogger/test_advise_gate.sh` (`kyogre check --contracts` over all 37 entry points). Register any new entry point in the gate.
 - If you touched `src/`, these also pass: `tests/test_selfhost.sh`, `tests/verify_oracle.sh`, `tests/test_privisa.sh`, `tests/test_std.sh`, `tests/test_obj.sh`, `tests/test_abi.sh`, `tests/test_simd.sh`, `tests/test_advise_callbacks.sh` and `tests/test_imports.sh` (or `make check`).
 - Before finishing, merge the integration branch into your branch, re-run the full gate, and resolve any integration breakage yourself.
 - Clean up: delete every artifact you created (binaries, logs, traces, `/tmp` directories, `./kyogre`) and make sure no processes you started are still running. Then remove your worktree with `git worktree remove ../kyogre-wt/<lane>`; keep the branch.

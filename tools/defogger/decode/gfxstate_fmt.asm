@@ -11,8 +11,8 @@
 if_arch x86_64
 bits 64
 
-import "../../../std/fmt.asm" as fmt
-import "../../../std/gpu/amd/gfx10_3d_regs.asm" as g3d
+import "std/fmt.asm" as fmt
+import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
 import "../provenance/sidecar.asm" as sidecar
 import "../capture/gpu/state.asm" as gst
 import "../ui/gpuimg.asm" as gimg

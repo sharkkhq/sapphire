@@ -24,7 +24,7 @@ All code is pure freestanding x86-64 Kyogre assembly (~32 KiB W^X ELF64 binary, 
 
 ```sh
 # Build defogger-rr
-./kyogre as --abi sysv_x64 --gc -I . tools/defogger/replay/native.asm -o defogger-rr
+./kyogre build --target sysv_x64 --prune tools/defogger/replay/native.asm -o defogger-rr
 chmod +x defogger-rr
 
 # Record a program (single- or multi-threaded/multi-process) into <trace_dir>

@@ -9,7 +9,7 @@
 if_arch x86_64
 bits 64
 
-import "../../../std/str.asm" as str
+import "std/str.asm" as str
 import "../platform/linux/io.asm" as io
 import "../ui/gpuimg.asm" as gimg
 import "gfxstate.asm" as gxs

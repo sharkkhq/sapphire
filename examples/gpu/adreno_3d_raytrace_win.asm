@@ -10,8 +10,8 @@
 //   5. Supports `--snapshot <path.ppm>` headless mode: renders hero frame, verifies all 65,536 pixels +
 //      6 scene landmarks + exec_state=1, and writes a 196,623-byte P6 PPM
 //
-// Build (byte-for-byte identical under ./kyogre-selfhost and ./kyogre):
-//   ./kyogre-selfhost as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o adreno_3d_raytrace.exe
+// Build (byte-for-byte identical under ./kyogre and ./bootstrap/kyogre):
+//   ./kyogre build --target aarch64 examples/gpu/adreno_3d_raytrace_win.asm -o adreno_3d_raytrace.exe
 // Usage on Windows 11 ARM64:
 //   adreno_3d_raytrace.exe                        (live interactive 640x640 window; SPACE=pause, ESC=exit)
 //   adreno_3d_raytrace.exe --snapshot out.ppm     (headless hero-frame verify + 256x256 P6 PPM)

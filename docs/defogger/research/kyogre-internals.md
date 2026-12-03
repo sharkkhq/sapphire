@@ -1,8 +1,8 @@
 # Defogger on Kyogre: engineering investigation
 
 > **Current implementation status (post-investigation):** This document is the preserved 2026-11-30 pre-implementation investigation. Since it was written, both Kyogre and Defogger have evolved substantially:
-> - **Portable self-hosted `src/`:** `src/` is now dual-architecture portable Kyogre assembly (`src/spine.asm` + `do portable` across `--abi aapcs64` and `--abi sysv_x64`), not AArch64-only. The root `Makefile` builds `./kyogre` natively for `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) using `bootstrap/kyogre` (the C17 Stage-0 seed in the `bootstrap/` git submodule). `selfhost/` no longer exists and `README.md` reflects the current layout. `src/` also now includes `src/spine.asm`, `src/debug_info.asm`, and `src/x86_x87.asm`.
-> - **Defogger v1 (`.defogger`) sidecar implemented:** `kyogre as --defogger <file>` (`src/debug_info.asm`) emits the versioned `.defogger` sidecar — including files, regions, expansions, ranges, reservations, symbols, contracts, frames, ELF sections, and GPU shader tables (`SHADERS`, `SHADER_RANGES`, `SHADER_REGS`, `SHADER_ORIGINS`) — consumed by `tools/defogger/provenance/sidecar.asm` (see [`../defogger-format.md`](../defogger-format.md)).
+> - **Portable self-hosted `src/`:** `src/` is now dual-architecture portable Kyogre assembly (`src/spine.asm` + `do portable` across `--target aapcs64` and `--target sysv_x64`), not AArch64-only. The root `Makefile` builds `./kyogre` natively for `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) using `bootstrap/kyogre` (the C17 Stage-0 seed in the `bootstrap/` git submodule). `selfhost/` no longer exists and `README.md` reflects the current layout. `src/` also now includes `src/spine.asm`, `src/debug_info.asm`, and `src/x86_x87.asm`.
+> - **Defogger v1 (`.defogger`) sidecar implemented:** `kyogre build --defogger <file>` (or `-g <file>`, `src/debug_info.asm`) emits the versioned `.defogger` sidecar — including files, regions, expansions, ranges, reservations, symbols, contracts, frames, ELF sections, and GPU shader tables (`SHADERS`, `SHADER_RANGES`, `SHADER_REGS`, `SHADER_ORIGINS`) — consumed by `tools/defogger/provenance/sidecar.asm` (see [`../defogger-format.md`](../defogger-format.md)).
 > - **Defogger implemented in `tools/defogger/`:** All P0–P2 gaps in §6 have been implemented, including native x86-64 ptrace (`target/linux/`), native structured x86/A64/GPU ISA decoders (`arch/{x86,a64,gpu}/`), privileged ISA encodings in `src/{x86,a64}_enc.asm`, bare-metal KDP stubs (`stub/`, `target/kdp/`), KHD + `gpu-specgen` (`desc/`, `decode/`, `descriptions/`), KTR trace store (`trace/`), TUI & Wayland GUI (`ui/`), and AMDKFD/DRM GPU debugging ([`../gpu.md`](../gpu.md)). Root `Makefile` includes `tools/defogger/build.mk` (`make defogger`, `make test-defogger`, `make advise-defogger`).
 
 ## Scope, evidence, and result
@@ -38,7 +38,7 @@ At the time of the 2026-11-30 investigation, `README.md:90-91` still described C
 
 - `include "unit.asm"` places the module's top-level statements at that point. `include once "unit.asm" [as alias]` makes repeated placement idempotent. `import "std/mem.asm" as mem` loads declarations/region contents without emitting those bytes; explicit `emit mem.text` places the code. Duplicate non-once inclusion, cycles, namespace collisions, and re-aliasing an already loaded path are rejected (`src/core.asm:1430-1537`; zero-byte import convention: `std/README.md:7-10`; executable root uses include-once at `src/kyogre.asm:1903-1949`).
 - Ordinary symbols are file/module-qualified (`mem.copy`); dot-local labels belong to the preceding ordinary label. File basename supplies the default namespace, `as` overrides it; current `Module` retains physical path, normalized path, logical name and source buffer (`docs/bare-metal-assembly.md:52-58`, `src/core.asm:1451-1469`, `src/kyogre.asm:687-702`).
-- Resolution checks the containing directory then `-I` directories in order. **Within each directory**, it tries GPU+ABI, GPU, ABI, then generic variants: `<stem>_gpu<target>_abi<profile>.asm`, `_gpu...`, `_abi...`, plain. Physical selected paths and logical namespaces differ intentionally (`src/core_decl.asm:395-488`, `docs/abi-profiles.md:26-44`). Use `--abi sysv_x64` for the native Linux build; `--abi aapcs64` for AArch64. An ABI profile implies matching target architecture unless an incompatible explicit `--arch` is supplied (`src/kyogre.asm:1637-1687`).
+- Resolution checks `std/` (auto-discovered or `--std`), `kyogre.toml` `[packages]`, the containing directory, `-I` directories in order, and the project root. **Within each directory**, it tries GPU+ABI, GPU, ABI, then generic variants: `<stem>_gpu<target>_abi<profile>.asm`, `_gpu...`, `_abi...`, plain. Physical selected paths and logical namespaces differ intentionally (`src/core_decl.asm:395-488`, `docs/abi-profiles.md:26-44`). Use `--target sysv_x64` for the native Linux x86-64 build; `--target aapcs64` for AArch64. Each canonical ABI `--target` uniquely implies its architecture.
 - `region text ... end` defers placement; `emit mod.text` splices it into the active stream. `requires=avx2+fma3` declares CPU feature requirements. ELF object sections use `region text, alloc, exec, align=16` and data uses `alloc, write` / `nobits`. Flat output rejects section-only allocation/write/exec/nobits attributes rather than silently treating them as protection (`src/core_decl.asm:2047-2090`, `src/core_decl.asm:3098-3103`, `tests/test_obj.sh:466-483`, `std/README.md:37-42`).
 - `region ram, address=0x80000000` + `label: reserve Type[count], align=N` defines addresses but emits/allocates/zeros no runtime storage. Parameterized `region pair(a,b=0)` + `emit pair(a=7)` is deterministic, single-emission templating; it is **not** a repeatedly instantiable general macro (`docs/bare-metal-assembly.md:80-110`).
 - `do ... end` supports explicit aliases `let n @ rcx`, typed memory references, if/while/repeat/match and transfers. `frame save ..., locals(...), align 16` and mechanical instructions (`addr`, `movi`, indirect calls using an explicit scratch register) generate ordinary instructions/private labels. There is no general `macro` definition directive in the registered directive set (`src/core.asm:230-272`, `src/ext.asm:527-539`, `src/frames.asm:166-216`, `docs/abi-profiles.md:68-79`). Scoped `do` currently requires 64-bit mode (`src/ext.asm:4427-4433`).
@@ -79,8 +79,9 @@ end
 Commands were run from the session scratch directory with `KY=/home/sky/Projects/kyogre/kyogre` (therefore no outputs were in the repository):
 
 ```sh
-"$KY" as --abi sysv_x64 --expand --list sample.list --map sample.map sample.asm -o sample.bin > sample.expand
-"$KY" advise --abi sysv_x64 --contracts sample.asm
+"$KY" build --target sysv_x64 --list sample.list --map sample.map sample.asm -o sample.bin
+"$KY" expand --target sysv_x64 sample.asm > sample.expand
+"$KY" advise --target sysv_x64 --contracts sample.asm
 ```
 
 `sample.asm`:
@@ -174,7 +175,7 @@ module helper  5 bytes  (helper.asm)
 0000000000001018  4f 4b 00                  byte     (3 bytes)  ; [data] sample (sample.asm:16)
 ```
 
-**Exact generated stdout `--expand`** (tabs retained):
+**Exact generated stdout (`kyogre expand`)** (tabs retained):
 ```text
 	mov rcx, 0x2                 // sample.asm:7
 .L2:
@@ -196,7 +197,7 @@ The contract command printed:
 |---|---|---|
 | `--map PATH` | Human text, `# Kyogre Binary Map`; arch, optional ABI/GPU, 16-digit hex origin, feature set, byte totals/breakdown, optional GC counts, module/region summaries, placed ordinary labels/label aliases as `0x<16 hex>  module.name` | No byte span table in this implementation, no per-label source/size, no local/private-label entries, no columns, contract IDs or expansion ancestry. Writer visits `SYM_LABEL` and label aliases, not constants, so shader metadata constants are not exported. `src/core_emit.asm:1684-1798`, `src/core_emit.asm:1850-2062` |
 | `--list PATH` | Text header `(arch=..., org=0x..., size=... bytes)`; `; path:line | source` comments, 16-hex-digit addresses, hex byte column, disassembled CPU instruction text, `[raw]`/`[ext]`/`[data]`/`[pad]`, module.region and `(path:line)`; region-transition comments | Display bytes are truncated (instruction display to 10 bytes plus `...`; data display to 8 bytes plus `...`), source-line text capped at 255; no columns or ancestry. It decodes bytes, not a lossless original AST serialization. `src/core_emit.asm:2088-2155`, `src/core_emit.asm:2380-2517`, `src/core_emit.asm:2595-2654`, `src/core_emit.asm:2675-2708` |
-| `--expand` | **Stdout only**, after final bytes, visits statements marked `SN_SUGAR`, prints private `.L<symbol-id>:` labels and disassembled generated CPU instructions with `// path:line` | Not the full assembled program, not an include-preprocessed source dump, not a GPU disassembler, and not necessarily re-assemblable relocatable source (numeric final targets, etc.). Raw instructions and data are omitted. `src/core_emit.asm:2172-2262` |
+| `kyogre expand` | **Stdout (or `-o`)**, after final bytes, visits statements marked `SN_SUGAR`, prints private `.L<symbol-id>:` labels and disassembled generated CPU instructions with `// path:line` | Not the full assembled program, not an include-preprocessed source dump, not a GPU disassembler, and not necessarily re-assemblable relocatable source (numeric final targets, etc.). Raw instructions and data are omitted. `src/core_emit.asm:2172-2262` |
 
 The main CLI writes binary first, expansion second, listing third and map last. Expansion snapshots/restores binary bytes; listing preserves original binary length, but map reuses the output buffer as text. **A sidecar writer placed after listing/map must not assume `ST_OUT_BUF` still holds the binary.** Prefer generating its data before these formatters or keeping an independent image buffer (`src/kyogre.asm:1149-1170`, `src/core_emit.asm:2269-2279`, `src/core_emit.asm:2388-2416`, `src/core_emit.asm:1692-1694`, `src/core_emit.asm:2760`).
 
@@ -208,7 +209,7 @@ The main CLI writes binary first, expansion second, listing third and map last. 
 ; Kyogre Expanded Assembly Listing (arch=x86, org=0x0, size=600 bytes)
 ```
 
-Its map said `total: 600 bytes (accounted: 0 bytes)`, `code=0`, `module object 0 bytes`, `region text 0 bytes [emitted]`, and `object._start` at `0x0`. This is not a valid whole-object byte accounting/source map. Root cause: listing/map iterate the flat `ST_STMTS`/`ST_STMT_LEN`, while ELF emission keeps statements in per-region `RG_STMTS`/`RG_STMT_LEN` and packages those payloads later (`src/core_emit.asm:1703-1710`, `src/core_emit.asm:1861-1871`, `src/core_emit.asm:2448-2455`, `src/core_emit.asm:966-984`, `src/core_emit.asm:1205-1226`). By contrast **`--expand` explicitly walks emitted object regions** (`src/core_emit.asm:2315-2351`): adding a `do/repeat` inside the object printed the expected generated loop, while its 608-byte object's listing still had only a header.
+Its map said `total: 600 bytes (accounted: 0 bytes)`, `code=0`, `module object 0 bytes`, `region text 0 bytes [emitted]`, and `object._start` at `0x0`. This is not a valid whole-object byte accounting/source map. Root cause: listing/map iterate the flat `ST_STMTS`/`ST_STMT_LEN`, while ELF emission keeps statements in per-region `RG_STMTS`/`RG_STMT_LEN` and packages those payloads later (`src/core_emit.asm:1703-1710`, `src/core_emit.asm:1861-1871`, `src/core_emit.asm:2448-2455`, `src/core_emit.asm:966-984`, `src/core_emit.asm:1205-1226`). By contrast **`kyogre expand` explicitly walks emitted object regions** (`src/core_emit.asm:2315-2351`): adding a `do/repeat` inside the object printed the expected generated loop, while its 608-byte object's listing still had only a header.
 
 **Shaders:** this offline source was assembled, never submitted to a GPU:
 
@@ -231,11 +232,11 @@ Exact listing:
 0000000000000000  87 02 08 7e 70 00 8c bf ...byte     (256 bytes)  ; [data] shader_sample (shader_sample.asm:7)
 ```
 
-`shader.expand` was **empty**; the blob was **256 bytes**. Root cause: all backend output is wrapped in **one `STMT_DATA`/raw `DataItem` at the `emit` source line**, not retained as shader instructions or per-op source locations (`src/shader.asm:3747-3783`). Shader artifact metadata exists as 12 compile-time constants (`SIZE`, `INSTRLEN`, `FULLREGS`, `CONSTVEC4S`, `BUF_CBASE`, `USER_CBASE`, `OP_COUNT`, `NUM_BUFS`, `LOCAL_X/Y/Z`, `BRANCHSTACK`; `src/shader.asm:129-142`, `src/shader.asm:3801-3820`), but these are not a debug/source map and are skipped by the label-only map writer. The shader spec's wording about inspectable 1:1 machine code in `--expand` is not actual GPU disassembly (`docs/portable-gpu-shaders.md:5` vs implementation/experiment above).
+`shader.expand` was **empty**; the blob was **256 bytes**. Root cause: all backend output is wrapped in **one `STMT_DATA`/raw `DataItem` at the `emit` source line**, not retained as shader instructions or per-op source locations (`src/shader.asm:3747-3783`). Shader artifact metadata exists as 12 compile-time constants (`SIZE`, `INSTRLEN`, `FULLREGS`, `CONSTVEC4S`, `BUF_CBASE`, `USER_CBASE`, `OP_COUNT`, `NUM_BUFS`, `LOCAL_X/Y/Z`, `BRANCHSTACK`; `src/shader.asm:129-142`, `src/shader.asm:3801-3820`), but these are not a debug/source map and are skipped by the label-only map writer. The shader spec's wording about inspectable 1:1 machine code in `kyogre expand` is not actual GPU disassembly (`docs/portable-gpu-shaders.md:5` vs implementation/experiment above).
 
 ### 2.4 The C17 seed already has a different, richer map — still insufficient
 
-The installed `bootstrap/kyogre` rejects `--abi` (also absent from its usage/options: `bootstrap/src/main.c:17-34`, `bootstrap/src/main.c:112-116`). Repeating the sample using `--arch x86` instead produced **identical 27 binary bytes**, but different listing formatting/expansion and a richer map. It includes:
+At the time of the 2026-11-30 investigation, the earlier C17 seed only accepted raw architecture flags (modern `bootstrap/kyogre` now supports `--target`). Repeating the sample using `--target x86` produced **identical 27 binary bytes**, but different listing formatting/expansion and a richer map. It includes:
 
 ```text
 ## Byte Spans
@@ -314,7 +315,7 @@ Intern source spans/origins/contracts; use ULEB128 deltas for sorted monotonic r
 
 Fallbacks preserve bytes, **not verified instruction boundaries**: x86 emits `byte 0x...` and consumes one byte on unknown/truncated decoding (`src/x86_dis.asm:1824-1833`); A64 emits `dword ...` on unknown (`src/a64_dis.asm:1532-1537`). Do not use a successful fallback round trip as evidence that software single-step/step-over knows the instruction length/effects. Defogger should expose unknown decode explicitly and rely on architectural single stepping when appropriate.
 
-Tests provide existing coverage/oracles, not proof of total ISA support: x86 16/32/64 round trips in `tests/verify_oracle.sh:7-121`; scalar+NEON cases in `tests/test_simd.sh:12-49`; x86 AVX2/FMA runtime feature and ABI checks in `tests/test_std_simd_x64.sh:352-369`. The pure-assembly requirement is compatible with porting these routines; simply assembling their AArch64 implementation with `--arch x86` is not a port.
+Tests provide existing coverage/oracles, not proof of total ISA support: x86 16/32/64 round trips in `tests/verify_oracle.sh:7-121`; scalar+NEON cases in `tests/test_simd.sh:12-49`; x86 AVX2/FMA runtime feature and ABI checks in `tests/test_std_simd_x64.sh:352-369`. The pure-assembly requirement is compatible with porting these routines; simply assembling their AArch64 implementation with `--target x86` is not a port.
 
 ### 3.2 GPU decoders and register/packet databases
 
@@ -368,7 +369,7 @@ Adding a raw syscall wrapper requires explicit arch-specific numbers, calling co
 
 ### 4.1 Native Linux x86-64: YES, two supported construction styles
 
-**A. Pure assembly image, no linker/libc needed.** Default/raw format emits exactly the specified bytes; executable ELF headers must be explicitly present in source. It is not a separate `--format elf64-exe` mode: CLI accepts `raw|elf64-obj` (`src/kyogre.asm:1109-1126`, `:1874-1876`, `:1889`). Prefer the reusable parameterized **W^X header** (`std/abi/elf64.asm:99-149`) over hand-written RWX examples. It emits Ehdr + RX PT_LOAD + RW PT_LOAD + non-executable PT_GNU_STACK, choosing EM_X86_64 or EM_AARCH64 from the target architecture. RX/RW must be on separate page boundaries; BSS is expressed by `rw_memsz > rw_filesz` plus separately managed virtual addresses, not extra file padding.
+**A. Pure assembly image, no linker/libc needed.** Default `bin` output emits exactly the specified bytes; executable ELF headers must be explicitly present in source. It is not a separate `elf64-exe` mode: CLI accepts `--emit bin|obj` (`src/cli.asm`). Prefer the reusable parameterized **W^X header** (`std/abi/elf64.asm:99-149`) over hand-written RWX examples. It emits Ehdr + RX PT_LOAD + RW PT_LOAD + non-executable PT_GNU_STACK, choosing EM_X86_64 or EM_AARCH64 from the target architecture. RX/RW must be on separate page boundaries; BSS is expressed by `rw_memsz > rw_filesz` plus separately managed virtual addresses, not extra file padding.
 
 **Verified portable `native.asm`:**
 ```asm
@@ -407,8 +408,8 @@ mem_end:
 Exact commands used from session scratch (`ROOT` and `KY` as above):
 
 ```sh
-"$KY" as --abi sysv_x64 -I "$ROOT" native.asm -o native-x64
-"$KY" as --abi aapcs64 -I "$ROOT" native.asm -o native-a64
+"$KY" build --target sysv_x64 native.asm -o native-x64
+"$KY" build --target aapcs64 native.asm -o native-a64
 chmod +x native-x64 native-a64
 ./native-x64
 qemu-aarch64 ./native-a64
@@ -435,7 +436,7 @@ end
 ```
 
 ```sh
-"$KY" as --abi sysv_x64 --format elf64-obj object.asm -o object.o
+"$KY" build --target sysv_x64 --emit obj object.asm -o object.o
 ld -m elf_x86_64 -e _start -o object-run object.o
 ./object-run
 ```
@@ -448,9 +449,9 @@ Observed exit 0. The final executable contains only the assembly program (using 
 
 | Target | Current evidence / exact assembly command | Missing for debugger use |
 |---|---|---|
-| BIOS x86 16-bit boot sector | Real fixture `tests/fixtures/boot.asm:1-27` + `console.asm`; `"$KY" as --raw "$ROOT/tests/fixtures/boot.asm" -o boot.bin`. Verified 512 bytes and final `55 aa`. Existing parity/roundtrip checks `tests/test_selfhost.sh:57-61`, `tests/verify_oracle.sh:111-121` | Debug exception vectors, monitor/transport, memory probing, breakpoint bookkeeping, writable stack and ownership of machine state |
-| x86 32/64-bit flat code | `bits 16/32/64` chooses encoding; flat origin/padding/layout are defined in `docs/bare-metal-assembly.md:60-78`; `"$KY" as --arch x86 --raw image.asm -o image.bin` | `bits 64` **does not enter long mode**. No complete long-mode boot example was found in inspected `docs/`, `examples/`, `tests/fixtures` or shell tests; GDT/paging/MSR/I/O encodings also have confirmed gaps (§6) |
-| AArch64 flat code / QEMU virt | CPU instruction bytes can be emitted with `"$KY" as --arch aarch64 --raw virt.asm -o virt.bin`; address-only RAM reservations are supported (`docs/bare-metal-assembly.md:80-94`) | No existing `virt.asm`, PL011/virt board startup, exception vector/stack/GIC setup or `qemu-system-aarch64` boot example was found in the same scope. The command is a construction recipe, **not a runnable shipped example** |
+| BIOS x86 16-bit boot sector | Real fixture `tests/fixtures/boot.asm:1-27` + `console.asm`; `"$KY" build "$ROOT/tests/fixtures/boot.asm" -o boot.bin`. Verified 512 bytes and final `55 aa`. Existing parity/roundtrip checks `tests/test_selfhost.sh:57-61`, `tests/verify_oracle.sh:111-121` | Debug exception vectors, monitor/transport, memory probing, breakpoint bookkeeping, writable stack and ownership of machine state |
+| x86 32/64-bit flat code | `bits 16/32/64` chooses encoding; flat origin/padding/layout are defined in `docs/bare-metal-assembly.md:60-78`; `"$KY" build --target x86 image.asm -o image.bin` | `bits 64` **does not enter long mode**. No complete long-mode boot example was found in inspected `docs/`, `examples/`, `tests/fixtures` or shell tests; GDT/paging/MSR/I/O encodings also have confirmed gaps (§6) |
+| AArch64 flat code / QEMU virt | CPU instruction bytes can be emitted with `"$KY" build --target aarch64 virt.asm -o virt.bin`; address-only RAM reservations are supported (`docs/bare-metal-assembly.md:80-94`) | No existing `virt.asm`, PL011/virt board startup, exception vector/stack/GIC setup or `qemu-system-aarch64` boot example was found in the same scope. The command is a construction recipe, **not a runnable shipped example** |
 
 The bare-metal spec contains generic address/image semantics and a **BIOS 16-bit sector example only** (`docs/bare-metal-assembly.md:120-182`). It does not provide an AArch64 QEMU virt bring-up or x86 long-mode transition. `std/arch/x86_64.asm:1-27` and `std/arch/aarch64.asm:1-21` are small constant definitions (page/stack/cache/flags/CR0 or NZCV/DAIF), not board runtimes. Some AArch64 EL1 system registers and `eret` are encodable (`src/a64_enc.asm:367-408`, `:4163`), but that is not a complete bare-metal debugger. No VM, BIOS image or privileged code was executed in this investigation.
 
@@ -510,8 +511,8 @@ Severity here is for the stated universal debugger goal; a gap marked bare-metal
 For each row, generated `bits 64` plus the single instruction and invoked the existing self-hosted binary:
 
 ```sh
-"$KY" as --arch x86 probe.asm -o probe.bin
-# or --arch aarch64 for A64 probes
+"$KY" build --target x86 probe.asm -o probe.bin
+# or --target aarch64 for A64 probes
 ```
 
 | Target / instruction | Observed result |
@@ -541,12 +542,12 @@ The x86 lexer/parser already recognizes CR0/2/3/4/8 and DR0/1/2/3/6/7 names/clas
 | Check performed | Result |
 |---|---|
 | Existing tool identity, read-only status/history, source/stdlib/docs/test inspection | Complete; no repo writes or build-system invocation |
-| Two-module scoped sample `as --expand --list --map` | 27 bytes, complete exact output embedded; contract proven |
-| C17 same sample (`--arch x86`, not unsupported `--abi`) | Binary identical; metadata text/CLI intentionally **not assumed identical** |
+| Two-module scoped sample `build --list --map` + `expand` | 27 bytes, complete exact output embedded; contract proven |
+| C17 same sample (`--target x86`) | Binary identical; metadata text/CLI intentionally **not assumed identical** |
 | Pure-Kyogre W^X Linux x86-64 and A64 images | Both 4,104 bytes; direct native x64 and QEMU A64 printed `kdb-native-ok`, exit 0 |
 | Pure-Kyogre x64 ET_REL + `ld` | Link/run successful; object listing/map limitations reproduced |
 | Object scoped expansion | Expansion works per region; listing remains header-only |
-| Offline RDNA2 shader | 256-byte data blob; source attributed to emit line, `--expand` empty |
+| Offline RDNA2 shader | 256-byte data blob; source attributed to emit line, `expand` empty |
 | BIOS sector assembly only | 512 bytes, `55 aa` signature |
 | 17 individual ISA form probes | Results recorded above; no privileged/debug instruction execution |
 | Live graphics/GPU, debugger ptrace attach, full suites, self-host rebuild | **Not run**; none of those outcomes is claimed |
