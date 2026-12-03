@@ -3,6 +3,11 @@
 // Deterministic prologue/epilogue expansion matching C17 src/asm_core.c byte-for-byte.
 
 FRAME_CONST_MAX = 4096
+FC_BUCKETS      = 1024
+FC_BUCKET_MASK  = 1023
+FC_HEADS_OFF    = 0
+FC_TAILS_OFF    = 8192
+FC_ENTRIES_OFF  = 16384
 
 struct ActiveFrame
     active:       u64
@@ -48,12 +53,14 @@ struct FrameConst
     frame_id: u64
     name:     u64
     val:      u64
+    next:     u64
 end
-assert FrameConst.SIZE == 24
+assert FrameConst.SIZE == 32
 
 FC_FID  = FrameConst.frame_id
 FC_NAME = FrameConst.name
 FC_VAL  = FrameConst.val
+FC_NEXT = FrameConst.next
 FC_SIZE = FrameConst.SIZE
 
 // Parameter record for frames.parse_open / frames.parse_open_portable / frames.parse_open_impl
@@ -490,7 +497,7 @@ align 4
 // add_const(a0=frame_id, a1=name, a2=val)
 add_const:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_fid @ abi.s0, s_name @ abi.s1, s_val @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -499,7 +506,7 @@ add_const:
             s_val = a2
             a0 = mem64[state + kyogre.ST_FRAME_CONSTS]
             if a0 == 0 then
-                movi @a0, FRAME_CONST_MAX * FC_SIZE
+                movi @a0, FC_ENTRIES_OFF + FRAME_CONST_MAX * FC_SIZE
                 invoke sys.alloc
                 mem64[state + kyogre.ST_FRAME_CONSTS] = r0
                 a0 := r0
@@ -507,15 +514,36 @@ add_const:
             a1 = mem64[state + kyogre.ST_FRAME_CONST_LEN]
             t0 = FRAME_CONST_MAX
             if a1 <s t0 then
+                a2 = FC_ENTRIES_OFF
+                a2 += a0
                 t1 = a1
-                t0 = FC_SIZE
-                t1 *= t0
-                t1 += a0
+                t1 <<= 5
+                t1 += a2
                 mem64[t1 + FC_FID] = s_fid
                 mem64[t1 + FC_NAME] = s_name
                 mem64[t1 + FC_VAL] = s_val
+                t0 = 0
+                mem64[t1 + FC_NEXT] = t0
                 a1 += 1
                 mem64[state + kyogre.ST_FRAME_CONST_LEN] = a1
+
+                a3 = s_fid
+                a3 &= FC_BUCKET_MASK
+                a3 <<= 3
+                a3 += a0
+                t0 = FC_TAILS_OFF
+                t0 += a3
+                t1 = mem64[t0]
+                if t1 == 0 then
+                    mem64[a3] = a1
+                    mem64[t0] = a1
+                else
+                    t1 -= 1
+                    t1 <<= 5
+                    t1 += a2
+                    mem64[t1 + FC_NEXT] = a1
+                    mem64[t0] = a1
+                end
             end
         end
         ret
@@ -526,40 +554,40 @@ lookup_const:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
-        let s_fid @ abi.s0, s_name @ abi.s1, s_arr @ abi.s2
-        let s_len @ abi.s3, s_idx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        let s_fid @ abi.s0, s_name @ abi.s1, s_entries @ abi.s2, s_ent @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_fid = a0
             s_name = a1
-            s_arr = mem64[state + kyogre.ST_FRAME_CONSTS]
-            s_len = mem64[state + kyogre.ST_FRAME_CONST_LEN]
-            if s_arr == 0 then
+            t0 = mem64[state + kyogre.ST_FRAME_CONSTS]
+            if t0 == 0 then
                 r0 = 0
                 r1 = 0
                 goto .lc_ret
             end
-            s_idx = 0
-            while s_idx <s s_len do
-                t0 = s_idx
-                t1 = FC_SIZE
-                t0 *= t1
-                t0 += s_arr
-                t1 = mem64[t0 + FC_FID]
-                if t1 == s_fid then
-                    a0 = mem64[t0 + FC_NAME]
+            t1 = s_fid
+            t1 &= FC_BUCKET_MASK
+            t1 <<= 3
+            t1 += t0
+            t1 = mem64[t1]
+            s_entries = FC_ENTRIES_OFF
+            s_entries += t0
+            while t1 ~= 0 do
+                s_ent = t1
+                s_ent -= 1
+                s_ent <<= 5
+                s_ent += s_entries
+                t0 = mem64[s_ent + FC_FID]
+                if t0 == s_fid then
+                    a0 = mem64[s_ent + FC_NAME]
                     a1 = s_name
                     invoke sys.streq
                     if r0 ~= 0 then
-                        t0 = s_idx
-                        t1 = FC_SIZE
-                        t0 *= t1
-                        t0 += s_arr
-                        r0 = mem64[t0 + FC_VAL]
+                        r0 = mem64[s_ent + FC_VAL]
                         r1 = 1
                         goto .lc_ret
                     end
                 end
-                s_idx += 1
+                t1 = mem64[s_ent + FC_NEXT]
             end
             r0 = 0
             r1 = 0
@@ -2428,21 +2456,26 @@ parse_open_impl:
             if a0 ~= 0 then
                 a1 = mem64[state + kyogre.ST_FRAME_CONSTS]
                 if a1 ~= 0 then
-                    a2 = mem64[state + kyogre.ST_FRAME_CONST_LEN]
                     a3 = mem64[s_fr + FR_ID]
-                    a4 = 0
-                    while a4 <s a2 do
+                    a4 = a3
+                    a4 &= FC_BUCKET_MASK
+                    a4 <<= 3
+                    a4 += a1
+                    a4 = mem64[a4]
+                    a2 = FC_ENTRIES_OFF
+                    a2 += a1
+                    while a4 ~= 0 do
                         t0 = a4
-                        t1 = FC_SIZE
-                        t0 *= t1
-                        t0 += a1
+                        t0 -= 1
+                        t0 <<= 5
+                        t0 += a2
                         t1 = mem64[t0 + FC_FID]
                         if t1 == a3 then
                             t1 = mem64[t0 + FC_VAL]
                             t1 += a0
                             mem64[t0 + FC_VAL] = t1
                         end
-                        a4 += 1
+                        a4 = mem64[t0 + FC_NEXT]
                     end
                 end
             end
