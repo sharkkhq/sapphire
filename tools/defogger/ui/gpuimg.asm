@@ -774,6 +774,88 @@ gpuimg_decode_xrgb:
         cmp dword [rbx + GpuImgDesc.dcc_en], 0
         jne .dx_dcc
 
+        // Empty surface fast exit
+        mov r11d, [rsp + frame.w]
+        test r11d, r11d
+        jz .dx_ok
+        mov r13d, [rsp + frame.h]
+        test r13d, r13d
+        jz .dx_ok
+
+        // Hoisted linear fast-path for common 32-bit RGBA8/BGRA8 surfaces (sw_mode == 0, dcc_en == 0)
+        cmp dword [rbx + GpuImgDesc.sw_mode], GPUIMG_SW_LINEAR
+        jne .dx_gen
+        mov r8, qword [rbx + GpuImgDesc.data_ptr]
+        test r8, r8
+        jz .dx_gen
+        mov edx, dword [rbx + GpuImgDesc.format]
+        test edx, edx               // GPUIMG_FMT_RGBA8 == 0
+        jz .dx_lin_chk
+        cmp edx, GPUIMG_FMT_BGRA8
+        jne .dx_gen
+
+    .dx_lin_chk:
+        // Effective row pitch in bytes (0 => w * 4)
+        mov r9d, dword [rbx + GpuImgDesc.pitch_bytes]
+        test r9d, r9d
+        jnz .dx_lin_pitch_ok
+        mov r9, r11
+        shl r9, 2
+    .dx_lin_pitch_ok:
+        // Verify full surface fits within data_len: (h - 1) * pitch + w * 4 <= data_len
+        lea eax, [r13d - 1]
+        imul rax, r9
+        mov rcx, r11
+        shl rcx, 2
+        add rax, rcx
+        jc .dx_gen
+        cmp rax, qword [rbx + GpuImgDesc.data_len]
+        ja .dx_gen
+
+        // Out stride in bytes
+        mov r10d, [rsp + frame.stride]
+        shl r10, 2
+        cmp edx, GPUIMG_FMT_BGRA8
+        je .dx_lin_bgra8
+
+    .dx_lin_rgba8:
+        mov rdi, r8
+        mov rsi, r12
+        mov rcx, r11
+    .dx_rgba8_px:
+        mov eax, dword [rdi]
+        bswap eax
+        shr eax, 8
+        mov dword [rsi], eax
+        add rdi, 4
+        add rsi, 4
+        dec rcx
+        jnz .dx_rgba8_px
+        add r8, r9
+        add r12, r10
+        dec r13d
+        jnz .dx_lin_rgba8
+        jmp .dx_ok
+
+    .dx_lin_bgra8:
+        mov rdi, r8
+        mov rsi, r12
+        mov rcx, r11
+    .dx_bgra8_px:
+        mov eax, dword [rdi]
+        and eax, 0x00ffffff
+        mov dword [rsi], eax
+        add rdi, 4
+        add rsi, 4
+        dec rcx
+        jnz .dx_bgra8_px
+        add r8, r9
+        add r12, r10
+        dec r13d
+        jnz .dx_lin_bgra8
+        jmp .dx_ok
+
+    .dx_gen:
         xor r13d, r13d              // y = 0
     .dx_y:
         cmp r13d, [rsp + frame.h]

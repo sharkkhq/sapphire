@@ -534,6 +534,78 @@ rast_draw_line:
         // err = dx + dy
         mov r14d, [rsp + frame.dx]
         add r14d, eax
+
+        // Fast-path for 1.0x (scale120 == 120): inline clipped 32-bit pixel write
+        mov rax, [rsp + frame.fb]
+        cmp dword [rax + FbView.scale120], 120
+        jne .gen_init
+
+        mov rbx, [rax + FbView.pixels]
+        test rbx, rbx
+        jz .done
+        mov edi, [rax + FbView.stride_px]
+        mov esi, [rsp + frame.col]
+        mov r8d, [rax + FbView.clip_x]
+        test r8d, r8d
+        jns .l1_cx0
+        xor r8d, r8d
+    .l1_cx0:
+        mov r9d, [rax + FbView.clip_x]
+        add r9d, [rax + FbView.clip_w]
+        cmp r9d, [rax + FbView.phys_w]
+        jle .l1_cx1
+        mov r9d, [rax + FbView.phys_w]
+    .l1_cx1:
+        mov r10d, [rax + FbView.clip_y]
+        test r10d, r10d
+        jns .l1_cy0
+        xor r10d, r10d
+    .l1_cy0:
+        mov r11d, [rax + FbView.clip_y]
+        add r11d, [rax + FbView.clip_h]
+        cmp r11d, [rax + FbView.phys_h]
+        jle .l1_cy1
+        mov r11d, [rax + FbView.phys_h]
+    .l1_cy1:
+        // Bounded step cap (max 4096) so degenerate coords never loop forever
+        mov ecx, 4096
+
+    .lp_1x:
+        cmp r12d, r8d
+        jl .l1_skip
+        cmp r12d, r9d
+        jge .l1_skip
+        cmp r13d, r10d
+        jl .l1_skip
+        cmp r13d, r11d
+        jge .l1_skip
+        mov eax, r13d
+        imul rax, rdi
+        mov edx, r12d
+        add rax, rdx
+        mov dword [rbx + rax * 4], esi
+    .l1_skip:
+        cmp r12d, [rsp + frame.x1]
+        jne .l1_cont
+        cmp r13d, [rsp + frame.y1]
+        je .done
+    .l1_cont:
+        sub ecx, 1
+        jz .done
+        mov r15d, r14d
+        shl r15d, 1             // e2 = 2 * err
+        cmp r15d, [rsp + frame.dy]
+        jl .l1_chk_y
+        add r14d, [rsp + frame.dy]
+        add r12d, [rsp + frame.sx]
+    .l1_chk_y:
+        cmp r15d, [rsp + frame.dx]
+        jg .lp_1x
+        add r14d, [rsp + frame.dx]
+        add r13d, [rsp + frame.sy]
+        jmp .lp_1x
+
+    .gen_init:
         // Bounded step cap (max 4096) so degenerate coords never loop forever
         mov dword [rsp + frame.steps], 4096
 
@@ -608,6 +680,35 @@ rast_draw_char:
 
         // ---- TTF Scanline AA Path (supports 1.0, 1.25, 1.5, 1.75, 2.0..4.0) ----
         mov r13d, [rbx + FbView.scale120]
+        cmp r13d, 120
+        jne .ttf_scale_gen
+
+        // Exact 1.0x fast-path: skip all 8 div/idiv by 120
+        mov dword [rsp + frame.pgw], 8
+        mov dword [rsp + frame.pgh], 16
+        mov eax, [rsp + frame.x0]
+        mov [rsp + frame.px_x0], eax
+        mov eax, [rsp + frame.y0]
+        mov [rsp + frame.px_y0], eax
+        mov eax, [rbx + FbView.clip_x]
+        mov [rsp + frame.cpx0], eax
+        add eax, [rbx + FbView.clip_w]
+        cmp eax, [rbx + FbView.phys_w]
+        jle .t1_cpx1_ok
+        mov eax, [rbx + FbView.phys_w]
+    .t1_cpx1_ok:
+        mov [rsp + frame.cpx1], eax
+        mov eax, [rbx + FbView.clip_y]
+        mov [rsp + frame.cpy0], eax
+        add eax, [rbx + FbView.clip_h]
+        cmp eax, [rbx + FbView.phys_h]
+        jle .t1_cpy1_ok
+        mov eax, [rbx + FbView.phys_h]
+    .t1_cpy1_ok:
+        mov [rsp + frame.cpy1], eax
+        jmp .ttf_scale_done
+
+    .ttf_scale_gen:
         mov r14d, 120
         // phys_gw = (8 * scale120 + 60) / 120
         mov eax, r13d
@@ -675,6 +776,25 @@ rast_draw_char:
     .t_cpy1_ok:
         mov [rsp + frame.cpy1], eax
 
+    .ttf_scale_done:
+        // Hoist horizontal column clamping [col_start..col_end) outside the pixel loop
+        mov eax, [rsp + frame.cpx0]
+        sub eax, [rsp + frame.px_x0]
+        test eax, eax
+        jns .t_cs_ok
+        xor eax, eax
+    .t_cs_ok:
+        mov edx, [rsp + frame.cpx1]
+        sub edx, [rsp + frame.px_x0]
+        cmp edx, [rsp + frame.pgw]
+        jle .t_ce_ok
+        mov edx, [rsp + frame.pgw]
+    .t_ce_ok:
+        cmp eax, edx
+        jge .done
+        mov [rsp + frame.cpx0], eax     // col_start (>= 0)
+        mov [rsp + frame.cpx1], edx     // col_end (<= pgw, > col_start)
+
         // Fetch cached or freshly rasterized TTF glyph
         mov rdi, r12
         mov esi, [rsp + frame.cp]
@@ -683,7 +803,7 @@ rast_draw_char:
         call ttf.ttf_get_glyph
         lea r12, [rax + ttf.TtfCacheEntry.alpha]    // alpha bitmap ptr
 
-        // Compute visible sub-rectangle in glyph coords: [rx0..rx1) x [ry0..ry1)
+        // Compute visible sub-rectangle in glyph coords: [col_start..col_end) x [0..pgh)
         xor r13d, r13d                  // row = 0
         mov r14d, [rsp + frame.pgh]     // rows = pgh
     .ttf_row:
@@ -696,27 +816,23 @@ rast_draw_char:
         cmp eax, [rsp + frame.cpy1]
         jge .done
 
-        // Compute framebuffer row base ptr
+        // Compute framebuffer row base ptr offset by px_x0 * 4
         mov ecx, [rbx + FbView.stride_px]
         imul rax, rcx
+        movsxd rdx, dword [rsp + frame.px_x0]
+        add rax, rdx
         shl rax, 2
         mov r15, [rbx + FbView.pixels]
-        add r15, rax                    // fb_row_ptr
+        add r15, rax                    // fb_row_ptr + px_x0 * 4
 
         // Compute alpha row ptr: r12 + r13 * pgw
         mov eax, r13d
         imul eax, [rsp + frame.pgw]
         lea r11, [r12 + rax]
 
-        xor ecx, ecx                    // col = 0
+        mov ecx, [rsp + frame.cpx0]     // col = col_start
     .ttf_col:
-        cmp ecx, [rsp + frame.pgw]
-        jae .ttf_next_row
-        mov edx, [rsp + frame.px_x0]
-        add edx, ecx                    // px
-        cmp edx, [rsp + frame.cpx0]
-        jl .ttf_next_col
-        cmp edx, [rsp + frame.cpx1]
+        cmp ecx, [rsp + frame.cpx1]     // col < col_end
         jge .ttf_next_row
 
         movzx eax, byte [r11 + rcx]     // alpha (0..255)
@@ -726,19 +842,19 @@ rast_draw_char:
         // alpha == 0: write bg if opaque, else skip
         test r9d, r9d
         jz .ttf_next_col
-        mov [r15 + rdx * 4], r9d
+        mov [r15 + rcx * 4], r9d
         jmp .ttf_next_col
     .ttf_has_cov:
         mov r8d, [rsp + frame.fg]
         cmp eax, 255
         jne .ttf_blend
-        mov [r15 + rdx * 4], r8d
+        mov [r15 + rcx * 4], r8d
         jmp .ttf_next_col
     .ttf_blend:
         // Blend fg (r8d) over dst (bg if opaque, else fb[px]) with coverage eax (1..254)
         test r9d, r9d
         jnz .ttf_dst_ok
-        mov r9d, [r15 + rdx * 4]
+        mov r9d, [r15 + rcx * 4]
     .ttf_dst_ok:
         mov edi, 255
         sub edi, eax                    // inv_a = 255 - a
@@ -764,7 +880,7 @@ rast_draw_char:
         and r8d, 0x0000FF00
         or esi, r8d
         or esi, 0xFF000000
-        mov [r15 + rdx * 4], esi
+        mov [r15 + rcx * 4], esi
 
     .ttf_next_col:
         add ecx, 1
