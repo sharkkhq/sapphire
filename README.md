@@ -12,7 +12,7 @@ Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal 
 
 - **One Self-Hosting Codebase (`src/`)** — `./kyogre` is written in Kyogre's own portable assembly. `make` bootstraps it from the C17 Stage-0 seed (`bootstrap/`) into a native **x86-64** or **AArch64** binary at a byte-identical fixed point (`s1 == s2`), with zero libc and zero runtime dependencies.
 - **Machine-Checkable Contracts (`kyogre check` / `kyogre advise`)** — Annotate routines with `contract` blocks (inputs, outputs, clobbers, flags, `stack_max`, `stack_net`, `noreturn`) and hardware gates (`requires=avx2+fma3`). `kyogre check` and `kyogre advise` statically prove or refute every path without ever rewriting a single instruction.
-- **Zero-Overhead Structure & Portability** — Lexical register aliases (`let acc @ x0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, checked `frame save ... locals(...)` blocks, and `do portable` blocks that emit native x86-64 and AArch64 from one source.
+- **Zero-Overhead Structure & Portability** — Lexical register aliases (`let acc @ abi.arg0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, checked `frame save ... locals(...)` blocks, and portable-by-default `do … end` blocks (with `if_arch`/`if_abi` and `do native` escape hatches) that emit native x86-64 and AArch64 from one source while enforcing cross-arch contracts as an assembler invariant.
 - **Hydro (`./hydro`)** — A clean, Lua-inspired systems language (written itself in pure portable Kyogre assembly) that compiles straight to readable, contract-proven Kyogre `.asm` for both `aapcs64` and `sysv_x64`.
 - **Assembly-Time Portable GPU Shaders** — Write `shader compute ... end` right alongside your CPU code and emit native **Adreno A7xx (`ir3`)**, **AMD RDNA2/RDNA3**, or **SPIR-V 1.0** at assembly time — no Vulkan, LLVM, or runtime shader compiler required.
 - **Flat Binaries *or* C-Interop ELF64 Objects** — Emit boot sectors and freestanding executables by default, or link seamlessly with GCC/Clang/LD/LLD via `--emit obj`, `export`/`extern`, and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
@@ -38,7 +38,7 @@ contract sum_u64
 end
 
 sum_u64:
-    do
+    do native
         let ptr @ x0, n @ x1, acc @ x2, v @ x3
         acc = 0
         while n ~= 0
@@ -57,9 +57,9 @@ sum_u64:
 ./kyogre check --contracts --target aarch64 sum.asm
 ```
 
-### 2. Write Once for x86-64 and AArch64 (`do portable`)
+### 2. Write Once for x86-64 and AArch64 (Portable Default `do`)
 
-Use ABI-profile registers (`abi.arg0`, `abi.ret0`, `abi.s0`) inside `do portable` to build native binaries for both architectures from a single source file:
+Use ABI-profile registers (`abi.arg0`, `abi.ret0`, `abi.s0`) inside `do … end` (portable by default, with cross-arch contracts enforced on every build) to build native binaries for both architectures from a single source file:
 
 ```asm
 contract cstr_eq
@@ -71,7 +71,7 @@ contract cstr_eq
 end
 
 cstr_eq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let res @ abi.ret0
         repeat
@@ -94,6 +94,7 @@ cstr_eq:
 ```
 
 ```bash
+./kyogre check --target sysv_x64,aapcs64 --contracts cstr_eq.asm
 ./kyogre build --target sysv_x64 cstr_eq.asm -o cstr_eq_x64.bin
 ./kyogre build --target aapcs64  cstr_eq.asm -o cstr_eq_a64.bin
 ```

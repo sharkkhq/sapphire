@@ -2661,15 +2661,6 @@ pft_handle_inactive:
                     a0 = mem64[r0 + kyogre.TK_TEXT]
                     addr.near @a1, _kw_native
                     invoke sys.streq
-                    if r0 == 0 then
-                        a1 = mem64[s_ctx + PC_POS]
-                        a1 += 1
-                        a0 = mem64[s_ctx + PC_TOKS]
-                        invoke lexer.tok_ptr
-                        a0 = mem64[r0 + kyogre.TK_TEXT]
-                        addr.near @a1, _kw_portable
-                        invoke sys.streq
-                    end
                     if r0 ~= 0 then
                         a1 = mem64[s_ctx + PC_POS]
                         a1 += 2
@@ -5129,16 +5120,6 @@ parse_file_tokens:
                     a0 = mem64[r0 + kyogre.TK_TEXT]
                     addr.near @a1, _kw_native
                     invoke sys.streq
-                    if r0 == 0 then
-                        t0 = mem64[s_ctx + PC_POS]
-                        t0 += 1
-                        a0 = mem64[s_ctx + PC_TOKS]
-                        a1 = t0
-                        invoke lexer.tok_ptr
-                        a0 = mem64[r0 + kyogre.TK_TEXT]
-                        addr.near @a1, _kw_portable
-                        invoke sys.streq
-                    end
                     if r0 ~= 0 then
                         t0 = mem64[s_ctx + PC_POS]
                         t0 += 2
@@ -6301,7 +6282,6 @@ layout_address_regions:
 // ============================================================================
 
 _kw_do:         byte "do", 0
-_kw_portable:   byte "portable", 0
 _kw_native:     byte "native", 0
 _kw_bits:       byte "bits", 0
 _kw_org:        byte "org", 0

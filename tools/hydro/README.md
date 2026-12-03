@@ -1,6 +1,6 @@
 # Hydro Compiler (Pure Portable Kyogre Assembly)
 
-Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Kyogre portable CPU assembly (`do portable`, `pin state @ sysv_x64:r15, aapcs64:x28`, `frame`, `contract`).
+Freestanding, zero-libc compiler for the **Hydro** (`.hydro`) language ([`docs/hydro-language.md`](../../docs/hydro-language.md)), implemented entirely in Kyogre portable CPU assembly (`do`, `pin state @ sysv_x64:r15, aapcs64:x28`, `frame`, `contract`).
 
 ## Build & Verify
 
@@ -34,7 +34,7 @@ Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to 
 | `lexer.asm` | Full 34-keyword LUT-driven Hydro lexer (256-byte char-class & hex LUTs, zero-frame leaf `lookup_kw`, `//`, `/* ... */`, `[=[...]=]`, ints, chars, strings, ops) |
 | `parser.asm` | LL(1) decl/stmt + Pratt expression parser -> flat arena `AstNode[]` |
 | `sema.asm` | 2048-bucket FNV-1a hash-chain active scopes, O(locals) `close_scope`, `layout=c` struct sizing/offsets, type, const-eval, & definite-init checker |
-| `emit.asm` | Tier-0 readable Kyogre `.asm` emitter (`struct`, `contract`, `do portable`, `frame`) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |
+| `emit.asm` | Tier-0 readable Kyogre `.asm` emitter (`struct`, `contract`, `do`, `frame`) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |
 | `main.asm` | CLI argument parsing and driver orchestration |
 | `build.mk` | Make rules for `hydro`, `advise-hydro`, `test-hydro`, and `clean-hydro` |
 

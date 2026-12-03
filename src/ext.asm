@@ -8589,7 +8589,7 @@ parse_do_block:
             t0 += 1
             mem64[t1] = t0
 
-            // Portable by default; `do native` selects arch-specific scoped mode; `do portable` kept temporarily
+            // Portable by default; `do native` selects arch-specific scoped mode
             is_port = 1
             a2 = mem64[args + PDOA_NTOKS]
             if t0 <s a2 then
@@ -8607,21 +8607,6 @@ parse_do_block:
                         t0 += 1
                         mem64[t1] = t0
                         is_port = 0
-                    else
-                        t1 = mem64[args + PDOA_POS_PTR]
-                        a1 = mem64[t1]
-                        a0 = mem64[args + PDOA_TOKS]
-                        invoke lexer.tok_ptr
-                        a0 = mem64[r0 + kyogre.TK_TEXT]
-                        addr.near @a1, ext_kw_portable
-                        invoke sys.streq
-                        if r0 ~= 0 then
-                            t1 = mem64[args + PDOA_POS_PTR]
-                            t0 = mem64[t1]
-                            t0 += 1
-                            mem64[t1] = t0
-                            is_port = 1
-                        end
                     end
                 end
             end
@@ -10906,7 +10891,6 @@ ext_kw_sext32:   byte "sext32", 0
 ext_kw_zext8:    byte "zext8", 0
 ext_kw_zext16:   byte "zext16", 0
 ext_kw_abi:      byte "abi", 0
-ext_kw_portable: byte "portable", 0
 ext_kw_native:   byte "native", 0
 ext_kw_frame:    byte "frame", 0
 ext_kw_stack:    byte "stack", 0

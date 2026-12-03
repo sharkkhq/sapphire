@@ -1,8 +1,8 @@
 # Kyogre Scoped Extensions for Raw Assembly
 
-Inside `do … end`, the Kyogre assembler accepts a small set of Lua-like spellings alongside raw instructions. Each spelling expands at assembly time into ordinary instructions and labels for the selected machine. The author chooses the registers, memory accesses and entry conventions. The first profiles below cover x86-64 and AArch64.
+Inside `do native … end`, the Kyogre assembler accepts a small set of Lua-like spellings alongside raw target-specific instructions and physical registers. Each spelling expands at assembly time into ordinary instructions and labels for the selected machine. The author chooses the registers, memory accesses and entry conventions. The first profiles below cover x86-64 and AArch64.
 
-Every extension form has a machine-effect contract for each target that accepts it. The core forms, Stages 1–3, and the Kyogre ergonomic extensions below are all implemented in the self-hosted assembler (`src/ext.asm`) and C17 bootstrap seed (`bootstrap/`). For the cross-architecture portable profile built on top of `do … end`, see [portable-assembly.md](portable-assembly.md) (`do portable … end`).
+Every extension form has a machine-effect contract for each target that accepts it. The core forms, Stages 1–3, and the Kyogre ergonomic extensions below are all implemented in the self-hosted assembler (`src/ext.asm`) and C17 bootstrap seed (`bootstrap/`). Bare `do … end` is **portable by default**, enforcing cross-architecture contracts across `aapcs64` and `sysv_x64` — see [portable-assembly.md](portable-assembly.md). `do native … end` is the explicit arch-specific escape hatch.
 
 ## A loop and its exact expansion
 
@@ -10,7 +10,7 @@ Every extension form has a machine-effect contract for each target that accepts 
 
 ```text
 add_bytes:
-	do
+	do native
 		let p @ rsi
 		let n @ rcx
 		let sum @ rax

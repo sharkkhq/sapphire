@@ -1,6 +1,6 @@
-# Portable CPU Assembly (`do portable … end`)
+# Portable CPU Assembly (`do … end`)
 
-Status: **in production.** The whole self-hosted toolchain (`src/`) is written in this profile and builds natively on x86-64 and AArch64 (see [portable-migration.md](portable-migration.md)).
+Status: **in production (default for `do … end`).** The whole self-hosted toolchain (`src/`) and Hydro compiler (`tools/hydro/`) are written in this profile and build natively on x86-64 and AArch64 (see [portable-migration.md](portable-migration.md)).
 
 ## Goal
 
@@ -10,11 +10,20 @@ The governing invariant still holds. A reader can identify every instruction, re
 
 ## Model
 
-`do portable … end` is an opt-in profile of the existing scoped extension (`do … end`, [scoped-assembly-extensions.md](scoped-assembly-extensions.md)). It reuses the scoped parser, lexical aliases, guards, private labels, the `frame` recipes and the native encoders. It does not introduce a CPU IR.
+`do … end` (including single-line `label: do … end`) is **portable by default**, enforcing cross-architecture contracts as an assembler invariant across the portable profile set (`aapcs64`, `sysv_x64`). For rare arch-specific scoped blocks, use the explicit `do native … end` escape hatch ([scoped-assembly-extensions.md](scoped-assembly-extensions.md)); for inline arch-specific instructions inside a portable block, use `if_arch`/`if_abi` native arms. It reuses the scoped parser, lexical aliases, guards, private labels, the `frame` recipes and the native encoders. It does not introduce a CPU IR.
+
+### Cross-architecture invariants (enforced on every single-target build)
+
+Every portable `do … end` block enforces its cross-arch contract unconditionally on every build, regardless of which target is selected:
+- **Operands & memory displacements:** ALU/compare/match-`when` immediates (`0..4095`), move immediates (`-65536..65535`), logical immediates (x86-64 `imm32` ∩ AArch64 bitmask), shifts (`1..width-1`), indexed scales (`{1, W/8}`), and both stack and non-stack `memW`/`smemW` displacements plus `addr_stack` offsets are checked against **both** targets' single-instruction encoding limits.
+- **Role relationships & `pin`:** `assert_distinct`, in-place unary/binary ops (`d = -d`, `d = ~d`, `d = d <op> rhs`), `pin` coverage, and `pin` role reservations (`let` and `frame save`) are checked across **every** profile in the portable set (e.g., `pin state @ sysv_x64:r15, aapcs64:x28` rejects `abi.s5` on both `aapcs64` and `sysv_x64`).
+- **Frame sizing:** Portable `frame` blocks validate AArch64 single-instruction `sub`/`add sp` limits even when building for `sysv_x64`.
+- **Native arm exhaustiveness & inactive-arm validation:** `if_arch`/`if_abi` chains inside `do … end` must cover every profile in the portable set (an intentional no-op uses an explicit empty arm), and live inactive counterpart arms undergo dry-run `@alias` and native ISA operand syntax checks.
+- **Multi-target contract proof:** `kyogre check --target sysv_x64,aapcs64 --contracts <file.asm>` verifies layout-dependent obligations (`addr.near` ±1 MiB, native arms, `stack_max`, and all routine contracts) across all listed targets in a single invocation, using `abi.syscall_clobbers` to keep syscall-calling contracts unified without `if_arch` duplication.
 
 ### Profiles and registers
 
-The first profile pair is little-endian LP64 Linux, selected by `--target aapcs64` and `--target sysv_x64`. A portable block outside a supported ABI `--target` is an error.
+The first profile pair is little-endian LP64 Linux, selected by `--target aapcs64` and `--target sysv_x64`. A portable `do … end` block outside a supported ABI `--target` is an error pointing to `do native`.
 
 Inside a portable block, general-purpose operands are logical names bound with `let name @ abi.<role>`, using the existing ABI roles (`src/core_abi.asm`):
 
@@ -40,14 +49,14 @@ pin state @ sysv_x64:r15, aapcs64:x28
 ```
 
 - **Declaration and validation:** `pin <name> @ <profile>:<reg>[, <profile>:<reg> …]` emits zero bytes and is rejected inside `region` or `do` blocks. `<name>` follows the target-independent portable identifier rule. Each `<reg>` must be a 64-bit preserved (callee-saved) GP register of `<profile>` (`x19..x28` on `aapcs64`; `rbx, rbp, r12..r15` on `sysv_x64`). Duplicate pin names, duplicate profiles within one `pin`, or two pins naming the same physical register for a profile are assembly errors. A profile omitted from a `pin` is allowed at declaration time and errors at first use when that profile is active.
-- **Visibility (image-wide):** A `pin` reserves a physical register for the private image, so once declared (directly or via `import`/`include`) it is visible unqualified by `<name>` in every subsequent `do portable` block and `contract` in the assembly unit.
-- **Use:** Inside `do portable`, `<name>` behaves like a logical alias (read, write, `:32` view, memory base/index, guards, `assert_distinct`, and `@name`/`@name:32` in native arms). Inside `contract`, `<name>` is accepted in `inputs`/`outputs`/`clobbers` clauses and resolves to the active profile's physical register.
-- **Reservation:** `pin` does not renumber ABI roles and does not alter `abi.callee_saved_gp` masks. Inside `do portable`, binding a `let` alias to an ABI role that maps to a pinned physical register (e.g. `abi.s5` = `r15` on `sysv_x64`), saving that role in `frame save`, binding/saving the pin directly, or shadowing the pin name with `let` are assembly errors naming the pin. On `aapcs64`, `x28` is outside `abi.s0..s5` (`x19..x24`), so `abi.s5` remains usable; on `sysv_x64`, pinning `r15` removes `abi.s5` from participating portable code. `assert_distinct` treats the pin as a register name and compares resolved physical registers (e.g. `assert_distinct state, abi.s0` fails on `aapcs64` if `state` is pinned to `x19`).
+- **Visibility (image-wide):** A `pin` reserves a physical register for the private image, so once declared (directly or via `import`/`include`) it is visible unqualified by `<name>` in every subsequent portable `do` block and `contract` in the assembly unit.
+- **Use:** Inside portable `do`, `<name>` behaves like a logical alias (read, write, `:32` view, memory base/index, guards, `assert_distinct`, and `@name`/`@name:32` in native arms). Inside `contract`, `<name>` is accepted in `inputs`/`outputs`/`clobbers` clauses and resolves to the active profile's physical register.
+- **Reservation:** `pin` does not renumber ABI roles and does not alter `abi.callee_saved_gp` masks. Inside portable `do`, binding a `let` alias to an ABI role that maps to a pinned physical register on **any** portable profile (e.g. `abi.s5` = `r15` on `sysv_x64`), saving that role in `frame save`, binding/saving the pin directly, using a pin missing a portable profile binding, or shadowing the pin name with `let` are assembly errors naming the pin and offending profile. `assert_distinct` compares resolved physical registers across all portable profiles (e.g. `assert_distinct state, abi.s0` fails on both targets if `state` is pinned to `x19` on `aapcs64`).
 
 ### Core operations (one native instruction per target unless stated)
 
 - Moves and destructive two-operand ALU: `d = s`, `d = k`, `d += s|k`, `d -= s|k`, `d *= s` (low-half multiply, same width), `d &= s|k`, `d |= s|k`, `d ~= s|k` (XOR). No three-address forms: write `d = a` then `d += b`.
-- Static-binding-elided copy (`d := s`, `d:32 := s:32`): restricted to `do portable … end` blocks (rejected in ordinary `do … end`). Both `d` and `s` must be active portable aliases or `pin` names of matching width (physical registers, immediates, memory operands, and mixed widths are errors). Expansion is decided solely by the static physical register bindings of `d` and `s` on the active target:
+- Static-binding-elided copy (`d := s`, `d:32 := s:32`): restricted to portable `do … end` blocks (rejected in `do native … end`). Both `d` and `s` must be active portable aliases or `pin` names of matching width (physical registers, immediates, memory operands, and mixed widths are errors). Expansion is decided solely by the static physical register bindings of `d` and `s` on the active target:
   - **64-bit `d := s`:** emits one native 64-bit `mov` (`mov Xd, Xs` on `aapcs64`, `mov d, s` on `sysv_x64`, identical to `d = s`) when `phys(d) ≠ phys(s)`; emits **zero instructions (0 bytes)** when `phys(d) == phys(s)`, because a full-width 64-bit self-copy leaves the physical register and all flags unchanged on both profiles.
   - **32-bit `d:32 := s:32`:** elides **only** when a 32-bit self-write is architecturally a no-op. On both `aapcs64` and `sysv_x64`, a 32-bit `mov` (`mov Wd, Ws` / `mov d32, s32`) zero-extends bits `[31:0]` into bits `[63:32]` and is **not** a no-op even when `phys(d) == phys(s)` (`mov w0, w0` / `mov eax, eax` clears the upper 32 bits). Consequently, on both initial profiles `d:32 := s:32` always emits one native 32-bit `mov`.
   - **Flags:** unchanged in both emitted and elided cases (x86-64 `mov` and AArch64 `mov`/`orr` preserve all flags).
@@ -121,12 +130,12 @@ Flag effects are reported per target, not unified: x86 `add` writes CF/PF/AF/ZF/
 
 ### `assert_distinct a, b`
 
-Zero-byte assertion that two names occupy different physical registers on the active target. The same source may pass on x86-64 and fail on AArch64. This replaces any blanket cross-target liveness rule: reading a name after writing another name that shares its register is legal when intended.
+Zero-byte assertion that two names occupy different physical registers on **every** profile in the portable set (e.g. `assert_distinct arg0, ret0` fails on both `aapcs64` and `sysv_x64` because they share `x0` on `aapcs64`). This replaces any blanket cross-target liveness rule: reading a name after writing another name that shares its register is legal when intended.
 
 ### Visibility and verification
 
 - `kyogre expand` shows every native statement emitted by the portable block, including native-arm instructions and `ret`, with resolved physical registers (including pinned registers) and source spans. `--list` and `--map` agree on final bytes and ranges, and `--map` records the active profile and any active `pins:` bindings.
-- `kyogre check --target <profile> --contracts` is run independently per target. A portable routine is accepted only when every target in the build matrix proves its contract.
+- `kyogre check --target sysv_x64,aapcs64 --contracts <file.asm>` verifies all listed targets in a single invocation. A portable routine is accepted only when every target in the build matrix proves its contract.
 
 ## Milestone 1: one real leaf, one native escape
 
@@ -134,7 +143,7 @@ Port `strlen` from `src/sys.asm` in isolation, keeping its contract (`stack_max 
 
 ```asm
 strlen:
-    do portable
+    do
         let start @ abi.arg0, cursor @ abi.arg1, byte_value @ abi.arg2
         let result @ abi.ret0
         cursor = start

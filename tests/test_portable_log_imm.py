@@ -168,7 +168,7 @@ def main():
                     rej_vals.append((v, expected_diag(x_ok, a_ok)))
 
             # Batch-assemble all accepted values for &=, |=, ~= on both targets & both assemblers
-            port_lines = ["f:", "    do portable", "        let a @ abi.arg0"]
+            port_lines = ["f:", "    do", "        let a @ abi.arg0"]
             a64_mc_lines = []
             x64_mc_lines = []
             for v in acc_vals:

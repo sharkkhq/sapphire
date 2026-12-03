@@ -80,8 +80,8 @@ Available when an ABI `--target` is active (0 bytes emitted):
   - `abi.s0..s9` (callee-saved GP), `abi.fs0..fs9` (callee-saved FP/SIMD; `xmm6..xmm15` on Win64 x64, `d8..d15` on AArch64)
   - `abi.t0..t1` (dedicated scratch GP outside argument/return registers: `r10..r11` on x86-64, `x9..x10` on AArch64)
   - `abi.lr` (`x30` on AArch64; 0-instruction no-op in `frame save` and `contract` on x86-64)
-  - `abi.volatile`, `abi.volatile_gp`, `abi.callee_saved_gp`, `abi.callee_saved_vec` (contract masks; `x18` is preserved on AArch64)
-- **Pinned global registers (`pin`)**: top-level `pin <name> @ <profile>:<reg>[, …]` reserves a callee-saved GP register image-wide for `do portable` and `contract` (see [portable-assembly.md](portable-assembly.md)).
+  - `abi.volatile`, `abi.volatile_gp`, `abi.callee_saved_gp`, `abi.callee_saved_vec`, `abi.syscall_clobbers` (contract masks; `x18` is preserved on AArch64; `abi.syscall_clobbers` maps to `{x8}` on Linux/Win64 AArch64, `{x16}` on Darwin AArch64, and `{rax, rcx, r11}` on x86-64)
+- **Pinned global registers (`pin`)**: top-level `pin <name> @ <profile>:<reg>[, …]` reserves a callee-saved GP register image-wide for portable `do` blocks and `contract` (see [portable-assembly.md](portable-assembly.md)).
 
 ### XMM Frame Preservation (`frame save`)
 
