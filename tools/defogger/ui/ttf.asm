@@ -1,4 +1,4 @@
-// tools/kdb/ui/ttf.asm — Layer 1: Pure-Assembly TrueType/OpenType Glyph Rasterizer & Cache
+// tools/defogger/ui/ttf.asm — Layer 1: Pure-Assembly TrueType/OpenType Glyph Rasterizer & Cache
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // Parses SFNT tables (head, hhea, maxp, cmap fmt 4/12, loca 16/32, glyf simple+compound, hmtx),
 // flattens quadratic Bezier outlines, and rasterizes with 4x vertical supersampled analytic

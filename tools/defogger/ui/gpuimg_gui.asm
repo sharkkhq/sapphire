@@ -1,4 +1,4 @@
-// tools/kdb/ui/gpuimg_gui.asm — Standalone Pure-Assembly CPU-Rendered Wayland GPU Image & Draw-Timeline Viewer
+// tools/defogger/ui/gpuimg_gui.asm — Standalone Pure-Assembly CPU-Rendered Wayland GPU Image & Draw-Timeline Viewer
 // Zero libc, zero libwayland, zero /dev/dri (CPU-only wl_shm XRGB8888 via gui_wl.asm + raster.asm).
 // Features:
 //   - Linear & RDNA2 swizzled surface decoding (RGBA8, BGRA8, RGBA16F, R32F, D32F, R10G10B10A2)
@@ -8,7 +8,7 @@
 //   - Per-draw timeline strip with EOP timestamps from captured KGPU transcripts
 //   - Built-in `--selftest` mathematical verification suite (bijectivity, formats, diff, last-writer)
 //
-// Build: ./kyogre as --abi sysv_x64 --gc -I . tools/kdb/ui/gpuimg_gui.asm -o kdbgpuimg
+// Build: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/gpuimg_gui.asm -o defogger-gpuimg
 
 if_arch x86_64
 else
@@ -113,13 +113,13 @@ s_sw_64ks:      byte "64KB_S", 0
 s_sw_64kd:      byte "64KB_D", 0
 s_sw_64kzx:     byte "64KB_Z_X", 0
 
-s_title:        byte "kdbgpuimg", 0
-s_usage:        byte "Usage: kdbgpuimg [--img FILE] [--diff FILE] [--snap FILE]... [--width W] [--height H] [--fmt FMT] [--sw MODE] [--dcc] [--kgpu FILE] [--win-w W] [--win-h H] [--app-id ID] [--selftest]", 10, 0
-s_err_wl:       byte "kdbgpuimg: failed to open Wayland display", 10, 0
+s_title:        byte "defogger-gpuimg", 0
+s_usage:        byte "Usage: defogger-gpuimg [--img FILE] [--diff FILE] [--snap FILE]... [--width W] [--height H] [--fmt FMT] [--sw MODE] [--dcc] [--kgpu FILE] [--win-w W] [--win-h H] [--app-id ID] [--selftest]", 10, 0
+s_err_wl:       byte "defogger-gpuimg: failed to open Wayland display", 10, 0
 s_st_ok:        byte "SELFTEST PASS: formats=6 swizzles=7 bijective=1 dcc_guard=1 diff=1 last_writer=1", 10, 0
 s_st_fail:      byte "SELFTEST FAIL", 10, 0
 
-s_hdr_pfx:      byte "kdbgpuimg | ", 0
+s_hdr_pfx:      byte "defogger-gpuimg | ", 0
 s_hdr_sep:      byte " | ", 0
 s_hdr_single:   byte "SINGLE", 0
 s_hdr_diff:     byte "SIDE-BY-SIDE DIFF", 0

@@ -1,8 +1,8 @@
-// tools/kdb/ui/kdbgui.asm — Standalone Pure-Assembly CPU-Rendered Wayland GUI Driver (`kdbgui`)
+// tools/defogger/ui/gui_driver.asm — Standalone Pure-Assembly CPU-Rendered Wayland GUI Driver (`defogger-gui`)
 // Opens a KTR trace (+ .kidx, optional .kdbg, .khd, code/source) offline and runs the
 // CPU-rendered Wayland GUI (wl_shm triple buffering, damage regions, frame callbacks, HiDPI)
 // or `--bench` 1920x1080 CPU rasterization benchmark.
-// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/kdb/ui/kdbgui.asm -o kdbgui
+// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/gui_driver.asm -o defogger-gui
 
 if_arch x86_64
 else
@@ -115,12 +115,14 @@ align 8
 s_ttf_paths:
     qword s_ttf_p0, s_ttf_p1, s_ttf_p2, s_ttf_p3, s_ttf_p4, s_ttf_p5, 0
 
-s_title:        byte "kdbgui", 0
-s_usage:        byte "Usage: kdbgui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--width W] [--height H] [--scale N] [--app-id ID] [--bench]", 10, 0
-s_err_wl:       byte "kdbgui: failed to open Wayland display", 10, 0
-s_font_pfx:     byte "kdbgui: font=", 0
+s_title:        byte "Defogger GUI", 0
+s_usage:        byte "Usage: defogger-gui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--width W] [--height H] [--scale N] [--app-id ID] [--bench]", 10, 0
+s_err_wl:       byte "defogger-gui: failed to open Wayland display", 10, 0
+s_font_pfx:     byte "defogger-gui: font=", 0
+S_FONT_PFX_LEN  = $ - s_font_pfx - 1
 s_font_sha:     byte " sha256=", 0
-s_font_emb:     byte "kdbgui: font=embedded-8x16", 10, 0
+s_font_emb:     byte "defogger-gui: font=embedded-8x16", 10, 0
+S_FONT_EMB_LEN  = $ - s_font_emb - 1
 s_pr_gid:       byte "gid=", 0
 s_pr_nz:        byte " nonzero=", 0
 s_pr_pt:        byte " partial=", 0
@@ -383,10 +385,10 @@ report_font:
         jmp .hx_lp
     .hx_done:
         mov byte [rsp + frame.hex + 64], 10
-        // Write "kdbgui: font=" + path + " sha256=" + hex + "\n" to STDERR
+        // Write "defogger-gui: font=" + path + " sha256=" + hex + "\n" to STDERR
         mov edi, sys.STDERR
         lea rsi, [rel s_font_pfx]
-        mov edx, 13
+        mov edx, S_FONT_PFX_LEN
         call linux.write
         mov rdi, rbx
         call cstr_len
@@ -406,7 +408,7 @@ report_font:
     .emb:
         mov edi, sys.STDERR
         lea rsi, [rel s_font_emb]
-        mov edx, 27
+        mov edx, S_FONT_EMB_LEN
         call linux.write
     .done:
     end
@@ -1403,7 +1405,7 @@ _start:
     mov dword [rel g_ktr_ok], 1
 
 .init_model:
-    // Initialize OfflineModel (shared with kdbtui!)
+    // Initialize OfflineModel (shared with defogger-tui!)
     lea rdi, [rel g_off_model]
     xor esi, esi
     xor edx, edx

@@ -1,4 +1,4 @@
-// tools/kdb/ui/tui.asm — Layer 2: Freestanding Tiling TUI Controller, Layout & Command Line
+// tools/defogger/ui/tui.asm — Layer 2: Freestanding Tiling TUI Controller, Layout & Command Line
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // Drives TermGrid (term.asm), Views (widgets.asm), UiModelVtable & UiCmdTable (model.asm).
 
@@ -240,8 +240,8 @@ end
 
 region rodata, align=8
 
-s_top_prefix:   byte " kdb TUI | "
-S_TOP_PRE_LEN = 11
+s_top_prefix:   byte " Defogger TUI | "
+S_TOP_PRE_LEN = $ - s_top_prefix
 s_top_ev:       byte " | ev="
 s_top_t:        byte " | t="
 s_top_seq:      byte " | seq="
@@ -656,7 +656,7 @@ tui_render_frame:
     // Format top bar text into [rsp+96..255]
     lea r15, [rsp + 96]
     xor ebp, ebp
-    // " kdb TUI | "
+    // " Defogger TUI | "
     lea r8, [rel s_top_prefix]
     xor ecx, ecx
 .trf_tp1:

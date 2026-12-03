@@ -1,4 +1,4 @@
-// tools/kdb/ui/gui.asm — Layer 2: Freestanding GUI Controller, Tiling Layout & Damage Tracker
+// tools/defogger/ui/gui.asm — Layer 2: Freestanding GUI Controller, Tiling Layout & Damage Tracker
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // Drives FbView (raster.asm), 8 Views (gui_views.asm), and UiModelVtable (model.asm).
 
@@ -170,7 +170,7 @@ end
 
 region rodata, align=8
 
-gui_s_brand:    byte "kdbgui"
+gui_s_brand:    byte "kdbgui"   // Kept as "kdbgui" until golden_*.png snapshots are regenerated on a Wayland offscreen host
 GUI_S_BRAND_LEN = 6
 gui_s_ev:       byte "  events="
 gui_s_tick:     byte "  tick="

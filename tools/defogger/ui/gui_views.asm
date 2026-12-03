@@ -1,5 +1,5 @@
-// tools/kdb/ui/gui_views.asm — Layer 2: Rich CPU-Rendered View Widgets for all 8 kdb Views
-// Shares the exact UiModelVtable (tools/kdb/ui/model.asm) with kdbtui — zero duplicated logic.
+// tools/defogger/ui/gui_views.asm — Layer 2: Rich CPU-Rendered View Widgets for all 8 Defogger Views
+// Shares the exact UiModelVtable (tools/defogger/ui/model.asm) with defogger-tui — zero duplicated logic.
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 
 if_arch x86_64

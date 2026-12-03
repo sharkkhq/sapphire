@@ -1,8 +1,8 @@
-// tools/kdb/ui/model.asm — Layer 0: View-Model & Command-Table Interface (0 bytes emitted)
-// Pure data model contract between kdb UI and any target/offline backend.
+// tools/defogger/ui/model.asm — Layer 0: View-Model & Command-Table Interface (0 bytes emitted)
+// Pure data model contract between Defogger UI and any target/offline backend.
 // Lane A binds live targets (ptrace/RSP/KDP) to UiModelVtable + UiCmdTable;
 // model_offline.asm binds KTR/KIDX/.kdbg/KHD/x86/A64 offline artifacts.
-// Dependencies: tools/kdb/api/event.asm, tools/kdb/trace/format.asm
+// Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/format.asm
 
 if_arch x86_64
 else

@@ -1,6 +1,6 @@
-// tools/kdb/ui/gpu_views.asm — Layer 1: Pure Additive GPU Shader & Calibrated-Timeline View Helpers
+// tools/defogger/ui/gpu_views.asm — Layer 1: Pure Additive GPU Shader & Calibrated-Timeline View Helpers
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// Used by model_offline.asm (kdbtui & kdbgui) to render RDNA2 shader disassembly + .kdbg SHADER_RANGES
+// Used by model_offline.asm (defogger-tui & defogger-gui) to render RDNA2 shader disassembly + .kdbg SHADER_RANGES
 // source provenance when a GPU event (EVT_CMD_PACKET / EVT_GPU_WAVE) is selected on the unified timeline.
 
 if_arch x86_64

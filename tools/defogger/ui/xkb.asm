@@ -1,4 +1,4 @@
-// tools/kdb/ui/xkb.asm — Layer 1: Pure-Assembly XKB Keymap Text Compiler & Lookup
+// tools/defogger/ui/xkb.asm — Layer 1: Pure-Assembly XKB Keymap Text Compiler & Lookup
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // Compiles the full XKB keymap text string sent by Wayland compositors over wl_keyboard.keymap:
 //   - xkb_keycodes : <NAME> = code; and alias <A> = <B>;

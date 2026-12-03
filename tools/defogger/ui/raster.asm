@@ -1,4 +1,4 @@
-// tools/kdb/ui/raster.asm — Layer 1: Pure CPU 2D Software Rasterizer (XRGB8888, HiDPI-aware)
+// tools/defogger/ui/raster.asm — Layer 1: Pure CPU 2D Software Rasterizer (XRGB8888, HiDPI-aware)
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // All drawing coordinates are in logical pixels and scaled cleanly by FbView.scale.
 

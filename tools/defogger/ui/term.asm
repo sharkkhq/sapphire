@@ -1,4 +1,4 @@
-// tools/kdb/ui/term.asm — Layer 1: Freestanding Double-Buffered Cell Grid, Diff Emitter & Input Parser
+// tools/defogger/ui/term.asm — Layer 1: Freestanding Double-Buffered Cell Grid, Diff Emitter & Input Parser
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // Supports truecolor (24-bit SGR) + xterm-256 fallback, UTF-8 box/sparkline glyphs,
 // row-level damage tracking, SGR 1006 mouse, and bracketed paste input parsing.

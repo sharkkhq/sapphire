@@ -1,4 +1,4 @@
-// tools/kdb/ui/path_elide.asm — Layer 1: Shared Width-Aware Left Path Elision
+// tools/defogger/ui/path_elide.asm — Layer 1: Shared Width-Aware Left Path Elision
 // Zero OS calls, zero heap allocations, 0 bytes emitted on import.
 // Preserves basename, parent directory components as budget allows, and :line suffix,
 // eliding from the left with UTF-8 horizontal ellipsis U+2026 ('…', 3 bytes, 1 col).

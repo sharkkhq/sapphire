@@ -1,4 +1,4 @@
-// tools/kdb/ui/gui_wl.asm — Layer 2: Pure-Assembly CPU-Only Wayland Client (x86-64)
+// tools/defogger/ui/gui_wl.asm — Layer 2: Pure-Assembly CPU-Only Wayland Client (x86-64)
 // Zero libwayland, zero libc, zero /dev/dri or GPU access.
 // Implements:
 //   - xdg-shell toplevel windowing + server-side decoration request
@@ -136,7 +136,7 @@ struct GuiWlWindow
 
     ev_head:         u32        // +232 ring read index
     ev_tail:         u32        // +236 ring write index
-    app_id_ptr:      u64        // +240 optional cstr app_id (default "kdbgui")
+    app_id_ptr:      u64        // +240 optional cstr app_id (default "defogger-gui")
     fd_q_head:       u32        // +248 SCM_RIGHTS FIFO read index (0..7)
     fd_q_tail:       u32        // +252 SCM_RIGHTS FIFO write index (0..7)
     fd_q:            i32[8]     // +256..287 SCM_RIGHTS fd FIFO queue
@@ -298,11 +298,11 @@ gwl_s_out:      byte "wl_output", 0
 gwl_s_decor:    byte "zxdg_decoration_manager_v1", 0
 gwl_s_vp:       byte "wp_viewporter", 0
 gwl_s_fs:       byte "wp_fractional_scale_manager_v1", 0
-gwl_s_memfd:    byte "kdbgui-shm", 0
+gwl_s_memfd:    byte "defogger-gui-shm", 0
 gwl_s_env_disp: byte "WAYLAND_DISPLAY=", 0
 gwl_s_env_xdg:  byte "XDG_RUNTIME_DIR=", 0
 gwl_s_def_disp: byte "wayland-0", 0
-gwl_s_def_app:  byte "kdbgui", 0
+gwl_s_def_app:  byte "defogger-gui", 0
 
 // Minimal US QWERTY evdev scancode (0..57) -> unshifted / shifted ASCII tables.
 // Limitation: assumes US QWERTY layout (does not parse compositor xkb_keymap file).
@@ -621,7 +621,7 @@ gui_wl_create_shm:
         lea r13, [r12 + r12 * 2]    // 3 * frame_bytes
         mov [rbx + GuiWlWindow.shm_size], r13
 
-        // memfd_create("kdbgui-shm", MFD_CLOEXEC)
+        // memfd_create("defogger-gui-shm", MFD_CLOEXEC)
         lea rdi, [rel gwl_s_memfd]
         mov esi, sys.MFD_CLOEXEC
         call linux.memfd_create

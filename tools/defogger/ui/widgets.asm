@@ -1,4 +1,4 @@
-// tools/kdb/ui/widgets.asm — Layer 2: Pure Model->Cells Virtualized View Renderers
+// tools/defogger/ui/widgets.asm — Layer 2: Pure Model->Cells Virtualized View Renderers
 // Zero OS calls, zero allocations, 0 bytes emitted on import.
 // Every view does work strictly proportional to visible rows/columns (never data size).
 

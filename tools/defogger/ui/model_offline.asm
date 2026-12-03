@@ -1,4 +1,4 @@
-// tools/kdb/ui/model_offline.asm — Layer 2: Offline View-Model backed by real KTR/KIDX/.kdbg/KHD/x86/A64
+// tools/defogger/ui/model_offline.asm — Layer 2: Offline View-Model backed by real KTR/KIDX/.kdbg/KHD/x86/A64
 // Zero OS calls, caller-owned buffers, 0 bytes emitted on import.
 // Implements UiModelVtable (model.asm) with O(log N) seeks, O(1) chunk-cached event scroll,
 // O(log B + width_px) LOD timeline queries, real x86-64 & AArch64 disassembly + .kdbg provenance,
@@ -796,7 +796,7 @@ off_get_source_row:
     mov dword [r14 + mdl.UiSourceRow.disasm_len], eax
     jmp .gsr_prov
 
-    // ---- AArch64 decode (full tools/kdb/arch/a64 decoder) ----
+    // ---- AArch64 decode (full tools/defogger/arch/a64 decoder) ----
 .gsr_a64:
     cmp r12d, dword [rbx + OfflineModel.a64_insn_cnt]
     jae .gsr_eof

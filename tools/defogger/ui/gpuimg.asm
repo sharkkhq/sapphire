@@ -1,4 +1,4 @@
-// tools/kdb/ui/gpuimg.asm — Layer 1: Freestanding GPU Surface Decoder, Pixel Inspector & Diff Engine
+// tools/defogger/ui/gpuimg.asm — Layer 1: Freestanding GPU Surface Decoder, Pixel Inspector & Diff Engine
 // Decodes linear and AMD RDNA2 (GFX10.3) swizzled surfaces for RGBA8, BGRA8, R16G16B16A16F,
 // R32F, D32F, and R10G10B10A2.
 //

@@ -1,4 +1,4 @@
-// tools/kdb/ui/model_live.asm — Live Target View-Model implementing UiModelVtable
+// tools/defogger/ui/model_live.asm — Live Target View-Model implementing UiModelVtable
 // Zero OS calls, caller-owned buffers, 0 bytes emitted on import.
 // Binds common TargetHandle (native ptrace / RSP / KDP) + optional KTR/KIDX + .kdbg + x86/A64 decoders
 // to the TUI (tui.asm / widgets.asm), with µs-level KIDX skip-block seek/pan and live TUI commands.

@@ -1,7 +1,7 @@
-// tools/kdb/ui/kdbtui.asm — Standalone Pure-Assembly Offline TUI Driver (`kdbtui`)
+// tools/defogger/ui/tui_driver.asm — Standalone Pure-Assembly Offline TUI Driver (`defogger-tui`)
 // Opens a KTR trace (+ .kidx, optional .kdbg, .khd, code/source) offline and runs the
 // interactive terminal UI or `--bench` frame/navigation latency benchmark.
-// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/kdb/ui/kdbtui.asm -o kdbtui
+// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/tui_driver.asm -o defogger-tui
 
 if_arch x86_64
 else
@@ -88,7 +88,7 @@ s_f_bench:      byte "--bench", 0
 s_f_gen:        byte "--gen-ktr", 0
 s_f_help:       byte "--help", 0
 
-s_usage:        byte "Usage: kdbtui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--256] [--bench]", 10, 0
+s_usage:        byte "Usage: defogger-tui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--256] [--bench]", 10, 0
 s_b_hdr:        byte "[TUI_BENCH] events=", 0
 s_b_vpre:       byte "  view=", 0
 s_b_p50:        byte " p50_us=", 0

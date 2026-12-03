@@ -1,4 +1,4 @@
-// tools/kdb/ui/term_linux.asm — Layer 2: Linux x86-64 Terminal Raw Mode, SIGWINCH, Winsize & I/O
+// tools/defogger/ui/term_linux.asm — Layer 2: Linux x86-64 Terminal Raw Mode, SIGWINCH, Winsize & I/O
 // Dependencies: std/abi/linux.asm, std/os/linux.asm
 // Regions: rodata, bss, text
 

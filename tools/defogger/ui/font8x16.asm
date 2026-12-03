@@ -1,4 +1,4 @@
-// tools/kdb/ui/font8x16.asm — Layer 1: Embedded 8x16 Monospace ASCII Bitmap Font
+// tools/defogger/ui/font8x16.asm — Layer 1: Embedded 8x16 Monospace ASCII Bitmap Font
 // Zero OS calls, 0 bytes emitted on import (emit font.rodata / font.text).
 // Covers full printable ASCII 0x20 (' ') .. 0x7E ('~') (95 glyphs x 16 bytes = 1520 bytes).
 // Bit 7 = leftmost pixel, bit 0 = rightmost pixel.
