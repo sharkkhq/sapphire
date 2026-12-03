@@ -26,7 +26,7 @@ PFA_EVS  = 56
 PFA_CS   = 64
 PFA_SIZE = 72
 
-// ContractCheckCtx (1184 bytes, stack-allocated in check_contracts)
+// ContractCheckCtx (1200 bytes, stack-allocated in check_contracts)
 CCC_CTX          = 0            // AdviseCtx*
 CCC_CONTRACTS    = 8            // ST_CONTRACTS
 CCC_CONTRACT_LEN = 16           // ST_CONTRACT_LEN
@@ -68,7 +68,9 @@ CCC_PRIOR_MREGS  = 296          // prior modified GP mask
 CCC_PRIOR_MVECS  = 304          // prior modified vec mask
 CCC_TAIL_CALLEE  = 312          // callee ContractDecl* for tail call
 CCC_CUR          = 320          // cur ContractState (advise.CS_SIZE = 864 B)
-CCC_SIZE         = 1184
+CCC_CT_HT        = 1184         // open-addressed (mod_idx, name) hash table (u64* of 1 + ci)
+CCC_CT_HT_MASK   = 1192         // hash table mask (cap - 1)
+CCC_SIZE         = 1200
 
 // Step helper return codes
 CC_ACT_PROP = 0                 // propagate cur state
@@ -91,6 +93,14 @@ contract find_contract_for_sym
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
     stack_max 112
+    stack_net 0
+end
+
+contract cc_find_contract_for_sym
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
     stack_net 0
 end
 
@@ -462,6 +472,78 @@ find_contract_for_sym:
                 r0 = 0
             end
         .fcf_done:
+        end
+        ret
+    end
+
+align 4
+// cc_find_contract_for_sym(arg0=ContractCheckCtx*, arg1=mod_idx, arg2=sym_name) -> ret0=ContractDecl* or 0
+// O(1) FNV-1a open-addressed lookup in ccc->ct_ht (preserves first-declared match, includes callbacks)
+cc_find_contract_for_sym:
+    do portable
+        let ccc @ abi.arg0, mod @ abi.arg1, name @ abi.arg2
+        let hash @ abi.arg3, ht @ abi.arg4, mask @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ct @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, ct_arr @ abi.s3
+        assert_distinct ccc, hash
+        assert_distinct mod, hash
+        assert_distinct name, hash
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            ht = mem64[ccc + CCC_CT_HT]
+            if ht == 0 then
+                r0 = 0
+                goto .cfcs_done
+            end
+            mask = mem64[ccc + CCC_CT_HT_MASK]
+            ct_arr = mem64[ccc + CCC_CONTRACTS]
+            movi @hash, 0x811c9dc5
+            movi @t1, 0x01000193
+            hash:32 ~= mod:32
+            hash:32 *= t1:32
+            p1 = name
+            t0:32 = mem8[p1]
+            while t0 ~= 0 do
+                hash:32 ~= t0:32
+                hash:32 *= t1:32
+                p1 += 1
+                t0:32 = mem8[p1]
+            end
+            hash &= mask
+        .cfcs_probe:
+            t0 = mem64[ht + hash * 8]
+            if t0 == 0 then
+                r0 = 0
+                goto .cfcs_done
+            end
+            t0 -= 1
+            t1 = kyogre.CT_SIZE
+            ct = t0
+            ct *= t1
+            ct += ct_arr
+            t0 = mem64[ct + kyogre.CT_MOD]
+            if t0 == mod then
+                p1 = mem64[ct + kyogre.CT_NAME]
+                p2 = name
+            .cfcs_eq:
+                t0:32 = mem8[p1]
+                t1:32 = mem8[p2]
+                if t0:32 ~= t1:32 then
+                    goto .cfcs_nx
+                end
+                if t0:32 == 0 then
+                    r0 = ct
+                    goto .cfcs_done
+                end
+                p1 += 1
+                p2 += 1
+                goto .cfcs_eq
+            end
+        .cfcs_nx:
+            hash += 1
+            hash &= mask
+            goto .cfcs_probe
+        .cfcs_done:
         end
         ret
     end
@@ -1541,10 +1623,9 @@ cstate_merge:
             dst = a0
             src = a1
             t0 = mem64[dst + advise.CS_VISITED]
-            if t0 == 0 then
+            t1 = mem64[src + advise.CS_VISITED]
+            if t0 ~= t1 then
                 invoke cstate_copy
-                t0 = 1
-                mem64[dst + advise.CS_VISITED] = t0
                 r0 = 1
                 r1 = 0
                 goto .csm_done
@@ -2611,9 +2692,10 @@ cc_step_a64_ctrl:
                 end
                 a0 := r0
                 invoke core.sym_ptr
-                a1 = mem64[r0 + kyogre.SM_NAME]
-                a0 = mem64[r0 + kyogre.SM_MOD]
-                invoke find_contract_for_sym
+                a2 = mem64[r0 + kyogre.SM_NAME]
+                a1 = mem64[r0 + kyogre.SM_MOD]
+                a0 = ccc
+                invoke cc_find_contract_for_sym
                 if r0 == 0 then
                     goto .cac_uncon
                 end
@@ -2662,9 +2744,10 @@ cc_step_a64_ctrl:
                     invoke core.sym_ptr
                     t0 = mem64[r0 + kyogre.SM_KIND]
                     if t0 == 0 then
-                        a1 = mem64[r0 + kyogre.SM_NAME]
-                        a0 = mem64[r0 + kyogre.SM_MOD]
-                        invoke find_contract_for_sym
+                        a2 = mem64[r0 + kyogre.SM_NAME]
+                        a1 = mem64[r0 + kyogre.SM_MOD]
+                        a0 = ccc
+                        invoke cc_find_contract_for_sym
                         if r0 ~= 0 then
                             mem64[ccc + CCC_TAIL_CALLEE] = r0
                             r0 = CC_ACT_TAIL
@@ -2747,9 +2830,10 @@ cc_step_a64_ctrl:
             end
             a0 := r0
             invoke core.sym_ptr
-            a1 = mem64[r0 + kyogre.SM_NAME]
-            a0 = mem64[r0 + kyogre.SM_MOD]
-            invoke find_contract_for_sym
+            a2 = mem64[r0 + kyogre.SM_NAME]
+            a1 = mem64[r0 + kyogre.SM_MOD]
+            a0 = ccc
+            invoke cc_find_contract_for_sym
             if r0 == 0 then
                 goto .cac_uncon
             end
@@ -4003,9 +4087,10 @@ cc_step_x86_ctrl:
                 end
                 a0 := r0
                 invoke core.sym_ptr
-                a1 = mem64[r0 + kyogre.SM_NAME]
-                a0 = mem64[r0 + kyogre.SM_MOD]
-                invoke find_contract_for_sym
+                a2 = mem64[r0 + kyogre.SM_NAME]
+                a1 = mem64[r0 + kyogre.SM_MOD]
+                a0 = ccc
+                invoke cc_find_contract_for_sym
                 if r0 == 0 then
                     goto .cxc_uncon
                 end
@@ -4069,9 +4154,10 @@ cc_step_x86_ctrl:
                     invoke core.sym_ptr
                     t0 = mem64[r0 + kyogre.SM_KIND]
                     if t0 == 0 then
-                        a1 = mem64[r0 + kyogre.SM_NAME]
-                        a0 = mem64[r0 + kyogre.SM_MOD]
-                        invoke find_contract_for_sym
+                        a2 = mem64[r0 + kyogre.SM_NAME]
+                        a1 = mem64[r0 + kyogre.SM_MOD]
+                        a0 = ccc
+                        invoke cc_find_contract_for_sym
                         if r0 ~= 0 then
                             mem64[ccc + CCC_TAIL_CALLEE] = r0
                             r0 = CC_ACT_TAIL
@@ -4127,9 +4213,10 @@ cc_step_x86_ctrl:
             end
             a0 := r0
             invoke core.sym_ptr
-            a1 = mem64[r0 + kyogre.SM_NAME]
-            a0 = mem64[r0 + kyogre.SM_MOD]
-            invoke find_contract_for_sym
+            a2 = mem64[r0 + kyogre.SM_NAME]
+            a1 = mem64[r0 + kyogre.SM_MOD]
+            a0 = ccc
+            invoke cc_find_contract_for_sym
             if r0 == 0 then
                 goto .cxc_uncon
             end
@@ -5328,7 +5415,7 @@ align 4
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_eval_and_report:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ccc @ abi.s0, cd @ abi.s1, sb @ abi.s2, det @ abi.s3, mod_nm @ abi.s4
@@ -5358,6 +5445,8 @@ cc_eval_and_report:
                     a0 = mem64[ccc + CCC_STATES]
                     a1 = mem64[ccc + CCC_STMT_LEN]
                     a2 = 0
+                    a3 = mem64[ccc + CCC_CI]
+                    a3 += 1
                     sb = mem64[ccc + CCC_ACT_REGS]
                     det = mem64[ccc + CCC_ACT_VECS]
                     mod_nm = mem64[ccc + CCC_ACT_FLAGS]
@@ -5367,7 +5456,7 @@ cc_eval_and_report:
                         t1 *= t0
                         t1 += a0
                         t0 = mem64[t1 + advise.CS_VISITED]
-                        if t0 ~= 0 then
+                        if t0 == a3 then
                             t0 = mem64[t1 + advise.CS_MREGS]
                             sb |= t0
                             t0 = mem64[t1 + advise.CS_MVECS]
@@ -5777,7 +5866,7 @@ check_contracts:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1184], pcla: u8[56]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1200], pcla: u8[56]), align 16
             addr_stack @ccc, frame.ctx_buf
             mem64[ccc + CCC_CTX] = a0
             t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -5810,6 +5899,88 @@ check_contracts:
             a0 <<= 3
             invoke sys.alloc
             mem64[ccc + CCC_WL] = r0
+
+            // Build open-addressed (mod_idx, name) hash table for O(1) contract lookup
+            a0 = 256
+            t1 = mem64[ccc + CCC_CONTRACT_LEN]
+            t1 <<= 1
+            while a0 <u t1 do
+                a0 <<= 1
+            end
+            t0 = a0
+            t0 -= 1
+            mem64[ccc + CCC_CT_HT_MASK] = t0
+            a0 <<= 3
+            invoke sys.alloc
+            mem64[ccc + CCC_CT_HT] = r0
+            st = r0                     // ht base
+            sb = mem64[ccc + CCC_CT_HT_MASK]
+            cur_idx = 0
+            .cc_ht_ins:
+                t0 = mem64[ccc + CCC_CONTRACT_LEN]
+                if cur_idx >=s t0 then
+                    goto .cc_ht_done
+                end
+                t1 = kyogre.CT_SIZE
+                cd = cur_idx
+                cd *= t1
+                t1 = mem64[ccc + CCC_CONTRACTS]
+                cd += t1
+                // FNV-1a 32-bit hash of (CT_MOD, CT_NAME)
+                movi @a0, 0x811c9dc5
+                movi @t1, 0x01000193
+                t0 = mem64[cd + kyogre.CT_MOD]
+                a0:32 ~= t0:32
+                a0:32 *= t1:32
+                a1 = mem64[cd + kyogre.CT_NAME]
+                t0:32 = mem8[a1]
+                while t0 ~= 0 do
+                    a0:32 ~= t0:32
+                    a0:32 *= t1:32
+                    a1 += 1
+                    t0:32 = mem8[a1]
+                end
+                a0 &= sb                // slot = hash & mask
+            .cc_ht_probe:
+                t0 = mem64[st + a0 * 8]
+                if t0 == 0 then
+                    t0 = cur_idx
+                    t0 += 1
+                    mem64[st + a0 * 8] = t0
+                    goto .cc_ht_next
+                end
+                // Preserve first-declared match for duplicate (CT_MOD, CT_NAME)
+                t0 -= 1
+                t1 = kyogre.CT_SIZE
+                t0 *= t1
+                t1 = mem64[ccc + CCC_CONTRACTS]
+                t0 += t1
+                t1 = mem64[t0 + kyogre.CT_MOD]
+                a1 = mem64[cd + kyogre.CT_MOD]
+                if t1 == a1 then
+                    a1 = mem64[t0 + kyogre.CT_NAME]
+                    a2 = mem64[cd + kyogre.CT_NAME]
+                .cc_ht_eq:
+                    t0:32 = mem8[a1]
+                    t1:32 = mem8[a2]
+                    if t0:32 ~= t1:32 then
+                        goto .cc_ht_step
+                    end
+                    if t0:32 == 0 then
+                        goto .cc_ht_next
+                    end
+                    a1 += 1
+                    a2 += 1
+                    goto .cc_ht_eq
+                end
+            .cc_ht_step:
+                a0 += 1
+                a0 &= sb
+                goto .cc_ht_probe
+            .cc_ht_next:
+                cur_idx += 1
+                goto .cc_ht_ins
+            .cc_ht_done:
 
             t0 = 0
             mem64[ccc + CCC_CI] = t0
@@ -5912,29 +6083,27 @@ check_contracts:
                 end
                 mem64[ccc + CCC_ENTRY_IDX] = cur_idx
 
-                // Zero states[0..stmt_len] (CS_SIZE = 864 = 27 * 32)
-                a0 = mem64[ccc + CCC_STATES]
-                a1 = mem64[ccc + CCC_STMT_LEN]
-                a1 += 1
-                t0 = advise.CS_SIZE
-                a1 *= t0
-                t0 = 0
-                while a1 ~= 0 do
-                    mem64[a0] = t0
-                    mem64[a0 + 8] = t0
-                    mem64[a0 + 16] = t0
-                    mem64[a0 + 24] = t0
-                    a0 += 32
-                    a1 -= 32
-                end
-
-                // Mark states[entry_idx].visited = 1; seed inputs; push on wl
+                // Zero single entry states[entry_idx] (CS_SIZE = 864 = 27 * 32)
                 t0 = advise.CS_SIZE
                 a0 = cur_idx
                 a0 *= t0
                 t1 = mem64[ccc + CCC_STATES]
                 a0 += t1
-                t0 = 1
+                a1 = a0
+                a2 = advise.CS_SIZE
+                t0 = 0
+                while a2 ~= 0 do
+                    mem64[a1] = t0
+                    mem64[a1 + 8] = t0
+                    mem64[a1 + 16] = t0
+                    mem64[a1 + 24] = t0
+                    a1 += 32
+                    a2 -= 32
+                end
+
+                // Mark states[entry_idx].visited = ci + 1; seed inputs; push on wl
+                t0 = mem64[ccc + CCC_CI]
+                t0 += 1
                 mem64[a0 + advise.CS_VISITED] = t0
                 t1 = mem64[cd + kyogre.CT_IN_MASK]
                 mem64[a0 + advise.CS_VAL_GP] = t1
