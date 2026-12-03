@@ -12,6 +12,7 @@ map_path:
         let a0 @ abi.arg0, r0 @ abi.ret0
         if_abi sysv_x64
             mov @r0, @a0
+        elseif_abi aapcs64
         end
         ret
     end

@@ -31,7 +31,7 @@
       }
     ],
     "expected": {
-      "core_abi.": 17,
+      "core_abi.": 20,
       "core_decl.": 29
     },
     "seed_mode": "counts"
@@ -158,7 +158,7 @@
       }
     ],
     "expected": {
-      "ext.": 89
+      "ext.": 94
     },
     "require_zero_findings": true,
     "seed_mode": "counts"

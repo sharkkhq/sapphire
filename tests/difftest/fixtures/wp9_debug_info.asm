@@ -11,6 +11,7 @@ clone_exp_under:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         if_abi sysv_x64
             mov @r0, @a0
+        elseif_abi aapcs64
         end
         r0 += a1
         ret

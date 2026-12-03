@@ -69,9 +69,7 @@ cstr_prefix:
         repeat
             cb = mem8[p]
             if cb:32 == 0 then
-                if_arch x86
-                    mov rax, rdi
-                end
+                res := s
                 ret
             end
             ca = mem8[s]

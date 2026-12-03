@@ -22,6 +22,7 @@ buf_cstr:
         mem8[dst] = chr:32
         if_abi sysv_x64
             mov @res, @dst
+        elseif_abi aapcs64
         end
         ret
     end

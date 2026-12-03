@@ -2780,7 +2780,37 @@ pft_handle_inactive:
         let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_eol @ abi.s3, s_top @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_ctx = a0
+        .phi_lbl_lp:
             s_tok = mem64[s_ctx + PC_KW_TOK]
+            t0 = mem64[s_tok + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_IDENT then
+                goto .phi_lbl_chk
+            end
+            if t0 ~= kyogre.TOK_DOT_IDENT then
+                goto .phi_skip
+            end
+        .phi_lbl_chk:
+            a1 = mem64[s_ctx + PC_POS]
+            a1 += 1
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if a1 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                invoke lexer.tok_ptr
+                t1 = mem64[r0 + kyogre.TK_KIND]
+                if t1 == kyogre.TOK_COLON then
+                    a1 = mem64[s_ctx + PC_POS]
+                    a1 += 2
+                    mem64[s_ctx + PC_POS] = a1
+                    t1 = mem64[s_ctx + PC_NTOKS]
+                    if a1 >=s t1 then
+                        goto .phi_skip
+                    end
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    invoke lexer.tok_ptr
+                    mem64[s_ctx + PC_KW_TOK] = r0
+                    goto .phi_lbl_lp
+                end
+            end
             t0 = mem64[s_tok + kyogre.TK_KIND]
             if t0 ~= kyogre.TOK_IDENT then
                 goto .phi_skip
@@ -2802,9 +2832,6 @@ pft_handle_inactive:
                     goto .phi_got_eol
                 end
                 if t0 == kyogre.TOK_EQ then
-                    goto .phi_skip
-                end
-                if t0 == kyogre.TOK_COLON then
                     goto .phi_skip
                 end
                 if t0 == kyogre.TOK_IDENT then

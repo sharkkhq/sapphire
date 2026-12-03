@@ -6,6 +6,13 @@ contract abi_resolve_role
     stack_max 0
     stack_net 0
 end
+contract abi_resolve_role_for
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 contract pin_find
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -33,14 +40,27 @@ contract err_pin_reserved
     stack_max 0
     stack_net 0
 end
+contract err_pin_reserved_for
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 contract err_pin_unmapped
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
+contract err_pin_unmapped_for
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 align 4
 abi_resolve_role:
+abi_resolve_role_for:
     do portable
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
@@ -68,10 +88,12 @@ pin_active_reg:
         ret
     end
 err_pin_reserved:
+err_pin_reserved_for:
     do portable
         ret
     end
 err_pin_unmapped:
+err_pin_unmapped_for:
     do portable
         ret
     end

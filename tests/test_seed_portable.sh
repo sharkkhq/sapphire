@@ -271,9 +271,8 @@ for fix in "${M1_POS_FIXTURES[@]}"; do
         check_pos "$SELF" m1 "$fix ($abi)" --target "$abi" "$FIX/$fix"
     done
 done
-check_pos "$SELF" m1 "assert_distinct.asm (sysv_x64)" --target sysv_x64 "$FIX/assert_distinct.asm"
-
 echo "=== 2. Milestone 1 Negative Fixtures (Exact Diagnostic Message Parity) ==="
+check_neg_exact "$SELF" m1 "assert_distinct.asm (sysv_x64)" --target sysv_x64 "$FIX/assert_distinct.asm"
 check_neg_exact "$SELF" m1 "assert_distinct.asm (aapcs64)" --target aapcs64 "$FIX/assert_distinct.asm"
 
 for fix in "${M1_NEG_EXACT_FIXTURES[@]}"; do
@@ -543,13 +542,13 @@ for fix in "${PIN_POS_FIXTURES[@]}"; do
         PIN_MAP=$((PIN_MAP + 1))
     done
 done
-check_pos "$SELF" pin "neg_pin_missing_profile.asm (aapcs64)" --target aapcs64 "$FIX/neg_pin_missing_profile.asm"
+check_neg_exact "$SELF" pin "neg_pin_missing_profile.asm (aapcs64)" --target aapcs64 "$FIX/neg_pin_missing_profile.asm"
 check_neg_exact "$SELF" pin "neg_pin_missing_profile.asm (sysv_x64)" --target sysv_x64 "$FIX/neg_pin_missing_profile.asm"
-check_pos "$SELF" pin "neg_pin_role_s5.asm (aapcs64)" --target aapcs64 "$FIX/neg_pin_role_s5.asm"
+check_neg_exact "$SELF" pin "neg_pin_role_s5.asm (aapcs64)" --target aapcs64 "$FIX/neg_pin_role_s5.asm"
 check_neg_exact "$SELF" pin "neg_pin_role_s5.asm (sysv_x64)" --target sysv_x64 "$FIX/neg_pin_role_s5.asm"
-check_pos "$SELF" pin "neg_pin_frame_save.asm (aapcs64)" --target aapcs64 "$FIX/neg_pin_frame_save.asm"
+check_neg_exact "$SELF" pin "neg_pin_frame_save.asm (aapcs64)" --target aapcs64 "$FIX/neg_pin_frame_save.asm"
 check_neg_exact "$SELF" pin "neg_pin_frame_save.asm (sysv_x64)" --target sysv_x64 "$FIX/neg_pin_frame_save.asm"
-check_pos "$SELF" pin "pin_assert_distinct.asm (sysv_x64)" --target sysv_x64 "$FIX/pin_assert_distinct.asm"
+check_neg_exact "$SELF" pin "pin_assert_distinct.asm (sysv_x64)" --target sysv_x64 "$FIX/pin_assert_distinct.asm"
 check_neg_exact "$SELF" pin "pin_assert_distinct.asm (aapcs64)" --target aapcs64 "$FIX/pin_assert_distinct.asm"
 for fix in "${PIN_NEG_BOTH_FIXTURES[@]}"; do
     for abi in aapcs64 sysv_x64; do
@@ -659,6 +658,111 @@ for fix in "${CE_NEG_EXACT_FIXTURES[@]}"; do
     for abi in aapcs64 sysv_x64; do
         check_neg_exact "$SELF" ce "$fix ($abi)" --target "$abi" "$FIX/$fix"
     done
+done
+
+echo "=== 9. Cross-Arch Construct Invariants Parity (Leaks 1..7) ==="
+cat > "$TMP/xarch_mdisp.asm" <<'ASM'
+f:
+    do portable
+        let p @ abi.arg0, r @ abi.ret0
+        r = mem64[p + 257]
+        ret
+    end
+ASM
+cat > "$TMP/xarch_smem_disp.asm" <<'ASM'
+f:
+    do portable
+        let r @ abi.ret0
+        frame locals(b: u8[512]), align 16
+            r = mem64[stack + 260]
+        end
+        ret
+    end
+ASM
+cat > "$TMP/xarch_astk_rng.asm" <<'ASM'
+f:
+    do portable
+        let p @ abi.ret0
+        frame locals(b: u8[8192]), align 16
+            addr_stack @p, 4097
+        end
+        ret
+    end
+ASM
+cat > "$TMP/xarch_frame_sz.asm" <<'ASM'
+f:
+    do portable
+        frame locals(b: u8[5000]), align 16
+        end
+        ret
+    end
+ASM
+cat > "$TMP/xarch_match_imm.asm" <<'ASM'
+f:
+    do portable
+        let x @ abi.arg0
+        match x
+        when 5000 then
+        end
+        ret
+    end
+ASM
+cat > "$TMP/xarch_unary_alias.asm" <<'ASM'
+f:
+    do portable
+        let a @ abi.arg0, r @ abi.ret0
+        r = -a
+        ret
+    end
+ASM
+cat > "$TMP/xarch_bin_alias.asm" <<'ASM'
+f:
+    do portable
+        let a @ abi.arg0, r @ abi.ret0
+        r = a + 1
+        ret
+    end
+ASM
+cat > "$TMP/xarch_nonex_arm.asm" <<'ASM'
+f:
+    do portable
+        if_arch aarch64
+            nop
+        end
+        ret
+    end
+ASM
+cat > "$TMP/xarch_inact_at.asm" <<'ASM'
+f:
+    do portable
+        let a @ abi.arg0
+        if_arch x86
+            nop
+        elseif_arch aarch64
+            add @nope, @a, 1
+        end
+        ret
+    end
+ASM
+cat > "$TMP/xarch_label_do.asm" <<'ASM'
+if_arch aarch64
+foo: do portable
+    ret
+end
+end
+bar: do portable
+    ret
+end
+ASM
+for f in xarch_mdisp.asm xarch_smem_disp.asm xarch_astk_rng.asm xarch_match_imm.asm xarch_unary_alias.asm xarch_nonex_arm.asm xarch_inact_at.asm; do
+    for abi in aapcs64 sysv_x64; do
+        check_neg_exact "$SELF" ce "$f ($abi)" --target "$abi" "$TMP/$f"
+    done
+done
+for abi in aapcs64 sysv_x64; do
+    check_neg_enc "$SELF" ce "xarch_bin_alias.asm ($abi)" --target "$abi" "$TMP/xarch_bin_alias.asm"
+    check_neg_enc "$SELF" ce "xarch_frame_sz.asm ($abi)" --target "$abi" "$TMP/xarch_frame_sz.asm"
+    check_pos "$SELF" ce "xarch_label_do.asm ($abi)" --target "$abi" "$TMP/xarch_label_do.asm"
 done
 
 M1_TOT=$((M1_POS + M1_NEG_EXACT + M1_NEG_ENC))

@@ -81,6 +81,7 @@ lex_parse_eval:
             t0 = ret1
             if_abi sysv_x64
                 mov @a0, @r_lo
+            elseif_abi aapcs64
             end
             a1 = t0
             addr_stack @a2, frame.pos
@@ -111,6 +112,7 @@ lex_parse_eval:
             end
             if_abi sysv_x64
                 mov @a0, @r_lo
+            elseif_abi aapcs64
             end
             invoke expr.eval
             mem64[s_out + 0]  = r_lo
@@ -210,6 +212,7 @@ test_make_nodes:
             // Evaluate the unary(-s_int) to verify EX_A linkage
             if_abi sysv_x64
                 mov @a0, @res
+            elseif_abi aapcs64
             end
             invoke expr.eval
             mem64[s_out + 128] = res

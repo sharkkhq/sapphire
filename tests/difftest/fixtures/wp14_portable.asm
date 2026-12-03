@@ -57,6 +57,7 @@ w_at_eol:
             invoke lexer.lex_source
             if_abi sysv_x64
                 mov @a0, @r0
+            elseif_abi aapcs64
             end
             a1 = r1
             a2 = pos
@@ -81,6 +82,7 @@ w_sh_skip_line:
             invoke lexer.lex_source
             if_abi sysv_x64
                 mov @a0, @r0
+            elseif_abi aapcs64
             end
             a1 = r1
             addr_stack @a2, frame.pos
@@ -109,6 +111,7 @@ w_sh_expr_uses_binding:
             invoke lexer.lex_source
             if_abi sysv_x64
                 mov @a0, @r0
+            elseif_abi aapcs64
             end
             a1 = r1
             addr_stack @a2, frame.pos
@@ -116,6 +119,7 @@ w_sh_expr_uses_binding:
             invoke expr.parse
             if_abi sysv_x64
                 mov @a0, @r0
+            elseif_abi aapcs64
             end
             if with_al ~= 0 then
                 addr.near @t0, s_al_px
@@ -442,6 +446,7 @@ w_lower_target:
             invoke shdr.sh_ptr
             if_abi sysv_x64
                 mov @a0, @r0
+            elseif_abi aapcs64
             end
             a1 = tgt
             addr_stack @a2, frame.smeta

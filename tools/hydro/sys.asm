@@ -199,6 +199,7 @@ write_fd:
         frame save abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
             if_arch aarch64
                 str x8, [sp, frame.saved_x8]
+            elseif_arch x86
             end
             fd = a0
             buf = a1
@@ -229,6 +230,7 @@ write_fd:
             end
             if_arch aarch64
                 ldr x8, [sp, frame.saved_x8]
+            elseif_arch x86
             end
         end
         ret
@@ -322,6 +324,7 @@ read_file:
         frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved_x8: u64), align 16
             if_arch aarch64
                 str x8, [sp, frame.saved_x8]
+            elseif_arch x86
             end
             if_arch aarch64
                 mov x1, x0
@@ -436,6 +439,7 @@ read_file:
             end
             if_arch aarch64
                 ldr x8, [sp, frame.saved_x8]
+            elseif_arch x86
             end
         end
         ret
@@ -449,6 +453,7 @@ write_file:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
             if_arch aarch64
                 str x8, [sp, frame.saved_x8]
+            elseif_arch x86
             end
             buf = a1
             len = a2
@@ -488,6 +493,7 @@ write_file:
             end
             if_arch aarch64
                 ldr x8, [sp, frame.saved_x8]
+            elseif_arch x86
             end
         end
         ret

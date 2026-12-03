@@ -281,6 +281,7 @@ _start:
         let inbuf @ abi.s0, inlen @ abi.s1, toks @ abi.s2, ntoks @ abi.s3, stmt @ abi.s4
         if_arch x86
             and rsp, -16
+        elseif_arch aarch64
         end
         frame locals(pos: u64, off: u64, enc_len: u64, enc_buf: u64), align 16
             if_arch aarch64

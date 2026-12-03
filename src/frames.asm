@@ -99,14 +99,16 @@ struct ParseOpenCtx
     seen_save_d: u64
     want_align:  u64
     tmp_lname:   u64
+    saw_lr_noop: u64
 end
-assert ParseOpenCtx.SIZE == 40
+assert ParseOpenCtx.SIZE == 48
 
 POC_ARGS       = ParseOpenCtx.args
 POC_SEEN_SAVE  = ParseOpenCtx.seen_save
 POC_SEEN_SAVED = ParseOpenCtx.seen_save_d
 POC_WANT_ALIGN = ParseOpenCtx.want_align
 POC_TMP_LNAME  = ParseOpenCtx.tmp_lname
+POC_SAW_LR     = ParseOpenCtx.saw_lr_noop
 POC_SIZE       = ParseOpenCtx.SIZE
 
 // Parameter record for internal emit_a64_pair
@@ -1662,7 +1664,7 @@ parse_open_portable:
 parse_open_save:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let a3 @ abi.arg3, a4 @ abi.arg4
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_args @ abi.s1, s_txt @ abi.s2, s_rs @ abi.s3, s_re @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_dreg: u64, role_nm: u64), align 16
@@ -1756,6 +1758,8 @@ parse_open_save:
                             goto .sv_ret
                         end
                         if r0 == 4 then
+                            t0 = 1
+                            mem64[s_ctx + POC_SAW_LR] = t0
                             goto .sv_after_reg
                         end
                         if r0 == 1 then
@@ -1774,6 +1778,43 @@ parse_open_save:
                                     invoke core_abi.err_pin_reserved
                                     r0 = 1
                                     goto .sv_ret
+                                end
+                                // Cross-arch invariant: check counterpart portable profile for pin collision
+                                t0 = mem64[state + kyogre.ST_ABI]
+                                if t0 == kyogre.ABI_AAPCS64 then
+                                    a0 = kyogre.ABI_SYSV_X64
+                                else
+                                    a0 = kyogre.ABI_AAPCS64
+                                end
+                                a1 = mem64[stack + frame.role_nm]
+                                invoke core_abi.abi_resolve_role_for
+                                if r0 == 1 then
+                                    a2 = a1
+                                    t0 = mem64[state + kyogre.ST_ABI]
+                                    if t0 == kyogre.ABI_AAPCS64 then
+                                        a0 = kyogre.ABI_SYSV_X64
+                                    else
+                                        a0 = kyogre.ABI_AAPCS64
+                                    end
+                                    a1 = a2
+                                    mem64[stack + frame.is_dreg] = a2
+                                    invoke core_abi.pin_find_by_reg
+                                    if r0 ~= 0 then
+                                        a4 = mem64[r0 + core_abi.PIN_NAME]
+                                        t0 = mem64[state + kyogre.ST_ABI]
+                                        if t0 == kyogre.ABI_AAPCS64 then
+                                            a5 = kyogre.ABI_SYSV_X64
+                                        else
+                                            a5 = kyogre.ABI_AAPCS64
+                                        end
+                                        a0 = mem64[s_args + POA_FILE]
+                                        a1 = mem64[s_args + POA_KW_LINE]
+                                        a2 = mem64[stack + frame.is_dreg]
+                                        a3 = mem64[stack + frame.role_nm]
+                                        invoke core_abi.err_pin_reserved_for
+                                        r0 = 1
+                                        goto .sv_ret
+                                    end
                                 end
                             end
                             t0 = 0
@@ -2285,6 +2326,7 @@ parse_open_impl:
             mem64[s_ctx + POC_SEEN_SAVED] = t0
             mem64[s_ctx + POC_WANT_ALIGN] = t0
             mem64[s_ctx + POC_TMP_LNAME] = t0
+            mem64[s_ctx + POC_SAW_LR] = t0
 
             // Check 64-bit mode on x86 (ARCH_X86 == 0)
             t0 = mem64[state + kyogre.ST_ARCH]
@@ -2610,6 +2652,58 @@ parse_open_impl:
                     end
                 end
                 mem64[s_fr + FR_FRAME_SZ] = a1
+                // Cross-arch invariant: validate AArch64 frame size in portable mode
+                t0 = mem64[s_args + POA_PORTABLE]
+                if t0 ~= 0 then
+                    a0 = mem64[s_fr + FR_OUTARGS_SZ]
+                    t0 = mem64[s_fr + FR_LOCALS_SZ]
+                    a0 += t0                // body_size
+                    a2 = mem64[s_fr + FR_NSAVED]
+                    t0 = mem64[s_ctx + POC_SAW_LR]
+                    a2 += t0                // a64_n_saved
+                    a1 = a0
+                    a1 += 7
+                    a1 &= ~7                // a64_save_base
+                    t0 = a2
+                    t0 <<= 3
+                    a5 = a1
+                    a5 += t0                // a64_raw_sz
+                    if a2 ~= 0 then
+                        if a5 >u 504 then
+                            a4 = a0
+                            a4 += 15
+                            a4 &= ~15       // a64_split_sub
+                            if a4 >u 4095 then
+                                t0 = a4
+                                t0 &= 0xFFF
+                                if t0 ~= 0 then
+                                    goto .err_a64_sz
+                                end
+                                t0 = a4
+                                t0 >>= 12
+                                if t0 >u 4095 then
+                                    goto .err_a64_sz
+                                end
+                            end
+                            goto .lay_consts
+                        end
+                    end
+                    a3 = a5
+                    a3 += 15
+                    a3 &= ~15               // a64_fsz
+                    if a3 >u 4095 then
+                        t0 = a3
+                        t0 &= 0xFFF
+                        if t0 ~= 0 then
+                            goto .err_a64_sz
+                        end
+                        t0 = a3
+                        t0 >>= 12
+                        if t0 >u 4095 then
+                            goto .err_a64_sz
+                        end
+                    end
+                end
             end
 
         .lay_consts:

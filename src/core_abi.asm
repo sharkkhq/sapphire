@@ -70,6 +70,14 @@ contract abi_resolve_role
     stack_net 0
 end
 
+contract abi_resolve_role_for
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
+end
+
 contract abi_canon_name
     inputs    abi.arg0
     outputs   abi.ret0
@@ -126,10 +134,24 @@ if_arch aarch64
         stack_net 0
     end
 
+    contract err_pin_unmapped_for
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 768
+        stack_net 0
+    end
+
     contract err_pin_reserved
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_max 512
+        stack_net 0
+    end
+
+    contract err_pin_reserved_for
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 544
         stack_net 0
     end
 
@@ -174,10 +196,24 @@ elseif_arch x86
         stack_net 0
     end
 
+    contract err_pin_unmapped_for
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 768
+        stack_net 0
+    end
+
     contract err_pin_reserved
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 512
+        stack_net 0
+    end
+
+    contract err_pin_reserved_for
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 544
         stack_net 0
     end
 
@@ -1258,6 +1294,21 @@ align 4
     dword 64, 32, 32, 32, 32                // 4: WAVE_SIZE
     dword 1024, 1024, 1024, 1024, 1024      // 5: MAX_WG_SIZE
     dword 80, 48, 48, 0, 0                  // 6: TEX_SLOT_BYTES
+
+align 4
+// abi_resolve_role_for(arg0=abi, arg1=role_name) -> (ret0=kind, arg1=val1, arg2=val2, arg3=flags_bit)
+abi_resolve_role_for:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, s_saved @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_saved = mem64[state + kyogre.ST_ABI]
+            mem64[state + kyogre.ST_ABI] = a0
+            a0 = a1
+            invoke abi_resolve_role
+            mem64[state + kyogre.ST_ABI] = s_saved
+        end
+        ret
+    end
 
 align 4
 // abi_resolve_role(arg0=role_name) -> (ret0=kind(0=err,1=gp,2=vec,3=mask,4=lr_noop), arg1=val1, arg2=val2, arg3=flags_bit)
@@ -2450,6 +2501,57 @@ err_pin_unmapped:
 .epu_3: byte "'", 0
 
 align 4
+// err_pin_unmapped_for(arg0=file, arg1=line, arg2=pin_name, arg3=abi)
+err_pin_unmapped_for:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let file @ abi.s0, line @ abi.s1, pname @ abi.s2, target_abi @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(msg: u8[192]), align 16
+            file = a0
+            line = a1
+            pname = a2
+            target_abi = a3
+            t0 = mem64[state + kyogre.ST_ABI]
+            if target_abi == t0 then
+                invoke err_pin_unmapped
+            else
+                addr_stack @a0, frame.msg
+                addr_stack @a1, frame.msg + 188
+                addr.near @a2, .f_1
+                invoke pin_buf_app
+                a0 := r0
+                addr_stack @a1, frame.msg + 188
+                a2 = pname
+                invoke pin_buf_app
+                a0 := r0
+                addr_stack @a1, frame.msg + 188
+                addr.near @a2, .f_2
+                invoke pin_buf_app
+                pname = r0
+                a0 = target_abi
+                invoke abi_canon_name
+                a2 = r0
+                a0 = pname
+                addr_stack @a1, frame.msg + 188
+                invoke pin_buf_app
+                a0 := r0
+                addr_stack @a1, frame.msg + 188
+                addr.near @a2, .f_3
+                invoke pin_buf_app
+                a0 = file
+                a1 = line
+                addr_stack @a2, frame.msg
+                invoke sys.diag_err
+            end
+        end
+        ret
+    end
+.f_1: byte "pin '", 0
+.f_2: byte "' has no binding for portable ABI '", 0
+.f_3: byte "'", 0
+
+align 4
 // err_pin_reserved(arg0=file, arg1=line, arg2=reg_num, arg3=role_or_0, arg4=pin_name)
 err_pin_reserved:
     do portable
@@ -2530,6 +2632,20 @@ err_pin_reserved:
 .epr_role2: byte ")", 0
 .epr_2:     byte " is reserved by pin '", 0
 .epr_3:     byte "' on ", 0
+
+align 4
+// err_pin_reserved_for(arg0=file, arg1=line, arg2=reg_num, arg3=role_or_0, arg4=pin_name, arg5=abi)
+err_pin_reserved_for:
+    do portable
+        let a5 @ abi.arg5, s_saved @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_saved = mem64[state + kyogre.ST_ABI]
+            mem64[state + kyogre.ST_ABI] = a5
+            invoke err_pin_reserved
+            mem64[state + kyogre.ST_ABI] = s_saved
+        end
+        ret
+    end
 
 align 4
 // err_pin_alias_conflict(arg0=file, arg1=line, arg2=name)

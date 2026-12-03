@@ -22,8 +22,9 @@ struct ExtCtx
     cur_w32:   u64              // 1 when current statement uses `:32` view
     cur_frame: u64              // ActiveFrame* inside portable `frame ... end`
     end_line:  u64              // line number of last consumed `end`
+    at_abi:    u64              // 0 = active ST_ABI, else counterpart ABI for @alias dry-run
 end
-assert ExtCtx.SIZE == 144
+assert ExtCtx.SIZE == 152
 
 EC_TOKS      = ExtCtx.toks
 EC_NTOKS     = ExtCtx.ntoks
@@ -43,10 +44,14 @@ EC_NATIVE    = ExtCtx.in_native
 EC_W32       = ExtCtx.cur_w32
 EC_FRAME     = ExtCtx.cur_frame
 EC_END_LINE  = ExtCtx.end_line
+EC_AT_ABI    = ExtCtx.at_abi
 EC_SIZE      = ExtCtx.SIZE
 
 EXT_MAX_ALIASES = 256
 EXT_MAX_DEPTH   = 128
+
+// Portable profile mask: {aapcs64, sysv_x64}
+EXT_PORT_MASK = (1 << kyogre.ABI_AAPCS64) | (1 << kyogre.ABI_SYSV_X64)
 
 // PortCheck record (80 bytes): deferred portable operand check
 PCHK_KIND   = 0
@@ -67,6 +72,7 @@ PCHK_K_LOG   = 2
 PCHK_K_SHIFT = 3
 PCHK_K_SMEM  = 4
 PCHK_K_ASTK  = 5
+PCHK_K_MDISP = 6
 
 // ExpandNote record (40 bytes): --expand note for elided `:=`
 EN_REG_IDX  = 0
@@ -317,19 +323,43 @@ contract ext_parse_elig_reg
     stack_net 0
 end
 
+contract ext_other_port_abi
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract ext_a64_mem_disp_ok
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract ext_is_mech_kw
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 64
+    stack_net 0
+end
+
 contract ext_find_alias
     inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, flags
-    stack_max 128
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 160
     stack_net 0
 end
 
 contract ext_resolve_reg
     inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
+    outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 160
+    stack_max 192
     stack_net 0
 end
 
@@ -473,11 +503,11 @@ if_arch aarch64
         inputs    abi.arg0, abi.arg1, abi.arg2, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 640
+        stack_max 896
         stack_net 0
     end
     contract ext_bind_alias
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_max 640
@@ -669,7 +699,7 @@ if_arch aarch64
     contract ext_parse_elide_copy
         inputs    abi.arg0, abi.arg1, abi.arg2, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 768
+        stack_max 1024
         stack_net 0
     end
     contract ext_parse_compound
@@ -717,7 +747,7 @@ if_arch aarch64
     contract ext_parse_assert_distinct
         inputs    abi.arg0, abi.arg1, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 768
+        stack_max 1024
         stack_net 0
     end
     contract validate_port_checks
@@ -729,7 +759,7 @@ if_arch aarch64
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 768
+        stack_max 1024
         stack_net 0
     end
     contract ext_parse_if
@@ -774,8 +804,19 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
-    contract ext_parse_native_arm
+    contract ext_eval_native_arm_mask
         inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract ext_dry_run_native_line
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract ext_parse_native_arm
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
@@ -830,11 +871,11 @@ elseif_arch x86
         inputs    abi.arg0, abi.arg1, abi.arg2, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 640
+        stack_max 896
         stack_net 0
     end
     contract ext_bind_alias
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 640
@@ -1026,7 +1067,7 @@ elseif_arch x86
     contract ext_parse_elide_copy
         inputs    abi.arg0, abi.arg1, abi.arg2, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 768
+        stack_max 1024
         stack_net 0
     end
     contract ext_parse_compound
@@ -1074,7 +1115,7 @@ elseif_arch x86
     contract ext_parse_assert_distinct
         inputs    abi.arg0, abi.arg1, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 768
+        stack_max 1024
         stack_net 0
     end
     contract validate_port_checks
@@ -1086,7 +1127,7 @@ elseif_arch x86
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 768
+        stack_max 1024
         stack_net 0
     end
     contract ext_parse_if
@@ -1131,8 +1172,19 @@ elseif_arch x86
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
-    contract ext_parse_native_arm
+    contract ext_eval_native_arm_mask
         inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract ext_dry_run_native_line
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract ext_parse_native_arm
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
@@ -1389,10 +1441,117 @@ ext_parse_elig_reg:
         ret
     end
 
-// find_alias(a0=ctx, a1=name) -> r0=reg_num or -1
+// ext_other_port_abi() -> r0 = counterpart portable ABI (sysv_x64 <-> aapcs64)
+ext_other_port_abi:
+    do portable
+        let t0 @ abi.t0, r0 @ abi.ret0
+        t0 = mem64[state + kyogre.ST_ABI]
+        if t0 == kyogre.ABI_AAPCS64 then
+            r0 = kyogre.ABI_SYSV_X64
+        else
+            r0 = kyogre.ABI_AAPCS64
+        end
+        ret
+    end
+
+// ext_a64_mem_disp_ok(a0=lo, a1=hi, a2=access_bytes(1|2|4|8)) -> r0=1 if fits x64 disp32 AND A64 ldr/ldur
+ext_a64_mem_disp_ok:
+    do portable
+        let lo @ abi.arg0, hi @ abi.arg1, ab @ abi.arg2
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        if hi == 0 then
+            if lo <s 0 then
+                r0 = 0
+                ret
+            end
+        else
+            t0 = -1
+            if hi ~= t0 then
+                r0 = 0
+                ret
+            end
+            if lo >=s 0 then
+                r0 = 0
+                ret
+            end
+        end
+        t0 = sext32(lo)
+        if t0 ~= lo then
+            r0 = 0
+            ret
+        end
+        t0 = -256
+        if lo >=s t0 then
+            if lo <=s 255 then
+                r0 = 1
+                ret
+            end
+        end
+        if lo <s 0 then
+            r0 = 0
+            ret
+        end
+        t0 = ab
+        t0 -= 1
+        t1 = lo
+        t1 &= t0
+        if t1 ~= 0 then
+            r0 = 0
+            ret
+        end
+        t1 = 4095
+        t1 *= ab
+        if lo <=u t1 then
+            r0 = 1
+            ret
+        end
+        r0 = 0
+        ret
+    end
+
+// ext_is_mech_kw(a0=kw) -> r0=1 if movi/addr/ldsym/sys_trap else 0
+ext_is_mech_kw:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let kw @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            kw = a0
+            addr.near @a1, ext_kw_movi
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 = kw
+            addr.near @a1, ext_kw_addr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 = kw
+            addr.near @a1, ext_kw_ldsym
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .yes
+            end
+            a0 = kw
+            addr.near @a1, ext_kw_sys_trap
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .yes
+            end
+            r0 = 0
+            goto .done
+        .yes:
+            r0 = 1
+        .done:
+        end
+        ret
+    end
+
+// find_alias(a0=ctx, a1=name) -> r0=reg_num or -1, r1=reg_other or -1
 ext_find_alias:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, aliases @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             ctx = a0
@@ -1403,16 +1562,17 @@ ext_find_alias:
                 repeat
                     idx -= 1
                     t0 = idx
-                    t0 <<= 4
+                    t0 <<= 5
                     t0 += aliases
                     a1 = mem64[t0]
                     a0 = name
                     invoke sys.streq
                     if r0 ~= 0 then
                         t0 = idx
-                        t0 <<= 4
+                        t0 <<= 5
                         t0 += aliases
                         r0 = mem64[t0 + 8]
+                        r1 = mem64[t0 + 16]
                         goto .ret
                     end
                 until idx == 0
@@ -1422,14 +1582,27 @@ ext_find_alias:
                 a0 = name
                 invoke core_abi.pin_find
                 if r0 ~= 0 then
+                    idx = r0
                     a0 := r0
                     invoke core_abi.pin_active_reg
                     if r0 >=s 0 then
-                        goto .ret
+                        aliases = r0
+                        invoke ext_other_port_abi
+                        t0 = r0
+                        t0 -= 1
+                        t0 <<= 3
+                        t0 += core_abi.PIN_REGS
+                        t1 = mem64[idx + t0]
+                        if t1 >=s 0 then
+                            r0 = aliases
+                            r1 = t1
+                            goto .ret
+                        end
                     end
                 end
             end
             r0 = -1
+            r1 = -1
         .ret:
         end
         ret
@@ -1438,10 +1611,10 @@ ext_find_alias:
 // ext_check_unmapped_pin(a0=ctx, a1=name, a2=line) -> r0=1 if unmapped pin (error emitted), else 0
 ext_check_unmapped_pin:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let t0 @ abi.t0, r0 @ abi.ret0
-        let ctx @ abi.s0, name @ abi.s1, line @ abi.s2
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let ctx @ abi.s0, name @ abi.s1, line @ abi.s2, pdecl @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             ctx = a0
             name = a1
             line = a2
@@ -1450,6 +1623,7 @@ ext_check_unmapped_pin:
                 a0 = name
                 invoke core_abi.pin_find
                 if r0 ~= 0 then
+                    pdecl = r0
                     a0 := r0
                     invoke core_abi.pin_active_reg
                     if r0 <s 0 then
@@ -1457,6 +1631,21 @@ ext_check_unmapped_pin:
                         a1 = line
                         a2 = name
                         invoke core_abi.err_pin_unmapped
+                        r0 = 1
+                        goto .ret
+                    end
+                    invoke ext_other_port_abi
+                    a3 = r0
+                    t0 = r0
+                    t0 -= 1
+                    t0 <<= 3
+                    t0 += core_abi.PIN_REGS
+                    t1 = mem64[pdecl + t0]
+                    if t1 <s 0 then
+                        a0 = mem64[ctx + EC_FILE]
+                        a1 = line
+                        a2 = name
+                        invoke core_abi.err_pin_unmapped_for
                         r0 = 1
                         goto .ret
                     end
@@ -1468,10 +1657,10 @@ ext_check_unmapped_pin:
         ret
     end
 
-// resolve_reg(a0=ctx, a1=name) -> r0=reg_num or -1 (active alias OR eligible physical reg; portable: alias only)
+// resolve_reg(a0=ctx, a1=name) -> r0=reg_num or -1, r1=reg_other or -1
 ext_resolve_reg:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, name @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
             ctx = a0
@@ -1481,9 +1670,11 @@ ext_resolve_reg:
                 t0 = mem64[ctx + EC_PORTABLE]
                 if t0 ~= 0 then
                     r0 = -1
+                    r1 = -1
                 else
                     a0 = name
                     invoke ext_parse_elig_reg
+                    r1 = -1
                 end
             end
         end
@@ -1561,17 +1752,18 @@ ext_compound_to_binop:
         ret
     end
 
-// bind_alias(a0=ctx, a1=name, a2=reg, a3=line) -> r0=ok
+// bind_alias(a0=ctx, a1=name, a2=reg, a3=line, a4=reg_other) -> r0=ok
 ext_bind_alias:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-        let ctx @ abi.s0, name @ abi.s1, reg @ abi.s2, line @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        let ctx @ abi.s0, name @ abi.s1, reg @ abi.s2, line @ abi.s3, reg_o @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             ctx = a0
             name = a1
             reg = a2
             line = a3
+            reg_o = a4
 
             a0 = name
             invoke ext_is_syntax_word
@@ -1637,11 +1829,12 @@ ext_bind_alias:
             end
 
             t1 = t0
-            t1 <<= 4
+            t1 <<= 5
             a2 = mem64[ctx + EC_ALIASES]
             a2 += t1
             mem64[a2] = name
             mem64[a2 + 8] = reg
+            mem64[a2 + 16] = reg_o
             t0 += 1
             mem64[ctx + EC_ALIAS_LEN] = t0
             r0 = 1
@@ -3733,10 +3926,10 @@ ext_parse_guard:
 // parse_let(a0=ctx, a1=line)   // let name @ reg (, name @ reg)*
 ext_parse_let:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, aname @ abi.s2, rname @ abi.s3, rnum @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_o: u64, oabi: u64), align 16
             ctx = a0
             line = a1
             a1 = 1
@@ -3826,6 +4019,8 @@ ext_parse_let:
                 goto .err_reg
             end
             rnum = a1
+            t0 = -1
+            mem64[stack + frame.reg_o] = t0
             t0 = mem64[ctx + EC_PORTABLE]
             if t0 ~= 0 then
                 a0 = mem64[state + kyogre.ST_ABI]
@@ -3842,8 +4037,32 @@ ext_parse_let:
                     invoke ext_skip_eol
                     goto .ret
                 end
+                // Cross-arch invariant: resolve counterpart portable profile reg and check pin conflict
+                invoke ext_other_port_abi
+                mem64[stack + frame.oabi] = r0
+                a0 := r0
+                a1 = rname
+                invoke core_abi.abi_resolve_role_for
+                if r0 == 1 then
+                    mem64[stack + frame.reg_o] = a1
+                    a0 = mem64[stack + frame.oabi]
+                    invoke core_abi.pin_find_by_reg
+                    if r0 ~= 0 then
+                        a4 = mem64[r0 + core_abi.PIN_NAME]
+                        a0 = mem64[ctx + EC_FILE]
+                        a1 = line
+                        a2 = mem64[stack + frame.reg_o]
+                        a3 = rname
+                        a5 = mem64[stack + frame.oabi]
+                        invoke core_abi.err_pin_reserved_for
+                        a0 = ctx
+                        invoke ext_skip_eol
+                        goto .ret
+                    end
+                end
             end
             a2 = rnum
+            a4 = mem64[stack + frame.reg_o]
             goto .let_do_bind
 
         .let_phys:
@@ -3884,6 +4103,7 @@ ext_parse_let:
                 goto .err_reg
             end
             a2 = r0
+            a4 = -1
 
         .let_do_bind:
             a0 = ctx
@@ -4235,6 +4455,24 @@ ext_parse_mem_access:
                     mem64[a0 + PCA_AUX2] = t1
                     mem64[a0 + PCA_LINE] = line
                     invoke ext_record_port_check
+                end
+            else
+                t0 = mem64[ctx + EC_PORTABLE]
+                if t0 ~= 0 then
+                    t0 = mem64[out + EMA_OFF_EXPR]
+                    if t0 ~= 0 then
+                        addr_stack @a0, frame.pca
+                        mem64[a0 + PCA_CTX] = ctx
+                        a1 = PCHK_K_MDISP
+                        mem64[a0 + PCA_KIND] = a1
+                        mem64[a0 + PCA_EXPR] = t0
+                        a1 = 0
+                        mem64[a0 + PCA_SLOT] = a1
+                        mem64[a0 + PCA_AUX1] = width
+                        mem64[a0 + PCA_AUX2] = a1
+                        mem64[a0 + PCA_LINE] = line
+                        invoke ext_record_port_check
+                    end
                 end
             end
             r0 = 1
@@ -5516,7 +5754,7 @@ ext_parse_assign:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, dname @ abi.s1, line @ abi.s2, dreg @ abi.s3, cur @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(uop: u64, aux1: u64, aux2: u64, ma: ExtMemArgs, pca: PortCheckArgs), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(uop: u64, aux1: u64, aux2: u64, dother: u64, rother: u64, ma: ExtMemArgs, pca: PortCheckArgs), align 16
             ctx = a0
             dname = a1
             line = a2
@@ -5551,6 +5789,7 @@ ext_parse_assign:
                 goto .err_dst
             end
             dreg = r0
+            mem64[stack + frame.dother] = r1
 
             a0 = ctx
             invoke ext_cur_tok
@@ -5615,6 +5854,7 @@ ext_parse_assign:
                 goto .rhs_imm
             end
             mem64[stack + frame.aux1] = r0
+            mem64[stack + frame.rother] = r1
             a0 = ctx
             a1 = 2
             invoke ext_check_w32
@@ -5632,6 +5872,14 @@ ext_parse_assign:
             t0 = mem64[stack + frame.aux1]
             if t0 ~= dreg then
                 goto .err_unary_inplace
+            end
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 ~= 0 then
+                t0 = mem64[stack + frame.rother]
+                t1 = mem64[stack + frame.dother]
+                if t0 ~= t1 then
+                    goto .err_unary_inplace
+                end
             end
             t0 = mem64[stack + frame.aux2]
             if t0 ~= 0 then
@@ -5795,6 +6043,7 @@ ext_parse_assign:
                 goto .rhs_imm
             end
             mem64[stack + frame.aux1] = r0
+            mem64[stack + frame.rother] = r1
 
             a0 = ctx
             a1 = 1
@@ -5844,6 +6093,14 @@ ext_parse_assign:
             t0 = mem64[stack + frame.aux1]
             if t0 ~= dreg then
                 goto .err_twoaddr
+            end
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 ~= 0 then
+                t0 = mem64[stack + frame.rother]
+                t1 = mem64[stack + frame.dother]
+                if t0 ~= t1 then
+                    goto .err_twoaddr
+                end
             end
             t0 = mem64[stack + frame.uop]
             t0 = mem64[t0 + kyogre.TK_KIND]
@@ -6484,7 +6741,7 @@ ext_snapshot_aliases:
             a3 = 0
             while a3 <s a2 do
                 t0 = a3
-                t0 <<= 4
+                t0 <<= 5
                 a4 = a1
                 a4 += t0
                 a5 = mem64[a4]
@@ -6581,7 +6838,7 @@ ext_parse_match:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, mreg @ abi.s2, exit_lbl @ abi.s3, cur @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, vals_buf: u64, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(grd: ExtGuard, rmc: u64[7], rmaa: RecordMatchArmArgs, pca: PortCheckArgs, vals_buf: u64, nvals: u64, vi: u64, had_multi: u64, body_lbl: u64, next_lbl: u64, match_id: u64, cmp_start: u64, body_start: u64, body_end: u64, when_line: u64, next_wline: u64), align 16
             ctx = a0
             line = a1
             a1 = 1
@@ -6825,6 +7082,31 @@ ext_parse_match:
             mem64[a0 + core_emit.RMC_FILE] = t0
             invoke core_emit.record_match_case
 
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 ~= 0 then
+                t0 = mem64[stack + frame.vi]
+                t0 <<= 4
+                t1 = mem64[stack + frame.vals_buf]
+                t1 += t0
+                t0 = mem64[t1]
+                if t0 == 0 then
+                    t1 = mem64[t1 + 8]
+                    if t1 ~= 0 then
+                        addr_stack @a0, frame.pca
+                        mem64[a0 + PCA_CTX] = ctx
+                        a1 = PCHK_K_ALU
+                        mem64[a0 + PCA_KIND] = a1
+                        mem64[a0 + PCA_EXPR] = t1
+                        a1 = 0
+                        mem64[a0 + PCA_SLOT] = a1
+                        mem64[a0 + PCA_AUX1] = a1
+                        mem64[a0 + PCA_AUX2] = a1
+                        mem64[a0 + PCA_LINE] = line
+                        invoke ext_record_port_check
+                    end
+                end
+            end
+
             t0 = mem64[stack + frame.vi]
             t0 <<= 4
             t1 = mem64[stack + frame.vals_buf]
@@ -6945,6 +7227,31 @@ ext_parse_match:
             t0 = mem64[ctx + EC_FILE]
             mem64[a0 + core_emit.RMC_FILE] = t0
             invoke core_emit.record_match_case
+
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 ~= 0 then
+                t0 = mem64[stack + frame.vi]
+                t0 <<= 4
+                t1 = mem64[stack + frame.vals_buf]
+                t1 += t0
+                t0 = mem64[t1]
+                if t0 == 0 then
+                    t1 = mem64[t1 + 8]
+                    if t1 ~= 0 then
+                        addr_stack @a0, frame.pca
+                        mem64[a0 + PCA_CTX] = ctx
+                        a1 = PCHK_K_ALU
+                        mem64[a0 + PCA_KIND] = a1
+                        mem64[a0 + PCA_EXPR] = t1
+                        a1 = 0
+                        mem64[a0 + PCA_SLOT] = a1
+                        mem64[a0 + PCA_AUX1] = a1
+                        mem64[a0 + PCA_AUX2] = a1
+                        mem64[a0 + PCA_LINE] = line
+                        invoke ext_record_port_check
+                    end
+                end
+            end
 
             t0 = mem64[stack + frame.vi]
             a2 = t0
@@ -7332,15 +7639,15 @@ ext_fmt_phys_reg:
 ext_parse_assert_distinct:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, entries @ abi.s2, cnt @ abi.s3, cur @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, rother: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64), align 16
             ctx = a0
             line = a1
             a1 = 1
             invoke ext_adv
 
-            a0 = 64 * 16
+            a0 = 64 * 24
             invoke sys.alloc
             entries = r0
             cnt = 0
@@ -7456,6 +7763,18 @@ ext_parse_assert_distinct:
                 goto .err_unk
             end
             mem64[stack + frame.rnum] = a1
+            t0 = -1
+            mem64[stack + frame.rother] = t0
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 ~= 0 then
+                invoke ext_other_port_abi
+                a0 := r0
+                a1 = cur
+                invoke core_abi.abi_resolve_role_for
+                if r0 == 1 then
+                    mem64[stack + frame.rother] = a1
+                end
+            end
             goto .ad_store
 
         .ad_ident:
@@ -7532,18 +7851,23 @@ ext_parse_assert_distinct:
                 if r0 <s 0 then
                     goto .err_unk
                 end
+                r1 = -1
             end
             mem64[stack + frame.rnum] = r0
+            mem64[stack + frame.rother] = r1
 
         .ad_store:
             t0 = cnt
-            t0 <<= 4
+            t1 = 24
+            t0 *= t1
             t1 = entries
             t1 += t0
             t0 = mem64[stack + frame.disp]
             mem64[t1] = t0
             t0 = mem64[stack + frame.rnum]
             mem64[t1 + 8] = t0
+            t0 = mem64[stack + frame.rother]
+            mem64[t1 + 16] = t0
             cnt += 1
 
             a0 = ctx
@@ -7564,8 +7888,9 @@ ext_parse_assert_distinct:
             a0 = ctx
             invoke ext_expect_eol
 
-            // Pairwise distinctness check
+            // Pairwise distinctness check (active target first, then counterpart portable target)
             t0 = 0
+            mem64[stack + frame.col_abi] = t0
             mem64[stack + frame.idx_i] = t0
             while t0 <s cnt do
                 t1 = t0
@@ -7573,10 +7898,11 @@ ext_parse_assert_distinct:
                 mem64[stack + frame.idx_j] = t1
                 while t1 <s cnt do
                     a0 = t0
-                    a0 <<= 4
+                    a2 = 24
+                    a0 *= a2
                     a0 += entries
                     a1 = t1
-                    a1 <<= 4
+                    a1 *= a2
                     a1 += entries
                     a2 = mem64[a0 + 8]
                     r0 = mem64[a1 + 8]
@@ -7589,6 +7915,39 @@ ext_parse_assert_distinct:
                 end
                 t0 += 1
                 mem64[stack + frame.idx_i] = t0
+            end
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 ~= 0 then
+                invoke ext_other_port_abi
+                mem64[stack + frame.col_abi] = r0
+                t0 = 0
+                mem64[stack + frame.idx_i] = t0
+                while t0 <s cnt do
+                    t1 = t0
+                    t1 += 1
+                    mem64[stack + frame.idx_j] = t1
+                    while t1 <s cnt do
+                        a0 = t0
+                        a2 = 24
+                        a0 *= a2
+                        a0 += entries
+                        a1 = t1
+                        a1 *= a2
+                        a1 += entries
+                        a2 = mem64[a0 + 16]
+                        if a2 >=s 0 then
+                            r0 = mem64[a1 + 16]
+                            if a2 == r0 then
+                                mem64[stack + frame.rnum] = a2
+                                goto .err_collide
+                            end
+                        end
+                        t1 += 1
+                        mem64[stack + frame.idx_j] = t1
+                    end
+                    t0 += 1
+                    mem64[stack + frame.idx_i] = t0
+                end
             end
             goto .ret
 
@@ -7603,7 +7962,8 @@ ext_parse_assert_distinct:
             addr.near @a2, ext_s_ad_p1
             invoke ext_buf_app
             t0 = mem64[stack + frame.idx_i]
-            t0 <<= 4
+            t1 = 24
+            t0 *= t1
             t0 += entries
             a2 = mem64[t0]
             a0 := r0
@@ -7614,7 +7974,8 @@ ext_parse_assert_distinct:
             addr.near @a2, ext_s_ad_p2
             invoke ext_buf_app
             t0 = mem64[stack + frame.idx_j]
-            t0 <<= 4
+            t1 = 24
+            t0 *= t1
             t0 += entries
             a2 = mem64[t0]
             a0 := r0
@@ -7625,10 +7986,18 @@ ext_parse_assert_distinct:
             addr.near @a2, ext_s_ad_p3
             invoke ext_buf_app
             mem64[stack + frame.msg_p] = r0
-            a0 = mem64[stack + frame.rnum]
-            addr_stack @a1, frame.fmt_buf
-            invoke ext_fmt_phys_reg
-            a2 = r0
+            t0 = mem64[stack + frame.col_abi]
+            if t0 ~= 0 then
+                a0 = t0
+                a1 = mem64[stack + frame.rnum]
+                invoke core_abi.abi_phys_reg_name
+                a2 = r0
+            else
+                a0 = mem64[stack + frame.rnum]
+                addr_stack @a1, frame.fmt_buf
+                invoke ext_fmt_phys_reg
+                a2 = r0
+            end
             a0 = mem64[stack + frame.msg_p]
             a1 = mem64[stack + frame.msg_e]
             invoke ext_buf_app
@@ -7636,16 +8005,24 @@ ext_parse_assert_distinct:
             a1 = mem64[stack + frame.msg_e]
             addr.near @a2, ext_s_ad_p4
             invoke ext_buf_app
-            a2 = mem64[state + kyogre.ST_ABI_NAME]
-            if a2 == 0 then
-                t0 = mem64[state + kyogre.ST_ARCH]
-                if t0 == kyogre.ARCH_AARCH64 then
-                    addr.near @a2, ext_s_ad_a64
-                else
-                    addr.near @a2, ext_s_ad_x64
+            mem64[stack + frame.msg_p] = r0
+            t0 = mem64[stack + frame.col_abi]
+            if t0 ~= 0 then
+                a0 = t0
+                invoke core_abi.abi_canon_name
+                a2 = r0
+            else
+                a2 = mem64[state + kyogre.ST_ABI_NAME]
+                if a2 == 0 then
+                    t0 = mem64[state + kyogre.ST_ARCH]
+                    if t0 == kyogre.ARCH_AARCH64 then
+                        addr.near @a2, ext_s_ad_a64
+                    else
+                        addr.near @a2, ext_s_ad_x64
+                    end
                 end
             end
-            a0 := r0
+            a0 = mem64[stack + frame.msg_p]
             a1 = mem64[stack + frame.msg_e]
             invoke ext_buf_app
             a0 = ctx
@@ -8179,6 +8556,7 @@ ext_parse_block:
                     a0 = ctx
                     a1 = 0
                     a2 = line
+                    a3 = EXT_PORT_MASK
                     invoke ext_parse_native_arm
                     goto .stmt_loop
                 end
@@ -8189,6 +8567,7 @@ ext_parse_block:
                     a0 = ctx
                     a1 = 1
                     a2 = line
+                    a3 = EXT_PORT_MASK
                     invoke ext_parse_native_arm
                     goto .stmt_loop
                 end
@@ -8642,7 +9021,7 @@ parse_do_block:
             mem64[ctx + EC_FILE] = t0
             mem64[ctx + EC_PORTABLE] = is_port
 
-            a0 = EXT_MAX_ALIASES * 16
+            a0 = EXT_MAX_ALIASES * 32
             invoke sys.alloc
             mem64[ctx + EC_ALIASES] = r0
             a0 = EXT_MAX_DEPTH * 8
@@ -9105,6 +9484,22 @@ validate_port_checks:
                 if t0 >u t1 then
                     goto .vpc_err_spill
                 end
+                a0 = lo
+                a1 = hi
+                a2 = mem64[pchk + PCHK_AUX1]
+                invoke ext_a64_mem_disp_ok
+                if r0 == 0 then
+                    goto .vpc_err_mdisp
+                end
+                goto .vpc_next
+            elseif t0 == PCHK_K_MDISP then
+                a0 = lo
+                a1 = hi
+                a2 = mem64[pchk + PCHK_AUX1]
+                invoke ext_a64_mem_disp_ok
+                if r0 == 0 then
+                    goto .vpc_err_mdisp
+                end
                 goto .vpc_next
             else
                 if hi ~= 0 then
@@ -9117,6 +9512,19 @@ validate_port_checks:
                 if lo >=u t1 then
                     goto .vpc_err_astk
                 end
+                // Cross-arch invariant: AArch64 add Xd, sp, #imm12 (unshifted or <<12)
+                if lo >u 4095 then
+                    t0 = lo
+                    t0 &= 0xFFF
+                    if t0 ~= 0 then
+                        goto .vpc_err_astk_rng
+                    end
+                    t0 = lo
+                    t0 >>= 12
+                    if t0 >u 4095 then
+                        goto .vpc_err_astk_rng
+                    end
+                end
                 goto .vpc_next
             end
 
@@ -9128,6 +9536,12 @@ validate_port_checks:
             goto .vpc_emit_err
         .vpc_err_spill:
             addr.near @a2, ext_m_port_spill
+            goto .vpc_emit_err
+        .vpc_err_mdisp:
+            addr.near @a2, ext_m_mdisp_rng
+            goto .vpc_emit_err
+        .vpc_err_astk_rng:
+            addr.near @a2, ext_m_astk_rng
             goto .vpc_emit_err
         .vpc_err_astk:
             addr.near @a2, ext_m_as_oob
@@ -9173,10 +9587,11 @@ ext_phys_reg_name:
 
 // ext_resolve_at_line(a0=ctx, a1=out_buf, a2=max_toks, a3=line) -> r0=out_ntoks or -1 on error
 // Token-level resolution of `@name` / `@name:32` into native register operand tokens with source line provenance.
+// When `ctx + EC_AT_ABI` is nonzero (counterpart portable ABI), resolves against that ABI's register names.
 ext_resolve_at_line:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, out_buf @ abi.s1, max_m1 @ abi.s2, line @ abi.s3, cnt @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(at_line: u64, tmp: u64), align 16
             ctx = a0
@@ -9245,7 +9660,12 @@ ext_resolve_at_line:
                     end
                     goto .ral_fail
                 end
-                mem64[stack + frame.tmp] = r0
+                t0 = mem64[ctx + EC_AT_ABI]
+                if t0 ~= 0 then
+                    mem64[stack + frame.tmp] = r1
+                else
+                    mem64[stack + frame.tmp] = r0
+                end
                 a0 = ctx
                 a1 = 1
                 invoke ext_adv
@@ -9286,7 +9706,30 @@ ext_resolve_at_line:
                 a1 = 0
             .ral_emit_reg:
                 a0 = mem64[stack + frame.tmp]
-                invoke ext_phys_reg_name
+                t0 = mem64[ctx + EC_AT_ABI]
+                if t0 ~= 0 then
+                    if t0 == kyogre.ABI_AAPCS64 then
+                        if a1 ~= 0 then
+                            addr.near @a3, ext_a64_w_tbl
+                        else
+                            addr.near @a3, ext_a64_x_tbl
+                        end
+                        if a0 >u 30 then
+                            a0 = 0
+                        end
+                        r0 = mem64[a3 + a0 * 8]
+                    else
+                        if a1 ~= 0 then
+                            addr.near @a3, ext_x64_r32_tbl
+                        else
+                            addr.near @a3, ext_x64_r64_tbl
+                        end
+                        a0 &= 15
+                        r0 = mem64[a3 + a0 * 8]
+                    end
+                else
+                    invoke ext_phys_reg_name
+                end
                 t0 = cnt
                 t1 = kyogre.TK_SIZE
                 t0 *= t1
@@ -9434,53 +9877,248 @@ ext_parse_port_movi:
         ret
     end
 
-// ext_parse_native_arm(a0=ctx, a1=is_abi, a2=line)
-// Parses `if_arch`/`if_abi` ... `elseif_arch`/`elseif_abi` ... `else` ... `end` inside `do portable`.
+// ext_eval_native_arm_mask(a0=ctx, a1=is_abi, a2=line) -> r0=bitmask over portable profiles
+ext_eval_native_arm_mask:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let ctx @ abi.s0, is_abi @ abi.s1, line @ abi.s2, txt @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            ctx = a0
+            is_abi = a1
+            line = a2
+            invoke ext_cur_tok
+            if r0 == 0 then
+                goto .bad_cond
+            end
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .bad_cond
+            end
+            txt = mem64[r0 + kyogre.TK_TEXT]
+            a0 = ctx
+            a1 = 1
+            invoke ext_adv
+            if is_abi == 0 then
+                a0 = txt
+                addr.near @a1, ext_kw_x86
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1 << kyogre.ABI_SYSV_X64
+                    goto .done
+                end
+                a0 = txt
+                addr.near @a1, ext_kw_x86_64
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1 << kyogre.ABI_SYSV_X64
+                    goto .done
+                end
+                a0 = txt
+                addr.near @a1, ext_kw_amd64
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1 << kyogre.ABI_SYSV_X64
+                    goto .done
+                end
+                a0 = txt
+                addr.near @a1, ext_kw_aarch64
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1 << kyogre.ABI_AAPCS64
+                    goto .done
+                end
+                a0 = txt
+                addr.near @a1, ext_kw_arm64
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1 << kyogre.ABI_AAPCS64
+                    goto .done
+                end
+                a0 = txt
+                addr.near @a1, ext_kw_x86_16
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 0
+                    goto .done
+                end
+                a0 = txt
+                addr.near @a1, ext_kw_x86_32
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 0
+                    goto .done
+                end
+                goto .bad_cond
+            else
+                a0 = txt
+                invoke kyogre.lookup_abi_tag
+                if r0 <s 0 then
+                    goto .bad_cond
+                end
+                if r0 == 0 then
+                    r0 = 0
+                    goto .done
+                end
+                if r0 <=s 6 then
+                    t1 = r0
+                    r0 = 0
+                    if t1 == kyogre.ABI_AAPCS64 then
+                        r0 = 1 << kyogre.ABI_AAPCS64
+                    elseif t1 == kyogre.ABI_SYSV_X64 then
+                        r0 = 1 << kyogre.ABI_SYSV_X64
+                    end
+                    goto .done
+                end
+                t0 = r0
+                t0 -= 10
+                addr.near @a1, .enam_fam
+                r0:32 = mem8[a1 + t0]
+                t1 = EXT_PORT_MASK
+                r0 &= t1
+                goto .done
+            end
+        .bad_cond:
+            a0 = ctx
+            a1 = line
+            if is_abi == 0 then
+                addr.near @a2, ext_m_bad_arch_c
+            else
+                addr.near @a2, ext_m_bad_abi_c
+            end
+            invoke ext_err
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+.enam_fam:
+    byte (1<<1)|(1<<3), (1<<2)|(1<<4), (1<<5)|(1<<6), (1<<1)|(1<<3)|(1<<5)|(1<<6), (1<<2)|(1<<4)
+align 4
+
+// ext_dry_run_native_line(a0=ctx, a1=target_abi, a2=line)
+// Validates @alias resolution and native ISA operand syntax for a live counterpart native arm without emitting.
+ext_dry_run_native_line:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let t0 @ abi.t0, r0 @ abi.ret0
+        let ctx @ abi.s0, tabi @ abi.s1, line @ abi.s2, lbuf @ abi.s3, lntoks @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lpos: u64, saved_at: u64), align 16
+            ctx = a0
+            tabi = a1
+            line = a2
+            t0 = mem64[ctx + EC_AT_ABI]
+            mem64[stack + frame.saved_at] = t0
+            mem64[ctx + EC_AT_ABI] = tabi
+
+            a0 = 64 * kyogre.TK_SIZE
+            invoke sys.alloc
+            lbuf = r0
+            a0 = ctx
+            a1 = lbuf
+            a2 = 64
+            a3 = line
+            invoke ext_resolve_at_line
+            t0 = mem64[stack + frame.saved_at]
+            mem64[ctx + EC_AT_ABI] = t0
+            if r0 <=s 0 then
+                goto .dr_ret
+            end
+            lntoks = r0
+            t0 = mem64[lbuf + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_IDENT then
+                a0 = mem64[lbuf + kyogre.TK_TEXT]
+                invoke ext_is_mech_kw
+                if r0 ~= 0 then
+                    goto .dr_ret
+                end
+            end
+            t0 = 0
+            mem64[stack + frame.lpos] = t0
+            if tabi == kyogre.ABI_AAPCS64 then
+                a0 = lbuf
+                a1 = lntoks
+                addr_stack @a2, frame.lpos
+                a3 = mem64[ctx + EC_FILE]
+                invoke a64_enc.parse_insn
+            else
+                a0 = lbuf
+                a1 = lntoks
+                addr_stack @a2, frame.lpos
+                a3 = mem64[ctx + EC_FILE]
+                a4 = 64
+                invoke x86_enc.parse_insn
+            end
+            if r0 ~= 0 then
+                a0 = lbuf
+                a1 = lntoks
+                addr_stack @a2, frame.lpos
+                a3 = mem64[ctx + EC_FILE]
+                invoke core.expect_eol
+            end
+        .dr_ret:
+        end
+        ret
+    end
+
+// ext_parse_native_arm(a0=ctx, a1=is_abi, a2=line, a3=avail_mask)
+// Parses `if_arch`/`if_abi` ... `elseif_arch`/`elseif_abi` ... `else` ... `end` inside portable blocks.
+// Enforces exhaustiveness over `avail_mask` and dry-run validates live counterpart native arms.
 ext_parse_native_arm:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-        let ctx @ abi.s0, line @ abi.s1, taken @ abi.s2, seen_else @ abi.s3, active @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dula: u64[7], ma: u64[7], prev_nat: u64, is_abi: u64, tok_p: u64, kw_txt: u64, kw_line: u64, lbuf: u64, lntoks: u64, lpos: u64, depth: u64, next_eol: u64), align 16
+        let ctx @ abi.s0, line @ abi.s1, avail @ abi.s2, covered @ abi.s3, cur_mask @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dula: u64[7], ma: u64[7], prev_nat: u64, is_abi: u64, seen_else: u64, act_bit: u64, other_abi: u64, emit_act: u64, chk_oth: u64, line_pos: u64, tok_p: u64, kw_txt: u64, kw_line: u64, lbuf: u64, lntoks: u64, lpos: u64, depth: u64, next_eol: u64), align 16
             ctx = a0
             mem64[stack + frame.is_abi] = a1
             line = a2
-            taken = 0
-            seen_else = 0
+            avail = a3
+            t0 = 0
+            mem64[stack + frame.seen_else] = t0
 
-            // Consume `if_arch` / `if_abi` and evaluate initial condition
+            // Precompute active_bit and counterpart portable ABI
+            t0 = mem64[state + kyogre.ST_ABI]
+            if t0 == kyogre.ABI_AAPCS64 then
+                t1 = 1 << kyogre.ABI_AAPCS64
+                a0 = kyogre.ABI_SYSV_X64
+            else
+                t1 = 1 << kyogre.ABI_SYSV_X64
+                a0 = kyogre.ABI_AAPCS64
+            end
+            mem64[stack + frame.act_bit] = t1
+            mem64[stack + frame.other_abi] = a0
+
+            // Consume `if_arch` / `if_abi` and evaluate initial mask
+            a0 = ctx
             a1 = 1
             invoke ext_adv
-            t0 = mem64[stack + frame.is_abi]
-            if t0 == 0 then
-                a0 = mem64[ctx + EC_TOKS]
-                a1 = mem64[ctx + EC_NTOKS]
-                a2 = mem64[ctx + EC_POS_PTR]
-                a3 = mem64[ctx + EC_FILE]
-                a4 = mem64[ctx + EC_BITS]
-                a5 = line
-                invoke core_decl.eval_arch_cond
-            else
-                a0 = mem64[ctx + EC_TOKS]
-                a1 = mem64[ctx + EC_NTOKS]
-                a2 = mem64[ctx + EC_POS_PTR]
-                a3 = mem64[ctx + EC_FILE]
-                a4 = line
-                invoke core_decl.eval_abi_cond
-            end
-            active = r0
-            if active ~= 0 then
-                taken = 1
-            end
+            a0 = ctx
+            a1 = mem64[stack + frame.is_abi]
+            a2 = line
+            invoke ext_eval_native_arm_mask
+            cur_mask = r0
+            cur_mask &= avail
+            covered = cur_mask
             a0 = ctx
             invoke ext_expect_eol
 
         .na_arm_loop:
-            if active == 0 then
+            if cur_mask == 0 then
                 goto .na_skip_arm
             end
 
-            // ---- Active native arm ----
+            // Compute emit_act and chk_oth for this live arm
+            t0 = cur_mask
+            t1 = mem64[stack + frame.act_bit]
+            t0 &= t1
+            mem64[stack + frame.emit_act] = t0
+            t1 = ~t1
+            t0 = cur_mask
+            t0 &= t1
+            mem64[stack + frame.chk_oth] = t0
+
+            // ---- Live native arm (active and/or counterpart portable target) ----
             t0 = mem64[ctx + EC_NATIVE]
             mem64[stack + frame.prev_nat] = t0
             t0 = 1
@@ -9528,6 +10166,10 @@ ext_parse_native_arm:
             a0 = ctx
             a1 = 2
             invoke ext_adv
+            t0 = mem64[stack + frame.emit_act]
+            if t0 == 0 then
+                goto .na_act_lbls
+            end
             a1 = mem64[stack + frame.tok_p]
             addr_stack @a0, frame.dula
             t0 = mem64[a1 + kyogre.TK_KIND]
@@ -9621,7 +10263,7 @@ ext_parse_native_arm:
                 goto .na_on_eif
             end
 
-            // Nested if_arch / if_abi inside native arm
+            // Nested if_arch / if_abi inside native arm (narrows avail_mask to cur_mask)
             a0 = mem64[stack + frame.kw_txt]
             addr.near @a1, ext_kw_if_arch
             invoke sys.strcaseeq
@@ -9629,6 +10271,7 @@ ext_parse_native_arm:
                 a0 = ctx
                 a1 = 0
                 a2 = mem64[stack + frame.kw_line]
+                a3 = cur_mask
                 invoke ext_parse_native_arm
                 goto .na_act_lp
             end
@@ -9639,6 +10282,7 @@ ext_parse_native_arm:
                 a0 = ctx
                 a1 = 1
                 a2 = mem64[stack + frame.kw_line]
+                a3 = cur_mask
                 invoke ext_parse_native_arm
                 goto .na_act_lp
             end
@@ -9656,7 +10300,20 @@ ext_parse_native_arm:
                 goto .na_act_lp
             end
 
-            // Native instruction line with token-level @name / @name:32 resolution
+            // Counterpart-only live arm: dry-run validate @alias and native ISA syntax
+            t0 = mem64[stack + frame.emit_act]
+            if t0 == 0 then
+                a0 = ctx
+                a1 = mem64[stack + frame.other_abi]
+                a2 = mem64[stack + frame.kw_line]
+                invoke ext_dry_run_native_line
+                goto .na_act_lp
+            end
+
+            // Active native instruction with token-level @name / @name:32 resolution
+            t0 = mem64[ctx + EC_POS_PTR]
+            t1 = mem64[t0]
+            mem64[stack + frame.line_pos] = t1
             a0 = 64 * kyogre.TK_SIZE
             invoke sys.alloc
             mem64[stack + frame.lbuf] = r0
@@ -9691,7 +10348,7 @@ ext_parse_native_arm:
             mem64[a0 + frames.MA_BITS] = t0
             invoke frames.try_expand_mech_insn
             if r0 ~= 0 then
-                goto .na_act_lp
+                goto .na_after_emit
             end
 
             // Parse native x86-64 or AArch64 instruction
@@ -9711,7 +10368,7 @@ ext_parse_native_arm:
                 invoke a64_enc.parse_insn
             end
             if r0 == 0 then
-                goto .na_act_lp
+                goto .na_after_emit
             end
             mem64[stack + frame.tok_p] = r0
             a0 = mem64[stack + frame.lbuf]
@@ -9724,6 +10381,22 @@ ext_parse_native_arm:
             a1 = mem64[stack + frame.tok_p]
             a2 = mem64[stack + frame.kw_line]
             invoke ext_emit_stmt
+        .na_after_emit:
+            t0 = mem64[stack + frame.chk_oth]
+            if t0 ~= 0 then
+                t0 = mem64[ctx + EC_POS_PTR]
+                t1 = mem64[t0]
+                mem64[stack + frame.lpos] = t1
+                t1 = mem64[stack + frame.line_pos]
+                mem64[t0] = t1
+                a0 = ctx
+                a1 = mem64[stack + frame.other_abi]
+                a2 = mem64[stack + frame.kw_line]
+                invoke ext_dry_run_native_line
+                t0 = mem64[ctx + EC_POS_PTR]
+                t1 = mem64[stack + frame.lpos]
+                mem64[t0] = t1
+            end
             goto .na_act_lp
 
         .na_act_eof:
@@ -9731,7 +10404,7 @@ ext_parse_native_arm:
             mem64[ctx + EC_NATIVE] = t0
             goto .na_eof
 
-            // ---- Inactive native arm (skip without emitting or validating instructions) ----
+            // ---- Dead native arm (no portable profile can reach: skip without validating) ----
         .na_skip_arm:
             t0 = 0
             mem64[stack + frame.depth] = t0
@@ -9840,7 +10513,8 @@ ext_parse_native_arm:
 
             // ---- Arm transitions ----
         .na_on_eif:
-            if seen_else ~= 0 then
+            t0 = mem64[stack + frame.seen_else]
+            if t0 ~= 0 then
                 a0 = ctx
                 a1 = mem64[stack + frame.kw_line]
                 addr.near @a2, ext_m_na_eif
@@ -9852,39 +10526,23 @@ ext_parse_native_arm:
             a0 = ctx
             a1 = 1
             invoke ext_adv
-            if taken ~= 0 then
-                active = 0
-                a0 = ctx
-                invoke ext_skip_eol
-                goto .na_arm_loop
-            end
-            t0 = mem64[stack + frame.is_abi]
-            if t0 == 0 then
-                a0 = mem64[ctx + EC_TOKS]
-                a1 = mem64[ctx + EC_NTOKS]
-                a2 = mem64[ctx + EC_POS_PTR]
-                a3 = mem64[ctx + EC_FILE]
-                a4 = mem64[ctx + EC_BITS]
-                a5 = mem64[stack + frame.kw_line]
-                invoke core_decl.eval_arch_cond
-            else
-                a0 = mem64[ctx + EC_TOKS]
-                a1 = mem64[ctx + EC_NTOKS]
-                a2 = mem64[ctx + EC_POS_PTR]
-                a3 = mem64[ctx + EC_FILE]
-                a4 = mem64[stack + frame.kw_line]
-                invoke core_decl.eval_abi_cond
-            end
-            active = r0
-            if active ~= 0 then
-                taken = 1
-            end
+            a0 = ctx
+            a1 = mem64[stack + frame.is_abi]
+            a2 = mem64[stack + frame.kw_line]
+            invoke ext_eval_native_arm_mask
+            cur_mask = r0
+            cur_mask &= avail
+            t0 = covered
+            t0 = ~t0
+            cur_mask &= t0
+            covered |= cur_mask
             a0 = ctx
             invoke ext_expect_eol
             goto .na_arm_loop
 
         .na_on_else:
-            if seen_else ~= 0 then
+            t0 = mem64[stack + frame.seen_else]
+            if t0 ~= 0 then
                 a0 = ctx
                 a1 = mem64[stack + frame.kw_line]
                 addr.near @a2, ext_m_na_else
@@ -9893,18 +10551,18 @@ ext_parse_native_arm:
                 invoke ext_skip_eol
                 goto .na_arm_loop
             end
-            seen_else = 1
+            t0 = 1
+            mem64[stack + frame.seen_else] = t0
             a0 = ctx
             a1 = 1
             invoke ext_adv
             a0 = ctx
             invoke ext_expect_eol
-            if taken == 0 then
-                active = 1
-            else
-                active = 0
-            end
-            taken = 1
+            t0 = covered
+            t0 = ~t0
+            cur_mask = avail
+            cur_mask &= t0
+            covered |= cur_mask
             goto .na_arm_loop
 
         .na_on_end:
@@ -9913,6 +10571,22 @@ ext_parse_native_arm:
             invoke ext_adv
             a0 = ctx
             invoke ext_expect_eol
+            // Exhaustiveness invariant: every profile in avail must be covered
+            t0 = covered
+            t0 = ~t0
+            t0 &= avail
+            if t0 ~= 0 then
+                a0 = ctx
+                a1 = line
+                t1 = 1 << kyogre.ABI_AAPCS64
+                t0 &= t1
+                if t0 ~= 0 then
+                    addr.near @a2, ext_m_na_nonex_a64
+                else
+                    addr.near @a2, ext_m_na_nonex_x64
+                end
+                invoke ext_err
+            end
             goto .na_ret
 
         .na_eof:
@@ -10794,6 +11468,21 @@ ext_m_port_int:   byte "portable immediate requires a label-independent integer 
 ext_m_port_tinv_fr: byte "portable 'tail_invoke' is not allowed inside a 'frame' block", 0
 ext_m_port_tind_fr: byte "portable 'tail_invoke_ind' is not allowed inside a 'frame' block", 0
 ext_m_port_ind_al:  byte "portable 'invoke_ind' inside 'frame' requires 'align 16'", 0
+ext_m_mdisp_rng:    byte "memory displacement out of portable single-instruction range", 0
+ext_m_astk_rng:     byte "stack address offset out of portable single-instruction range", 0
+ext_m_na_nonex_a64: byte "non-exhaustive native arm in portable block (missing arm for aapcs64)", 0
+ext_m_na_nonex_x64: byte "non-exhaustive native arm in portable block (missing arm for sysv_x64)", 0
+ext_m_bad_arch_c:   byte "unknown target in conditional (expected x86, x86_16, x86_32, x86_64, or aarch64)", 0
+ext_m_bad_abi_c:    byte "unknown ABI target in if_abi/elseif_abi", 0
+ext_kw_ldsym:       byte "ldsym", 0
+ext_kw_sys_trap:    byte "sys_trap", 0
+ext_kw_x86:         byte "x86", 0
+ext_kw_x86_64:      byte "x86_64", 0
+ext_kw_amd64:       byte "amd64", 0
+ext_kw_aarch64:     byte "aarch64", 0
+ext_kw_arm64:       byte "arm64", 0
+ext_kw_x86_16:      byte "x86_16", 0
+ext_kw_x86_32:      byte "x86_32", 0
 
 // Physical register name tables for token-level @name / @name:32 resolution
 ext_r_rax: byte "rax", 0

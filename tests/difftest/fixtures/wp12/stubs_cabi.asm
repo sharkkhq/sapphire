@@ -118,6 +118,7 @@ pin_active_reg:
     end
 
 err_pin_reserved:
+err_pin_reserved_for:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         frame save abi.lr, align 16
@@ -128,11 +129,25 @@ err_pin_reserved:
     end
 
 err_pin_unmapped:
+err_pin_unmapped_for:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         frame save abi.lr, align 16
             addr.near @a2, _ca_m_punm
             invoke sys.diag_err
+        end
+        ret
+    end
+
+abi_resolve_role_for:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, s_saved @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_saved = mem64[state + kyogre.ST_ABI]
+            mem64[state + kyogre.ST_ABI] = a0
+            a0 = a1
+            invoke abi_resolve_role
+            mem64[state + kyogre.ST_ABI] = s_saved
         end
         ret
     end

@@ -108,6 +108,7 @@ reg_ptr:
         idx += base
         if_abi sysv_x64
             mov @res, @idx
+        elseif_abi aapcs64
         end
         ret
     end

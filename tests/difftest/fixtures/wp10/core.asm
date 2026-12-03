@@ -19,6 +19,7 @@ mod_ptr:
         t0 = kyogre.MOD_SIZE
         if_abi sysv_x64
             mov @r0, @a0
+        elseif_abi aapcs64
         end
         r0 *= t0
         t0 = mem64[state + kyogre.ST_MODS]
@@ -40,6 +41,7 @@ sym_ptr:
         t0 = kyogre.SM_SIZE
         if_abi sysv_x64
             mov @r0, @a0
+        elseif_abi aapcs64
         end
         r0 *= t0
         t0 = mem64[state + kyogre.ST_SYMS]
@@ -61,6 +63,7 @@ stmt_ptr:
         t0 = kyogre.SN_SIZE
         if_abi sysv_x64
             mov @r0, @a0
+        elseif_abi aapcs64
         end
         r0 *= t0
         t0 = mem64[state + kyogre.ST_STMTS]
@@ -82,6 +85,7 @@ reg_ptr:
         t0 = kyogre.RG_SIZE
         if_abi sysv_x64
             mov @r0, @a0
+        elseif_abi aapcs64
         end
         r0 *= t0
         t0 = mem64[state + kyogre.ST_REGIONS]

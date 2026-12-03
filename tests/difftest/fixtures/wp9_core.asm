@@ -351,6 +351,7 @@ sym_ptr:
         t0 = mem64[state + kyogre.ST_SYM_ARR]
         if_abi sysv_x64
             mov @r0, @idx
+        elseif_abi aapcs64
         end
         r0 <<= 6
         r0 += t0
@@ -372,6 +373,7 @@ reg_ptr:
         t0 = mem64[state + kyogre.ST_REG_ARR]
         if_abi sysv_x64
             mov @r0, @idx
+        elseif_abi aapcs64
         end
         r0 <<= 7
         r0 += t0
@@ -385,6 +387,7 @@ stmt_ptr:
         t0 = mem64[state + kyogre.ST_STMT_ARR]
         if_abi sysv_x64
             mov @r0, @idx
+        elseif_abi aapcs64
         end
         r0 <<= 7
         r0 += t0

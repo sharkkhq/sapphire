@@ -84,6 +84,7 @@ _start:
         let inbuf @ abi.s0, inlen @ abi.s1, outbuf @ abi.s2, cur @ abi.s3
         if_arch x86
             and rsp, -16
+        elseif_arch aarch64
         end
         // mmap 4 MiB RW buffer: [0..104) State, [4096..69632) inbuf, [131072..4194304) outbuf
         if_arch aarch64

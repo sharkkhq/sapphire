@@ -190,10 +190,9 @@ expect_fail "register-named alias 'ch' (aapcs64)" "invalid alias name" \
 expect_fail "register-named alias 'ch' (sysv_x64)" "invalid alias name" \
     "$KY" build --target sysv_x64 "$FIX/neg_alias_ch.asm"
 
-"$KY" build --target sysv_x64 "$FIX/assert_distinct.asm" -o "$TMP/ad_x64.bin" \
-    || { echo "FAIL: assert_distinct of distinct roles rejected on sysv_x64"; exit 1; }
-echo "PASS: assert_distinct of rdi/rax accepted (sysv_x64)"
-expect_fail "assert_distinct arg0/ret0 share x0 (aapcs64)" "both resolve to x0" \
+expect_fail "assert_distinct arg0/ret0 share x0 (sysv_x64 cross-arch)" "both resolve to x0 on aapcs64" \
+    "$KY" build --target sysv_x64 "$FIX/assert_distinct.asm"
+expect_fail "assert_distinct arg0/ret0 share x0 (aapcs64)" "both resolve to x0 on aapcs64" \
     "$KY" build --target aapcs64 "$FIX/assert_distinct.asm"
 expect_fail "assert_distinct with physical register (sysv_x64)" "physical register" \
     "$KY" build --target sysv_x64 "$FIX/neg_assert_distinct_phys.asm"
@@ -403,12 +402,7 @@ for prof in aapcs64 sysv_x64; do
     done
 done
 
-# 13d. Pin positive/negative asymmetry & reservation checks
-"$KY" build --target aapcs64 "$FIX/neg_pin_role_s5.asm" -o "$TMP/pin_s5_a64.bin"
-"$KY" build --target aapcs64 "$FIX/neg_pin_frame_save.asm" -o "$TMP/pin_fs_a64.bin"
-"$KY" build --target sysv_x64 "$FIX/pin_assert_distinct.asm" -o "$TMP/pin_ad_x64.bin"
-echo "  PASS: aapcs64 allows abi.s5 under x28 pin; sysv_x64 passes assert_distinct(state=r15, abi.s0=rbx)"
-
+# 13d. Pin cross-arch reservation & assert_distinct checks (rejected on both targets)
 for prof in aapcs64 sysv_x64; do
     expect_fail "pin non-preserved AArch64 reg ($prof)" "not a preserved GP register" \
         "$KY" build --target "$prof" "$FIX/neg_pin_non_preserved_a64.asm"
@@ -422,15 +416,15 @@ for prof in aapcs64 sysv_x64; do
         "$KY" build --target "$prof" "$FIX/neg_pin_let_direct.asm"
     expect_fail "let shadowing pin name ($prof)" "conflicts with pinned register" \
         "$KY" build --target "$prof" "$FIX/neg_pin_let_shadow.asm"
+    expect_fail "pin missing profile at first use ($prof)" "no binding for (active|portable) ABI 'sysv_x64'" \
+        "$KY" build --target "$prof" "$FIX/neg_pin_missing_profile.asm"
+    expect_fail "let @ abi.s5 under r15 pin ($prof)" "register r15 \(abi\.s5\) is reserved by pin 'state' on sysv_x64" \
+        "$KY" build --target "$prof" "$FIX/neg_pin_role_s5.asm"
+    expect_fail "frame save abi.s5 under r15 pin ($prof)" "register r15 \(abi\.s5\) is reserved by pin 'state' on sysv_x64" \
+        "$KY" build --target "$prof" "$FIX/neg_pin_frame_save.asm"
+    expect_fail "assert_distinct pin(x19) vs abi.s0 ($prof)" "both resolve to x19 on aapcs64" \
+        "$KY" build --target "$prof" "$FIX/pin_assert_distinct.asm"
 done
-expect_fail "pin missing profile at first use (sysv_x64)" "no binding for active ABI 'sysv_x64'" \
-    "$KY" build --target sysv_x64 "$FIX/neg_pin_missing_profile.asm"
-expect_fail "let @ abi.s5 under r15 pin (sysv_x64)" "register r15 \(abi\.s5\) is reserved by pin 'state' on sysv_x64" \
-    "$KY" build --target sysv_x64 "$FIX/neg_pin_role_s5.asm"
-expect_fail "frame save abi.s5 under r15 pin (sysv_x64)" "register r15 \(abi\.s5\) is reserved by pin 'state' on sysv_x64" \
-    "$KY" build --target sysv_x64 "$FIX/neg_pin_frame_save.asm"
-expect_fail "assert_distinct pin(x19) vs abi.s0 (aapcs64)" "both resolve to x19 on aapcs64" \
-    "$KY" build --target aapcs64 "$FIX/pin_assert_distinct.asm"
 
 echo "=== 14. WP0-A recipes: addr.near, addr_stack, tail_invoke, invoke_ind, tail_invoke_ind ==="
 for base in addr_near addr_stack tail_invoke invoke_ind; do
@@ -639,9 +633,9 @@ for prof in aapcs64 sysv_x64; do
         "$KY" build --target "$prof" "$FIX/neg_fwdref_addr_stack_oob.asm"
     expect_fail "fwdref undef symbol ($prof)" "error:" \
         "$KY" build --target "$prof" "$FIX/neg_fwdref_undef.asm"
+    expect_fail "fwdref mem disp OOB ($prof)" "memory displacement out of portable single-instruction range" \
+        "$KY" build --target "$prof" "$FIX/neg_fwdref_mem_disp.asm"
 done
-expect_fail "fwdref mem disp OOB (aapcs64)" "unknown or unsupported AArch64" \
-    "$KY" build --target aapcs64 "$FIX/neg_fwdref_mem_disp.asm"
 
 echo "=== 16. Static-binding-elided copy (:= and :32 :=) ==="
 "$KY" build --target aapcs64 "$FIX/copy_elide.asm" -o "$TMP/ce_a64.bin"
