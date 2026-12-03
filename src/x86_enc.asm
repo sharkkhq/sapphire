@@ -425,6 +425,258 @@ parse_reg:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let p0 @ abi.s0, p1 @ abi.s1
+        // Fast path for 'r' (rax..rdi, r8..r15[b/w/d], rip), 'e' (eax..edi, eip, es),
+        // and quick reject for non-register names (empty, 1-char, non-alpha, len > 5).
+        t0:32 = mem8[a0]
+        t0:32 |= 0x20
+        if t0:32 == 'r' then
+            t1:32 = mem8[a0 + 1]
+            if t1:32 == 0 then
+                r0 = 0
+                r1 = 0
+                ret
+            end
+            a2:32 = t1:32
+            a2:32 -= '8'
+            if a2:32 <=u 1 then
+                a2 += 8
+                a3:32 = mem8[a0 + 2]
+                if a3:32 == 0 then
+                    r0 = XR_GP64
+                    r1 := a2
+                    ret
+                end
+                a4:32 = mem8[a0 + 3]
+                if a4:32 == 0 then
+                    a3:32 |= 0x20
+                    if a3:32 == 'd' then
+                        r0 = XR_GP32
+                        r1 := a2
+                        ret
+                    end
+                    if a3:32 == 'w' then
+                        r0 = XR_GP16
+                        r1 := a2
+                        ret
+                    end
+                    if a3:32 == 'b' then
+                        r0 = XR_GP8
+                        r1 := a2
+                        ret
+                    end
+                end
+                r0 = 0
+                r1 = 0
+                ret
+            end
+            if t1:32 == '1' then
+                a2:32 = mem8[a0 + 2]
+                a2:32 -= '0'
+                if a2:32 <=u 5 then
+                    a2 += 10
+                    a3:32 = mem8[a0 + 3]
+                    if a3:32 == 0 then
+                        r0 = XR_GP64
+                        r1 := a2
+                        ret
+                    end
+                    a4:32 = mem8[a0 + 4]
+                    if a4:32 == 0 then
+                        a3:32 |= 0x20
+                        if a3:32 == 'd' then
+                            r0 = XR_GP32
+                            r1 := a2
+                            ret
+                        end
+                        if a3:32 == 'w' then
+                            r0 = XR_GP16
+                            r1 := a2
+                            ret
+                        end
+                        if a3:32 == 'b' then
+                            r0 = XR_GP8
+                            r1 := a2
+                            ret
+                        end
+                    end
+                end
+                r0 = 0
+                r1 = 0
+                ret
+            end
+            a2:32 = mem8[a0 + 2]
+            if a2:32 ~= 0 then
+                a3:32 = mem8[a0 + 3]
+                if a3:32 == 0 then
+                    t1:32 |= 0x20
+                    a2:32 |= 0x20
+                    if a2:32 == 'x' then
+                        if t1:32 == 'a' then
+                            r0 = XR_GP64
+                            r1 = 0
+                            ret
+                        end
+                        if t1:32 == 'c' then
+                            r0 = XR_GP64
+                            r1 = 1
+                            ret
+                        end
+                        if t1:32 == 'd' then
+                            r0 = XR_GP64
+                            r1 = 2
+                            ret
+                        end
+                        if t1:32 == 'b' then
+                            r0 = XR_GP64
+                            r1 = 3
+                            ret
+                        end
+                    else
+                        if a2:32 == 'p' then
+                            if t1:32 == 's' then
+                                r0 = XR_GP64
+                                r1 = 4
+                                ret
+                            end
+                            if t1:32 == 'b' then
+                                r0 = XR_GP64
+                                r1 = 5
+                                ret
+                            end
+                            if t1:32 == 'i' then
+                                r0 = XR_RIP
+                                r1 = 0
+                                ret
+                            end
+                        else
+                            if a2:32 == 'i' then
+                                if t1:32 == 's' then
+                                    r0 = XR_GP64
+                                    r1 = 6
+                                    ret
+                                end
+                                if t1:32 == 'd' then
+                                    r0 = XR_GP64
+                                    r1 = 7
+                                    ret
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        if t0:32 == 'e' then
+            t1:32 = mem8[a0 + 1]
+            if t1:32 == 0 then
+                r0 = 0
+                r1 = 0
+                ret
+            end
+            a2:32 = mem8[a0 + 2]
+            t1:32 |= 0x20
+            if a2:32 == 0 then
+                if t1:32 == 's' then
+                    r0 = XR_SEG
+                    r1 = 0
+                    ret
+                end
+                r0 = 0
+                r1 = 0
+                ret
+            end
+            a3:32 = mem8[a0 + 3]
+            if a3:32 == 0 then
+                a2:32 |= 0x20
+                if a2:32 == 'x' then
+                    if t1:32 == 'a' then
+                        r0 = XR_GP32
+                        r1 = 0
+                        ret
+                    end
+                    if t1:32 == 'c' then
+                        r0 = XR_GP32
+                        r1 = 1
+                        ret
+                    end
+                    if t1:32 == 'd' then
+                        r0 = XR_GP32
+                        r1 = 2
+                        ret
+                    end
+                    if t1:32 == 'b' then
+                        r0 = XR_GP32
+                        r1 = 3
+                        ret
+                    end
+                else
+                    if a2:32 == 'p' then
+                        if t1:32 == 's' then
+                            r0 = XR_GP32
+                            r1 = 4
+                            ret
+                        end
+                        if t1:32 == 'b' then
+                            r0 = XR_GP32
+                            r1 = 5
+                            ret
+                        end
+                        if t1:32 == 'i' then
+                            r0 = XR_RIP
+                            r1 = 1
+                            ret
+                        end
+                    else
+                        if a2:32 == 'i' then
+                            if t1:32 == 's' then
+                                r0 = XR_GP32
+                                r1 = 6
+                                ret
+                            end
+                            if t1:32 == 'd' then
+                                r0 = XR_GP32
+                                r1 = 7
+                                ret
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        a2:32 = t0:32
+        a2:32 -= 'a'
+        if a2:32 >u 25 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        t1:32 = mem8[a0 + 1]
+        if t1:32 == 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        t1:32 = mem8[a0 + 2]
+        if t1:32 ~= 0 then
+            t1:32 = mem8[a0 + 3]
+            if t1:32 ~= 0 then
+                t1:32 = mem8[a0 + 4]
+                if t1:32 ~= 0 then
+                    t1:32 = mem8[a0 + 5]
+                    if t1:32 ~= 0 then
+                        r0 = 0
+                        r1 = 0
+                        ret
+                    end
+                end
+            end
+        end
         frame save abi.lr, abi.s0, abi.s1, align 16
             p0 = a0
             addr.near @p1, reg_tbl
@@ -1843,26 +2095,340 @@ build_cand:
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3, p4 @ abi.s4
+
+        // Fast frameless path: a0=es, a1=out, a2=out+XC_BYTES (advancing cursor)
+        t0 = 0
+        mem64[a1] = t0
+        a2 = a1
+        a2 += XC_BYTES
+        a3 = mem64[a0 + ES_REX]         // rex
+        t0 = a3
+        t0 &= 0x300                     // bit 8=use_vex, bit 9=use_evex
+        if t0 ~= 0 then
+            goto .vex_evex
+        end
+
+        // Legacy + REX prefixes
+        a4 = a3
+        a4 &= 0x1f                      // need_rex = W|R|X|B|force
+        if a4 ~= 0 then
+            t0 = mem64[a0 + ES_MBITS]
+            if t0 ~= 64 then
+                r0 = 0
+                ret
+            end
+            t0 = a3
+            t0 &= 0x20                  // forbid_rex (ah/ch/dh/bh)
+            if t0 ~= 0 then
+                r0 = 0
+                ret
+            end
+        end
+        a5 = mem64[a0 + ES_PFX]
+        if a5 ~= 0 then
+            t0 = a5
+            t0 >>= 1
+            t0 &= 3
+            if t0 == 1 then
+                t1:32 = 0xf3
+                mem8[a2] = t1:32
+                a2 += 1
+            else
+                if t0 == 2 then
+                    t1:32 = 0xf2
+                    mem8[a2] = t1:32
+                    a2 += 1
+                end
+            end
+            // Segment override
+            t0 = a5
+            t0 >>= 16
+            t0 &= 255
+            if t0 ~= 0 then
+                t0 -= 1
+                addr.near @t1, .seg_bytes
+                t0:32 = mem8[t1 + t0]
+                mem8[a2] = t0:32
+                a2 += 1
+            end
+            // 67 prefix
+            t0 = a5
+            t0 &= 0x10
+            if t0 ~= 0 then
+                t1:32 = 0x67
+                mem8[a2] = t1:32
+                a2 += 1
+            end
+            // 66 prefix
+            t0 = a5
+            t0 &= 8
+            if t0 ~= 0 then
+                t1:32 = 0x66
+                mem8[a2] = t1:32
+                a2 += 1
+            end
+            // LOCK prefix
+            t0 = a5
+            t0 &= 1
+            if t0 ~= 0 then
+                t1:32 = 0xf0
+                mem8[a2] = t1:32
+                a2 += 1
+            end
+            // Mandatory prefix
+            t0 = a5
+            t0 >>= 8
+            t0 &= 255
+            if t0 ~= 0 then
+                mem8[a2] = t0:32
+                a2 += 1
+            end
+        end
+        // REX
+        if a4 ~= 0 then
+            a3 &= 15
+            a3 |= 0x40
+            mem8[a2] = a3:32
+            a2 += 1
+        end
+
+    .emit_op:
+        a3 = mem64[a0 + ES_OPLEN]
+        a4 = mem64[a0 + ES_OP0]
+        if a3 == 1 then
+            mem8[a2] = a4:32
+            a2 += 1
+        else
+            if a3 == 2 then
+                mem16[a2] = a4:32
+                a2 += 2
+            else
+                if a3 == 3 then
+                    mem16[a2] = a4:32
+                    a4 >>= 16
+                    mem8[a2 + 2] = a4:32
+                    a2 += 3
+                else
+                    a5 = 0
+                    while a5 <s a3 do
+                        mem8[a2] = a4:32
+                        a2 += 1
+                        a4 >>= 8
+                        a5 += 1
+                    end
+                end
+            end
+        end
+
+        // ModRM + SIB
+        a3 = mem64[a0 + ES_MODRM]
+        t0 = a3
+        t0 &= 1
+        if t0 == 0 then
+            goto .emit_imm
+        end
+        a4 = a3
+        a4 >>= 8
+        a4 &= 3
+        a4 <<= 6
+        a5 = a3
+        a5 >>= 16
+        a5 &= 7
+        a5 <<= 3
+        a4 |= a5
+        a5 = a3
+        a5 >>= 24
+        a5 &= 7
+        a4 |= a5
+        mem8[a2] = a4:32
+        a2 += 1
+        t0 = a3
+        t0 >>= 32
+        t0 &= 1
+        if t0 ~= 0 then
+            a3 >>= 40
+            mem8[a2] = a3:32
+            a2 += 1
+        end
+
+        // Displacement
+        a3 = mem64[a0 + ES_DBYTES]
+        if a3 == 0 then
+            goto .emit_imm
+        end
+        a4 = mem64[a0 + ES_DISPU32]
+        t0 = mem64[state + kyogre.ST_TMP_BUF]
+        a5 = mem64[t0 + XR_DREL_OFF]
+        t1 = a5
+        t1 &= 1
+        if t1 ~= 0 then
+            a4 = 0
+            t1:32 = 1
+            mem8[a1 + XC_RL_H] = t1:32
+            t1 = a2
+            t1 -= a1
+            t1 -= XC_BYTES
+            mem8[a1 + XC_RL_O] = t1:32
+            t1 = a5
+            t1 >>= 8
+            mem8[a1 + XC_RL_T] = t1:32
+            t1 = a5
+            t1 >>= 16
+            mem16[a1 + XC_RL_S] = t1:32
+            t1 = a5
+            t1 &= 2
+            if t1 ~= 0 then
+                t1 = mem64[a0 + ES_IBYTES]
+                t0 = mem64[a0 + ES_I2BYTES]
+                t1 += t0
+                t1 += a3
+                t1 = -t1
+            else
+                t1 = 0
+            end
+            mem8[a1 + XC_RL_A] = t1:32
+        else
+            t0 = mem64[a0 + ES_RIPREL]
+            if t0 ~= 0 then
+                t0 = mem64[a0 + ES_UNRES]
+                if t0 ~= 0 then
+                    a4 = 0
+                else
+                    t1 = mem64[a0 + ES_IBYTES]
+                    t0 = mem64[a0 + ES_I2BYTES]
+                    t1 += t0
+                    t0 = a2
+                    t0 -= a1
+                    t0 -= XC_BYTES
+                    t1 += t0
+                    t1 += 4
+                    t0 = mem64[a0 + ES_ADDR]
+                    t1 += t0
+                    a4 = mem64[a0 + ES_RIPTGT]
+                    a4 -= t1
+                end
+            end
+        end
+        if a3 == 1 then
+            mem8[a2] = a4:32
+            a2 += 1
+        else
+            if a3 == 4 then
+                mem32[a2] = a4:32
+                a2 += 4
+            else
+                if a3 == 2 then
+                    mem16[a2] = a4:32
+                    a2 += 2
+                else
+                    a5 = 0
+                    while a5 <s a3 do
+                        mem8[a2] = a4:32
+                        a2 += 1
+                        a4 >>= 8
+                        a5 += 1
+                    end
+                end
+            end
+        end
+
+    .emit_imm:
+        a3 = mem64[a0 + ES_IBYTES]
+        if a3 == 0 then
+            goto .chk_imm2
+        end
+        a4 = mem64[a0 + ES_IVAL]
+        t0 = mem64[state + kyogre.ST_TMP_BUF]
+        a5 = mem64[t0 + XR_IREL_OFF]
+        t1 = a5
+        t1 &= 1
+        if t1 ~= 0 then
+            a4 = 0
+            t1:32 = 1
+            mem8[a1 + XC_RL_H] = t1:32
+            t1 = a2
+            t1 -= a1
+            t1 -= XC_BYTES
+            mem8[a1 + XC_RL_O] = t1:32
+            t1 = a5
+            t1 >>= 8
+            mem8[a1 + XC_RL_T] = t1:32
+            t1 = a5
+            t1 >>= 16
+            mem16[a1 + XC_RL_S] = t1:32
+            t1 = a5
+            t1 &= 2
+            if t1 ~= 0 then
+                t1 = mem64[a0 + ES_I2BYTES]
+                t1 += a3
+                t1 = -t1
+            else
+                t1 = 0
+            end
+            mem8[a1 + XC_RL_A] = t1:32
+        end
+        if a3 == 1 then
+            mem8[a2] = a4:32
+            a2 += 1
+        else
+            if a3 == 4 then
+                mem32[a2] = a4:32
+                a2 += 4
+            else
+                if a3 == 8 then
+                    mem64[a2] = a4
+                    a2 += 8
+                else
+                    if a3 == 2 then
+                        mem16[a2] = a4:32
+                        a2 += 2
+                    else
+                        a5 = 0
+                        while a5 <s a3 do
+                            mem8[a2] = a4:32
+                            a2 += 1
+                            a4 >>= 8
+                            a5 += 1
+                        end
+                    end
+                end
+            end
+        end
+
+    .chk_imm2:
+        a3 = mem64[a0 + ES_I2BYTES]
+        if a3 ~= 0 then
+            a4 = mem64[a0 + ES_I2VAL]
+            a5 = 0
+            while a5 <s a3 do
+                mem8[a2] = a4:32
+                a2 += 1
+                a4 >>= 8
+                a5 += 1
+            end
+        end
+
+        t0:32 = 1
+        mem8[a1 + XC_VALID] = t0:32
+        a2 -= a1
+        a2 -= XC_BYTES
+        mem8[a1 + XC_LEN] = a2:32
+        r0 = 1
+        ret
+
+    .vex_evex:
         frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4
             p0 = a0                     // es
             p1 = a1                     // out
-            t0 = 0
-            mem64[p1] = t0
-            p2 = p1
-            p2 += XC_BYTES              // bytes*
+            p2 = a2                     // bytes*
             p3 = 0                      // len = 0
-            p4 = mem64[p0 + ES_REX]     // rex
+            p4 = a3                     // rex
             a2 = mem64[p0 + ES_PFX]     // pfx
 
             t0 = p4
             t0 &= 0x200                 // bit 9 = use_evex
             if t0 ~= 0 then
                 goto .emit_evex
-            end
-            t0 = p4
-            t0 &= 0x100                 // bit 8 = use_vex
-            if t0 == 0 then
-                goto .not_vex
             end
 
             // ---- VEX Prefix Emission ----
@@ -1871,13 +2437,13 @@ build_cand:
                 t1 = p4
                 t1 &= 7                 // R/X/B require 64-bit
                 if t1 ~= 0 then
-                    goto .fail
+                    goto .vex_fail
                 end
                 t1 = p4
                 t1 >>= 24
                 t1 &= 15
                 if t1 >=s 8 then
-                    goto .fail
+                    goto .vex_fail
                 end
             end
             // Segment override before VEX
@@ -1940,7 +2506,7 @@ build_cand:
                             a3 |= a5
                             mem8[p2 + p3] = a3:32
                             p3 += 1
-                            goto .emit_op
+                            goto .vex_ok
                         end
                     end
                 end
@@ -1967,13 +2533,13 @@ build_cand:
             t1 |= a5
             mem8[p2 + p3] = t1:32
             p3 += 1
-            goto .emit_op
+            goto .vex_ok
 
         .emit_evex:
             // ---- EVEX Prefix Emission ----
             t0 = mem64[p0 + ES_MBITS]
             if t0 ~= 64 then
-                goto .fail
+                goto .vex_fail
             end
             // Segment override before EVEX
             t0 = a2
@@ -2060,250 +2626,23 @@ build_cand:
             a0 |= a3
             mem8[p2 + p3] = a0:32
             p3 += 1
-            goto .emit_op
+            goto .vex_ok
 
-        .not_vex:
-            a3 = p4
-            a3 &= 0x1f                  // need_rex = W|R|X|B|force
-            if a3 ~= 0 then
-                t0 = mem64[p0 + ES_MBITS]
-                if t0 ~= 64 then
-                    goto .fail
-                end
-                t0 = p4
-                t0 &= 0x20              // forbid_rex (ah/ch/dh/bh)
-                if t0 ~= 0 then
-                    goto .fail
-                end
-            end
-            t0 = a2
-            t0 >>= 1
-            t0 &= 3
-            if t0 == 1 then
-                t1:32 = 0xf3
-                mem8[p2 + p3] = t1:32
-                p3 += 1
-            else
-                if t0 == 2 then
-                    t1:32 = 0xf2
-                    mem8[p2 + p3] = t1:32
-                    p3 += 1
-                end
-            end
-            // Segment override
-            t0 = a2
-            t0 >>= 16
-            t0 &= 255
-            if t0 ~= 0 then
-                t0 -= 1
-                addr.near @t1, .seg_bytes
-                a4:32 = mem8[t1 + t0]
-                mem8[p2 + p3] = a4:32
-                p3 += 1
-            end
-            // 67 prefix
-            t0 = a2
-            t0 &= 0x10
-            if t0 ~= 0 then
-                t1:32 = 0x67
-                mem8[p2 + p3] = t1:32
-                p3 += 1
-            end
-            // 66 prefix
-            t0 = a2
-            t0 &= 8
-            if t0 ~= 0 then
-                t1:32 = 0x66
-                mem8[p2 + p3] = t1:32
-                p3 += 1
-            end
-            // LOCK prefix
-            t0 = a2
-            t0 &= 1
-            if t0 ~= 0 then
-                t1:32 = 0xf0
-                mem8[p2 + p3] = t1:32
-                p3 += 1
-            end
-            // Mandatory prefix
-            t0 = a2
-            t0 >>= 8
-            t0 &= 255
-            if t0 ~= 0 then
-                mem8[p2 + p3] = t0:32
-                p3 += 1
-            end
-            // REX
-            if a3 ~= 0 then
-                t0 = p4
-                t0 &= 15
-                t0 |= 0x40
-                mem8[p2 + p3] = t0:32
-                p3 += 1
-            end
-
-        .emit_op:
-            a2 = mem64[p0 + ES_OPLEN]
-            a3 = mem64[p0 + ES_OP0]
-            a4 = 0
-            while a4 <s a2 do
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-                a3 >>= 8
-                a4 += 1
-            end
-
-            // ModRM + SIB
-            a2 = mem64[p0 + ES_MODRM]
-            t0 = a2
-            t0 &= 1
-            if t0 == 0 then
-                goto .emit_imm
-            end
-            a3 = a2
-            a3 >>= 8
-            a3 &= 3
-            a3 <<= 6
-            a4 = a2
-            a4 >>= 16
-            a4 &= 7
-            a4 <<= 3
-            a5 = a2
-            a5 >>= 24
-            a5 &= 7
-            a3 |= a4
-            a3 |= a5
-            mem8[p2 + p3] = a3:32
-            p3 += 1
-            t0 = a2
-            t0 >>= 32
-            t0 &= 1
-            if t0 ~= 0 then
-                a3 = a2
-                a3 >>= 40
-                a3 &= 255
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-            end
-
-            // Displacement
-            a2 = mem64[p0 + ES_DBYTES]
-            if a2 == 0 then
-                goto .emit_imm
-            end
-            a3 = mem64[p0 + ES_DISPU32]
-            t0 = mem64[state + kyogre.ST_TMP_BUF]
-            a4 = mem64[t0 + XR_DREL_OFF]
-            t1 = a4
-            t1 &= 1
-            if t1 ~= 0 then
-                a3 = 0
-                t1:32 = 1
-                mem8[p1 + XC_RL_H] = t1:32
-                mem8[p1 + XC_RL_O] = p3:32
-                t1 = a4
-                t1 >>= 8
-                mem8[p1 + XC_RL_T] = t1:32
-                t1 = a4
-                t1 >>= 16
-                mem16[p1 + XC_RL_S] = t1:32
-                t1 = a4
-                t1 &= 2
-                if t1 ~= 0 then
-                    a5 = mem64[p0 + ES_IBYTES]
-                    t0 = mem64[p0 + ES_I2BYTES]
-                    a5 += t0
-                    a5 += a2
-                    a5 = -a5
-                else
-                    a5 = 0
-                end
-                mem8[p1 + XC_RL_A] = a5:32
-            else
-                t0 = mem64[p0 + ES_RIPREL]
-                if t0 ~= 0 then
-                    t0 = mem64[p0 + ES_UNRES]
-                    if t0 ~= 0 then
-                        a3 = 0
-                    else
-                        a5 = mem64[p0 + ES_IBYTES]
-                        t0 = mem64[p0 + ES_I2BYTES]
-                        a5 += t0
-                        a5 += p3
-                        a5 += 4
-                        t0 = mem64[p0 + ES_ADDR]
-                        a5 += t0
-                        a3 = mem64[p0 + ES_RIPTGT]
-                        a3 -= a5
-                    end
-                end
-            end
-            a4 = 0
-            while a4 <s a2 do
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-                a3 >>= 8
-                a4 += 1
-            end
-
-        .emit_imm:
-            a2 = mem64[p0 + ES_IBYTES]
-            a3 = mem64[p0 + ES_IVAL]
-            t0 = mem64[state + kyogre.ST_TMP_BUF]
-            a4 = mem64[t0 + XR_IREL_OFF]
-            t1 = a4
-            t1 &= 1
-            if t1 ~= 0 then
-                a3 = 0
-                t1:32 = 1
-                mem8[p1 + XC_RL_H] = t1:32
-                mem8[p1 + XC_RL_O] = p3:32
-                t1 = a4
-                t1 >>= 8
-                mem8[p1 + XC_RL_T] = t1:32
-                t1 = a4
-                t1 >>= 16
-                mem16[p1 + XC_RL_S] = t1:32
-                t1 = a4
-                t1 &= 2
-                if t1 ~= 0 then
-                    a5 = mem64[p0 + ES_I2BYTES]
-                    a5 += a2
-                    a5 = -a5
-                else
-                    a5 = 0
-                end
-                mem8[p1 + XC_RL_A] = a5:32
-            end
-            a4 = 0
-            while a4 <s a2 do
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-                a3 >>= 8
-                a4 += 1
-            end
-
-            // Imm2
-            a2 = mem64[p0 + ES_I2BYTES]
-            a3 = mem64[p0 + ES_I2VAL]
-            a4 = 0
-            while a4 <s a2 do
-                mem8[p2 + p3] = a3:32
-                p3 += 1
-                a3 >>= 8
-                a4 += 1
-            end
-
-            t0:32 = 1
-            mem8[p1 + XC_VALID] = t0:32
-            mem8[p1 + XC_LEN] = p3:32
-            r0 = 1
-            goto .ret
-        .fail:
-            r0 = 0
-        .ret:
+        .vex_fail:
+            a2 = 0
+            goto .vex_end
+        .vex_ok:
+            a0 = p0
+            a1 = p1
+            a2 = p2
+            a2 += p3
+        .vex_end:
         end
-        ret
+        if a2 == 0 then
+            r0 = 0
+            ret
+        end
+        goto .emit_op
     end
 .seg_bytes: byte 0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65
 
@@ -2313,12 +2652,7 @@ es_init:
     do portable
         let es_p @ abi.arg0, insn @ abi.arg1, mbits @ abi.arg2
         let i @ abi.arg3, z @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
-        i = 0
         z = 0
-        while i <s ES_SIZE do
-            mem64[es_p + i] = z
-            i += 8
-        end
         mem64[es_p + ES_MBITS] = mbits
         t0 = mem64[state + kyogre.ST_CUR_DOLLAR]
         mem64[es_p + ES_ADDR] = t0
@@ -2329,6 +2663,18 @@ es_init:
         t1 <<= 1
         t0 |= t1
         mem64[es_p + ES_PFX] = t0
+        mem64[es_p + 32] = z
+        mem64[es_p + 40] = z
+        mem64[es_p + 48] = z
+        mem64[es_p + 56] = z
+        mem64[es_p + 64] = z
+        mem64[es_p + 72] = z
+        mem64[es_p + 80] = z
+        mem64[es_p + 88] = z
+        mem64[es_p + 96] = z
+        mem64[es_p + 104] = z
+        mem64[es_p + 112] = z
+        mem64[es_p + 120] = z
         t0 = mem64[state + kyogre.ST_TMP_BUF]
         mem64[t0 + XR_DREL_OFF] = z
         mem64[t0 + XR_IREL_OFF] = z
@@ -2384,19 +2730,21 @@ es_apply_rm_reg:
         if rnum >=s 8 then
             a3 |= 1                     // REX.B
         end
-        if rcls == XR_GP8 then
-            if rnum >=s 4 then
-                a3 |= 0x10              // force REX for spl..r15b
-            end
-        end
         if rcls == XR_GP64 then
             t0 = mem64[es_p + ES_MBITS]
             if t0 ~= 64 then
                 a3 |= 0x10              // XR_GP64 illegal outside 64-bit mode
             end
-        end
-        if rcls == XR_GP8H then
-            a3 |= 0x20                  // forbid REX
+        else
+            if rcls == XR_GP8 then
+                if rnum >=s 4 then
+                    a3 |= 0x10          // force REX for spl..r15b
+                end
+            else
+                if rcls == XR_GP8H then
+                    a3 |= 0x20          // forbid REX
+                end
+            end
         end
         mem64[es_p + ES_REX] = a3
         ret
@@ -2417,19 +2765,21 @@ es_apply_reg_fld:
         if rnum >=s 8 then
             a3 |= 4                     // REX.R
         end
-        if rcls == XR_GP8 then
-            if rnum >=s 4 then
-                a3 |= 0x10
-            end
-        end
         if rcls == XR_GP64 then
             t0 = mem64[es_p + ES_MBITS]
             if t0 ~= 64 then
                 a3 |= 0x10
             end
-        end
-        if rcls == XR_GP8H then
-            a3 |= 0x20
+        else
+            if rcls == XR_GP8 then
+                if rnum >=s 4 then
+                    a3 |= 0x10
+                end
+            else
+                if rcls == XR_GP8H then
+                    a3 |= 0x20
+                end
+            end
         end
         mem64[es_p + ES_REX] = a3
         ret
@@ -2523,13 +2873,17 @@ resolve_mem:
             p3 = a3                     // out EncMem*
             mem64[stack + frame.out] = a3
 
-            // Zero out EncMem
-            t0 = 0
+            // Zero out EncMem (EM_SIZE = 80; EM_SEG=16 set right after)
             t1 = 0
-            while t0 <s EM_SIZE do
-                mem64[p3 + t0] = t1
-                t0 += 8
-            end
+            mem64[p3] = t1
+            mem64[p3 + 8] = t1
+            mem64[p3 + 24] = t1
+            mem64[p3 + 32] = t1
+            mem64[p3 + 40] = t1
+            mem64[p3 + 48] = t1
+            mem64[p3 + 56] = t1
+            mem64[p3 + 64] = t1
+            mem64[p3 + 72] = t1
             t0 = mem64[p1 + XO_RCLS]    // seg_override
             mem64[p3 + EM_SEG] = t0
 
@@ -3228,6 +3582,54 @@ enc_zero_op:
             p1 = mem64[p0 + XEC_MNEM]   // mnem
             p2 = mem64[p0 + XEC_MBITS]  // mode_bits
             p3 = mem64[p0 + XEC_INSN]   // insn
+
+            // Hot fast-path: ret (0xC3) and nop (0x90)
+            t0:32 = mem8[p1]
+            if t0:32 == 'r' then
+                t1:32 = mem8[p1 + 1]
+                if t1:32 == 'e' then
+                    t1:32 = mem8[p1 + 2]
+                    if t1:32 == 't' then
+                        t1:32 = mem8[p1 + 3]
+                        if t1:32 == 0 then
+                            a0 = p0
+                            a0 += XEC_ES
+                            a1 = p3
+                            a2 = p2
+                            invoke es_init
+                            t0 = 1
+                            mem64[p0 + XEC_ES + ES_OPLEN] = t0
+                            t0 = 0xc3
+                            mem64[p0 + XEC_ES + ES_OP0] = t0
+                            r0 = XRES_BUILD
+                            goto .ret
+                        end
+                    end
+                end
+            else
+                if t0:32 == 'n' then
+                    t1:32 = mem8[p1 + 1]
+                    if t1:32 == 'o' then
+                        t1:32 = mem8[p1 + 2]
+                        if t1:32 == 'p' then
+                            t1:32 = mem8[p1 + 3]
+                            if t1:32 == 0 then
+                                a0 = p0
+                                a0 += XEC_ES
+                                a1 = p3
+                                a2 = p2
+                                invoke es_init
+                                t0 = 1
+                                mem64[p0 + XEC_ES + ES_OPLEN] = t0
+                                t0 = 0x90
+                                mem64[p0 + XEC_ES + ES_OP0] = t0
+                                r0 = XRES_BUILD
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+            end
 
             // into (0xCE) is valid only in 16/32-bit mode
             a0 = p1
@@ -4306,10 +4708,30 @@ enc_mov:
             p4 += XO_SIZE               // o1
 
             a0 = mem64[p0 + XEC_MNEM]
+            t0:32 = mem8[a0]
+            if t0:32 ~= 'm' then
+                r0 = XRES_NEXT
+                goto .ret
+            end
+            t0:32 = mem8[a0 + 1]
+            if t0:32 ~= 'o' then
+                r0 = XRES_NEXT
+                goto .ret
+            end
+            t0:32 = mem8[a0 + 2]
+            if t0:32 ~= 'v' then
+                r0 = XRES_NEXT
+                goto .ret
+            end
+            t0:32 = mem8[a0 + 3]
+            if t0:32 == 0 then
+                goto .chk_mov_mnem
+            end
             addr.near @a1, _k_movabs
             invoke sys.streq
             if r0 == 0 then
-                goto .chk_mov_mnem
+                r0 = XRES_NEXT
+                goto .ret
             end
             // movabs r64, imm64 | movabs acc, [moffs64] | movabs [moffs64], acc
             if p2 ~= 64 then
@@ -4462,14 +4884,6 @@ enc_mov:
             goto .build
 
         .chk_mov_mnem:
-            a0 = mem64[p0 + XEC_MNEM]
-            addr.near @a1, _k_mov
-            invoke sys.streq
-            if r0 == 0 then
-                r0 = XRES_NEXT
-                goto .ret
-            end
-
             t0 = mem64[p3 + XO_KIND]
             t1 = mem64[p4 + XO_KIND]
 
@@ -10532,7 +10946,7 @@ enc_io_imul_bt_avx512:
             r0 = XRES_FAIL
             goto .ret
         .unsup:
-            r0 = XRES_UNSUP
+            r0 = XRES_NEXT
             goto .ret
         .build:
             r0 = XRES_BUILD
@@ -11724,50 +12138,73 @@ encode_stmt:
             mem64[p0 + XEC_BEST] = t0
             mem64[p0 + XEC_LOCK_OK] = t0
 
-            // Dispatch categories in exact original order
-            a0 = p0
-            invoke enc_zero_op
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
+            // Dispatch by operand count; GP 2-op encoders run before x86_simd.try_encode
+            t0 = mem64[p0 + XEC_NOPS]
+            if t0 == 2 then
+                a0 = p0
+                invoke enc_mov
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                a0 = p0
+                invoke enc_alu_grp1
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                a0 = p0
+                invoke enc_test_lea_shift
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                a0 = p0
+                invoke enc_ext2_gp
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                a0 = p0
+                invoke enc_io_imul_bt_avx512
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                goto .try_simd
+            end
+            if t0 == 1 then
+                a0 = p0
+                invoke enc_branches
+                if r0 == XRES_WIDEN then
+                    r0 = r1
+                    a1 = 1
+                    a2 = 1
+                    goto .ret_direct
+                end
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                a0 = p0
+                invoke enc_3op_1op_gp
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                goto .try_simd
+            end
+            if t0 == 0 then
+                a0 = p0
+                invoke enc_zero_op
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
+                goto .try_simd
+            end
+            if t0 == 3 then
+                a0 = p0
+                invoke enc_3op_1op_gp
+                if r0 ~= XRES_NEXT then
+                    goto .dispatch_res
+                end
             end
 
-            a0 = p0
-            invoke enc_branches
-            if r0 == XRES_WIDEN then
-                r0 = r1
-                a1 = 1
-                a2 = 1
-                goto .ret_direct
-            end
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
-            end
-
-            a0 = p0
-            invoke enc_mov
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
-            end
-
-            a0 = p0
-            invoke enc_alu_grp1
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
-            end
-
-            a0 = p0
-            invoke enc_test_lea_shift
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
-            end
-
-            a0 = p0
-            invoke enc_3op_1op_gp
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
-            end
-
-            // SIMD / x87 fallback
+        .try_simd:
+            // SIMD / x87 fallback (enc_sys_1op stays after for clflush)
             a0 = p1
             a1 = mem64[p0 + XEC_MBITS]
             a2 = p0                     // best*
@@ -11789,21 +12226,18 @@ encode_stmt:
                 invoke enc_sys_1op
                 goto .dispatch_res
             end
-            if t0 ~= 2 then
-                goto .unsup
-            end
-
-            a0 = p0
-            invoke enc_ext2_gp
-            if r0 ~= XRES_NEXT then
-                goto .dispatch_res
-            end
-
-            a0 = p0
-            invoke enc_io_imul_bt_avx512
+            goto .unsup
 
         .dispatch_res:
             if r0 == XRES_BUILD then
+                t0:32 = mem8[p0 + XC_VALID]
+                if t0:32 == 0 then
+                    a0 = p0
+                    a0 += XEC_ES
+                    a1 = p0
+                    invoke build_cand
+                    goto .finish
+                end
                 a0 = p0
                 a0 += XEC_ES
                 a1 = p0
