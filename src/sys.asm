@@ -1034,21 +1034,31 @@ streq:
     do portable
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let result @ abi.ret0
+        ca = mem8[a]
+        cb = mem8[b]
+        if ca:32 ~= cb:32 then
+            result = 0
+            ret
+        end
+        if ca:32 == 0 then
+            result = 1
+            ret
+        end
+        if a == b then
+            result = 1
+            ret
+        end
+        b -= a
         repeat
-            ca = mem8[a]
-            cb = mem8[b]
-            if ca == cb then
-                if ca == 0 then
-                    result = 1
-                    ret
-                end
-            else
-                break
-            end
             a += 1
-            b += 1
-        until ca == 0
-        result = 0
+            ca = mem8[a]
+            cb = mem8[a + b]
+            if ca:32 ~= cb:32 then
+                result = 0
+                ret
+            end
+        until ca:32 == 0
+        result = 1
         ret
     end
 
@@ -1070,25 +1080,28 @@ strcaseeq:
     do portable
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let res @ abi.ret0
+        if a == b then
+            res = 1
+            ret
+        end
+        b -= a
         repeat
             ca = mem8[a]
-            cb = mem8[b]
-            if ca:32 >=s 'A' then
-                if ca:32 <=s 'Z' then
-                    ca:32 += 32
-                end
-            end
-            if cb:32 >=s 'A' then
-                if cb:32 <=s 'Z' then
-                    cb:32 += 32
-                end
-            end
+            cb = mem8[a + b]
             if ca:32 ~= cb:32 then
-                res = 0
-                ret
+                cb:32 ~= ca:32
+                if cb:32 ~= 0x20 then
+                    res = 0
+                    ret
+                end
+                cb:32 |= ca:32
+                cb:32 -= 'a'
+                if cb:32 >=u 26 then
+                    res = 0
+                    ret
+                end
             end
             a += 1
-            b += 1
         until ca:32 == 0
         res = 1
         ret
@@ -1165,17 +1178,12 @@ is_ident_start:
             res = 1
             ret
         end
-        if c:32 >=s 'A' then
-            if c:32 <=s 'Z' then
-                res = 1
-                ret
-            end
-        end
-        if c:32 >=s 'a' then
-            if c:32 <=s 'z' then
-                res = 1
-                ret
-            end
+        res := c
+        res:32 |= 32
+        res:32 -= 'a'
+        if res:32 <u 26 then
+            res = 1
+            ret
         end
         res = 0
         ret
@@ -1185,13 +1193,25 @@ is_ident_start:
 is_ident_char:
     do portable
         let c @ abi.arg0, res @ abi.ret0
-        if c:32 >=s '0' then
-            if c:32 <=s '9' then
-                res = 1
-                ret
-            end
+        if c:32 == '_' then
+            res = 1
+            ret
         end
-        tail_invoke is_ident_start
+        res := c
+        res:32 -= '0'
+        if res:32 <u 10 then
+            res = 1
+            ret
+        end
+        res:32 += '0'
+        res:32 |= 32
+        res:32 -= 'a'
+        if res:32 <u 26 then
+            res = 1
+            ret
+        end
+        res = 0
+        ret
     end
 
 // is_valid_ident(arg0=s) -> ret0=1/0
