@@ -892,6 +892,11 @@ diff_slice_trace:
     //   [rsp+1016]      cur_off (u64)
     //   [rsp+1024]      chunk_end (u64)
     //   [rsp+1032]      sub_rem (u32)
+    //   [rsp+1040]      deltas_sorted (u32, 1 while SliceWork.deltas is monotonic non-decreasing)
+    //   [rsp+1048]      prev_delta_step (u64)
+    //   [rsp+1056]      delta_cur (u64, backward cursor in SliceWork.deltas when sorted)
+    //   [rsp+1064]      step_delta_lo (u64)
+    //   [rsp+1072]      step_delta_hi (u64)
 
     mov qword [rsp + 920], rdi
     mov qword [rsp + 928], rsi
@@ -924,6 +929,8 @@ diff_slice_trace:
     mov qword [rsp + 984], 0    // base_sp
     mov dword [rsp + 1008], 0   // has_code
     mov dword [rsp + 1012], 0   // has_deltas
+    mov dword [rsp + 1040], 1   // deltas_sorted = 1
+    mov qword [rsp + 1048], 0   // prev_delta_step = 0
 
     // Image org/size from KdbgView
     mov r12, qword [rsp + 920]
@@ -1215,6 +1222,11 @@ diff_slice_trace:
     inc eax
     jmp .p1_dm_blp
 .p1_dm_done:
+    cmp r11, qword [rsp + 1048]
+    jae .p1_dm_mono_ok
+    mov dword [rsp + 1040], 0   // deltas_sorted = 0
+.p1_dm_mono_ok:
+    mov qword [rsp + 1048], r11 // prev_delta_step = r11
     inc qword [rsp + 952]
     jmp .p1_dsub_nx
 
@@ -1233,6 +1245,11 @@ diff_slice_trace:
     mov rax, qword [r8 + rsc.KdbrDeltaMemUnknown.len]
     mov dword [rdi + dt.SliceMemDelta.len], eax
     mov dword [rdi + dt.SliceMemDelta.flags], 1 // unknown!
+    cmp r11, qword [rsp + 1048]
+    jae .p1_du_mono_ok
+    mov dword [rsp + 1040], 0   // deltas_sorted = 0
+.p1_du_mono_ok:
+    mov qword [rsp + 1048], r11 // prev_delta_step = r11
     inc qword [rsp + 952]
 
 .p1_dsub_nx:
@@ -1280,6 +1297,8 @@ diff_slice_trace:
     mov rax, qword [rsp + 864]
     dec rax
     mov qword [rsp + 872], rax  // vdelta_cur = vdelta_cnt - 1
+    mov rax, qword [rsp + 952]
+    mov qword [rsp + 1056], rax // delta_cur = delta_cnt
 
 .p2_loop:
     mov r14, qword [rsp + 976]  // r14 = t
@@ -1296,9 +1315,44 @@ diff_slice_trace:
     // Check if any DELTA_MEM_UNKNOWN at step t overlaps tracked mem_set (or whole-mem unknown len==0)
     cmp dword [rsp + 968], 0
     je .p2_decode
+    // Compute delta index range [step_delta_lo, step_delta_hi) for step r14:
+    // O(1) amortized backward cursor when deltas_sorted != 0; full [0, delta_cnt) fallback otherwise.
+    cmp dword [rsp + 1040], 0
+    je .p2_delta_unsorted
+    mov rcx, qword [rsp + 1056] // hi = delta_cur
+.p2_dhi_lp:
+    test rcx, rcx
+    jz .p2_dhi_done
+    lea rdx, [rcx - 1]
+    imul rdx, dt.SliceMemDelta.SIZE
+    cmp qword [rbx + dt.SliceWork.deltas + rdx + dt.SliceMemDelta.step], r14
+    jbe .p2_dhi_done
+    dec rcx
+    jmp .p2_dhi_lp
+.p2_dhi_done:
+    mov rdx, rcx                // lo = hi
+.p2_dlo_lp:
+    test rdx, rdx
+    jz .p2_dlo_done
+    lea rax, [rdx - 1]
+    imul rax, dt.SliceMemDelta.SIZE
+    cmp qword [rbx + dt.SliceWork.deltas + rax + dt.SliceMemDelta.step], r14
+    jne .p2_dlo_done
+    dec rdx
+    jmp .p2_dlo_lp
+.p2_dlo_done:
+    mov qword [rsp + 1056], rdx // delta_cur = lo
+    mov qword [rsp + 1064], rdx // step_delta_lo = lo
+    mov qword [rsp + 1072], rcx // step_delta_hi = hi
+    mov rcx, rdx                // scan index = step_delta_lo
+    jmp .p2_unk_lp
+.p2_delta_unsorted:
+    mov qword [rsp + 1064], 0
+    mov rax, qword [rsp + 952]
+    mov qword [rsp + 1072], rax
     xor ecx, ecx
 .p2_unk_lp:
-    cmp rcx, qword [rsp + 952]
+    cmp rcx, qword [rsp + 1072]
     jae .p2_decode
     imul rdx, rcx, dt.SliceMemDelta.SIZE
     lea r8, [rbx + dt.SliceWork.deltas + rdx]
@@ -1579,10 +1633,10 @@ diff_slice_trace:
     // ---- Case 2: Memory write hits tracked mem_set? ----
     cmp dword [rsp + 968], 0
     je .p2_next
-    // Check DELTA_MEM entries at step t against mem_set
-    xor r8d, r8d                // delta scan index
+    // Check DELTA_MEM entries in [step_delta_lo, step_delta_hi) against mem_set
+    mov r8, qword [rsp + 1064]  // delta scan index = step_delta_lo
 .p2_md_lp:
-    cmp r8, qword [rsp + 952]
+    cmp r8, qword [rsp + 1072]
     jae .p2_next
     imul rdx, r8, dt.SliceMemDelta.SIZE
     lea r9, [rbx + dt.SliceWork.deltas + rdx]

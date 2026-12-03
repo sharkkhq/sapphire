@@ -99,92 +99,148 @@ gpu_buf_diff:
     push r13
     push r14
     push r15
-    sub rsp, 32
-    mov rbx, rdi                // buf_a
-    mov r12, rsi                // buf_b
-    mov r13, rdx                // byte_len
-    mov r14d, ecx               // elem_type
-    mov r15d, r8d               // ulp_tol
-    mov qword [rsp + 0], r9     // out
+    mov rbx, rdi                // cur_a
+    mov r14, rdi                // buf_a base (for byte_off / elem_idx on diff)
+    mov r12, rsi                // cur_b
+    mov r15d, r8d               // ulp_tol (zero-extended in r15)
 
     // Zero GpuBufDiffResult (80 bytes = 10 qwords)
     xor eax, eax
-    mov ecx, rsch.GpuBufDiffResult.SIZE >> 3
+    mov r10d, rsch.GpuBufDiffResult.SIZE >> 3
 .bd_z:
-    mov qword [r9 + rcx*8 - 8], rax
-    dec ecx
+    mov qword [r9 + r10*8 - 8], rax
+    dec r10d
     jnz .bd_z
 
-    mov dword [r9 + rsch.GpuBufDiffResult.elem_type], r14d
+    mov dword [r9 + rsch.GpuBufDiffResult.elem_type], ecx
     mov dword [r9 + rsch.GpuBufDiffResult.ulp_tol], r15d
 
-    // Compute element stride: u8=1, u32/i32/f32=4, u64=8
-    mov ecx, 1
-    test r14d, r14d
-    jz .bd_stride_ok
-    mov ecx, 8
-    cmp r14d, rsch.BUF_ELEM_U64
-    je .bd_stride_ok
-    mov ecx, 4
-.bd_stride_ok:
-    mov qword [rsp + 8], rcx    // elem_stride
-    mov rax, r13
-    xor edx, edx
-    div rcx                     // rax = total_elems = byte_len / stride
+    // Dispatch once by elem_type outside the inner loop
+    test ecx, ecx
+    jz .bd_disp_u8
+    cmp ecx, rsch.BUF_ELEM_U64
+    je .bd_disp_u64
+    cmp ecx, rsch.BUF_ELEM_F32
+    je .bd_disp_f32
+
+    // ---- u32 / i32 exact 32-bit comparison ----
+    mov rax, rdx
+    shr rax, 2
     mov qword [r9 + rsch.GpuBufDiffResult.total_elems], rax
-    mov qword [rsp + 16], rax   // total_elems
-
-    xor r10d, r10d              // elem_idx = 0
-.bd_lp:
-    cmp r10, qword [rsp + 16]
+    lea r13, [rbx + rax*4]      // end_a
+.bd_u32_lp:
+    cmp rbx, r13
     jae .bd_done
-    mov r11, r10
-    imul r11, qword [rsp + 8]   // byte_off = elem_idx * stride
+    mov eax, dword [rbx]
+    mov edx, dword [r12]
+    cmp eax, edx
+    jne .bd_u32_diff
+.bd_u32_nx:
+    add rbx, 4
+    add r12, 4
+    jmp .bd_u32_lp
+.bd_u32_diff:
+    cmp qword [r9 + rsch.GpuBufDiffResult.diff_count], 0
+    jne .bd_u32_inc
+    mov r11, rbx
+    sub r11, r14                // byte_off
+    mov r10, r11
+    shr r10, 2                  // elem_idx = byte_off / 4
+    mov qword [r9 + rsch.GpuBufDiffResult.first_diff_idx], r10
+    mov qword [r9 + rsch.GpuBufDiffResult.first_diff_byte], r11
+    mov qword [r9 + rsch.GpuBufDiffResult.first_val_a], rax
+    mov qword [r9 + rsch.GpuBufDiffResult.first_val_b], rdx
+    mov qword [r9 + rsch.GpuBufDiffResult.first_ulp_dist], 0
+.bd_u32_inc:
+    inc qword [r9 + rsch.GpuBufDiffResult.diff_count]
+    jmp .bd_u32_nx
 
-    test r14d, r14d
-    jz .bd_u8
-    cmp r14d, rsch.BUF_ELEM_U64
-    je .bd_u64
-    cmp r14d, rsch.BUF_ELEM_F32
-    je .bd_f32
+    // ---- u8 exact 8-bit comparison ----
+.bd_disp_u8:
+    mov qword [r9 + rsch.GpuBufDiffResult.total_elems], rdx
+    lea r13, [rbx + rdx]        // end_a
+.bd_u8_lp:
+    cmp rbx, r13
+    jae .bd_done
+    movzx eax, byte [rbx]
+    movzx edx, byte [r12]
+    cmp eax, edx
+    jne .bd_u8_diff
+.bd_u8_nx:
+    inc rbx
+    inc r12
+    jmp .bd_u8_lp
+.bd_u8_diff:
+    cmp qword [r9 + rsch.GpuBufDiffResult.diff_count], 0
+    jne .bd_u8_inc
+    mov r11, rbx
+    sub r11, r14                // byte_off == elem_idx
+    mov qword [r9 + rsch.GpuBufDiffResult.first_diff_idx], r11
+    mov qword [r9 + rsch.GpuBufDiffResult.first_diff_byte], r11
+    mov qword [r9 + rsch.GpuBufDiffResult.first_val_a], rax
+    mov qword [r9 + rsch.GpuBufDiffResult.first_val_b], rdx
+    mov qword [r9 + rsch.GpuBufDiffResult.first_ulp_dist], 0
+.bd_u8_inc:
+    inc qword [r9 + rsch.GpuBufDiffResult.diff_count]
+    jmp .bd_u8_nx
 
-    // u32 / i32 exact 32-bit comparison
-    mov edi, dword [rbx + r11]
-    mov esi, dword [r12 + r11]
-    cmp edi, esi
-    je .bd_nx
-    mov rax, rdi
-    mov rdx, rsi
-    xor ecx, ecx                // ulp_dist = 0
-    jmp .bd_rec_diff
-
-.bd_u8:
-    movzx edi, byte [rbx + r11]
-    movzx esi, byte [r12 + r11]
-    cmp edi, esi
-    je .bd_nx
-    mov rax, rdi
-    mov rdx, rsi
-    xor ecx, ecx
-    jmp .bd_rec_diff
-
-.bd_u64:
-    mov rax, qword [rbx + r11]
-    mov rdx, qword [r12 + r11]
+    // ---- u64 exact 64-bit comparison ----
+.bd_disp_u64:
+    mov rax, rdx
+    shr rax, 3
+    mov qword [r9 + rsch.GpuBufDiffResult.total_elems], rax
+    lea r13, [rbx + rax*8]      // end_a
+.bd_u64_lp:
+    cmp rbx, r13
+    jae .bd_done
+    mov rax, qword [rbx]
+    mov rdx, qword [r12]
     cmp rax, rdx
-    je .bd_nx
-    xor ecx, ecx
-    jmp .bd_rec_diff
+    jne .bd_u64_diff
+.bd_u64_nx:
+    add rbx, 8
+    add r12, 8
+    jmp .bd_u64_lp
+.bd_u64_diff:
+    cmp qword [r9 + rsch.GpuBufDiffResult.diff_count], 0
+    jne .bd_u64_inc
+    mov r11, rbx
+    sub r11, r14                // byte_off
+    mov r10, r11
+    shr r10, 3                  // elem_idx = byte_off / 8
+    mov qword [r9 + rsch.GpuBufDiffResult.first_diff_idx], r10
+    mov qword [r9 + rsch.GpuBufDiffResult.first_diff_byte], r11
+    mov qword [r9 + rsch.GpuBufDiffResult.first_val_a], rax
+    mov qword [r9 + rsch.GpuBufDiffResult.first_val_b], rdx
+    mov qword [r9 + rsch.GpuBufDiffResult.first_ulp_dist], 0
+.bd_u64_inc:
+    inc qword [r9 + rsch.GpuBufDiffResult.diff_count]
+    jmp .bd_u64_nx
 
-.bd_f32:
-    mov edi, dword [rbx + r11]
-    mov esi, dword [r12 + r11]
-    push r10
-    push r11
-    call gpu_f32_ulp_dist
-    pop r11
-    pop r10
-    mov r9, qword [rsp + 0]
+    // ---- f32 IEEE-754 ULP comparison with bit-identical non-NaN fast path ----
+.bd_disp_f32:
+    mov rax, rdx
+    shr rax, 2
+    mov qword [r9 + rsch.GpuBufDiffResult.total_elems], rax
+    lea r13, [rbx + rax*4]      // end_a
+.bd_f32_lp:
+    cmp rbx, r13
+    jae .bd_done
+    mov edi, dword [rbx]
+    mov esi, dword [r12]
+    cmp edi, esi
+    jne .bd_f32_slow
+    mov eax, edi
+    and eax, 0x7fffffff
+    cmp eax, 0x7f800000
+    ja .bd_f32_nan
+.bd_f32_nx:
+    add rbx, 4
+    add r12, 4
+    jmp .bd_f32_lp
+
+.bd_f32_slow:
+    call gpu_f32_ulp_dist       // preserves rdi, rsi, r9, rbx, r12..r15
     cmp rax, -1
     je .bd_f32_nan
     // Track max_ulp_dist
@@ -192,40 +248,37 @@ gpu_buf_diff:
     jbe .bd_f32_chk
     mov qword [r9 + rsch.GpuBufDiffResult.max_ulp_dist], rax
 .bd_f32_chk:
-    mov ecx, r15d               // ulp_tol (zero-extended)
-    cmp rax, rcx
-    jbe .bd_nx                  // within explicit ULP tolerance!
+    cmp rax, r15                // r15 = zero-extended ulp_tol
+    jbe .bd_f32_nx              // within explicit ULP tolerance!
     mov rcx, rax                // ulp_dist
-    mov eax, dword [rbx + r11]
-    mov edx, dword [r12 + r11]
-    jmp .bd_rec_diff
+    mov eax, edi                // bits_a
+    mov edx, esi                // bits_b
+    jmp .bd_f32_diff
 
 .bd_f32_nan:
     mov dword [r9 + rsch.GpuBufDiffResult.has_nan], 1
-    mov eax, dword [rbx + r11]
-    mov edx, dword [r12 + r11]
+    mov eax, edi
+    mov edx, esi
     mov rcx, -1
 
-.bd_rec_diff:
-    mov r9, qword [rsp + 0]
+.bd_f32_diff:
     cmp qword [r9 + rsch.GpuBufDiffResult.diff_count], 0
-    jne .bd_inc_diff
+    jne .bd_f32_inc
+    mov r11, rbx
+    sub r11, r14                // byte_off
+    mov r10, r11
+    shr r10, 2                  // elem_idx = byte_off / 4
     mov qword [r9 + rsch.GpuBufDiffResult.first_diff_idx], r10
     mov qword [r9 + rsch.GpuBufDiffResult.first_diff_byte], r11
     mov qword [r9 + rsch.GpuBufDiffResult.first_val_a], rax
     mov qword [r9 + rsch.GpuBufDiffResult.first_val_b], rdx
     mov qword [r9 + rsch.GpuBufDiffResult.first_ulp_dist], rcx
-.bd_inc_diff:
+.bd_f32_inc:
     inc qword [r9 + rsch.GpuBufDiffResult.diff_count]
-
-.bd_nx:
-    inc r10
-    jmp .bd_lp
+    jmp .bd_f32_nx
 
 .bd_done:
-    mov r9, qword [rsp + 0]
     mov rax, qword [r9 + rsch.GpuBufDiffResult.diff_count]
-    add rsp, 32
     pop r15
     pop r14
     pop r13
