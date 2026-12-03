@@ -50,19 +50,23 @@ OPT_ORG       = 22
 OF_VAL   = 1
 OF_GLUED = 2
 
-// Parsed CLI configuration (32 bytes)
+// Parsed CLI configuration (104 bytes)
 struct CliCfg
     in_path:       u64
     out_path:      u64
     bits_explicit: u64
     verb:          u64
+    ntargets:      u64
+    targets:       u64[8]
 end
-assert CliCfg.SIZE == 32
+assert CliCfg.SIZE == 104
 
 CFG_IN       = CliCfg.in_path
 CFG_OUT      = CliCfg.out_path
 CFG_BITS_EXP = CliCfg.bits_explicit
 CFG_VERB     = CliCfg.verb
+CFG_NTARGETS = CliCfg.ntargets
+CFG_TARGETS  = CliCfg.targets
 CFG_SIZE     = CliCfg.SIZE
 
 // ============================================================================
@@ -118,6 +122,14 @@ contract parse_target
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
     stack_max 64
+    stack_net 0
+end
+
+contract parse_target_list
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 192
     stack_net 0
 end
 
@@ -226,7 +238,7 @@ match_long_opt:
     end
 
 align 4
-// parse_target(arg0=str) -> ret0=1 (ok) / 0 (invalid)
+// parse_target(arg0=str) -> ret0=canonical_name_cstr (non-zero) or 0 (invalid)
 parse_target:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
@@ -249,11 +261,86 @@ parse_target:
                     mem64[state + kyogre.ST_ABI] = t0
                     t0 = mem64[tbl + 24]
                     mem64[state + kyogre.ST_ABI_NAME] = t0
-                    res = 1
+                    res = mem64[tbl]
                     break
                 end
                 tbl += 32
             until tbl == 0
+        end
+        ret
+    end
+
+align 4
+// parse_target_list(arg0=str, arg1=cfg) -> ret0=1 (ok) / 0 (invalid)
+parse_target_list:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let p @ abi.s0, cfg @ abi.s1, cnt @ abi.s2, seg_len @ abi.s3, chr @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tok: u8[32]), align 16
+            p = a0
+            cfg = a1
+            cnt = 0
+        .ptl_next:
+            seg_len = 0
+            addr_stack @a0, frame.tok
+            repeat
+                chr = mem8[p]
+                if chr == 0 then
+                    break
+                end
+                if chr == ',' then
+                    break
+                end
+                if seg_len >=s 31 then
+                    r0 = 0
+                    goto .ptl_ret
+                end
+                mem8[a0 + seg_len] = chr
+                seg_len += 1
+                p += 1
+            until chr == 0
+            if seg_len == 0 then
+                r0 = 0
+                goto .ptl_ret
+            end
+            if cnt >=s 8 then
+                r0 = 0
+                goto .ptl_ret
+            end
+            t0 = 0
+            mem8[a0 + seg_len] = t0
+            invoke parse_target
+            if r0 == 0 then
+                goto .ptl_ret
+            end
+            // Reject duplicate canonical targets
+            t0 = 0
+            while t0 <s cnt do
+                t1 = t0
+                t1 <<= 3
+                t1 += CFG_TARGETS
+                t1 = mem64[cfg + t1]
+                if t1 == r0 then
+                    r0 = 0
+                    goto .ptl_ret
+                end
+                t0 += 1
+            end
+            t1 = cnt
+            t1 <<= 3
+            t1 += CFG_TARGETS
+            mem64[cfg + t1] = r0
+            cnt += 1
+            if chr == ',' then
+                p += 1
+                goto .ptl_next
+            end
+            mem64[cfg + CFG_NTARGETS] = cnt
+            // Leave active state configured to targets[0]
+            a0 = mem64[cfg + CFG_TARGETS]
+            invoke parse_target
+            r0 = 1
+        .ptl_ret:
         end
         ret
     end
@@ -406,8 +493,15 @@ apply_asm_val_opt:
             val = a1
             cfg = a2
             if oid == OPT_TARGET then
-                a0 = val
-                invoke parse_target
+                t0 = mem64[cfg + CFG_VERB]
+                if t0 == VERB_CHECK then
+                    a0 = val
+                    a1 = cfg
+                    invoke parse_target_list
+                else
+                    a0 = val
+                    invoke parse_target
+                end
                 if r0 == 0 then
                     a0 = 2
                     addr.near @a1, msg_bad_target

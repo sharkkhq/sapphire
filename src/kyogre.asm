@@ -936,7 +936,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, verb @ abi.s2, in_path @ abi.s3, out_path @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, dis_buf: u64, dis_len: u64, snap: u64, ti: u64, ntgts: u64, overall_rc: u64), align 16
             s_argc = a0
             s_argv = a1
 
@@ -1002,6 +1002,88 @@ host_main:
                 goto .exit_err
             end
             invoke toml.discover_std
+
+            // Multi-target matrix verification for `kyogre check --target t1,t2,...`
+            if verb == cli.VERB_CHECK then
+                t0 = mem64[stack + frame.cfg]
+                t1 = mem64[t0 + cli.CFG_NTARGETS]
+                if t1 >s 1 then
+                    mem64[stack + frame.ntgts] = t1
+                    a0 = ST_SIZE
+                    invoke sys.alloc
+                    mem64[stack + frame.snap] = r0
+                    // Snapshot State AFTER snap allocation (preserves CLI/TOML/cfg, rewinds per-target arena)
+                    t0 = 0
+                    while t0 <u ST_SIZE do
+                        t1 = mem64[state + t0]
+                        mem64[r0 + t0] = t1
+                        t0 += 8
+                    end
+                    t0 = 0
+                    mem64[stack + frame.ti] = t0
+                    mem64[stack + frame.overall_rc] = t0
+                .chk_mat_lp:
+                    t0 = mem64[stack + frame.ti]
+                    t1 = mem64[stack + frame.ntgts]
+                    if t0 >=s t1 then
+                        a0 = mem64[stack + frame.overall_rc]
+                        invoke sys.exit
+                    end
+                    // Restore clean State snapshot (keep ST_ARENA_CUR monotonic so arena stays zero-filled)
+                    a1 = mem64[stack + frame.snap]
+                    a2 = mem64[state + ST_ARENA_CUR]
+                    t0 = 0
+                    while t0 <u ST_SIZE do
+                        t1 = mem64[a1 + t0]
+                        mem64[state + t0] = t1
+                        t0 += 8
+                    end
+                    mem64[state + ST_ARENA_CUR] = a2
+                    // Select target[ti] and print `# target: <canonical>\n`
+                    t0 = mem64[stack + frame.ti]
+                    t0 <<= 3
+                    t0 += cli.CFG_TARGETS
+                    t1 = mem64[stack + frame.cfg]
+                    a0 = mem64[t1 + t0]
+                    invoke cli.parse_target
+                    a0 = 1
+                    addr.near @a1, msg_mat_hdr
+                    invoke sys.write_cstr
+                    t0 = mem64[stack + frame.ti]
+                    t0 <<= 3
+                    t0 += cli.CFG_TARGETS
+                    t1 = mem64[stack + frame.cfg]
+                    a1 = mem64[t1 + t0]
+                    a0 = 1
+                    invoke sys.write_cstr
+                    a0 = 1
+                    addr.near @a1, msg_mat_nl
+                    invoke sys.write_cstr
+
+                    a0 = in_path
+                    invoke core_emit.assemble_file
+                    if r0 == 0 then
+                        t0 = 1
+                        mem64[stack + frame.overall_rc] = t0
+                    else
+                        invoke advise.run_advise
+                        t0 = mem64[stack + frame.overall_rc]
+                        t0 |= r0
+                        mem64[stack + frame.overall_rc] = t0
+                        a2 = mem64[state + ST_OUT_LEN]
+                        if a2 ~= 0 then
+                            a0 = 1
+                            a1 = mem64[state + ST_OUT_BUF]
+                            invoke sys.write_fd
+                        end
+                    end
+                    t0 = mem64[stack + frame.ti]
+                    t0 += 1
+                    mem64[stack + frame.ti] = t0
+                    goto .chk_mat_lp
+                end
+            end
+
             a0 = in_path
             invoke core_emit.assemble_file
             if r0 == 0 then
@@ -1530,6 +1612,8 @@ str_arm64:       byte "arm64", 0
 
 msg_oom:          byte "fatal: mmap failed\n", 0
 msg_missing_verb: byte "error: missing command\n", 0
+msg_mat_hdr:      byte "# target: ", 0
+msg_mat_nl:       byte "\n", 0
 msg_bad_verb:     byte "error: unknown command (expected 'build', 'check', 'advise', 'disassemble'/'disasm', or 'expand')\n", 0
 msg_read_err:     byte "error: cannot read input file\n", 0
 msg_write_err:    byte "error: cannot write output file\n", 0

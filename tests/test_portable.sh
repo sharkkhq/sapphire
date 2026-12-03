@@ -716,4 +716,22 @@ for prof in aapcs64 sysv_x64; do
         "$KY" build --target "$prof" "$FIX/neg_copy_elide_width.asm"
 done
 
+echo "=== 17. Multi-target matrix verification (check --target sysv_x64,aapcs64) ==="
+"$KY" check --target sysv_x64,aapcs64 --contracts "$FIX/strlen.asm" > "$TMP/mat_self.txt"
+"$SEED" check --target sysv_x64,aapcs64 --contracts "$FIX/strlen.asm" > "$TMP/mat_seed.txt"
+cmp "$TMP/mat_self.txt" "$TMP/mat_seed.txt"
+grep -q '^# target: sysv_x64$' "$TMP/mat_self.txt"
+grep -q '^# target: aapcs64$' "$TMP/mat_self.txt"
+echo "  PASS: check --target sysv_x64,aapcs64 --contracts strlen.asm matches seed byte-for-byte"
+if "$KY" check --target sysv_x64,aapcs64 --contracts "$FIX/neg_addr_near_oob.asm" >"$TMP/mat_oob.out" 2>"$TMP/mat_oob.err"; then
+    echo "FAIL: matrix check unexpectedly passed neg_addr_near_oob.asm" >&2
+    exit 1
+fi
+echo "  PASS: matrix check caught AArch64 addr.near OOB even when sysv_x64 listed first"
+if "$KY" check --target aapcs64,aapcs64 "$FIX/strlen.asm" >"$TMP/mat_dup.out" 2>"$TMP/mat_dup.err"; then
+    echo "FAIL: matrix check unexpectedly accepted duplicate targets" >&2
+    exit 1
+fi
+echo "  PASS: matrix check rejected duplicate targets"
+
 echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B, fwdref & copy-elide tests succeeded!"
