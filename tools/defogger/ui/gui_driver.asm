@@ -1817,4 +1817,5 @@ align 4096
 g_ttf_ws:        fill ttf.TTF_WORKSPACE_SZ, 0
 
 align 4096
+emit crc.bss
 mem_end:

@@ -853,8 +853,10 @@ text_end:
 rw_start:
     qword 0
 file_end:
+    emit kcrc.bss
+crc_bss_end:
 
-region bss, address=file_end
+region bss, address=crc_bss_end
     g_tx64_work: reserve tx64.TracerX64Work, align=16
     g_ta64_work: reserve ta64.TracerA64Work, align=16
     g_kdbg_a:    reserve u8[KDBG_BUF_CAP], align=16

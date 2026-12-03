@@ -3043,4 +3043,5 @@ g_path_a:       fill 256, 0
 g_path_b:       fill 256, 0
 g_path_c:       fill 256, 0
 g_path_d:       fill 256, 0
+emit crc.bss
 mem_end:

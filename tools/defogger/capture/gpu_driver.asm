@@ -182,7 +182,9 @@ align 4096
 rw_start:
     qword 0
 file_end:
-region bss, address=file_end
+    emit crc.bss
+crc_bss_end:
+region bss, address=crc_bss_end
     g_seg_argv:    reserve u64[64], align=8
     g_gpu_hooks:   reserve dabi.GpuDriverHooks, align=8
     g_gpu_cli:     reserve gcmds.GpuCliCtx, align=8

@@ -1,6 +1,6 @@
 // tools/defogger/trace/crc.asm — Layer 1: CRC32C (Castagnoli 0x82F63B78), SW + SSE4.2 HW
 // Dependencies: none (genuinely freestanding, zero OS calls)
-// Regions: rodata, text
+// Regions: rodata, bss, text
 
 if_arch x86
     bits 64
@@ -73,10 +73,19 @@ crc32c_tbl:
     dword 0x79b737ba, 0x8bdcb4b9, 0x988c474d, 0x6ae7c44e, 0xbe2da0a5, 0x4c4623a6, 0x5f16d052, 0xad7d5351
 end
 
+region bss, nobits, align=8
+crc32c_hw_state:
+    reserve u32
+end
+
 region text, align=16
 if_arch x86_64
     // crc32c_has_hw() -> rax = 1 if SSE4.2 (CPUID.1:ECX[20]) is supported, else 0
+    // Cached in crc32c_hw_state (0 = unknown, 1 = SW, 2 = HW).
     crc32c_has_hw:
+        mov eax, dword [rel crc32c_hw_state]
+        test eax, eax
+        jnz .cached
         push rbx
         mov eax, 1
         xor ecx, ecx
@@ -85,6 +94,11 @@ if_arch x86_64
         shr eax, 20
         and eax, 1
         pop rbx
+        lea ecx, [rax + 1]
+        mov dword [rel crc32c_hw_state], ecx
+        ret
+    .cached:
+        dec eax
         ret
 
     // crc32c_sw(edi=init_crc, rsi=ptr, rdx=len) -> eax=crc32c
@@ -134,6 +148,11 @@ if_arch x86_64
 
     // crc32c(edi=init_crc, rsi=ptr, rdx=len) -> eax=crc32c (CPUID-gated HW or SW)
     crc32c:
+        mov eax, dword [rel crc32c_hw_state]
+        cmp eax, 2
+        je crc32c_hw
+        cmp eax, 1
+        je crc32c_sw
         push rdi
         push rsi
         push rdx

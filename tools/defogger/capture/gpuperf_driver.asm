@@ -1672,4 +1672,5 @@ g_rgp_spm_buf:  reserve u8[65536], align=16
 g_rgp_out:      reserve u8[262144], align=16
 end
 emit bss
+emit crc.bss
 bss_end:

@@ -132,7 +132,9 @@ align 4096
 rw_start:
     qword 0
 file_end:
-region bss, address=file_end
+    emit crc.bss
+crc_bss_end:
+region bss, address=crc_bss_end
     g_gr_ctx:    reserve grcmd.GpuRepCliCtx, align=8
     g_gr_plan_a: reserve rsch.GpuReplayPlan, align=16
     g_gr_plan_b: reserve rsch.GpuReplayPlan, align=16

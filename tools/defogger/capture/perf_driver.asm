@@ -54,11 +54,27 @@ contract drv_parse_u64
     stack_net 0
 end
 
+contract drv_write_all
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract drv_export_flush
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 32
+    stack_net 0
+end
+
 contract drv_export_write
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 32
+    stack_max 64
     stack_net 0
 end
 
@@ -249,31 +265,127 @@ drv_parse_u64:
 .pu_done:
     ret
 
-// Export file write callback: drv_export_write(rdi=ExportFileCtx*, rsi=buf, rdx=len) -> rax=0 or -1
-// ExportFileCtx = { i64 fd; u64 bytes_written; }
-drv_export_write:
+// Robust write loop: drv_write_all(rdi=fd, rsi=buf, rdx=len) -> rax=0 or -1
+// Handles short writes and retries on -EINTR (-4).
+drv_write_all:
+    mov r8, rdi
+    mov r9, rsi
+    mov r10, rdx
+.wa_lp:
+    test r10, r10
+    jz .wa_ok
+    mov rdi, r8
+    mov rsi, r9
+    mov rdx, r10
+    mov eax, pabi.SYS_WRITE
+    syscall
+    cmp rax, -4                         // -EINTR
+    je .wa_lp
+    test rax, rax
+    jle .wa_err
+    add r9, rax
+    sub r10, rax
+    jmp .wa_lp
+.wa_ok:
+    xor eax, eax
+    ret
+.wa_err:
+    mov rax, -1
+    ret
+
+// Flush 64 KiB export write buffer: drv_export_flush(rdi=ExportFileCtx*) -> rax=0 or -1
+drv_export_flush:
+    mov rax, qword [g_exp_buf_len]
+    test rax, rax
+    jz .ef_ok
     push rbx
     push r12
     sub rsp, 8
     mov rbx, rdi
-    mov r12, rdx
+    mov r12, rax
+    mov qword [g_exp_buf_len], 0
     mov rdi, qword [rbx]                // fd
-    // rsi = buf, rdx = len
-    mov eax, pabi.SYS_WRITE
-    syscall
-    cmp rax, r12
-    jne .ew_err
-    add qword [rbx + 8], rax
+    lea rsi, [g_exp_buf]
+    mov rdx, r12
+    call drv_write_all
+    test rax, rax
+    jnz .ef_err
+    add qword [rbx + 8], r12
     xor eax, eax
     add rsp, 8
     pop r12
     pop rbx
     ret
-.ew_err:
+.ef_err:
     mov rax, -1
     add rsp, 8
     pop r12
     pop rbx
+    ret
+.ef_ok:
+    xor eax, eax
+    ret
+
+// Export file write callback: drv_export_write(rdi=ExportFileCtx*, rsi=buf, rdx=len) -> rax=0 or -1
+// ExportFileCtx = { i64 fd; u64 bytes_written; }
+// Buffers up to 64 KiB in g_exp_buf before issuing SYS_WRITE.
+drv_export_write:
+    test rdx, rdx
+    jz .ew_zero
+    push rbx
+    push r12
+    push r13
+    mov rbx, rdi
+    mov r12, rsi
+    mov r13, rdx
+
+    mov rax, qword [g_exp_buf_len]
+    mov ecx, 65536
+    sub rcx, rax                        // free space in g_exp_buf
+    cmp r13, rcx
+    jbe .ew_append
+
+    // Does not fit: flush buffered bytes first
+    mov rdi, rbx
+    call drv_export_flush
+    test rax, rax
+    jnz .ew_err
+
+    // If incoming payload >= 64 KiB, write directly without double-copying
+    cmp r13, 65536
+    jb .ew_append
+    mov rdi, qword [rbx]                // fd
+    mov rsi, r12
+    mov rdx, r13
+    call drv_write_all
+    test rax, rax
+    jnz .ew_err
+    add qword [rbx + 8], r13
+    jmp .ew_ok
+
+.ew_append:
+    mov rax, qword [g_exp_buf_len]
+    lea rdi, [g_exp_buf]
+    add rdi, rax
+    mov rsi, r12
+    mov rdx, r13
+    call mem.copy
+    add qword [g_exp_buf_len], r13
+
+.ew_ok:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+.ew_err:
+    mov rax, -1
+    pop r13
+    pop r12
+    pop rbx
+    ret
+.ew_zero:
+    xor eax, eax
     ret
 
 // drv_print_stat(rdi=PerfStatGroup*)
@@ -1564,6 +1676,7 @@ cmd_export:
     js .ex_io_err
     mov qword [rsp + 24], rax           // out_fd
     mov qword [rsp + 32], 0             // bytes_written
+    mov qword [g_exp_buf_len], 0        // reset 64 KiB export write buffer
 
     lea rdi, [g_ktr_reader]
     lea rsi, [drv_export_write]
@@ -1578,7 +1691,14 @@ cmd_export:
     call pexp.export_ktr_to_chrome_json
 .ex_done_exp:
     mov r14, rax                        // exported events or <0
-
+    test r14, r14
+    js .ex_close
+    lea rdi, [rsp + 24]
+    call drv_export_flush
+    test rax, rax
+    jz .ex_close
+    mov r14, rax                        // propagate flush error (<0)
+.ex_close:
     mov rdi, qword [rsp + 24]
     call lio.ktr_linux_close
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
@@ -1703,8 +1823,10 @@ text_end:
 rw_start:
     qword 0
 file_end:
+    emit crc.bss
+crc_bss_end:
 
-region bss, address=file_end
+region bss, address=crc_bss_end
     g_stat_grp:      reserve pabi.PerfStatGroup, align=8
     g_uncore_info:   reserve pabi.PerfUncoreInfo, align=8
     g_thread_count:  reserve u32, align=4
@@ -1723,5 +1845,7 @@ region bss, address=file_end
     g_enc_buf:      reserve u8[262144], align=16
     g_kdbg_buf:     reserve u8[524288], align=16
     g_bin_buf:      reserve u8[524288], align=16
+    g_exp_buf:      reserve u8[65536], align=16
+    g_exp_buf_len:  reserve u64, align=8
     bss_end:        reserve u8[1], align=1
 end

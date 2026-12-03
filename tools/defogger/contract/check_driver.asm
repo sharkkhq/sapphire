@@ -499,8 +499,10 @@ text_end:
 rw_start:
     qword 0
 file_end:
+    emit kcrc.bss
+crc_bss_end:
 
-region bss, address=file_end
+region bss, address=crc_bss_end
     g_live_work:   reserve live.LiveWork, align=16
     g_clive_work:  reserve clive.CommonLiveWork, align=16
     g_rsp_ad:      reserve rspad.RspAdapter, align=16

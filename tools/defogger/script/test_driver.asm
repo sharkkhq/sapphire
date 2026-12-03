@@ -2030,4 +2030,5 @@ g_fuzz_buf:      fill 16384, 0
 g_compile_ws:    fill 65536, 0
 g_big_src:       fill 32768, 0
 g_big_img:       fill 65536, 0
+emit crc.bss
 mem_end:

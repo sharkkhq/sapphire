@@ -10574,8 +10574,10 @@ rw_start:
     emit kfdsig.data
     emit gplive.data
 file_end:
+    emit crc.bss
+crc_bss_end:
 
-region bss, address=file_end
+region bss, address=crc_bss_end
     g_ctx:           reserve kapi.TargetCtx, align=8
     g_ledger:        reserve kapi.EffectLedger, align=8
     g_effects:       reserve kapi.EffectEntry[kapi.MAX_EFFECTS], align=8

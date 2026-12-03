@@ -1431,4 +1431,5 @@ g_pkt_offs:     fill off.OFF_MAX_PKT_LINES * 4, 0
 g_lod_buf:      fill wid.WIDGET_MAX_LOD_COLS * fmt.KidxLodBucket.SIZE, 0
 
 align 16
+emit crc.bss
 mem_end:

@@ -1923,4 +1923,5 @@ region bss, nobits, align=16
     g_gfx_table:   reserve gxs.GfxDrawTable, align=16
 end
 emit bss
+emit crc.bss
 mem_end:

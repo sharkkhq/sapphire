@@ -234,9 +234,11 @@ text_end:
 align 4096
 rw_start:
 file_end:
+    emit crc.bss
+crc_bss_end:
 
 // ---- BSS (zero-initialized, 0 bytes on disk) ----
-region bss, address=file_end
+region bss, address=crc_bss_end
     g_rec_state:    reserve u8[rec.RrRecState.SIZE], align=16
     g_rep_state:    reserve u8[rep.RrRepState.SIZE], align=16
     g_ev_buf:       reserve u8[rec.RR_EV_CAP * 64], align=16

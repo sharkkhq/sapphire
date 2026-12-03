@@ -1217,8 +1217,10 @@ text_end:
 rw_start:
     qword 0
 file_end:
+    emit crc.bss
+crc_bss_end:
 
-region bss, address=file_end
+region bss, address=crc_bss_end
 g_audit_cfg:   reserve u8[64], align=8
 g_audit_stats: reserve u8[56], align=8
 g_session:     reserve u8[656], align=8
