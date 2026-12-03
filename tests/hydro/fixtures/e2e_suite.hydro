@@ -1,6 +1,6 @@
--- tests/hydro/fixtures/e2e_suite.hydro
--- End-to-end Phase 1 Hydro suite: const, struct, const assert, recursion,
--- pointers, &x, for ..<, while, break, continue, if/elseif/else, bitwise, casts.
+// tests/hydro/fixtures/e2e_suite.hydro
+// End-to-end Phase 1 Hydro suite: const, struct, const assert, recursion,
+// pointers, &x, for ..<, while, break, continue, if/elseif/else, bitwise, casts.
 
 const EXPECTED_FIB: u64 = 55
 const EXPECTED_EXIT: u64 = 42

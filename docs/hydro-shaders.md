@@ -25,7 +25,7 @@ Rather than bolting a separate shader language onto the side (or transpiling GLS
 A Hydro shader uses an explicit declaration header followed by a Lua-style imperative body. Compile-time specialization parameters live directly in the shader's parameter list (a shader can never be called at runtime, so there is no competing meaning):
 
 ```lua
--- Shared between host Hydro driver and GPU shader: zero layout drift
+// Shared between host Hydro driver and GPU shader: zero layout drift
 struct PondParams
     pitch_px:  u32
     frequency: f32
@@ -38,7 +38,7 @@ shader compute pond(edge_aa: bool = false), local=(8, 8, 1), max_vregs=16
     uniform p: PondParams @ 0
     buffer writeonly dst: [u32] @ 0
 
-    -- shader body ...
+    // shader body ...
 end
 ```
 
@@ -76,8 +76,8 @@ Inspired by Bento's shared varying structs (without inheritance):
 
 ```lua
 struct QuadLink
-    uv:     f32x2    -- location 0, lanes xy (v8..v9)
-    normal: f32x3    -- location 1, lanes xyz (v12..v14)
+    uv:     f32x2    // location 0, lanes xy (v8..v9)
+    normal: f32x3    // location 1, lanes xyz (v12..v14)
 end
 
 shader vertex quad_vs
@@ -153,12 +153,12 @@ Half-float packing maps 1:1 to Kyogre's existing IR opcodes:
 - **One `function` spelling for both shared and GPU-only helpers:** Reachable `function`s called from a `shader` are specialized, pruned (`const if`), always inlined into `ShaderIrOp` (evaluating each argument once), and checked for non-recursion, no CPU pointers/globals/asm, and stage/target/uniformity legality:
 
 ```lua
--- Shared across GPU compute kernel AND host CPU bit-exact verification:
+// Shared across GPU compute kernel AND host CPU bit-exact verification:
 function xor_pixel(x: u32, y: u32): u32
     return (x & 0xff) | ((y & 0xff) << 8) | (((x ^ y) & 0xff) << 16) | 0xff000000
 end
 
--- Float helper (GPU-callable in v0; CPU-callable once v1 CPU f32 lands):
+// Float helper (GPU-callable in v0; CPU-callable once v1 CPU f32 lands):
 function hash21(p: f32x2): f32
     local q = fract(p * f32x2(0.1031, 0.11369))
     local d = dot(q, q.yx + 33.33)
@@ -368,8 +368,8 @@ end
 
 region shaders
     align 256
-    pond_aa:   emit pond(edge_aa = true)  as amd_rdna3   -- 8x8 compute ddx/ddy legal on RDNA3
-    pond_base: emit pond(edge_aa = false) as spirv10     -- AA pruned; legal on SPIR-V 1.0 compute!
+    pond_aa:   emit pond(edge_aa = true)  as amd_rdna3   // 8x8 compute ddx/ddy legal on RDNA3
+    pond_base: emit pond(edge_aa = false) as spirv10     // AA pruned; legal on SPIR-V 1.0 compute!
 end
 ```
 

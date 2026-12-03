@@ -517,14 +517,17 @@ lex_all:
                 goto .loop
             end
 
-            // Comments: -- or --[=[ ... ]=]
-            if a0:32 == '-' then
+            // Comments: // or /* ... */
+            if a0:32 == '/' then
                 a1 := pos
                 a1 += 1
                 if a1 <u slen then
                     a2 = mem8[src + a1]
-                    if a2:32 == '-' then
-                        goto .do_comment
+                    if a2:32 == '/' then
+                        goto .line_comment
+                    end
+                    if a2:32 == '*' then
+                        goto .block_comment
                     end
                 end
             end
@@ -748,39 +751,10 @@ lex_all:
             pos += 1
             goto .emit_punct
 
-        // ---- Comments: -- and --[=[ ... ]=] ----
-        .do_comment:
-            pos += 2
-            if pos <u slen then
-                a0 = mem8[src + pos]
-                if a0:32 == '[' then
-                    // Check for '='* '['
-                    a1 := pos
-                    a1 += 1
-                    a2 = 0
-                    while a1 <u slen do
-                        a3 = mem8[src + a1]
-                        if a3:32 ~= '=' then
-                            break
-                        end
-                        a1 += 1
-                        a2 += 1
-                    end
-                    if a1 <u slen then
-                        a3 = mem8[src + a1]
-                        if a3:32 == '[' then
-                            // Long-bracket block comment of level a2 (k >= 0)
-                            mem64[stack + frame.sp_line] = line
-                            mem64[stack + frame.sp_k] = a2
-                            pos := a1
-                            pos += 1
-                            goto .bc_scan
-                        end
-                    end
-                end
-            end
-
+        // ---- Comments: // and /* ... */ ----
+        .line_comment:
             // Line comment: skip until '\n' or EOF
+            pos += 2
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == 10 then
@@ -790,8 +764,10 @@ lex_all:
             end
             goto .loop
 
-        .bc_scan:
-            a2 = mem64[stack + frame.sp_k]
+        .block_comment:
+            // Non-nesting block comment: skip until first '*/'
+            mem64[stack + frame.sp_line] = line
+            pos += 2
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == 10 then
@@ -800,30 +776,14 @@ lex_all:
                     lstart := pos
                     t0 = 1
                     mem64[stack + frame.saw_nl] = t0
-                elseif a0:32 == ']' then
-                    // Check for k '=' followed by ']'
-                    t0 := pos
-                    t0 += 1
-                    t0 += a2
-                    if t0 <u slen then
-                        a1 := pos
-                        a1 += 1
-                        a3 = 0
-                        while a3 <u a2 do
-                            a4 = mem8[src + a1]
-                            if a4:32 ~= '=' then
-                                break
-                            end
-                            a1 += 1
-                            a3 += 1
-                        end
-                        if a3 == a2 then
-                            a4 = mem8[src + a1]
-                            if a4:32 == ']' then
-                                pos := a1
-                                pos += 1
-                                goto .loop
-                            end
+                elseif a0:32 == '*' then
+                    a1 := pos
+                    a1 += 1
+                    if a1 <u slen then
+                        a2 = mem8[src + a1]
+                        if a2:32 == '/' then
+                            pos += 2
+                            goto .loop
                         end
                     end
                     pos += 1

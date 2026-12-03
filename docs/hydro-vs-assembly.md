@@ -99,7 +99,7 @@ function now_ns(): u64
     return (ts.tv_sec as u64) * 1_000_000_000 + (ts.tv_nsec as u64)
 end
 
--- Writes up to 64 bytes as lowercase ASCII hex to stdout (zero heap).
+// Writes up to 64 bytes as lowercase ASCII hex to stdout (zero heap).
 function write_hex(bytes: *const u8, len: usize)
     local buf: [128]u8
     for i in 0 ..< len do
@@ -457,8 +457,8 @@ function Arena.remaining(self: *const Arena): usize
     return (self.endp as usize) - (self.cur as usize)
 end
 
--- Allocates `size` bytes aligned to power-of-two `align`. Never aborts.
--- Returns (ptr, true) on success, or (nil, false) on invalid align / OOM.
+// Allocates `size` bytes aligned to power-of-two `align`. Never aborts.
+// Returns (ptr, true) on success, or (nil, false) on invalid align / OOM.
 function Arena.alloc(self: *Arena, size: usize, align: usize): (*u8, bool)
     if align == 0 or (align & (align - 1)) ~= 0 then
         return nil, false
@@ -767,18 +767,18 @@ const IMG_H: u32 = 256
 const OFF_SHADER: usize = 0x1000
 const OFF_FB:     usize = 0x10000
 
--- Shared function: bit-identical across GPU compute kernel AND host CPU verifier!
+// Shared function: bit-identical across GPU compute kernel AND host CPU verifier!
 function xor_pixel(x: u32, y: u32): u32
     return (x & 0xff) | ((y & 0xff) << 8) | (((x ^ y) & 0xff) << 16) | 0xff000000
 end
 
--- Shared uniform struct: verified 4-byte aligned, zero padding, zero CPU/GPU drift
+// Shared uniform struct: verified 4-byte aligned, zero padding, zero CPU/GPU drift
 struct XorUniforms
     width: u32
 end
 const assert(sizeof(XorUniforms) == 4)
 
--- First-class Hydro compute shader lowering directly to Kyogre ShaderIrOp (see hydro-shaders.md)
+// First-class Hydro compute shader lowering directly to Kyogre ShaderIrOp (see hydro-shaders.md)
 shader compute xor_rgba, local=(8, 8, 1), max_vregs=16
     uniform u: XorUniforms @ 0
     buffer writeonly fb: [u32] @ 0
@@ -790,7 +790,7 @@ end
 
 region shaders
     align 128
-    k_xor: emit xor_rgba as gpu.target   -- AOT compilation only; emits static bytes + k_xor.* constants
+    k_xor: emit xor_rgba as gpu.target   // AOT compilation only; emits static bytes + k_xor.* constants
 end
 
 function run_xor_dispatch(
@@ -799,10 +799,10 @@ function run_xor_dispatch(
     cpu_va: *u8,
     gpu_va: u64,
 ): bool
-    -- 1. Explicit transfer: upload pre-compiled native GPU shader binary
+    // 1. Explicit transfer: upload pre-compiled native GPU shader binary
     mem.copy(&cpu_va[OFF_SHADER], &k_xor, k_xor.SIZE)
 
-    -- 2. Explicit descriptors populated from compile-time `k_xor.*` metadata (`..0` zeroes padding)
+    // 2. Explicit descriptors populated from compile-time `k_xor.*` metadata (`..0` zeroes padding)
     local artifact: shir.ShaderArtifact = {
         code_bytes  = k_xor.SIZE,
         instr_units = k_xor.INSTRLEN as u32,
@@ -832,7 +832,7 @@ function run_xor_dispatch(
         ..0
     }
 
-    -- 3. Explicit command recording + CPU write-order fence before submission
+    // 3. Explicit command recording + CPU write-order fence before submission
     if cs.cs_emit_dispatch(pm4_buf, &desc) == 0 then
         return false
     end
@@ -844,7 +844,7 @@ function run_xor_dispatch(
         end
     ]=]
 
-    -- 4. Explicit submission, GPU completion fence wait, and host cache invalidation
+    // 4. Explicit submission, GPU completion fence wait, and host cache invalidation
     local ib_bytes = pm4.pm4_len_bytes(pm4_buf)
     if dxgrt.dxg_submit_and_signal(ctx, gpu_va, ib_bytes, 1) < 0 then
         return false
@@ -861,13 +861,13 @@ end
 function verify_xor_fb(fb: *const u32): u64
     local mismatches: u64 = 0
 
-    -- 1. Independent known-answer (golden) checks catch bugs in `xor_pixel` itself
-    --    (e.g. x=45 (0x2d), y=123 (0x7b), x^y=86 (0x56) -> 0xff567b2d)
+    // 1. Independent known-answer (golden) checks catch bugs in `xor_pixel` itself
+    //    (e.g. x=45 (0x2d), y=123 (0x7b), x^y=86 (0x56) -> 0xff567b2d)
     if fb[(123 * IMG_W + 45) as usize] ~= 0xff567b2d then
         mismatches += 1
     end
 
-    -- 2. Full-image differential check against shared `xor_pixel` catches GPU/lowering divergence
+    // 2. Full-image differential check against shared `xor_pixel` catches GPU/lowering divergence
     for y in 0 ..< IMG_H do
         for x in 0 ..< IMG_W do
             local actual = fb[((y << 8) + x) as usize]

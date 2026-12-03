@@ -1,21 +1,19 @@
--- tests/hydro/fixtures/lex_all.hydro
--- Exercises all 34 Hydro keywords, comments, literals, raw blocks, and operators.
+// tests/hydro/fixtures/lex_all.hydro
+// Exercises all 34 Hydro keywords, C-style comments, literals, raw blocks, and operators.
 
---[[
+/*
     Multi-line block comment
-    with -- line comment inside
-]]
+    with // line comment inside
+*/
 
---[=[
-    Nested long-bracket comment containing ]] and [=[ raw ]=] text
-]=]
+/* inline block comment */ /* non-nesting /* block comment */
 
--- Keywords:
--- and as asm break const continue do
--- else elseif emit end enum export extern
--- false for function if import in local
--- match nil not or pin region return
--- shader struct then true when while
+// Keywords:
+// and as asm break const continue do
+// else elseif emit end enum export extern
+// false for function if import in local
+// match nil not or pin region return
+// shader struct then true when while
 
 and as asm break const continue do
 else elseif emit end enum export extern
@@ -23,16 +21,16 @@ false for function if import in local
 match nil not or pin region return
 shader struct then true when while
 
--- Numeric, char, and string literals
+// Numeric, char, and string literals
 0 42 1_000_000 0xdead_beef 0b1010_0101 'A' '\n' "hello\n\t\"world\""
 
--- Raw payload block
+// Raw payload block
 [=[
-    // raw kyogre asm payload with -- and end
+    // raw kyogre asm payload with /* block */ and end
     mov x0, 42
 ]=]
 
--- Punctuation & operators
+// Punctuation & operators
 ( ) [ ] { } , ; : . .* .. ..< @
 + - * / % & | ^ ~ << >>
 = == ~= < <= > >=

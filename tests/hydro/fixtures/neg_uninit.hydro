@@ -1,4 +1,4 @@
--- Negative fixture: use of uninitialized scalar local
+// Negative fixture: use of uninitialized scalar local
 function bad_uninit(): u64
     local x: u64
     return x

@@ -1,5 +1,5 @@
--- Negative fixture: unterminated block comment
---[[ this comment never closes
+// Negative fixture: unterminated block comment
+/* this comment never closes
 function f(): u64
     return 0
 end

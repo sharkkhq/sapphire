@@ -31,7 +31,7 @@ Omitting `-o`/`--output` writes output to `stdout`. `-t`/`--target` defaults to 
 | `defs.asm` | Frozen `State`, `Token`, `AstNode`, `TypeDesc`, `Sym` structs & constants (0 bytes) |
 | `spine.asm` | Dual-arch ELF64 header, `_start`, 64 MiB `mmap` arena init, `pin state` |
 | `sys.asm` | Linux syscalls, bump allocator, string/slice helpers, single-pass `OutBuf` (`out_cstr`/`out_u64`), diagnostics |
-| `lexer.asm` | Full 34-keyword LUT-driven Hydro lexer (256-byte char-class & hex LUTs, zero-frame leaf `lookup_kw`, `--`, `--[[...]]`, `--[=[...]=]`, `[=[...]=]`, ints, chars, strings, ops) |
+| `lexer.asm` | Full 34-keyword LUT-driven Hydro lexer (256-byte char-class & hex LUTs, zero-frame leaf `lookup_kw`, `//`, `/* ... */`, `[=[...]=]`, ints, chars, strings, ops) |
 | `parser.asm` | LL(1) decl/stmt + Pratt expression parser -> flat arena `AstNode[]` |
 | `sema.asm` | 2048-bucket FNV-1a hash-chain active scopes, O(locals) `close_scope`, `layout=c` struct sizing/offsets, type, const-eval, & definite-init checker |
 | `emit.asm` | Tier-0 readable Kyogre `.asm` emitter (`struct`, `contract`, `do portable`, `frame`) with exact spill sizing, leaf elision, direct branches, and simple RHS fast paths |

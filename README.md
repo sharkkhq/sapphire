@@ -161,7 +161,7 @@ export "c" function move_origin(): u64
     pt.x = 3
     pt.y = 7
     translate(&pt, 4, 6)
-    return pt.x + pt.y   -- 20
+    return pt.x + pt.y   // 20
 end
 ```
 
@@ -192,7 +192,7 @@ export "c" function hydro_main(): u64
     if fib(10) ~= TARGET then
         return 1
     end
-    return sum_without_two(6)   -- 13
+    return sum_without_two(6)   // 13
 end
 ```
 

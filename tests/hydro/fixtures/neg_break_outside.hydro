@@ -1,4 +1,4 @@
--- Negative fixture: break outside any loop
+// Negative fixture: break outside any loop
 function bad_break(): u64
     break
     return 0

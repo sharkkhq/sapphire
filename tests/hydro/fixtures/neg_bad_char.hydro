@@ -1,4 +1,4 @@
--- Negative fixture: illegal character
+// Negative fixture: illegal character
 function bad(): u64
     return $
 end

@@ -12,7 +12,7 @@
 **Hydro** is a freestanding systems language layered directly over the entire Kyogre stack (CPU assembly + GPU shader IR):
 
 - **Spiritually our own C:** zero runtime, zero GC, zero hidden allocations, explicit memory layout, typed pointers, manual stack/arena lifetimes, deterministic C ABI and ELF64/flat-binary interop, and first-class inline assembly.
-- **Aesthetically Lua:** keyword-delimited blocks (`function ... end`, `if ... then ... elseif ... else ... end`, `while ... do ... end`, `for ... do ... end`), `local` bindings, `~=` inequality, `and`/`or`/`not` boolean logic, `--` comments, `[=[ ... ]=]` raw payloads, multiple return values, record literals, and `:` method call sugar.
+- **Aesthetically Lua:** keyword-delimited blocks (`function ... end`, `if ... then ... elseif ... else ... end`, `while ... do ... end`, `for ... do ... end`), `local` bindings, `~=` inequality, `and`/`or`/`not` boolean logic, `[=[ ... ]=]` raw payloads, multiple return values, record literals, and `:` method call sugar (paired with C-style `//` and `/* ... */` comments matching Kyogre).
 - **Practically extremely thin over Kyogre:** CPU code lowers directly into readable **Kyogre `.asm`** (`do portable`, `frame`, `contract`, `struct`, `region`, `pin`, `emit`); GPU shaders lower directly into Kyogre's existing 70-opcode **`ShaderIrOp[]`** (`adreno_a7xx`, `amd_rdna2/3`, `spirv10`, `shader_ir`).
 
 ### Owning the Entire Stack: Five Core Principles
@@ -58,9 +58,9 @@ Kyogre assembly's core invariant is *"abstract notation, never machine behavior.
 
 | Element | Hydro Syntax | Notes |
 |---|---|---|
-| Line comment | `-- comment` | Visually separates Hydro from embedded Kyogre `.asm` (`//`). |
-| Block comment | `--[[ ... ]]`, `--[=[ ... ]=]` | Lua long-bracket levels (`=`, `==`, ...) allow commenting out nested raw `asm` blocks cleanly. |
-| Raw payload | `[=[ ... ]=]` | Used for inline `asm` and `shader` blocks so Hydro's lexer and Kyogre's lexer never collide over `--`, `//`, or nested `end`. |
+| Line comment | `// comment` | Same C-style line comments as Kyogre `.asm`. Ends at newline or EOF. |
+| Block comment | `/* ... */` | Same non-nesting C-style block comments as Kyogre `.asm`. Ends at the first `*/`; unterminated `/*` is an error at its opening line. |
+| Raw payload | `[=[ ... ]=]` | Used for inline `asm` blocks so Hydro's lexer and Kyogre's lexer never collide over comments or nested `end`. |
 | Statements | Newline- or `;`-separated | Semicolons optional (Lua style). Whitespace and indentation are free. |
 | Identifiers | `[A-Za-z_][A-Za-z0-9_]*` | Case-sensitive. |
 | Integer literals | `42`, `0x2a`, `0b101010`, `1_000_000`, `'A'` | Untyped compile-time integers, range-checked against target type at use. |
@@ -196,9 +196,9 @@ end
 
 ```lua
 local count: u64 = 0
-local tok = lexer.tok_ptr(toks, pos)        -- type inferred from RHS (*Token)
-local node, ok = arena:alloc(64, 16)        -- 2-value return binding (exact arity)
-local buf: [256]u8                          -- uninitialized stack storage
+local tok = lexer.tok_ptr(toks, pos)        // type inferred from RHS (*Token)
+local node, ok = arena:alloc(64, 16)        // 2-value return binding (exact arity)
+local buf: [256]u8                          // uninitialized stack storage
 ```
 
 - **Definite initialization:** Reading a scalar `local` before it is assigned on every incoming control-flow path is a compile error. Uninitialized aggregates (`local buf: [256]u8` or `local hdr: Header`) are permitted so callers can pass `&buf[0]` or `&hdr` to an initializer without forcing hidden zero-fills.
@@ -210,7 +210,7 @@ local buf: [256]u8                          -- uninitialized stack storage
 ```lua
 local node, ok = arena:alloc(64, 16)
 if ok then
-    -- ...
+    // ...
 else
     return nil
 end
@@ -219,7 +219,7 @@ while pos < ntoks do
     pos += 1
 end
 
--- Post-tested loop (when needed on CPU):
+// Post-tested loop (when needed on CPU):
 while true do
     cursor += 1
     if cursor.* == 0 then break end
@@ -234,7 +234,7 @@ end
 Lua's `for i = 0, n - 1` underflows catastrophically when `n == 0` on unsigned `usize`. Hydro provides one clean, overflow-free range loop:
 
 ```lua
-for i in 0 ..< n do          -- half-open [0, n): 0 iterations when n == 0
+for i in 0 ..< n do          // half-open [0, n): 0 iterations when n == 0
     sum += arr[i]
 end
 ```
@@ -290,7 +290,7 @@ function add_pair(a: u64, b: u64): u64
 end
 
 function Arena.alloc(self: *Arena, size: usize, align: usize): (*u8, bool)
-    -- returns (ptr, ok) in abi.ret0, abi.ret1
+    // returns (ptr, ok) in abi.ret0, abi.ret1
 end
 ```
 
@@ -309,9 +309,9 @@ function Arena.reset(self: *Arena)
     self.cur = self.base
 end
 
--- Call sites:
-arena_ptr:reset()    -- arena_ptr has type *Arena -> Arena.reset(arena_ptr)
-my_arena:reset()     -- my_arena is an addressable Arena lvalue -> Arena.reset(&my_arena)
+// Call sites:
+arena_ptr:reset()    // arena_ptr has type *Arena -> Arena.reset(arena_ptr)
+my_arena:reset()     // my_arena is an addressable Arena lvalue -> Arena.reset(&my_arena)
 ```
 
 - Receiver resolution is purely static on the receiver's type (`T` or `*T`).
@@ -428,8 +428,8 @@ end
 ### 8.1 Modules, Exports, and External Declarations
 
 ```lua
-import "std/types.asm" as types         -- imports Kyogre structs & constants directly
-import "src/lexer.hydro" as lexer       -- imports another Hydro module
+import "std/types.asm" as types         // imports Kyogre structs & constants directly
+import "src/lexer.hydro" as lexer       // imports another Hydro module
 
 const EXPR_INT: u64 = 1
 
@@ -466,13 +466,13 @@ region ram, address=0x80000000
 end
 
 region text
-    -- Hydro functions emitted here in deterministic source order
+    // Hydro functions emitted here in deterministic source order
 end
 
 const if target.arch == .x86 then
-    -- x86-specific declarations or helpers
+    // x86-specific declarations or helpers
 elseif target.arch == .aarch64 then
-    -- aarch64-specific declarations or helpers
+    // aarch64-specific declarations or helpers
 end
 ```
 
@@ -480,7 +480,7 @@ end
 
 ### 8.3 Embedded Assembly (`asm`) and Portable GPU Shaders (`shader`)
 
-To avoid any lexer collision between Hydro (`--`, `end`) and Kyogre (nested `if ... end`, `//`), inline assembly uses Lua's long-bracket raw payload `[=[ ... ]=]`:
+To avoid any lexer collision between Hydro and Kyogre (e.g. nested `if ... end`), inline assembly uses Lua's long-bracket raw payload `[=[ ... ]=]`:
 
 #### Inline Fallthrough Assembly (Inside a Function)
 
@@ -547,7 +547,7 @@ struct Arena
     base: *u8
 end
 
--- Allocates `size` bytes aligned to 8 bytes. Returns (ptr, true) or (nil, false).
+// Allocates `size` bytes aligned to 8 bytes. Returns (ptr, true) or (nil, false).
 function Arena.alloc8(self: *Arena, size: usize): (*u8, bool)
     if size == 0 then
         return nil, false
@@ -759,10 +759,10 @@ Summary of key choices refined by rubber-ducking against **GPT-6.2 Sol** and **G
 | **Range `for` loop** | Half-open `for i in lo ..< hi do` only (use `while` for custom strides or `T_MAX` inclusive loops). | Lua's `for i = 0, n - 1` (unsigned underflow bug when `n == 0`); `..=` (adds a second pre-increment CFG path just for `T_MAX`). |
 | **Struct default layout** | Default `layout=c`; compiler always emits explicit attribute + `assert` checks in `.asm` (contextual `, packed` deferred to v1). | Default `packed` (breaks C interop and causes unaligned AArch64 faults); requiring `layout=c` on every struct. |
 | **Method declaration** | Explicit `function Arena.alloc(self: *Arena, ...)` + Lua call-site sugar `a:alloc(...)`. | Implicit `self` via `function Arena:alloc(...)` (hides whether receiver is `T`, `*T`, or `*const T`). |
-| **Inline `asm` & `shader`** | Lua long-bracket raw payload for fallthrough `asm portable (...) [=[ ... ]=]`; native Hydro blocks for [`shader`](hydro-shaders.md); whole-routine raw asm/shaders live in `.asm` modules. | Bare `asm ... end` (lexer collision with Kyogre's `//` and nested `end`); duplicating `.asm` files inside `.hydro` via `asm function`/`shader raw`. |
+| **Inline `asm` & `shader`** | Lua long-bracket raw payload for fallthrough `asm portable (...) [=[ ... ]=]`; native Hydro blocks for [`shader`](hydro-shaders.md); whole-routine raw asm/shaders live in `.asm` modules. | Bare `asm ... end` (lexer collision with Kyogre's nested `end`); duplicating `.asm` files inside `.hydro` via `asm function`/`shader raw`. |
 | **Type conversions** | Explicit `expr as Type` (`start as *u8`). | Function-call casts `*u8(start)` (clashes visually with pointer/call syntax). |
 | **Multiple returns & C ABI** | Up to 2 scalar returns (`abi.ret0..ret1`) in private convention; C boundary capped at 0–1 scalar return. | General N-value tuples or pretending 2-reg returns match C ABI structs (breaks on Win64 and mismatches SysV/AAPCS64 struct classification). |
-| **Comments** | `--` and `--[[ ... ]]` / `--[=[ ... ]=]`. | `//` and `/* */` (uncanny next to `function ... end`, and blurs the visual boundary with raw Kyogre `.asm`). |
+| **Comments** | `//` and non-nesting `/* ... */` (same as Kyogre `.asm`). | `--` and `--[[ ... ]]` / `--[=[ ... ]=]` (inconsistent with Kyogre's comment syntax across the same toolchain). |
 | **Compile-time flow & assertions** | Unified `const if` (`target.arch`/`abi`/`gpu`), `const assert(sizeof(T) == ...)`, shader header params. | Separate `if_arch`/`if_abi`/`if_gpu`, `T.SIZE`, `static_assert`, and `feature` keywords (redundant spellings). |
 | **Shared CPU/GPU helpers** | Single `function` keyword with reachable-domain checking. | Separate `pure function` and `shader function` keywords (redundant with domain reachability checking). |
 | **Bit patterns, `defer`, `[]T` slices** | Cut `<r:8, g:8>` (Pratt/delimiter parser hazard); defer `defer`, nominal `type`, and `[]T` slices (see [`hydro-complexity-audit.md`](hydro-complexity-audit.md)). | Angle-bracket `<...>` collides with `>`, `>>`, and `:`; `defer` is CPU-only exit-edge complexity for v1; `[]T` eats 2 of 6 GP arg regs and both `ret0..ret1` slots. |

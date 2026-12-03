@@ -167,7 +167,7 @@ struct PondParams
 end
 const assert(sizeof(PondParams) == 8)
 
--- One `function` spelling: works on BOTH GPU (inlined into ShaderIrOp) and CPU!
+// One `function` spelling: works on BOTH GPU (inlined into ShaderIrOp) and CPU!
 function pack_rgba(r: u32, g: u32, b: u32): u32
     return (r & 0xff) | ((g & 0xff) << 8) | ((b & 0xff) << 16) | 0xff000000
 end
