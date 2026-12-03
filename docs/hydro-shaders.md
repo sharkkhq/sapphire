@@ -1,6 +1,6 @@
-# Hydro Shader Language — Draft Specification
+# Hydro Shader Language — Specification
 
-> **Status:** Draft design document (specification only; not implemented).  
+> **Status:** Design specification (**not yet implemented** in `./hydro`). The CPU Tier-0 Hydro compiler is implemented and tested in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make test-hydro`), and Kyogre's underlying `ShaderIrOp` assembler and GPU backends (`std/gpu/shader_ir.asm`, `adreno_a7xx`, `amd_rdna2/3`, `spirv10`) are already implemented; native `.hydro` `shader ... end` and `emit` lowering are planned for a later phase.  
 > **Companion Docs:** [`hydro-language.md`](hydro-language.md) (unified Hydro spec), [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (CPU/GPU application comparisons), [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (complexity triage & Before/After audit), [`portable-gpu-shaders.md`](portable-gpu-shaders.md) (existing Kyogre `shader` assembly & `ShaderIrOp` backend matrix).  
 > **Inspiration & Review:** Inspired by the leanest GPU-first ergonomic ideas from **Shokado / Bento** (`shokado.org`), tuned to Hydro's bare-metal + Lua aesthetic and mapped directly onto Kyogre's existing 70-opcode `ShaderIrOp` (`std/gpu/shader_ir.asm`). Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon**.
 

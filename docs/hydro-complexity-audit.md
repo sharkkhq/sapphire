@@ -1,6 +1,6 @@
 # Hydro Syntax & Complexity Audit
 
-> **Status:** Draft design audit (paired with [`hydro-language.md`](hydro-language.md), [`hydro-shaders.md`](hydro-shaders.md), and [`hydro-vs-assembly.md`](hydro-vs-assembly.md)).  
+> **Status:** Design audit (paired with [`hydro-language.md`](hydro-language.md), [`hydro-shaders.md`](hydro-shaders.md), and [`hydro-vs-assembly.md`](hydro-vs-assembly.md)). The 34-keyword lexical surface finalized here is **implemented and tested** in [`tools/hydro/lexer.asm`](../tools/hydro/lexer.asm) (`tests/hydro/fixtures/lex_all.hydro`), and the core Tier-0 CPU compiler (`./hydro`) is live in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make advise-hydro`, `make test-hydro`); remaining v0 constructs (`enum`/`match`, `import`/`pin`/`region`, methods, record literals, `const if`/`const for`, GPU `shader`/`emit`) remain queued for upcoming phases.  
 > **Reviewers:** Rubber-ducked independently against **GPT-6.2 Sol** and **Gemini 4 Neon**.  
 > **Result:** Keyword surface pruned from **47+ reserved keywords down to 34** (leaner than C99's 37, Zig's 47, and Rust's 52), eliminating every redundant spelling, removing the `<...>` angle-bracket parser hazard, and collapsing three function forms into one.
 

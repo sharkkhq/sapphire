@@ -1,6 +1,6 @@
 # Writing Applications: Kyogre Assembly vs. Hydro
 
-> **Status:** Draft design comparison (paired with [`hydro-language.md`](hydro-language.md), [`hydro-shaders.md`](hydro-shaders.md), and [`hydro-complexity-audit.md`](hydro-complexity-audit.md)).  
+> **Status:** Language comparison (paired with [`hydro-language.md`](hydro-language.md), [`hydro-shaders.md`](hydro-shaders.md), and [`hydro-complexity-audit.md`](hydro-complexity-audit.md)). A Tier-0 CPU Hydro compiler (`./hydro`) is implemented and tested in [`tools/hydro/`](../tools/hydro/README.md) (`make hydro`, `make advise-hydro`, `make test-hydro`). The application examples below illustrate the **full target Hydro language**, including features specified for upcoming phases (`import`, `pin`, `:method` sugar, `match`, record literals `{ ..., ..0 }`, `const if`, typed inline `asm portable (...)`, and GPU `shader`/`emit`).  
 > **Purpose:** Show concrete, real-world application code taken directly from this repository — written in **current Kyogre assembly** vs. **Hydro** — and highlight what disappears (register bookkeeping, duplicated per-arch contracts, manual struct-offset plumbing, argument shuffling) versus what stays identical (zero runtime, exact memory layout, `shader ... end`, `region`/`emit`, and `kyogre advise --contracts --strict` proofs).
 
 ---

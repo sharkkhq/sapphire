@@ -1,8 +1,8 @@
-# Hydro — Draft Language Specification
+# Hydro — Language Specification
 
-> **Status:** Draft design document (specification only; not implemented).  
+> **Status:** Living specification with an active **Tier-0 CPU compiler implementation** in [`tools/hydro/`](../tools/hydro/README.md) (`./hydro`, pure portable Kyogre assembly targeting `aapcs64` and `sysv_x64`; build with `make hydro`, prove contracts with `make advise-hydro`, test end-to-end with `make test-hydro`). See [Section 12](#12-implementation-status--phased-roadmap) for the exact boundary between what is **implemented today** and what is **specified for upcoming phases**.  
 > **Language:** **Hydro** (`.hydro`) — a unified Lua-aesthetic systems & GPU language layered directly over Kyogre assembly and Kyogre's portable `ShaderIrOp`.  
-> **Companion Docs:** [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (side-by-side application comparisons) · [`hydro-shaders.md`](hydro-shaders.md) (GPU shader bindings, lowering, and occupancy rules) · [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (simplicity triage & Before/After audit).  
+> **Companion Docs:** [`hydro-vs-assembly.md`](hydro-vs-assembly.md) (side-by-side application comparisons) · [`hydro-shaders.md`](hydro-shaders.md) (GPU shader bindings, lowering, and occupancy rules — planned) · [`hydro-complexity-audit.md`](hydro-complexity-audit.md) (simplicity triage & Before/After audit) · [`tools/hydro/README.md`](../tools/hydro/README.md) (compiler architecture & CLI).  
 > **Design Review:** Concepts rubber-ducked against **GPT-6.2 Sol** and **Gemini 4 Neon** across four passes (including a final complexity audit cutting the surface from 47+ to **34 keywords**).
 
 ---
@@ -346,32 +346,32 @@ end
 
 ```text
 source.hydro
-  │  1. Lexer & LL(1)/Pratt Parser
-  │  2. Type & Definite-Initialization Checker
-  │  3. Tiny Typed CFG IR (basic blocks, virtual temps, explicit loads/stores)
-  │  4. Deterministic Lowerer (target ABI profile + active pin set)
+  │  1. LUT-Driven Lexer & LL(1)/Pratt Parser (`tools/hydro/lexer.asm`, `parser.asm`)
+  │  2. Semantic, Layout & Definite-Init Checker (`tools/hydro/sema.asm`)
+  │  3. Tier-0 Direct AST Lowerer (`tools/hydro/emit.asm`)  [Tier-1 Typed CFG IR: planned]
   ▼
-source.asm   (readable Kyogre assembly: struct, pin, contract, region, do portable, frame)
+source.asm   (readable Kyogre assembly: struct, contract, do portable, frame)
   │
-  ├─► kyogre asm --abi <profile> [--format raw|elf64-obj] [--gc] [--list] [--map]
+  ├─► kyogre as --abi <profile> [--format raw|elf64-obj] [--gc] [--list] [--map]
   └─► kyogre advise --abi <profile> --contracts --strict   (translation validation)
 ```
 
 ### 7.2 Register Allocation & Frame Policy (Two-Stage Evolution)
 
-A pure lexical register allocator breaks down on loops, joins, and live-across-call boundaries; conversely, a full SSA/graph-coloring backend contradicts the "extremely thin" mandate. Hydro uses a **tiny typed CFG IR** with two deterministic lowering tiers (identical source semantics):
+A pure lexical register allocator breaks down on loops, joins, and live-across-call boundaries; conversely, a full SSA/graph-coloring backend contradicts the "extremely thin" mandate. Hydro separates a simple **Tier-0** emitter (implemented today in `tools/hydro/emit.asm`) from a planned **Tier-1** linear-scan pass over a tiny typed CFG IR (identical source semantics):
 
-#### Tier 0 — Reference Lowerer (v0 Default)
-1. **Address-taken and aggregate locals** always live in named `frame locals(...)` slots (e.g., `frame.tok`, `frame.hdr`), giving stable stack addresses via `addr_stack`.
-2. **Frameless-leaf fast path:** If a function makes no calls, has no address-taken/aggregate locals, and its parameters + scalar locals + required scratch fit in the volatile pool (`abi.arg0..arg5`, `abi.t0..t1`), Hydro emits **zero `frame` prologue/epilogue** (`stack_max 0`, `stack_net 0`).
-3. **General functions (Stack-Home + Block-Local Forwarding):**
-   - Each scalar local gets a readable stack home in `frame locals(...)` (`frame.pos`, `frame.node`).
-   - Within a basic block, expression evaluation uses a deterministic volatile scratch stack (`abi.t0`, `abi.t1`, plus free `abi.arg*`) and forwards live local values in registers until a call or block terminator.
+#### Tier 0 — Reference Lowerer (Implemented in `tools/hydro/emit.asm`)
+1. **Address-taken and aggregate locals** always live in named `frame locals(...)` slots, giving stable stack addresses via `addr_stack`.
+2. **Frameless / `lr`-free leaf elision:** Call-free leaf functions omit `abi.lr` saves, and leaf functions with no stack locals or spill demand emit **zero `frame` prologue/epilogue** (`stack_max 0`, `stack_net 0`).
+3. **General functions (Stack-Home + Exact Spill Sizing):**
+   - Each scalar local gets a readable stack home in `frame locals(...)`, sized in a single O(AST) pass.
+   - An exact spill-slot depth pre-pass computes the true expression spill demand (`e0..eN`), avoiding fixed spill limits and minimizing frame sizes.
+   - Direct conditional branches for `if`/`elseif`/`while` (signed/unsigned aware), immediate/local RHS fast paths, direct argument passing for call-free args, and dead tail `goto .ret` elision keep emitted `.asm` compact and readable.
    - Scratch registers never survive across `invoke` / `invoke_ind`.
-   - Every `return` inside a `frame` jumps to a single shared `.ret` label immediately before the `frame`'s `end`, followed by `ret`.
+   - Non-tail `return` statements inside a `frame` jump to a shared `.ret` label immediately before the `frame`'s `end`, followed by `ret`.
 
-#### Tier 1 — Deterministic Linear Scan (v1 Optimization)
-- Computes CFG liveness over the exact same tiny IR and promotes hot call-crossing scalar locals into callee-saved registers (`abi.s0..sK`, where `K` excludes any `pin`-reserved physical registers on the active target profile).
+#### Tier 1 — Deterministic Linear Scan (Planned Optimization)
+- Computes CFG liveness over a tiny typed CFG IR and promotes hot call-crossing scalar locals into callee-saved registers (`abi.s0..sK`, where `K` excludes any `pin`-reserved physical registers on the active target profile).
 - Spills to named `frame locals(...)` slots only when live pressure exceeds the available pool, and weighs callee-saved prologue/epilogue cost against single-use spills.
 - Preserves 100% deterministic, readable `.asm` output and passes the exact same `kyogre advise --contracts --strict` gate.
 
@@ -531,6 +531,8 @@ Whenever hand-allocated `v0..v31` shader control is desired, keep the raw Kyogre
 ---
 
 ## 9. Worked Examples (Hydro -> Lowered Kyogre `.asm`)
+
+> *Note:* The examples below illustrate full-language target syntax and lowering (including features queued for upcoming phases such as `T.method` / `:` syntax, `enum`/`match`, `pin`, and Tier-1 linear-scan register promotion). For live programs compiled and executed by `./hydro` today, see [`tests/hydro/fixtures/e2e_suite.hydro`](../tests/hydro/fixtures/e2e_suite.hydro) and [`tests/hydro/fixtures/regressions.hydro`](../tests/hydro/fixtures/regressions.hydro).
 
 ### 9.1 Frameless Leaf with Multi-Return: `Arena.alloc8`
 
@@ -767,12 +769,15 @@ Summary of key choices refined by rubber-ducking against **GPT-6.2 Sol** and **G
 
 ---
 
-## 12. Proposed Phased Roadmap (Informational)
+## 12. Implementation Status & Phased Roadmap
 
-This document is a **design draft only**. If adopted for implementation, a clean staged rollout is:
+A freestanding, zero-libc Hydro compiler (`./hydro`) is implemented in pure portable Kyogre assembly in [`tools/hydro/`](../tools/hydro/README.md) and verified on both `aapcs64` and `sysv_x64` (`make hydro`, `make advise-hydro`, `make test-hydro`).
 
-1. **Phase 0 — Grammar & Typechecker Prototype:** Lexer, parser, typechecker, definite-init pass, and AST pretty-printer with negative diagnostics fixtures.
-2. **Phase 1 — Tier 0 Lowerer (`sysv_x64` + `aapcs64`):** Emit readable Kyogre `.asm` for scalars, pointers, structs, control flow, `match`, 2-value returns, `pin`, and auto-generated `contract` blocks. Acceptance gate: `kyogre advise --contracts --strict` passes on both profiles + native/emulated runtime parity tests on `std/arena` and `src/expr` slices.
-3. **Phase 2 — Inline `asm`, `shader`, and `region`/`emit` Pass-Through:** Raw `[=[ ... ]=]` payload lowering, explicit I/O/clobber checking, and GPU shader metadata integration.
-4. **Phase 3 — Tier 1 Linear Scan & Self-Host Evaluation:** Add deterministic linear scan over the CFG IR, measure byte/instruction deltas against hand-ported `src/expr.asm`, and evaluate writing the Hydro frontend itself in Hydro/Kyogre.
-5. **Phase 4 — Extended Profiles & v1 Features:** `win64_x64` / `win64_a64` profiles, `f32`/`f64` scalar arithmetic, explicit `union`, and portable checked/unchecked division recipes.
+| Phase | Status | Scope |
+|---|---|---|
+| **Phase 0 — Frontend Core** | **Implemented** | Dual-arch ELF64 spine + 64 MiB bump arena (`spine.asm`, `sys.asm`), full 34-keyword LUT-driven lexer (`lexer.asm`), LL(1)/Pratt parser (`parser.asm`), 2048-bucket FNV-1a hash-chain semantic/layout/const-eval/definite-init checker (`sema.asm`), CLI (`compile`/`lex`/`parse`/`check`), and negative diagnostic fixtures (`tests/hydro/fixtures/neg_*.hydro`). |
+| **Phase 1 — Tier-0 Dual-ABI Emitter** | **Implemented (Core)** | Readable Kyogre `.asm` emitter (`emit.asm`) for `const`, `const assert`, `struct` (`layout=c`), `sizeof`/`alignof`/`offsetof`, scalars, pointers (`*T`, `*const T`, `&x`, `p.*`, single-level `p.field`), arrays (`[N]T`, `p[i]`), `as` casts, `if`/`elseif`/`else`, `while`, `for ..<`, `break`/`continue`, short-circuit `and`/`or`, compound assignments, 0/1/2-value `return`, `export "c"`, `extern "c"|"asm"`, and raw `asm [=[ ... ]=]`. Includes exact spill-slot sizing, leaf elision, direct branches, simple RHS fast paths, byte-identical cross-host `.asm` emission, strict dual-ABI `kyogre advise` proofs, and native + QEMU execution (`e2e_suite.hydro`, `regressions.hydro`). |
+| **Phase 1b — Remaining v0 CPU Syntax** | **Planned** | `enum`, `match`/`when`, context-inferred `.Variant`, `import ... as ...`, `pin`, `region`, `const if`/`const for`, `T.method` / `x:method` sugar, record literals `{ ..., ..0 }`, and call-site 2-value destructuring (`local p, ok = f(...)`). |
+| **Phase 2 — Typed Inline `asm` & GPU Shaders** | **Planned** | Typed `asm portable (in(...), out(...), clobber(...)) [=[ ... ]=]` I/O checking, fixed 32-bit vectors (`u32x2..4`, `i32x2..4`, `f32x2..4`) + swizzles, and native `.hydro` `shader ... end` / `emit` lowering to `ShaderIrOp[]` ([`hydro-shaders.md`](hydro-shaders.md)). |
+| **Phase 3 — Tier-1 Linear Scan & Self-Host** | **Planned** | Tiny typed CFG IR + deterministic linear-scan register allocation (`abi.s*` promotion), byte/instruction delta benchmarks against hand-written `src/*.asm`, and self-hosting evaluation. |
+| **Phase 4 — Extended Profiles & v1 Features** | **Planned** | `win64_x64` / `win64_a64` / Darwin profiles, CPU scalar `f32`/`f64` arithmetic, `defer`, function pointer types, contextual `, packed` structs, explicit `union`, and portable checked/unchecked division recipes. |
