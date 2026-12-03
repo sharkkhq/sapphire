@@ -22,13 +22,11 @@
     "modules": [
       {
         "as": "core_decl",
-        "src": "src/core_decl.asm",
-        "append": "tests/difftest/fixtures/wp_contracts/wp9_core_decl_deferred.asm"
+        "src": "src/core_decl.asm"
       },
       {
         "as": "core_abi",
-        "src": "src/core_abi.asm",
-        "append": "tests/difftest/fixtures/wp_contracts/wp9_core_abi_deferred.asm"
+        "src": "src/core_abi.asm"
       }
     ],
     "expected": {
@@ -62,8 +60,7 @@
     "modules": [
       {
         "as": "core_emit",
-        "src": "src/core_emit.asm",
-        "prepend": "tests/difftest/fixtures/wp_contracts/wp10_core_emit_deferred.asm"
+        "src": "src/core_emit.asm"
       }
     ],
     "expected": {
@@ -94,8 +91,7 @@
     "modules": [
       {
         "as": "core",
-        "src": "src/core.asm",
-        "prepend": "tests/difftest/fixtures/wp_contracts/wp11_core_deferred.asm"
+        "src": "src/core.asm"
       }
     ],
     "expected": {
@@ -130,6 +126,38 @@
     ],
     "expected": {
       "frames.": 31
+    },
+    "require_zero_findings": true,
+    "seed_mode": "counts"
+  },
+  {
+    "id": "wp13",
+    "label": "WP13 ext (88/88)",
+    "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp12_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"src/ieee.asm\" as ieee",
+      "include once \"src/lexer.asm\" as lexer",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_a64.asm\" as a64_enc",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_x86.asm\" as x86_enc",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_core.asm\" as core",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_cabi.asm\" as core_abi",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_cdecl.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_cemit.asm\" as core_emit",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_dbg.asm\" as debug_info",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp13_stub_frames.asm\" as frames",
+      "include once \"src/expr.asm\" as expr"
+    ],
+    "modules": [
+      {
+        "as": "ext",
+        "src": "src/ext.asm"
+      }
+    ],
+    "expected": {
+      "ext.": 88
     },
     "require_zero_findings": true,
     "seed_mode": "counts"
@@ -181,8 +209,7 @@
     "modules": [
       {
         "as": "x86_x87",
-        "src": "src/x86_x87.asm",
-        "append": "tests/difftest/fixtures/wp_contracts/wp15_x86_x87_deferred.asm"
+        "src": "src/x86_x87.asm"
       },
       {
         "as": "x86_dis",
