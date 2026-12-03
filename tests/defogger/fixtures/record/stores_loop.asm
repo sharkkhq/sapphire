@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/record/stores_loop.asm — Deterministic loop + stores + stack + SIMD + SYS_WRITE
+// tests/defogger/fixtures/record/stores_loop.asm — Deterministic loop + stores + stack + SIMD + SYS_WRITE
 // Pure Kyogre x86-64 ELF64 fixture for Tier A audit recorder & reverse-debugging oracle tests.
 
 bits 64

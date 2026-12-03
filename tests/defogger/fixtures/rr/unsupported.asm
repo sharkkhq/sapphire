@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/unsupported.asm — Unsupported syscall fixture (fork -> must be cleanly refused)
+// tests/defogger/fixtures/rr/unsupported.asm — Unsupported syscall fixture (fork -> must be cleanly refused)
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/gpuisa/harness.asm — Native x86-64 freestanding ELF test & benchmark driver for GPU ISA decoders
+// tests/defogger/fixtures/gpuisa/harness.asm — Native x86-64 freestanding ELF test & benchmark driver for GPU ISA decoders
 // Usage:
 //   harness unit
 //   harness rdna <1030|1032|1036|1100> <input.bin> [wave64]
@@ -10,19 +10,19 @@
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "tools/kdb/arch/gpu/api.asm" as gapi
-import "tools/kdb/arch/gpu/rdna/types.asm" as rt
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rtbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rd
-import "tools/kdb/arch/gpu/rdna/format.asm" as rf
-import "tools/kdb/arch/gpu/ir3/types.asm" as it
-import "tools/kdb/arch/gpu/ir3/tables.asm" as itbl
-import "tools/kdb/arch/gpu/ir3/decode.asm" as id
-import "tools/kdb/arch/gpu/ir3/format.asm" as ifmt
-import "tools/kdb/arch/gpu/spirv/types.asm" as st
-import "tools/kdb/arch/gpu/spirv/tables.asm" as stbl
-import "tools/kdb/arch/gpu/spirv/decode.asm" as sd
-import "tools/kdb/arch/gpu/spirv/format.asm" as sf
+import "tools/defogger/arch/gpu/api.asm" as gapi
+import "tools/defogger/arch/gpu/rdna/types.asm" as rt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rtbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
+import "tools/defogger/arch/gpu/rdna/format.asm" as rf
+import "tools/defogger/arch/gpu/ir3/types.asm" as it
+import "tools/defogger/arch/gpu/ir3/tables.asm" as itbl
+import "tools/defogger/arch/gpu/ir3/decode.asm" as id
+import "tools/defogger/arch/gpu/ir3/format.asm" as ifmt
+import "tools/defogger/arch/gpu/spirv/types.asm" as st
+import "tools/defogger/arch/gpu/spirv/tables.asm" as stbl
+import "tools/defogger/arch/gpu/spirv/decode.asm" as sd
+import "tools/defogger/arch/gpu/spirv/format.asm" as sf
 
 bits 64
 org 0x400000

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# tests/kdb/test_shaderprov.sh — End-to-end GPU shader provenance test suite
+# tests/defogger/test_shaderprov.sh — End-to-end GPU shader provenance test suite
 # Verifies:
 #   1. All 5 GPU targets (amd_rdna2, amd_rdna3, adreno_a7xx, spirv10, shader_ir)
-#      decode 100% of emitted instructions via tools/kdb/arch/gpu decoders and
+#      decode 100% of emitted instructions via tools/defogger/arch/gpu decoders and
 #      map every instruction to an exact (byte_off, byte_len) valid origin or GENERATED.
 #   2. Spot-checks known shader source lines, columns, expansion chains, and regalloc aliases.
 #   3. Validates emitted SPIR-V modules with spirv-val (when installed).
@@ -13,7 +13,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-SCRATCH="$ROOT/build/kdb/shaderprov_$$"
+SCRATCH="$ROOT/build/defogger/shaderprov_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -29,7 +29,7 @@ fi
 echo "=== [1/6] Build pure-assembly GPU shader provenance verifier ==="
 HARNESS="$SCRATCH/harness"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/shaderprov/harness.asm" -o "$HARNESS"
+    "$ROOT/tests/defogger/fixtures/shaderprov/harness.asm" -o "$HARNESS"
 chmod +x "$HARNESS"
 
 echo "=== [2/6] Multi-target shader provenance fixture (RDNA2, RDNA3, ir3, SPIR-V, shader_ir) ==="

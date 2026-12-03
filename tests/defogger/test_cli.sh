@@ -3,9 +3,9 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
-KDB="${KDB:-${ROOT}/kdb}"
+DEFOGGER="${DEFOGGER:-${ROOT}/defogger}"
 
-SCRATCH="$(mktemp -d "${ROOT}/.kdb-cli-test.XXXXXX")"
+SCRATCH="$(mktemp -d "${ROOT}/.defogger-cli-test.XXXXXX")"
 cleanup() {
     rm -rf "${SCRATCH}"
 }
@@ -40,22 +40,22 @@ assert_not_contains() {
     fi
 }
 
-if [[ ! -x "${KDB}" ]]; then
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/kdb/main.asm" -o "${KDB}"
-    chmod +x "${KDB}"
+if [[ ! -x "${DEFOGGER}" ]]; then
+    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    chmod +x "${DEFOGGER}"
 fi
 
 echo "== 1. Assemble M1 CLI fixtures with --kdbg =="
 for f in basic sigtrap contract_demo watch_demo threads_demo exec_demo; do
     nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
         --kdbg "${SCRATCH}/${f}.kdbg" \
-        "${ROOT}/tests/kdb/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
+        "${ROOT}/tests/defogger/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
     chmod +x "${SCRATCH}/${f}"
 done
 echo "PASS: 6 fixtures assembled with .kdbg sidecars"
 
 echo "== 2. Test decoder wiring: disas, branch target, ni, until, finish =="
-OUT_DEC="$("${KDB}" \
+OUT_DEC="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/basic" \
     -ex "disas loop_top 6" \
     -ex "break loop_top" \
@@ -74,8 +74,8 @@ assert_contains "${OUT_DEC}" "exited with code 42" "basic exited 42"
 echo "PASS: disas + branch targets + ni + until + auto-loaded .kdbg"
 
 echo "== 3. Test .kdbg provenance: where, list file:line, break file:line, sym, info contract, hash mismatch =="
-GOOD_BODY_INSN_LINE="$(grep -n 'lea rax, \[rdi + 100\]' "${ROOT}/tests/kdb/fixtures/cpu/contract_demo.asm" | cut -d: -f1)"
-OUT_PROV="$("${KDB}" -g "${SCRATCH}/contract_demo.kdbg" \
+GOOD_BODY_INSN_LINE="$(grep -n 'lea rax, \[rdi + 100\]' "${ROOT}/tests/defogger/fixtures/cpu/contract_demo.asm" | cut -d: -f1)"
+OUT_PROV="$("${DEFOGGER}" -g "${SCRATCH}/contract_demo.kdbg" \
     -ex "run ${SCRATCH}/contract_demo" \
     -ex "sym good_fn" \
     -ex "info contract good_fn" \
@@ -101,7 +101,7 @@ assert_contains "${OUT_PROV}" "cannot determine return address" "honest finish r
 assert_contains "${OUT_PROV}" "exited with code 0" "contract_demo exited 0"
 
 # Negative: image_hash mismatch must be refused!
-OUT_MISMATCH="$("${KDB}" -g "${SCRATCH}/basic.kdbg" \
+OUT_MISMATCH="$("${DEFOGGER}" -g "${SCRATCH}/basic.kdbg" \
     -ex "run ${SCRATCH}/contract_demo" \
     -ex "info contract good_fn" \
     -ex "kill")"
@@ -110,7 +110,7 @@ assert_contains "${OUT_MISMATCH}" "no .kdbg provenance loaded" "mismatched .kdbg
 echo "PASS: .kdbg provenance, break/list file:line, finish, info contract, hash mismatch refusal"
 
 echo "== 4. Test runtime contract checking v0 (pass + violation) =="
-OUT_CT="$("${KDB}" \
+OUT_CT="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/contract_demo" \
     -ex "contract check good_fn" \
     -ex "contract check bad_clobber" \
@@ -122,7 +122,7 @@ assert_contains "${OUT_CT}" "exited with code 0" "contract_demo completed"
 echo "PASS: runtime contract check (good_fn PASS, bad_clobber rbx VIOLATION)"
 
 echo "== 5. Test conditional breakpoints (break <sym> if <reg> <op> <imm>) =="
-OUT_COND="$("${KDB}" \
+OUT_COND="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/basic" \
     -ex "break add_ten if rdi == 10" \
     -ex "c" \
@@ -136,7 +136,7 @@ assert_contains "${OUT_COND}" "exited with code 42" "basic exited 42"
 echo "PASS: conditional breakpoint (if rdi == 10)"
 
 echo "== 6. Test signal pass/nopass (handle SIGTRAP nopass) =="
-OUT_SIG="$("${KDB}" \
+OUT_SIG="$("${DEFOGGER}" \
     -ex "handle SIGTRAP nopass" \
     -ex "run ${SCRATCH}/sigtrap" \
     -ex "c" \
@@ -147,7 +147,7 @@ assert_contains "${OUT_SIG}" "exited with code 7" "SIGTRAP suppressed -> clean e
 echo "PASS: handle SIGTRAP nopass"
 
 echo "== 7. Test multi-thread support (clone + all-stop + info threads + thread N) =="
-OUT_THR="$("${KDB}" \
+OUT_THR="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/threads_demo" \
     -ex "break worker_point" \
     -ex "c" \
@@ -164,7 +164,7 @@ assert_contains "${OUT_THR}" "exited with code 0" "multithread target exited cle
 echo "PASS: multithread clone + all-stop + info threads + thread switch"
 
 echo "== 8. Test exec handling (breakpoints invalidated + re-resolve) =="
-OUT_EXEC="$("${KDB}" \
+OUT_EXEC="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/exec_demo ${SCRATCH}/basic" \
     -ex "break before_exec" \
     -ex "c" \
@@ -179,7 +179,7 @@ assert_contains "${OUT_EXEC}" "exited with code 42" "exec'd basic exited 42"
 echo "PASS: exec handling (breakpoints invalidated + clean exit 42)"
 
 echo "== 9. Test watchpoints (watch/rwatch/awatch + AMD range + negative cases) =="
-OUT_W="$("${KDB}" \
+OUT_W="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/watch_demo" \
     -ex "break before_ops" \
     -ex "c" \
@@ -199,7 +199,7 @@ assert_contains "${OUT_W}" "watchpoint 2 at " "write watchpoint set"
 assert_contains "${OUT_W}" "hit watchpoint 2 at " "write watchpoint hit"
 assert_contains "${OUT_W}" "hit watchpoint 3 at " "rwatch read hit"
 assert_contains "${OUT_W}" "hit watchpoint 4 at " "awatch hit"
-CAPS_OUT="$("${KDB}" -ex "caps")"
+CAPS_OUT="$("${DEFOGGER}" -ex "caps")"
 if grep -Fq "amd_range_watch: available" <<< "${CAPS_OUT}"; then
     assert_contains "${OUT_W}" "hit watchpoint 5 at " "AMD bpext 64-byte range watchpoint hit at +32"
 else
@@ -208,7 +208,7 @@ fi
 assert_contains "${OUT_W}" "exited with code 0" "watch_demo exited 0"
 
 # Negative watchpoint checks: unaligned, bad length, >4 DR slots
-OUT_WNEG="$("${KDB}" \
+OUT_WNEG="$("${DEFOGGER}" \
     -ex "run ${SCRATCH}/watch_demo" \
     -ex "watch 0x401001 4" \
     -ex "watch 0x401000 3" \

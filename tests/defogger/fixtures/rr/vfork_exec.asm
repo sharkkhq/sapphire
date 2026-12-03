@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/vfork_exec.asm — vfork() + execve(argv[1]) + waitid()
+// tests/defogger/fixtures/rr/vfork_exec.asm — vfork() + execve(argv[1]) + waitid()
 bits 64
 org 0x400000
 

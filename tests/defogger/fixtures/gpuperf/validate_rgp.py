@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Structural validator & Mesa RADV chunk-by-chunk comparator for RGP (.rgp) SQTT v1.6 files.
-Test-only harness (zero runtime dependency for kdb).
+Test-only harness (zero runtime dependency for Defogger).
 Matches Mesa src/amd/common/ac_rgp.c, ac_rgp_elf_object_pack.c, and ac_msgpack.c.
 """
 import struct

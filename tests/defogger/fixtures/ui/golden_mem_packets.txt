@@ -1,4 +1,4 @@
- kdb TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L3                                              
+ Defogger TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L3                                         
 ╔═Memory═════════════════════════════════════════╗┌─Packets (KHD/PM4)──────────────────────────────┐
 ║CPU_VIRT  HEX+ASCII                             ║│View: [s]Sym [b]Bit [r]Raw [p]Proto             │
 ║0000401000 55 48 89 e5 48 89 f8 48 01 f0 48 89  ║│NOP(hdr)                                        │

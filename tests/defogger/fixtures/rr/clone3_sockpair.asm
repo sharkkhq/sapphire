@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/clone3_sockpair.asm — clone3() process + AF_UNIX socketpair() bidirectional IPC
+// tests/defogger/fixtures/rr/clone3_sockpair.asm — clone3() process + AF_UNIX socketpair() bidirectional IPC
 bits 64
 org 0x400000
 

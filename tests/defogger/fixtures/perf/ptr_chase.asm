@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/perf/ptr_chase.asm — 64 MiB pseudo-random pointer-chasing fixture
+// tests/defogger/fixtures/perf/ptr_chase.asm — 64 MiB pseudo-random pointer-chasing fixture
 // Designed to exceed Zen 4's 32 MiB L3 cache and trigger dominant L3/DRAM misses on the chase load line.
 
 bits 64

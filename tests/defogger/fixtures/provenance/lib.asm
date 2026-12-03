@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/provenance/lib.asm — imported library for KDBG provenance tests
+// tests/defogger/fixtures/provenance/lib.asm — imported library for KDBG provenance tests
 bits 64
 
 contract add_scaled

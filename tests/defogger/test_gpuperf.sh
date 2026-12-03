@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# tests/kdb/test_gpuperf.sh — Offline + Opt-In Live (KDB_GPU_LIVE=1) GPU Performance Test Suite
+# tests/defogger/test_gpuperf.sh — Offline + Opt-In Live (DEFOGGER_GPU_LIVE=1) GPU Performance Test Suite
 # Offline tests never touch /dev/dri, /dev/kfd, or display.
-# Live tests (KDB_GPU_LIVE=1) serialize via flock /tmp/kdb-gpu.lock, run fail-closed D-state guard,
+# Live tests (DEFOGGER_GPU_LIVE=1) serialize via flock /tmp/kdb-gpu.lock, run fail-closed D-state guard,
 # and FAIL on any new kernel GPU page fault / ring timeout / GPU reset in journalctl.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
@@ -9,47 +9,47 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-KDB="${KDB:-$ROOT/kdb}"
-SCRATCH="$ROOT/build/kdb/gpuperf_test_$$"
+DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
+SCRATCH="$ROOT/build/defogger/gpuperf_test_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
 echo "=== [1/9] Strict contract verification (kyogre advise --strict --contracts) ==="
 nice -n 10 "$KYOGRE" advise --abi sysv_x64 --strict --contracts -I . \
-    tools/kdb/capture/gpuperf_driver.asm > "$SCRATCH/advise.out"
+    tools/defogger/capture/gpuperf_driver.asm > "$SCRATCH/advise.out"
 kdb_assert_grep_file "$SCRATCH/advise.out" '0 violated, 0 unproven, 0 findings' "gpuperf_driver advise"
 echo "PASS: gpuperf_driver.asm contracts verified ($(grep '^# advise summary:' "$SCRATCH/advise.out"))"
 
 echo "=== [2/9] KHD single-source perf/SQTT/SPM register table reproducibility ==="
 if command -v go >/dev/null 2>&1; then
     nice -n 10 go -C tools/gpu-specgen run . -format khd-amd-asm -prefix amd_p_ \
-        -in ../../tools/kdb/descriptions/amd_perf_regs.asm \
+        -in ../../tools/defogger/descriptions/amd_perf_regs.asm \
         -out "$SCRATCH/amd_perf_regs_gen.asm"
-    diff -u tools/kdb/descriptions/amd_perf_regs_gen.asm "$SCRATCH/amd_perf_regs_gen.asm"
+    diff -u tools/defogger/descriptions/amd_perf_regs_gen.asm "$SCRATCH/amd_perf_regs_gen.asm"
 fi
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I . \
-    tools/kdb/descriptions/amd_perf_pm4.asm -o "$SCRATCH/amd_perf_pm4.khd"
+    tools/defogger/descriptions/amd_perf_pm4.asm -o "$SCRATCH/amd_perf_pm4.khd"
 test -s "$SCRATCH/amd_perf_pm4.khd"
 echo "PASS: amd_perf_pm4.khd compiled ($(wc -c < "$SCRATCH/amd_perf_pm4.khd") B)"
 
-echo "=== [3/9] Build kdbgpuperf & run offline selftest ==="
+echo "=== [3/9] Build defogger-gpuperf & run offline selftest ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I . \
-    tools/kdb/capture/gpuperf_driver.asm -o "$SCRATCH/kdbgpuperf"
-chmod +x "$SCRATCH/kdbgpuperf"
-st_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" selftest)"
+    tools/defogger/capture/gpuperf_driver.asm -o "$SCRATCH/defogger-gpuperf"
+chmod +x "$SCRATCH/defogger-gpuperf"
+st_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" selftest)"
 echo "$st_out"
-kdb_assert_grep "$st_out" 'GPUPERF_SELFTEST_PASS' "kdbgpuperf selftest"
+kdb_assert_grep "$st_out" 'GPUPERF_SELFTEST_PASS' "defogger-gpuperf selftest"
 
 echo "=== [4/9] Offline real-hardware SQTT decode + .kdbg GPU provenance attribution ==="
 nice -n 10 "$KYOGRE" as --arch x86 --raw -I . \
     --kdbg "$SCRATCH/bench_shaders.kdbg" \
-    tests/kdb/fixtures/gpuperf/bench_shaders.asm -o "$SCRATCH/bench_shaders.bin"
+    tests/defogger/fixtures/gpuperf/bench_shaders.asm -o "$SCRATCH/bench_shaders.bin"
 
-alu_sqtt="$(nice -n 10 "$SCRATCH/kdbgpuperf" decode-sqtt \
-    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
+alu_sqtt="$(nice -n 10 "$SCRATCH/defogger-gpuperf" decode-sqtt \
+    tests/defogger/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
     --kdbg "$SCRATCH/bench_shaders.kdbg" --shader-id 0 --shader-base 0x20005000)"
-mem_sqtt="$(nice -n 10 "$SCRATCH/kdbgpuperf" decode-sqtt \
-    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_mem.bin \
+mem_sqtt="$(nice -n 10 "$SCRATCH/defogger-gpuperf" decode-sqtt \
+    tests/defogger/fixtures/gpuperf/sqtt_gfx1032_mem.bin \
     --kdbg "$SCRATCH/bench_shaders.kdbg" --shader-id 1 --shader-base 0x20005000)"
 
 kdb_assert_grep "$alu_sqtt" 'tt_version:     1' "alu sqtt tt_version"
@@ -67,24 +67,24 @@ test "$mem_vmem" -gt $((alu_vmem * 50))
 echo "PASS: SQTT offline decode + .kdbg attribution (ALU VMEM=$alu_vmem vs MEM VMEM=$mem_vmem)"
 
 echo "=== [5/9] Offline real-hardware SPM ring decode ==="
-spm_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" decode-spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin)"
+spm_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" decode-spm tests/defogger/fixtures/gpuperf/spm_gfx1032_alu.bin)"
 kdb_assert_grep "$spm_out" 'num_samples:    38' "spm num_samples"
 kdb_assert_grep "$spm_out" 'overflowed:     0' "spm overflowed"
 kdb_assert_grep "$spm_out" 'ts_span_ticks:  564' "spm ts_span_ticks"
 echo "PASS: SPM offline decode (38 samples, 0 overflow)"
 
-echo "=== [6/9] Integrated kdb CLI ('gpu perf') & deterministic Perfetto export ==="
-if [ -x "$KDB" ]; then
-    # Verify kdb CLI recognizes `gpu perf` subcommand cleanly
-    cli_out="$(printf 'gpu perf\nquit\n' | nice -n 10 "$KDB" 2>&1 || true)"
-    kdb_assert_grep "$cli_out" 'usage: gpu perf' "kdb CLI gpu perf routing"
-    echo "PASS: kdb CLI routes 'gpu perf' command"
+echo "=== [6/9] Integrated Defogger CLI ('gpu perf') & deterministic Perfetto export ==="
+if [ -x "$DEFOGGER" ]; then
+    # Verify Defogger CLI recognizes `gpu perf` subcommand cleanly
+    cli_out="$(printf 'gpu perf\nquit\n' | nice -n 10 "$DEFOGGER" 2>&1 || true)"
+    kdb_assert_grep "$cli_out" 'usage: gpu perf' "Defogger CLI gpu perf routing"
+    echo "PASS: Defogger CLI routes 'gpu perf' command"
 fi
 
 echo "=== [7/9] Offline KHD-decoded PM4 golden sequence & teardown ordering ==="
-spm_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 spm "$SCRATCH/amd_perf_pm4.khd")"
-sqtt_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 sqtt "$SCRATCH/amd_perf_pm4.khd")"
-td_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 teardown "$SCRATCH/amd_perf_pm4.khd")"
+spm_pm4="$(nice -n 10 "$SCRATCH/defogger-gpuperf" dump-pm4 spm "$SCRATCH/amd_perf_pm4.khd")"
+sqtt_pm4="$(nice -n 10 "$SCRATCH/defogger-gpuperf" dump-pm4 sqtt "$SCRATCH/amd_perf_pm4.khd")"
+td_pm4="$(nice -n 10 "$SCRATCH/defogger-gpuperf" dump-pm4 teardown "$SCRATCH/amd_perf_pm4.khd")"
 
 # SPM: wait_idle -> inhibit_clk -> CP_PERFMON_CNTL=0 (reset) -> RING_BASE/SIZE -> start -> wait_idle -> stop -> reset -> RING_SIZE=0 -> clk=0
 # And NEVER writes kernel-owned RLC_SPM_MC_CNTL (0x3b1c4) from user PM4
@@ -140,72 +140,72 @@ printf 'disconnected\n' > "$MSYS/card0-DP-4/status"
 printf 'unknown\n'      > "$MSYS/card0-Writeback-2/status"
 
 # 1. Missing ACK -> refused
-out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5 || true)"
+out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/defogger-gpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5 || true)"
 kdb_assert_grep "$out" 'KDB_GPU_PROFILING_ACK=issue-4-fixed' "guard 1 missing ACK"
 
 # 2. Wrong ACK -> refused
-out="$(KDB_GPU_PROFILING_ACK=wrong "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5 || true)"
+out="$(KDB_GPU_PROFILING_ACK=wrong "$SCRATCH/defogger-gpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5 || true)"
 kdb_assert_grep "$out" 'KDB_GPU_PROFILING_ACK=issue-4-fixed' "guard 2 wrong ACK"
 
 # 3. VMID not reserved -> refused
-out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 0 5 5 || true)"
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/defogger-gpuperf" test-guards "$MSYS" /dev/dri/renderD129 0 5 5 || true)"
 kdb_assert_grep "$out" 'AMDGPU_VM_OP_RESERVE_VMID' "guard 3 VMID not reserved"
 
 # 4. VMID reserved on DIFFERENT fd/VM (vmid_fd=3 != drm_fd=5) -> refused
-out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 3 5 || true)"
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/defogger-gpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 3 5 || true)"
 kdb_assert_grep "$out" 'AMDGPU_VM_OP_RESERVE_VMID' "guard 4 VMID wrong fd"
 
 # 5. Display GPU (renderD128 -> card1 -> card1-DP-3 connected) -> refused
-out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD128 1 5 5 || true)"
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/defogger-gpuperf" test-guards "$MSYS" /dev/dri/renderD128 1 5 5 || true)"
 kdb_assert_grep "$out" 'driving a connected display' "guard 5 display GPU refused"
 
 # 6. Missing sysfs -> fail-closed
-out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$SCRATCH/no_such_sysfs" /dev/dri/renderD129 1 5 5 || true)"
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/defogger-gpuperf" test-guards "$SCRATCH/no_such_sysfs" /dev/dri/renderD129 1 5 5 || true)"
 kdb_assert_grep "$out" 'fail-closed' "guard 6 missing sysfs"
 
 # 7. Non-display GPU (renderD129 -> card0 -> all disconnected/unknown) + VMID on same fd + ACK -> PASS
-out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5)"
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/defogger-gpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5)"
 kdb_assert_grep "$out" 'GUARD_OK' "guard 7 non-display GPU allowed"
 
 # 8. Pre-open CLI guard: bench --spm and --sqtt refuse immediately without ACK (never opens /dev/dri/*)
-out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" bench --dev /dev/dri/renderD129 --spm || true)"
+out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/defogger-gpuperf" bench --dev /dev/dri/renderD129 --spm || true)"
 kdb_assert_grep "$out" 'KDB_GPU_PROFILING_ACK=issue-4-fixed' "guard 8a bench --spm"
-out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" bench --dev /dev/dri/renderD129 --sqtt || true)"
+out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/defogger-gpuperf" bench --dev /dev/dri/renderD129 --sqtt || true)"
 kdb_assert_grep "$out" 'KDB_GPU_PROFILING_ACK=issue-4-fixed' "guard 8b bench --sqtt"
 echo "PASS: all 8 fail-closed SPM/SQTT guard unit tests passed (mocked sysfs, VMID, ACK)"
 
 echo "=== [9/9] Offline deterministic RGP (.rgp) SQTT v1.6 export & structural validation ==="
-rgp_a_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" export-rgp \
-    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
-    --spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin \
+rgp_a_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" export-rgp \
+    tests/defogger/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
+    --spm tests/defogger/fixtures/gpuperf/spm_gfx1032_alu.bin \
     --asic gfx1032 -o "$SCRATCH/off_a.rgp" 2>&1)"
 kdb_assert_grep "$rgp_a_out" 'RGP_EXPORT_OK' "RGP export off_a"
-rgp_b_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" export-rgp \
-    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
-    --spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin \
+rgp_b_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" export-rgp \
+    tests/defogger/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
+    --spm tests/defogger/fixtures/gpuperf/spm_gfx1032_alu.bin \
     --asic gfx1032 -o "$SCRATCH/off_b.rgp" 2>&1)"
 kdb_assert_grep "$rgp_b_out" 'RGP_EXPORT_OK' "RGP export off_b"
 cmp "$SCRATCH/off_a.rgp" "$SCRATCH/off_b.rgp"
-python3 tests/kdb/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_a.rgp" --expect-spm
+python3 tests/defogger/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_a.rgp" --expect-spm
 
-# Also validate SQTT-only (no SPM) export for gfx1036 preset and kdb CLI export-rgp
-rgp_mem_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" export-rgp \
-    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_mem.bin \
+# Also validate SQTT-only (no SPM) export for gfx1036 preset and Defogger CLI export-rgp
+rgp_mem_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" export-rgp \
+    tests/defogger/fixtures/gpuperf/sqtt_gfx1032_mem.bin \
     --asic gfx1036 -o "$SCRATCH/off_mem.rgp" 2>&1)"
 kdb_assert_grep "$rgp_mem_out" 'RGP_EXPORT_OK' "RGP export off_mem"
-python3 tests/kdb/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_mem.rgp"
-if [ -x "$KDB" ]; then
-    rgp_cli_out="$(printf 'gpu perf export-rgp tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin -o %s/cli.rgp\nquit\n' "$SCRATCH" \
-        | nice -n 10 "$KDB" 2>&1 || true)"
-    kdb_assert_grep "$rgp_cli_out" 'exported RGP trace' "kdb CLI gpu perf export-rgp"
+python3 tests/defogger/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_mem.rgp"
+if [ -x "$DEFOGGER" ]; then
+    rgp_cli_out="$(printf 'gpu perf export-rgp tests/defogger/fixtures/gpuperf/sqtt_gfx1032_alu.bin -o %s/cli.rgp\nquit\n' "$SCRATCH" \
+        | nice -n 10 "$DEFOGGER" 2>&1 || true)"
+    kdb_assert_grep "$rgp_cli_out" 'exported RGP trace' "Defogger CLI gpu perf export-rgp"
     test -s "$SCRATCH/cli.rgp"
 fi
 echo "PASS: RGP (.rgp) offline export deterministic & structurally valid (all 11 chunks + PAL ELF64 MsgPack)"
 
-if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
+if [ "${DEFOGGER_GPU_LIVE:-0}" = "1" ]; then
     echo "=== [LIVE] Fail-closed GPU guard + journal fault baseline ==="
     for s in 1 2; do
-        bad="$(ps -eo pid,stat,wchan:24,comm | awk '$2 ~ /D/ && ($3 ~ /kfd|amdgpu|drm/ || $4 ~ /kfd|amdgpu|kdb/)' || true)"
+        bad="$(ps -eo pid,stat,wchan:24,comm | awk '$2 ~ /D/ && ($3 ~ /kfd|amdgpu|drm/ || $4 ~ /kfd|amdgpu|kdb|defogger/)' || true)"
         if [ -n "$bad" ]; then
             echo "FAIL: GPU D-state guard triggered: $bad" >&2
             exit 1
@@ -217,7 +217,7 @@ if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
 
     flock -w 600 /tmp/kdb-gpu.lock timeout 45s nice -n 10 bash -c "
         set -euo pipefail
-        B='$SCRATCH/kdbgpuperf'
+        B='$SCRATCH/defogger-gpuperf'
         aud=\"\$(\$B audit)\"
         echo \"\$aud\"
         echo \"\$aud\" | grep -q 'kfd_profiler_pmc(gpu_id=57311) errno=1'
@@ -242,14 +242,14 @@ if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
         exit 1
     fi
     echo "PASS: LIVE GPU tests on iGPU gfx1036 passed with ZERO new kernel faults ($FAULTS_BEFORE -> $FAULTS_AFTER)"
-    python3 tests/kdb/fixtures/gpuperf/validate_rgp.py "$SCRATCH/live_alu.rgp" --expect-spm
+    python3 tests/defogger/fixtures/gpuperf/validate_rgp.py "$SCRATCH/live_alu.rgp" --expect-spm
 
     # Verify KTR report & deterministic Perfetto protobuf export on live-captured KTR
-    rep_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" report "$SCRATCH/live_alu.ktr")"
+    rep_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" report "$SCRATCH/live_alu.ktr")"
     kdb_assert_grep "$rep_out" 'EVT_GPU_COUNTER:    13'
     kdb_assert_grep "$rep_out" 'attribution:    ALU-BOUND'
-    nice -n 10 "$SCRATCH/kdbgpuperf" export "$SCRATCH/live_alu.ktr" -o "$SCRATCH/a.pftrace"
-    nice -n 10 "$SCRATCH/kdbgpuperf" export "$SCRATCH/live_alu.ktr" -o "$SCRATCH/b.pftrace"
+    nice -n 10 "$SCRATCH/defogger-gpuperf" export "$SCRATCH/live_alu.ktr" -o "$SCRATCH/a.pftrace"
+    nice -n 10 "$SCRATCH/defogger-gpuperf" export "$SCRATCH/live_alu.ktr" -o "$SCRATCH/b.pftrace"
     cmp "$SCRATCH/a.pftrace" "$SCRATCH/b.pftrace"
     python3 - "$SCRATCH/a.pftrace" <<'PYEOF'
 import sys

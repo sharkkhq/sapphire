@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/packets/gen_adreno_stream.asm
+// tests/defogger/fixtures/packets/gen_adreno_stream.asm
 // Offline Adreno A7xx PM4 golden command stream generator (AArch64 Kyogre ELF, run under qemu-aarch64).
 // Calls Kyogre's own std/gpu/adreno/pm4.asm emitters into a memory buffer and writes raw bytes to stdout.
 // Zero GPU/device access.

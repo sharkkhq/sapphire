@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/diff/gen_gpu_diff.asm — Offline Golden RDNA2 vs RDNA3 PM4 Stream Generator
+// tests/defogger/fixtures/diff/gen_gpu_diff.asm — Offline Golden RDNA2 vs RDNA3 PM4 Stream Generator
 // Usage: gen_gpu_diff <r2_clean|r3_clean|r2_diff|r3_diff> > stream.bin
 // 100% offline: emits raw AMD PM4 Type-3/Type-2 dwords to stdout.
 

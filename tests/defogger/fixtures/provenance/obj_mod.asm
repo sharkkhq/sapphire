@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/provenance/obj_mod.asm — ELF64 relocatable object fixture
+// tests/defogger/fixtures/provenance/obj_mod.asm — ELF64 relocatable object fixture
 bits 64
 
 export obj_entry, function

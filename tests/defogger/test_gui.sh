@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# tests/kdb/test_gui.sh — End-to-end kdbgui verification:
+# tests/defogger/test_gui.sh — End-to-end defogger-gui verification:
 #   1. Strict contract verification (kyogre advise --strict --contracts)
-#   2. Build kdbgui + offline fixtures (.kdbg, .khd, deterministic KTR+KIDX)
+#   2. Build defogger-gui + offline fixtures (.kdbg, .khd, deterministic KTR+KIDX)
 #   3. Isolated headless Wayland sandbox (offscreen + pixman CPU renderer):
 #      - Layouts 1, 2, 3 golden PNG exact comparison
 #      - Keyboard (2, 3, 1, +, l, :seq) & pointer (click, scroll) interaction
@@ -14,18 +14,18 @@ export LC_ALL=C.UTF-8
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-OUT_DIR="$ROOT/build/kdb/gui_test_$$"
-GOLDEN_DIR="$ROOT/tests/kdb/fixtures/gui"
-UI_FIXTURE_DIR="$ROOT/tests/kdb/fixtures/ui"
+OUT_DIR="$ROOT/build/defogger/gui_test_$$"
+GOLDEN_DIR="$ROOT/tests/defogger/fixtures/gui"
+UI_FIXTURE_DIR="$ROOT/tests/defogger/fixtures/ui"
 CMP="$GOLDEN_DIR/compare_png.py"
 TTF_SYNTH="$GOLDEN_DIR/test_ttf_synth.py"
 PINNED_TTF="/usr/share/fonts/noto/NotoSansMono-Regular.ttf"
 PINNED_TTF_SHA="65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d"
-SB_MAIN="kdbgui-main-$$"
-SB_HIDPI="kdbgui-hidpi-$$"
-SB_FRAC="kdbgui-frac-$$"
-SB_XKB="kdbgui-xkb-$$"
-SB_DET="kdbgui-det-$$"
+SB_MAIN="defogger-gui-main-$$"
+SB_HIDPI="defogger-gui-hidpi-$$"
+SB_FRAC="defogger-gui-frac-$$"
+SB_XKB="defogger-gui-xkb-$$"
+SB_DET="defogger-gui-det-$$"
 XKB_SEND="$GOLDEN_DIR/send_xkb_keys.py"
 
 mkdir -p "$OUT_DIR" "$GOLDEN_DIR"
@@ -52,7 +52,7 @@ check_or_update_golden() {
 }
 
 echo "=== [1/10] Strict contract verification (kyogre advise --strict --contracts) ==="
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --strict --contracts --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --strict --contracts --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/ui/gui_driver.asm" 2>&1)"
 SUMMARY="$(printf '%s\n' "$ADV_OUT" | grep '^# advise summary:' | tail -n 1 || true)"
 if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROVEN)\]'; then
     printf '%s\n' "$ADV_OUT" | grep -E '^\[(VIOLATED|UNPROVEN)\]|^tools/' | head -n 20
@@ -61,17 +61,17 @@ if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROV
 fi
 echo "[PASS] $SUMMARY"
 
-echo "=== [2/10] Build kdbgui and deterministic offline fixtures ==="
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" -o "$OUT_DIR/kdbgui"
-chmod +x "$OUT_DIR/kdbgui"
+echo "=== [2/10] Build defogger-gui and deterministic offline fixtures ==="
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$OUT_DIR/defogger-gui"
+chmod +x "$OUT_DIR/defogger-gui"
 
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg "$OUT_DIR/sample.kdbg" \
     "$UI_FIXTURE_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
-nice -n 10 "$KYOGRE" as --raw -I "$ROOT" "$ROOT/tools/kdb/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
-nice -n 10 "$OUT_DIR/kdbgui" --gen-ktr "$OUT_DIR/small.ktr" "$OUT_DIR/small.kidx" 4096
+nice -n 10 "$KYOGRE" as --raw -I "$ROOT" "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
+nice -n 10 "$OUT_DIR/defogger-gui" --gen-ktr "$OUT_DIR/small.ktr" "$OUT_DIR/small.kidx" 4096
 
 echo "=== [3/10] Font-independent synthetic SFNT TTF rasterizer unit tests ==="
-nice -n 10 python3 -B "$TTF_SYNTH" "$OUT_DIR/kdbgui" "$OUT_DIR"
+nice -n 10 python3 -B "$TTF_SYNTH" "$OUT_DIR/defogger-gui" "$OUT_DIR"
 
 COMMON_ARGS=(
     --ktr "$OUT_DIR/small.ktr"
@@ -85,17 +85,17 @@ COMMON_ARGS=(
 echo "=== [4/10] Headless Wayland sandbox: Layouts 1-3 (embedded 8x16 exact goldens), input, resize & zero SHM leak ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_MAIN" start --size 1280x720 --scale 1 >/dev/null
 read -r PID WIN_ID < <(offscreen -n "$SB_MAIN" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id kdbgui)
+    "$OUT_DIR/defogger-gui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id defogger-gui)
 sleep 0.25
 
-REAL_PID="$(offscreen -n "$SB_MAIN" windows | awk '/kdbgui/{print $2; exit}')"
+REAL_PID="$(offscreen -n "$SB_MAIN" windows | awk '/defogger-gui/{print $2; exit}')"
 if [ -z "$REAL_PID" ] || [ ! -d "/proc/$REAL_PID" ]; then
-    echo "[FAIL] Could not locate live kdbgui PID in sandbox"
+    echo "[FAIL] Could not locate live defogger-gui PID in sandbox"
     exit 1
 fi
 
 # Capture Layout 1 (Overview)
-offscreen -n "$SB_MAIN" screenshot -w app:kdbgui -o "$OUT_DIR/layout1.png" >/dev/null
+offscreen -n "$SB_MAIN" screenshot -w app:defogger-gui -o "$OUT_DIR/layout1.png" >/dev/null
 python3 -B "$CMP" dims "$OUT_DIR/layout1.png" 1280 720
 check_or_update_golden "$OUT_DIR/layout1.png" "$GOLDEN_DIR/golden_layout1.png"
 
@@ -104,52 +104,52 @@ check_or_update_golden "$OUT_DIR/layout1.png" "$GOLDEN_DIR/golden_layout1.png"
 send_key() {
     local sb="$1"
     shift
-    offscreen -n "$sb" focus -w app:kdbgui >/dev/null 2>&1 || true
+    offscreen -n "$sb" focus -w app:defogger-gui >/dev/null 2>&1 || true
     offscreen -n "$sb" exec -- wtype -s 50 "$@"
 }
 
 # Switch to Layout 2 (Perf + Counters + Contract)
 send_key "$SB_MAIN" -k 2
 sleep 0.25
-offscreen -n "$SB_MAIN" screenshot -w app:kdbgui -o "$OUT_DIR/layout2.png" >/dev/null
+offscreen -n "$SB_MAIN" screenshot -w app:defogger-gui -o "$OUT_DIR/layout2.png" >/dev/null
 check_or_update_golden "$OUT_DIR/layout2.png" "$GOLDEN_DIR/golden_layout2.png"
 
 # Switch to Layout 3 (Memory + Packet Inspector tree)
 send_key "$SB_MAIN" -k 3
 sleep 0.25
-offscreen -n "$SB_MAIN" screenshot -w app:kdbgui -o "$OUT_DIR/layout3.png" >/dev/null
+offscreen -n "$SB_MAIN" screenshot -w app:defogger-gui -o "$OUT_DIR/layout3.png" >/dev/null
 check_or_update_golden "$OUT_DIR/layout3.png" "$GOLDEN_DIR/golden_layout3.png"
 
 # Return to Layout 1, test pointer click on Timeline + scroll + zoom/pan keys
 send_key "$SB_MAIN" -k 1
 sleep 0.2
-offscreen -n "$SB_MAIN" click -w app:kdbgui 320 480
+offscreen -n "$SB_MAIN" click -w app:defogger-gui 320 480
 sleep 0.15
-offscreen -n "$SB_MAIN" scroll -w app:kdbgui down 2
+offscreen -n "$SB_MAIN" scroll -w app:defogger-gui down 2
 sleep 0.15
 send_key "$SB_MAIN" -k plus -k l
 sleep 0.2
-offscreen -n "$SB_MAIN" screenshot -w app:kdbgui -o "$OUT_DIR/after_nav.png" >/dev/null
+offscreen -n "$SB_MAIN" screenshot -w app:defogger-gui -o "$OUT_DIR/after_nav.png" >/dev/null
 python3 -B "$CMP" neq "$OUT_DIR/after_nav.png" "$OUT_DIR/layout1.png"
 
 # Measure FDs and SHM memfd mappings BEFORE resizes
 FD_BEFORE="$(ls -1 "/proc/$REAL_PID/fd" | wc -l)"
-SHM_BEFORE="$(grep -c 'memfd:kdbgui-shm' "/proc/$REAL_PID/maps" || true)"
+SHM_BEFORE="$(grep -c 'memfd:defogger-gui-shm' "/proc/$REAL_PID/maps" || true)"
 
 # Perform 3 resizes via sway IPC
-offscreen -n "$SB_MAIN" msg -w app:kdbgui resize set 960 600 >/dev/null
+offscreen -n "$SB_MAIN" msg -w app:defogger-gui resize set 960 600 >/dev/null
 sleep 0.2
-offscreen -n "$SB_MAIN" msg -w app:kdbgui resize set 1120 680 >/dev/null
+offscreen -n "$SB_MAIN" msg -w app:defogger-gui resize set 1120 680 >/dev/null
 sleep 0.2
-offscreen -n "$SB_MAIN" msg -w app:kdbgui resize set 800 540 >/dev/null
+offscreen -n "$SB_MAIN" msg -w app:defogger-gui resize set 800 540 >/dev/null
 sleep 0.25
 
-offscreen -n "$SB_MAIN" screenshot -w app:kdbgui -o "$OUT_DIR/resized.png" >/dev/null
+offscreen -n "$SB_MAIN" screenshot -w app:defogger-gui -o "$OUT_DIR/resized.png" >/dev/null
 python3 -B "$CMP" dims "$OUT_DIR/resized.png" 800 540
 
 # Measure FDs and SHM memfd mappings AFTER 3 resizes (must be zero leaks!)
 FD_AFTER="$(ls -1 "/proc/$REAL_PID/fd" | wc -l)"
-SHM_AFTER="$(grep -c 'memfd:kdbgui-shm' "/proc/$REAL_PID/maps" || true)"
+SHM_AFTER="$(grep -c 'memfd:defogger-gui-shm' "/proc/$REAL_PID/maps" || true)"
 if [ "$FD_AFTER" -gt "$FD_BEFORE" ]; then
     echo "[FAIL] FD leak detected across resizes: before=$FD_BEFORE after=$FD_AFTER"
     exit 1
@@ -164,7 +164,7 @@ echo "[PASS] Zero SHM/FD leaks across 3 resizes (fds: $FD_BEFORE -> $FD_AFTER, l
 send_key "$SB_MAIN" -k q
 sleep 0.25
 if offscreen -n "$SB_MAIN" ps | grep -q "running"; then
-    echo "[FAIL] kdbgui did not exit cleanly on 'q'"
+    echo "[FAIL] defogger-gui did not exit cleanly on 'q'"
     exit 1
 fi
 echo "[PASS] Clean exit on 'q'"
@@ -173,12 +173,12 @@ offscreen -n "$SB_MAIN" stop >/dev/null
 echo "=== [5/10] HiDPI scale=2 automatic detection & crisp 2x rendering (embedded 8x16 exact golden) ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_HIDPI" start --size 1600x1000 --scale 2 >/dev/null
 read -r HPID HWIN < <(offscreen -n "$SB_HIDPI" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 800 --height 500 --app-id kdbgui-hidpi)
+    "$OUT_DIR/defogger-gui" "${COMMON_ARGS[@]}" --no-ttf --width 800 --height 500 --app-id defogger-gui-hidpi)
 sleep 0.3
-offscreen -n "$SB_HIDPI" screenshot -w app:kdbgui-hidpi --crop -o "$OUT_DIR/hidpi2x.png" >/dev/null
+offscreen -n "$SB_HIDPI" screenshot -w app:defogger-gui-hidpi --crop -o "$OUT_DIR/hidpi2x.png" >/dev/null
 python3 -B "$CMP" dims "$OUT_DIR/hidpi2x.png" 1600 1000
 check_or_update_golden "$OUT_DIR/hidpi2x.png" "$GOLDEN_DIR/golden_hidpi_2x.png"
-offscreen -n "$SB_HIDPI" key -w app:kdbgui-hidpi q
+offscreen -n "$SB_HIDPI" key -w app:defogger-gui-hidpi q
 sleep 0.2
 offscreen -n "$SB_HIDPI" stop >/dev/null
 
@@ -187,11 +187,11 @@ for pair in "1.25:1000:625" "1.5:1200:750" "1.75:1400:875"; do
     IFS=: read -r sc exp_w exp_h <<< "$pair"
     OFFSCREEN_RENDERER=pixman offscreen -n "$SB_FRAC" start --size 1600x1000 --scale "$sc" >/dev/null
     read -r FPID FWIN < <(offscreen -n "$SB_FRAC" run -W -t 10 -- \
-        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --font "$OUT_DIR/synth_fmt12.ttf" --width 800 --height 500 --app-id kdbgui-frac)
+        "$OUT_DIR/defogger-gui" "${COMMON_ARGS[@]}" --font "$OUT_DIR/synth_fmt12.ttf" --width 800 --height 500 --app-id defogger-gui-frac)
     sleep 0.3
-    offscreen -n "$SB_FRAC" screenshot -w app:kdbgui-frac --crop -o "$OUT_DIR/frac_${sc}.png" >/dev/null
+    offscreen -n "$SB_FRAC" screenshot -w app:defogger-gui-frac --crop -o "$OUT_DIR/frac_${sc}.png" >/dev/null
     python3 -B "$CMP" dims "$OUT_DIR/frac_${sc}.png" "$exp_w" "$exp_h"
-    offscreen -n "$SB_FRAC" key -w app:kdbgui-frac q
+    offscreen -n "$SB_FRAC" key -w app:defogger-gui-frac q
     sleep 0.15
     offscreen -n "$SB_FRAC" stop >/dev/null
 done
@@ -201,22 +201,22 @@ echo "=== [7/10] Multi-layout pinned XKB keymaps (US, DE, FR — zero host xkbco
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_XKB" start --size 1280x720 --scale 1 >/dev/null
 for layout in us de fr; do
     read -r XPID XWIN < <(offscreen -n "$SB_XKB" run -W -t 10 -- \
-        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id kdbgui-xkb)
+        "$OUT_DIR/defogger-gui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id defogger-gui-xkb)
     sleep 0.25
-    offscreen -n "$SB_XKB" focus -w app:kdbgui-xkb >/dev/null
-    offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_0.png" >/dev/null
+    offscreen -n "$SB_XKB" focus -w app:defogger-gui-xkb >/dev/null
+    offscreen -n "$SB_XKB" screenshot -w app:defogger-gui-xkb -o "$OUT_DIR/xkb_${layout}_0.png" >/dev/null
     if [ "$layout" = "us" ]; then
         # US: evdev 44 (<AB01>) = 'z' (zoom), evdev 16 (<AD01>) = 'q' (quit)
         offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" us 44
         sleep 0.2
-        offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
+        offscreen -n "$SB_XKB" screenshot -w app:defogger-gui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
         python3 -B "$CMP" neq "$OUT_DIR/xkb_${layout}_0.png" "$OUT_DIR/xkb_${layout}_1.png"
         offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" us 16
     elif [ "$layout" = "de" ]; then
         # DE (QWERTZ): evdev 21 (<AD06>) = 'z' (zoom), Shift+52 (<AB09>=':') + 'q' + Return
         offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" de 21
         sleep 0.2
-        offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
+        offscreen -n "$SB_XKB" screenshot -w app:defogger-gui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
         python3 -B "$CMP" neq "$OUT_DIR/xkb_${layout}_0.png" "$OUT_DIR/xkb_${layout}_1.png"
         offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" de 52:1 16 28
     elif [ "$layout" = "fr" ]; then
@@ -224,13 +224,13 @@ for layout in us de fr; do
         offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" fr 16 17
         sleep 0.2
         offscreen -n "$SB_XKB" ps | grep -q running || { echo "[FAIL] FR evdev 16 ('a') wrongly quit!"; exit 1; }
-        offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
+        offscreen -n "$SB_XKB" screenshot -w app:defogger-gui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
         python3 -B "$CMP" neq "$OUT_DIR/xkb_${layout}_0.png" "$OUT_DIR/xkb_${layout}_1.png"
         offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" fr 30
     fi
     sleep 0.2
     if offscreen -n "$SB_XKB" ps | grep -q running; then
-        echo "[FAIL] kdbgui did not exit cleanly under XKB layout '$layout'"
+        echo "[FAIL] defogger-gui did not exit cleanly under XKB layout '$layout'"
         exit 1
     fi
 done
@@ -253,25 +253,25 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg 
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
 # Always test deterministic synthetic TTF vs embedded 8x16 fallback (100% host-independent)
 read -r UPID UWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
+    "$OUT_DIR/defogger-gui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
     --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
     --khd "$OUT_DIR/amd_pm4.khd" --font "$OUT_DIR/synth_fmt12.ttf" \
-    --width 1280 --height 720 --app-id kdbgui-utf8)
+    --width 1280 --height 720 --app-id defogger-gui-utf8)
 sleep 0.25
 send_key "$SB_DET" -k 4
 sleep 0.2
-offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_synth.png" >/dev/null
+offscreen -n "$SB_DET" screenshot -w app:defogger-gui-utf8 -o "$OUT_DIR/utf8_synth.png" >/dev/null
 send_key "$SB_DET" -k q
 sleep 0.2
 
 read -r FPID FWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
+    "$OUT_DIR/defogger-gui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
     --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
-    --khd "$OUT_DIR/amd_pm4.khd" --no-ttf --width 1280 --height 720 --app-id kdbgui-utf8)
+    --khd "$OUT_DIR/amd_pm4.khd" --no-ttf --width 1280 --height 720 --app-id defogger-gui-utf8)
 sleep 0.25
 send_key "$SB_DET" -k 4
 sleep 0.2
-offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_fallback.png" >/dev/null
+offscreen -n "$SB_DET" screenshot -w app:defogger-gui-utf8 -o "$OUT_DIR/utf8_fallback.png" >/dev/null
 python3 -B "$CMP" neq "$OUT_DIR/utf8_synth.png" "$OUT_DIR/utf8_fallback.png"
 send_key "$SB_DET" -k q
 sleep 0.2
@@ -279,14 +279,14 @@ sleep 0.2
 # Pinned system font check: runs ONLY when host font matches pinned SHA-256 (otherwise SKIP explicitly)
 if [ -f "$PINNED_TTF" ] && [ "$(sha256sum "$PINNED_TTF" | awk '{print $1}')" = "$PINNED_TTF_SHA" ]; then
     read -r SPID SWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
-        "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
+        "$OUT_DIR/defogger-gui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
         --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
         --khd "$OUT_DIR/amd_pm4.khd" --font "$PINNED_TTF" \
-        --width 1280 --height 720 --app-id kdbgui-utf8)
+        --width 1280 --height 720 --app-id defogger-gui-utf8)
     sleep 0.25
     send_key "$SB_DET" -k 4
     sleep 0.2
-    offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_sys.png" >/dev/null
+    offscreen -n "$SB_DET" screenshot -w app:defogger-gui-utf8 -o "$OUT_DIR/utf8_sys.png" >/dev/null
     python3 -B "$CMP" neq "$OUT_DIR/utf8_sys.png" "$OUT_DIR/utf8_fallback.png"
     send_key "$SB_DET" -k q
     sleep 0.2
@@ -300,11 +300,11 @@ echo "[PASS] UTF-8 TTF glyphs + tofu box + long-path elision + 8x16 fallback ver
 echo "=== [9/10] Deterministic rendering across independent runs (embedded 8x16 & synthetic TTF) ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
 read -r DPID DWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id kdbgui-det)
+    "$OUT_DIR/defogger-gui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id defogger-gui-det)
 sleep 0.25
-offscreen -n "$SB_DET" screenshot -w app:kdbgui-det -o "$OUT_DIR/det_layout1.png" >/dev/null
+offscreen -n "$SB_DET" screenshot -w app:defogger-gui-det -o "$OUT_DIR/det_layout1.png" >/dev/null
 python3 -B "$CMP" eq "$OUT_DIR/det_layout1.png" "$OUT_DIR/layout1.png" 0
-offscreen -n "$SB_DET" key -w app:kdbgui-det q
+offscreen -n "$SB_DET" key -w app:defogger-gui-det q
 sleep 0.2
 offscreen -n "$SB_DET" stop >/dev/null
 
@@ -313,12 +313,12 @@ BENCH_EVENTS=1000000
 if [ "${GUI_BENCH_1E8:-0}" = "1" ]; then
     BENCH_EVENTS=100000000
 fi
-nice -n 10 "$OUT_DIR/kdbgui" --gen-ktr "$OUT_DIR/bench.ktr" "$OUT_DIR/bench.kidx" "$BENCH_EVENTS"
+nice -n 10 "$OUT_DIR/defogger-gui" --gen-ktr "$OUT_DIR/bench.ktr" "$OUT_DIR/bench.kidx" "$BENCH_EVENTS"
 BENCH_FONT_ARGS=(--font "$OUT_DIR/synth_fmt12.ttf")
 if [ -f "$PINNED_TTF" ] && [ "$(sha256sum "$PINNED_TTF" | awk '{print $1}')" = "$PINNED_TTF_SHA" ]; then
     BENCH_FONT_ARGS=(--font "$PINNED_TTF")
 fi
-BENCH_OUT="$(nice -n 10 "$OUT_DIR/kdbgui" \
+BENCH_OUT="$(nice -n 10 "$OUT_DIR/defogger-gui" \
     --ktr "$OUT_DIR/bench.ktr" \
     --kidx "$OUT_DIR/bench.kidx" \
     --kdbg "$OUT_DIR/sample.kdbg" \
@@ -342,4 +342,4 @@ echo "$BENCH_OUT" | awk '
     }
 }
 '
-echo "[PASS] ALL kdbgui tests passed (contracts, golden PNGs, input, resize, zero SHM leaks, HiDPI 2x, determinism, <8 ms p99 @ 1920x1080 on ${BENCH_EVENTS} events)!"
+echo "[PASS] ALL defogger-gui tests passed (contracts, golden PNGs, input, resize, zero SHM leaks, HiDPI 2x, determinism, <8 ms p99 @ 1920x1080 on ${BENCH_EVENTS} events)!"

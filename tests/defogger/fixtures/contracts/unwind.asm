@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/contracts/unwind.asm — Unwind / longjmp inconclusive fixture
+// tests/defogger/fixtures/contracts/unwind.asm — Unwind / longjmp inconclusive fixture
 // outer_ctx calls inner_longjmp which restores saved RSP and jumps back to outer_ctx,
 // bypassing inner_longjmp's return address => explicit INCONCLUSIVE (unwind/longjmp).
 

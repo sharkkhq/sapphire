@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/packets/gen_amd_stream.asm
+// tests/defogger/fixtures/packets/gen_amd_stream.asm
 // Offline AMD PM4 golden command stream generator (native x86-64 Kyogre ELF).
 // Calls Kyogre's own std/gpu/amd/pm4.asm emitters into a memory buffer and writes raw bytes to stdout.
 // Zero GPU/DRM/device access.

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# tests/kdb/test_kfd.sh — KFD wave-debug offline unit tests + strictly opt-in live tests
+# tests/defogger/test_kfd.sh — KFD wave-debug offline unit tests + strictly opt-in live tests
 #
-# SAFETY POLICY (see docs/kdb/gpu-waves.md "Kernel Hazard"):
-#   - ALL live /dev/kfd steps are OPT-IN ONLY (KDB_KFD_LIVE=1 for Step 1 no-queue attach;
-#     KDB_KFD_LIVE_QUEUE=1 for Step 2 compute queue dispatch). Default: SKIP.
+# SAFETY POLICY (see docs/defogger/gpu-waves.md "Kernel Hazard"):
+#   - ALL live /dev/kfd steps are OPT-IN ONLY (DEFOGGER_KFD_LIVE=1 for Step 1 no-queue attach;
+#     DEFOGGER_KFD_LIVE_QUEUE=1 for Step 2 compute queue dispatch). Default: SKIP.
 #   - NEVER SIGKILL any process that may hold KFD DBG_TRAP_ENABLE. Graceful SIGTERM/SIGINT
 #     wait only; if a process still does not exit, report PID + wchan for investigation.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-KDB="${KDB:-$ROOT/kdb}"
-SCRATCH="$ROOT/build/kdb/test_kfd_$$"
+DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
+SCRATCH="$ROOT/build/defogger/test_kfd_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -22,11 +22,11 @@ mkdir -p "$SCRATCH"
 pass=0
 skip=0
 
-echo "=== kdb KFD Wave-Debug Test Suite ==="
+echo "=== Defogger KFD Wave-Debug Test Suite ==="
 
 # 1. Offline unit test: KFD 1.23 ABI + GFX10.3 CWSR parser + RDNA2 wave PC disassembly
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/kfd/test_cwsr_driver.asm" -o "$SCRATCH/test_cwsr_driver"
+    "$ROOT/tests/defogger/fixtures/kfd/test_cwsr_driver.asm" -o "$SCRATCH/test_cwsr_driver"
 chmod +x "$SCRATCH/test_cwsr_driver"
 cwsr_out="$("$SCRATCH/test_cwsr_driver")"
 echo "$cwsr_out" | grep -q '^CWSR_OFFLINE_PASS insn0=' || { echo "FAIL: CWSR offline driver: $cwsr_out"; exit 1; }
@@ -35,7 +35,7 @@ pass=$((pass + 1))
 
 # 2. Offline unit test: signal-handler cleanup path with mock ioctl/close vtable
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm" -o "$SCRATCH/test_kfd_sig_driver"
+    "$ROOT/tests/defogger/fixtures/kfd/test_kfd_sig_driver.asm" -o "$SCRATCH/test_kfd_sig_driver"
 chmod +x "$SCRATCH/test_kfd_sig_driver"
 sig_out="$("$SCRATCH/test_kfd_sig_driver")"
 echo "$sig_out" | grep -q '^KFD_SIG_OFFLINE_PASS calls=6 order=RESUME,MODE_NORMAL,DISABLE,CLOSE_PR,CLOSE_PW,CLOSE_KFD$' || {
@@ -47,14 +47,14 @@ pass=$((pass + 1))
 
 # 2b. Offline unit test: declarative device/kernel hazard guard (mocked uname + device/queue snapshots)
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/kfd/test_kfd_hazard_driver.asm" -o "$SCRATCH/test_kfd_hazard_driver"
+    "$ROOT/tests/defogger/fixtures/kfd/test_kfd_hazard_driver.asm" -o "$SCRATCH/test_kfd_hazard_driver"
 chmod +x "$SCRATCH/test_kfd_hazard_driver"
 haz_out="$("$SCRATCH/test_kfd_hazard_driver")"
 echo "$haz_out" | grep -q 'gpu: HAZARD: NULL dereference in suspend_queues+0x6d8' || {
     echo "FAIL: hazard summary missing: $haz_out"
     exit 1
 }
-echo "$haz_out" | grep -q 'docs/kdb/gpu-waves.md#kernel-hazard-2-gfx1032-suspend-oops' || {
+echo "$haz_out" | grep -q 'docs/defogger/gpu-waves.md#kernel-hazard-2-gfx1032-suspend-oops' || {
     echo "FAIL: hazard doc anchor missing: $haz_out"
     exit 1
 }
@@ -75,36 +75,36 @@ pass=$((pass + 1))
 
 # 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .kdbg)
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
+    "$ROOT/tests/defogger/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
 chmod +x "$SCRATCH/kfd_idle"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/kfd/kfd_compute.asm" -o "$SCRATCH/kfd_compute"
+    "$ROOT/tests/defogger/fixtures/kfd/kfd_compute.asm" -o "$SCRATCH/kfd_compute"
 chmod +x "$SCRATCH/kfd_compute"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     --kdbg "$SCRATCH/kfd_spin.kdbg" \
-    "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
+    "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
 echo "[PASS] offline build of kfd_idle, kfd_compute, and kfd_spin (+ .kdbg) pure-Kyogre fixtures"
 pass=$((pass + 1))
 
-# 4. Offline kdb CLI `gpu` command registration, guards, & .kdbg shader provenance mapping
-if [ -x "$KDB" ]; then
-    gpu_help="$("$KDB" -ex "gpu attach" -ex "gpu info" -ex "gpu shader foo 0x1000" -ex "quit")"
+# 4. Offline Defogger CLI `gpu` command registration, guards, & .kdbg shader provenance mapping
+if [ -x "$DEFOGGER" ]; then
+    gpu_help="$("$DEFOGGER" -ex "gpu attach" -ex "gpu info" -ex "gpu shader foo 0x1000" -ex "quit")"
     echo "$gpu_help" | grep -q 'gpu: no target pid' || { echo "FAIL: gpu attach guard missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: not attached' || { echo "FAIL: gpu not-attached error missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: no .kdbg loaded' || { echo "FAIL: gpu no-kdbg guard missing: $gpu_help"; exit 1; }
-    gpu_sh="$("$KDB" -g "$SCRATCH/kfd_spin.kdbg" -ex "gpu shader kfd_spin.kfd_spin 0x700000000000" -ex "gpu shader 0 0x700000001000" -ex "gpu shader nonexistent 0x1000" -ex "quit")"
+    gpu_sh="$("$DEFOGGER" -g "$SCRATCH/kfd_spin.kdbg" -ex "gpu shader kfd_spin.kfd_spin 0x700000000000" -ex "gpu shader 0 0x700000001000" -ex "gpu shader nonexistent 0x1000" -ex "quit")"
     echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000000000 size=256' || { echo "FAIL: gpu shader by name: $gpu_sh"; exit 1; }
     echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000001000 size=256' || { echo "FAIL: gpu shader by id: $gpu_sh"; exit 1; }
     echo "$gpu_sh" | grep -q 'gpu: shader not found in .kdbg' || { echo "FAIL: gpu shader missing guard: $gpu_sh"; exit 1; }
-    echo "[PASS] offline kdb gpu CLI registration, guards, and .kdbg GPU shader provenance mapping"
+    echo "[PASS] offline Defogger gpu CLI registration, guards, and .kdbg GPU shader provenance mapping"
     pass=$((pass + 1))
 else
-    echo "[SKIP] kdb binary not present at $KDB (build with make -f tools/kdb/build.mk kdb)"
+    echo "[SKIP] defogger binary not present at $DEFOGGER (build with make -f tools/defogger/build.mk defogger)"
     skip=$((skip + 1))
 fi
 
-# 5. Live GPU-gated Step 1 test (OPT-IN ONLY: KDB_KFD_LIVE=1; graceful SIGTERM/SIGINT, NEVER SIGKILL)
+# 5. Live GPU-gated Step 1 test (OPT-IN ONLY: DEFOGGER_KFD_LIVE=1; graceful SIGTERM/SIGINT, NEVER SIGKILL)
 check_competing_gpu() {
     python3 -c '
 import os, sys
@@ -117,7 +117,7 @@ for pid in os.listdir("/proc"):
             wchan = open(f"/proc/{pid}/wchan").read().strip()
         except OSError:
             wchan = ""
-        if "kfd_process_notifier" in wchan or ("synchronize_srcu" in wchan and comm in ("kdb", "kfd_idle", "kfd_compute")):
+        if "kfd_process_notifier" in wchan or ("synchronize_srcu" in wchan and comm in ("defogger", "kdb", "kfd_idle", "kfd_compute")):
             sys.exit(2)
         if comm in ("Hyprland", "Xwayland", "quickshell", "xdg-desktop-portal-hyprland", "kwin_wayland", "sway", "gnome-shell"):
             continue
@@ -136,21 +136,21 @@ sys.exit(0)
 '
 }
 
-if [ "${KDB_KFD_LIVE:-0}" != "1" ]; then
-    echo "[SKIP] live KFD Step 1 attach (opt-in: set KDB_KFD_LIVE=1; see docs/kdb/gpu-waves.md for Linux 7.2.15 KFD SIGKILL hazard)"
+if [ "${DEFOGGER_KFD_LIVE:-0}" != "1" ]; then
+    echo "[SKIP] live KFD Step 1 attach (opt-in: set DEFOGGER_KFD_LIVE=1; see docs/defogger/gpu-waves.md for Linux 7.2.15 KFD SIGKILL hazard)"
     skip=$((skip + 1))
 elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
     echo "[SKIP] live KFD Step 1 attach: /dev/kfd absent or inaccessible"
     skip=$((skip + 1))
-elif [ ! -x "$KDB" ]; then
-    echo "[SKIP] live KFD Step 1 attach: kdb binary not present"
+elif [ ! -x "$DEFOGGER" ]; then
+    echo "[SKIP] live KFD Step 1 attach: defogger binary not present"
     skip=$((skip + 1))
 elif ! check_competing_gpu; then
     echo "[SKIP] live KFD Step 1 attach: competing GPU workload or wedged KFD kernel state detected"
     skip=$((skip + 1))
 else
-    # Graceful wait protocol: NEVER send SIGKILL to kdb or a KFD-attached inferior.
-    nice -n 10 python3 -u - "$SCRATCH/kfd_idle" "$KDB" <<'PY'
+    # Graceful wait protocol: NEVER send SIGKILL to defogger or a KFD-attached inferior.
+    nice -n 10 python3 -u - "$SCRATCH/kfd_idle" "$DEFOGGER" <<'PY'
 import os, signal, subprocess, sys, time
 
 def read_wchan(pid):
@@ -183,7 +183,7 @@ def graceful_wait(proc, name, deadline_s=8.0, grace_s=5.0):
     wchan = read_wchan(proc.pid)
     raise RuntimeError(
         f"{name} (pid={proc.pid}, wchan={wchan}) did not exit after SIGTERM/SIGINT; "
-        f"refusing to SIGKILL (see docs/kdb/gpu-waves.md) — investigate process state manually"
+        f"refusing to SIGKILL (see docs/defogger/gpu-waves.md) — investigate process state manually"
     )
 
 idle_bin, kdb_bin = sys.argv[1], sys.argv[2]
@@ -204,7 +204,7 @@ try:
     rc = graceful_wait(kdb_p, "kdb", deadline_s=8.0, grace_s=5.0)
     out = kdb_p.stdout.read()
     assert rc == 0, f"kdb rc={rc}\n{out}"
-    assert "WARNING: Do NOT SIGKILL kdb" in out, "missing SIGKILL hazard warning"
+    assert "WARNING: Do NOT SIGKILL defogger" in out, "missing SIGKILL hazard warning"
     assert "gpu: attached pid=" in out, "missing gpu attach confirmation"
     assert "kfd=1." in out, "missing kfd version"
     assert "dev gpu_id=" in out, "missing device snapshot entry"
@@ -222,9 +222,9 @@ PY
     pass=$((pass + 1))
 fi
 
-# 6. Live KFD compute queue dispatch (OPT-IN ONLY: KDB_KFD_LIVE_QUEUE=1; graceful wait, NEVER SIGKILL)
-if [ "${KDB_KFD_LIVE_QUEUE:-0}" != "1" ]; then
-    echo "[SKIP] live KFD compute queue dispatch (opt-in: set KDB_KFD_LIVE_QUEUE=1; see docs/kdb/gpu-waves.md)"
+# 6. Live KFD compute queue dispatch (OPT-IN ONLY: DEFOGGER_KFD_LIVE_QUEUE=1; graceful wait, NEVER SIGKILL)
+if [ "${DEFOGGER_KFD_LIVE_QUEUE:-0}" != "1" ]; then
+    echo "[SKIP] live KFD compute queue dispatch (opt-in: set DEFOGGER_KFD_LIVE_QUEUE=1; see docs/defogger/gpu-waves.md)"
     skip=$((skip + 1))
 elif ! check_competing_gpu; then
     echo "[SKIP] live KFD compute queue dispatch: competing GPU workload or wedged KFD kernel state detected"
@@ -236,24 +236,24 @@ else
     pass=$((pass + 1))
 fi
 
-# 7. Live KFD DBG_TRAP wave suspend/CWSR/regs/disas/.kdbg/resume (OPT-IN ONLY: KDB_KFD_LIVE_WAVES=1)
+# 7. Live KFD DBG_TRAP wave suspend/CWSR/regs/disas/.kdbg/resume (OPT-IN ONLY: DEFOGGER_KFD_LIVE_WAVES=1)
 # Late-attach harness defaults to node 2 (gfx1036); on Linux 7.2.x gfx1032 (node 1) requires
 # complete ptrace observation of AMDKFD_IOC_ACQUIRE_VM from launch (late attach fails closed).
-if [ "${KDB_KFD_LIVE_WAVES:-0}" != "1" ]; then
-    echo "[SKIP] live KFD DBG_TRAP wave control (opt-in: set KDB_KFD_LIVE_WAVES=1; see docs/kdb/gpu-waves.md)"
+if [ "${DEFOGGER_KFD_LIVE_WAVES:-0}" != "1" ]; then
+    echo "[SKIP] live KFD DBG_TRAP wave control (opt-in: set DEFOGGER_KFD_LIVE_WAVES=1; see docs/defogger/gpu-waves.md)"
     skip=$((skip + 1))
 elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
     echo "[SKIP] live KFD DBG_TRAP wave control: /dev/kfd absent or inaccessible"
     skip=$((skip + 1))
-elif [ ! -x "$KDB" ]; then
-    echo "[SKIP] live KFD DBG_TRAP wave control: kdb binary not present"
+elif [ ! -x "$DEFOGGER" ]; then
+    echo "[SKIP] live KFD DBG_TRAP wave control: defogger binary not present"
     skip=$((skip + 1))
 elif ! check_competing_gpu; then
     echo "[SKIP] live KFD DBG_TRAP wave control: competing GPU workload or wedged KFD kernel state detected"
     skip=$((skip + 1))
 else
-    for live_node in ${KDB_KFD_WAVES_NODES:-${KDB_KFD_WAVES_NODE:-2}}; do
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$KDB" "$live_node" <<'PY'
+    for live_node in ${DEFOGGER_KFD_WAVES_NODES:-${DEFOGGER_KFD_WAVES_NODE:-2}}; do
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$DEFOGGER" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path
 
@@ -353,7 +353,7 @@ def graceful_wait(proc, name, deadline_s=8.0, grace_s=5.0):
     st, wchan = read_proc_state(proc.pid)
     raise RuntimeError(
         f"{name} (pid={proc.pid}, state={st}, wchan={wchan}) did not exit after SIGTERM/SIGINT; "
-        f"refusing to SIGKILL (see docs/kdb/gpu-waves.md)"
+        f"refusing to SIGKILL (see docs/defogger/gpu-waves.md)"
     )
 
 spin_bin, kdbg_path, kdb_bin, node = sys.argv[1:5]
@@ -386,9 +386,9 @@ try:
     assert rc == 0, f"kdb rc={rc}\n{out}"
     assert "gpu: suspended queues=1" in out, f"missing suspend:\n{out}"
     assert "waves=1" in out, f"missing wave:\n{out}"
-    assert "src=tests/kdb/fixtures/kfd/kfd_spin.asm:" in out, f"missing .kdbg GPU source provenance:\n{out}"
+    assert "src=tests/defogger/fixtures/kfd/kfd_spin.asm:" in out, f"missing .kdbg GPU source provenance:\n{out}"
     assert "PC=0x" in out and "EXEC=0x" in out, f"missing wave regs:\n{out}"
-    assert "; tests/kdb/fixtures/kfd/kfd_spin.asm:" in out, f"missing disas provenance:\n{out}"
+    assert "; tests/defogger/fixtures/kfd/kfd_spin.asm:" in out, f"missing disas provenance:\n{out}"
     assert "gpu: resumed queues=1" in out, f"missing resume:\n{out}"
     assert "gpu: detached" in out, f"missing detach:\n{out}"
 except BaseException as exc:
@@ -411,7 +411,7 @@ finally:
             sys.stderr.write(
                 f"WARNING: kdb (pid={kdb_p.pid}, state={kst}, wchan={kwchan}) is wedged in kernel; "
                 f"inferior kfd_spin (pid={inf.pid}, state={st}, wchan={wchan}) is stranded in ptrace_stop "
-                f"and cannot be woken/reaped by userspace (reboot required; see docs/kdb/gpu-waves.md)\n"
+                f"and cannot be woken/reaped by userspace (reboot required; see docs/defogger/gpu-waves.md)\n"
             )
             inf_rc = -1
         else:

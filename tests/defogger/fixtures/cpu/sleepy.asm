@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/sleepy.asm — x86-64 fixture: sleeps in a loop for attach/detach testing
+// tests/defogger/fixtures/cpu/sleepy.asm — x86-64 fixture: sleeps in a loop for attach/detach testing
 bits 64
 org 0x400000
 

@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/avx.asm — x86-64 fixture: loads known 256-bit values into YMM0/YMM1
+// tests/defogger/fixtures/cpu/avx.asm — x86-64 fixture: loads known 256-bit values into YMM0/YMM1
 bits 64
 org 0x400000
 

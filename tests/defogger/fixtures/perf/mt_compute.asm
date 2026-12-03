@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/perf/mt_compute.asm — Multi-threaded compute fixture for kdbperf
+// tests/defogger/fixtures/perf/mt_compute.asm — Multi-threaded compute fixture for defogger-perf
 // Spawns 1 worker thread via clone(CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD).
 // Both main thread and worker thread execute distinct hot loops so per-thread ring fan-out
 // and inherit counting can be verified by source line and TID count.

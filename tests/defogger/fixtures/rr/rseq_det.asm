@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/rseq_det.asm — Emulated SYS_rseq registration + commit + deterministic signal abort
+// tests/defogger/fixtures/rr/rseq_det.asm — Emulated SYS_rseq registration + commit + deterministic signal abort
 bits 64
 org 0x400000
 

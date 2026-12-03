@@ -4,7 +4,7 @@ import os
 import struct
 import sys
 
-# Castagnoli CRC32C (matches tools/kdb/trace/crc.asm)
+# Castagnoli CRC32C (matches tools/defogger/trace/crc.asm)
 def _make_crc32c_table():
     poly = 0x82F63B78
     tbl = []

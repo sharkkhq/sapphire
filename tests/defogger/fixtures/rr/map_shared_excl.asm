@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/map_shared_excl.asm — Exclusive MAP_SHARED via memfd_create + write/mmap
+// tests/defogger/fixtures/rr/map_shared_excl.asm — Exclusive MAP_SHARED via memfd_create + write/mmap
 bits 64
 org 0x400000
 

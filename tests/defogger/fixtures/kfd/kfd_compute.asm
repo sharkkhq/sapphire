@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/kfd/kfd_compute.asm — Minimal Pure-Kyogre AMDKFD Compute Inferior
+// tests/defogger/fixtures/kfd/kfd_compute.asm — Minimal Pure-Kyogre AMDKFD Compute Inferior
 // Tests gpu-live.md §6.B step 8 independently on gfx1032 (node 1, renderD128) or gfx1036 (node 2, renderD129).
 // Usage:
 //   kfd_compute 1 [--wait-dispatch]   (node 1: gpu_id=57311, renderD128, gfx1032/100301)
@@ -22,10 +22,10 @@ import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/pm4.asm" as apm4
 import "std/gpu/amd/compute.asm" as acs
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/sys.asm" as ksys
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/sys.asm" as ksys
 
 // ---- Portable Kyogre RDNA2 Compute Shader (1x1x1 workgroup, writes known magic words) ----
 shader compute kfd_stamp, local=(1, 1, 1)
@@ -268,7 +268,7 @@ _start:
     mov dword [g_wait_disp], 1
 .args_done:
 
-    // Allow sibling kdb tracer under Yama ptrace_scope=1
+    // Allow sibling Defogger tracer under Yama ptrace_scope=1
     mov eax, 157                    // SYS_prctl
     mov edi, 0x59616D61             // PR_SET_PTRACER
     mov rsi, -1                     // PR_SET_PTRACER_ANY

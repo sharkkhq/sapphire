@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/sigtrap.asm — x86-64 freestanding fixture: deliberate application int3
+// tests/defogger/fixtures/cpu/sigtrap.asm — x86-64 freestanding fixture: deliberate application int3
 bits 64
 org 0x400000
 

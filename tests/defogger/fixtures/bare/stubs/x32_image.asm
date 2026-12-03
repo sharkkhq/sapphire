@@ -1,18 +1,18 @@
-// tests/kdb/fixtures/bare/stubs/x32_image.asm — Bootable x86 32-bit Protected Mode test image
+// tests/defogger/fixtures/bare/stubs/x32_image.asm — Bootable x86 32-bit Protected Mode test image
 // Runs a genuine 32-bit protected/compatibility mode payload (CS=0x08 D=1 L=0, SS=DS=ES=0x10)
 // under the mode-aware x86-64 KDP v1 stub (arch_id=KDP_ARCH_X86_32, ptr_bytes=4, mode_bits=32).
 //
-// Build: kyogre as --arch x86 -I . tests/kdb/fixtures/bare/stubs/x32_image.asm -o x32.img --map x32.map
+// Build: kyogre as --arch x86 -I . tests/defogger/fixtures/bare/stubs/x32_image.asm -o x32.img --map x32.map
 
 org 0x7C00
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/com1.asm" as com1
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/x86_64/stub.asm" as x64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/com1.asm" as com1
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/x86_64/stub.asm" as x64_stub
 
-include "tools/kdb/stub/x86_64/boot.asm"
+include "tools/defogger/stub/x86_64/boot.asm"
 
 bits 64
 

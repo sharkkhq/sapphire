@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/record/stream_loop.asm — >65,536-step streaming & compression fixture
+// tests/defogger/fixtures/record/stream_loop.asm — >65,536-step streaming & compression fixture
 // Executes 25,000 loop iterations (~100,000 instructions) with periodic memory stores.
 // Proves removal of 65,536-step / 8 MiB arena cap and <64 B/insn compressed delta storage.
 

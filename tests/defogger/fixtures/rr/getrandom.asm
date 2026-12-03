@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/getrandom.asm — getrandom + clock_gettime nondeterministic input fixture
+// tests/defogger/fixtures/rr/getrandom.asm — getrandom + clock_gettime nondeterministic input fixture
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

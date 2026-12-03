@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/map_shared_proc.asm — Cross-process MAP_SHARED (anonymous + memfd_create)
+// tests/defogger/fixtures/rr/map_shared_proc.asm — Cross-process MAP_SHARED (anonymous + memfd_create)
 bits 64
 org 0x400000
 

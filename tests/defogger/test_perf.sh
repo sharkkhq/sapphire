@@ -1,40 +1,40 @@
 #!/usr/bin/env bash
-# tests/kdb/test_perf.sh — End-to-end tests for kdbperf (stat, record, report, export, attribution, overhead)
+# tests/defogger/test_perf.sh — End-to-end tests for defogger-perf (stat, record, report, export, attribution, overhead)
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-OUT_DIR="build/kdb/test_perf_$$"
+OUT_DIR="build/defogger/test_perf_$$"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 trap 'rm -rf "$OUT_DIR"' EXIT
 
-KDBPERF="$OUT_DIR/kdbperf"
+DEFOGGER_PERF="$OUT_DIR/defogger-perf"
 
-echo "=== [1/7] Build kdbperf & verify contracts (0 findings, 0 UNPROVEN) ==="
-nice -n 10 "$KYOGRE" as --abi sysv_x64 -I . tools/kdb/capture/perf_driver.asm -o "$KDBPERF"
-chmod +x "$KDBPERF"
+echo "=== [1/7] Build defogger-perf & verify contracts (0 findings, 0 UNPROVEN) ==="
+nice -n 10 "$KYOGRE" as --abi sysv_x64 -I . tools/defogger/capture/perf_driver.asm -o "$DEFOGGER_PERF"
+chmod +x "$DEFOGGER_PERF"
 
-ADVISE_OUT=$(nice -n 10 "$KYOGRE" advise --abi sysv_x64 --contracts -I . tools/kdb/capture/perf_driver.asm 2>&1)
+ADVISE_OUT=$(nice -n 10 "$KYOGRE" advise --abi sysv_x64 --contracts -I . tools/defogger/capture/perf_driver.asm 2>&1)
 NON_PROVEN=$(printf '%s\n' "$ADVISE_OUT" | grep -v '^\[PROVEN' | grep -v '^# Kyogre Contract Verification$' || true)
 if [ -n "$NON_PROVEN" ]; then
     echo "[FAIL] kyogre advise reported non-PROVEN or findings:"
     printf '%s\n' "$NON_PROVEN"
     exit 1
 fi
-echo "[PASS] kdbperf built and all contracts PROVEN (0 findings, 0 UNPROVEN)"
+echo "[PASS] defogger-perf built and all contracts PROVEN (0 findings, 0 UNPROVEN)"
 
 echo "=== [2/10] Assemble perf fixtures with --kdbg ==="
 for f in ptr_chase branch_misp compute_ipc tiny_exact mt_compute pie_compute; do
     nice -n 10 "$KYOGRE" as --abi sysv_x64 --kdbg "$OUT_DIR/$f.kdbg" -I . \
-        "tests/kdb/fixtures/perf/$f.asm" -o "$OUT_DIR/$f"
+        "tests/defogger/fixtures/perf/$f.asm" -o "$OUT_DIR/$f"
     chmod +x "$OUT_DIR/$f"
 done
 echo "[PASS] All 6 fixtures assembled with .kdbg sidecars"
 
 echo "=== [3/7] Counting mode (stat) characteristics & multiplexing ==="
-STAT_CI=$("$KDBPERF" stat -- "$OUT_DIR/compute_ipc")
-STAT_BM=$("$KDBPERF" stat -- "$OUT_DIR/branch_misp")
-STAT_PC=$("$KDBPERF" stat -- "$OUT_DIR/ptr_chase")
+STAT_CI=$("$DEFOGGER_PERF" stat -- "$OUT_DIR/compute_ipc")
+STAT_BM=$("$DEFOGGER_PERF" stat -- "$OUT_DIR/branch_misp")
+STAT_PC=$("$DEFOGGER_PERF" stat -- "$OUT_DIR/ptr_chase")
 
 python3 - "$STAT_CI" "$STAT_BM" "$STAT_PC" <<'PY'
 import re, sys
@@ -82,7 +82,7 @@ PY
 echo "[PASS] stat characteristics & multiplexing reporting verified"
 
 echo "=== [4/7] Exactness check: perf instructions vs ptrace single-step on tiny_exact ==="
-STAT_TE=$("$KDBPERF" stat --core-only -- "$OUT_DIR/tiny_exact")
+STAT_TE=$("$DEFOGGER_PERF" stat --core-only -- "$OUT_DIR/tiny_exact")
 python3 - "$OUT_DIR/tiny_exact" "$STAT_TE" <<'PY'
 import ctypes, os, re, sys
 
@@ -122,14 +122,14 @@ PY
 echo "[PASS] perf instructions matches ptrace single-step within tolerance (<=2 insns)"
 
 echo "=== [5/7] Sampling (record + report): IBS cache-miss & LBR mispredict attribution ==="
-LOAD_LINE=$(grep -n "PTR_CHASE_LOAD_LINE" tests/kdb/fixtures/perf/ptr_chase.asm | cut -d: -f1)
-BR_LINE=$(grep -n "UNPREDICTABLE_BRANCH_LINE" tests/kdb/fixtures/perf/branch_misp.asm | cut -d: -f1)
+LOAD_LINE=$(grep -n "PTR_CHASE_LOAD_LINE" tests/defogger/fixtures/perf/ptr_chase.asm | cut -d: -f1)
+BR_LINE=$(grep -n "UNPREDICTABLE_BRANCH_LINE" tests/defogger/fixtures/perf/branch_misp.asm | cut -d: -f1)
 
-"$KDBPERF" record -o "$OUT_DIR/ptr_chase.ktr" --period 200000 -- "$OUT_DIR/ptr_chase"
-REP_PC=$("$KDBPERF" report -i "$OUT_DIR/ptr_chase.ktr" --kdbg "$OUT_DIR/ptr_chase.kdbg" --bin "$OUT_DIR/ptr_chase")
+"$DEFOGGER_PERF" record -o "$OUT_DIR/ptr_chase.ktr" --period 200000 -- "$OUT_DIR/ptr_chase"
+REP_PC=$("$DEFOGGER_PERF" report -i "$OUT_DIR/ptr_chase.ktr" --kdbg "$OUT_DIR/ptr_chase.kdbg" --bin "$OUT_DIR/ptr_chase")
 
-"$KDBPERF" record -o "$OUT_DIR/branch_misp.ktr" --period 100000 -- "$OUT_DIR/branch_misp"
-REP_BM=$("$KDBPERF" report -i "$OUT_DIR/branch_misp.ktr" --kdbg "$OUT_DIR/branch_misp.kdbg" --bin "$OUT_DIR/branch_misp")
+"$DEFOGGER_PERF" record -o "$OUT_DIR/branch_misp.ktr" --period 100000 -- "$OUT_DIR/branch_misp"
+REP_BM=$("$DEFOGGER_PERF" report -i "$OUT_DIR/branch_misp.ktr" --kdbg "$OUT_DIR/branch_misp.kdbg" --bin "$OUT_DIR/branch_misp")
 
 python3 - "$REP_PC" "$LOAD_LINE" "$REP_BM" "$BR_LINE" <<'PY'
 import re, sys
@@ -241,12 +241,12 @@ with open(sys.argv[1], "wb") as f:
     f.write(fhdr + chdr + payload + trailer)
 PY
 
-"$KDBPERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth1.pftrace" --format perfetto
-"$KDBPERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth2.pftrace" --format perfetto
+"$DEFOGGER_PERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth1.pftrace" --format perfetto
+"$DEFOGGER_PERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth2.pftrace" --format perfetto
 cmp "$OUT_DIR/synth1.pftrace" "$OUT_DIR/synth2.pftrace"
 
-"$KDBPERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth1.json" --format json
-"$KDBPERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth2.json" --format json
+"$DEFOGGER_PERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth1.json" --format json
+"$DEFOGGER_PERF" export -i "$OUT_DIR/synth.ktr" -o "$OUT_DIR/synth2.json" --format json
 cmp "$OUT_DIR/synth1.json" "$OUT_DIR/synth2.json"
 
 python3 - "$OUT_DIR/synth1.pftrace" "$OUT_DIR/synth1.json" <<'PY'
@@ -317,10 +317,10 @@ PY
 echo "[PASS] Deterministic Perfetto protobuf & Chrome JSON export verified on fixed synthetic KTR"
 
 echo "=== [7/10] Measure sampling overhead on compute_ipc ==="
-python3 - "$KDBPERF" "$OUT_DIR/compute_ipc" "$OUT_DIR/ovh.ktr" <<'PY'
+python3 - "$DEFOGGER_PERF" "$OUT_DIR/compute_ipc" "$OUT_DIR/ovh.ktr" <<'PY'
 import statistics, subprocess, sys, time
 
-kdbperf, prog, ktr = sys.argv[1:4]
+perf_bin, prog, ktr = sys.argv[1:4]
 
 def bench(cmd, n=5):
     times = []
@@ -331,17 +331,17 @@ def bench(cmd, n=5):
     return statistics.median(times)
 
 base_ms = bench([prog])
-rec_ms  = bench([kdbperf, "record", "-o", ktr, "--period", "500000", "--", prog])
+rec_ms  = bench([perf_bin, "record", "-o", ktr, "--period", "500000", "--", prog])
 ovh_pct = ((rec_ms - base_ms) / base_ms) * 100.0
 print(f"  [OVERHEAD] compute_ipc baseline={base_ms:.2f}ms record(PMC+LBR+IBS@500k)={rec_ms:.2f}ms overhead={ovh_pct:+.1f}%")
 PY
 
 echo "=== [8/10] Multi-thread capture (inherit counting + per-thread ring fan-out) ==="
-MT_MAIN_LINE=$(grep -n "MT_MAIN_HOT_LINE" tests/kdb/fixtures/perf/mt_compute.asm | cut -d: -f1)
-MT_WORK_LINE=$(grep -n "MT_WORKER_HOT_LINE" tests/kdb/fixtures/perf/mt_compute.asm | cut -d: -f1)
-STAT_MT=$("$KDBPERF" stat --core-only -- "$OUT_DIR/mt_compute")
-REC_MT=$("$KDBPERF" record -o "$OUT_DIR/mt_compute.ktr" --period 100000 -- "$OUT_DIR/mt_compute")
-REP_MT=$("$KDBPERF" report -i "$OUT_DIR/mt_compute.ktr" --kdbg "$OUT_DIR/mt_compute.kdbg" --bin "$OUT_DIR/mt_compute")
+MT_MAIN_LINE=$(grep -n "MT_MAIN_HOT_LINE" tests/defogger/fixtures/perf/mt_compute.asm | cut -d: -f1)
+MT_WORK_LINE=$(grep -n "MT_WORKER_HOT_LINE" tests/defogger/fixtures/perf/mt_compute.asm | cut -d: -f1)
+STAT_MT=$("$DEFOGGER_PERF" stat --core-only -- "$OUT_DIR/mt_compute")
+REC_MT=$("$DEFOGGER_PERF" record -o "$OUT_DIR/mt_compute.ktr" --period 100000 -- "$OUT_DIR/mt_compute")
+REP_MT=$("$DEFOGGER_PERF" report -i "$OUT_DIR/mt_compute.ktr" --kdbg "$OUT_DIR/mt_compute.kdbg" --bin "$OUT_DIR/mt_compute")
 
 python3 - "$STAT_MT" "$REC_MT" "$REP_MT" "$MT_MAIN_LINE" "$MT_WORK_LINE" <<'PY'
 import re, sys
@@ -368,9 +368,9 @@ PY
 echo "[PASS] Multi-thread perf stat (inherit) and record/report (per-thread ring fan-out) verified"
 
 echo "=== [9/10] PIE/ASLR load bias recorded in KTR and used in attribution ==="
-PIE_LINE=$(grep -n "PIE_HOT_LINE" tests/kdb/fixtures/perf/pie_compute.asm | cut -d: -f1)
-"$KDBPERF" record -o "$OUT_DIR/pie_compute.ktr" --period 100000 -- "$OUT_DIR/pie_compute"
-REP_PIE=$("$KDBPERF" report -i "$OUT_DIR/pie_compute.ktr" --kdbg "$OUT_DIR/pie_compute.kdbg" --bin "$OUT_DIR/pie_compute")
+PIE_LINE=$(grep -n "PIE_HOT_LINE" tests/defogger/fixtures/perf/pie_compute.asm | cut -d: -f1)
+"$DEFOGGER_PERF" record -o "$OUT_DIR/pie_compute.ktr" --period 100000 -- "$OUT_DIR/pie_compute"
+REP_PIE=$("$DEFOGGER_PERF" report -i "$OUT_DIR/pie_compute.ktr" --kdbg "$OUT_DIR/pie_compute.kdbg" --bin "$OUT_DIR/pie_compute")
 
 python3 - "$REP_PIE" "$PIE_LINE" <<'PY'
 import re, sys

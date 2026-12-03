@@ -1,14 +1,14 @@
-// tests/kdb/fixtures/contracts/a64_bare_contracts.asm — Bootable AArch64 QEMU virt bare-metal KDP contract fixture
+// tests/defogger/fixtures/contracts/a64_bare_contracts.asm — Bootable AArch64 QEMU virt bare-metal KDP contract fixture
 // Boots with Linux AArch64 Image header + AArch64 KDP v1 stub, runs contracted routines
 // (bare_clean with declared clobbers v20, bare_viol_v8, bare_viol_fpcr), and finishes with brk #1 (STOP_APP_TRAP).
 
 org 0x40200000
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/pl011.asm" as pl011
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/aarch64/stub.asm" as a64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/pl011.asm" as pl011
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/aarch64/stub.asm" as a64_stub
 
 contract bare_clean
     inputs    x0, x1

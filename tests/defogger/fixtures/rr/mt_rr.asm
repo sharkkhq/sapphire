@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/mt_rr.asm — Multi-threaded rr fixture (clone + preemption + sched_yield + futex)
+// tests/defogger/fixtures/rr/mt_rr.asm — Multi-threaded rr fixture (clone + preemption + sched_yield + futex)
 bits 64
 org 0x400000
 

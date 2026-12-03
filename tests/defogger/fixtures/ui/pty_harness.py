@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Headless PTY driver + minimal VT100/ANSI screen parser for kdbtui tests.
+"""Headless PTY driver + minimal VT100/ANSI screen parser for defogger-tui tests.
 
-Never touches /tmp or any display/GPU. Drives kdbtui via os.openpty(), parses
+Never touches /tmp or any display/GPU. Drives defogger-tui via os.openpty(), parses
 ANSI CUP/SGR/DECSET/UTF-8 output into a deterministic cell grid, verifies
 golden snapshots, resize (SIGWINCH), mouse (SGR 1006), bracketed paste,
 command-line completion/history, 256-color fallback, determinism, and fuzzing.
@@ -253,7 +253,7 @@ def check_or_update_golden(golden_dir: str, name: str, actual: str, update: bool
 def main():
     if len(sys.argv) < 7:
         print(
-            "Usage: pty_harness.py <kdbtui> <ktr> <kidx> <kdbg> <code> <src> <khd> <golden_dir> [--update-golden]",
+            "Usage: pty_harness.py <defogger-tui> <ktr> <kidx> <kdbg> <code> <src> <khd> <golden_dir> [--update-golden]",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -360,11 +360,11 @@ def main():
     sess.resize(120, 36)
     snap_r1 = sess.screen.text()
     assert len(snap_r1.splitlines()) == 36
-    assert "kdb TUI" in snap_r1.splitlines()[0]
+    assert "Defogger TUI" in snap_r1.splitlines()[0]
     sess.resize(80, 24)
     snap_r2 = sess.screen.text()
     assert len(snap_r2.splitlines()) == 24
-    assert "kdb TUI" in snap_r2.splitlines()[0]
+    assert "Defogger TUI" in snap_r2.splitlines()[0]
 
     rc = sess.close()
     assert rc == 0, f"Expected clean exit 0, got {rc}"
@@ -424,7 +424,7 @@ def main():
                 bs.append(b)
             payload = bytes(bs)
         if fuzz.proc.poll() is not None:
-            print("[FAIL] kdbtui exited prematurely during fuzz!", file=sys.stderr)
+            print("[FAIL] defogger-tui exited prematurely during fuzz!", file=sys.stderr)
             sys.exit(1)
         os.write(fuzz.master_fd, payload)
         drain(fuzz.master_fd, fuzz.screen, 0.005)

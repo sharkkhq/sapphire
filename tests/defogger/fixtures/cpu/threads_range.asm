@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/threads_range.asm — Fixture for threaded AMD bpext range watchpoint propagation on clone
+// tests/defogger/fixtures/cpu/threads_range.asm — Fixture for threaded AMD bpext range watchpoint propagation on clone
 bits 64
 org 0x400000
 

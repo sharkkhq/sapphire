@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a deterministic KGPU v1 offline ioctl transcript for kdb gpucap tests."""
+"""Generate a deterministic KGPU v1 offline ioctl transcript for Defogger gpucap tests."""
 import struct
 import sys
 

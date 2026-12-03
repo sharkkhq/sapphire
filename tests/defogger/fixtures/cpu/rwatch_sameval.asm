@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/rwatch_sameval.asm — Fixture for exact rwatch: same-value write must NOT trigger read
+// tests/defogger/fixtures/cpu/rwatch_sameval.asm — Fixture for exact rwatch: same-value write must NOT trigger read
 bits 64
 org 0x400000
 

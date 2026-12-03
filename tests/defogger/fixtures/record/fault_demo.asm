@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/record/fault_demo.asm — Known stores followed by intentional SIGSEGV fault
+// tests/defogger/fixtures/record/fault_demo.asm — Known stores followed by intentional SIGSEGV fault
 // Tests attempted != retired and reverse-continue from first fault.
 
 bits 64

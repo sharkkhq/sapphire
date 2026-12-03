@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/contracts/violations.asm — Deliberate contract violations fixture
+// tests/defogger/fixtures/contracts/violations.asm — Deliberate contract violations fixture
 // Selects violation via argv[1]:
 //   "gp"    -> clobbers rbx (not in outputs/clobbers)
 //   "xmm"   -> clobbers xmm6 (not in outputs/clobbers)

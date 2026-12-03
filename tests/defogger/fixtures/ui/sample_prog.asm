@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/ui/sample_prog.asm — Small x86-64 fixture with contracts for kdbtui provenance/contract tests
+// tests/defogger/fixtures/ui/sample_prog.asm — Small x86-64 fixture with contracts for defogger-tui provenance/contract tests
 bits 64
 org 0x401000
 

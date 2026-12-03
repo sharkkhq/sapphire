@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/threads_demo.asm — Multi-threaded fixture using raw Linux clone syscall
+// tests/defogger/fixtures/cpu/threads_demo.asm — Multi-threaded fixture using raw Linux clone syscall
 bits 64
 org 0x400000
 

@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/iouring_ops.asm — io_uring openat, write, read, close, timeout ops
+// tests/defogger/fixtures/rr/iouring_ops.asm — io_uring openat, write, read, close, timeout ops
 bits 64
 org 0x400000
 

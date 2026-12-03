@@ -3,9 +3,9 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
-KDB="${KDB:-${ROOT}/kdb}"
+DEFOGGER="${DEFOGGER:-${ROOT}/defogger}"
 
-SCRATCH="$(mktemp -d "${ROOT}/.kdb-test.XXXXXX")"
+SCRATCH="$(mktemp -d "${ROOT}/.defogger-test.XXXXXX")"
 SLEEPY_PID=""
 
 cleanup() {
@@ -46,27 +46,27 @@ assert_not_contains() {
     fi
 }
 
-# Build kdb if not already present
-if [[ ! -x "${KDB}" ]]; then
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/kdb/main.asm" -o "${KDB}"
-    chmod +x "${KDB}"
+# Build defogger if not already present
+if [[ ! -x "${DEFOGGER}" ]]; then
+    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    chmod +x "${DEFOGGER}"
 fi
 
 echo "== 1. ELF hygiene & binary size =="
-KDB_SIZE="$(stat -c%s "${KDB}")"
-echo "kdb binary size: ${KDB_SIZE} bytes"
-PHDRS="$(readelf -lW "${KDB}")"
-assert_not_contains "${PHDRS}" "INTERP" "kdb must not have PT_INTERP"
-assert_not_contains "${PHDRS}" "DYNAMIC" "kdb must not have PT_DYNAMIC"
-DYN="$(readelf -d "${KDB}" 2>&1 || true)"
-assert_not_contains "${DYN}" "NEEDED" "kdb must not have DT_NEEDED"
-assert_contains "${PHDRS}" "GNU_STACK" "kdb must have PT_GNU_STACK"
-echo "PASS: ELF freestanding W^X verified (${KDB_SIZE} bytes)"
+DEFOGGER_SIZE="$(stat -c%s "${DEFOGGER}")"
+echo "defogger binary size: ${DEFOGGER_SIZE} bytes"
+PHDRS="$(readelf -lW "${DEFOGGER}")"
+assert_not_contains "${PHDRS}" "INTERP" "defogger must not have PT_INTERP"
+assert_not_contains "${PHDRS}" "DYNAMIC" "defogger must not have PT_DYNAMIC"
+DYN="$(readelf -d "${DEFOGGER}" 2>&1 || true)"
+assert_not_contains "${DYN}" "NEEDED" "defogger must not have DT_NEEDED"
+assert_contains "${PHDRS}" "GNU_STACK" "defogger must have PT_GNU_STACK"
+echo "PASS: ELF freestanding W^X verified (${DEFOGGER_SIZE} bytes)"
 
 echo "== 2. Contract verification =="
-ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/main.asm")"
+ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/defogger/main.asm")"
 # Verify 0 findings and 0 UNPROVEN on all lane-owned files (main.asm, core/, target/common/, target/linux/, platform/linux/)
-OWNED_FINDINGS="$(grep -E "tools/kdb/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
+OWNED_FINDINGS="$(grep -E "tools/defogger/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
 if [[ -n "${OWNED_FINDINGS}" ]]; then
     echo "${OWNED_FINDINGS}" >&2
     fail "kyogre advise --contracts reported violations or findings on owned files"
@@ -77,7 +77,7 @@ echo "== 3. Assemble CPU fixtures =="
 for f in basic sigtrap pagebuf avx sleepy; do
     nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
         --map "${SCRATCH}/${f}.map" --list "${SCRATCH}/${f}.list" \
-        "${ROOT}/tests/kdb/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
+        "${ROOT}/tests/defogger/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
     chmod +x "${SCRATCH}/${f}"
 done
 echo "PASS: 5 CPU fixtures assembled"
@@ -99,7 +99,7 @@ maps
 effects
 c
 EOF
-OUT1="$("${KDB}" -m "${SCRATCH}/basic.map" -l "${SCRATCH}/basic.list" -x "${SCRATCH}/t1.kdb")"
+OUT1="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" -l "${SCRATCH}/basic.list" -x "${SCRATCH}/t1.kdb")"
 assert_contains "${OUT1}" "launched pid " "basic launch"
 assert_contains "${OUT1}" "breakpoint 1 at " "sw breakpoint set"
 assert_contains "${OUT1}" "hit breakpoint 1 at " "sw breakpoint hit"
@@ -120,7 +120,7 @@ assert_contains "${OUT1}" "exited with code 42" "exit code 42"
 echo "PASS: break/regs/step/memory/source/hit-twice/exit"
 
 echo "== 5. Test byte restore on delete =="
-OUT2="$("${KDB}" -m "${SCRATCH}/basic.map" \
+OUT2="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" \
     -ex "run ${SCRATCH}/basic" \
     -ex "x/1b add_ten" \
     -ex "break add_ten" \
@@ -141,7 +141,7 @@ echo "PASS: byte restore on delete (${BYTE_BEFORE} -> ${BYTE_PATCHED} -> ${BYTE_
 
 echo "== 6. Test application SIGTRAP distinguished =="
 AFTER_TRAP_ADDR="$(awk '/sigtrap\.after_trap/{print $1}' "${SCRATCH}/sigtrap.map")"
-OUT3="$("${KDB}" -m "${SCRATCH}/sigtrap.map" \
+OUT3="$("${DEFOGGER}" -m "${SCRATCH}/sigtrap.map" \
     -ex "run ${SCRATCH}/sigtrap" \
     -ex "c" \
     -ex "c")"
@@ -150,7 +150,7 @@ assert_contains "${OUT3}" "killed by signal 5" "unhandled app SIGTRAP delivered 
 echo "PASS: application SIGTRAP distinguished (RIP not rewound)"
 
 echo "== 7. Test page-boundary partial read =="
-OUT4_PARTIAL="$("${KDB}" -m "${SCRATCH}/pagebuf.map" \
+OUT4_PARTIAL="$("${DEFOGGER}" -m "${SCRATCH}/pagebuf.map" \
     -ex "run ${SCRATCH}/pagebuf" \
     -ex "break ready_point" \
     -ex "c" \
@@ -161,7 +161,7 @@ assert_contains "${OUT4_PARTIAL}" "partial read: 8/16 bytes" "partial read acros
 echo "PASS: page-boundary partial read (8/16 bytes, aa bb cc dd ee ff 11 22)"
 
 echo "== 8. Test hardware breakpoint (hbreak via DR0-DR3) =="
-OUT5="$("${KDB}" -m "${SCRATCH}/basic.map" \
+OUT5="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" \
     -ex "run ${SCRATCH}/basic" \
     -ex "hbreak add_ten" \
     -ex "info break" \
@@ -181,7 +181,7 @@ assert_contains "${OUT5}" "exited with code 42" "hbreak exit 42"
 echo "PASS: hardware breakpoint (hbreak DR0, hit twice, clear)"
 
 echo "== 9. Test xregs known AVX values =="
-OUT6="$("${KDB}" -m "${SCRATCH}/avx.map" \
+OUT6="$("${DEFOGGER}" -m "${SCRATCH}/avx.map" \
     -ex "run ${SCRATCH}/avx" \
     -ex "break check_point" \
     -ex "c" \
@@ -197,7 +197,7 @@ mkfifo "${SCRATCH}/ready.fifo"
 SLEEPY_PID=$!
 read -r READY_LINE < "${SCRATCH}/ready.fifo"
 [[ "${READY_LINE}" == "R" ]] || fail "sleepy fixture did not signal readiness"
-OUT7A="$("${KDB}" -m "${SCRATCH}/sleepy.map" \
+OUT7A="$("${DEFOGGER}" -m "${SCRATCH}/sleepy.map" \
     -ex "attach ${SLEEPY_PID}" \
     -ex "x/1b spin_lp" \
     -ex "break spin_lp" \
@@ -210,7 +210,7 @@ ORIG_SLEEPY="$(sed -n '1p' <<< "${X7A}" | awk '{print $2}')"
 PATCHED_SLEEPY="$(sed -n '2p' <<< "${X7A}" | awk '{print $2}')"
 [[ "${PATCHED_SLEEPY}" == "cc" ]] || fail "expected cc while attached bp active, got '${PATCHED_SLEEPY}'"
 # Re-attach and confirm byte was restored on detach!
-OUT7B="$("${KDB}" -m "${SCRATCH}/sleepy.map" \
+OUT7B="$("${DEFOGGER}" -m "${SCRATCH}/sleepy.map" \
     -ex "attach ${SLEEPY_PID}" \
     -ex "x/1b spin_lp" \
     -ex "kill")"
@@ -221,12 +221,12 @@ SLEEPY_PID=""
 echo "PASS: attach/detach to own fixture + byte restored (${ORIG_SLEEPY} -> cc -> ${RESTORED_SLEEPY})"
 
 echo "== 11. Test bad PID error =="
-OUT8="$("${KDB}" -ex "attach 999999999")"
+OUT8="$("${DEFOGGER}" -ex "attach 999999999")"
 assert_contains "${OUT8}" "error: attach failed" "bad pid error message"
 echo "PASS: bad PID error handled cleanly"
 
 echo "== 12. Test stdin REPL + caps + sym + u =="
-OUT9="$(printf 'caps\nsym add_ten\nquit\n' | "${KDB}" -m "${SCRATCH}/basic.map")"
+OUT9="$(printf 'caps\nsym add_ten\nquit\n' | "${DEFOGGER}" -m "${SCRATCH}/basic.map")"
 assert_contains "${OUT9}" "backend: linux-ptrace" "caps backend"
 assert_contains "${OUT9}" "multithread: available" "caps multithread available"
 assert_contains "${OUT9}" "add_ten" "sym lookup"

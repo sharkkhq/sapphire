@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# tests/kdb/test_gpuunify.sh — Wave 7 Lane A (gpuunify) Unified GPU Debugger Test Suite
+# tests/defogger/test_gpuunify.sh — Wave 7 Lane A (gpuunify) Unified GPU Debugger Test Suite
 # Offline tests (always run):
 #   1. Unified GPU entity model + SHA-256 auto shader association (no manual `gpu shader`)
 #   2. `info threads`, `thread w0`, `regs` (hex/f32/i32, EXEC filter, all lanes, HW_ID, TTMP, SHADER_REGS aliases)
 #   3. `where`, `list`, `disas` with .kdbg SHADER_RANGES provenance, `x` (mapped vs unavailable)
 #   4. Unified `gpu` command family (`gpu help`, `gpu complete`, `gpu shaders`, `gpu cwsr`, `gpu image`)
-#   5. Unified CPU+GPU timeline in `kdbtui` (headless PTY) and `kdbgui` (`--gpu-shader`)
-# Live opt-in test (`KDB_GPU_LIVE=1`):
+#   5. Unified CPU+GPU timeline in `defogger-tui` (headless PTY) and `defogger-gui` (`--gpu-shader`)
+# Live opt-in test (`DEFOGGER_GPU_LIVE=1`):
 #   6. Live gfx1036 (node 2, renderD129) under `flock -w 600 /tmp/kdb-gpu.lock` + fail-closed D-state guard
 #      with `kfd_spin`: attach, suspend, `info threads`, `thread w0`, `regs`, `where` (auto kfd_spin.asm),
 #      `disas`, resume, detach, clean completion (NEVER SIGKILL).
@@ -14,8 +14,8 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-KDB="${KDB:-$ROOT/kdb}"
-SCRATCH="$ROOT/build/kdb/gpuunify_$$"
+DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
+SCRATCH="$ROOT/build/defogger/gpuunify_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -28,20 +28,20 @@ skip=0
 
 echo "=== Wave 7 Lane A (gpuunify) Test Suite ==="
 
-# Build kdb if not already built
-if [ ! -x "$KDB" ]; then
-    nice -n 10 make -C "$ROOT" -f tools/kdb/build.mk KYOGRE="$KYOGRE" KDB_BIN="$SCRATCH/kdb" "$SCRATCH/kdb"
-    KDB="$SCRATCH/kdb"
+# Build defogger if not already built
+if [ ! -x "$DEFOGGER" ]; then
+    nice -n 10 make -C "$ROOT" -f tools/defogger/build.mk KYOGRE="$KYOGRE" DEFOGGER_BIN="$SCRATCH/defogger" "$SCRATCH/defogger"
+    DEFOGGER="$SCRATCH/defogger"
 fi
 
 # Assemble kfd_spin.asm with --kdbg for real RDNA2 shader + SHADERS/SHADER_RANGES/SHADER_REGS tables
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
     --kdbg "$SCRATCH/kfd_spin.kdbg" \
-    "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
+    "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
 
 # 1-4. Build realistic offline GFX10.3 CWSR fixture embedding exact kfd_spin RDNA2 shader bytes
-#      and verify every unified CLI command end-to-end through `kdb`.
+#      and verify every unified CLI command end-to-end through `defogger`.
 nice -n 10 python3 - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$SCRATCH/cwsr_fixture.bin" "$SCRATCH/kfd_spin_shader.bin" <<'PY'
 import struct, sys
 
@@ -143,7 +143,7 @@ open(cwsr_out, "wb").write(buf)
 PY
 
 OUT="$SCRATCH/offline_cli.out"
-nice -n 10 "$KDB" -g "$SCRATCH/kfd_spin.kdbg" \
+nice -n 10 "$DEFOGGER" -g "$SCRATCH/kfd_spin.kdbg" \
     -ex "gpu help" \
     -ex "gpu complete s" \
     -ex "gpu image $SCRATCH/kfd_spin" \
@@ -201,27 +201,27 @@ PY
 echo "[PASS] offline unified GPU CLI (entity model, SHA-256 auto shader, regs lane tables + SHADER_REGS, where/list/disas/x, gpu help/complete)"
 pass=$((pass + 1))
 
-# 5. Unified CPU+GPU Timeline in TUI (`kdbtui`) and GUI (`kdbgui`) with `--gpu-shader` + `--khd`
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/ui/kdbtui.asm" -o "$SCRATCH/kdbtui"
-chmod +x "$SCRATCH/kdbtui"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" -o "$SCRATCH/kdbgui"
-chmod +x "$SCRATCH/kdbgui"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/kdb/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
+# 5. Unified CPU+GPU Timeline in TUI (`defogger-tui`) and GUI (`defogger-gui`) with `--gpu-shader` + `--khd`
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/ui/tui_driver.asm" -o "$SCRATCH/defogger-tui"
+chmod +x "$SCRATCH/defogger-tui"
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$SCRATCH/defogger-gui"
+chmod +x "$SCRATCH/defogger-gui"
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 
-# Generate synthetic CPU+GPU KTR+KIDX trace using kdbtui --gen-ktr
-nice -n 10 "$SCRATCH/kdbtui" --gen-ktr "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" 128
+# Generate synthetic CPU+GPU KTR+KIDX trace using defogger-tui --gen-ktr
+nice -n 10 "$SCRATCH/defogger-tui" --gen-ktr "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" 128
 
-# Verify kdbtui headless PTY with --gpu-shader + --kdbg + --khd renders RDNA2 shader + KHD packets
-nice -n 10 python3 -B - "$ROOT/tests/kdb/fixtures/ui" "$SCRATCH/kdbtui" "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" \
-    "$SCRATCH/kfd_spin.kdbg" "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" \
+# Verify defogger-tui headless PTY with --gpu-shader + --kdbg + --khd renders RDNA2 shader + KHD packets
+nice -n 10 python3 -B - "$ROOT/tests/defogger/fixtures/ui" "$SCRATCH/defogger-tui" "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" \
+    "$SCRATCH/kfd_spin.kdbg" "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" \
     "$SCRATCH/amd_pm4.khd" "$SCRATCH/kfd_spin_shader.bin" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 from pty_harness import PtySession
 
-kdbtui, ktr, kidx, kdbg, src, khd, gsh = sys.argv[2:9]
+tui_bin, ktr, kidx, kdbg, src, khd, gsh = sys.argv[2:9]
 sess = PtySession(
-    [kdbtui, "--ktr", ktr, "--kidx", kidx, "--kdbg", kdbg, "--src", src, "--khd", khd, "--gpu-shader", gsh],
+    [tui_bin, "--ktr", ktr, "--kidx", kidx, "--kdbg", kdbg, "--src", src, "--khd", khd, "--gpu-shader", gsh],
     cols=120, rows=36
 )
 try:
@@ -241,28 +241,28 @@ finally:
 print("TUI_GPU_SHADER_AND_PACKETS_PASS")
 PY
 
-# Verify kdbgui --bench runs cleanly with --gpu-shader + --khd + --kdbg
-nice -n 10 "$SCRATCH/kdbgui" --bench --no-ttf \
+# Verify defogger-gui --bench runs cleanly with --gpu-shader + --khd + --kdbg
+nice -n 10 "$SCRATCH/defogger-gui" --bench --no-ttf \
     --ktr "$SCRATCH/gpu_tl.ktr" --kidx "$SCRATCH/gpu_tl.kidx" \
-    --kdbg "$SCRATCH/kfd_spin.kdbg" --src "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" \
+    --kdbg "$SCRATCH/kfd_spin.kdbg" --src "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" \
     --khd "$SCRATCH/amd_pm4.khd" --gpu-shader "$SCRATCH/kfd_spin_shader.bin" > "$SCRATCH/gui_gpu_bench.txt"
 kdb_assert_grep_file "$SCRATCH/gui_gpu_bench.txt" "view=timeline"
 kdb_assert_grep_file "$SCRATCH/gui_gpu_bench.txt" "view=packets"
-echo "[PASS] offline unified CPU+GPU timeline + shader source + KHD packets in kdbtui and kdbgui"
+echo "[PASS] offline unified CPU+GPU timeline + shader source + KHD packets in defogger-tui and defogger-gui"
 pass=$((pass + 1))
 
-# 6. Live Opt-In GPU Test (KDB_GPU_LIVE=1, under flock /tmp/kdb-gpu.lock + fail-closed D-state guard)
-#    Late-attach harness defaults to node 2 (gfx1036, renderD129); override via KDB_GPU_LIVE_NODES="2"
+# 6. Live Opt-In GPU Test (DEFOGGER_GPU_LIVE=1, under flock /tmp/kdb-gpu.lock + fail-closed D-state guard)
+#    Late-attach harness defaults to node 2 (gfx1036, renderD129); override via DEFOGGER_GPU_LIVE_NODES="2"
 #    (on Linux 7.2.x gfx1032 suspend requires complete ptrace ACQUIRE_VM observation from launch).
-if [ "${KDB_GPU_LIVE:-0}" != "1" ]; then
-    echo "[SKIP] live gfx1036 unified wave test (opt-in: set KDB_GPU_LIVE=1)"
+if [ "${DEFOGGER_GPU_LIVE:-0}" != "1" ]; then
+    echo "[SKIP] live gfx1036 unified wave test (opt-in: set DEFOGGER_GPU_LIVE=1)"
     skip=$((skip + 1))
 elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
     echo "[SKIP] live gfx1036 unified wave test: /dev/kfd absent or inaccessible"
     skip=$((skip + 1))
 else
-    for live_node in ${KDB_GPU_LIVE_NODES:-2}; do
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$KDB" "$live_node" <<'PY'
+    for live_node in ${DEFOGGER_GPU_LIVE_NODES:-2}; do
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$DEFOGGER" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path
 

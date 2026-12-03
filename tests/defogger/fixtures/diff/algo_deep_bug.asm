@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/diff/algo_deep_bug.asm — Multi-function memory-propagated bug for root-cause slicing
+// tests/defogger/fixtures/diff/algo_deep_bug.asm — Multi-function memory-propagated bug for root-cause slicing
 // Bug is injected in fn_init (stored to stack buffer [ptr]); propagated through fn_scale and fn_offset
 // via memory loads/stores (all contract boundaries agree on normalized pointer); first observed
 // divergence is 3 functions later at fn_finish (val_a=0x34=52 vs val_b=0x37=55).

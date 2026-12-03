@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/sigchld_wait.asm — fork() + exact SIGCHLD handler delivery + wait4()
+// tests/defogger/fixtures/rr/sigchld_wait.asm — fork() + exact SIGCHLD handler delivery + wait4()
 bits 64
 org 0x400000
 

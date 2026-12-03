@@ -1,6 +1,6 @@
-// tests/kdb/fixtures/gpubreak/test_gpubreak_offline.asm — Offline Unit Test Driver for Lane B (gpubreak)
+// tests/defogger/fixtures/gpubreak/test_gpubreak_offline.asm — Offline Unit Test Driver for Lane B (gpubreak)
 // Tests:
-//   1. GFX10.3 2nd-level trap handler TBA assembles & decodes cleanly with tools/kdb/arch/gpu/rdna
+//   1. GFX10.3 2nd-level trap handler TBA assembles & decodes cleanly with tools/defogger/arch/gpu/rdna
 //   2. s_trap encoding (1, 2, 3) & RDNA2 decode verification
 //   3. Wave stop-reason & exception classification (breakpoint, abort, user_trap, single_step, mem_viol, illegal_inst, watchpoint)
 //   4. Lane-aware host-side condition evaluator (ANY_LANE, ALL_LANES, EXEC masking, SGPR uniform)
@@ -15,22 +15,22 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
-import "tools/kdb/api/types.asm" as kapi
-import "tools/kdb/core/effects.asm" as eff
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/arch/gpu/rdna/types.asm" as rt
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rtbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rdec
-import "tools/kdb/arch/gpu/rdna/format.asm" as rfmt
-import "tools/kdb/stub/gpu/trap_gfx103.asm" as gtrap
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/sys.asm" as ksys
-import "tools/kdb/target/kfd/cwsr.asm" as kcwsr
-import "tools/kdb/target/kfd/hazard.asm" as khaz
-import "tools/kdb/target/kfd/client.asm" as kcli
-import "tools/kdb/target/kfd/trap.asm" as ktrap
-import "tools/kdb/target/kfd/break.asm" as kbrk
+import "tools/defogger/api/types.asm" as kapi
+import "tools/defogger/core/effects.asm" as eff
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/arch/gpu/rdna/types.asm" as rt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rtbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rdec
+import "tools/defogger/arch/gpu/rdna/format.asm" as rfmt
+import "tools/defogger/stub/gpu/trap_gfx103.asm" as gtrap
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/sys.asm" as ksys
+import "tools/defogger/target/kfd/cwsr.asm" as kcwsr
+import "tools/defogger/target/kfd/hazard.asm" as khaz
+import "tools/defogger/target/kfd/client.asm" as kcli
+import "tools/defogger/target/kfd/trap.asm" as ktrap
+import "tools/defogger/target/kfd/break.asm" as kbrk
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
@@ -43,7 +43,7 @@ end
 _start:
     sub rsp, 384
 
-    // ---- Test 1: Decode entire GFX10.3 trap handler TBA with tools/kdb/arch/gpu/rdna ----
+    // ---- Test 1: Decode entire GFX10.3 trap handler TBA with tools/defogger/arch/gpu/rdna ----
     lea r12, [rel gtrap.kdb_gpu_trap_gfx103_tba]
     mov r13, gtrap.KDB_GPU_TRAP_GFX103_CODE_BYTES
     xor r14d, r14d              // byte offset

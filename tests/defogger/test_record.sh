@@ -3,7 +3,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-SCRATCH="$ROOT/build/kdb/test_record_$$"
+SCRATCH="$ROOT/build/defogger/test_record_$$"
 QEMU_PIDS=()
 
 cleanup() {
@@ -126,24 +126,24 @@ with open(out, "wb") as f:
 PY
 }
 
-echo "==> 1. Checking Kyogre contracts on unified kdbrec (0 violations, 0 UNPROVEN)..."
-ADV_KDBREC="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" 2>&1)"
-if echo "$ADV_KDBREC" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]'; then
-    echo "$ADV_KDBREC" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]' >&2
-    echo "ERROR: contract violation/UNPROVEN in kdbrec.asm" >&2
+echo "==> 1. Checking Kyogre contracts on unified defogger-rec (0 violations, 0 UNPROVEN)..."
+ADV_REC="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/defogger/replay/rec_driver.asm" 2>&1)"
+if echo "$ADV_REC" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]'; then
+    echo "$ADV_REC" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]' >&2
+    echo "ERROR: contract violation/UNPROVEN in rec_driver.asm" >&2
     exit 1
 fi
-echo "[PASS] 0 contract violations, 0 UNPROVEN in unified kdbrec"
+echo "[PASS] 0 contract violations, 0 UNPROVEN in unified defogger-rec"
 
-echo "==> 2. Building unified kdbrec and pure-asm QEMU TCG plugin (libkdb_tcg.so)..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" -o "$SCRATCH/kdbrec_1"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" -o "$SCRATCH/kdbrec_2"
-cmp -s "$SCRATCH/kdbrec_1" "$SCRATCH/kdbrec_2"
-chmod +x "$SCRATCH/kdbrec_1"
-KDBREC="$SCRATCH/kdbrec_1"
+echo "==> 2. Building unified defogger-rec and pure-asm QEMU TCG plugin (libkdb_tcg.so)..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/replay/rec_driver.asm" -o "$SCRATCH/defogger-rec_1"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/replay/rec_driver.asm" -o "$SCRATCH/defogger-rec_2"
+cmp -s "$SCRATCH/defogger-rec_1" "$SCRATCH/defogger-rec_2"
+chmod +x "$SCRATCH/defogger-rec_1"
+DEFOGGER_REC="$SCRATCH/defogger-rec_1"
 
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --format elf64-obj -I "$ROOT" \
-    "$ROOT/tools/kdb/adapters/qemu/plugin.asm" -o "$SCRATCH/libkdb_tcg.o"
+    "$ROOT/tools/defogger/adapters/qemu/plugin.asm" -o "$SCRATCH/libkdb_tcg.o"
 ld -shared "$SCRATCH/libkdb_tcg.o" -o "$SCRATCH/libkdb_tcg.so"
 TCG_DYNSYMS="$(readelf --dyn-syms -W "$SCRATCH/libkdb_tcg.so")"
 kdb_assert_grep "$TCG_DYNSYMS" "OBJECT.*qemu_plugin_version" "libkdb_tcg.so qemu_plugin_version"
@@ -152,18 +152,18 @@ if ldd "$SCRATCH/libkdb_tcg.so" 2>&1 | grep -qE 'libc\.so|libglib'; then
     echo "ERROR: libkdb_tcg.so linked against libc or glib!" >&2
     exit 1
 fi
-echo "[PASS] deterministic unified kdbrec (with qemu-ctl) + zero-libc libkdb_tcg.so"
+echo "[PASS] deterministic unified defogger-rec (with qemu-ctl) + zero-libc libkdb_tcg.so"
 
 echo "==> 3. Assembling Tier A record fixtures..."
 for name in stores_loop pipe_mmap fault_demo; do
     nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
         --map "$SCRATCH/${name}.map" \
-        "$ROOT/tests/kdb/fixtures/record/${name}.asm" -o "$SCRATCH/${name}"
+        "$ROOT/tests/defogger/fixtures/record/${name}.asm" -o "$SCRATCH/${name}"
     chmod +x "$SCRATCH/${name}"
 done
 
 echo "==> 4. Tier A audit record + forward/backward oracle verify on stores_loop..."
-REC_STORES="$(nice -n 10 "$KDBREC" record --keyframe 16 -o "$SCRATCH/stores.ktr" -- "$SCRATCH/stores_loop" | grep '^RECORD_OK')"
+REC_STORES="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 16 -o "$SCRATCH/stores.ktr" -- "$SCRATCH/stores_loop" | grep '^RECORD_OK')"
 echo "    $REC_STORES"
 kdb_assert_grep "$REC_STORES" "exit=0 fault_sig=0"
 
@@ -173,7 +173,7 @@ STORE_FINAL_PC="$(sym_addr "$SCRATCH/stores_loop.map" stores_loop.store_final_pc
 SIMD_OUT="$(sym_addr "$SCRATCH/stores_loop.map" stores_loop.simd_out)"
 STEPS_STORES="$(echo "$REC_STORES" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
 
-REP_STORES="$(nice -n 10 "$KDBREC" replay "$SCRATCH/stores.ktr" \
+REP_STORES="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/stores.ktr" \
     -ex "verify" \
     -ex "goto $STEPS_STORES" \
     -ex "when" \
@@ -203,13 +203,13 @@ kdb_assert_grep "$REP_STORES" "0700111100000000"
 echo "[PASS] stores_loop: verify 100% bit-exact, SIMD xstate, KIDX last-write, rc watchpoints"
 
 echo "==> 5. Tier A audit record + verify on pipe_mmap (SYS_PIPE, SYS_WRITE, SYS_READ, SYS_MMAP)..."
-REC_PIPE="$(nice -n 10 "$KDBREC" record --keyframe 8 -o "$SCRATCH/pipe.ktr" -- "$SCRATCH/pipe_mmap" | grep '^RECORD_OK')"
+REC_PIPE="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 8 -o "$SCRATCH/pipe.ktr" -- "$SCRATCH/pipe_mmap" | grep '^RECORD_OK')"
 echo "    $REC_PIPE"
 kdb_assert_grep "$REC_PIPE" "exit=0 fault_sig=0 unknown_regions=0"
 PIPE_BUF="$(sym_addr "$SCRATCH/pipe_mmap.map" pipe_mmap.pipe_buf)"
 STEPS_PIPE="$(echo "$REC_PIPE" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
 
-REP_PIPE="$(nice -n 10 "$KDBREC" replay "$SCRATCH/pipe.ktr" \
+REP_PIPE="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/pipe.ktr" \
     -ex "verify" \
     -ex "goto $STEPS_PIPE" \
     -ex "mem 0x$PIPE_BUF 8" \
@@ -221,13 +221,13 @@ kdb_assert_grep "$REP_PIPE" "^LAST_WRITE .*val=0x323443455242444b"
 echo "[PASS] pipe_mmap: verify 100% bit-exact, kernel SYS_READ + SYS_MMAP captured"
 
 echo "==> 6. Tier A audit record + reverse-from-first-fault on fault_demo (attempted != retired)..."
-REC_FAULT="$(nice -n 10 "$KDBREC" record --keyframe 4 -o "$SCRATCH/fault.ktr" -- "$SCRATCH/fault_demo" | grep '^RECORD_OK')"
+REC_FAULT="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 4 -o "$SCRATCH/fault.ktr" -- "$SCRATCH/fault_demo" | grep '^RECORD_OK')"
 echo "    $REC_FAULT"
 kdb_assert_grep "$REC_FAULT" "fault_sig=11"
 FAULT_SLOT="$(sym_addr "$SCRATCH/fault_demo.map" fault_demo.fault_slot)"
 STEPS_FAULT="$(echo "$REC_FAULT" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
 
-REP_FAULT="$(nice -n 10 "$KDBREC" replay "$SCRATCH/fault.ktr" \
+REP_FAULT="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/fault.ktr" \
     -ex "verify" \
     -ex "goto $STEPS_FAULT" \
     -ex "rc" \
@@ -260,7 +260,7 @@ data[pos] ^= 0xFF
 open(p, "wb").write(data)
 PY
 set +e
-OUT_CORR="$(nice -n 10 "$KDBREC" replay "$SCRATCH/corrupt_byte.ktr" -ex "when" 2>&1)"
+OUT_CORR="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/corrupt_byte.ktr" -ex "when" 2>&1)"
 RC_CORR=$?
 set -e
 [ "$RC_CORR" -eq 2 ] || { echo "ERROR: expected exit 2 on corrupt byte, got $RC_CORR: $OUT_CORR" >&2; exit 1; }
@@ -287,7 +287,7 @@ assert dropped, "no KTR_CHUNK_BLOB found to drop"
 open(sys.argv[2], "wb").write(out)
 PY
 set +e
-OUT_DROP="$(nice -n 10 "$KDBREC" replay "$SCRATCH/dropped_delta.ktr" -ex "when" 2>&1)"
+OUT_DROP="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/dropped_delta.ktr" -ex "when" 2>&1)"
 RC_DROP=$?
 set -e
 [ "$RC_DROP" -eq 2 ] || { echo "ERROR: expected exit 2 on dropped delta, got $RC_DROP: $OUT_DROP" >&2; exit 1; }
@@ -296,9 +296,9 @@ echo "[PASS] exactness refusal verified on both 1-byte corruption and dropped de
 
 echo "==> 8. QEMU TCG plugin (pure Kyogre asm .so) on x86-64 and AArch64 bare-metal fixtures..."
 nice -n 10 "$KYOGRE" as --arch x86 --raw --map "$SCRATCH/x86_boot.map" \
-    "$ROOT/tests/kdb/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
+    "$ROOT/tests/defogger/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
 nice -n 10 "$KYOGRE" as --arch aarch64 --raw --map "$SCRATCH/a64_bare.map" \
-    "$ROOT/tests/kdb/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
+    "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
 
 # 8a. x86-64 bare-metal guest with TCG plugin
 nice -n 10 timeout 12 qemu-system-x86_64 \
@@ -313,7 +313,7 @@ kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
 
-ING_X86="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/x86_tcg.bin" "$SCRATCH/x86_tcg.ktr")"
+ING_X86="$(nice -n 10 "$DEFOGGER_REC" qemu-ingest "$SCRATCH/x86_tcg.bin" "$SCRATCH/x86_tcg.ktr")"
 echo "    x86-64 TCG: $ING_X86"
 kdb_assert_grep "$ING_X86" "^QEMU_INGEST_OK total="
 X86_INSN="$(echo "$ING_X86" | sed -n 's/.*insn=\([0-9]*\).*/\1/p')"
@@ -335,7 +335,7 @@ kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
 
-ING_A64="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/a64_tcg.bin" "$SCRATCH/a64_tcg.ktr")"
+ING_A64="$(nice -n 10 "$DEFOGGER_REC" qemu-ingest "$SCRATCH/a64_tcg.bin" "$SCRATCH/a64_tcg.ktr")"
 echo "    AArch64 TCG: $ING_A64"
 kdb_assert_grep "$ING_A64" "^QEMU_INGEST_OK total="
 A64_INSN="$(echo "$ING_A64" | sed -n 's/.*insn=\([0-9]*\).*/\1/p')"
@@ -344,8 +344,8 @@ A64_MEM="$(echo "$ING_A64" | sed -n 's/.*mem=\([0-9]*\).*/\1/p')"
 [ "$A64_MEM" -gt 0 ] || { echo "ERROR: a64 TCG captured 0 mem events" >&2; exit 1; }
 echo "[PASS] QEMU TCG plugin captured insn + mem events for both x86-64 and AArch64 into KTR"
 
-if [ "${KDB_SKIP_QEMU_RR:-0}" = "1" ]; then
-    echo "[SKIP] 9. QEMU icount rr=record/replay skipped (KDB_SKIP_QEMU_RR=1; load/QEMU-icount sensitive — run in check-full)"
+if [ "${DEFOGGER_SKIP_QEMU_RR:-0}" = "1" ]; then
+    echo "[SKIP] 9. QEMU icount rr=record/replay skipped (DEFOGGER_SKIP_QEMU_RR=1; load/QEMU-icount sensitive — run in check-full)"
 else
 echo "==> 9. QEMU icount rr=record + replay TWICE => identical event hashes + RSP bs/bc reverse..."
 make_empty_qcow2 "$SCRATCH/rr_snap.qcow2"
@@ -400,8 +400,8 @@ kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
 
-ING_R1="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/rep1.bin" "$SCRATCH/rep1.ktr")"
-ING_R2="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/rep2.bin" "$SCRATCH/rep2.ktr")"
+ING_R1="$(nice -n 10 "$DEFOGGER_REC" qemu-ingest "$SCRATCH/rep1.bin" "$SCRATCH/rep1.ktr")"
+ING_R2="$(nice -n 10 "$DEFOGGER_REC" qemu-ingest "$SCRATCH/rep2.bin" "$SCRATCH/rep2.ktr")"
 echo "    Replay 1: $ING_R1"
 echo "    Replay 2: $ING_R2"
 HASH1="$(echo "$ING_R1" | sed -n 's/.*crc32c=\(0x[0-9a-f]*\).*/\1/p')"
@@ -425,7 +425,7 @@ QPID=$!
 QEMU_PIDS+=("$QPID")
 wait_for_sock "$RR_SOCK"
 
-QOUT="$(nice -n 10 timeout 10 "$KDBREC" qemu-ctl --unix "$RR_SOCK" \
+QOUT="$(nice -n 10 timeout 10 "$DEFOGGER_REC" qemu-ctl --unix "$RR_SOCK" \
     -ex "hbp 0x$A64_LOOP" \
     -ex "cont" \
     -ex "reg 0" \
@@ -460,15 +460,15 @@ fi
 
 echo "==> 10. Tier A streaming (>65,536 steps, no 8 MiB/65536 cap) & delta compression (<64 B/insn)..."
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \
-    tests/kdb/fixtures/record/stream_loop.asm -o "$SCRATCH/stream_loop"
+    tests/defogger/fixtures/record/stream_loop.asm -o "$SCRATCH/stream_loop"
 chmod +x "$SCRATCH/stream_loop"
-REC_STRM="$(nice -n 10 "$KDBREC" record --keyframe 8192 -o "$SCRATCH/stream.ktr" -- "$SCRATCH/stream_loop" | grep '^RECORD_OK')"
+REC_STRM="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 8192 -o "$SCRATCH/stream.ktr" -- "$SCRATCH/stream_loop" | grep '^RECORD_OK')"
 echo "    $REC_STRM"
 STEPS_STRM="$(echo "$REC_STRM" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
 BPI_STRM="$(echo "$REC_STRM" | sed -n 's/.*bytes_per_insn=\([0-9]*\).*/\1/p')"
 [ "$STEPS_STRM" -gt 90000 ] || { echo "ERROR: expected >90000 steps (past 65536 cap), got $STEPS_STRM" >&2; exit 1; }
 [ "$BPI_STRM" -lt 64 ] || { echo "ERROR: expected <64 B/insn compressed, got $BPI_STRM B/insn" >&2; exit 1; }
-REP_STRM="$(nice -n 10 "$KDBREC" replay "$SCRATCH/stream.ktr" \
+REP_STRM="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/stream.ktr" \
     -ex "goto 80000" \
     -ex "regs" \
     -ex "si" \
@@ -487,12 +487,12 @@ echo "[PASS] stream_loop: $STEPS_STRM steps (>65536), $BPI_STRM B/insn (<64), ex
 
 echo "==> 11. Tier A multi-thread per-thread streams (mt_audit)..."
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \
-    tests/kdb/fixtures/record/mt_audit.asm -o "$SCRATCH/mt_audit"
+    tests/defogger/fixtures/record/mt_audit.asm -o "$SCRATCH/mt_audit"
 chmod +x "$SCRATCH/mt_audit"
-REC_MT="$(nice -n 10 "$KDBREC" record --keyframe 64 -o "$SCRATCH/mt_audit.ktr" -- "$SCRATCH/mt_audit" | grep '^RECORD_OK')"
+REC_MT="$(nice -n 10 "$DEFOGGER_REC" record --keyframe 64 -o "$SCRATCH/mt_audit.ktr" -- "$SCRATCH/mt_audit" | grep '^RECORD_OK')"
 echo "    $REC_MT"
 kdb_assert_grep "$REC_MT" "threads=2"
-REP_MT="$(nice -n 10 "$KDBREC" replay "$SCRATCH/mt_audit.ktr" -ex "verify")"
+REP_MT="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/mt_audit.ktr" -ex "verify")"
 kdb_assert_grep "$REP_MT" "^VERIFY_OK checked_steps="
 echo "[PASS] mt_audit: threads=2 recorded into per-thread KTR streams, main stream verified 100% bit-exact"
 
@@ -566,7 +566,7 @@ struct.pack_into("<HHIQQIIQQQQ", ev, 0, 1, 7, 1, 0, 0, 1, 1, reg_rip, 0, 3, 0)
 out.extend(make_chunk(7, 1, bytes(ev), codec=0, item_count=1, chunk_seq=chunk_seq))
 open(sys.argv[2], "wb").write(out)
 PY
-REP_V1="$(nice -n 10 "$KDBREC" replay "$SCRATCH/legacy_v1.ktr" -ex "verify" -ex "goto 1" -ex "regs" -ex "rsi" -ex "regs")"
+REP_V1="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/legacy_v1.ktr" -ex "verify" -ex "goto 1" -ex "regs" -ex "rsi" -ex "regs")"
 kdb_assert_grep "$REP_V1" "^VERIFY_OK checked_steps=2"
 echo "[PASS] legacy v1 KDRD trace decoded and round-trip verified via shared version-tagged codec"
 
@@ -652,7 +652,7 @@ struct.pack_into("<HHIQQIIQQQQ", ev, 0, 1, 7, 1, 0, 0, 1, 1, reg_rip, 0, 3, 0)
 out.extend(make_chunk(7, 1, bytes(ev), codec=0, item_count=1, chunk_seq=chunk_seq))
 open(sys.argv[2], "wb").write(out)
 PY
-REP_V3="$(nice -n 10 "$KDBREC" replay "$SCRATCH/compat_v3.ktr" -ex "verify" -ex "goto 1" -ex "rsi")"
+REP_V3="$(nice -n 10 "$DEFOGGER_REC" replay "$SCRATCH/compat_v3.ktr" -ex "verify" -ex "goto 1" -ex "rsi")"
 kdb_assert_grep "$REP_V3" "^VERIFY_OK checked_steps=2"
 echo "[PASS] v3 KDRD trace (with A64 FP/V/Z/P/FFR deltas) decoded cleanly via shared version-tagged codec"
 

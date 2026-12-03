@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/kfd/kfd_idle.asm — Minimal KFD-only inferior (no queues)
+// tests/defogger/fixtures/kfd/kfd_idle.asm — Minimal KFD-only inferior (no queues)
 // Opens /dev/kfd, writes "READY\n" to stdout, waits up to 5s on stdin via poll, closes /dev/kfd, exits 0.
 
 bits 64
@@ -7,7 +7,7 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "tools/kdb/target/kfd/sys.asm" as ksys
+import "tools/defogger/target/kfd/sys.asm" as ksys
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)

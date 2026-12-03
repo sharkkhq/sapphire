@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/contracts/clean.asm — Clean runtime contract fixture
+// tests/defogger/fixtures/contracts/clean.asm — Clean runtime contract fixture
 // Exercises: normal leaf, recursion (depth 4), tail call, and noreturn exit.
 
 bits 64

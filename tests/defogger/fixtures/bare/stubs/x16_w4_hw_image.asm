@@ -1,19 +1,19 @@
-// tests/kdb/fixtures/bare/stubs/x16_w4_hw_image.asm — Wave 4 x86 16-bit Real Mode HW DR0-DR7 test image
+// tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm — Wave 4 x86 16-bit Real Mode HW DR0-DR7 test image
 // Exercises genuine 16-bit real mode (CR0.PE=0, CS=DS=SS=0x1000, linear base 0x10000) with:
 //   - DR0 hardware execute breakpoint inside a real-mode loop (+ step-over without EFLAGS.RF)
 //   - DR1 hardware write watchpoint on DS:0x0200 (linear 0x10200)
 //   - DR2 hardware read/write watchpoint on DS:0x0204 (linear 0x10204)
 //
-// Build: kyogre as --arch x86 -I . tests/kdb/fixtures/bare/stubs/x16_w4_hw_image.asm -o x16_w4_hw.img --map x16_w4_hw.map
+// Build: kyogre as --arch x86 -I . tests/defogger/fixtures/bare/stubs/x16_w4_hw_image.asm -o x16_w4_hw.img --map x16_w4_hw.map
 
 org 0x7C00
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/com1.asm" as com1
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/x86_64/stub16.asm" as stub16
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/com1.asm" as com1
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/x86_64/stub16.asm" as stub16
 
-include "tools/kdb/stub/x86_64/boot.asm"
+include "tools/defogger/stub/x86_64/boot.asm"
 
 bits 64
 

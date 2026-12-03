@@ -1,5 +1,5 @@
-// tests/kdb/fixtures/bare/a64_bare.asm — Tiny AArch64 bare-metal image for headless qemu-system-aarch64 -M virt
-// Assembled with: ./kyogre as --arch aarch64 --raw tests/kdb/fixtures/bare/a64_bare.asm -o a64_bare.bin
+// tests/defogger/fixtures/bare/a64_bare.asm — Tiny AArch64 bare-metal image for headless qemu-system-aarch64 -M virt
+// Assembled with: ./kyogre as --arch aarch64 --raw tests/defogger/fixtures/bare/a64_bare.asm -o a64_bare.bin
 // Loaded at 0x40200000 via -device loader,file=a64_bare.bin,addr=0x40200000,cpu-num=0.
 // Sets known x0/x1/x2, hits bp_here, then stores x0 to [0x40300000] in a loop.
 

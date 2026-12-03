@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/exec_demo.asm — Fixture that execve()s argv[1]
+// tests/defogger/fixtures/cpu/exec_demo.asm — Fixture that execve()s argv[1]
 bits 64
 org 0x400000
 

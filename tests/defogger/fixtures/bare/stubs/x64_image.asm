@@ -1,20 +1,20 @@
-// tests/kdb/fixtures/bare/stubs/x64_image.asm — Bootable x86-64 BIOS image:
+// tests/defogger/fixtures/bare/stubs/x64_image.asm — Bootable x86-64 BIOS image:
 //   boot.asm (16-bit real -> 32-bit protected -> 64-bit long mode)
 //   + x86-64 KDP v1 stub
 //   + deterministic test payload (loop, call, known store, completion trap)
 //
-// Build: kyogre as --arch x86 -I . tests/kdb/fixtures/bare/stubs/x64_image.asm -o x64_stub.img --map x64_stub.map
+// Build: kyogre as --arch x86 -I . tests/defogger/fixtures/bare/stubs/x64_image.asm -o x64_stub.img --map x64_stub.map
 
 org 0x7C00
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/com1.asm" as com1
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/x86_64/stub.asm" as x64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/com1.asm" as com1
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/x86_64/stub.asm" as x64_stub
 
 // Sector 0 (16-bit real mode) + Sector 1 (32-bit PM -> 64-bit LM)
-include "tools/kdb/stub/x86_64/boot.asm"
+include "tools/defogger/stub/x86_64/boot.asm"
 
 bits 64
 

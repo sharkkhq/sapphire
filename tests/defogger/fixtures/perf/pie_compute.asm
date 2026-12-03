@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/perf/pie_compute.asm — PIE (ET_DYN, org 0) fixture for ASLR load-bias attribution
+// tests/defogger/fixtures/perf/pie_compute.asm — PIE (ET_DYN, org 0) fixture for ASLR load-bias attribution
 // Assembled at org 0 with ET_DYN so Linux loads it at a randomized ASLR address.
 
 bits 64

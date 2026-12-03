@@ -1,18 +1,18 @@
-// tests/kdb/fixtures/bare/stubs/a64_image.asm — Bootable AArch64 QEMU virt raw image:
+// tests/defogger/fixtures/bare/stubs/a64_image.asm — Bootable AArch64 QEMU virt raw image:
 //   Linux AArch64 Image 64-byte header (so QEMU -kernel loads at 0x40000000)
 //   + AArch64 KDP v1 stub
 //   + deterministic test payload (loop, call, known store, completion BRK #1)
 //
-// Build: kyogre as --arch aarch64 -I . tests/kdb/fixtures/bare/stubs/a64_image.asm -o a64_stub.bin --map a64_stub.map
+// Build: kyogre as --arch aarch64 -I . tests/defogger/fixtures/bare/stubs/a64_image.asm -o a64_stub.bin --map a64_stub.map
 // QEMU virt loads a Linux AArch64 Image (magic "ARM\x64", text_offset=0) at 0x40200000.
 
 org 0x40200000
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/pl011.asm" as pl011
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/aarch64/stub.asm" as a64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/pl011.asm" as pl011
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/aarch64/stub.asm" as a64_stub
 
 PAYLOAD_WP_ADDR = 0x401E0000        // known watched address in Normal RAM
 

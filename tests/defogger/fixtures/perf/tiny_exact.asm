@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/perf/tiny_exact.asm — Tiny deterministic fixture for instruction count exactness
+// tests/defogger/fixtures/perf/tiny_exact.asm — Tiny deterministic fixture for instruction count exactness
 // Executes exactly 2 + 200*3 + 3 = 605 user instructions (including final syscall).
 
 bits 64

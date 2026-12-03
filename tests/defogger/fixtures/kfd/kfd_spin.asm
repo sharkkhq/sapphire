@@ -1,5 +1,5 @@
-// tests/kdb/fixtures/kfd/kfd_spin.asm — Pure-Kyogre Bounded Spin-Loop RDNA2 Compute Inferior
-// Dispatches a bounded RDNA2 compute shader spin loop with a host-writable exit flag so kdb
+// tests/defogger/fixtures/kfd/kfd_spin.asm — Pure-Kyogre Bounded Spin-Loop RDNA2 Compute Inferior
+// Dispatches a bounded RDNA2 compute shader spin loop with a host-writable exit flag so Defogger
 // can attach via AMDKFD DBG_TRAP, suspend the live wave, inspect CWSR state + PC disassembly +
 // .kdbg GPU provenance, resume the wave, and let it complete cleanly.
 //
@@ -32,10 +32,10 @@ import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/pm4.asm" as apm4
 import "std/gpu/amd/compute.asm" as acs
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/sys.asm" as ksys
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/sys.asm" as ksys
 
 // ---- Bounded Spin-Loop RDNA2 Compute Shader (1x1x1 workgroup) ----
 // out[0] (+0)  : exit flag (u32, host writes 1 to stop)
@@ -385,7 +385,7 @@ _start:
     mov r10d, 8
     syscall
 
-    // Allow sibling kdb tracer under Yama ptrace_scope=1
+    // Allow sibling Defogger tracer under Yama ptrace_scope=1
     mov eax, 157                    // SYS_prctl
     mov edi, 0x59616D61             // PR_SET_PTRACER
     mov rsi, -1                     // PR_SET_PTRACER_ANY
@@ -437,7 +437,7 @@ _start:
 
     // 3b. Best-effort ACQUIRE_VM on sibling GPU node (matching libhsakmt's topology init).
     // Avoids Linux 7.2.15 suspend_queues() NULL deref on pdd->drm_priv when suspending
-    // a non-last PDD (e.g. gfx1032) on a multi-GPU host (see docs/kdb/gpu-waves.md).
+    // a non-last PDD (e.g. gfx1032) on a multi-GPU host (see docs/defogger/gpu-waves.md).
     mov edi, sys.AT_FDCWD
     mov rsi, qword [g_other_drm_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC

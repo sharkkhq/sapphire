@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/xstate_vec.asm — Exercises XMM/YMM/ZMM + MXCSR across syscalls
+// tests/defogger/fixtures/rr/xstate_vec.asm — Exercises XMM/YMM/ZMM + MXCSR across syscalls
 bits 64
 org 0x400000
 

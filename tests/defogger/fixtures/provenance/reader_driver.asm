@@ -1,12 +1,12 @@
-// tests/kdb/fixtures/provenance/reader_driver.asm
-// Native x86-64 test driver exercising tools/kdb/provenance/kdbg.asm:
+// tests/defogger/fixtures/provenance/reader_driver.asm
+// Native x86-64 test driver exercising tools/defogger/provenance/kdbg.asm:
 // - valid raw + elf64-obj .kdbg parsing
 // - addr->range binary search, line->addrs, symbol lookup, contract lookup, expansion chains
 // - malformed/truncated/corrupted/cyclic sidecar rejection
 
 import "../../../../std/abi/elf64.asm" as elf
 import "../../../../std/abi/linux.asm" as lsys
-import "../../../../tools/kdb/provenance/kdbg.asm" as kdbg
+import "../../../../tools/defogger/provenance/kdbg.asm" as kdbg
 
 bits 64
 org 0x400000

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# tests/kdb/test_gpucap.sh — Offline + GPU-gated live amdgpu ptrace capture test suite
+# tests/defogger/test_gpucap.sh — Offline + GPU-gated live amdgpu ptrace capture test suite
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-KDB="${KDB:-$ROOT/kdb}"
-SCRATCH="$ROOT/build/kdb/gpucap_test_$$"
+DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
+SCRATCH="$ROOT/build/defogger/gpucap_test_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -18,27 +18,27 @@ if [ ! -x "$KYOGRE" ]; then
     exit 1
 fi
 
-echo "==> 1. Build AMD & Adreno KHD tables & standalone kdbgpu driver"
+echo "==> 1. Build AMD & Adreno KHD tables & standalone defogger-gpu driver"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
-    "$ROOT/tools/kdb/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
+    "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
-    "$ROOT/tools/kdb/descriptions/adreno_a7xx.asm" -o "$SCRATCH/adreno_a7xx.khd"
+    "$ROOT/tools/defogger/descriptions/adreno_a7xx.asm" -o "$SCRATCH/adreno_a7xx.khd"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tools/kdb/capture/gpu_driver.asm" -o "$SCRATCH/kdbgpu"
-chmod +x "$SCRATCH/kdbgpu"
+    "$ROOT/tools/defogger/capture/gpu_driver.asm" -o "$SCRATCH/defogger-gpu"
+chmod +x "$SCRATCH/defogger-gpu"
 
-if [ ! -x "$KDB" ]; then
+if [ ! -x "$DEFOGGER" ]; then
     nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
-        "$ROOT/tools/kdb/main.asm" -o "$SCRATCH/kdb"
-    chmod +x "$SCRATCH/kdb"
-    KDB="$SCRATCH/kdb"
+        "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
+    chmod +x "$SCRATCH/defogger"
+    DEFOGGER="$SCRATCH/defogger"
 fi
 
 echo "==> 2. Offline KGPU transcript replay, PM4 decode (symbolic/bitfield/raw + nested IB), BO unavailable, calibration & KTR"
-python3 "$ROOT/tests/kdb/fixtures/gpucap/gen_transcript.py" "$SCRATCH/offline.kgpu"
+python3 "$ROOT/tests/defogger/fixtures/gpucap/gen_transcript.py" "$SCRATCH/offline.kgpu"
 
-# Run via unified kdb CLI (-ex batch commands)
-"$KDB" \
+# Run via unified Defogger CLI (-ex batch commands)
+"$DEFOGGER" \
     -ex "gpu capture on --khd $SCRATCH/amd_pm4.khd" \
     -ex "gpu capture replay $SCRATCH/offline.kgpu --out $SCRATCH/offline1.ktr --khd $SCRATCH/amd_pm4.khd" \
     -ex "gpu submits" \
@@ -53,7 +53,7 @@ python3 "$ROOT/tests/kdb/fixtures/gpucap/gen_transcript.py" "$SCRATCH/offline.kg
     -ex "quit" > "$SCRATCH/offline1.out"
 
 # Second run for determinism check
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/offline.kgpu --out $SCRATCH/offline2.ktr --khd $SCRATCH/amd_pm4.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 symbolic" \
@@ -98,21 +98,21 @@ assert chunks >= 3, f"Expected >=3 KTR chunks, got {chunks}"
 print(f"    OK: offline KTR verified ({len(data)} bytes, {chunks} chunks, deterministic)")
 PY
 
-# Verify standalone kdbgpu driver matches
-"$SCRATCH/kdbgpu" capture replay "$SCRATCH/offline.kgpu" --khd "$SCRATCH/amd_pm4.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/drv.out"
+# Verify standalone defogger-gpu driver matches
+"$SCRATCH/defogger-gpu" capture replay "$SCRATCH/offline.kgpu" --khd "$SCRATCH/amd_pm4.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/drv.out"
 kdb_assert_grep_file "$SCRATCH/drv.out" "submits=2 bos=3 vas=3 ctxs=1"
 kdb_assert_grep_file "$SCRATCH/drv.out" "ib_followed=1"
 echo "    OK: offline amdgpu transcript replay, KHD PM4 decode, nested IB, BO unavailable & determinism passed"
 
 echo "==> 2b. Offline MSM (Adreno) & WSL2 DXG raw-ioctl replay (Kyogre Adreno PM4 emitter + edge cases)"
 nice -n 10 "$KYOGRE" as --arch aarch64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/gpucap/emit_adreno_ib.asm" -o "$SCRATCH/emit_adreno_ib"
+    "$ROOT/tests/defogger/fixtures/gpucap/emit_adreno_ib.asm" -o "$SCRATCH/emit_adreno_ib"
 chmod +x "$SCRATCH/emit_adreno_ib"
 timeout 10s qemu-aarch64 "$SCRATCH/emit_adreno_ib" > "$SCRATCH/adreno_ibs.bin"
-python3 "$ROOT/tests/kdb/fixtures/gpucap/gen_vendor_transcripts.py" "$SCRATCH/adreno_ibs.bin" "$SCRATCH"
+python3 "$ROOT/tests/defogger/fixtures/gpucap/gen_vendor_transcripts.py" "$SCRATCH/adreno_ibs.bin" "$SCRATCH"
 
 # --- MSM (Adreno freedreno DRM) replay + determinism ---
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/msm_adreno.kgpu --out $SCRATCH/msm1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 all" \
@@ -122,7 +122,7 @@ python3 "$ROOT/tests/kdb/fixtures/gpucap/gen_vendor_transcripts.py" "$SCRATCH/ad
     -ex "gpu bo 0x20020000" \
     -ex "quit" > "$SCRATCH/msm1.out"
 
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/msm_adreno.kgpu --out $SCRATCH/msm2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 all" \
@@ -151,7 +151,7 @@ kdb_assert_grep_file "$SCRATCH/msm1.out" "bo: handle=1 size=65536 domains=0x0 fl
 kdb_assert_grep_file "$SCRATCH/msm1.out" "bo: handle=2 size=4096 domains=0x0 flags=0x20000 gpu_va=0x20020000 cpu_va=unavailable"
 
 # --- DXG (WSL2 /dev/dxg D3DKMT) replay + determinism ---
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/dxg_adreno.kgpu --out $SCRATCH/dxg1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 all" \
@@ -161,7 +161,7 @@ kdb_assert_grep_file "$SCRATCH/msm1.out" "bo: handle=2 size=4096 domains=0x0 fla
     -ex "gpu bo 0x20020000" \
     -ex "quit" > "$SCRATCH/dxg1.out"
 
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/dxg_adreno.kgpu --out $SCRATCH/dxg2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 all" \
@@ -200,12 +200,12 @@ for p in sys.argv[1:]:
 PY
 
 # --- Synthetic edge cases (truncated structs/arrays, unknown ioctls, unavailable BOs, errno) ---
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/msm_edge.kgpu --out $SCRATCH/msme1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 symbolic" \
     -ex "quit" > "$SCRATCH/msme1.out"
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/msm_edge.kgpu --out $SCRATCH/msme2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 symbolic" \
@@ -215,12 +215,12 @@ cmp "$SCRATCH/msme1.ktr" "$SCRATCH/msme2.ktr"
 kdb_assert_grep_file "$SCRATCH/msme1.out" "submits=2 bos=0 vas=1 ctxs=0 ioctls=5 cals=0"
 kdb_assert_grep_file "$SCRATCH/msme1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
 
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 symbolic" \
     -ex "quit" > "$SCRATCH/dxge1.out"
-"$KDB" \
+"$DEFOGGER" \
     -ex "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge2.ktr --khd $SCRATCH/adreno_a7xx.khd" \
     -ex "gpu submits" \
     -ex "gpu ib 0 symbolic" \
@@ -231,11 +231,11 @@ kdb_assert_grep_file "$SCRATCH/dxge1.out" "submits=2 bos=1 vas=0 ctxs=0 ioctls=6
 kdb_assert_grep_file "$SCRATCH/dxge1.out" "va=0xdead0000"
 kdb_assert_grep_file "$SCRATCH/dxge1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
 
-# Verify standalone kdbgpu driver parity on MSM & DXG
-"$SCRATCH/kdbgpu" capture replay "$SCRATCH/msm_adreno.kgpu" --khd "$SCRATCH/adreno_a7xx.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/msm_drv.out"
+# Verify standalone defogger-gpu driver parity on MSM & DXG
+"$SCRATCH/defogger-gpu" capture replay "$SCRATCH/msm_adreno.kgpu" --khd "$SCRATCH/adreno_a7xx.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/msm_drv.out"
 kdb_assert_grep_file "$SCRATCH/msm_drv.out" "submits=2 bos=3 vas=3 ctxs=1"
 kdb_assert_grep_file "$SCRATCH/msm_drv.out" "ib_followed=1"
-"$SCRATCH/kdbgpu" capture replay "$SCRATCH/dxg_adreno.kgpu" --khd "$SCRATCH/adreno_a7xx.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/dxg_drv.out"
+"$SCRATCH/defogger-gpu" capture replay "$SCRATCH/dxg_adreno.kgpu" --khd "$SCRATCH/adreno_a7xx.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/dxg_drv.out"
 kdb_assert_grep_file "$SCRATCH/dxg_drv.out" "submits=2 bos=3 vas=3 ctxs=2"
 kdb_assert_grep_file "$SCRATCH/dxg_drv.out" "ib_followed=1"
 echo "    OK: offline MSM & DXG raw-ioctl replay, Adreno KHD PM4 Type-4/7 + CP_INDIRECT_BUFFER, edge cases & determinism passed"
@@ -289,8 +289,8 @@ nice -n 10 "$KYOGRE" as --arch x86 -I "$ROOT" \
     "$ROOT/examples/gpu/amd_phase1.asm" -o "$SCRATCH/amd_phase1"
 chmod +x "$SCRATCH/amd_phase1"
 
-# Run live ptrace capture under kdb with bounded timeout
-timeout 15s nice -n 10 "$KDB" \
+# Run live ptrace capture under defogger with bounded timeout
+timeout 15s nice -n 10 "$DEFOGGER" \
     -ex "gpu capture run --out $SCRATCH/live.ktr --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_phase1" \
     -ex "gpu submits" \
     -ex "gpu ib 0 all" \

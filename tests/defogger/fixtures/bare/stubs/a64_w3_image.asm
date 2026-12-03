@@ -1,19 +1,19 @@
-// tests/kdb/fixtures/bare/stubs/a64_w3_image.asm — Wave 3 AArch64 full-feature test image:
+// tests/defogger/fixtures/bare/stubs/a64_w3_image.asm — Wave 3 AArch64 full-feature test image:
 //   - SMP 2-core bring-up via PSCI CPU_ON + GICv3 SGI 0 stop-all + step-one + resume-all
 //   - Full Q0..Q31 round-trip (guest loads Q15, stub reads+modifies Q15, guest stores Q15) + SVE bank
 //   - All architectural HW comparators (uses 6th BRP > 4 on QEMU virt -cpu max!)
 //   - In-stub KSP1 conditional breakpoint (loop X2=1..10, condition X2==7, 6 round-trips saved)
 //   - Interrupt-driven PL011 SPI 33 HALT break-in while guest spins with IRQ unmasked
 //
-// Build: kyogre as --arch aarch64 -I . tests/kdb/fixtures/bare/stubs/a64_w3_image.asm -o a64_w3.bin --map a64_w3.map
+// Build: kyogre as --arch aarch64 -I . tests/defogger/fixtures/bare/stubs/a64_w3_image.asm -o a64_w3.bin --map a64_w3.map
 
 org 0x40200000
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/pl011.asm" as pl011
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/aarch64/stub.asm" as a64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/pl011.asm" as pl011
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/aarch64/stub.asm" as a64_stub
 
 Q_IN_ADDR       = 0x401E1000
 Q_OUT_ADDR      = 0x401E1040

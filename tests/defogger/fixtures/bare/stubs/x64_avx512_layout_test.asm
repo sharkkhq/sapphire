@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/bare/stubs/x64_avx512_layout_test.asm — Native Zen 4 offline AVX-512 XSAVE layout verifier
+// tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm — Native Zen 4 offline AVX-512 XSAVE layout verifier
 // QEMU TCG lacks avx512f, so live bare-metal AVX-512 stub verification requires real AVX-512 hardware or KVM.
 // This freestanding pure-assembly test harness runs natively on the host CPU (AMD Zen 4 with AVX-512):
 //   1. Probes CPUID 0xD subleaf 0 and verifies XCR0 bits 0xE7 (x87, SSE, AVX, opmask, ZMM_Hi256, Hi16_ZMM).
@@ -13,7 +13,7 @@
 //      and ZMM16 (+1664) + sets XSTATE_BV |= 0xE7 (+512), executes XRSTOR64 [buf_a], then XSAVE64 [buf_b],
 //      and verifies every patched byte survived the real Zen 4 AVX-512 hardware round-trip.
 //
-// Build: kyogre as --abi sysv_x64 -I . tests/kdb/fixtures/bare/stubs/x64_avx512_layout_test.asm -o avx512_test
+// Build: kyogre as --abi sysv_x64 -I . tests/defogger/fixtures/bare/stubs/x64_avx512_layout_test.asm -o avx512_test
 
 bits 64
 org 0x400000

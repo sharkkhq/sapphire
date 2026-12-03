@@ -1,4 +1,4 @@
-# tests/kdb/common.sh — Shared harness helpers for tests/kdb/*.sh
+# tests/defogger/common.sh — Shared harness helpers for tests/defogger/*.sh
 # Sourced by every test script to guarantee:
 #   1. Clear "FAIL: <script>:<line>: ..." diagnostics on any unexpected non-zero exit under set -e
 #   2. Collision-free TCP loopback port allocation strictly below Linux's ephemeral port range

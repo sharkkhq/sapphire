@@ -3,7 +3,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-SCRATCH="$ROOT/build/kdb/test_rr_$$"
+SCRATCH="$ROOT/build/defogger/test_rr_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -17,7 +17,7 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> Checking Kyogre contracts on native rr modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/kdb/replay/native.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/defogger/replay/native.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2
@@ -32,13 +32,13 @@ fi
 PROVEN_CNT="$(echo "$ADV_OUT" | grep -c '^\[PROVEN' || true)"
 echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
-echo "==> Assembling kdbrr and 24 rr fixtures..."
-KDBRR="$SCRATCH/kdbrr"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/replay/native.asm" -o "$KDBRR"
-chmod +x "$KDBRR"
+echo "==> Assembling defogger-rr and 24 rr fixtures..."
+DEFOGGER_RR="$SCRATCH/defogger-rr"
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/replay/native.asm" -o "$DEFOGGER_RR"
+chmod +x "$DEFOGGER_RR"
 
 for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported mt_rr vdso_clock xstate_vec big_read map_shared_excl map_shared_refuse more_syscalls rseq_refuse fork_pipe exec_helper vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_det iouring_ops iouring_sqpoll_refuse; do
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
+    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" "$ROOT/tests/defogger/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
     chmod +x "$SCRATCH/$f"
 done
 
@@ -49,19 +49,19 @@ printf "kyogre-fileio-deterministic-input-1234567890\n" > "$SCRATCH/input.txt"
 for f in compute fileio pipeio rdtsc getrandom sigalrm; do
     TR="$SCRATCH/tr_$f"
     if [ "$f" = "fileio" ]; then
-        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f" "$SCRATCH/input.txt")"
+        REC_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$TR" "$SCRATCH/$f" "$SCRATCH/input.txt")"
         rm -f "$SCRATCH/input.txt"
     else
-        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f")"
+        REC_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$TR" "$SCRATCH/$f")"
     fi
     echo "  [$f] $(echo "$REC_OUT" | grep '^\[RR_RECORD\]')"
 
-    CHK_OUT="$(nice -n 10 "$KDBRR" check "$TR")"
+    CHK_OUT="$(nice -n 10 "$DEFOGGER_RR" check "$TR")"
     echo "$CHK_OUT" | grep -q '^\[RR_CHECK\] ok ' || { echo "FAIL check $f: $CHK_OUT" >&2; exit 1; }
 
     BASE_SIG=""
     for run in 1 2 3; do
-        REP_OUT="$(nice -n 10 "$KDBRR" replay "$TR")"
+        REP_OUT="$(nice -n 10 "$DEFOGGER_RR" replay "$TR")"
         echo "$REP_OUT" | grep -q '^\[RR_REPLAY\] ok ' || { echo "FAIL replay $f #$run: $REP_OUT" >&2; exit 1; }
         # Strip time_ns=... and skid_* to verify deterministic state tuple (events, rcb, rip, rax)
         SIG="$(echo "$REP_OUT" | sed -E 's/ skid_samples=.*//')"
@@ -76,10 +76,10 @@ for f in compute fileio pipeio rdtsc getrandom sigalrm; do
 done
 
 echo "==> Test 2: Forward & backward seek via --to N..."
-S8="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_fileio" --to 8 | sed -E 's/ skid_samples=.*//')"
-S3="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_fileio" --to 3 | sed -E 's/ skid_samples=.*//')"
-S6="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_fileio" --to 6 | sed -E 's/ skid_samples=.*//')"
-S3B="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_fileio" --to 3 | sed -E 's/ skid_samples=.*//')"
+S8="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_fileio" --to 8 | sed -E 's/ skid_samples=.*//')"
+S3="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_fileio" --to 3 | sed -E 's/ skid_samples=.*//')"
+S6="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_fileio" --to 6 | sed -E 's/ skid_samples=.*//')"
+S3B="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_fileio" --to 3 | sed -E 's/ skid_samples=.*//')"
 [ "$S3" = "$S3B" ] || { echo "FAIL seek repeat mismatch: '$S3' != '$S3B'" >&2; exit 1; }
 echo "$S8" | grep -q 'events=9 ' || { echo "FAIL --to 8: $S8" >&2; exit 1; }
 echo "$S3" | grep -q 'events=4 ' || { echo "FAIL --to 3: $S3" >&2; exit 1; }
@@ -95,11 +95,11 @@ b = bytearray(open(p, "rb").read())
 b[200] ^= 0x55
 open(p, "wb").write(b)
 '
-if nice -n 10 "$KDBRR" check "$SCRATCH/tr_corrupt_crc" >/dev/null 2>&1; then
+if nice -n 10 "$DEFOGGER_RR" check "$SCRATCH/tr_corrupt_crc" >/dev/null 2>&1; then
     echo "FAIL: corrupted KTR CRC was not rejected by check" >&2
     exit 1
 fi
-echo "[PASS] raw KTR bit-flip caught by kdbrr check (CRC32C)"
+echo "[PASS] raw KTR bit-flip caught by defogger-rr check (CRC32C)"
 
 # 3b. Valid KTR framing with tampered expected rcb_count at event 6 => exact runtime divergence!
 cp -r "$SCRATCH/tr_pipeio" "$SCRATCH/tr_corrupt_ev6"
@@ -146,9 +146,9 @@ while off < len(b):
 assert found, "event 6 not found"
 open(p, "wb").write(b)
 '
-nice -n 10 "$KDBRR" check "$SCRATCH/tr_corrupt_ev6" >/dev/null
+nice -n 10 "$DEFOGGER_RR" check "$SCRATCH/tr_corrupt_ev6" >/dev/null
 set +e
-DIV_OUT="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_ev6" 2>&1)"
+DIV_OUT="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_corrupt_ev6" 2>&1)"
 DIV_RC=$?
 set -e
 [ "$DIV_RC" -ne 0 ] || { echo "FAIL: tampered event 6 did not fail replay" >&2; exit 1; }
@@ -196,7 +196,7 @@ while off < len(b):
 open(p, "wb").write(b)
 '
 set +e
-DIV_REG="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_reg" 2>&1)"
+DIV_REG="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_corrupt_reg" 2>&1)"
 DIV_REG_RC=$?
 set -e
 [ "$DIV_REG_RC" -ne 0 ] || { echo "FAIL: tampered rbx did not fail replay" >&2; exit 1; }
@@ -205,7 +205,7 @@ echo "[PASS] tampered rbx divergence detected: $DIV_REG"
 
 echo "==> Test 4: Unsupported syscall (shmget) => clean refusal..."
 set +e
-REF_OUT="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_unsup" "$SCRATCH/unsupported" 2>&1)"
+REF_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_unsup" "$SCRATCH/unsupported" 2>&1)"
 REF_RC=$?
 set -e
 [ "$REF_RC" -eq 2 ] || { echo "FAIL: unsupported syscall returned $REF_RC (expected 2): $REF_OUT" >&2; exit 1; }
@@ -219,8 +219,8 @@ t0 = time.perf_counter_ns()
 subprocess.run(["'"$SCRATCH/compute"'"], check=False)
 print(time.perf_counter_ns() - t0)
 ')"
-REC_BENCH="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_bench" "$SCRATCH/compute")"
-REP_BENCH="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_bench")"
+REC_BENCH="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_bench" "$SCRATCH/compute")"
+REP_BENCH="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_bench")"
 REC_NS="$(echo "$REC_BENCH" | sed -E 's/.*time_ns=([0-9]+).*/\1/')"
 REP_NS="$(echo "$REP_BENCH" | sed -E 's/.*time_ns=([0-9]+).*/\1/')"
 python3 -c '
@@ -230,30 +230,30 @@ print(f"[BENCH] compute (4M RCB): native={nat/1e6:.2f}ms record={rec/1e6:.2f}ms 
 
 SKID_LIST=""
 for i in 1 2 3 4 5; do
-    nice -n 10 "$KDBRR" record "$SCRATCH/tr_skid_$i" "$SCRATCH/sigalrm" >/dev/null
-    ROUT="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_skid_$i")"
+    nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_skid_$i" "$SCRATCH/sigalrm" >/dev/null
+    ROUT="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_skid_$i")"
     SM="$(echo "$ROUT" | sed -E 's/.*skid_max=(-?[0-9]+).*/\1/')"
     SKID_LIST="$SKID_LIST $SM"
 done
 echo "[SKID] 5x sigalrm Zen 4 PMU overflow skid (branches):$SKID_LIST"
 
 echo "==> Test 6: Post-execve CPUID faulting re-arm verified (cpuid=1 in rdtsc)..."
-CHK_RDTSC="$(nice -n 10 "$KDBRR" check "$SCRATCH/tr_rdtsc")"
+CHK_RDTSC="$(nice -n 10 "$DEFOGGER_RR" check "$SCRATCH/tr_rdtsc")"
 echo "$CHK_RDTSC" | grep -q 'cpuid=1 ' || { echo "FAIL: expected cpuid=1 after post-execve ARCH_SET_CPUID injection: $CHK_RDTSC" >&2; exit 1; }
 echo "[PASS] post-execve CPUID faulting trapped and replayed ($CHK_RDTSC)"
 
 echo "==> Test 7: Wave 4 envelope fixtures (mt_rr, vdso_clock, xstate_vec, big_read, map_shared_excl, more_syscalls)..."
 for f in mt_rr vdso_clock xstate_vec big_read map_shared_excl more_syscalls; do
     TR="$SCRATCH/tr_$f"
-    REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f")"
+    REC_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$TR" "$SCRATCH/$f")"
     REC_LN="$(echo "$REC_OUT" | grep '^\[RR_RECORD\]')"
     echo "  [$f] $REC_LN"
-    CHK_OUT="$(nice -n 10 "$KDBRR" check "$TR")"
+    CHK_OUT="$(nice -n 10 "$DEFOGGER_RR" check "$TR")"
     echo "$CHK_OUT" | grep -q '^\[RR_CHECK\] ok ' || { echo "FAIL check $f: $CHK_OUT" >&2; exit 1; }
 
-    R1="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
-    R2="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
-    R3="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R1="$(nice -n 10 "$DEFOGGER_RR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R2="$(nice -n 10 "$DEFOGGER_RR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R3="$(nice -n 10 "$DEFOGGER_RR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
     echo "$R1" | grep -q '^\[RR_REPLAY\] ok ' || { echo "FAIL replay $f: $R1" >&2; exit 1; }
     [ "$R1" = "$R2" ] && [ "$R2" = "$R3" ] || { echo "FAIL non-deterministic replay $f: $R1 | $R2 | $R3" >&2; exit 1; }
     echo "  [PASS] $f: 3x replay identical ($R1)"
@@ -300,7 +300,7 @@ while off < len(b):
 open(p, "wb").write(b)
 '
 set +e
-DIV_XS="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_xs" 2>&1)"
+DIV_XS="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_corrupt_xs" 2>&1)"
 DIV_XS_RC=$?
 set -e
 [ "$DIV_XS_RC" -ne 0 ] || { echo "FAIL: tampered xstate did not fail replay" >&2; exit 1; }
@@ -309,7 +309,7 @@ echo "[PASS] tampered xstate divergence detected: $DIV_XS"
 
 echo "==> Test 9: Non-exclusive MAP_SHARED & rseq explicit refusals (rc=2)..."
 set +e
-REF_SHM="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_ref_shm" "$SCRATCH/map_shared_refuse" 2>&1)"
+REF_SHM="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_ref_shm" "$SCRATCH/map_shared_refuse" 2>&1)"
 REF_SHM_RC=$?
 set -e
 [ "$REF_SHM_RC" -eq 2 ] || { echo "FAIL: non-exclusive MAP_SHARED returned $REF_SHM_RC (expected 2): $REF_SHM" >&2; exit 1; }
@@ -317,7 +317,7 @@ echo "$REF_SHM" | grep -q '^\[RR_REFUSE\] syscall=9 ' || { echo "FAIL: wrong MAP
 echo "[PASS] non-exclusive MAP_SHARED refused cleanly (rc=2): $REF_SHM"
 
 set +e
-REF_RSEQ="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_ref_rseq" "$SCRATCH/rseq_refuse" 2>&1)"
+REF_RSEQ="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_ref_rseq" "$SCRATCH/rseq_refuse" 2>&1)"
 REF_RSEQ_RC=$?
 set -e
 [ "$REF_RSEQ_RC" -eq 2 ] || { echo "FAIL: rseq returned $REF_RSEQ_RC (expected 2): $REF_RSEQ" >&2; exit 1; }
@@ -328,13 +328,13 @@ echo "==> Test 10: Wave 5 envelope fixtures (fork_pipe, vfork_exec, clone3_sockp
 for f in fork_pipe vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_det iouring_ops; do
     TR="$SCRATCH/tr_$f"
     if [ "$f" = "vfork_exec" ]; then
-        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f" "$SCRATCH/exec_helper")"
+        REC_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$TR" "$SCRATCH/$f" "$SCRATCH/exec_helper")"
     elif [ "$f" = "iouring_ops" ]; then
-        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f" "$SCRATCH/iour_test.dat")"
+        REC_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$TR" "$SCRATCH/$f" "$SCRATCH/iour_test.dat")"
         # Delete the file before replay to prove io_uring_enter completions are 100% emulated!
         rm -f "$SCRATCH/iour_test.dat"
     else
-        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f")"
+        REC_OUT="$(nice -n 10 "$DEFOGGER_RR" record "$TR" "$SCRATCH/$f")"
     fi
     REC_LN="$(echo "$REC_OUT" | grep '^\[RR_RECORD\]')"
     echo "  [$f] $REC_LN"
@@ -342,12 +342,12 @@ for f in fork_pipe vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_
     EX_CODE="$(echo "$REC_LN" | sed -E 's/.*exit=(-?[0-9]+).*/\1/')"
     [ "$EX_CODE" -lt 90 ] && [ "$EX_CODE" -ge 0 ] || { echo "FAIL fixture $f exited with error code $EX_CODE" >&2; exit 1; }
 
-    CHK_OUT="$(nice -n 10 "$KDBRR" check "$TR")"
+    CHK_OUT="$(nice -n 10 "$DEFOGGER_RR" check "$TR")"
     echo "$CHK_OUT" | grep -q '^\[RR_CHECK\] ok ' || { echo "FAIL check $f: $CHK_OUT" >&2; exit 1; }
 
-    R1="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
-    R2="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
-    R3="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R1="$(nice -n 10 "$DEFOGGER_RR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R2="$(nice -n 10 "$DEFOGGER_RR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R3="$(nice -n 10 "$DEFOGGER_RR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
     echo "$R1" | grep -q '^\[RR_REPLAY\] ok ' || { echo "FAIL replay $f: $R1" >&2; exit 1; }
     [ "$R1" = "$R2" ] && [ "$R2" = "$R3" ] || { echo "FAIL non-deterministic replay $f: $R1 | $R2 | $R3" >&2; exit 1; }
     echo "  [PASS] $f: 3x replay identical ($R1)"
@@ -396,7 +396,7 @@ assert found
 open(p, "wb").write(b)
 '
 set +e
-DIV_FP="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_fp" 2>&1)"
+DIV_FP="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_corrupt_fp" 2>&1)"
 DIV_FP_RC=$?
 set -e
 [ "$DIV_FP_RC" -ne 0 ] || { echo "FAIL: tampered fork_pipe did not fail replay" >&2; exit 1; }
@@ -446,7 +446,7 @@ assert found
 open(p, "wb").write(b)
 '
 set +e
-DIV_IOUR="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_iour" 2>&1)"
+DIV_IOUR="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_corrupt_iour" 2>&1)"
 DIV_IOUR_RC=$?
 set -e
 [ "$DIV_IOUR_RC" -ne 0 ] || { echo "FAIL: tampered iouring_ops did not fail replay" >&2; exit 1; }
@@ -455,7 +455,7 @@ echo "[PASS] tampered iouring_ops divergence detected: $DIV_IOUR"
 
 echo "==> Test 12: io_uring IORING_SETUP_SQPOLL explicit refusal (rc=2)..."
 set +e
-REF_SQP="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_ref_sqp" "$SCRATCH/iouring_sqpoll_refuse" 2>&1)"
+REF_SQP="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_ref_sqp" "$SCRATCH/iouring_sqpoll_refuse" 2>&1)"
 REF_SQP_RC=$?
 set -e
 [ "$REF_SQP_RC" -eq 2 ] || { echo "FAIL: io_uring SQPOLL returned $REF_SQP_RC (expected 2): $REF_SQP" >&2; exit 1; }
@@ -467,13 +467,13 @@ for f in fork_pipe map_shared_proc iouring_ops; do
     if [ "$f" = "iouring_ops" ]; then
         NAT_NS="$(python3 -c 'import subprocess, time; t0=time.perf_counter_ns(); subprocess.run(["'"$SCRATCH/$f"'", "'"$SCRATCH/nat_iour.dat"'"], check=False); print(time.perf_counter_ns()-t0)')"
         rm -f "$SCRATCH/nat_iour.dat"
-        REC_B="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_b_$f" "$SCRATCH/$f" "$SCRATCH/rec_iour.dat")"
+        REC_B="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_b_$f" "$SCRATCH/$f" "$SCRATCH/rec_iour.dat")"
         rm -f "$SCRATCH/rec_iour.dat"
     else
         NAT_NS="$(python3 -c 'import subprocess, time; t0=time.perf_counter_ns(); subprocess.run(["'"$SCRATCH/$f"'"], check=False); print(time.perf_counter_ns()-t0)')"
-        REC_B="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_b_$f" "$SCRATCH/$f")"
+        REC_B="$(nice -n 10 "$DEFOGGER_RR" record "$SCRATCH/tr_b_$f" "$SCRATCH/$f")"
     fi
-    REP_B="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_b_$f")"
+    REP_B="$(nice -n 10 "$DEFOGGER_RR" replay "$SCRATCH/tr_b_$f")"
     REC_NS="$(echo "$REC_B" | sed -E 's/.*time_ns=([0-9]+).*/\1/')"
     REP_NS="$(echo "$REP_B" | sed -E 's/.*time_ns=([0-9]+).*/\1/')"
     python3 -c '

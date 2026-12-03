@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/watch_demo.asm — Fixture for DR0-3 watch/rwatch/awatch and AMD range watchpoints
+// tests/defogger/fixtures/cpu/watch_demo.asm — Fixture for DR0-3 watch/rwatch/awatch and AMD range watchpoints
 bits 64
 org 0x400000
 

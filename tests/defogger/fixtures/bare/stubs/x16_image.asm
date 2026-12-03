@@ -1,17 +1,17 @@
-// tests/kdb/fixtures/bare/stubs/x16_image.asm — Bootable x86 16-bit Real Mode test image
+// tests/defogger/fixtures/bare/stubs/x16_image.asm — Bootable x86 16-bit Real Mode test image
 // Copies a 16-bit real-mode payload to physical 0x10000 (CS=0x1000, IP=0x0000) and launches
 // stub16.init_and_run_rm16 so the payload runs in genuine 16-bit real mode with seg:off addressing.
 //
-// Build: kyogre as --arch x86 -I . tests/kdb/fixtures/bare/stubs/x16_image.asm -o x16.img --map x16.map
+// Build: kyogre as --arch x86 -I . tests/defogger/fixtures/bare/stubs/x16_image.asm -o x16.img --map x16.map
 
 org 0x7C00
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/com1.asm" as com1
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/x86_64/stub16.asm" as stub16
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/com1.asm" as com1
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/x86_64/stub16.asm" as stub16
 
-include "tools/kdb/stub/x86_64/boot.asm"
+include "tools/defogger/stub/x86_64/boot.asm"
 
 bits 64
 

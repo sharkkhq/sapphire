@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/x86dec/harness.asm — Native x86-64 freestanding ELF test & benchmark driver
+// tests/defogger/fixtures/x86dec/harness.asm — Native x86-64 freestanding ELF test & benchmark driver
 // Usage:
 //   harness unit
 //   harness <16|32|64> <input.bin>
@@ -6,10 +6,10 @@
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "tools/kdb/arch/x86/types.asm" as t
-import "tools/kdb/arch/x86/tables.asm" as tbl
-import "tools/kdb/arch/x86/decode.asm" as x86d
-import "tools/kdb/arch/x86/format.asm" as x86f
+import "tools/defogger/arch/x86/types.asm" as t
+import "tools/defogger/arch/x86/tables.asm" as tbl
+import "tools/defogger/arch/x86/decode.asm" as x86d
+import "tools/defogger/arch/x86/format.asm" as x86f
 
 bits 64
 org 0x400000

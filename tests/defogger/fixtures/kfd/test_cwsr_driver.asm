@@ -1,6 +1,6 @@
-// tests/kdb/fixtures/kfd/test_cwsr_driver.asm — Offline unit test driver for KFD ABI, GFX10.3 CWSR parser, and RDNA2 wave disas
+// tests/defogger/fixtures/kfd/test_cwsr_driver.asm — Offline unit test driver for KFD ABI, GFX10.3 CWSR parser, and RDNA2 wave disas
 // Pure Kyogre x86-64 assembly, zero libc, zero GPU hardware access required.
-// Registered in tests/kdb/test_advise_gate.sh.
+// Registered in tests/defogger/test_advise_gate.sh.
 
 bits 64
 org 0x400000
@@ -12,13 +12,13 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/cwsr.asm" as cwsr
-import "tools/kdb/arch/gpu/rdna/types.asm" as rt
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rd
-import "tools/kdb/arch/gpu/rdna/format.asm" as rf
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/cwsr.asm" as cwsr
+import "tools/defogger/arch/gpu/rdna/types.asm" as rt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rdnatbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
+import "tools/defogger/arch/gpu/rdna/format.asm" as rf
 
 // Compile-time ABI assertions (verified against Linux 7.2.15 kfd_ioctl.h)
 assert kabi.AMDKFD_IOC_GET_VERSION == 0x80084B01

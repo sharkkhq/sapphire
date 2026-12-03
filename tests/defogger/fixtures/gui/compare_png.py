@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pure-stdlib PNG decoder and exact/tolerance pixel comparator for kdbgui golden tests."""
+"""Pure-stdlib PNG decoder and exact/tolerance pixel comparator for defogger-gui golden tests."""
 import struct
 import sys
 import zlib

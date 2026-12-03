@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/perf/branch_misp.asm — Unpredictable conditional branch fixture
+// tests/defogger/fixtures/perf/branch_misp.asm — Unpredictable conditional branch fixture
 // Uses xorshift64 to drive a ~50% taken/not-taken unpredictable conditional branch.
 
 bits 64

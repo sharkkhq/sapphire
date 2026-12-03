@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/map_shared_refuse.asm — Non-exclusive MAP_SHARED MUST be refused (exit 2)
+// tests/defogger/fixtures/rr/map_shared_refuse.asm — Non-exclusive MAP_SHARED MUST be refused (exit 2)
 bits 64
 org 0x400000
 

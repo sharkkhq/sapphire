@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/contracts/a64_contracts.asm — AArch64 live (RSP) + offline (KTR) contract validation fixture
+// tests/defogger/fixtures/contracts/a64_contracts.asm — AArch64 live (RSP) + offline (KTR) contract validation fixture
 // Without args: runs clean contracts (a64_clean, recursive a64_rec, tail call a64_tail_outer -> a64_tail_inner,
 //   a64_v20_allowed with declared clobbers v20, a64_d8_saved proving AAPCS64 d8..d15 low-64-bit rule, a64_fpcr_saved).
 // With arg:

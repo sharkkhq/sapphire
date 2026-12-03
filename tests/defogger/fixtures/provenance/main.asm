@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/provenance/main.asm — multi-module provenance fixture
+// tests/defogger/fixtures/provenance/main.asm — multi-module provenance fixture
 bits 64
 org 0x400000
 

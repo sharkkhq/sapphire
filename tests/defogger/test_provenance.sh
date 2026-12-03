@@ -7,8 +7,8 @@ case "$KYOGRE" in
     /*) ;;
     *) KYOGRE="$(cd "$(dirname "$KYOGRE")" && pwd)/$(basename "$KYOGRE")" ;;
 esac
-FIX="$ROOT/tests/kdb/fixtures/provenance"
-SCRATCH="$ROOT/.kdb_prov_test_$$"
+FIX="$ROOT/tests/defogger/fixtures/provenance"
+SCRATCH="$ROOT/.defogger_prov_test_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
@@ -173,10 +173,10 @@ assert 6 in otbl, "missing RESERVATIONS for .bss in elf64-obj"
 print(f"PASS: Python verifier checked {list_insns} instructions, {e_cnt} expansion nodes, {fr_cnt} frame, {ct_cnt} contracts, and 100% raw+ELF byte coverage")
 PY
 
-echo "=== 4. Advise contract check on tools/kdb/provenance/kdbg.asm ==="
+echo "=== 4. Advise contract check on tools/defogger/provenance/kdbg.asm ==="
 cat > "$SCRATCH/adv_kdbg.asm" <<EOF
 bits 64
-import "$ROOT/tools/kdb/provenance/kdbg.asm" as kdbg
+import "$ROOT/tools/defogger/provenance/kdbg.asm" as kdbg
 emit kdbg.text
 EOF
 nice -n 10 "$KYOGRE" advise --abi sysv_x64 --contracts "$SCRATCH/adv_kdbg.asm" > "$SCRATCH/adv_kdbg.txt"
@@ -248,13 +248,13 @@ if grep -qE "wrong|badboundary|$SCRATCH" "$SCRATCH/pmap_multi.map" "$SCRATCH/pma
 fi
 echo "PASS: repeatable --path-prefix-map (last match wins + directory boundary)"
 
-echo "=== 7. kdb source search path (-d, dir, .kdbg dir, CWD) & content_hash verification ==="
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/main.asm" -o "$SCRATCH/kdb"
-chmod +x "$SCRATCH/kdb"
+echo "=== 7. Defogger source search path (-d, dir, .kdbg dir, CWD) & content_hash verification ==="
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
+chmod +x "$SCRATCH/defogger"
 
 EMPTY_CWD="$SCRATCH/empty_cwd"
 RUN_DIR="$SCRATCH/run_dir"
-KDBG_DIR="$SCRATCH/kdbg_dir_test"
+KDBG_DIR="$SCRATCH/defoggerg_dir_test"
 BAD_DIR="$SCRATCH/bad_src_dir"
 mkdir -p "$EMPTY_CWD" "$RUN_DIR" "$KDBG_DIR" "$BAD_DIR"
 cp "$SCRATCH/pmap_a.kdbg" "$RUN_DIR/app.kdbg"
@@ -262,37 +262,37 @@ cp "$SCRATCH/pmap_a.kdbg" "$KDBG_DIR/app.kdbg"
 cp "$DIR_A/main.asm" "$KDBG_DIR/main.asm"
 
 # 7a. Resolve via -d <dir>
-OUT_D="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/kdb" -g "$RUN_DIR/app.kdbg" -d "$DIR_A" -ex "list main.asm:1" -ex "quit")"
+OUT_D="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/defogger" -g "$RUN_DIR/app.kdbg" -d "$DIR_A" -ex "list main.asm:1" -ex "quit")"
 echo "$OUT_D" | grep -q "1 |" || { echo "FAIL: -d <dir> failed to list main.asm"; echo "$OUT_D"; exit 1; }
 
 # 7b. Resolve via REPL 'dir <dir>' command
-OUT_DIRCMD="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/kdb" -g "$RUN_DIR/app.kdbg" -ex "dir $DIR_A" -ex "dir" -ex "list lib.asm:1" -ex "quit")"
+OUT_DIRCMD="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/defogger" -g "$RUN_DIR/app.kdbg" -ex "dir $DIR_A" -ex "dir" -ex "list lib.asm:1" -ex "quit")"
 echo "$OUT_DIRCMD" | grep -q "source dir: $DIR_A" || { echo "FAIL: dir command output missing"; echo "$OUT_DIRCMD"; exit 1; }
 echo "$OUT_DIRCMD" | grep -q "1 |" || { echo "FAIL: dir command failed to resolve lib.asm"; echo "$OUT_DIRCMD"; exit 1; }
 
 # 7c. Resolve via .kdbg directory (no -d, empty CWD)
-OUT_KDIR="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/kdb" -g "$KDBG_DIR/app.kdbg" -ex "list main.asm:1" -ex "quit")"
+OUT_KDIR="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/defogger" -g "$KDBG_DIR/app.kdbg" -ex "list main.asm:1" -ex "quit")"
 echo "$OUT_KDIR" | grep -q "1 |" || { echo "FAIL: .kdbg dir resolution failed"; echo "$OUT_KDIR"; exit 1; }
 
 # 7d. Resolve via CWD (no -d, .kdbg in separate dir)
-OUT_CWD="$(cd "$DIR_A" && nice -n 10 "$SCRATCH/kdb" -g "$RUN_DIR/app.kdbg" -ex "list main.asm:1" -ex "quit")"
+OUT_CWD="$(cd "$DIR_A" && nice -n 10 "$SCRATCH/defogger" -g "$RUN_DIR/app.kdbg" -ex "list main.asm:1" -ex "quit")"
 echo "$OUT_CWD" | grep -q "1 |" || { echo "FAIL: CWD resolution failed"; echo "$OUT_CWD"; exit 1; }
 
 # 7e. Content-hash mismatch -> explicit warning, never silently show wrong source
 printf '; TAMPERED_WRONG_SOURCE\n' > "$BAD_DIR/main.asm"
-OUT_BAD="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/kdb" -g "$RUN_DIR/app.kdbg" -d "$BAD_DIR" -ex "list main.asm:1" -ex "quit")"
+OUT_BAD="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/defogger" -g "$RUN_DIR/app.kdbg" -d "$BAD_DIR" -ex "list main.asm:1" -ex "quit")"
 echo "$OUT_BAD" | grep -q "warning: source content_hash mismatch" || { echo "FAIL: missing content_hash mismatch warning"; echo "$OUT_BAD"; exit 1; }
 if echo "$OUT_BAD" | grep -q "TAMPERED_WRONG_SOURCE"; then
-    echo "FAIL: kdb displayed tampered source despite content_hash mismatch"
+    echo "FAIL: defogger displayed tampered source despite content_hash mismatch"
     echo "$OUT_BAD"
     exit 1
 fi
 
 # 7f. Mismatched first dir falls through to hash-verified second dir
-OUT_FALLBACK="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/kdb" -g "$RUN_DIR/app.kdbg" -d "$BAD_DIR" -d "$DIR_A" -ex "list main.asm:1" -ex "quit")"
+OUT_FALLBACK="$(cd "$EMPTY_CWD" && nice -n 10 "$SCRATCH/defogger" -g "$RUN_DIR/app.kdbg" -d "$BAD_DIR" -d "$DIR_A" -ex "list main.asm:1" -ex "quit")"
 echo "$OUT_FALLBACK" | grep -q "1 |" || { echo "FAIL: fallback to second -d dir failed"; echo "$OUT_FALLBACK"; exit 1; }
 if echo "$OUT_FALLBACK" | grep -q "TAMPERED_WRONG_SOURCE"; then
-    echo "FAIL: kdb displayed tampered source on fallback"
+    echo "FAIL: defogger displayed tampered source on fallback"
     exit 1
 fi
-echo "PASS: kdb source search path (-d, dir, .kdbg dir, CWD) and content_hash mismatch warning verified"
+echo "PASS: defogger source search path (-d, dir, .kdbg dir, CWD) and content_hash mismatch warning verified"

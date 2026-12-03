@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/perf/compute_ipc.asm — High-IPC independent ALU loop fixture
+// tests/defogger/fixtures/perf/compute_ipc.asm — High-IPC independent ALU loop fixture
 // 4 independent accumulator chains, zero memory traffic, 100% predictable loop branch.
 
 bits 64

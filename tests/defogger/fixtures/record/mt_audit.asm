@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/record/mt_audit.asm — Multi-threaded Tier A audit recorder fixture
+// tests/defogger/fixtures/record/mt_audit.asm — Multi-threaded Tier A audit recorder fixture
 // Spawns 1 worker thread via clone(CLONE_VM|CLONE_FS|CLONE_FILES|CLONE_SIGHAND|CLONE_THREAD).
 // Both threads execute arithmetic + memory stores; worker exits, main waits and exits.
 

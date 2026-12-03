@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/fileio.asm — File I/O + mmap/munmap + fstat + lseek fixture
+// tests/defogger/fixtures/rr/fileio.asm — File I/O + mmap/munmap + fstat + lseek fixture
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

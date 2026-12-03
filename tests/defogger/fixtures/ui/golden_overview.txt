@@ -1,4 +1,4 @@
- kdb TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L1                                              
+ Defogger TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L1                                         
 ╔═Source + Disasm════════════════════════════════════════╗┌─Registers──────────────────────[HEX64]─┐
 ║  0000401000 push rbp                     ;L14     push ║│*rax     0x69cf1fdabcd68fcc             │
 ║  0000401001 mov rbp, rsp                 ;L15     mov r║│ rbx     0x0000000000000000             │

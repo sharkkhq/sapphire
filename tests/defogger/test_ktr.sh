@@ -3,7 +3,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-SCRATCH="$ROOT/build/kdb/test_ktr_$$"
+SCRATCH="$ROOT/build/defogger/test_ktr_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -17,7 +17,7 @@ if [ ! -x "$KYOGRE" ]; then
 fi
 
 echo "==> Checking Kyogre contracts on KTR/KIDX modules..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/kdb/trace/test_driver.asm" 2>&1)"
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/defogger/trace/test_driver.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
     echo "ERROR: contract violation or unproven routine detected" >&2
@@ -81,8 +81,8 @@ echo "$CB_OUT" | grep -q '^\[UNPROVEN\] cb_sound\.caller_unann ' || { echo "FAIL
 echo "[PASS] advisor callback + advise:contract soundness (PROVEN/VIOLATED/UNPROVEN)"
 
 echo "==> Assembling ktr_test twice to verify deterministic codegen..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/trace/test_driver.asm" -o "$SCRATCH/ktr_test_1"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/trace/test_driver.asm" -o "$SCRATCH/ktr_test_2"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/trace/test_driver.asm" -o "$SCRATCH/ktr_test_1"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/trace/test_driver.asm" -o "$SCRATCH/ktr_test_2"
 cmp -s "$SCRATCH/ktr_test_1" "$SCRATCH/ktr_test_2"
 chmod +x "$SCRATCH/ktr_test_1"
 echo "[PASS] deterministic assembly (byte-identical ELF64)"

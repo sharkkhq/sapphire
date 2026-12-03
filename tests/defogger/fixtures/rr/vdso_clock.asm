@@ -1,5 +1,5 @@
-// tests/kdb/fixtures/rr/vdso_clock.asm — Calls __vdso_clock_gettime via AT_SYSINFO_EHDR
-// Verifies that kdbrr patches vDSO clock_gettime to a trapped syscall so replay is 100% deterministic.
+// tests/defogger/fixtures/rr/vdso_clock.asm — Calls __vdso_clock_gettime via AT_SYSINFO_EHDR
+// Verifies that defogger-rr patches vDSO clock_gettime to a trapped syscall so replay is 100% deterministic.
 bits 64
 org 0x400000
 

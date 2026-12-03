@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm — Offline unit test for KFD signal-handler cleanup
+// tests/defogger/fixtures/kfd/test_kfd_sig_driver.asm — Offline unit test for KFD signal-handler cleanup
 // Pure Kyogre x86-64 assembly, zero libc, zero /dev/kfd access.
 // Installs real Linux rt_sigaction + sigaltstack handlers, injects a mock KfdOpsVtable that
 // records every ioctl/close call, raises a real SIGTERM (then SIGINT), and verifies the exact
@@ -14,14 +14,14 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/sys.asm" as ksys
-import "tools/kdb/target/kfd/cwsr.asm" as cwsr
-import "tools/kdb/target/kfd/hazard.asm" as haz
-import "tools/kdb/target/kfd/client.asm" as kfd
-import "tools/kdb/target/kfd/signal.asm" as ksig
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/sys.asm" as ksys
+import "tools/defogger/target/kfd/cwsr.asm" as cwsr
+import "tools/defogger/target/kfd/hazard.asm" as haz
+import "tools/defogger/target/kfd/client.asm" as kfd
+import "tools/defogger/target/kfd/signal.asm" as ksig
 
 struct MockCall
     kind:  u32                  // +0  1=ioctl, 2=close

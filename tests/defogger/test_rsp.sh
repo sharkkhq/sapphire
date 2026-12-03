@@ -3,7 +3,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-SCRATCH="$ROOT/build/kdb/test_rsp_$$"
+SCRATCH="$ROOT/build/defogger/test_rsp_$$"
 QEMU_PIDS=()
 
 cleanup() {
@@ -58,7 +58,7 @@ wait_for_listen() {
 }
 
 echo "==> 1. Checking Kyogre contracts on RSP modules (rspcli + mock_test)..."
-for src in "$ROOT/tools/kdb/target/rsp/rspcli.asm" "$ROOT/tools/kdb/target/rsp/mock_test.asm"; do
+for src in "$ROOT/tools/defogger/target/rsp/rspcli.asm" "$ROOT/tools/defogger/target/rsp/mock_test.asm"; do
     ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$src" 2>&1)"
     if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[contract-violation\]'; then
         echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[contract-violation\]' >&2
@@ -69,28 +69,28 @@ done
 echo "[PASS] 0 contract violations"
 
 echo "==> 2. Assembling rspcli deterministically & mock_test..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_1"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_2"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_1"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/target/rsp/rspcli.asm" -o "$SCRATCH/rspcli_2"
 cmp -s "$SCRATCH/rspcli_1" "$SCRATCH/rspcli_2"
 chmod +x "$SCRATCH/rspcli_1"
 RSPCLI="$SCRATCH/rspcli_1"
 echo "[PASS] deterministic assembly (byte-identical ELF64)"
 
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/target/rsp/mock_test.asm" -o "$SCRATCH/mock_test"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/target/rsp/mock_test.asm" -o "$SCRATCH/mock_test"
 chmod +x "$SCRATCH/mock_test"
 
 echo "==> 3. Running pure-assembly mock-peer replay & protocol stress tests..."
-nice -n 10 "$SCRATCH/mock_test" "$ROOT/tests/kdb/fixtures/protocols/qemu_a64_golden.rsp"
+nice -n 10 "$SCRATCH/mock_test" "$ROOT/tests/defogger/fixtures/protocols/qemu_a64_golden.rsp"
 
 echo "==> 4. Assembling QEMU guest fixtures with kyogre..."
 nice -n 10 "$KYOGRE" as --arch x86 --raw --map "$SCRATCH/x86_boot.map" \
-    "$ROOT/tests/kdb/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
+    "$ROOT/tests/defogger/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
 nice -n 10 "$KYOGRE" as --arch aarch64 --raw --map "$SCRATCH/a64_bare.map" \
-    "$ROOT/tests/kdb/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
+    "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" --map "$SCRATCH/user_x64.map" \
-    "$ROOT/tests/kdb/fixtures/bare/user_x64.asm" -o "$SCRATCH/user_x64"
+    "$ROOT/tests/defogger/fixtures/bare/user_x64.asm" -o "$SCRATCH/user_x64"
 nice -n 10 "$KYOGRE" as --arch aarch64 -I "$ROOT" --map "$SCRATCH/user_a64.map" \
-    "$ROOT/tests/kdb/fixtures/bare/user_a64.asm" -o "$SCRATCH/user_a64"
+    "$ROOT/tests/defogger/fixtures/bare/user_a64.asm" -o "$SCRATCH/user_a64"
 chmod +x "$SCRATCH/user_x64" "$SCRATCH/user_a64"
 
 sym_addr() {

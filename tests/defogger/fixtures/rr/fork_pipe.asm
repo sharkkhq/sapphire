@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/fork_pipe.asm — fork() + internal pipe2() IPC + wait4()
+// tests/defogger/fixtures/rr/fork_pipe.asm — fork() + internal pipe2() IPC + wait4()
 bits 64
 org 0x400000
 

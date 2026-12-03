@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# tests/kdb/test_unify.sh — Wave 4 Lane A unified `kdb` end-to-end test suite
+# tests/defogger/test_unify.sh — Wave 4 Lane A unified `defogger` end-to-end test suite
 # Verifies:
-#   1. Unified `help` lists all registered module command tables in ONE `kdb` binary
+#   1. Unified `help` lists all registered module command tables in ONE `defogger` binary
 #   2. Full live session script: run -> break -> record start -> si N -> record stop ->
 #      when -> reverse-stepi -> last-write -> verify -> contract check -> perf stat -> detach
 #   3. Live `tui` command over active ptrace session (PTY-driven smoke: render + :si + q)
 #   4. RSP extensions: QNonStop (%Stop + vStopped), qXfer:memory-map:read (RAM/ROM/FLASH),
 #      x86 16-bit real-mode auto-detect (CR0.PE=0 / CS linearization) + mode override
-#   5. Headless QEMU rr=replay RSP reverse debugging (bs / bc) through `kdb`
-#   6. Unified `rr` and `diff` commands through `kdb`
+#   5. Headless QEMU rr=replay RSP reverse debugging (bs / bc) through `defogger`
+#   6. Unified `rr` and `diff` commands through `defogger`
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-KDB="${KDB:-$ROOT/kdb}"
-SCRATCH="$ROOT/build/kdb/test_unify_$$"
+DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
+SCRATCH="$ROOT/build/defogger/test_unify_$$"
 QEMU_PIDS=()
 
 cleanup() {
@@ -26,8 +26,8 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-if [ ! -x "$KDB" ]; then
-    echo "ERROR: kdb binary not found at $KDB" >&2
+if [ ! -x "$DEFOGGER" ]; then
+    echo "ERROR: defogger binary not found at $DEFOGGER" >&2
     exit 1
 fi
 
@@ -64,7 +64,7 @@ wait_for_file_gt() {
 }
 
 echo "=== [1/6] Unified help lists all module command tables ==="
-HELP_OUT="$("$KDB" -ex help -ex quit)"
+HELP_OUT="$("$DEFOGGER" -ex help -ex quit)"
 for cmd in "target " "record|rec" "reverse-stepi|rsi" "reverse-continue|rc" \
            "last-write|lw" "goto|g" "when|w" "verify|v" "open " "rr " \
            "perf " "contract " "diff " "tui " "eval " "assert " "source "; do
@@ -128,7 +128,7 @@ SLOT_ADDR="$(awk '/g_slot$/ { print $1; exit }' "$SCRATCH/unify_prog.map" | sed 
 [ -n "$SLOT_ADDR" ] || fail "failed to resolve g_slot address"
 
 echo "=== [3/6] Full live session script: run -> break -> record -> si N -> rsi -> last-write -> contract -> perf stat -> detach ==="
-SESS_OUT="$(nice -n 10 "$KDB" -g "$SCRATCH/unify_prog.kdbg" \
+SESS_OUT="$(nice -n 10 "$DEFOGGER" -g "$SCRATCH/unify_prog.kdbg" \
     -ex "run $SCRATCH/unify_prog" \
     -ex "break good_add" \
     -ex "c" \
@@ -155,7 +155,7 @@ echo "$SESS_OUT" | grep -q "PERF_STAT:" || { echo "$SESS_OUT"; fail "missing PER
 echo "[PASS] full live session script (run/break/record/si/rsi/last-write/verify/contract/perf/detach)"
 
 echo "=== [4/6] Live TUI command (PTY-driven smoke: render LIVE view + :si + q) ==="
-python3 - "$KDB" "$SCRATCH/unify_prog" "$SCRATCH/unify_prog.kdbg" << 'PYEOF'
+python3 - "$DEFOGGER" "$SCRATCH/unify_prog" "$SCRATCH/unify_prog.kdbg" << 'PYEOF'
 import os, pty, select, signal, struct, fcntl, termios, time, sys
 
 kdb, prog, kdbg = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -191,14 +191,14 @@ buf += drain(0.6)
 _, st = os.waitpid(pid, 0)
 os.close(fd)
 rc = os.waitstatus_to_exitcode(st)
-assert rc == 0, f"kdb tui exited with {rc}"
+assert rc == 0, f"defogger tui exited with {rc}"
 assert b"LIVE" in buf, f"expected LIVE badge in TUI output, got {len(buf)} bytes"
 assert b"\x1b[" in buf, "expected ANSI escape sequences in TUI output"
 PYEOF
 echo "[PASS] live TUI command PTY smoke (rendered LIVE view, executed :si, clean exit)"
 
 echo "=== [5/6] RSP extensions: QNonStop (%Stop/vStopped), qXfer:memory-map:read, x86 16-bit real-mode ==="
-python3 - "$KDB" "$SCRATCH/rsp_mock.sock" << 'PYEOF'
+python3 - "$DEFOGGER" "$SCRATCH/rsp_mock.sock" << 'PYEOF'
 import os, socket, subprocess, threading, sys
 
 kdb, sock_path = sys.argv[1], sys.argv[2]
@@ -329,7 +329,7 @@ res = subprocess.run(
 )
 t.join(timeout=2)
 out = res.stdout + res.stderr
-assert res.returncode == 0, f"kdb failed rc={res.returncode}: {out}"
+assert res.returncode == 0, f"defogger failed rc={res.returncode}: {out}"
 assert seen["memmap"], f"qXfer:memory-map:read not sent: {out}"
 assert seen["nonstop"], f"QNonStop:1 not sent: {out}"
 assert seen["vstopped"], f"vStopped not sent after %Stop: {out}"
@@ -339,11 +339,11 @@ assert "mov ax, 0x1234" in out, f"expected 16-bit real-mode decode 'mov ax, 0x12
 PYEOF
 echo "[PASS] RSP QNonStop (%Stop + vStopped), qXfer:memory-map:read (RAM/ROM/FLASH), and 16-bit real-mode CR0.PE/CS auto-detect"
 
-echo "=== [6/6] Headless QEMU rr=replay RSP reverse (bs/bc) through unified kdb ==="
+echo "=== [6/6] Headless QEMU rr=replay RSP reverse (bs/bc) through unified defogger ==="
 if command -v qemu-system-aarch64 >/dev/null 2>&1; then
     nice -n 10 "$KYOGRE" as --arch aarch64 --raw -I "$ROOT" \
         --map "$SCRATCH/a64_bare.map" \
-        "$ROOT/tests/kdb/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
+        "$ROOT/tests/defogger/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
     python3 - "$SCRATCH/rr_snap.qcow2" <<'PY'
 import struct, sys
 out = sys.argv[1]
@@ -389,7 +389,7 @@ PY
     QEMU_PIDS+=("$QPID")
     wait_for_sock "$RR_SOCK"
 
-    QOUT="$(nice -n 10 timeout 10 "$KDB" \
+    QOUT="$(nice -n 10 timeout 10 "$DEFOGGER" \
         -ex "target remote unix:$RR_SOCK" \
         -ex "hbreak 0x$A64_LOOP" \
         -ex "c" \
@@ -405,7 +405,7 @@ PY
 
     echo "$QOUT" | grep -qi "0x0*${A64_LOOP}" || { echo "$QOUT"; fail "QEMU rr=replay reverse-stepi did not land back at store_loop 0x$A64_LOOP"; }
     echo "$QOUT" | grep -qi "0x0*${A64_BP_HERE}" || { echo "$QOUT"; fail "QEMU rr=replay reverse-continue did not land back at bp_here 0x$A64_BP_HERE"; }
-    echo "[PASS] headless QEMU rr=replay RSP reverse (bs + bc) through unified kdb"
+    echo "[PASS] headless QEMU rr=replay RSP reverse (bs + bc) through unified defogger"
 else
     fail "qemu-system-aarch64 not found"
 fi

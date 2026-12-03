@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/diff/algo_simd_bug.asm — Cross-arch SIMD algorithm with injected vector bug
+// tests/defogger/fixtures/diff/algo_simd_bug.asm — Cross-arch SIMD algorithm with injected vector bug
 // Bug is injected in simd_pack (vector register v0), propagated through memory (16B vector load/store)
 // into simd_double (vector shift) and extracted in simd_extract (vector->GP).
 // All earlier contract boundaries pass only the normalized stack pointer, so first observed

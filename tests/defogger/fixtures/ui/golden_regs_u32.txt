@@ -1,4 +1,4 @@
- kdb TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L4                                              
+ Defogger TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L4                                         
 ╔═Registers════════════════════════════════════════════════════════════════════════════════[U32]  ═╗
 ║*rax     0x69cf1fdabcd68fcc                                                                       ║
 ║ rbx     0x0000000000000000                                                                       ║

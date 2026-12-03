@@ -3,9 +3,9 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
-KDB="${KDB:-${ROOT}/kdb}"
+DEFOGGER="${DEFOGGER:-${ROOT}/defogger}"
 
-SCRATCH="$(mktemp -d "${ROOT}/.kdb-integrate-test.XXXXXX")"
+SCRATCH="$(mktemp -d "${ROOT}/.defogger-integrate-test.XXXXXX")"
 QEMU_PIDS=()
 
 cleanup() {
@@ -80,14 +80,14 @@ wait_for_listen() {
     fail "timed out waiting for TCP listener on port $1"
 }
 
-if [[ ! -x "${KDB}" ]]; then
-    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/kdb/main.asm" -o "${KDB}"
-    chmod +x "${KDB}"
+if [[ ! -x "${DEFOGGER}" ]]; then
+    nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
+    chmod +x "${DEFOGGER}"
 fi
 
 echo "== 1. Declarative command table & generated help =="
-HELP_OUT="$("${KDB}" -ex "help")"
-assert_contains "${HELP_OUT}" "kdb commands:" "help header"
+HELP_OUT="$("${DEFOGGER}" -ex "help")"
+assert_contains "${HELP_OUT}" "defogger commands:" "help header"
 assert_contains "${HELP_OUT}" "target native | remote" "target command in generated help"
 assert_contains "${HELP_OUT}" "cond <bp_id> <kscript>" "cond command in generated help"
 assert_contains "${HELP_OUT}" "eval <kscript_expr>" "eval command in generated help"
@@ -98,12 +98,12 @@ echo "PASS: declarative command table & generated help"
 echo "== 2. Exact rwatch: same-value write must NOT be reported as read =="
 nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
     --map "${SCRATCH}/rwatch_sameval.map" \
-    "${ROOT}/tests/kdb/fixtures/cpu/rwatch_sameval.asm" -o "${SCRATCH}/rwatch_sameval"
+    "${ROOT}/tests/defogger/fixtures/cpu/rwatch_sameval.asm" -o "${SCRATCH}/rwatch_sameval"
 chmod +x "${SCRATCH}/rwatch_sameval"
 AFTER_SAME_WR="$(sym_addr "${SCRATCH}/rwatch_sameval.map" "rwatch_sameval.after_same_write")"
 AFTER_READ="$(sym_addr "${SCRATCH}/rwatch_sameval.map" "rwatch_sameval.after_read")"
 
-OUT_RW="$("${KDB}" -m "${SCRATCH}/rwatch_sameval.map" \
+OUT_RW="$("${DEFOGGER}" -m "${SCRATCH}/rwatch_sameval.map" \
     -ex "run ${SCRATCH}/rwatch_sameval" \
     -ex "break before_test" \
     -ex "c" \
@@ -118,15 +118,15 @@ assert_contains "${OUT_RW}" "exited with code 0" "rwatch_sameval exited 0"
 echo "PASS: exact rwatch (same-value write ignored, real read caught)"
 
 echo "== 3. Threaded AMD bpext range watchpoints propagated on clone =="
-CAPS_OUT="$("${KDB}" -ex "caps")"
+CAPS_OUT="$("${DEFOGGER}" -ex "caps")"
 if grep -Fq "amd_range_watch: available" <<< "${CAPS_OUT}"; then
     nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
         --map "${SCRATCH}/threads_range.map" \
-        "${ROOT}/tests/kdb/fixtures/cpu/threads_range.asm" -o "${SCRATCH}/threads_range"
+        "${ROOT}/tests/defogger/fixtures/cpu/threads_range.asm" -o "${SCRATCH}/threads_range"
     chmod +x "${SCRATCH}/threads_range"
     WORKER_AFTER="$(sym_addr "${SCRATCH}/threads_range.map" "threads_range.worker_after_write")"
 
-    OUT_TR="$("${KDB}" -m "${SCRATCH}/threads_range.map" \
+    OUT_TR="$("${DEFOGGER}" -m "${SCRATCH}/threads_range.map" \
         -ex "run ${SCRATCH}/threads_range" \
         -ex "break before_clone" \
         -ex "c" \
@@ -145,7 +145,7 @@ fi
 echo "== 4. Kscript: cond (native JIT), eval, assert, source/-x .ks exit status =="
 nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
     --map "${SCRATCH}/basic.map" --kdbg "${SCRATCH}/basic.kdbg" \
-    "${ROOT}/tests/kdb/fixtures/cpu/basic.asm" -o "${SCRATCH}/basic"
+    "${ROOT}/tests/defogger/fixtures/cpu/basic.asm" -o "${SCRATCH}/basic"
 chmod +x "${SCRATCH}/basic"
 
 cat > "${SCRATCH}/check_ok.ks" <<'EOF'
@@ -156,7 +156,7 @@ assert { mem64(sym("g_buf")) 0x1122334455667788 = } "g_buf memory"
 assert { mem64(0x1000) known? not } "unmapped mem is unknown"
 EOF
 
-OUT_KS="$("${KDB}" -m "${SCRATCH}/basic.map" \
+OUT_KS="$("${DEFOGGER}" -m "${SCRATCH}/basic.map" \
     -ex "run ${SCRATCH}/basic" \
     -ex "break add_ten" \
     -ex "cond 1 reg.rdi 10 =" \
@@ -178,14 +178,14 @@ assert_contains "${OUT_KS}" "exited with code 42" "basic exited 42"
 
 # Failing assert must return exit code 1; unknown assert must return exit code 2 (inconclusive)
 set +e
-"${KDB}" -ex "assert 1 2 =" >/dev/null
+"${DEFOGGER}" -ex "assert 1 2 =" >/dev/null
 RC_FAIL=$?
-"${KDB}" -ex "assert unknown" >/dev/null
+"${DEFOGGER}" -ex "assert unknown" >/dev/null
 RC_UNK=$?
 cat > "${SCRATCH}/fail.ks" <<'EOF'
 assert { 1 2 = } "intentional fail"
 EOF
-"${KDB}" -x "${SCRATCH}/fail.ks" >/dev/null
+"${DEFOGGER}" -x "${SCRATCH}/fail.ks" >/dev/null
 RC_KS_FAIL=$?
 set -e
 [[ "${RC_FAIL}" -eq 1 ]] || fail "expected exit 1 on assert fail, got ${RC_FAIL}"
@@ -195,9 +195,9 @@ echo "PASS: Kscript cond (native JIT), eval, assert, source/-x .ks exit status (
 
 echo "== 5. Headless QEMU target remote (RSP): x86-64 & AArch64 uniform command parity =="
 nice -n 10 "${KYOGRE}" as --arch x86 --abi sysv_x64 -I "${ROOT}" --map "${SCRATCH}/user_x64.map" \
-    "${ROOT}/tests/kdb/fixtures/bare/user_x64.asm" -o "${SCRATCH}/user_x64"
+    "${ROOT}/tests/defogger/fixtures/bare/user_x64.asm" -o "${SCRATCH}/user_x64"
 nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" --map "${SCRATCH}/user_a64.map" \
-    "${ROOT}/tests/kdb/fixtures/bare/user_a64.asm" -o "${SCRATCH}/user_a64"
+    "${ROOT}/tests/defogger/fixtures/bare/user_a64.asm" -o "${SCRATCH}/user_a64"
 chmod +x "${SCRATCH}/user_x64" "${SCRATCH}/user_a64"
 
 X64_USER_BP="$(sym_addr "${SCRATCH}/user_x64.map" "user_x64.bp_here")"
@@ -225,7 +225,7 @@ maps
 delete 1
 detach
 EOF
-OUT_RSP_X64="$(nice -n 10 timeout 15 "${KDB}" -x "${SCRATCH}/rsp_x64.kdb")"
+OUT_RSP_X64="$(nice -n 10 timeout 15 "${DEFOGGER}" -x "${SCRATCH}/rsp_x64.kdb")"
 kill -TERM "${QPID_RX}" 2>/dev/null || true
 wait "${QPID_RX}" 2>/dev/null || true
 
@@ -257,7 +257,7 @@ maps
 delete 1
 detach
 EOF
-OUT_RSP_A64="$(nice -n 10 timeout 15 "${KDB}" -x "${SCRATCH}/rsp_a64.kdb")"
+OUT_RSP_A64="$(nice -n 10 timeout 15 "${DEFOGGER}" -x "${SCRATCH}/rsp_a64.kdb")"
 kill -TERM "${QPID_RA}" 2>/dev/null || true
 wait "${QPID_RA}" 2>/dev/null || true
 
@@ -275,12 +275,12 @@ echo "== 6. Headless QEMU target kdp: x86-64 & AArch64 uniform command parity ==
 X64_IMG="${SCRATCH}/x64_stub.img"
 X64_MAP="${SCRATCH}/x64_stub.map"
 nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" \
-    "${ROOT}/tests/kdb/fixtures/bare/stubs/x64_image.asm" -o "${X64_IMG}" --map "${X64_MAP}"
+    "${ROOT}/tests/defogger/fixtures/bare/stubs/x64_image.asm" -o "${X64_IMG}" --map "${X64_MAP}"
 
 A64_IMG="${SCRATCH}/a64_stub.bin"
 A64_MAP="${SCRATCH}/a64_stub.map"
 nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" \
-    "${ROOT}/tests/kdb/fixtures/bare/stubs/a64_image.asm" -o "${A64_IMG}" --map "${A64_MAP}"
+    "${ROOT}/tests/defogger/fixtures/bare/stubs/a64_image.asm" -o "${A64_IMG}" --map "${A64_MAP}"
 
 KDP_X64_SW="$(sym_addr "${X64_MAP}" "x64_image.payload_sw_bp")"
 KDP_X64_HW="$(sym_addr "${X64_MAP}" "x64_image.payload_hw_bp")"
@@ -316,7 +316,7 @@ delete 1
 delete 2
 detach
 EOF
-OUT_KDP_X64="$(nice -n 10 timeout 15 "${KDB}" -x "${SCRATCH}/kdp_x64.kdb")"
+OUT_KDP_X64="$(nice -n 10 timeout 15 "${DEFOGGER}" -x "${SCRATCH}/kdp_x64.kdb")"
 kill -TERM "${QPID_KX}" 2>/dev/null || true
 wait "${QPID_KX}" 2>/dev/null || true
 
@@ -358,7 +358,7 @@ delete 1
 delete 2
 detach
 EOF
-OUT_KDP_A64="$(nice -n 10 timeout 15 "${KDB}" -x "${SCRATCH}/kdp_a64.kdb")"
+OUT_KDP_A64="$(nice -n 10 timeout 15 "${DEFOGGER}" -x "${SCRATCH}/kdp_a64.kdb")"
 kill -TERM "${QPID_KA}" 2>/dev/null || true
 wait "${QPID_KA}" 2>/dev/null || true
 

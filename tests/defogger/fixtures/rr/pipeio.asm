@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/pipeio.asm — Pipe I/O fixture (pipe2 + write + read + close)
+// tests/defogger/fixtures/rr/pipeio.asm — Pipe I/O fixture (pipe2 + write + read + close)
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

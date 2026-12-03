@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/shaderprov/harness.asm — Pure-assembly x86-64 GPU Shader Provenance Verifier
+// tests/defogger/fixtures/shaderprov/harness.asm — Pure-assembly x86-64 GPU Shader Provenance Verifier
 // Usage:
 //   harness <binary> <sidecar.kdbg>
 //   harness --check-reject <corrupt.kdbg>
@@ -11,16 +11,16 @@
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "tools/kdb/provenance/kdbg.asm" as kdbg
-import "tools/kdb/arch/gpu/rdna/types.asm" as rt
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rtbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rd
-import "tools/kdb/arch/gpu/ir3/types.asm" as it
-import "tools/kdb/arch/gpu/ir3/tables.asm" as itbl
-import "tools/kdb/arch/gpu/ir3/decode.asm" as id
-import "tools/kdb/arch/gpu/spirv/types.asm" as st
-import "tools/kdb/arch/gpu/spirv/tables.asm" as stbl
-import "tools/kdb/arch/gpu/spirv/decode.asm" as sd
+import "tools/defogger/provenance/kdbg.asm" as kdbg
+import "tools/defogger/arch/gpu/rdna/types.asm" as rt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rtbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
+import "tools/defogger/arch/gpu/ir3/types.asm" as it
+import "tools/defogger/arch/gpu/ir3/tables.asm" as itbl
+import "tools/defogger/arch/gpu/ir3/decode.asm" as id
+import "tools/defogger/arch/gpu/spirv/types.asm" as st
+import "tools/defogger/arch/gpu/spirv/tables.asm" as stbl
+import "tools/defogger/arch/gpu/spirv/decode.asm" as sd
 
 bits 64
 org 0x400000

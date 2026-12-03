@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Host-independent unit tests for kdbgui's pure-assembly TrueType rasterizer.
+"""Host-independent unit tests for defogger-gui's pure-assembly TrueType rasterizer.
 
 Synthesizes minimal valid SFNT (.ttf) files in-test (zero third-party font bytes):
   1. synth_fmt4.ttf  (cmap format 4, 16-bit loca)
   2. synth_fmt12.ttf (cmap format 12 incl. astral U+1F600, 32-bit loca)
 
-Verifies via `kdbgui --font <ttf> --ttf-probe <cp> <gw> <gh>`:
-  - Startup stderr reports exact `kdbgui: font=<path> sha256=<sha256>`
+Verifies via `defogger-gui --font <ttf> --ttf-probe <cp> <gw> <gh>`:
+  - Startup stderr reports exact `defogger-gui: font=<path> sha256=<sha256>`
   - cmap format 4 & format 12 lookups (BMP, astral, missing -> gid 0)
   - Exact analytical coverage for a known axis-aligned rectangle glyph ('M')
   - Anti-aliased quadratic Bezier contour ('A') at 1x, 1.25x, 1.5x, 1.75x, 2x
@@ -219,7 +219,7 @@ def probe(kdbgui: str, ttf_path: str, cp: int, gw: int, gh: int):
 
 def main():
     if len(sys.argv) != 3:
-        print("Usage: test_ttf_synth.py <kdbgui_bin> <out_dir>", file=sys.stderr)
+        print("Usage: test_ttf_synth.py <defogger_gui_bin> <out_dir>", file=sys.stderr)
         sys.exit(2)
     kdbgui, out_dir = sys.argv[1], sys.argv[2]
 
@@ -234,7 +234,7 @@ def main():
 
     # 1. Verify startup font path + SHA-256 reporting on stderr
     r_m, err4 = probe(kdbgui, p4, 0x004D, 16, 32)
-    expected_err4 = f"kdbgui: font={p4} sha256={sha4}"
+    expected_err4 = f"defogger-gui: font={p4} sha256={sha4}"
     assert err4 == expected_err4, f"Expected stderr {expected_err4!r}, got {err4!r}"
 
     # 2. Exact analytical coverage for axis-aligned rect 'M' ([150..450]x[0..800] in 600x1000)
@@ -265,7 +265,7 @@ def main():
     # 5. Box drawing '─' (U+2500, gid 3) in cmap fmt 4 AND astral U+1F600 (gid 3) in cmap fmt 12
     r_box4, _ = probe(kdbgui, p4, 0x2500, 16, 32)
     r_ast12, err12 = probe(kdbgui, p12, 0x1F600, 16, 32)
-    assert err12 == f"kdbgui: font={p12} sha256={sha12}"
+    assert err12 == f"defogger-gui: font={p12} sha256={sha12}"
     assert r_box4["gid"] == 3 and r_ast12["gid"] == 3
     assert r_box4["sha256"] == r_ast12["sha256"], "cmap fmt4 & fmt12 must rasterize identical gid 3 identically"
     assert r_box4["solid"] == 16 * 4, f"Expected exact 16x4=64 solid px for horizontal bar, got {r_box4}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/kdb/test_gpuisa.sh — Comprehensive 100% offline GPU ISA decoder, formatter, oracle & benchmark suite
+# tests/defogger/test_gpuisa.sh — Comprehensive 100% offline GPU ISA decoder, formatter, oracle & benchmark suite
 # Covers: AMD RDNA2 (gfx1030/1032/1036), AMD RDNA3 (gfx1100), Adreno A7xx ir3, SPIR-V 1.x.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
@@ -13,19 +13,19 @@ cd "$REPO_ROOT"
 
 echo "=== 1. Zero-Byte Import Guarantee ==="
 cat > "$SCRATCH/imp_only.asm" <<'EOF'
-import "tools/kdb/arch/gpu/api.asm" as gapi
-import "tools/kdb/arch/gpu/rdna/types.asm" as rt
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rtbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rd
-import "tools/kdb/arch/gpu/rdna/format.asm" as rf
-import "tools/kdb/arch/gpu/ir3/types.asm" as it
-import "tools/kdb/arch/gpu/ir3/tables.asm" as itbl
-import "tools/kdb/arch/gpu/ir3/decode.asm" as id
-import "tools/kdb/arch/gpu/ir3/format.asm" as ifmt
-import "tools/kdb/arch/gpu/spirv/types.asm" as st
-import "tools/kdb/arch/gpu/spirv/tables.asm" as stbl
-import "tools/kdb/arch/gpu/spirv/decode.asm" as sd
-import "tools/kdb/arch/gpu/spirv/format.asm" as sf
+import "tools/defogger/arch/gpu/api.asm" as gapi
+import "tools/defogger/arch/gpu/rdna/types.asm" as rt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rtbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
+import "tools/defogger/arch/gpu/rdna/format.asm" as rf
+import "tools/defogger/arch/gpu/ir3/types.asm" as it
+import "tools/defogger/arch/gpu/ir3/tables.asm" as itbl
+import "tools/defogger/arch/gpu/ir3/decode.asm" as id
+import "tools/defogger/arch/gpu/ir3/format.asm" as ifmt
+import "tools/defogger/arch/gpu/spirv/types.asm" as st
+import "tools/defogger/arch/gpu/spirv/tables.asm" as stbl
+import "tools/defogger/arch/gpu/spirv/decode.asm" as sd
+import "tools/defogger/arch/gpu/spirv/format.asm" as sf
 EOF
 nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
 imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
@@ -36,12 +36,12 @@ fi
 echo "PASS: import-only emits 0 bytes"
 
 echo "=== 2. Contract Verification (kyogre advise --strict --contracts) ==="
-adv_out=$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --strict --contracts -I . tests/kdb/fixtures/gpuisa/harness.asm)
+adv_out=$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --strict --contracts -I . tests/defogger/fixtures/gpuisa/harness.asm)
 proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
 echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
 
 echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
-nice -n 10 "$KYOGRE" as --arch x86 -I . tests/kdb/fixtures/gpuisa/harness.asm -o "$SCRATCH/harness"
+nice -n 10 "$KYOGRE" as --arch x86 -I . tests/defogger/fixtures/gpuisa/harness.asm -o "$SCRATCH/harness"
 chmod +x "$SCRATCH/harness"
 unit_out=$("$SCRATCH/harness" unit)
 if [ "$unit_out" != "UNIT_PASS" ]; then

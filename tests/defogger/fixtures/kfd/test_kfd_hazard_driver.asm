@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/kfd/test_kfd_hazard_driver.asm — Pure-Kyogre Offline KFD Hazard Guard Unit Test
+// tests/defogger/fixtures/kfd/test_kfd_hazard_driver.asm — Pure-Kyogre Offline KFD Hazard Guard Unit Test
 // Verifies the declarative device/kernel hazard table, uname parsing, mock-vtable SUSPEND_QUEUES
 // refusal on gfx1032 (100301) under Linux 7.2.x, allow on gfx1036 (100306) & Linux 7.3.0,
 // batch-mode refusal of --unsafe-known-kernel-bug, one-shot override, and SIGKILL hazard detection.
@@ -14,19 +14,19 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/arch/gpu/rdna/types.asm" as rt
-import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
-import "tools/kdb/arch/gpu/rdna/decode.asm" as rd
-import "tools/kdb/arch/gpu/rdna/format.asm" as rf
-import "tools/kdb/provenance/kdbg.asm" as kdbg
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/sys.asm" as ksys
-import "tools/kdb/target/kfd/cwsr.asm" as cwsr
-import "tools/kdb/target/kfd/hazard.asm" as haz
-import "tools/kdb/target/kfd/client.asm" as kfd
-import "tools/kdb/target/kfd/commands.asm" as kcmd
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/arch/gpu/rdna/types.asm" as rt
+import "tools/defogger/arch/gpu/rdna/tables.asm" as rdnatbl
+import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
+import "tools/defogger/arch/gpu/rdna/format.asm" as rf
+import "tools/defogger/provenance/kdbg.asm" as kdbg
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/sys.asm" as ksys
+import "tools/defogger/target/kfd/cwsr.asm" as cwsr
+import "tools/defogger/target/kfd/hazard.asm" as haz
+import "tools/defogger/target/kfd/client.asm" as kfd
+import "tools/defogger/target/kfd/commands.asm" as kcmd
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)

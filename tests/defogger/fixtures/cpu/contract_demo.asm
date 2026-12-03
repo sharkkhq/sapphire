@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/contract_demo.asm — Fixture for .kdbg contracts, finish, and violation checks
+// tests/defogger/fixtures/cpu/contract_demo.asm — Fixture for .kdbg contracts, finish, and violation checks
 bits 64
 org 0x400000
 

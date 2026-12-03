@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# tests/kdb/test_contract.sh — Runtime Contract Validation Test Suite (live ptrace + offline KTR)
+# tests/defogger/test_contract.sh — Runtime Contract Validation Test Suite (live ptrace + offline KTR)
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-SCRATCH="$ROOT/build/kdb/test_contract_$$"
+SCRATCH="$ROOT/build/defogger/test_contract_$$"
 QEMU_PIDS=()
 
 cleanup() {
@@ -30,7 +30,7 @@ run_expect_a64_rsp() {
     kdb_wait_for_listen "$port" "$qpid"
     set +e
     local out
-    out="$(nice -n 10 timeout 15 "$SCRATCH/kdbcheck" live-rsp "$kdbg" "127.0.0.1:$port" 2>&1)"
+    out="$(nice -n 10 timeout 15 "$SCRATCH/defogger-check" live-rsp "$kdbg" "127.0.0.1:$port" 2>&1)"
     local rc=$?
     set -e
     kill "$qpid" 2>/dev/null || true
@@ -72,7 +72,7 @@ run_expect_a64_kdp() {
     done
     set +e
     local out
-    out="$(nice -n 10 timeout 20 "$SCRATCH/kdbcheck" live-kdp "$@" "$kdbg" "$sock" 2>&1)"
+    out="$(nice -n 10 timeout 20 "$SCRATCH/defogger-check" live-kdp "$@" "$kdbg" "$sock" 2>&1)"
     local rc=$?
     set -e
     kill "$qpid" 2>/dev/null || true
@@ -99,8 +99,8 @@ record_a64_ktr() {
     QEMU_PIDS+=("$qpid")
     kdb_wait_for_listen "$port" "$qpid"
     local rec_out
-    if ! rec_out="$(nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "$port" "$out_ktr" 500 2>&1)"; then
-        echo "FAIL: kdbdiff record-a64 on port $port failed: $rec_out" >&2
+    if ! rec_out="$(nice -n 10 timeout 15 "$SCRATCH/defogger-diff" record-a64 "$port" "$out_ktr" 500 2>&1)"; then
+        echo "FAIL: defogger-diff record-a64 on port $port failed: $rec_out" >&2
         exit 1
     fi
     kill "$qpid" 2>/dev/null || true
@@ -112,33 +112,33 @@ if [ ! -x "$KYOGRE" ]; then
     exit 1
 fi
 
-echo "==> [1/9] Contract verification (kyogre advise --contracts) on kdbcheck..."
-ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/kdb/contract/kdbcheck.asm" 2>&1)"
+echo "==> [1/9] Contract verification (kyogre advise --contracts) on defogger-check..."
+ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/defogger/contract/check_driver.asm" 2>&1)"
 if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
     echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
-    echo "ERROR: contract violation or UNPROVEN in kdbcheck" >&2
+    echo "ERROR: contract violation or UNPROVEN in defogger-check" >&2
     exit 1
 fi
 echo "[PASS] 0 contract violations, 0 UNPROVEN"
 
-echo "==> [2/9] Assembling kdbcheck, kdbdiff, and contract fixtures..."
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/contract/kdbcheck.asm" -o "$SCRATCH/kdbcheck"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/diff/kdbdiff.asm" -o "$SCRATCH/kdbdiff"
-chmod +x "$SCRATCH/kdbcheck" "$SCRATCH/kdbdiff"
+echo "==> [2/9] Assembling defogger-check, defogger-diff, and contract fixtures..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/contract/check_driver.asm" -o "$SCRATCH/defogger-check"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/defogger/diff/diff_driver.asm" -o "$SCRATCH/defogger-diff"
+chmod +x "$SCRATCH/defogger-check" "$SCRATCH/defogger-diff"
 
 for name in clean violations unwind mt_contracts; do
     nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
         --kdbg "$SCRATCH/$name.kdbg" \
-        "$ROOT/tests/kdb/fixtures/contracts/$name.asm" -o "$SCRATCH/$name"
+        "$ROOT/tests/defogger/fixtures/contracts/$name.asm" -o "$SCRATCH/$name"
     chmod +x "$SCRATCH/$name"
 done
 nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" \
     --kdbg "$SCRATCH/a64_contracts.kdbg" \
-    "$ROOT/tests/kdb/fixtures/contracts/a64_contracts.asm" -o "$SCRATCH/a64_contracts"
+    "$ROOT/tests/defogger/fixtures/contracts/a64_contracts.asm" -o "$SCRATCH/a64_contracts"
 chmod +x "$SCRATCH/a64_contracts"
 nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" \
     --kdbg "$SCRATCH/a64_bare_contracts.kdbg" \
-    "$ROOT/tests/kdb/fixtures/contracts/a64_bare_contracts.asm" -o "$SCRATCH/a64_bare_contracts.bin"
+    "$ROOT/tests/defogger/fixtures/contracts/a64_bare_contracts.asm" -o "$SCRATCH/a64_bare_contracts.bin"
 echo "[PASS] assembled drivers and fixtures"
 
 run_expect() {
@@ -166,50 +166,50 @@ run_expect() {
 
 echo "==> [3/9] Live ptrace contract checks (clean + recursion + tail call + noreturn)..."
 run_expect "live clean" 0 "violations=0 inconclusive=0 tail_calls=1 max_recursion=4" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/clean.kdbg" "$SCRATCH/clean"
+    "$SCRATCH/defogger-check" live "$SCRATCH/clean.kdbg" "$SCRATCH/clean"
 
 echo "==> [4/9] Live ptrace deliberate violations & longjmp unwind..."
 run_expect "live GP clobber" 1 "gp-clobber reg=rbx" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" g
+    "$SCRATCH/defogger-check" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" g
 run_expect "live XMM clobber" 1 "vec-clobber reg=xmm6" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" x
+    "$SCRATCH/defogger-check" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" x
 run_expect "live flags clobber" 1 "flags-clobber" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" f
+    "$SCRATCH/defogger-check" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" f
 run_expect "live stack_net mismatch" 1 "stack_net-mismatch expected=0 actual=8" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" n
+    "$SCRATCH/defogger-check" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" n
 run_expect "live stack_max exceeded (poison lower-bound)" 1 "stack_max-exceeded expected=16 actual=96.*poison-lower-bound" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" m
+    "$SCRATCH/defogger-check" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" m
 run_expect "live CPU tier violation (AVX2 in sse2 region)" 1 "cpu-tier-violation.*via " \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" t
+    "$SCRATCH/defogger-check" live "$SCRATCH/violations.kdbg" "$SCRATCH/violations" t
 run_expect "live unwind/longjmp inconclusive" 2 "\[INCONCLUSIVE\].*inner_longjmp reason=unwind/longjmp" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/unwind.kdbg" "$SCRATCH/unwind"
+    "$SCRATCH/defogger-check" live "$SCRATCH/unwind.kdbg" "$SCRATCH/unwind"
 
 echo "==> [5/9] Offline KTR trace contract checks (exact stack_max + dataflow + tier)..."
-nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/clean.ktr" "$SCRATCH/clean" >/dev/null
-nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/viol_gp.ktr" "$SCRATCH/violations" g >/dev/null
-nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/viol_xmm.ktr" "$SCRATCH/violations" x >/dev/null
-nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/viol_smax.ktr" "$SCRATCH/violations" m >/dev/null
-nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/viol_tier.ktr" "$SCRATCH/violations" t >/dev/null
-nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/unwind.ktr" "$SCRATCH/unwind" >/dev/null
+nice -n 10 "$SCRATCH/defogger-diff" record-x64 "$SCRATCH/clean.ktr" "$SCRATCH/clean" >/dev/null
+nice -n 10 "$SCRATCH/defogger-diff" record-x64 "$SCRATCH/viol_gp.ktr" "$SCRATCH/violations" g >/dev/null
+nice -n 10 "$SCRATCH/defogger-diff" record-x64 "$SCRATCH/viol_xmm.ktr" "$SCRATCH/violations" x >/dev/null
+nice -n 10 "$SCRATCH/defogger-diff" record-x64 "$SCRATCH/viol_smax.ktr" "$SCRATCH/violations" m >/dev/null
+nice -n 10 "$SCRATCH/defogger-diff" record-x64 "$SCRATCH/viol_tier.ktr" "$SCRATCH/violations" t >/dev/null
+nice -n 10 "$SCRATCH/defogger-diff" record-x64 "$SCRATCH/unwind.ktr" "$SCRATCH/unwind" >/dev/null
 
 run_expect "offline clean (exact trace)" 0 "stack_peak=8 \[exact-trace\].*violations=0 inconclusive=0 tail_calls=1 max_recursion=4" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/clean.kdbg" "$SCRATCH/clean.ktr" "$SCRATCH/clean"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/clean.kdbg" "$SCRATCH/clean.ktr" "$SCRATCH/clean"
 run_expect "offline GP clobber" 1 "gp-clobber reg=rbx.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_gp.ktr" "$SCRATCH/violations"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_gp.ktr" "$SCRATCH/violations"
 run_expect "offline XMM clobber" 1 "vec-clobber reg=xmm6.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_xmm.ktr" "$SCRATCH/violations"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_xmm.ktr" "$SCRATCH/violations"
 run_expect "offline stack_max exceeded (exact)" 1 "stack_max-exceeded expected=16 actual=96 \[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_smax.ktr" "$SCRATCH/violations"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_smax.ktr" "$SCRATCH/violations"
 run_expect "offline CPU tier violation (exact)" 1 "cpu-tier-violation.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_tier.ktr" "$SCRATCH/violations"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/violations.kdbg" "$SCRATCH/viol_tier.ktr" "$SCRATCH/violations"
 run_expect "offline unwind/longjmp inconclusive" 2 "\[INCONCLUSIVE\].*inner_longjmp reason=unwind/longjmp" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/unwind.kdbg" "$SCRATCH/unwind.ktr" "$SCRATCH/unwind"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/unwind.kdbg" "$SCRATCH/unwind.ktr" "$SCRATCH/unwind"
 
 echo "==> [6/9] Live multi-threaded ptrace contract checks (per-thread activation stacks)..."
 run_expect "live multithread clean (concurrent shared_add + worker recursion)" 0 "activations=7 ok=7 violations=0 inconclusive=0.*max_recursion=3" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/mt_contracts.kdbg" "$SCRATCH/mt_contracts"
+    "$SCRATCH/defogger-check" live "$SCRATCH/mt_contracts.kdbg" "$SCRATCH/mt_contracts"
 run_expect "live multithread worker GP clobber (rbx)" 1 "worker_bad gp-clobber reg=rbx" \
-    "$SCRATCH/kdbcheck" live "$SCRATCH/mt_contracts.kdbg" "$SCRATCH/mt_contracts" v
+    "$SCRATCH/defogger-check" live "$SCRATCH/mt_contracts.kdbg" "$SCRATCH/mt_contracts" v
 
 echo "==> [7/9] Live AArch64 contract checks via target/common (RSP / qemu-aarch64)..."
 read -r -a PORTS <<< "$(kdb_alloc_ports 27)"
@@ -265,31 +265,31 @@ record_a64_ktr "${PORTS[24]}" "$SCRATCH/a64_sve_z20_max.ktr" -cpu max "$SCRATCH/
 record_a64_ktr "${PORTS[25]}" "$SCRATCH/a64_sve_z20_vl32.ktr" -cpu max,sve-max-vq=2 "$SCRATCH/a64_contracts" z
 
 run_expect "offline AArch64 -cpu max clean (exact trace + d8 low64 + v20 clobber + fpcr saved)" 0 "violations=0 inconclusive=0 tail_calls=1 max_recursion=3" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_clean.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_clean.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 GP clobber (x19)" 1 "a64_viol_gp gp-clobber reg=x19.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_gp.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_gp.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 output-undefined dataflow (x1)" 1 "a64_viol_out_undef output-undefined reg=x1.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_undef.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_undef.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 SVE tier violation (exact)" 1 "a64_viol_sve_tier cpu-tier-violation.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_tier.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_tier.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 SIMD/FP d8/v8 clobber (-cpu max)" 1 "a64_viol_v8 vec-clobber reg=v8.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_v8.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_v8.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 undeclared v20 clobber (-cpu max)" 1 "a64_viol_v20 vec-clobber reg=v20.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_v20.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_v20.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 FPCR change (-cpu max)" 1 "a64_viol_fpcr fpcr-clobber.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_fpcr.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_fpcr.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 FPSR change (-cpu max)" 1 "a64_viol_fpsr fpsr-clobber.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_fpsr.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_fpsr.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 SVE predicate p4 clobber (-cpu max)" 1 "a64_viol_sve_p4 vec-clobber reg=p4.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_sve_p4.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_sve_p4.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 SVE upper-lane z20 clobber (-cpu max, default VL)" 1 "a64_viol_sve_z20 vec-clobber reg=z20.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_sve_z20_max.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_sve_z20_max.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 SVE upper-lane z20 clobber (-cpu max,sve-max-vq=2, VL=32B)" 1 "a64_viol_sve_z20 vec-clobber reg=z20.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_sve_z20_vl32.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_sve_z20_vl32.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 non-SVE CPU (cortex-a53) clean" 0 "violations=0 inconclusive=0" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_a53_clean.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_a53_clean.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 non-SVE CPU (cortex-a53) d8/v8 clobber" 1 "a64_viol_v8 vec-clobber reg=v8.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_a53_v8.ktr" "$SCRATCH/a64_contracts"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_a53_v8.ktr" "$SCRATCH/a64_contracts"
 
 # Verify v3 KDRD delta kinds (FP_CTRL=6, ZREG=8, PREG=9, FFR=10) & VLs recorded in SVE traces
 python3 - "$SCRATCH/a64_sve_z20_max.ktr" "$SCRATCH/a64_sve_z20_vl32.ktr" "$SCRATCH/a64_a53_v8.ktr" <<'PY'
@@ -398,14 +398,14 @@ nice -n 10 timeout 20 qemu-aarch64 -g "${PORTS[26]}" -cpu max "$SCRATCH/a64_long
 QPID_LONG=$!
 QEMU_PIDS+=("$QPID_LONG")
 kdb_wait_for_listen "${PORTS[26]}" "$QPID_LONG"
-if ! LONG_REC_OUT="$(nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "${PORTS[26]}" "$SCRATCH/a64_long_loop.ktr" 25000 2>&1)"; then
-    echo "FAIL: kdbdiff record-a64 on a64_long_loop (port ${PORTS[26]}) failed: $LONG_REC_OUT" >&2
+if ! LONG_REC_OUT="$(nice -n 10 timeout 15 "$SCRATCH/defogger-diff" record-a64 "${PORTS[26]}" "$SCRATCH/a64_long_loop.ktr" 25000 2>&1)"; then
+    echo "FAIL: defogger-diff record-a64 on a64_long_loop (port ${PORTS[26]}) failed: $LONG_REC_OUT" >&2
     exit 1
 fi
 kill "$QPID_LONG" 2>/dev/null || true
 wait "$QPID_LONG" 2>/dev/null || true
 run_expect "offline AArch64 streaming >256 KDRD chunks (~18K steps, >6 MiB) catches late v8 clobber" 1 \
     "post_loop_v8_viol vec-clobber reg=v8.*\[exact-trace\]" \
-    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_long_loop.kdbg" "$SCRATCH/a64_long_loop.ktr" "$SCRATCH/a64_long_loop"
+    "$SCRATCH/defogger-check" offline "$SCRATCH/a64_long_loop.kdbg" "$SCRATCH/a64_long_loop.ktr" "$SCRATCH/a64_long_loop"
 
 echo "=== ALL RUNTIME CONTRACT TESTS PASSED ==="

@@ -11,10 +11,10 @@ cd "$REPO_ROOT"
 
 echo "=== 1. Zero-Byte Import Guarantee ==="
 cat > "$SCRATCH/imp_only.asm" <<'EOF'
-import "tools/kdb/arch/a64/types.asm" as t
-import "tools/kdb/arch/a64/tables.asm" as tbl
-import "tools/kdb/arch/a64/decode.asm" as a64d
-import "tools/kdb/arch/a64/format.asm" as a64f
+import "tools/defogger/arch/a64/types.asm" as t
+import "tools/defogger/arch/a64/tables.asm" as tbl
+import "tools/defogger/arch/a64/decode.asm" as a64d
+import "tools/defogger/arch/a64/format.asm" as a64f
 EOF
 nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
 imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
@@ -26,10 +26,10 @@ echo "PASS: import-only emits 0 bytes"
 
 echo "=== 2. Contract Verification (kyogre advise --contracts) ==="
 cat > "$SCRATCH/adv_check.asm" <<'EOF'
-import "tools/kdb/arch/a64/types.asm" as t
-import "tools/kdb/arch/a64/tables.asm" as tbl
-import "tools/kdb/arch/a64/decode.asm" as a64d
-import "tools/kdb/arch/a64/format.asm" as a64f
+import "tools/defogger/arch/a64/types.asm" as t
+import "tools/defogger/arch/a64/tables.asm" as tbl
+import "tools/defogger/arch/a64/decode.asm" as a64d
+import "tools/defogger/arch/a64/format.asm" as a64f
 bits 64
 org 0x400000
 emit a64d.text
@@ -47,7 +47,7 @@ proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
 echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
 
 echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
-nice -n 10 "$KYOGRE" as --arch x86 -I . tests/kdb/fixtures/a64dec/harness.asm -o "$SCRATCH/harness"
+nice -n 10 "$KYOGRE" as --arch x86 -I . tests/defogger/fixtures/a64dec/harness.asm -o "$SCRATCH/harness"
 chmod +x "$SCRATCH/harness"
 unit_out=$("$SCRATCH/harness" unit)
 if [ "$unit_out" != "UNIT_PASS" ]; then

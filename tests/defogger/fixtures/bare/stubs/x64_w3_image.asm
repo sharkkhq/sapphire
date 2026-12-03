@@ -1,20 +1,20 @@
-// tests/kdb/fixtures/bare/stubs/x64_w3_image.asm — Wave 3 x86-64 full-feature test image:
+// tests/defogger/fixtures/bare/stubs/x64_w3_image.asm — Wave 3 x86-64 full-feature test image:
 //   - SMP 2-core bring-up (LAPIC INIT-SIPI-SIPI + Fixed IPI stop-all + step-one + resume-all)
 //   - AVX-512 ZMM0 round-trip (guest loads ZMM0, stub reads+modifies upper 256b, guest stores ZMM0)
 //   - In-stub KSP1 conditional breakpoint (loop RCX=1..10, condition RCX==7, 6 round-trips saved)
 //   - Interrupt-driven COM1 IRQ4 HALT break-in while guest spins with IF=1
 //
-// Build: kyogre as --arch x86 -I . tests/kdb/fixtures/bare/stubs/x64_w3_image.asm -o x64_w3.img --map x64_w3.map
+// Build: kyogre as --arch x86 -I . tests/defogger/fixtures/bare/stubs/x64_w3_image.asm -o x64_w3.img --map x64_w3.map
 
 org 0x7C00
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/com1.asm" as com1
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/x86_64/stub.asm" as x64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/com1.asm" as com1
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/x86_64/stub.asm" as x64_stub
 
-include "tools/kdb/stub/x86_64/boot.asm"
+include "tools/defogger/stub/x86_64/boot.asm"
 
 bits 64
 

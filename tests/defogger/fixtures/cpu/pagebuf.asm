@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/pagebuf.asm — x86-64 fixture: 1 mapped page followed by unmapped page
+// tests/defogger/fixtures/cpu/pagebuf.asm — x86-64 fixture: 1 mapped page followed by unmapped page
 bits 64
 org 0x400000
 

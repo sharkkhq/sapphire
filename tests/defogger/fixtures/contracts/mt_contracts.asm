@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/contracts/mt_contracts.asm — Multi-threaded x86-64 live contract fixture
+// tests/defogger/fixtures/contracts/mt_contracts.asm — Multi-threaded x86-64 live contract fixture
 // Without args: both main thread and cloned worker thread execute contracted functions
 // (shared_add called concurrently by both threads, plus recursive mt_rec on worker) -> OBSERVED_OK.
 // With arg 'v': worker thread invokes worker_bad which clobbers rbx -> VIOLATION (gp-clobber reg=rbx).

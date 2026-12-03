@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/iouring_sqpoll_refuse.asm — io_uring_setup(IORING_SETUP_SQPOLL); MUST be refused (exit 2)
+// tests/defogger/fixtures/rr/iouring_sqpoll_refuse.asm — io_uring_setup(IORING_SETUP_SQPOLL); MUST be refused (exit 2)
 bits 64
 org 0x400000
 

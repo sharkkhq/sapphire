@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/rseq_refuse.asm — Calls SYS_rseq (334); MUST be refused (exit 2)
+// tests/defogger/fixtures/rr/rseq_refuse.asm — Calls SYS_rseq (334); MUST be refused (exit 2)
 bits 64
 org 0x400000
 

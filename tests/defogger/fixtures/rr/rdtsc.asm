@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/rdtsc.asm — RDTSC + RDTSCP + CPUID deterministic trap/replay fixture
+// tests/defogger/fixtures/rr/rdtsc.asm — RDTSC + RDTSCP + CPUID deterministic trap/replay fixture
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

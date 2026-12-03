@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/more_syscalls.asm — Exercises dup*, getdents64, readlinkat, mremap,
+// tests/defogger/fixtures/rr/more_syscalls.asm — Exercises dup*, getdents64, readlinkat, mremap,
 // madvise, nanosleep, clock_nanosleep, poll, ppoll, epoll_*, sched_yield.
 bits 64
 org 0x400000

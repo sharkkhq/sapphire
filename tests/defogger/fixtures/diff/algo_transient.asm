@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/diff/algo_transient.asm — Transient divergence that reconverges
+// tests/defogger/fixtures/diff/algo_transient.asm — Transient divergence that reconverges
 // step_mid diverges (100 vs 101), then step_reconverge masks bit 0 so both return 100!
 
 import "std/abi/elf64.asm" as elf

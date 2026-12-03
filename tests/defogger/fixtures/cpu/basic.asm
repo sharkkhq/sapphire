@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/cpu/basic.asm — x86-64 freestanding fixture: loop, call, store, exit 42
+// tests/defogger/fixtures/cpu/basic.asm — x86-64 freestanding fixture: loop, call, store, exit 42
 bits 64
 org 0x400000
 

@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/compute.asm — Pure compute loop fixture (for determinism & overhead benchmarks)
+// tests/defogger/fixtures/rr/compute.asm — Pure compute loop fixture (for determinism & overhead benchmarks)
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

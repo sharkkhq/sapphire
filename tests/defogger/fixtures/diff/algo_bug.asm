@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/diff/algo_bug.asm — Same algorithm with injected bug on AArch64 side
+// tests/defogger/fixtures/diff/algo_bug.asm — Same algorithm with injected bug on AArch64 side
 // step_add agrees (15), step_mul diverges on AArch64 (46 instead of 45)!
 
 import "std/abi/elf64.asm" as elf

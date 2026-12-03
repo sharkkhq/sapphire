@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/bare/stubs/a64_w4_sve_image.asm — Wave 4 AArch64 full SVE + SME + SME2 test image
+// tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm — Wave 4 AArch64 full SVE + SME + SME2 test image
 // Works at ANY vector length (128, 256, 512, 2048 bits):
 //   Phase 1: Guest writes deterministic patterns into Z0..Z31, P0..P15, FFR at full VL (RDVL),
 //            stops at brk #1, host reads/verifies/writes via chunked KDP bulk transfer,
@@ -7,15 +7,15 @@
 //            and ZT0 (64B if SME2), stops at brk #3, host reads/verifies/writes ZA+ZT0 via chunked
 //            KDP bulk transfer, guest stores ZA to 0x40550000 & ZT0 to 0x40570000 and stops at brk #4.
 //
-// Build: kyogre as --arch aarch64 -I . tests/kdb/fixtures/bare/stubs/a64_w4_sve_image.asm -o a64_w4_sve.bin --map a64_w4_sve.map
+// Build: kyogre as --arch aarch64 -I . tests/defogger/fixtures/bare/stubs/a64_w4_sve_image.asm -o a64_w4_sve.bin --map a64_w4_sve.map
 
 org 0x40200000
 
-import "tools/kdb/target/kdp/codec.asm" as codec
-import "tools/kdb/stub/board/pl011.asm" as pl011
-import "tools/kdb/stub/common/kdp_server.asm" as srv
-import "tools/kdb/stub/common/ksp1.asm" as ksp1
-import "tools/kdb/stub/aarch64/stub.asm" as a64_stub
+import "tools/defogger/target/kdp/codec.asm" as codec
+import "tools/defogger/stub/board/pl011.asm" as pl011
+import "tools/defogger/stub/common/kdp_server.asm" as srv
+import "tools/defogger/stub/common/ksp1.asm" as ksp1
+import "tools/defogger/stub/aarch64/stub.asm" as a64_stub
 
 SVE_IN_BASE  = 0x40500000           // guest input staging for Z/P/FFR
 SVE_OUT_BASE = 0x40510000           // guest output dump for Z/P/FFR

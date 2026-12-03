@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/exec_helper.asm — Helper binary execve'd by vfork_exec.asm
+// tests/defogger/fixtures/rr/exec_helper.asm — Helper binary execve'd by vfork_exec.asm
 bits 64
 org 0x400000
 

@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/big_read.asm — 512 KiB single-syscall read (tests >256 KiB KTR streaming)
+// tests/defogger/fixtures/rr/big_read.asm — 512 KiB single-syscall read (tests >256 KiB KTR streaming)
 bits 64
 org 0x400000
 

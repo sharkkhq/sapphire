@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# tests/kdb/test_gpubreak.sh — Lane B (gpubreak) Offline + Opt-In Live GPU Breakpoint/Step/Watch/MemViol Suite
+# tests/defogger/test_gpubreak.sh — Lane B (gpubreak) Offline + Opt-In Live GPU Breakpoint/Step/Watch/MemViol Suite
 #
-# Live GPU rules (docs/kdb/LANES.md):
-#   - Live tests are STRICTLY OPT-IN (KDB_GPU_LIVE=1). Default: offline tests only.
+# Live GPU rules (docs/defogger/LANES.md):
+#   - Live tests are STRICTLY OPT-IN (DEFOGGER_GPU_LIVE=1). Default: offline tests only.
 #   - Serialized via `flock -w 600 /tmp/kdb-gpu.lock` held only during live GPU runs.
 #   - Fail-closed D-state guard before every launch.
 #   - NEVER SIGKILL any process holding /dev/kfd or DBG_TRAP.
 #   - Targets both gfx1032 (node 1, renderD128) and gfx1036 (node 2, renderD129) by default
-#     (override via KDB_GPU_LIVE_NODES="1 2"); fixture acquires VMs on all KFD nodes.
+#     (override via DEFOGGER_GPU_LIVE_NODES="1 2"); fixture acquires VMs on all KFD nodes.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
-KDB="${KDB:-$ROOT/kdb}"
-SCRATCH="$ROOT/build/kdb/test_gpubreak_$$"
+DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
+SCRATCH="$ROOT/build/defogger/test_gpubreak_$$"
 
 cleanup() {
     rm -rf "$SCRATCH"
@@ -24,11 +24,11 @@ mkdir -p "$SCRATCH"
 pass=0
 skip=0
 
-echo "=== kdb GPU Breakpoint / Trap Handler Test Suite (Lane B: gpubreak) ==="
+echo "=== Defogger GPU Breakpoint / Trap Handler Test Suite (Lane B: gpubreak) ==="
 
 # 1. Offline unit test: RDNA2 trap handler decode, s_trap encoding, stop classifier, lane-aware conditions
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/gpubreak/test_gpubreak_offline.asm" -o "$SCRATCH/test_gpubreak_offline"
+    "$ROOT/tests/defogger/fixtures/gpubreak/test_gpubreak_offline.asm" -o "$SCRATCH/test_gpubreak_offline"
 chmod +x "$SCRATCH/test_gpubreak_offline"
 off_out="$("$SCRATCH/test_gpubreak_offline")"
 echo "$off_out" | grep -q '^GPUBREAK_OFFLINE_PASS trap_insns=' || {
@@ -40,7 +40,7 @@ pass=$((pass + 1))
 
 # 2. Offline build of pure-Kyogre live GPU breakpoint/watch/memviol fixture + .kdbg provenance
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    "$ROOT/tests/kdb/fixtures/gpubreak/kfd_gpubreak_fixture.asm" \
+    "$ROOT/tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm" \
     --kdbg "$SCRATCH/kfd_gpubreak_fixture.kdbg" \
     -o "$SCRATCH/kfd_gpubreak_fixture"
 chmod +x "$SCRATCH/kfd_gpubreak_fixture"
@@ -48,19 +48,19 @@ test -s "$SCRATCH/kfd_gpubreak_fixture.kdbg" || { echo "FAIL: .kdbg missing"; ex
 echo "[PASS] offline build of kfd_gpubreak_fixture + .kdbg provenance"
 pass=$((pass + 1))
 
-# 3. Offline kdb CLI `gbreak` registration & not-attached guards
-if [ -x "$KDB" ]; then
-    gb_out="$("$KDB" -ex "gbreak list" -ex "gbreak status" -ex "gbreak set 0x1000" -ex "quit")"
+# 3. Offline Defogger CLI `gbreak` registration & not-attached guards
+if [ -x "$DEFOGGER" ]; then
+    gb_out="$("$DEFOGGER" -ex "gbreak list" -ex "gbreak status" -ex "gbreak set 0x1000" -ex "quit")"
     echo "$gb_out" | grep -q 'gpu_breakpoints=0' || { echo "FAIL: gbreak list: $gb_out"; exit 1; }
     echo "$gb_out" | grep -q 'gbreak: not attached' || { echo "FAIL: gbreak guard: $gb_out"; exit 1; }
-    echo "[PASS] offline kdb gbreak CLI registration and not-attached guards"
+    echo "[PASS] offline Defogger gbreak CLI registration and not-attached guards"
     pass=$((pass + 1))
 else
-    echo "[SKIP] kdb binary not present at $KDB"
+    echo "[SKIP] defogger binary not present at $DEFOGGER"
     skip=$((skip + 1))
 fi
 
-# Fail-closed guard (docs/kdb/LANES.md):
+# Fail-closed guard (docs/defogger/LANES.md):
 # Abort if any process holding /dev/kfd or /dev/dri/render* is in D state, OR
 # if any kfd/amdgpu task is in D state for 2 consecutive samples 1s apart.
 gpu_preflight_guard() {
@@ -116,19 +116,19 @@ sys.exit(0)
 '
 }
 
-if [ "${KDB_GPU_LIVE:-0}" != "1" ]; then
-    echo "[SKIP] live GPU breakpoint/step/watch/memviol tests (opt-in: KDB_GPU_LIVE=1, gfx1032 + gfx1036)"
+if [ "${DEFOGGER_GPU_LIVE:-0}" != "1" ]; then
+    echo "[SKIP] live GPU breakpoint/step/watch/memviol tests (opt-in: DEFOGGER_GPU_LIVE=1, gfx1032 + gfx1036)"
     skip=$((skip + 1))
 elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ] || [ ! -e /dev/dri/renderD129 ]; then
     echo "[SKIP] live GPU tests: /dev/kfd or /dev/dri/renderD129 absent/inaccessible"
     skip=$((skip + 1))
-elif [ ! -x "$KDB" ]; then
-    echo "[SKIP] live GPU tests: kdb binary not present"
+elif [ ! -x "$DEFOGGER" ]; then
+    echo "[SKIP] live GPU tests: defogger binary not present"
     skip=$((skip + 1))
 else
-    for live_node in ${KDB_GPU_LIVE_NODES:-2}; do
+    for live_node in ${DEFOGGER_GPU_LIVE_NODES:-2}; do
     gpu_preflight_guard
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.kdbg" "$KDB" "$live_node" <<'PY'
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.kdbg" "$DEFOGGER" "$live_node" <<'PY'
 import os, re, select, signal, subprocess, sys, time
 
 fixture, kdbg, kdb, live_node = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]

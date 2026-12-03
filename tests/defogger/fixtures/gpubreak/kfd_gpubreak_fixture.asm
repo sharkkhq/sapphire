@@ -1,6 +1,6 @@
-// tests/kdb/fixtures/gpubreak/kfd_gpubreak_fixture.asm — Pure-Kyogre GFX10.3 Breakpoint/Step/Watch/MemViol Fixture
+// tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm — Pure-Kyogre GFX10.3 Breakpoint/Step/Watch/MemViol Fixture
 // Targets KFD node 2 (gfx1036 / Raphael 610M, gpu_id=6471, renderD129) ONLY (never gfx1032).
-// Installs kdb's pure-Kyogre GFX10.3 second-level trap handler via AMDKFD_IOC_SET_TRAP_HANDLER.
+// Installs Defogger's pure-Kyogre GFX10.3 second-level trap handler via AMDKFD_IOC_SET_TRAP_HANDLER.
 // Acquires VM on ALL KFD GPU nodes (node 2 + node 1, with close(dup(drm_fd)) sync before each ACQUIRE_VM).
 //
 // Usage:
@@ -27,11 +27,11 @@ import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/pm4.asm" as apm4
 import "std/gpu/amd/compute.asm" as acs
-import "tools/kdb/platform/linux/sys.asm" as psys
-import "tools/kdb/platform/linux/io.asm" as io
-import "tools/kdb/target/kfd/abi.asm" as kabi
-import "tools/kdb/target/kfd/sys.asm" as ksys
-import "tools/kdb/stub/gpu/trap_gfx103.asm" as gtrap
+import "tools/defogger/platform/linux/sys.asm" as psys
+import "tools/defogger/platform/linux/io.asm" as io
+import "tools/defogger/target/kfd/abi.asm" as kabi
+import "tools/defogger/target/kfd/sys.asm" as ksys
+import "tools/defogger/stub/gpu/trap_gfx103.asm" as gtrap
 
 // ---- Compute Shader 1: Deterministic ALU + Store for Breakpoint / Single-Step / Watchpoint ----
 // Computes: a=10, b=32, c=a+b (42), d=c+c (84=0x54), stores d to out[0], 0x444F4E45 to out[4]
@@ -347,7 +347,7 @@ _start:
     mov r10d, 8
     syscall
 
-    // Allow sibling kdb tracer under Yama ptrace_scope=1
+    // Allow sibling Defogger tracer under Yama ptrace_scope=1
     mov eax, 157
     mov edi, 0x59616D61
     mov rsi, -1
@@ -552,7 +552,7 @@ _start:
     mov esi, PTR_SIZE
     call mem.zero
 
-    // 5. Copy kdb's GFX10.3 2nd-level trap handler TBA (+0) and initialize TMA (+0x800)
+    // 5. Copy Defogger's GFX10.3 2nd-level trap handler TBA (+0) and initialize TMA (+0x800)
     mov rdi, qword [g_trap_va]
     mov esi, TRAP_BO_SIZE
     call mem.zero
@@ -711,7 +711,7 @@ _start:
     test rax, rax
     jz .fail_exit
 
-    // 10. Print GPUBREAK_READY line so kdb can attach, patch BP / set watchpoint, then send GO
+    // 10. Print GPUBREAK_READY line so Defogger can attach, patch BP / set watchpoint, then send GO
     lea rdi, [rel s_rdy_pid]
     call io.write_cstr
     mov eax, SYS_GETPID

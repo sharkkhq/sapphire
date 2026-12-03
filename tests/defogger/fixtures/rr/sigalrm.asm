@@ -1,4 +1,4 @@
-// tests/kdb/fixtures/rr/sigalrm.asm — Asynchronous SIGALRM delivery via setitimer in a busy loop
+// tests/defogger/fixtures/rr/sigalrm.asm — Asynchronous SIGALRM delivery via setitimer in a busy loop
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 

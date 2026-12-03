@@ -1,4 +1,4 @@
- kdb TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L4                                              
+ Defogger TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L4                                         
 ╔═Source + Disasm══════════════════════════════════════════════════════════════════════════════════╗
 ║  0000401000 mov x0, #0x2a                ;…/ui/sample_prog.asm:14     push rbp                   ║
 ║  0000401004 add x0, x0, #0x1             ;…/ui/sample_prog.asm:16     mov rax, rdi               ║
