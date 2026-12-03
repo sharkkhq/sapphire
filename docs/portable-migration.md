@@ -1488,3 +1488,12 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - `core_emit.assemble_file` and `ext.write_expand_with_notes` are now both PROVEN, unblocking `kyogre.host_main` upon merge with WP20c.
 - **Differential execution (`tests/difftest/specs/wp13_*.spec`, 9 specs, 96 vectors):** All 96 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP13 `tests/difftest/ref/ext_a64.asm`) modes.
 - **`--abi sysv_x64` status:** **0 errors in `src/ext.asm`** (down from 1,808); only the 162 pre-WP20c CLI driver errors in `src/kyogre.asm` remain on this branch.
+
+## Finish line: native self-hosting on x86-64 and AArch64
+
+With WP13 and WP20c merged, every routine in `src/` and the imported `std/gpu` lowerers is portable assembly, and `src/kyogre.asm` assembles under both `--abi aapcs64` and `--abi sysv_x64`.
+
+- `make` now selects `HOST_ABI` from `uname -m` (`x86_64` → `sysv_x64`, `aarch64`/`arm64` → `aapcs64`; override with `HOST_ABI=…`), so `./kyogre` is a native binary for the build host. No emulation is needed to build or run the toolchain.
+- `tests/test_selfhost.sh` §1 checks the fixed point `s1 == s2 == s3` for every profile the host can execute (x86-64 natively, AArch64 natively or through qemu-user binfmt) and, when both run, that the x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets. The C17 seed produces the same images at stage 0.
+- Measured on the x86-64 development host: native self-compile 0.31 s versus 0.74 s for the AArch64 image under qemu; `make check-full` 115 s versus 170 s.
+- Contracts proven by `advise --contracts` on `src/kyogre.asm`: 717, with 0 violated and 0 unproven.

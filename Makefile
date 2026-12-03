@@ -1,7 +1,15 @@
 .PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
 
-# ABI profile of the self-hosted toolchain image (src/kyogre.asm).
+# ABI profile of the self-hosted toolchain image (src/kyogre.asm): native to the build host.
+UNAME_M := $(shell uname -m)
+ifeq ($(UNAME_M),x86_64)
+HOST_ABI ?= sysv_x64
+else ifneq ($(filter aarch64 arm64,$(UNAME_M)),)
 HOST_ABI ?= aapcs64
+else
+$(error Unsupported build host architecture '$(UNAME_M)': set HOST_ABI=sysv_x64 or HOST_ABI=aapcs64 explicitly)
+endif
+export HOST_ABI
 
 # Defined early: check-full lists it as a prerequisite before tools/kdb/build.mk is included.
 KDB_BIN ?= kdb

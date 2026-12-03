@@ -1,6 +1,6 @@
 # Kyogre
 
-**Assembly with machine-checkable contracts, zero-overhead structure, first-class portable GPU shaders, and a ~211 KiB self-hosting binary that compiles itself in ~50 ms.**
+**Assembly with machine-checkable contracts, zero-overhead structure, first-class portable GPU shaders, and a self-hosting toolchain that builds natively on x86-64 and AArch64 from one portable-assembly source.**
 
 Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal assembler, disassembler, ELF64 object generator, portable GPU shader compiler, and proof-backed static advisor — built around one invariant:
 
@@ -10,7 +10,7 @@ Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal 
 
 ## Why Kyogre?
 
-- **Self-Hosting Primary Toolchain (`src/`, ~211 KiB)** — The primary `./kyogre` assembler, disassembler, ELF64 object writer, portable GPU shader compiler, and `advise` engine is written in freestanding Kyogre AArch64 assembly ([`src/kyogre.asm`](src/kyogre.asm)), bootstrapped from the C17 Stage-0 seed submodule ([`bootstrap/`](bootstrap/), `sharkkhq/kyogre-c17`) to a byte-identical 3-stage fixed point (`s1 == s2 == s3`) with zero dependencies and zero advisor findings.
+- **Self-Hosting Primary Toolchain (`src/`)** — The primary `./kyogre` assembler, disassembler, ELF64 object writer, portable GPU shader compiler, and `advise` engine is written in Kyogre's portable CPU assembly ([`docs/portable-assembly.md`](docs/portable-assembly.md)): one source that `make` builds as a native x86-64 or AArch64 binary for the build host (`HOST_ABI=sysv_x64|aapcs64`). It is bootstrapped from the C17 Stage-0 seed submodule ([`bootstrap/`](bootstrap/), `sharkkhq/kyogre-c17`) to a byte-identical 3-stage fixed point (`s1 == s2 == s3`) on each host, the x86-64-hosted and AArch64-hosted toolchains produce byte-identical outputs, and every contract in the toolchain is proven by `kyogre advise`.
 - **Machine-Checkable Contracts & CPU-Tier Proofs (`kyogre advise`)** — Declare register inputs/outputs, GP & SIMD clobbers, flags, `stack_max`, `stack_net`, and `noreturn` in `contract` blocks, plus `region ..., requires=avx2+fma3` hardware tiers. `kyogre advise` statically proves or refutes every path (including transitive cross-region calls) without ever silently rewriting a single instruction.
 - **Zero-Overhead Scoped Assembly & Explicit Mechanical Forms** — Write lexical register aliases (`let acc @ x0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, `frame save ... outargs N locals(...)` blocks (including automatic `> 504B` split AArch64 frames), address-only typed reservations, compile-time parameterized `region` emission, and fixed-contract expansions (`addr`, `ldsym`, `movi`, `call [sym] using r`, `tail [sym] using r`, `vcall obj, off using r`, `cstr`, `cmp r, -k`, `bic r, r, imm`) — expanding 1:1 to inspectable output via `--expand`, `--list`, and `--map`.
 - **Flat Binaries *and* Linkable C-Interop ELF64 Objects** — Emit raw boot sectors and bare-metal images by default, or drop straight into GCC/Clang/GNU `ld`/LLD builds with `--format elf64-obj`, declarative `export`/`extern`, explicit section attributes (`alloc`/`write`/`exec`/`nobits`), and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
@@ -56,7 +56,9 @@ kyogre advise --contracts --arch aarch64 sum.asm                # [PROVEN  ] ...
 ## Quick Start
 
 ```bash
-make                # Bootstrap & verify self-hosted binary (./kyogre) via bootstrap/kyogre
+make                # Bootstrap & verify the native self-hosted binary (./kyogre) for this host via bootstrap/kyogre
+make check          # Fast per-change gate (~45 s, parallel); see docs/testing.md
+make check-full     # Everything, incl. kdb/GPU/fuzz/full ISA audits (~2–3 min, parallel)
 make rebuild        # Self-compile ./kyogre directly using ./kyogre (zero C compiler needed)
 make test           # Run C17 bootstrap unit tests + clang/GNU objdump oracle checks via ./kyogre
 make test-selfhost  # Run 16-section self-hosting 3-stage fixed point & parity suite

@@ -1,6 +1,6 @@
 # Portable CPU Assembly (`do portable … end`)
 
-Status: **milestones 1 and 2 implemented in the self-hosted assembler** (`make test-portable`). The seed does not yet accept portable syntax; that is the next step before `src/` can use it. This document is the working contract for the portable profile. It records the decisions agreed after two independent design reviews. Anything not listed here is out of scope until it is added here first.
+Status: **in production.** The whole self-hosted toolchain (`src/`) is written in this profile and builds natively on x86-64 and AArch64 (see [portable-migration.md](portable-migration.md)).
 
 ## Goal
 

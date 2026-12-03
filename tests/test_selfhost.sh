@@ -6,17 +6,40 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Self-Hosting Bootstrap Fixed Point (Stage 0 -> 1 -> 2 -> 3) ==="
-./bootstrap/kyogre as --abi aapcs64 src/kyogre.asm -o "$TMP/kyogre_s1"
-chmod +x "$TMP/kyogre_s1"
-"$TMP/kyogre_s1" as --abi aapcs64 src/kyogre.asm -o "$TMP/kyogre_s2"
-chmod +x "$TMP/kyogre_s2"
-"$TMP/kyogre_s2" as --abi aapcs64 src/kyogre.asm -o "$TMP/kyogre_s3"
-
-cmp "$TMP/kyogre_s1" "$TMP/kyogre_s2"
-cmp "$TMP/kyogre_s2" "$TMP/kyogre_s3"
-SZ=$(wc -c < "$TMP/kyogre_s2")
-SHA=$(sha256sum "$TMP/kyogre_s2" | awk '{print $1}')
-echo "PASS: kyogre_s1 == kyogre_s2 == kyogre_s3 ($SZ bytes, sha256=$SHA)"
+# Every ABI profile whose image this host can execute (natively, or through binfmt/qemu)
+# must reach its own fixed point; HOST_ABI's image is used for the rest of this suite.
+HOST_ABI="${HOST_ABI:-$(case "$(uname -m)" in x86_64) echo sysv_x64 ;; aarch64|arm64) echo aapcs64 ;; *) echo unsupported ;; esac)}"
+can_run() {
+    case "$1" in
+        sysv_x64) [ "$(uname -m)" = x86_64 ] ;;
+        aapcs64) [ "$(uname -m)" = aarch64 ] || [ "$(uname -m)" = arm64 ] || [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] ;;
+    esac
+}
+for abi in sysv_x64 aapcs64; do
+    if ! can_run "$abi"; then
+        echo "SKIP: $abi image is not executable on this host"
+        continue
+    fi
+    ./bootstrap/kyogre as --abi "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s1"
+    chmod +x "$TMP/kyogre_${abi}_s1"
+    "$TMP/kyogre_${abi}_s1" as --abi "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s2"
+    chmod +x "$TMP/kyogre_${abi}_s2"
+    "$TMP/kyogre_${abi}_s2" as --abi "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s3"
+    cmp "$TMP/kyogre_${abi}_s1" "$TMP/kyogre_${abi}_s2"
+    cmp "$TMP/kyogre_${abi}_s2" "$TMP/kyogre_${abi}_s3"
+    echo "PASS: $abi kyogre_s1 == kyogre_s2 == kyogre_s3 ($(wc -c < "$TMP/kyogre_${abi}_s2") bytes, sha256=$(sha256sum "$TMP/kyogre_${abi}_s2" | awk '{print $1}'))"
+done
+if can_run sysv_x64 && can_run aapcs64; then
+    # Cross-host identity: each host's toolchain produces byte-identical images for both targets.
+    "$TMP/kyogre_sysv_x64_s2" as --abi aapcs64 src/kyogre.asm -o "$TMP/a64_by_x64"
+    "$TMP/kyogre_aapcs64_s2" as --abi sysv_x64 src/kyogre.asm -o "$TMP/x64_by_a64"
+    cmp "$TMP/a64_by_x64" "$TMP/kyogre_aapcs64_s2"
+    cmp "$TMP/x64_by_a64" "$TMP/kyogre_sysv_x64_s2"
+    echo "PASS: x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets"
+fi
+cp "$TMP/kyogre_${HOST_ABI}_s1" "$TMP/kyogre_s1"
+cp "$TMP/kyogre_${HOST_ABI}_s2" "$TMP/kyogre_s2"
+chmod +x "$TMP/kyogre_s1" "$TMP/kyogre_s2"
 
 SH="$TMP/kyogre_s2"
 
