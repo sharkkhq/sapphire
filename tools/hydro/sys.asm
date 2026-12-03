@@ -105,8 +105,8 @@ end
 
 contract out_cstr
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
-    stack_max 48
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
     stack_net 0
 end
 
@@ -504,6 +504,23 @@ streq_slice:
             res = 0
             ret
         end
+        if l1 == 0 then
+            res = 1
+            ret
+        end
+        if p1 == p2 then
+            res = 1
+            ret
+        end
+        c1 = mem8[p1]
+        c2 = mem8[p2]
+        if c1:32 ~= c2:32 then
+            res = 0
+            ret
+        end
+        p1 += 1
+        p2 += 1
+        l1 -= 1
         while l1 ~= 0 do
             c1 = mem8[p1]
             c2 = mem8[p2]
@@ -524,20 +541,35 @@ streq_cstr:
     do portable
         let p1 @ abi.arg0, l1 @ abi.arg1, cstr_p @ abi.arg2
         let c1 @ abi.arg3, c2 @ abi.arg4, res @ abi.ret0
-        while l1 ~= 0 do
+        if l1 ~= 0 then
+            c1 = mem8[p1]
             c2 = mem8[cstr_p]
-            if c2:32 == 0 then
+            if c1:32 ~= c2:32 then
                 res = 0
                 ret
             end
-            c1 = mem8[p1]
-            if c1:32 ~= c2:32 then
+            if c2:32 == 0 then
                 res = 0
                 ret
             end
             p1 += 1
             cstr_p += 1
             l1 -= 1
+            while l1 ~= 0 do
+                c1 = mem8[p1]
+                c2 = mem8[cstr_p]
+                if c1:32 ~= c2:32 then
+                    res = 0
+                    ret
+                end
+                if c2:32 == 0 then
+                    res = 0
+                    ret
+                end
+                p1 += 1
+                cstr_p += 1
+                l1 -= 1
+            end
         end
         c2 = mem8[cstr_p]
         if c2:32 == 0 then
@@ -638,18 +670,30 @@ out_bytes:
         ret
     end
 
-// out_cstr(arg0=cstr)
+// out_cstr(arg0=cstr) — single-pass leaf copy into out_buf
 out_cstr:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-        let saved @ abi.s0
-        frame save abi.lr, abi.s0, align 16
-            saved = a0
-            invoke strlen
-            a1 = res
-            a0 = saved
-            invoke out_bytes
+        let src @ abi.arg0, dst @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, bval @ abi.arg4
+        bval = mem8[src]
+        if bval:32 == 0 then
+            ret
         end
+        dst = mem64[state + defs.State.out_buf]
+        len = mem64[state + defs.State.out_len]
+        cap = mem64[state + defs.State.out_cap]
+        repeat
+            if len >=u cap then
+                cap = mem64[state + defs.State.err_cnt]
+                cap += 1
+                mem64[state + defs.State.err_cnt] = cap
+                ret
+            end
+            mem8[dst + len] = bval
+            len += 1
+            src += 1
+            bval = mem8[src]
+        until bval:32 == 0
+        mem64[state + defs.State.out_len] = len
         ret
     end
 
@@ -675,7 +719,7 @@ out_ch:
 // out_u64(arg0=val)
 out_u64:
     do portable
-        let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
+        let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2, cap @ abi.arg3
         let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
         let ten @ abi.t0
         assert_distinct val, q
@@ -686,6 +730,22 @@ out_u64:
         assert_distinct ptr, rem
         assert_distinct end_p, q
         assert_distinct end_p, rem
+        if a0 <u 10 then
+            val = mem64[state + defs.State.out_buf]
+            rem = mem64[state + defs.State.out_len]
+            cap = mem64[state + defs.State.out_cap]
+            if rem >=u cap then
+                cap = mem64[state + defs.State.err_cnt]
+                cap += 1
+                mem64[state + defs.State.err_cnt] = cap
+                ret
+            end
+            a0:32 += '0'
+            mem8[val + rem] = a0
+            rem += 1
+            mem64[state + defs.State.out_len] = rem
+            ret
+        end
         frame save abi.lr, locals(buf: u8[33]), align 16
             val = a0
             addr_stack @ptr, frame.buf + 32

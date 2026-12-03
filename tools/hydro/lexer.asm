@@ -13,22 +13,6 @@ contract hex_val
     stack_net 0
 end
 
-contract is_ident_start
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.t0, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract is_ident_cont
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.t0, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract parse_escape
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0, abi.ret1
@@ -41,7 +25,7 @@ contract lookup_kw
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 256
+    stack_max 0
     stack_net 0
 end
 
@@ -96,54 +80,6 @@ hex_val:
         end
         res:32 -= 'a'
         res:32 += 10
-        ret
-    end
-
-// is_ident_start(arg0=ch) -> ret0=1 if [A-Za-z_], else 0
-is_ident_start:
-    do portable
-        let chr @ abi.arg0, res @ abi.ret0, t0 @ abi.t0
-        t0 := chr
-        t0 &= 255
-        if t0:32 == '_' then
-            res = 1
-            ret
-        end
-        t0:32 |= 32
-        if t0:32 >=s 'a' then
-            if t0:32 <=s 'z' then
-                res = 1
-                ret
-            end
-        end
-        res = 0
-        ret
-    end
-
-// is_ident_cont(arg0=ch) -> ret0=1 if [A-Za-z0-9_], else 0
-is_ident_cont:
-    do portable
-        let chr @ abi.arg0, res @ abi.ret0, t0 @ abi.t0
-        t0 := chr
-        t0 &= 255
-        if t0:32 == '_' then
-            res = 1
-            ret
-        end
-        if t0:32 >=s '0' then
-            if t0:32 <=s '9' then
-                res = 1
-                ret
-            end
-        end
-        t0:32 |= 32
-        if t0:32 >=s 'a' then
-            if t0:32 <=s 'z' then
-                res = 1
-                ret
-            end
-        end
-        res = 0
         ret
     end
 
@@ -263,319 +199,234 @@ parse_escape:
 // ---- Keyword Lookup (All 34 Reserved Keywords) ----
 
 align 4
-// lookup_kw(arg0=ptr, arg1=len) -> ret0=defs.KW_* or 0
+// lookup_kw(arg0=ptr, arg1=len) -> ret0=defs.KW_* or 0 (leaf, (len, first_char) dispatch)
 lookup_kw:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-        let r0 @ abi.ret0
-        let ptr @ abi.s0, len @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            ptr := a0
-            len := a1
+        let ptr @ abi.arg0, len @ abi.arg1, c0 @ abi.arg2
+        let cand @ abi.arg3, kw_id @ abi.arg4, c1 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 
-            if len == 2 then
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_as
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_AS
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_do
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_DO
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_if
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
+        if len == 2 then
+            c0 = mem8[ptr]
+            c1 = mem8[ptr + 1]
+            if c0:32 == 'i' then
+                if c1:32 == 'f' then
                     r0 = defs.KW_IF
-                    goto .ret
+                    ret
                 end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_in
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
+                if c1:32 == 'n' then
                     r0 = defs.KW_IN
-                    goto .ret
+                    ret
                 end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_or
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
+            elseif c0:32 == 'a' then
+                if c1:32 == 's' then
+                    r0 = defs.KW_AS
+                    ret
+                end
+            elseif c0:32 == 'd' then
+                if c1:32 == 'o' then
+                    r0 = defs.KW_DO
+                    ret
+                end
+            elseif c0:32 == 'o' then
+                if c1:32 == 'r' then
                     r0 = defs.KW_OR
-                    goto .ret
-                end
-                r0 = 0
-                goto .ret
-            end
-
-            if len == 3 then
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_and
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_AND
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_asm
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_ASM
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_end
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_END
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_for
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_FOR
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_nil
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_NIL
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_not
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_NOT
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_pin
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_PIN
-                    goto .ret
-                end
-                r0 = 0
-                goto .ret
-            end
-
-            if len == 4 then
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_else
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_ELSE
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_emit
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_EMIT
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_enum
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_ENUM
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_then
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_THEN
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_true
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_TRUE
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_when
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_WHEN
-                    goto .ret
-                end
-                r0 = 0
-                goto .ret
-            end
-
-            if len == 5 then
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_break
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_BREAK
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_const
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_CONST
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_false
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_FALSE
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_local
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_LOCAL
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_match
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_MATCH
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_while
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_WHILE
-                    goto .ret
-                end
-                r0 = 0
-                goto .ret
-            end
-
-            if len == 6 then
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_elseif
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_ELSEIF
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_export
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_EXPORT
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_extern
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_EXTERN
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_import
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_IMPORT
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_region
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_REGION
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_return
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_RETURN
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_shader
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_SHADER
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_struct
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_STRUCT
-                    goto .ret
-                end
-                r0 = 0
-                goto .ret
-            end
-
-            if len == 8 then
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_continue
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_CONTINUE
-                    goto .ret
-                end
-                a0 := ptr
-                a1 := len
-                addr.near @a2, .kw_function
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    r0 = defs.KW_FUNCTION
-                    goto .ret
+                    ret
                 end
             end
-
             r0 = 0
-        .ret:
+            ret
         end
+
+        if len == 3 then
+            c0 = mem8[ptr]
+            if c0:32 == 'e' then
+                addr.near @cand, .kw_end
+                kw_id = defs.KW_END
+                goto .check_one
+            elseif c0:32 == 'a' then
+                c1 = mem8[ptr + 1]
+                if c1:32 == 'n' then
+                    addr.near @cand, .kw_and
+                    kw_id = defs.KW_AND
+                    goto .check_one
+                elseif c1:32 == 's' then
+                    addr.near @cand, .kw_asm
+                    kw_id = defs.KW_ASM
+                    goto .check_one
+                end
+            elseif c0:32 == 'f' then
+                addr.near @cand, .kw_for
+                kw_id = defs.KW_FOR
+                goto .check_one
+            elseif c0:32 == 'n' then
+                c1 = mem8[ptr + 1]
+                if c1:32 == 'i' then
+                    addr.near @cand, .kw_nil
+                    kw_id = defs.KW_NIL
+                    goto .check_one
+                elseif c1:32 == 'o' then
+                    addr.near @cand, .kw_not
+                    kw_id = defs.KW_NOT
+                    goto .check_one
+                end
+            elseif c0:32 == 'p' then
+                addr.near @cand, .kw_pin
+                kw_id = defs.KW_PIN
+                goto .check_one
+            end
+            r0 = 0
+            ret
+        end
+
+        if len == 4 then
+            c0 = mem8[ptr]
+            if c0:32 == 'e' then
+                c1 = mem8[ptr + 1]
+                if c1:32 == 'l' then
+                    addr.near @cand, .kw_else
+                    kw_id = defs.KW_ELSE
+                    goto .check_one
+                elseif c1:32 == 'm' then
+                    addr.near @cand, .kw_emit
+                    kw_id = defs.KW_EMIT
+                    goto .check_one
+                elseif c1:32 == 'n' then
+                    addr.near @cand, .kw_enum
+                    kw_id = defs.KW_ENUM
+                    goto .check_one
+                end
+            elseif c0:32 == 't' then
+                c1 = mem8[ptr + 1]
+                if c1:32 == 'h' then
+                    addr.near @cand, .kw_then
+                    kw_id = defs.KW_THEN
+                    goto .check_one
+                elseif c1:32 == 'r' then
+                    addr.near @cand, .kw_true
+                    kw_id = defs.KW_TRUE
+                    goto .check_one
+                end
+            elseif c0:32 == 'w' then
+                addr.near @cand, .kw_when
+                kw_id = defs.KW_WHEN
+                goto .check_one
+            end
+            r0 = 0
+            ret
+        end
+
+        if len == 5 then
+            c0 = mem8[ptr]
+            if c0:32 == 'l' then
+                addr.near @cand, .kw_local
+                kw_id = defs.KW_LOCAL
+                goto .check_one
+            elseif c0:32 == 'c' then
+                addr.near @cand, .kw_const
+                kw_id = defs.KW_CONST
+                goto .check_one
+            elseif c0:32 == 'w' then
+                addr.near @cand, .kw_while
+                kw_id = defs.KW_WHILE
+                goto .check_one
+            elseif c0:32 == 'f' then
+                addr.near @cand, .kw_false
+                kw_id = defs.KW_FALSE
+                goto .check_one
+            elseif c0:32 == 'b' then
+                addr.near @cand, .kw_break
+                kw_id = defs.KW_BREAK
+                goto .check_one
+            elseif c0:32 == 'm' then
+                addr.near @cand, .kw_match
+                kw_id = defs.KW_MATCH
+                goto .check_one
+            end
+            r0 = 0
+            ret
+        end
+
+        if len == 6 then
+            c0 = mem8[ptr]
+            if c0:32 == 'r' then
+                c1 = mem8[ptr + 2]
+                if c1:32 == 't' then
+                    addr.near @cand, .kw_return
+                    kw_id = defs.KW_RETURN
+                    goto .check_one
+                elseif c1:32 == 'g' then
+                    addr.near @cand, .kw_region
+                    kw_id = defs.KW_REGION
+                    goto .check_one
+                end
+            elseif c0:32 == 'e' then
+                c1 = mem8[ptr + 1]
+                if c1:32 == 'l' then
+                    addr.near @cand, .kw_elseif
+                    kw_id = defs.KW_ELSEIF
+                    goto .check_one
+                elseif c1:32 == 'x' then
+                    c1 = mem8[ptr + 2]
+                    if c1:32 == 'p' then
+                        addr.near @cand, .kw_export
+                        kw_id = defs.KW_EXPORT
+                        goto .check_one
+                    elseif c1:32 == 't' then
+                        addr.near @cand, .kw_extern
+                        kw_id = defs.KW_EXTERN
+                        goto .check_one
+                    end
+                end
+            elseif c0:32 == 's' then
+                c1 = mem8[ptr + 1]
+                if c1:32 == 't' then
+                    addr.near @cand, .kw_struct
+                    kw_id = defs.KW_STRUCT
+                    goto .check_one
+                elseif c1:32 == 'h' then
+                    addr.near @cand, .kw_shader
+                    kw_id = defs.KW_SHADER
+                    goto .check_one
+                end
+            elseif c0:32 == 'i' then
+                addr.near @cand, .kw_import
+                kw_id = defs.KW_IMPORT
+                goto .check_one
+            end
+            r0 = 0
+            ret
+        end
+
+        if len == 8 then
+            c0 = mem8[ptr]
+            if c0:32 == 'f' then
+                addr.near @cand, .kw_function
+                kw_id = defs.KW_FUNCTION
+                goto .check_one
+            elseif c0:32 == 'c' then
+                addr.near @cand, .kw_continue
+                kw_id = defs.KW_CONTINUE
+                goto .check_one
+            end
+        end
+
+        r0 = 0
+        ret
+
+    .check_one:
+        // Byte 0 already matched; verify bytes 1 .. len-1 against cand
+        t0 = 1
+        while t0 <u len do
+            c1 = mem8[ptr + t0]
+            t1 = mem8[cand + t0]
+            if c1:32 ~= t1:32 then
+                r0 = 0
+                ret
+            end
+            t0 += 1
+        end
+        r0 := kw_id
         ret
     end
 
@@ -624,7 +475,7 @@ lex_all:
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let src @ abi.s0, slen @ abi.s1, pos @ abi.s2, line @ abi.s3, lstart @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saw_nl: u64, sp_pos: u64, sp_line: u64, sp_col: u64, sp_k: u64, sp_pstart: u64, sp_val: u64, sp_ovf: u64, sp_ndig: u64, tok_ovf: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saw_nl: u64, sp_pos: u64, sp_line: u64, sp_col: u64, sp_k: u64, sp_pstart: u64, sp_val: u64, tok_ovf: u64), align 16
 
             src = mem64[state + defs.State.src_ptr]
             slen = mem64[state + defs.State.src_len]
@@ -701,20 +552,15 @@ lex_all:
                 goto .do_char
             end
 
-            // Integer literal [0-9]...
-            if a0:32 >=s '0' then
-                if a0:32 <=s '9' then
-                    goto .do_number
-                end
+            // Integer literal [0-9]... or Identifier / Reserved Keyword [A-Za-z_]...
+            addr.near @a1, .ch_class_lut
+            a2 = mem8[a1 + a0]
+            if a2:32 == 1 then
+                goto .do_number
             end
-
-            // Identifier or Reserved Keyword
-            t1 := a0
-            invoke is_ident_start
-            if r0 ~= 0 then
+            if a2:32 == 2 then
                 goto .do_ident
             end
-            a0 := t1
 
             // Operators & Punctuation (longest-match)
             // '.' -> '..<', '..', '.*', '.'
@@ -1078,20 +924,35 @@ lex_all:
 
         // ---- Identifiers & Keywords ----
         .do_ident:
+            addr.near @a1, .ch_class_lut
             pos += 1
             while pos <u slen do
                 a0 = mem8[src + pos]
-                invoke is_ident_cont
-                if r0 == 0 then
+                a2 = mem8[a1 + a0]
+                if a2:32 == 0 then
                     break
                 end
                 pos += 1
             end
             t0 = mem64[stack + frame.sp_pos]
-            a0 := src
-            a0 += t0
-            a1 := pos
-            a1 -= t0
+            a2 := src
+            a2 += t0
+            a3 := pos
+            a3 -= t0
+            a4 = 0
+            a5 = 0
+            if a3 <u 2 then
+                a1 = 0
+                a0 = defs.TK_IDENT
+                goto .emit_tok
+            end
+            if a3 >u 8 then
+                a1 = 0
+                a0 = defs.TK_IDENT
+                goto .emit_tok
+            end
+            a0 := a2
+            a1 := a3
             invoke lookup_kw
             t0 = mem64[stack + frame.sp_pos]
             a2 := src
@@ -1110,24 +971,24 @@ lex_all:
             goto .emit_tok
 
         // ---- Integer Literals (decimal, 0x hex, 0b binary) ----
+        // Keeps val in a1, ovf in a2, ndig in a3 across all digit loops (zero per-digit spills).
         .do_number:
-            t0 = 0
-            mem64[stack + frame.sp_val] = t0
-            mem64[stack + frame.sp_ovf] = t0
-            mem64[stack + frame.sp_ndig] = t0
+            a1 = 0              // val
+            a2 = 0              // ovf
+            a3 = 0              // ndig
 
             a0 = mem8[src + pos]
             if a0:32 == '0' then
-                a1 := pos
-                a1 += 1
-                if a1 <u slen then
-                    a2 = mem8[src + a1]
-                    a2:32 |= 32
-                    if a2:32 == 'x' then
+                t0 := pos
+                t0 += 1
+                if t0 <u slen then
+                    t1 = mem8[src + t0]
+                    t1:32 |= 32
+                    if t1:32 == 'x' then
                         pos += 2
                         goto .num_hex
                     end
-                    if a2:32 == 'b' then
+                    if t1:32 == 'b' then
                         pos += 2
                         goto .num_bin
                     end
@@ -1135,6 +996,8 @@ lex_all:
             end
 
             // Decimal digits with optional '_'
+            movi @a4, 1844674407370955161
+            a5 = 10
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == '_' then
@@ -1142,24 +1005,16 @@ lex_all:
                 elseif a0:32 >=s '0' then
                     if a0:32 <=s '9' then
                         a0:32 -= '0'
-                        a1 = mem64[stack + frame.sp_val]
-                        movi @t0, 1844674407370955161
-                        if a1 >u t0 then
-                            t1 = 1
-                            mem64[stack + frame.sp_ovf] = t1
-                        elseif a1 == t0 then
+                        if a1 >u a4 then
+                            a2 = 1
+                        elseif a1 == a4 then
                             if a0 >u 5 then
-                                t1 = 1
-                                mem64[stack + frame.sp_ovf] = t1
+                                a2 = 1
                             end
                         end
-                        t0 = 10
-                        a1 *= t0
+                        a1 *= a5
                         a1 += a0
-                        mem64[stack + frame.sp_val] = a1
-                        t1 = mem64[stack + frame.sp_ndig]
-                        t1 += 1
-                        mem64[stack + frame.sp_ndig] = t1
+                        a3 += 1
                         pos += 1
                     else
                         break
@@ -1171,28 +1026,24 @@ lex_all:
             goto .num_finish
 
         .num_hex:
+            addr.near @a5, .hex_val_lut
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == '_' then
                     pos += 1
                 else
-                    invoke hex_val
-                    if r0 <s 0 then
+                    t0 = mem8[a5 + a0]
+                    if t0:32 >u 15 then
                         break
                     end
-                    a1 = mem64[stack + frame.sp_val]
-                    t0 := a1
-                    t0 >>= 60
-                    if t0 ~= 0 then
-                        t1 = 1
-                        mem64[stack + frame.sp_ovf] = t1
+                    t1 := a1
+                    t1 >>= 60
+                    if t1 ~= 0 then
+                        a2 = 1
                     end
                     a1 <<= 4
-                    a1 |= r0
-                    mem64[stack + frame.sp_val] = a1
-                    t1 = mem64[stack + frame.sp_ndig]
-                    t1 += 1
-                    mem64[stack + frame.sp_ndig] = t1
+                    a1 |= t0
+                    a3 += 1
                     pos += 1
                 end
             end
@@ -1204,33 +1055,23 @@ lex_all:
                 if a0:32 == '_' then
                     pos += 1
                 elseif a0:32 == '0' then
-                    a1 = mem64[stack + frame.sp_val]
                     t0 := a1
                     t0 >>= 63
                     if t0 ~= 0 then
-                        t1 = 1
-                        mem64[stack + frame.sp_ovf] = t1
+                        a2 = 1
                     end
                     a1 <<= 1
-                    mem64[stack + frame.sp_val] = a1
-                    t1 = mem64[stack + frame.sp_ndig]
-                    t1 += 1
-                    mem64[stack + frame.sp_ndig] = t1
+                    a3 += 1
                     pos += 1
                 elseif a0:32 == '1' then
-                    a1 = mem64[stack + frame.sp_val]
                     t0 := a1
                     t0 >>= 63
                     if t0 ~= 0 then
-                        t1 = 1
-                        mem64[stack + frame.sp_ovf] = t1
+                        a2 = 1
                     end
                     a1 <<= 1
                     a1 |= 1
-                    mem64[stack + frame.sp_val] = a1
-                    t1 = mem64[stack + frame.sp_ndig]
-                    t1 += 1
-                    mem64[stack + frame.sp_ndig] = t1
+                    a3 += 1
                     pos += 1
                 else
                     break
@@ -1238,25 +1079,27 @@ lex_all:
             end
 
         .num_finish:
+            // On entry: a1=val, a2=ovf, a3=ndig
             // Check for trailing ident/digit characters (e.g., 123abc, 0b102, 0x1g)
             a4 = 0
             if pos <u slen then
+                addr.near @a5, .ch_class_lut
                 a0 = mem8[src + pos]
-                invoke is_ident_cont
-                if r0 ~= 0 then
+                t0 = mem8[a5 + a0]
+                if t0:32 ~= 0 then
                     a4 = 1
+                    pos += 1
                     while pos <u slen do
                         a0 = mem8[src + pos]
-                        invoke is_ident_cont
-                        if r0 == 0 then
+                        t0 = mem8[a5 + a0]
+                        if t0:32 == 0 then
                             break
                         end
                         pos += 1
                     end
                 end
             end
-            t0 = mem64[stack + frame.sp_ndig]
-            if t0 == 0 then
+            if a3 == 0 then
                 a4 = 1
             end
             if a4 ~= 0 then
@@ -1266,17 +1109,16 @@ lex_all:
                 goto .loop
             end
 
+            a4 := a1
+            a5 = 0
+            if a2 ~= 0 then
+                a5 = defs.TFLG_OVERFLOW
+            end
             t0 = mem64[stack + frame.sp_pos]
             a2 := src
             a2 += t0
             a3 := pos
             a3 -= t0
-            a4 = mem64[stack + frame.sp_val]
-            a5 = 0
-            t1 = mem64[stack + frame.sp_ovf]
-            if t1 ~= 0 then
-                a5 = defs.TFLG_OVERFLOW
-            end
             a0 = defs.TK_INT
             a1 = 0
             goto .emit_tok
@@ -1519,6 +1361,46 @@ lex_all:
 .m_unterm_ch:  byte "unterminated char literal", 0
 .m_unterm_str: byte "unterminated string literal", 0
 .m_tok_ovf:    byte "too many tokens", 0
+
+// 256-byte character class LUT: 0=other, 1=digit [0-9], 2=ident_start [A-Za-z_] (nonzero=ident_cont)
+align 16
+.ch_class_lut:
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0x00..0x0F
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0x10..0x1F
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0x20..0x2F
+    byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0   // 0x30..0x3F ('0'..'9')
+    byte 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2   // 0x40..0x4F ('A'..'O')
+    byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 2   // 0x50..0x5F ('P'..'Z', '_')
+    byte 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2   // 0x60..0x6F ('a'..'o')
+    byte 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0   // 0x70..0x7F ('p'..'z')
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0x80..0x8F
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0x90..0x9F
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0xA0..0xAF
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0xB0..0xBF
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0xC0..0xCF
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0xD0..0xDF
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0xE0..0xEF
+    byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   // 0xF0..0xFF
+
+// 256-byte hex digit value LUT: 0..15 for [0-9A-Fa-f], 255 otherwise
+align 16
+.hex_val_lut:
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x00..0x0F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x10..0x1F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x20..0x2F
+    byte   0,   1,   2,   3,   4,   5,   6,   7,   8,   9, 255, 255, 255, 255, 255, 255   // 0x30..0x3F
+    byte 255,  10,  11,  12,  13,  14,  15, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x40..0x4F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x50..0x5F
+    byte 255,  10,  11,  12,  13,  14,  15, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x60..0x6F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x70..0x7F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x80..0x8F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0x90..0x9F
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xA0..0xAF
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xB0..0xBF
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xC0..0xCF
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xD0..0xDF
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xE0..0xEF
+    byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xF0..0xFF
 
 // ---- Token Kind Name Table & Dumper ----
 
