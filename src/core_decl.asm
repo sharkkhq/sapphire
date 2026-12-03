@@ -237,6 +237,13 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
+
+    contract parse_struct_decl
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 1024
+        stack_net 0
+    end
 elseif_arch x86
     contract probe_dir_variants
         inputs    abi.arg0, abi.arg1, state
@@ -344,6 +351,13 @@ elseif_arch x86
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
         outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+
+    contract parse_struct_decl
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 1024
         stack_net 0
     end
 end

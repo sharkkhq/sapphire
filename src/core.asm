@@ -136,9 +136,7 @@ PC_KW_TEXT    = PftCtx.kw_text
 PC_SIZE       = PftCtx.SIZE
 
 // ============================================================================
-// Portable Contracts (50/54 in src/core.asm; full set proven in test_wp11_contracts.sh)
-// Deferred in src/core.asm until WP13/WP20:
-//   parse_include, parse_include_ex, pft_dir_inc_imp, parse_file_tokens (ext.parse_do_block / core_decl.parse_struct_decl / core_abi.parse_dll_import / parse_pin_decl)
+// Portable Contracts (54/54 in src/core.asm)
 // ============================================================================
 
 contract mod_ptr
@@ -474,6 +472,28 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
+    contract parse_include
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract parse_include_ex
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_inc_imp
+        inputs    abi.arg0, abi.arg1, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract parse_file_tokens
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
 elseif_arch x86
     contract fatal_limit
         inputs    abi.arg0
@@ -624,6 +644,28 @@ elseif_arch x86
     end
     contract pft_dir_emit
         inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract parse_include
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract parse_include_ex
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_inc_imp
+        inputs    abi.arg0, abi.arg1, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract parse_file_tokens
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
@@ -5003,8 +5045,7 @@ parse_file_tokens:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_tmp @ abi.s3, s_tmp2 @ abi.s4
-        // outargs 8: temporary 7th-arg pass for WP13 ext.parse_do_block
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[96]), outargs 8, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[96]), align 16
             addr_stack @s_ctx, frame.ctx
             mem64[s_ctx + PC_MID] = a0
             mem64[s_ctx + PC_BITS] = a1
@@ -5273,20 +5314,23 @@ parse_file_tokens:
                         goto .pft_skip_line
                     end
                 end
-                a0 = mem64[s_ctx + PC_TOKS]
-                a1 = mem64[s_ctx + PC_NTOKS]
-                a2 = s_ctx
-                a2 += PC_POS
-                a3 = mem64[s_ctx + PC_MID]
-                a4 = s_ctx
-                a4 += PC_SCOPE
-                a5 = mem64[s_ctx + PC_BITS]
+                addr_stack @a0, frame.args
+                t0 = mem64[s_ctx + PC_TOKS]
+                mem64[a0 + ext.PDOA_TOKS] = t0
+                t0 = mem64[s_ctx + PC_NTOKS]
+                mem64[a0 + ext.PDOA_NTOKS] = t0
+                t0 = s_ctx
+                t0 += PC_POS
+                mem64[a0 + ext.PDOA_POS_PTR] = t0
+                t0 = mem64[s_ctx + PC_MID]
+                mem64[a0 + ext.PDOA_MOD] = t0
+                t0 = s_ctx
+                t0 += PC_SCOPE
+                mem64[a0 + ext.PDOA_SCOPE_PTR] = t0
+                t0 = mem64[s_ctx + PC_BITS]
+                mem64[a0 + ext.PDOA_BITS] = t0
                 t0 = mem64[s_ctx + PC_FILE]
-                if_arch aarch64
-                    mov x6, @t0
-                elseif_arch x86
-                    mov qword [rsp], @t0
-                end
+                mem64[a0 + ext.PDOA_FILE] = t0
                 invoke ext.parse_do_block
                 goto .pft_loop
             end

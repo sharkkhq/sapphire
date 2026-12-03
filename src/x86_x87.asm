@@ -13,10 +13,7 @@ EMX_EXT  = 56
 EMX_SIZE = 64
 
 // ============================================================================
-// Portable Contracts (emit_fixed_x87, out_st, disasm_x87; emit_mem_x87 &
-// try_encode remain deferred until WP12 unblocks expr.eval -> x86_enc.resolve_mem
-// -> x86_simd.apply_rm_op; verified standalone on both ABIs in
-// tests/difftest/test_wp15_contracts.sh)
+// Portable Contracts (5/5 in src/x86_x87.asm)
 // ============================================================================
 
 contract emit_fixed_x87
@@ -38,6 +35,37 @@ contract disasm_x87
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 384
     stack_net 0
+end
+if_arch aarch64
+    contract emit_mem_x87
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 768
+        stack_net 0
+    end
+    contract try_encode
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 1024
+        stack_net 0
+    end
+elseif_arch x86
+    contract emit_mem_x87
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 768
+        stack_net 0
+    end
+    contract try_encode
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 1024
+        stack_net 0
+    end
 end
 
 align 4
