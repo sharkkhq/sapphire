@@ -1,32 +1,38 @@
 # Kyogre
 
-**Assembly with machine-checkable contracts, zero-overhead structure, first-class portable GPU shaders, and a self-hosting toolchain that builds natively on x86-64 and AArch64 from one portable-assembly source.**
+**Zero-magic bare-metal assembly, a readable systems language (Hydro), portable GPU shaders, and a pure-assembly debugger — all self-hosting from one portable source.**
 
-Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal assembler, disassembler, ELF64 object generator, portable GPU shader compiler, and proof-backed static advisor — built around one invariant:
+Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal toolchain built around one rule:
 
-> **Abstract notation, never machine behavior.** Every emitted byte, register write, stack frame, and CPU/GPU extension is explicit and deterministic.
+> **Abstract notation, never machine behavior.** Every emitted byte, register write, stack frame, and CPU/GPU instruction is explicit and deterministic.
 
 ---
 
 ## Why Kyogre?
 
-- **Self-Hosting Primary Toolchain (`src/`)** — The primary `./kyogre` assembler, disassembler, ELF64 object writer, portable GPU shader compiler, and `advise` engine is written in Kyogre's portable CPU assembly ([`docs/portable-assembly.md`](docs/portable-assembly.md)): one source that `make` builds as a native x86-64 or AArch64 binary for the build host (`HOST_ABI=sysv_x64|aapcs64`). It is bootstrapped from the C17 Stage-0 seed submodule ([`bootstrap/`](bootstrap/), `sharkkhq/kyogre-c17`) to a byte-identical 3-stage fixed point (`s1 == s2 == s3`) on each host, the x86-64-hosted and AArch64-hosted toolchains produce byte-identical outputs, and every contract in the toolchain is proven by `kyogre advise`.
-- **Machine-Checkable Contracts & CPU-Tier Proofs (`kyogre advise`)** — Declare register inputs/outputs, GP & SIMD clobbers, flags, `stack_max`, `stack_net`, and `noreturn` in `contract` blocks, plus `region ..., requires=avx2+fma3` hardware tiers. `kyogre advise` statically proves or refutes every path (including transitive cross-region calls) without ever silently rewriting a single instruction.
-- **Zero-Overhead Scoped Assembly & Explicit Mechanical Forms** — Write lexical register aliases (`let acc @ x0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, `frame save ... outargs N locals(...)` blocks (including automatic `> 504B` split AArch64 frames), address-only typed reservations, compile-time parameterized `region` emission, and fixed-contract expansions (`addr`, `ldsym`, `movi`, `call [sym] using r`, `tail [sym] using r`, `vcall obj, off using r`, `cstr`, `cmp r, -k`, `bic r, r, imm`) — expanding 1:1 to inspectable output via `--expand`, `--list`, and `--map`.
-- **Flat Binaries *and* Linkable C-Interop ELF64 Objects** — Emit raw boot sectors and bare-metal images by default, or drop straight into GCC/Clang/GNU `ld`/LLD builds with `--format elf64-obj`, declarative `export`/`extern`, explicit section attributes (`alloc`/`write`/`exec`/`nobits`), and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
-- **Full Native SIMD + Contract-Proven Freestanding `std/`** — First-class AArch64 Scalar FP & 128-bit NEON and x86-64 SSE2–SSE4.1 / AVX / AVX2 / FMA3 (assembler + disassembler round-trip), paired with an optional, 0-byte-on-import standard library ([`std/`](std/README.md)) and SIMD math/memory kernels ([`std/simd/`](std/simd/SPEC.md)).
+- **One Self-Hosting Codebase (`src/`)** — `./kyogre` is written in Kyogre's own portable assembly. `make` bootstraps it from the C17 Stage-0 seed (`bootstrap/`) into a native **x86-64** or **AArch64** binary at a byte-identical fixed point (`s1 == s2`), with zero libc and zero runtime dependencies.
+- **Machine-Checkable Contracts (`kyogre advise`)** — Annotate routines with `contract` blocks (inputs, outputs, clobbers, flags, `stack_max`, `stack_net`, `noreturn`) and hardware gates (`requires=avx2+fma3`). `kyogre advise` statically proves or refutes every path without ever rewriting a single instruction.
+- **Zero-Overhead Structure & Portability** — Lexical register aliases (`let acc @ x0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, checked `frame save ... locals(...)` blocks, and `do portable` blocks that emit native x86-64 and AArch64 from one source.
+- **Hydro (`./hydro`)** — A clean, Lua-inspired systems language (written itself in pure portable Kyogre assembly) that compiles straight to readable, contract-proven Kyogre `.asm` for both `aapcs64` and `sysv_x64`.
+- **Assembly-Time Portable GPU Shaders** — Write `shader compute ... end` right alongside your CPU code and emit native **Adreno A7xx (`ir3`)**, **AMD RDNA2/RDNA3**, or **SPIR-V 1.0** at assembly time — no Vulkan, LLVM, or runtime shader compiler required.
+- **Flat Binaries *or* C-Interop ELF64 Objects** — Emit boot sectors and freestanding executables by default, or link seamlessly with GCC/Clang/LD/LLD via `--format elf64-obj`, `export`/`extern`, and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
+- **Defogger (`./defogger`) & Freestanding `std/`** — Ship with a pure-assembly CPU/GPU debugger & time-travel tracer (`tools/defogger/`) plus a zero-byte-on-import standard library (`std/`) with full NEON & AVX2/FMA3 SIMD kernels.
 
 ---
 
-## A Taste of Kyogre
+## Kyogre by Example
+
+### 1. Structured Bare-Metal Assembly with Proven Contracts
+
+Write readable assembly where every instruction maps 1:1 to machine code — then prove your register and stack contracts statically:
 
 ```asm
 bits 64
 
 contract sum_u64
-    inputs x0, x1
-    outputs x0
-    clobbers x1, x2, x3
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1, x2, x3, flags
     stack_max 0
     stack_net 0
 end
@@ -47,54 +53,228 @@ sum_u64:
 ```
 
 ```bash
-kyogre asm --arch aarch64 sum.asm -o sum.bin --list sum.lst     # Exact 1:1 machine code + listing
-kyogre advise --contracts --arch aarch64 sum.asm                # [PROVEN  ] ... stack peak=0, net=0
+./kyogre as --arch aarch64 sum.asm -o sum.bin --list sum.lst
+./kyogre advise --contracts --strict --arch aarch64 sum.asm
 ```
+
+### 2. Write Once for x86-64 and AArch64 (`do portable`)
+
+Use ABI-profile registers (`abi.arg0`, `abi.ret0`, `abi.s0`) inside `do portable` to build native binaries for both architectures from a single source file:
+
+```asm
+contract cstr_eq
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+
+cstr_eq:
+    do portable
+        let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
+        let res @ abi.ret0
+        repeat
+            ca = mem8[a]
+            cb = mem8[b]
+            if ca:32 == cb:32 then
+                if ca:32 == 0 then
+                    res = 1
+                    ret
+                end
+            else
+                break
+            end
+            a += 1
+            b += 1
+        until ca:32 == 0
+        res = 0
+        ret
+    end
+```
+
+```bash
+./kyogre as --abi sysv_x64 cstr_eq.asm -o cstr_eq_x64.bin
+./kyogre as --abi aapcs64  cstr_eq.asm -o cstr_eq_a64.bin
+```
+
+### 3. First-Class Portable GPU Shaders
+
+Declare a compute shader directly in your `.asm` file (0 bytes at declaration) and lower it at assembly time to native GPU machine code or SPIR-V:
+
+```asm
+shader compute xor_rgba, local=(8, 8, 1)
+    buffer fb @ 0
+    uniform width @ 0
+
+    let gx @ v0, gy @ v1, w @ v2, off @ v3
+    let x  @ v4, g8 @ v5, b16 @ v6, px @ v7
+
+    gx  = global_id.x
+    gy  = global_id.y
+    w   = width
+    off = gy * w
+    off = off + gx
+    off = off << 2
+
+    x   = gx ^ gy
+    g8  = gy << 8
+    px  = gx | g8
+    b16 = x << 16
+    px  = px | b16
+    px  = px | 0xff000000
+
+    store32 fb[off], px
+    end_shader
+end
+
+// Emit native GPU instructions + compile-time metadata (k_xor.SIZE, k_xor.FULLREGS, ...)
+k_xor:
+    emit xor_rgba as amd_rdna2    // or: adreno_a7xx, amd_rdna3, spirv10, shader_ir
+```
+
+---
+
+## Hydro by Example
+
+Want high-level ergonomics without giving up predictability or inspectable assembly? **Hydro** gives you explicit types, value structs, pointers, and compile-time layout assertions — and compiles directly to clean, contract-annotated portable Kyogre `.asm`.
+
+### 1. Structs, Pointers & Compile-Time Layout Proofs
+
+```lua
+struct Point
+    x: u64
+    y: u64
+end
+
+const assert(sizeof(Point) == 16)
+const assert(alignof(Point) == 8)
+const assert(offsetof(Point, y) == 8)
+
+function translate(p: *Point, dx: u64, dy: u64)
+    p.x += dx
+    p.y += dy
+end
+
+export "c" function move_origin(): u64
+    local pt: Point
+    pt.x = 3
+    pt.y = 7
+    translate(&pt, 4, 6)
+    return pt.x + pt.y   -- 20
+end
+```
+
+### 2. Loops, Recursion & Bitwise Operations
+
+```lua
+const TARGET: u64 = 55
+
+function fib(n: u64): u64
+    if n <= 1 then
+        return n
+    end
+    return fib(n - 1) + fib(n - 2)
+end
+
+function sum_without_two(n: u64): u64
+    local acc: u64 = 0
+    for i in 0 ..< n do
+        if i == 2 then
+            continue
+        end
+        acc += i
+    end
+    return acc
+end
+
+export "c" function hydro_main(): u64
+    if fib(10) ~= TARGET then
+        return 1
+    end
+    return sum_without_two(6)   -- 13
+end
+```
+
+### Compile, Prove & Assemble Hydro
+
+```bash
+./hydro check   app.hydro                         # Type, layout & definite-init check
+./hydro compile app.hydro -o app.asm              # Emit readable portable Kyogre .asm
+./kyogre advise --abi sysv_x64 --contracts --strict app.asm
+./kyogre as     --abi sysv_x64 --format elf64-obj app.asm -o app.o
+```
+
+Both AArch64-hosted and x86-64-hosted `./hydro` binaries emit **byte-identical** `.asm` output.
 
 ---
 
 ## Quick Start
 
 ```bash
-make                # Bootstrap & verify the native self-hosted binary (./kyogre) for this host via bootstrap/kyogre
-make check          # Fast per-change gate (~45 s, parallel); see docs/testing.md
-make check-full     # Everything, incl. Defogger/GPU/fuzz/full ISA audits (~2–3 min, parallel)
-make rebuild        # Self-compile ./kyogre directly using ./kyogre (zero C compiler needed)
-make test           # Run C17 bootstrap unit tests + clang/GNU objdump oracle checks via ./kyogre
-make test-selfhost  # Run 16-section self-hosting 3-stage fixed point & parity suite
-make test-std       # Run freestanding std/ dual-arch parity & native runtime tests
-make test-obj       # Run GCC/Clang/GNU ld/LLD PIE & shared-library interop tests
-make test-simd      # Run FP/NEON/AVX2/FMA3 oracle, guard-page, ABI & edge-case tests
-make test-gfx       # Run Direct3D 12 + Vulkan + SPIR-V 1.0 composability, contract & PE32+ parity tests
-make test-gpu       # Run Adreno PM4, portable shader compute/3D raytracer & live silicon tests
-make test-abi       # Run --abi profiles, *_abixyz.asm selection, alias, XMM frames, layout=c & E2E tests
-make hydro          # Build the pure-assembly Hydro compiler (./hydro) natively for this host
-make test-hydro     # Run Hydro strict dual-ABI contract proofs, cross-host identity & E2E tests
+make                # Bootstrap & verify native ./kyogre (HOST_ABI=sysv_x64 or aapcs64)
+make hydro          # Build the pure-assembly Hydro compiler (./hydro)
+make defogger       # Build the pure-assembly CPU/GPU debugger (./defogger)
+make rebuild        # Self-compile ./kyogre using ./kyogre (no C compiler needed)
 ```
 
-## CLI
+### Testing
 
 ```bash
-# Assemble flat binary (default) or relocatable ELF64 object
-kyogre asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [--gc] \
-           [--format raw|elf64-obj] [-I <dir>] [-D <NAME=VAL>] \
-           [--map <file>] [--list <file>] <input.asm> [-o <output>]
-
-# Disassemble raw binary to listing or re-assemblable source
-kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]
-
-# Static contract verification, CPU feature hygiene, and proven optimization checks (read-only)
-kyogre advise [--arch x86|aarch64] [--contracts] [--explain] [--intent] [--hide <rule>] <input.asm>
+make check          # Fast parallel verification gate (~1–3 min)
+make check-full     # Full pre-push gate (adds Defogger, GPU, GFX, fuzz, full ISA audits)
+make test-hydro     # Hydro dual-ABI contract proofs, cross-host identity & E2E tests
+make test-defogger  # Defogger pure-assembly debugger test suites
+make test-selfhost  # 3-stage self-hosting fixed point & cross-host parity suite
+make test-std       # Freestanding std/ dual-arch parity & runtime tests
+make test-simd      # NEON & AVX2/FMA3 oracle, guard-page & ABI tests
+make test-gpu       # Adreno/AMD/SPIR-V portable shader & GPU tests
 ```
 
-## Layout
+---
 
-| Path | Contents |
+## CLI Cheat Sheet
+
+```bash
+# Assemble flat binary (default) or linkable ELF64 object
+kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>] \
+              [-D <NAME[=VAL]>] [--gc] [--expand] [--format raw|elf64-obj] \
+              [--map <file>] [--list <file>] [--kdbg <file>] [--depfile <file>] \
+              <input.asm> [-o <output>]
+
+# Disassemble raw binary to listing or re-assemblable source
+kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] \
+           <input.bin> [-o <output.asm>]
+
+# Prove contracts, CPU feature tiers, and static hygiene (read-only)
+kyogre advise [--arch x86|aarch64] [--abi <profile>] [--contracts] [--strict] \
+              [--explain] [--intent] [--hide <rule>] <input.asm>
+
+# Compile or validate Hydro source
+hydro compile <in.hydro> [-o <out.asm>] [--abi aapcs64|sysv_x64]
+hydro check|parse|lex <in.hydro>
+```
+
+---
+
+## Repository Map
+
+| Path | What lives here |
 | --- | --- |
-| [`src/`](src/) | C17 reference toolchain (`kyogre`) |
-| [`selfhost/`](selfhost/) | Self-hosting freestanding AArch64 Linux ELF64 toolchain (`kyogre-selfhost`) |
-| [`std/`](std/) | Optional layered freestanding standard library & SIMD kernels (AArch64 + x86-64) |
-| [`tools/defogger/`](tools/defogger/) | Defogger — pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`make defogger`) |
-| [`tools/hydro/`](tools/hydro/) | Hydro — pure portable Kyogre-assembly compiler for the Hydro language (`make hydro`, [`docs/hydro-language.md`](docs/hydro-language.md)) |
-| [`tests/`](tests/) | Unit, ASan/UBSan, clang/GNU oracle, bootstrap, ELF64 interop & SIMD test suites |
-| [`docs/`](docs/) | Core language ([`bare-metal-assembly.md`](docs/bare-metal-assembly.md)), scoped extensions ([`scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md)), ABI profiles & notation ([`abi-profiles.md`](docs/abi-profiles.md)), and advisor ([`assembly-guidance.md`](docs/assembly-guidance.md)) specs |
+| [`src/`](src/) | Self-hosted portable-assembly toolchain (`./kyogre`) — assembler, disassembler, ELF64 writer, GPU shader compiler, and `advise` engine |
+| [`bootstrap/`](bootstrap/) | C17 Stage-0 seed submodule (`sharkkhq/kyogre-c17`) used for initial bootstrapping |
+| [`tools/hydro/`](tools/hydro/) | Pure-assembly Hydro compiler (`./hydro`, [`tools/hydro/README.md`](tools/hydro/README.md)) |
+| [`tools/defogger/`](tools/defogger/) | Pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`./defogger`, [`tools/defogger/README.md`](tools/defogger/README.md)) |
+| [`std/`](std/) | Optional zero-byte-on-import standard library: OS, ABI, SIMD, crypto, JSON, net, GFX & GPU runtimes ([`std/README.md`](std/README.md)) |
+| [`examples/`](examples/) | Real-world bare-metal apps: Aquarium GPU shader showcase, raytracers, PBR viewers, Vulkan/D3D12, HTTP & crypto |
+| [`tests/`](tests/) | Oracle, self-host, Hydro, Defogger, SIMD, GPU, ELF64 interop, difftest & fuzz suites |
+| [`docs/`](docs/) | Full specifications and guides (see below) |
+
+### Key Documentation
+
+- **Kyogre Language & ABI:** [`docs/bare-metal-assembly.md`](docs/bare-metal-assembly.md) · [`docs/scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md) · [`docs/abi-profiles.md`](docs/abi-profiles.md) · [`docs/portable-assembly.md`](docs/portable-assembly.md)
+- **Contracts & Static Analysis:** [`docs/assembly-guidance.md`](docs/assembly-guidance.md)
+- **Hydro Language:** [`docs/hydro-language.md`](docs/hydro-language.md) · [`docs/hydro-vs-assembly.md`](docs/hydro-vs-assembly.md) · [`docs/hydro-shaders.md`](docs/hydro-shaders.md)
+- **GPU Shaders & Stdlib:** [`docs/portable-gpu-shaders.md`](docs/portable-gpu-shaders.md) · [`std/README.md`](std/README.md) · [`std/simd/SPEC.md`](std/simd/SPEC.md)
+- **Defogger Debugger:** [`docs/defogger/architecture.md`](docs/defogger/architecture.md) · [`docs/defogger/ROADMAP.md`](docs/defogger/ROADMAP.md)
+- **Testing & ISA Coverage:** [`docs/testing.md`](docs/testing.md) · [`docs/fuzzing.md`](docs/fuzzing.md) · [`docs/isa-coverage/`](docs/isa-coverage/)
