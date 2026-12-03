@@ -8,7 +8,7 @@ entry:
 frame save rbx, locals(tmp: u64), align 16
     mov rbx, rdi
     mov qword [rsp + frame.tmp], rbx
-do
+do native
     let n @ rcx
     n = 3
     while n ~= 0 do

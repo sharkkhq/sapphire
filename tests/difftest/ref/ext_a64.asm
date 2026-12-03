@@ -231,7 +231,7 @@ ext_push_scope:
 
 // pop_scope(x0=ctx)
 ext_pop_scope:
-    do
+    do native
         let n @ x1
         ldr x1, [x0, EC_MARK_LEN]
         if n ~= 0 then
@@ -260,7 +260,7 @@ ext_push_loop:
 
 // pop_loop(x0=ctx)
 ext_pop_loop:
-    do
+    do native
         let n @ x3
         ldr x3, [x0, EC_LOOP_LEN]
         if n ~= 0 then
@@ -276,7 +276,7 @@ ext_pop_loop:
 ext_is_syntax_word:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
-    do
+    do native
         let name @ x19, tbl @ x20, entry @ x1, res @ x0
         name = res
         adr x20, ext_sw_tbl
@@ -332,7 +332,7 @@ ext_find_alias:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
-    do
+    do native
         let ctx @ x19, name @ x20, idx @ x21
         let res @ x0, arg1 @ x1
         ctx = res

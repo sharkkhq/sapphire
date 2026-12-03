@@ -296,7 +296,7 @@ echo "=== 3. assert_distinct Parity Suite (do & do portable) ==="
 cat > "$TMP/ad_motivating.asm" <<'EOF'
 bits 64
 load_or_zero:
-    do
+    do native
         let addr_in @ abi.arg0, result @ abi.ret0
         assert_distinct addr_in, result
         result = 0
@@ -310,7 +310,7 @@ check_neg_exact "$SELF" ad "ad motivating (aapcs64)" --target aapcs64 "$TMP/ad_m
 cat > "$TMP/ad_ret1_arg1.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct abi.ret1, abi.arg1
     end
     ret
@@ -321,7 +321,7 @@ check_neg_exact "$SELF" ad "ad ret1/arg1 (aapcs64)" --target aapcs64 "$TMP/ad_re
 cat > "$TMP/ad_ret1_arg2.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct abi.ret1, abi.arg2
     end
     ret
@@ -332,7 +332,7 @@ check_neg_exact "$SELF" ad "ad ret1/arg2 (sysv_x64)" --target sysv_x64 "$TMP/ad_
 cat > "$TMP/ad_w2_x2.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct w2, x2
     end
     ret
@@ -342,7 +342,7 @@ check_neg_exact "$SELF" ad "ad w2/x2 (aarch64)" --target aarch64 "$TMP/ad_w2_x2.
 cat > "$TMP/ad_alias_w2.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let p @ x2
         assert_distinct p, w2
     end
@@ -353,7 +353,7 @@ check_neg_exact "$SELF" ad "ad p/w2 (aapcs64)" --target aapcs64 "$TMP/ad_alias_w
 cat > "$TMP/ad_colon32.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let p @ x2
         assert_distinct p:32, x2
     end
@@ -364,7 +364,7 @@ check_neg_exact "$SELF" ad "ad p:32/x2 (aapcs64)" --target aapcs64 "$TMP/ad_colo
 cat > "$TMP/ad_eax_rax.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct eax, rax
     end
     ret
@@ -374,7 +374,7 @@ check_neg_exact "$SELF" ad "ad eax/rax (x86)" --target x86 "$TMP/ad_eax_rax.asm"
 cat > "$TMP/ad_ah_rax.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct ah, rax
     end
     ret
@@ -384,7 +384,7 @@ check_neg_exact "$SELF" ad "ad ah/rax (sysv_x64)" --target sysv_x64 "$TMP/ad_ah_
 cat > "$TMP/ad_eax_rdx_ok.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct eax, rdx
     end
     ret
@@ -394,7 +394,7 @@ check_pos "$SELF" ad "ad eax/rdx (x86)" --target x86 "$TMP/ad_eax_rdx_ok.asm"
 cat > "$TMP/ad_three_ok.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let a @ abi.arg0, b @ abi.arg1, c @ abi.arg2
         assert_distinct a, b, c
     end
@@ -406,7 +406,7 @@ check_pos "$SELF" ad "ad three_ok (aapcs64)" --target aapcs64 "$TMP/ad_three_ok.
 cat > "$TMP/ad_three_bad_ac.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let a @ abi.arg0, b @ abi.arg1, c @ abi.ret0
         assert_distinct a, b, c
     end
@@ -418,7 +418,7 @@ check_neg_exact "$SELF" ad "ad three_bad_ac (aapcs64)" --target aapcs64 "$TMP/ad
 cat > "$TMP/ad_three_bad_bc.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let a @ abi.arg0, b @ abi.arg2, c @ abi.ret1
         assert_distinct a, b, c
     end
@@ -430,7 +430,7 @@ check_neg_exact "$SELF" ad "ad three_bad_bc (sysv_x64)" --target sysv_x64 "$TMP/
 cat > "$TMP/ad_unk_ident.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let a @ abi.arg0
         assert_distinct a, nope
     end
@@ -441,7 +441,7 @@ check_neg_exact "$SELF" ad "ad unk_ident (sysv_x64)" --target sysv_x64 "$TMP/ad_
 cat > "$TMP/ad_unk_abi.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct abi.arg6, abi.ret0
     end
     ret
@@ -451,7 +451,7 @@ check_neg_exact "$SELF" ad "ad unk_abi (sysv_x64)" --target sysv_x64 "$TMP/ad_un
 cat > "$TMP/ad_wrong_arch.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct x0, rax
     end
     ret
@@ -461,7 +461,7 @@ check_neg_exact "$SELF" ad "ad wrong_arch (x86)" --target x86 "$TMP/ad_wrong_arc
 cat > "$TMP/ad_one_arg.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         assert_distinct rax
     end
     ret
@@ -471,7 +471,7 @@ check_neg_exact "$SELF" ad "ad one_arg (x86)" --target x86 "$TMP/ad_one_arg.asm"
 cat > "$TMP/ad_scope_oob.asm" <<'EOF'
 bits 64
 f:
-    do
+    do native
         let outer @ abi.arg0
         if outer ~= 0 then
             let inner @ abi.arg1

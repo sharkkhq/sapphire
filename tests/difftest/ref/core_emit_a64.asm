@@ -335,7 +335,7 @@ assemble_file:
     bl sys.diag_err
     b .em_nx
 .em_do_emit:
-    do
+    do native
         let stmt @ x24, kind @ x2, arch @ x3
         kind = mem64[stmt + kyogre.Stmt.kind]
         match kind

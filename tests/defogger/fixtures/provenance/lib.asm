@@ -19,7 +19,7 @@ end
 
 region text
 add_scaled:
-do
+do native
     let a @ rdi, b @ rsi, acc @ rax, tmp @ rcx
     acc = a
     tmp = b

@@ -1,6 +1,6 @@
 // Native AArch64 golden for strlen (36 bytes, exact copy of src/sys.asm strlen)
 strlen:
-    do
+    do native
         let start @ x0, p @ x1, ch @ x2
         p = start
         ch = mem8[p]

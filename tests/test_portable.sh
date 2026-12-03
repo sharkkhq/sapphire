@@ -706,9 +706,9 @@ for prof in aapcs64 sysv_x64; do
         "$KY" build --target "$prof" "$FIX/neg_copy_elide_phys_dst.asm"
     expect_fail ":= phys rhs ($prof)" "physical register not allowed in portable block outside native arm" \
         "$KY" build --target "$prof" "$FIX/neg_copy_elide_phys_rhs.asm"
-    expect_fail ":= outside portable ($prof)" "':=' is only allowed inside 'do portable' blocks" \
+    expect_fail ":= outside portable ($prof)" "':=' is only allowed inside portable 'do' blocks" \
         "$KY" build --target "$prof" "$FIX/neg_copy_elide_nonport.asm"
-    expect_fail ":32 := outside portable ($prof)" "':=' is only allowed inside 'do portable' blocks" \
+    expect_fail ":32 := outside portable ($prof)" "':=' is only allowed inside portable 'do' blocks" \
         "$KY" build --target "$prof" "$FIX/neg_copy_elide_nonport_w32.asm"
     expect_fail ":= imm rhs ($prof)" "malformed assignment right-hand side" \
         "$KY" build --target "$prof" "$FIX/neg_copy_elide_imm.asm"

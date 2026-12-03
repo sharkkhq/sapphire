@@ -131,7 +131,7 @@ write_fd:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     str x21, [sp, 32]
-    do
+    do native
         let fd @ x19, buf @ x20, rem @ x21
         let a0 @ x0, a1 @ x1, a2 @ x2
         fd = a0
@@ -160,7 +160,7 @@ write_fd:
 
 // strlen(x0=s) -> x0=len
 strlen:
-    do
+    do native
         let start @ x0, p @ x1, ch @ x2
         p = start
         ch = mem8[p]
@@ -195,7 +195,7 @@ write_cstr:
 write_dec:
     stp x29, x30, [sp, -64]!
     str x19, [sp, 16]
-    do
+    do native
         let fd @ x19, a0 @ x0, val @ x1
         let ptr @ x2, end_p @ x3, is_neg @ x4, q @ x6
         fd = a0
@@ -530,7 +530,7 @@ out_hex:
 // out_hex_raw(x0=u64 val) — minimal hex without 0x prefix
 out_hex_raw:
     stp x29, x30, [sp, -48]!
-    do
+    do native
         let val @ x0, ptr @ x1, end_p @ x2
         let nib @ x4, ch @ x5, mask @ x6
         add x1, sp, 40
@@ -557,7 +557,7 @@ out_hex_raw:
 out_hex_pad:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
-    do
+    do native
         let val @ x19, rem @ x20
         let a0 @ x0, a1 @ x1, sh @ x3, nib @ x4, mask @ x5
         val = a0
@@ -583,7 +583,7 @@ out_hex_pad:
 // out_dec(x0=signed i64)
 out_dec:
     stp x29, x30, [sp, -48]!
-    do
+    do native
         let val @ x0, ptr @ x1, end_p @ x2, is_neg @ x3, q @ x5
         add x1, sp, 44
         end_p = ptr
@@ -637,7 +637,7 @@ align 4
 
 // streq(x0=a, x1=b) -> x0=1 if equal, 0 otherwise
 streq:
-    do
+    do native
         let a @ x0, b @ x1, ca @ x2, cb @ x3
         repeat
             ca = mem8[a]
@@ -730,7 +730,7 @@ strndup:
 strdup_lower:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
-    do
+    do native
         let src @ x19, len @ x20
         let dst @ x0, p @ x1, ch @ x2
         src = dst
@@ -796,7 +796,7 @@ is_ident_char:
 is_valid_ident:
     stp x29, x30, [sp, -32]!
     str x19, [sp, 16]
-    do
+    do native
         let p @ x19, ch @ x0
         p = ch
         ch = mem8[p]
@@ -1145,7 +1145,7 @@ diag_err:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     str x21, [sp, 32]
-    do
+    do native
         let file @ x19, line @ x20, msg @ x21
         let a0 @ x0, a1 @ x1, a2 @ x2, errs @ x3
         file = a0

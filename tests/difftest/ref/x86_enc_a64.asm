@@ -123,7 +123,7 @@ align 4
 parse_reg:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
-    do
+    do native
         let name @ x19, tbl @ x20, entry @ x1, res @ x0
         name = res
         adr x20, reg_tbl
@@ -453,7 +453,7 @@ is_gp:
 parse_cc:
     stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
-    do
+    do native
         let name @ x19, tbl @ x20, entry @ x1, res @ x0
         name = res
         adr x20, .cc_tbl

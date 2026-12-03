@@ -300,7 +300,7 @@ bits 64
 entry:
 	mov rax, 1
 	mov rax, -1
-	do
+	do native
 		let n @ rcx
 		repeat
 			sub rcx, 1
@@ -336,7 +336,7 @@ test -s "$TMP/adv_bad.err"
 cat > "$TMP/adv_a64.asm" <<'EOF'
 bits 64
 scan:
-	do
+	do native
 		let n @ x1
 		repeat
 			sub x1, x1, #1

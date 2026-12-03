@@ -8589,8 +8589,8 @@ parse_do_block:
             t0 += 1
             mem64[t1] = t0
 
-            // Check optional `portable` profile keyword after `do`
-            is_port = 0
+            // Portable by default; `do native` selects arch-specific scoped mode; `do portable` kept temporarily
+            is_port = 1
             a2 = mem64[args + PDOA_NTOKS]
             if t0 <s a2 then
                 a0 = mem64[args + PDOA_TOKS]
@@ -8599,28 +8599,45 @@ parse_do_block:
                 t0 = mem64[r0 + kyogre.TK_KIND]
                 if t0 == kyogre.TOK_IDENT then
                     a0 = mem64[r0 + kyogre.TK_TEXT]
-                    addr.near @a1, ext_kw_portable
+                    addr.near @a1, ext_kw_native
                     invoke sys.streq
                     if r0 ~= 0 then
                         t1 = mem64[args + PDOA_POS_PTR]
                         t0 = mem64[t1]
                         t0 += 1
                         mem64[t1] = t0
-                        is_port = 1
-                        t0 = mem64[state + kyogre.ST_ABI]
-                        if t0 ~= kyogre.ABI_AAPCS64 then
-                            if t0 ~= kyogre.ABI_SYSV_X64 then
-                                a0 = mem64[args + PDOA_FILE]
-                                a1 = do_line
-                                addr.near @a2, ext_m_port_abi
-                                invoke sys.diag_err
-                                a0 = mem64[args + PDOA_TOKS]
-                                a1 = mem64[args + PDOA_NTOKS]
-                                a2 = mem64[args + PDOA_POS_PTR]
-                                invoke core.skip_eol
-                                goto .ret
-                            end
+                        is_port = 0
+                    else
+                        t1 = mem64[args + PDOA_POS_PTR]
+                        a1 = mem64[t1]
+                        a0 = mem64[args + PDOA_TOKS]
+                        invoke lexer.tok_ptr
+                        a0 = mem64[r0 + kyogre.TK_TEXT]
+                        addr.near @a1, ext_kw_portable
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t1 = mem64[args + PDOA_POS_PTR]
+                            t0 = mem64[t1]
+                            t0 += 1
+                            mem64[t1] = t0
+                            is_port = 1
                         end
+                    end
+                end
+            end
+            if is_port ~= 0 then
+                t0 = mem64[state + kyogre.ST_ABI]
+                if t0 ~= kyogre.ABI_AAPCS64 then
+                    if t0 ~= kyogre.ABI_SYSV_X64 then
+                        a0 = mem64[args + PDOA_FILE]
+                        a1 = do_line
+                        addr.near @a2, ext_m_port_abi
+                        invoke sys.diag_err
+                        a0 = mem64[args + PDOA_TOKS]
+                        a1 = mem64[args + PDOA_NTOKS]
+                        a2 = mem64[args + PDOA_POS_PTR]
+                        invoke core.skip_eol
+                        goto .ret
                     end
                 end
             end
@@ -10890,6 +10907,7 @@ ext_kw_zext8:    byte "zext8", 0
 ext_kw_zext16:   byte "zext16", 0
 ext_kw_abi:      byte "abi", 0
 ext_kw_portable: byte "portable", 0
+ext_kw_native:   byte "native", 0
 ext_kw_frame:    byte "frame", 0
 ext_kw_stack:    byte "stack", 0
 ext_kw_ret:      byte "ret", 0
@@ -11040,7 +11058,7 @@ ext_m_bad_imm:    byte "expected nonnegative integer literal or active alias", 0
 ext_m_imm_rng:    byte "immediate operand out of single-instruction range", 0
 ext_m_bad_sh:     byte "shift count must be an integer literal in 0..63", 0
 ext_m_bad_rhs:    byte "malformed assignment right-hand side", 0
-ext_m_coloneq_np: byte "':=' is only allowed inside 'do portable' blocks", 0
+ext_m_coloneq_np: byte "':=' is only allowed inside portable 'do' blocks", 0
 ext_m_bad_flag:   byte "invalid flag guard (expected flags.z/c/n/v or ~flags.z/c/n/v)", 0
 ext_m_cmp_sign:   byte "ordered comparison requires explicit signedness (<u, <=u, >u, >=u, <s, <=s, >s, >=s)", 0
 ext_m_guard_kw:   byte "missing expected 'then' or 'do' after guard", 0
@@ -11072,7 +11090,7 @@ align 4
 ext_x64_reg_tbl:
     byte "rax",0, "rcx",0, "rdx",0, "rbx",0, "rsp",0, "rbp",0, "rsi",0, "rdi",0
     byte "r8",0,0, "r9",0,0, "r10",0, "r11",0, "r12",0, "r13",0, "r14",0, "r15",0
-ext_m_port_abi:   byte "'do portable' requires --abi aapcs64 or --abi sysv_x64", 0
+ext_m_port_abi:   byte "'do' requires --target aapcs64 or --target sysv_x64 (use 'do native' for arch-specific scoped blocks)", 0
 ext_m_port_role:  byte "unavailable or unsupported ABI role in portable block", 0
 ext_m_port_phys:  byte "physical register not allowed in portable block outside native arm", 0
 ext_m_port_flag:  byte "flag guards ('flags.*') are not allowed in portable blocks", 0

@@ -207,7 +207,7 @@ echo "=== 6. Self-Hosted Scoped Assembly Extensions (Core + Stage 1/2/3) ==="
 cat > "$TMP/add_bytes_x64.asm" <<'EOF'
 bits 64
 add_bytes:
-    do
+    do native
         let dst @ rdi
         let ptr @ rsi
         let len @ rdx
@@ -233,7 +233,7 @@ test "$(wc -c < "$TMP/ab_x64_sh.bin")" -eq 28
 cat > "$TMP/add_bytes_a64.asm" <<'EOF'
 bits 64
 add_bytes:
-    do
+    do native
         let dst @ x0
         let ptr @ x1
         let len @ x2
@@ -259,7 +259,7 @@ test "$(wc -c < "$TMP/ab_a64_sh.bin")" -eq 28
 cat > "$TMP/ext_all_x64.asm" <<'EOF'
 bits 64
 fn:
-    do
+    do native
         let a @ rax
         let b @ rcx
         let p @ rsi
@@ -316,7 +316,7 @@ cmp "$TMP/ext_x64_sh.bin" "$TMP/ext_x64_c.bin"
 cat > "$TMP/ext_all_a64.asm" <<'EOF'
 bits 64
 fn:
-    do
+    do native
         let a @ x0
         let b @ x1
         let p @ x2
@@ -377,7 +377,7 @@ bits 64
 OFF = 16
 K = 42
 fn:
-    do
+    do native
         let a @ rax, b @ rcx, p @ rsi
         a = 0
         a = K
@@ -456,7 +456,7 @@ cat > "$TMP/ext_ergo_a64.asm" <<'EOF'
 OFF = 16
 K = 42
 fn:
-    do
+    do native
         let a @ x0, b @ x1, p @ x2
         a = 0
         a = K
@@ -599,14 +599,14 @@ cat > "$TMP/inc_dir/helper.asm" <<'EOF'
 include once "shared.asm" as sh
 helper_fn:
     if_arch aarch64
-        do
+        do native
             let p @ x0, v @ x1
             v = mem64[p + sh.Pair.first]
             v += sh.Kind.ONE
             ret
         end
     else
-        do
+        do native
             let p @ rdi, v @ rax
             v = mem64[p + sh.Pair.first]
             v += sh.Kind.ONE
@@ -672,14 +672,14 @@ end
 region text
     if_arch aarch64
         get_len:
-            do
+            do native
                 let s @ x0
                 s = mem64[s + Span.len]
                 ret
             end
     elseif_arch x86_64
         get_len:
-            do
+            do native
                 let s @ rdi, out @ rax
                 out = mem64[s + Span.len]
                 ret
@@ -1477,7 +1477,7 @@ echo "=== 17. Selfhost expand Verb (AArch64 + x86-64, standalone, does not write
 cat > "$TMP/exp_test.asm" << 'EOF'
 fn:
     frame save x30, x19
-        do
+        do native
             let n @ x0, acc @ x19
             acc = 0
             while n ~= 0 do
@@ -1530,7 +1530,7 @@ vec_acc:
     add x1, x1, 8
     subs x2, x2, 1
     b.ne .vlp
-    do
+    do native
         let k @ x6
         match k
             when 1 then
@@ -1590,7 +1590,7 @@ cat > "$TMP/exp_obj.asm" << 'EOF'
 export fn_exp, function
 region text, alloc, exec
 fn_exp:
-    do
+    do native
         let a @ x0
         a = a + 1
         ret
@@ -1612,7 +1612,7 @@ org 0x400000
 region r_code
     byte 0x90, 0x90, 0x90, 0x90
 fn_reg_rep:
-    do
+    do native
         let n @ rcx
         repeat
             n = n - 1
@@ -1644,7 +1644,7 @@ fi
 cat > "$TMP/raw_do_x64.asm" << 'EOF'
 bits 64
 fn_raw:
-    do
+    do native
         let n @ rcx
     .lp:
         sub rcx, 1

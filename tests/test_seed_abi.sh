@@ -323,7 +323,7 @@ end
 
 region text
 sum_u64:
-    do
+    do native
         let ptr @ abi.arg0, n @ abi.arg1, acc @ abi.t0, v @ abi.t1, out @ abi.ret0
         acc = 0
         while n ~= 0 do
@@ -385,7 +385,7 @@ contract xabi_fn
 end
 xabi_fn:
     frame save abi.lr, abi.s0, outargs abi.SHADOW_SIZE, locals(slot: u64) align 16
-        do
+        do native
             let in0 @ abi.arg0, saved @ abi.s0, out0 @ abi.ret0
             saved = in0
             saved += 7
@@ -525,7 +525,7 @@ contract test_ext
     stack_net 0
 end
 helper:
-    do
+    do native
         let a @ abi.arg0, out @ abi.ret0
         out = a
         out += 1
@@ -533,7 +533,7 @@ helper:
     ret
 test_ext:
     frame save abi.lr, abi.s0, outargs abi.SHADOW_SIZE align 16
-        do
+        do native
             let p @ abi.arg0, idx @ abi.arg1, acc @ abi.s0, t @ abi.t0, out @ abi.ret0
             acc = smem8[p]
             t = smem16[p + idx * 2]
@@ -611,7 +611,7 @@ end
 region text
 eval_items:
     frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs abi.SHADOW_SIZE align 16
-        do
+        do native
             let arr @ abi.s0, n @ abi.s1, acc @ abi.s2, t @ abi.t0, arg0 @ abi.arg0, arg1 @ abi.arg1, out @ abi.ret0
             arr = arg0
             n = arg1
