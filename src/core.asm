@@ -1849,6 +1849,8 @@ resolve_sym:
 
         .rs_const:
             t0 = mem64[s_sym + kyogre.SM_EVAL_ST]
+            t1 = mem64[state + kyogre.ST_EVAL_GEN]
+            t0 -= t1
             if t0 == 2 then
                 r0 = mem64[s_sym + kyogre.SM_CACHE_LO]
                 a1 = mem64[s_sym + kyogre.SM_CACHE_HI]
@@ -1860,8 +1862,8 @@ resolve_sym:
                 goto .rs_diag_fail
             end
 
-            t0 = 1
-            mem64[s_sym + kyogre.SM_EVAL_ST] = t0
+            t1 |= 1
+            mem64[s_sym + kyogre.SM_EVAL_ST] = t1
 
             t0 = mem64[state + kyogre.ST_CUR_MOD]
             mem64[stack + frame.sv_mod] = t0
@@ -1945,7 +1947,8 @@ resolve_sym:
                 mem64[s_sym + kyogre.SM_CACHE_LO] = r0
                 mem64[s_sym + kyogre.SM_CACHE_HI] = a1
                 mem64[s_sym + kyogre.SM_CACHE_FLG] = a2
-                t0 = 2
+                t0 = mem64[state + kyogre.ST_EVAL_GEN]
+                t0 |= 2
                 mem64[s_sym + kyogre.SM_EVAL_ST] = t0
             end
 
@@ -2357,23 +2360,10 @@ align 4
 
 reset_const_caches:
     do portable
-        let syms @ abi.arg0, len @ abi.arg1, i @ abi.arg2
-        let stride @ abi.arg3, cur @ abi.arg4, k @ abi.t0
-        syms = mem64[state + kyogre.ST_SYMS]
-        len = mem64[state + kyogre.ST_SYM_LEN]
-        i = 0
-        stride = kyogre.SM_SIZE
-        while i <s len do
-            cur = i
-            cur *= stride
-            cur += syms
-            k = mem64[cur + kyogre.SM_KIND]
-            if k == kyogre.SYM_CONST then
-                k = 0
-                mem64[cur + kyogre.SM_EVAL_ST] = k
-            end
-            i += 1
-        end
+        let t0 @ abi.t0
+        t0 = mem64[state + kyogre.ST_EVAL_GEN]
+        t0 += 4
+        mem64[state + kyogre.ST_EVAL_GEN] = t0
         ret
     end
 

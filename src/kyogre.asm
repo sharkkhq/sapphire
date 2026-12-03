@@ -224,8 +224,9 @@ struct State
     expand_notes:    u64
     expand_note_len: u64
     expand_note_cap: u64
+    eval_gen:        u64
 end
-assert State.SIZE == 1000
+assert State.SIZE == 1008
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -352,6 +353,7 @@ ST_PCHK_CAP        = State.port_chk_cap
 ST_EXPAND_NOTES    = State.expand_notes
 ST_EXPAND_NOTE_LEN = State.expand_note_len
 ST_EXPAND_NOTE_CAP = State.expand_note_cap
+ST_EVAL_GEN        = State.eval_gen
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

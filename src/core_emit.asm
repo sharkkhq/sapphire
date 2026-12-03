@@ -774,7 +774,10 @@ assemble_file:
                 goto .cc_nx
             end
             t0 = mem64[p3 + kyogre.SM_EVAL_ST]
-            if t0 ~= 0 then
+            t1 = mem64[state + kyogre.ST_EVAL_GEN]
+            t0 -= t1
+            t0 -= 1
+            if t0 <u 2 then
                 goto .cc_nx
             end
             t0 = mem64[state + kyogre.ST_GC_ENABLED]
@@ -796,7 +799,8 @@ assemble_file:
                     goto .cc_nx
                 end
             end
-            t0 = 1
+            t0 = mem64[state + kyogre.ST_EVAL_GEN]
+            t0 |= 1
             mem64[p3 + kyogre.SM_EVAL_ST] = t0
             t0 = mem64[p3 + kyogre.SM_MOD]
             mem64[state + kyogre.ST_CUR_MOD] = t0
@@ -825,7 +829,8 @@ assemble_file:
                 mem64[p3 + kyogre.SM_CACHE_LO] = r0
                 mem64[p3 + kyogre.SM_CACHE_HI] = a1
                 mem64[p3 + kyogre.SM_CACHE_FLG] = a2
-                t0 = 2
+                t0 = mem64[state + kyogre.ST_EVAL_GEN]
+                t0 |= 2
                 mem64[p3 + kyogre.SM_EVAL_ST] = t0
             end
         .cc_nx:
@@ -1887,7 +1892,10 @@ layout_and_emit_obj:
                 goto .lo_cc_nx
             end
             t0 = mem64[p2 + kyogre.SM_EVAL_ST]
-            if t0 ~= 0 then
+            t1 = mem64[state + kyogre.ST_EVAL_GEN]
+            t0 -= t1
+            t0 -= 1
+            if t0 <u 2 then
                 goto .lo_cc_nx
             end
             t0 = mem64[state + kyogre.ST_GC_ENABLED]
@@ -1909,7 +1917,8 @@ layout_and_emit_obj:
                     goto .lo_cc_nx
                 end
             end
-            t0 = 1
+            t0 = mem64[state + kyogre.ST_EVAL_GEN]
+            t0 |= 1
             mem64[p2 + kyogre.SM_EVAL_ST] = t0
             t0 = mem64[p2 + kyogre.SM_MOD]
             mem64[state + kyogre.ST_CUR_MOD] = t0
@@ -1927,7 +1936,8 @@ layout_and_emit_obj:
                 mem64[p2 + kyogre.SM_CACHE_LO] = r0
                 mem64[p2 + kyogre.SM_CACHE_HI] = a1
                 mem64[p2 + kyogre.SM_CACHE_FLG] = a2
-                t0 = 2
+                t0 = mem64[state + kyogre.ST_EVAL_GEN]
+                t0 |= 2
                 mem64[p2 + kyogre.SM_EVAL_ST] = t0
             end
         .lo_cc_nx:

@@ -1065,13 +1065,15 @@ resolve_sym:
 
 .res_const:
     ldr x7, [x20, kyogre.SM_EVAL_ST]
+    ldr x8, [x28, kyogre.ST_EVAL_GEN]
+    sub x7, x7, x8
     cmp x7, 2
     b.eq .const_cached
     cmp x7, 1
     b.eq .err_cycle
 
     // Mark visiting, save eval env, evaluate const_expr
-    mov x7, 1
+    orr x7, x8, 1
     str x7, [x20, kyogre.SM_EVAL_ST]
 
     ldr x21, [x28, kyogre.ST_CUR_MOD]
@@ -1137,7 +1139,8 @@ resolve_sym:
     str x0, [x20, kyogre.SM_CACHE_LO]
     str x1, [x20, kyogre.SM_CACHE_HI]
     str x2, [x20, kyogre.SM_CACHE_FLG]
-    mov x7, 2
+    ldr x7, [x28, kyogre.ST_EVAL_GEN]
+    orr x7, x7, 2
     str x7, [x20, kyogre.SM_EVAL_ST]
     b .const_chk_layout
 .const_unres:
@@ -1571,22 +1574,9 @@ align 4
 
 // reset_const_caches()
 reset_const_caches:
-    ldr x0, [x28, kyogre.ST_SYMS]
-    ldr x1, [x28, kyogre.ST_SYM_LEN]
-    mov x2, 0
-    mov x3, kyogre.SM_SIZE
-.loop:
-    cmp x2, x1
-    b.ge .done
-    madd x4, x2, x3, x0
-    ldr x5, [x4, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_CONST
-    b.ne .nx
-    str xzr, [x4, kyogre.SM_EVAL_ST]
-.nx:
-    add x2, x2, 1
-    b .loop
-.done:
+    ldr x0, [x28, kyogre.ST_EVAL_GEN]
+    add x0, x0, 4
+    str x0, [x28, kyogre.ST_EVAL_GEN]
     ret
 
 // eval_layout_int(x0=Expr*, x1=mod_idx, x2=scope_idx) -> x0=lo, x1=hi, x2=ok(1/0)
