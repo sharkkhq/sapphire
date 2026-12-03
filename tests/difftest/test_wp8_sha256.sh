@@ -12,7 +12,7 @@ TMP="$(mktemp -d "$TMP_BASE/ky_wp8_sha256.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp8_kyogre_env.asm
 
-# 1. Cross-ABI strict contract verification for all 33 routines in src/debug_info.asm
+# 1. Cross-ABI strict contract verification for all 35 routines in src/debug_info.asm
 cat > "$TMP/wp8_contracts.asm" <<'EOF'
 pin state @ sysv_x64:r15, aapcs64:x28
 import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
@@ -28,13 +28,13 @@ EOF
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp8_contracts.asm")"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] debug_info\.' || true)"
-    if [ "$cnt" -ne 33 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP8 strict contracts on $abi (got $cnt/33):"
+    if [ "$cnt" -ne 35 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP8 strict contracts on $abi (got $cnt/35):"
         printf '%s\n' "$out"
         exit 1
     fi
 done
-echo "  PASS: WP8 strict contracts: 33/33 debug_info.* PROVEN (0 findings) on both sysv_x64 and aapcs64"
+echo "  PASS: WP8 strict contracts: 35/35 debug_info.* PROVEN (0 findings) on both sysv_x64 and aapcs64"
 
 # 2. Standalone portable ELF64 driver calling debug_info.sha256_compute on stdin (up to 2 MiB) and writing 32-byte digest to stdout
 cat > "$TMP/sha256_driver.asm" <<'EOF'

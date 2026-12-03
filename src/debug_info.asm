@@ -135,6 +135,12 @@ DB_LEN  = 8
 DB_CAP  = 16
 DB_SIZE = 24
 
+// String-intern hash table extension on sbuf (u64[6] = 48 bytes)
+SBUF_HT_PTR      = 24
+SBUF_HT_CAP      = 32
+SBUF_HT_CNT      = 40
+SBUF_HT_INIT_CAP = 4096
+
 // ShaderEmitArgs layout (64 bytes): caller-owned parameter record for record_shader_emit(args*)
 SEA_DATA_ITEM = 0
 SEA_DECL      = 8
@@ -305,11 +311,24 @@ contract map_path
     stack_max 240
     stack_net 0
 end
-contract str_intern
+contract sbuf_ht_grow
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
+    stack_max 192
+    stack_net 0
+end
+contract str_intern_ht
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
     stack_max 272
+    stack_net 0
+end
+contract str_intern
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 256
     stack_net 0
 end
 contract resolve_file_id
@@ -1784,7 +1803,155 @@ _mp_dot: byte ".", 0
 // ============================================================================
 
 align 4
-// str_intern(sbuf*, cstr) -> u32_off
+// sbuf_ht_grow(sbuf*)
+sbuf_ht_grow:
+    do portable
+        let sbuf_in @ abi.arg0
+        let sbuf @ abi.s0, old_ht @ abi.s1, old_cap @ abi.s2, new_ht @ abi.s3, new_mask @ abi.s4
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let sptr @ abi.arg1, idx @ abi.arg2, off @ abi.arg3
+        let hash @ abi.arg4, prime @ abi.arg5, cur @ abi.t0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            sbuf = sbuf_in
+            old_ht = mem64[sbuf + SBUF_HT_PTR]
+            old_cap = mem64[sbuf + SBUF_HT_CAP]
+            new_mask = old_cap
+            new_mask += old_cap
+            a0 = new_mask
+            a0 <<= 2
+            invoke sys.alloc
+            new_ht = r0
+            mem64[sbuf + SBUF_HT_PTR] = new_ht
+            mem64[sbuf + SBUF_HT_CAP] = new_mask
+            new_mask -= 1
+
+            sptr = mem64[sbuf + DB_PTR]
+            idx = 0
+            while idx <u old_cap do
+                off:32 = mem32[old_ht + idx * 4]
+                if off ~= 0 then
+                    movi @hash, 0x811c9dc5
+                    movi @prime, 0x01000193
+                    cur = sptr
+                    cur += off
+                    a0:32 = mem8[cur]
+                    while a0:32 ~= 0 do
+                        hash:32 ~= a0:32
+                        hash:32 *= prime:32
+                        cur += 1
+                        a0:32 = mem8[cur]
+                    end
+                    hash &= new_mask
+                .shg_probe:
+                    a0:32 = mem32[new_ht + hash * 4]
+                    if a0 ~= 0 then
+                        hash += 1
+                        hash &= new_mask
+                        goto .shg_probe
+                    end
+                    mem32[new_ht + hash * 4] = off:32
+                end
+                idx += 1
+            end
+        end
+        ret
+    end
+
+align 4
+// str_intern_ht(sbuf_with_ht*, cstr) -> u32_off (O(1) FNV-1a open-addressed hash table)
+str_intern_ht:
+    do portable
+        let sbuf_in @ abi.arg0, cstr_in @ abi.arg1, res @ abi.ret0
+        let sbuf @ abi.s0, str_p @ abi.s1, slen @ abi.s2, slot @ abi.s3, new_off @ abi.s4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let ht @ abi.arg3, mask @ abi.arg4, sptr @ abi.arg5, tmp @ abi.t0
+
+        if cstr_in == 0 then
+            res = 0
+            ret
+        end
+        tmp:32 = mem8[cstr_in]
+        if tmp:32 == 0 then
+            res = 0
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            sbuf = sbuf_in
+            str_p = cstr_in
+
+            // Compute FNV-1a 32-bit hash and length in one pass
+            movi @slot, 0x811c9dc5
+            movi @mask, 0x01000193
+            a0 = str_p
+            tmp:32 = mem8[a0]
+            while tmp:32 ~= 0 do
+                slot:32 ~= tmp:32
+                slot:32 *= mask:32
+                a0 += 1
+                tmp:32 = mem8[a0]
+            end
+            slen = a0
+            slen -= str_p
+
+            ht = mem64[sbuf + SBUF_HT_PTR]
+            mask = mem64[sbuf + SBUF_HT_CAP]
+            mask -= 1
+            sptr = mem64[sbuf + DB_PTR]
+            slot &= mask
+
+        .si_probe:
+            new_off:32 = mem32[ht + slot * 4]
+            if new_off == 0 then
+                goto .si_insert
+            end
+            a0 = sptr
+            a0 += new_off
+            a1 = str_p
+        .si_cmp:
+            a2:32 = mem8[a0]
+            tmp:32 = mem8[a1]
+            if a2:32 ~= tmp:32 then
+                slot += 1
+                slot &= mask
+                goto .si_probe
+            end
+            if a2:32 == 0 then
+                res = new_off
+                goto .si_done
+            end
+            a0 += 1
+            a1 += 1
+            goto .si_cmp
+
+        .si_insert:
+            new_off = mem64[sbuf + DB_LEN]
+            a0 = sbuf
+            a1 = str_p
+            a2 = slen
+            a2 += 1
+            invoke db_bytes
+            ht = mem64[sbuf + SBUF_HT_PTR]
+            mem32[ht + slot * 4] = new_off:32
+            a0 = mem64[sbuf + SBUF_HT_CNT]
+            a0 += 1
+            mem64[sbuf + SBUF_HT_CNT] = a0
+            a1 = a0
+            a1 += a0
+            a2 = mem64[sbuf + SBUF_HT_CAP]
+            if a1 >=u a2 then
+                a0 = sbuf
+                invoke sbuf_ht_grow
+            end
+            res = new_off
+
+        .si_done:
+        end
+        ret
+    end
+
+align 4
+// str_intern(sbuf*, cstr) -> u32_off (plain 24-byte DynBuf-compatible fallback)
 str_intern:
     do portable
         let sbuf_in @ abi.arg0, cstr_in @ abi.arg1, res @ abi.ret0
@@ -3036,7 +3203,7 @@ write_kdbg_file:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u64[3], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3], sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, hdr_flags: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sbuf: u64[6], fbuf: u64[3], rgbuf: u64[3], ebuf: u64[3], rnbuf: u64[3], rsbuf: u64[3], sybuf: u64[3], ctbuf: u64[3], frbuf: u64[3], scbuf: u64[3], outbuf: u64[3], shbuf: u64[3], shrbuf: u64[3], shrgbuf: u64[3], img_hash: u8[32], file_hash: u8[32], tmp_rec: u64[6], tmp_name: u8[128], bgt_out: u64[3], sym_map: u64, sym_ct: u64, sym_cnt: u64, rng_cnt: u64, rsv_cnt: u64, sec_cnt: u64, hdr_flags: u64, sp_a: u64, sp_b: u64, sp_c: u64, sp_d: u64, sp_e: u64, sp_f: u64, sp_g: u64), align 16
             // Ensure expansion table has root sentinel
             invoke ensure_exp_init
 
@@ -3047,6 +3214,13 @@ write_kdbg_file:
             addr_stack @a0, frame.sbuf
             a1 = 0
             invoke db_u8
+            a0 = SBUF_HT_INIT_CAP * 4
+            invoke sys.alloc
+            mem64[stack + frame.sbuf + SBUF_HT_PTR] = r0
+            a0 = SBUF_HT_INIT_CAP
+            mem64[stack + frame.sbuf + SBUF_HT_CAP] = a0
+            a0 = 0
+            mem64[stack + frame.sbuf + SBUF_HT_CNT] = a0
 
             addr_stack @a0, frame.fbuf
             a1 = 4096
@@ -3143,7 +3317,7 @@ write_kdbg_file:
                 invoke map_path
                 a1 = r0
                 addr_stack @a0, frame.sbuf
-                invoke str_intern
+                invoke str_intern_ht
                 mem64[stack + frame.sp_a] = r0
 
                 a0 = mem64[sv2 + kyogre.MOD_NORM]
@@ -3152,12 +3326,12 @@ write_kdbg_file:
                 invoke sys.path_normalize
                 a1 = r0
                 addr_stack @a0, frame.sbuf
-                invoke str_intern
+                invoke str_intern_ht
                 mem64[stack + frame.sp_b] = r0
 
                 addr_stack @a0, frame.sbuf
                 a1 = mem64[sv2 + kyogre.MOD_NAME]
-                invoke str_intern
+                invoke str_intern_ht
                 mem64[stack + frame.sp_c] = r0
 
                 sv3 = mem64[sv2 + kyogre.MOD_SRC]
@@ -3202,7 +3376,7 @@ write_kdbg_file:
 
                 addr_stack @a0, frame.sbuf
                 a1 = mem64[sv2 + kyogre.RG_NAME]
-                invoke str_intern
+                invoke str_intern_ht
                 mem64[stack + frame.sp_a] = r0
 
                 // attrs: bits 0..3 from RG_ATTRS, bit 4 = EMITTED, bit 5 = ADDR_ONLY
@@ -3307,7 +3481,7 @@ write_kdbg_file:
                     a1 = r0
                 end
                 addr_stack @a0, frame.sbuf
-                invoke str_intern
+                invoke str_intern_ht
                 sv4 = r0
 
                 addr_stack @a0, frame.ebuf
@@ -3451,7 +3625,7 @@ write_kdbg_file:
 
                     addr_stack @a0, frame.sbuf
                     a1 = mem64[stack + frame.sp_b]
-                    invoke str_intern
+                    invoke str_intern_ht
                     sv3 = r0
                     a0 = mem64[sv2 + kyogre.CT_FILE]
                     invoke resolve_file_id
@@ -3568,13 +3742,13 @@ write_kdbg_file:
                         invoke fmt_priv_label
                         addr_stack @a0, frame.sbuf
                         addr_stack @a1, frame.tmp_name
-                        invoke str_intern
+                        invoke str_intern_ht
                         sv3 = r0
                         sv4 = r0
                     else
                         addr_stack @a0, frame.sbuf
                         a1 = mem64[sv2 + kyogre.SM_NAME]
-                        invoke str_intern
+                        invoke str_intern_ht
                         sv3 = r0
                         t0 = mem64[sv2 + kyogre.SM_KIND]
                         a2 = 0
@@ -3629,7 +3803,7 @@ write_kdbg_file:
                             mem8[a2 + a3] = a4:32
                             addr_stack @a0, frame.sbuf
                             addr_stack @a1, frame.tmp_name
-                            invoke str_intern
+                            invoke str_intern_ht
                             sv4 = r0
                         else
                             sv4 = sv3
@@ -3849,7 +4023,7 @@ write_kdbg_file:
                         t0 = mem64[stack + frame.sp_e]
                         a1 += t0
                         addr_stack @a0, frame.sbuf
-                        invoke str_intern
+                        invoke str_intern_ht
                         sv4 = r0
 
                         t0 = mem64[stack + frame.sp_f]
