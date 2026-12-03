@@ -8,6 +8,9 @@ MAX_TOKS        = 131072                // 128K tokens (x 64B = 8 MiB)
 MAX_NODES       = 65536                 // 64K AST nodes (x 64B = 4 MiB)
 MAX_TYPES       = 4096                  // 4K type descriptors (x 32B = 128 KiB)
 MAX_SYMS        = 16384                 // 16K symbols (x 64B = 1 MiB)
+SYM_HT_BUCKETS  = 2048                  // power-of-two symbol hash table buckets
+SYM_HT_MASK     = 2047                  // SYM_HT_BUCKETS - 1
+MAX_SCOPE_DEPTH = 256                   // max lexical scope nesting depth
 MAX_PARSE_DEPTH = 128
 
 // ---- Command Modes ----
@@ -57,6 +60,9 @@ struct State, layout=c
     cur_ret_lbl: u64
     cur_brk_lbl: u64
     cur_cnt_lbl: u64
+    sym_ht:          u64
+    scope_starts:    u64
+    ty_const_u8_ptr: u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -312,7 +318,7 @@ struct Sym, layout=c
     flags:        u32   // SFLG_*
     slot:         u32   // param idx (0..5), frame local slot idx, or struct field offset
     node_id:      u32   // defining AstNode ID
-    next_field:   u32   // for struct fields: next field Sym ID (0 = end)
+    next_field:   u32   // for SYMK_FIELD: next field Sym ID; for active non-field syms: hash bucket chain link (0 = end)
     name_ptr:     u64   // identifier slice pointer
     name_len:     u64   // identifier byte length
     val:          u64   // const value (for SYMK_CONST) or param count (for SYMK_FUNC)

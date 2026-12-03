@@ -117,6 +117,14 @@ if_arch aarch64
     mov x0, 1
     str x0, [x28, defs.State.sym_cnt]
 
+    // Pre-allocate symbol hash table and scope start stack (zeroed from anon mmap)
+    mov x0, defs.SYM_HT_BUCKETS * 8
+    bl sys.alloc
+    str x0, [x28, defs.State.sym_ht]
+    mov x0, defs.MAX_SCOPE_DEPTH * 8
+    bl sys.alloc
+    str x0, [x28, defs.State.scope_starts]
+
     // Call host_main(argc, argv) -> x0 = exit_code
     mov x0, x19
     mov x1, x20
@@ -185,6 +193,14 @@ elseif_arch x86
     mov eax, defs.MAX_SYMS
     mov qword [r15 + defs.State.sym_cap], rax
     mov qword [r15 + defs.State.sym_cnt], 1
+
+    // Pre-allocate symbol hash table and scope start stack (zeroed from anon mmap)
+    mov edi, defs.SYM_HT_BUCKETS * 8
+    call sys.alloc
+    mov qword [r15 + defs.State.sym_ht], rax
+    mov edi, defs.MAX_SCOPE_DEPTH * 8
+    call sys.alloc
+    mov qword [r15 + defs.State.scope_starts], rax
 
     // Call host_main(argc, argv) -> rax = exit_code
     mov rdi, rbx

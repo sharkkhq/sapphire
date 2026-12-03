@@ -68,17 +68,25 @@ contract types_compatible
     stack_net 0
 end
 
+contract hash_ident
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract open_scope
     inputs    state
-    clobbers  abi.t0, flags
+    clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract close_scope
     inputs    state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-    stack_max 0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 128
     stack_net 0
 end
 
@@ -92,8 +100,8 @@ end
 
 contract init_types
     inputs    state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-    stack_max 64
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 1344
     stack_net 0
 end
 
@@ -298,10 +306,10 @@ set_prim_type:
         ret
     end
 
-// init_types(): pre-populate TY_ID_VOID..TY_ID_NIL
+// init_types(): pre-populate TY_ID_VOID..TY_ID_NIL and cache *const u8
 init_types:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0
         frame save abi.lr, align 16
             a0 = defs.TY_ID_VOID
@@ -395,6 +403,12 @@ init_types:
             mem64[state + defs.State.cur_scope] = t0
             mem64[state + defs.State.cur_fn_node] = t0
             mem64[state + defs.State.loop_depth] = t0
+            // Pre-intern *const u8 for string literals
+            a0 = defs.TY_ID_U8
+            a1 = 1
+            a2 = 0
+            invoke intern_ptr_type
+            mem64[state + defs.State.ty_const_u8_ptr] = r0
         end
         ret
     end
@@ -535,43 +549,131 @@ types_compatible:
         ret
     end
 
+// hash_ident(ptr: arg0, len: arg1) -> bucket: ret0 (0..SYM_HT_MASK)
+hash_ident:
+    do portable
+        let ptr @ abi.arg0, len @ abi.arg1, byt @ abi.arg2, r0 @ abi.ret0
+        let h @ abi.t0, prime @ abi.t1
+        h = 0x811c
+        h <<= 16
+        byt = 0x9dc5
+        h += byt
+        prime = 0x0100
+        prime <<= 16
+        prime += 0x0193
+        while len ~= 0 do
+            byt = mem8[ptr]
+            h ~= byt
+            h *= prime
+            ptr += 1
+            len -= 1
+        end
+        byt := h
+        byt >>= 16
+        h ~= byt
+        h &= defs.SYM_HT_MASK
+        r0 := h
+        ret
+    end
+
 // open_scope()
 open_scope:
     do portable
-        let t0 @ abi.t0
+        let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.cur_scope]
         t0 += 1
         mem64[state + defs.State.cur_scope] = t0
+        if t0 <u defs.MAX_SCOPE_DEPTH then
+            t0 <<= 3
+            t1 = mem64[state + defs.State.scope_starts]
+            t0 += t1
+            t1 = mem64[state + defs.State.sym_cnt]
+            mem64[t0] = t1
+        end
         ret
     end
 
 // close_scope()
 close_scope:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        a0 = mem64[state + defs.State.cur_scope]
-        a1 = mem64[state + defs.State.sym_cnt]
-        a2 = mem64[state + defs.State.syms]
-        t0 = 1
-    .loop:
-        if t0 >=u a1 then
-            goto .done
-        end
-        t1 := t0
-        t1 <<= 6
-        t1 += a2
-        a3:32 = mem32[t1 + defs.Sym.scope]
-        if a3 == a0 then
-            a3 = SCOPE_CLOSED
-            mem32[t1 + defs.Sym.scope] = a3:32
-        end
-        t0 += 1
-        goto .loop
-    .done:
-        if a0 >u 0 then
-            a0 -= 1
-            mem64[state + defs.State.cur_scope] = a0
+        let s_scope @ abi.s0, s_start @ abi.s1, s_i @ abi.s2, s_syms @ abi.s3, s_sp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_scope = mem64[state + defs.State.cur_scope]
+            if s_scope == 0 then
+                goto .ret
+            end
+            if s_scope <u defs.MAX_SCOPE_DEPTH then
+                t0 := s_scope
+                t0 <<= 3
+                t1 = mem64[state + defs.State.scope_starts]
+                t0 += t1
+                s_start = mem64[t0]
+            else
+                s_start = 1
+            end
+            if s_start == 0 then
+                s_start = 1
+            end
+            s_i = mem64[state + defs.State.sym_cnt]
+            s_syms = mem64[state + defs.State.syms]
+        .loop:
+            if s_i <=u s_start then
+                goto .done
+            end
+            s_i -= 1
+            t0 := s_i
+            t0 <<= 6
+            t0 += s_syms
+            s_sp := t0
+            t0:32 = mem32[s_sp + defs.Sym.scope]
+            if t0 ~= s_scope then
+                goto .loop
+            end
+            t0:32 = mem32[s_sp + defs.Sym.kind]
+            if t0 == defs.SYMK_FIELD then
+                goto .loop
+            end
+            t0 = SCOPE_CLOSED
+            mem32[s_sp + defs.Sym.scope] = t0:32
+            // Unlink s_i from sym_ht[hash(name)]
+            a0 = mem64[s_sp + defs.Sym.name_ptr]
+            a1 = mem64[s_sp + defs.Sym.name_len]
+            invoke hash_ident
+            t0 := r0
+            t0 <<= 3
+            t1 = mem64[state + defs.State.sym_ht]
+            t0 += t1
+            a0 = mem64[t0]
+            if a0 == s_i then
+                t1:32 = mem32[s_sp + defs.Sym.next_field]
+                mem64[t0] = t1
+            else
+            .unlink_lp:
+                if a0 == 0 then
+                    goto .unlinked
+                end
+                t0 := a0
+                t0 <<= 6
+                t0 += s_syms
+                a1:32 = mem32[t0 + defs.Sym.next_field]
+                if a1 == s_i then
+                    t1:32 = mem32[s_sp + defs.Sym.next_field]
+                    mem32[t0 + defs.Sym.next_field] = t1:32
+                    goto .unlinked
+                end
+                a0 := a1
+                goto .unlink_lp
+            end
+        .unlinked:
+            t0 = 0
+            mem32[s_sp + defs.Sym.next_field] = t0:32
+            goto .loop
+        .done:
+            s_scope -= 1
+            mem64[state + defs.State.cur_scope] = s_scope
+        .ret:
         end
         ret
     end
@@ -795,6 +897,22 @@ alloc_sym:
             mem32[t0 + defs.Sym.scope] = s_scope:32
             mem64[t0 + defs.Sym.name_ptr] = s_ptr
             mem64[t0 + defs.Sym.name_len] = s_len
+            // Insert non-field symbols at head of sym_ht[hash(name)]
+            if s_kind ~= defs.SYMK_FIELD then
+                s_line := r0
+                s_scope := t0
+                a0 := s_ptr
+                a1 := s_len
+                invoke hash_ident
+                t0 := r0
+                t0 <<= 3
+                t1 = mem64[state + defs.State.sym_ht]
+                t0 += t1
+                t1 = mem64[t0]
+                mem32[s_scope + defs.Sym.next_field] = t1:32
+                mem64[t0] = s_line
+                r0 := s_line
+            end
         .ret:
         end
         ret
@@ -804,38 +922,40 @@ alloc_sym:
 lookup_sym:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let t0 @ abi.t0
-        let s_ptr @ abi.s0, s_len @ abi.s1, s_i @ abi.s2, s_sp @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3, s_syms @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_ptr := a0
             s_len := a1
-            s_i = mem64[state + defs.State.sym_cnt]
+            invoke hash_ident
+            t0 := r0
+            t0 <<= 3
+            t1 = mem64[state + defs.State.sym_ht]
+            t0 += t1
+            s_cur = mem64[t0]
+            s_syms = mem64[state + defs.State.syms]
         .loop:
-            if s_i <=u 1 then
+            if s_cur == 0 then
                 r0 = 0
                 goto .ret
             end
-            s_i -= 1
-            a0 := s_i
-            invoke sym_ptr
-            s_sp := r0
-            t0:32 = mem32[s_sp + defs.Sym.scope]
-            if t0 == SCOPE_CLOSED then
-                goto .loop
+            t0 := s_cur
+            t0 <<= 6
+            t0 += s_syms
+            s_sp := t0
+            t1 = mem64[s_sp + defs.Sym.name_len]
+            if t1 == s_len then
+                a0 := s_ptr
+                a1 := s_len
+                a2 = mem64[s_sp + defs.Sym.name_ptr]
+                a3 := t1
+                invoke sys.streq_slice
+                if r0 ~= 0 then
+                    r0 := s_cur
+                    goto .ret
+                end
             end
-            t0:32 = mem32[s_sp + defs.Sym.kind]
-            if t0 == defs.SYMK_FIELD then
-                goto .loop
-            end
-            a0 := s_ptr
-            a1 := s_len
-            a2 = mem64[s_sp + defs.Sym.name_ptr]
-            a3 = mem64[s_sp + defs.Sym.name_len]
-            invoke sys.streq_slice
-            if r0 ~= 0 then
-                r0 := s_i
-                goto .ret
-            end
+            s_cur:32 = mem32[s_sp + defs.Sym.next_field]
             goto .loop
         .ret:
         end
@@ -846,39 +966,48 @@ lookup_sym:
 lookup_sym_in_scope:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
-        let t0 @ abi.t0
-        let s_ptr @ abi.s0, s_len @ abi.s1, s_scope @ abi.s2, s_i @ abi.s3, s_sp @ abi.s4
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_ptr @ abi.s0, s_len @ abi.s1, s_scope @ abi.s2, s_cur @ abi.s3, s_sp @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_ptr := a0
             s_len := a1
             s_scope := a2
-            s_i = mem64[state + defs.State.sym_cnt]
+            invoke hash_ident
+            t0 := r0
+            t0 <<= 3
+            t1 = mem64[state + defs.State.sym_ht]
+            t0 += t1
+            s_cur = mem64[t0]
         .loop:
-            if s_i <=u 1 then
+            if s_cur == 0 then
                 r0 = 0
                 goto .ret
             end
-            s_i -= 1
-            a0 := s_i
-            invoke sym_ptr
-            s_sp := r0
+            t0 := s_cur
+            t0 <<= 6
+            t1 = mem64[state + defs.State.syms]
+            t0 += t1
+            s_sp := t0
             t0:32 = mem32[s_sp + defs.Sym.scope]
-            if t0 ~= s_scope then
-                goto .loop
-            end
-            t0:32 = mem32[s_sp + defs.Sym.kind]
-            if t0 == defs.SYMK_FIELD then
-                goto .loop
-            end
-            a0 := s_ptr
-            a1 := s_len
-            a2 = mem64[s_sp + defs.Sym.name_ptr]
-            a3 = mem64[s_sp + defs.Sym.name_len]
-            invoke sys.streq_slice
-            if r0 ~= 0 then
-                r0 := s_i
+            if t0 <u s_scope then
+                r0 = 0
                 goto .ret
             end
+            if t0 == s_scope then
+                t1 = mem64[s_sp + defs.Sym.name_len]
+                if t1 == s_len then
+                    a0 := s_ptr
+                    a1 := s_len
+                    a2 = mem64[s_sp + defs.Sym.name_ptr]
+                    a3 := t1
+                    invoke sys.streq_slice
+                    if r0 ~= 0 then
+                        r0 := s_cur
+                        goto .ret
+                    end
+                end
+            end
+            s_cur:32 = mem32[s_sp + defs.Sym.next_field]
             goto .loop
         .ret:
         end
@@ -925,113 +1054,139 @@ lookup_field:
 resolve_prim_name:
     do portable
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0
         let s_ptr @ abi.s0, s_len @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
             s_ptr := a0
             s_len := a1
 
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_bool
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_BOOL
+            if s_len <u 2 then
+                r0 = 0
                 goto .ret
             end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_u8
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_U8
+            if s_len >u 5 then
+                r0 = 0
                 goto .ret
             end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_u16
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_U16
+            t0 = mem8[s_ptr]
+            if t0 == 'u' then
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u64
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U64
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u32
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U32
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u8
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U8
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u16
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U16
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_usize
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_USIZE
+                    goto .ret
+                end
+                r0 = 0
                 goto .ret
             end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_u32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_U32
+            if t0 == 'i' then
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i64
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I64
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i32
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I32
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i8
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I8
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_i16
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_I16
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_isize
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_ISIZE
+                    goto .ret
+                end
+                r0 = 0
                 goto .ret
             end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_u64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_U64
+            if t0 == 'b' then
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_bool
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_BOOL
+                    goto .ret
+                end
+                r0 = 0
                 goto .ret
             end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_i8
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_I8
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_i16
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_I16
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_i32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_I32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_i64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_I64
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_usize
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_USIZE
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_isize
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_ISIZE
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_f32
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_F32
-                goto .ret
-            end
-            a0 := s_ptr
-            a1 := s_len
-            addr.near @a2, t_f64
-            invoke sys.streq_cstr
-            if r0 ~= 0 then
-                r0 = defs.TY_ID_F64
+            if t0 == 'f' then
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_f64
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_F64
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_f32
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_F32
+                    goto .ret
+                end
+                r0 = 0
                 goto .ret
             end
             r0 = 0
@@ -1494,13 +1649,9 @@ check_expr:
                 goto .store
             end
 
-            // String literal -> *const u8
+            // String literal -> *const u8 (cached in init_types)
             if s_kind == defs.NK_STR_LIT then
-                a0 = defs.TY_ID_U8
-                a1 = 1
-                a2 = mem64[stack + frame.line]
-                invoke intern_ptr_type
-                s_res := r0
+                s_res = mem64[state + defs.State.ty_const_u8_ptr]
                 goto .store
             end
 
