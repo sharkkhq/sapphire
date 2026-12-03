@@ -44,6 +44,27 @@ if_arch aarch64
         stack_max 112
         stack_net 0
     end
+    contract file_exists
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract getcwd
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract readlink_exe
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
+        stack_max 0
+        stack_net 0
+    end
     contract out_overflow_fatal
         inputs    state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, x8, flags
@@ -91,6 +112,27 @@ elseif_arch x86
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
         stack_max 112
+        stack_net 0
+    end
+    contract file_exists
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract getcwd
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract readlink_exe
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+        stack_max 0
         stack_net 0
     end
     contract out_overflow_fatal
@@ -709,6 +751,114 @@ write_file:
         end
         ret
     end
+
+// file_exists(arg0=path) -> ret0=1 if exists (F_OK), 0 otherwise
+file_exists:
+    do portable
+        let res @ abi.ret0
+        if_arch aarch64
+            mov x1, x0
+            mov x0, kyogre.AT_FDCWD
+            mov x2, 0
+            mov x3, 0
+            mov x8, kyogre.SYS_FACCESSAT
+            svc 0
+        elseif_arch x86
+            mov rsi, rdi
+            mov rdi, kyogre.AT_FDCWD
+            xor edx, edx
+            xor r10d, r10d
+            mov eax, kyogre.SYS_FACCESSAT
+            syscall
+        end
+        if res == 0 then
+            res = 1
+        else
+            res = 0
+        end
+        ret
+    end
+
+// getcwd() -> ret0=arena C string of CWD, or 0 on error
+getcwd:
+    do portable
+        let buf @ abi.arg0, sz @ abi.arg1, end_p @ abi.arg2, res @ abi.ret0
+        buf = mem64[state + kyogre.ST_ARENA_CUR]
+        end_p = mem64[state + kyogre.ST_ARENA_END]
+        movi @sz, 4096
+        sz += buf
+        if sz >s end_p then
+            res = 0
+            ret
+        end
+        if_arch aarch64
+            mov x1, 4096
+            mov x8, kyogre.SYS_GETCWD
+            svc 0
+        elseif_arch x86
+            mov esi, 4096
+            mov eax, kyogre.SYS_GETCWD
+            syscall
+        end
+        if res <=s 0 then
+            res = 0
+            ret
+        end
+        buf = mem64[state + kyogre.ST_ARENA_CUR]
+        sz = res
+        sz += 7
+        sz &= ~7
+        sz += buf
+        mem64[state + kyogre.ST_ARENA_CUR] = sz
+        res := buf
+        ret
+    end
+
+// readlink_exe() -> ret0=arena C string of /proc/self/exe, or 0 on error
+readlink_exe:
+    do portable
+        let p @ abi.arg1, buf @ abi.arg2, end_p @ abi.arg3, res @ abi.ret0
+        buf = mem64[state + kyogre.ST_ARENA_CUR]
+        end_p = mem64[state + kyogre.ST_ARENA_END]
+        movi @p, 4096
+        p += buf
+        if p >s end_p then
+            res = 0
+            ret
+        end
+        addr.near @p, .s_proc_self_exe
+        if_arch aarch64
+            mov x0, kyogre.AT_FDCWD
+            mov x3, 4095
+            mov x8, kyogre.SYS_READLINKAT
+            svc 0
+        elseif_arch x86
+            mov rdi, kyogre.AT_FDCWD
+            mov r10d, 4095
+            mov eax, kyogre.SYS_READLINKAT
+            syscall
+        end
+        if res <=s 0 then
+            res = 0
+            ret
+        end
+        if res >=s 4095 then
+            res = 0
+            ret
+        end
+        buf = mem64[state + kyogre.ST_ARENA_CUR]
+        p = 0
+        mem8[buf + res] = p
+        p = res
+        p += 8
+        p &= ~7
+        p += buf
+        mem64[state + kyogre.ST_ARENA_CUR] = p
+        res = buf
+        ret
+    end
+.s_proc_self_exe: byte "/proc/self/exe", 0
+align 4
 
 // ---- Output Buffer Helpers (ST_OUT_BUF / ST_OUT_LEN) ----
 

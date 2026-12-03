@@ -210,17 +210,20 @@ end
 
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
+    SYS_GETCWD        = 17
     SYS_EPOLL_CREATE1 = 20
     SYS_EPOLL_CTL     = 21
     SYS_EPOLL_PWAIT   = 22
     SYS_IOCTL         = 29
     SYS_FTRUNCATE     = 46
+    SYS_FACCESSAT     = 48
     SYS_OPENAT        = 56
     SYS_CLOSE         = 57
     SYS_LSEEK         = 62
     SYS_READ          = 63
     SYS_WRITE         = 64
     SYS_PPOLL         = 73
+    SYS_READLINKAT    = 78
     SYS_FSTAT         = 80
     SYS_EXIT          = 93
     SYS_EXIT_GROUP    = 94
@@ -270,10 +273,13 @@ elseif_arch x86
     SYS_SETSOCKOPT    = 54
     SYS_EXIT          = 60
     SYS_FTRUNCATE     = 77
+    SYS_GETCWD        = 79
     SYS_CLOCK_GETTIME = 228
     SYS_EXIT_GROUP    = 231
     SYS_EPOLL_CTL     = 233
     SYS_OPENAT        = 257
+    SYS_READLINKAT    = 267
+    SYS_FACCESSAT     = 269
     SYS_EPOLL_PWAIT   = 281
     SYS_ACCEPT4       = 288
     SYS_EPOLL_CREATE1 = 291
