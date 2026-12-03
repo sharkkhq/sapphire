@@ -58,7 +58,7 @@ kyogre advise --contracts --arch aarch64 sum.asm                # [PROVEN  ] ...
 ```bash
 make                # Bootstrap & verify the native self-hosted binary (./kyogre) for this host via bootstrap/kyogre
 make check          # Fast per-change gate (~45 s, parallel); see docs/testing.md
-make check-full     # Everything, incl. kdb/GPU/fuzz/full ISA audits (~2–3 min, parallel)
+make check-full     # Everything, incl. Defogger/GPU/fuzz/full ISA audits (~2–3 min, parallel)
 make rebuild        # Self-compile ./kyogre directly using ./kyogre (zero C compiler needed)
 make test           # Run C17 bootstrap unit tests + clang/GNU objdump oracle checks via ./kyogre
 make test-selfhost  # Run 16-section self-hosting 3-stage fixed point & parity suite
@@ -92,5 +92,6 @@ kyogre advise [--arch x86|aarch64] [--contracts] [--explain] [--intent] [--hide 
 | [`src/`](src/) | C17 reference toolchain (`kyogre`) |
 | [`selfhost/`](selfhost/) | Self-hosting freestanding AArch64 Linux ELF64 toolchain (`kyogre-selfhost`) |
 | [`std/`](std/) | Optional layered freestanding standard library & SIMD kernels (AArch64 + x86-64) |
+| [`tools/defogger/`](tools/defogger/) | Defogger — pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`make defogger`) |
 | [`tests/`](tests/) | Unit, ASan/UBSan, clang/GNU oracle, bootstrap, ELF64 interop & SIMD test suites |
 | [`docs/`](docs/) | Core language ([`bare-metal-assembly.md`](docs/bare-metal-assembly.md)), scoped extensions ([`scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md)), ABI profiles & notation ([`abi-profiles.md`](docs/abi-profiles.md)), and advisor ([`assembly-guidance.md`](docs/assembly-guidance.md)) specs |

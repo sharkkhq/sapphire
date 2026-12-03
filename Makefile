@@ -11,8 +11,8 @@ $(error Unsupported build host architecture '$(UNAME_M)': set HOST_ABI=sysv_x64 
 endif
 export HOST_ABI
 
-# Defined early: check-full lists it as a prerequisite before tools/kdb/build.mk is included.
-KDB_BIN ?= kdb
+# Defined early: check-full lists it as a prerequisite before tools/defogger/build.mk is included.
+DEFOGGER_BIN ?= defogger
 
 all: kyogre
 
@@ -42,9 +42,9 @@ check: kyogre bootstrap/kyogre
 	python3 tools/run_suites.py --tier check $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Full pre-push milestone gate: upgrades ISA audits to --full and adds gpu, gfx,
-# asan, fuzz, aquarium, advise-kdb, and all 29 kdb suites in parallel.
-check-full: kyogre bootstrap/kyogre kyogre_fuzz aquarium $(KDB_BIN)
-	python3 tools/run_suites.py --tier full --kyogre ./kyogre --kdb $(CURDIR)/$(KDB_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
+# asan, fuzz, aquarium, advise-defogger, and all 29 Defogger suites in parallel.
+check-full: kyogre bootstrap/kyogre kyogre_fuzz aquarium $(DEFOGGER_BIN)
+	python3 tools/run_suites.py --tier full --kyogre ./kyogre --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Byte-identity sweep: compare baseline OLD binary vs NEW ./kyogre over the fixed corpus.
 # Usage: make identity OLD=/path/to/old/kyogre [IDENTITY_ARGS="--all"]
@@ -151,9 +151,9 @@ install-desktop:
 	@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database ~/.local/share/applications || true
 
 clean:
-	rm -f kdb kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
+	rm -f defogger kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
 	$(MAKE) -C bootstrap clean
 
-# kdb — pure-assembly debugger (tools/kdb). Built with the self-hosted assembler from src/.
-include tools/kdb/build.mk
-$(KDB_BIN) test-kdb advise-kdb: kyogre
+# Defogger — pure-assembly debugger (tools/defogger). Built with the self-hosted assembler from src/.
+include tools/defogger/build.mk
+$(DEFOGGER_BIN) test-defogger advise-defogger: kyogre

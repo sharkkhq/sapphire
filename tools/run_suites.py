@@ -30,41 +30,41 @@ class Suite:
     quiet_tail: bool = False  # Latency/timing-sensitive; run after main parallel wave
 
 
-def _kdb_suites(kyogre: str, kdb_bin: str, skip_qemu_rr: bool = False) -> List[Suite]:
+def _defogger_suites(kyogre: str, defogger_bin: str, skip_qemu_rr: bool = False) -> List[Suite]:
     env_ky = {"KYOGRE": kyogre}
-    env_both = {"KYOGRE": kyogre, "KDB": kdb_bin}
-    env_rec = {"KYOGRE": kyogre, **({"KDB_SKIP_QEMU_RR": "1"} if skip_qemu_rr else {})}
+    env_both = {"KYOGRE": kyogre, "DEFOGGER": defogger_bin}
+    env_rec = {"KYOGRE": kyogre, **({"DEFOGGER_SKIP_QEMU_RR": "1"} if skip_qemu_rr else {})}
     # Ordered longest-first by measured wall time
     return [
-        Suite("kdb/test_x86dec", "nice -n 10 bash tests/kdb/test_x86dec.sh", 50.0, env_ky),
-        Suite("kdb/test_gui", "bash tests/kdb/test_gui.sh", 38.0, env_ky, quiet_tail=True),
-        Suite("kdb/test_advise_gate", "nice -n 10 bash tests/kdb/test_advise_gate.sh", 31.0, env_ky),
-        Suite("kdb/test_rr", "nice -n 10 bash tests/kdb/test_rr.sh", 17.0, env_ky),
-        Suite("kdb/test_record", "bash tests/kdb/test_record.sh", 15.0, env_rec, quiet_tail=not skip_qemu_rr),
-        Suite("kdb/test_unify", "nice -n 10 bash tests/kdb/test_unify.sh", 14.0, env_both),
-        Suite("kdb/test_ptrace", "nice -n 10 bash tests/kdb/test_ptrace.sh", 13.0, env_both),
-        Suite("kdb/test_contract", "nice -n 10 bash tests/kdb/test_contract.sh", 13.0, env_ky),
-        Suite("kdb/test_shaderprov", "nice -n 10 bash tests/kdb/test_shaderprov.sh", 12.0, env_ky),
-        Suite("kdb/test_a64dec", "nice -n 10 bash tests/kdb/test_a64dec.sh", 8.0, env_ky),
-        Suite("kdb/test_tui", "nice -n 10 bash tests/kdb/test_tui.sh", 8.0, env_ky),
-        Suite("kdb/test_bare", "nice -n 10 bash tests/kdb/test_bare.sh", 7.5, env_ky, quiet_tail=True),  # QEMU SMP stop-all timing; flaky under full parallel load
-        Suite("kdb/test_perf", "nice -n 10 bash tests/kdb/test_perf.sh", 6.2, env_ky),
-        Suite("kdb/test_gpucap", "nice -n 10 bash tests/kdb/test_gpucap.sh", 4.8, env_both),
-        Suite("kdb/test_ktr", "nice -n 10 bash tests/kdb/test_ktr.sh", 4.3, env_ky),
-        Suite("kdb/test_gpugfx", "nice -n 10 bash tests/kdb/test_gpugfx.sh", 4.0, env_both),
-        Suite("kdb/test_diff", "nice -n 10 bash tests/kdb/test_diff.sh", 3.7, env_ky),
-        Suite("kdb/test_gpuunify", "nice -n 10 bash tests/kdb/test_gpuunify.sh", 3.3, env_both),
-        Suite("kdb/test_provenance", "nice -n 10 bash tests/kdb/test_provenance.sh", 2.8, env_ky),
-        Suite("kdb/test_gpuisa", "nice -n 10 bash tests/kdb/test_gpuisa.sh", 2.2, env_ky),
-        Suite("kdb/test_khd", "nice -n 10 bash tests/kdb/test_khd.sh", 1.9, env_ky),
-        Suite("kdb/test_rsp", "nice -n 10 bash tests/kdb/test_rsp.sh", 1.8, env_ky),
-        Suite("kdb/test_gpuperf", "nice -n 10 bash tests/kdb/test_gpuperf.sh", 1.5, env_both),
-        Suite("kdb/test_integrate", "nice -n 10 bash tests/kdb/test_integrate.sh", 1.3, env_both),
-        Suite("kdb/test_kfd", "nice -n 10 bash tests/kdb/test_kfd.sh", 0.8, env_both),
-        Suite("kdb/test_kscript", "nice -n 10 bash tests/kdb/test_kscript.sh", 0.6, env_ky),
-        Suite("kdb/test_gpureplay", "nice -n 10 bash tests/kdb/test_gpureplay.sh", 0.6, env_both),
-        Suite("kdb/test_gpubreak", "nice -n 10 bash tests/kdb/test_gpubreak.sh", 0.4, env_both),
-        Suite("kdb/test_cli", "nice -n 10 bash tests/kdb/test_cli.sh", 0.2, env_both),
+        Suite("defogger/test_x86dec", "nice -n 10 bash tests/defogger/test_x86dec.sh", 50.0, env_ky),
+        Suite("defogger/test_gui", "bash tests/defogger/test_gui.sh", 38.0, env_ky, quiet_tail=True),
+        Suite("defogger/test_advise_gate", "nice -n 10 bash tests/defogger/test_advise_gate.sh", 31.0, env_ky),
+        Suite("defogger/test_rr", "nice -n 10 bash tests/defogger/test_rr.sh", 17.0, env_ky),
+        Suite("defogger/test_record", "bash tests/defogger/test_record.sh", 15.0, env_rec, quiet_tail=not skip_qemu_rr),
+        Suite("defogger/test_unify", "nice -n 10 bash tests/defogger/test_unify.sh", 14.0, env_both),
+        Suite("defogger/test_ptrace", "nice -n 10 bash tests/defogger/test_ptrace.sh", 13.0, env_both),
+        Suite("defogger/test_contract", "nice -n 10 bash tests/defogger/test_contract.sh", 13.0, env_ky),
+        Suite("defogger/test_shaderprov", "nice -n 10 bash tests/defogger/test_shaderprov.sh", 12.0, env_ky),
+        Suite("defogger/test_a64dec", "nice -n 10 bash tests/defogger/test_a64dec.sh", 8.0, env_ky),
+        Suite("defogger/test_tui", "nice -n 10 bash tests/defogger/test_tui.sh", 8.0, env_ky),
+        Suite("defogger/test_bare", "nice -n 10 bash tests/defogger/test_bare.sh", 7.5, env_ky, quiet_tail=True),  # QEMU SMP stop-all timing; flaky under full parallel load
+        Suite("defogger/test_perf", "nice -n 10 bash tests/defogger/test_perf.sh", 6.2, env_ky),
+        Suite("defogger/test_gpucap", "nice -n 10 bash tests/defogger/test_gpucap.sh", 4.8, env_both),
+        Suite("defogger/test_ktr", "nice -n 10 bash tests/defogger/test_ktr.sh", 4.3, env_ky),
+        Suite("defogger/test_gpugfx", "nice -n 10 bash tests/defogger/test_gpugfx.sh", 4.0, env_both),
+        Suite("defogger/test_diff", "nice -n 10 bash tests/defogger/test_diff.sh", 3.7, env_ky),
+        Suite("defogger/test_gpuunify", "nice -n 10 bash tests/defogger/test_gpuunify.sh", 3.3, env_both),
+        Suite("defogger/test_provenance", "nice -n 10 bash tests/defogger/test_provenance.sh", 2.8, env_ky),
+        Suite("defogger/test_gpuisa", "nice -n 10 bash tests/defogger/test_gpuisa.sh", 2.2, env_ky),
+        Suite("defogger/test_khd", "nice -n 10 bash tests/defogger/test_khd.sh", 1.9, env_ky),
+        Suite("defogger/test_rsp", "nice -n 10 bash tests/defogger/test_rsp.sh", 1.8, env_ky),
+        Suite("defogger/test_gpuperf", "nice -n 10 bash tests/defogger/test_gpuperf.sh", 1.5, env_both),
+        Suite("defogger/test_integrate", "nice -n 10 bash tests/defogger/test_integrate.sh", 1.3, env_both),
+        Suite("defogger/test_kfd", "nice -n 10 bash tests/defogger/test_kfd.sh", 0.8, env_both),
+        Suite("defogger/test_kscript", "nice -n 10 bash tests/defogger/test_kscript.sh", 0.6, env_ky),
+        Suite("defogger/test_gpureplay", "nice -n 10 bash tests/defogger/test_gpureplay.sh", 0.6, env_both),
+        Suite("defogger/test_gpubreak", "nice -n 10 bash tests/defogger/test_gpubreak.sh", 0.4, env_both),
+        Suite("defogger/test_cli", "nice -n 10 bash tests/defogger/test_cli.sh", 0.2, env_both),
     ]
 
 
@@ -98,7 +98,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
     ]
 
 
-def _full_suites(kyogre: str, kdb_bin: str, difftest_jobs: int) -> List[Suite]:
+def _full_suites(kyogre: str, defogger_bin: str, difftest_jobs: int) -> List[Suite]:
     # Start from check suites, upgrading the 4 ISA audits to --full
     base = [
         s for s in _check_suites(difftest_jobs)
@@ -110,7 +110,7 @@ def _full_suites(kyogre: str, kdb_bin: str, difftest_jobs: int) -> List[Suite]:
         Suite("test-gpu", "bash tests/test_gpu.sh", 37.0),
         Suite("test-asan", "make -C bootstrap test-asan", 24.5),
         Suite("test-isa-a64-base-full", "bash tests/test_isa_a64_base.sh --full", 13.5),
-        Suite("advise-kdb", f"nice -n 10 {kyogre} advise --abi sysv_x64 --contracts --strict -I . tools/kdb/main.asm", 12.3),
+        Suite("advise-defogger", f"nice -n 10 {kyogre} advise --abi sysv_x64 --contracts --strict -I . tools/defogger/main.asm", 12.3),
         Suite("test-isa-a64-fpsimd-full", "bash tests/test_isa_a64_fpsimd.sh --full", 5.7),
         Suite(
             "fuzz",
@@ -122,7 +122,7 @@ def _full_suites(kyogre: str, kdb_bin: str, difftest_jobs: int) -> List[Suite]:
         ),
         Suite("test-gfx", "bash tests/test_gfx.sh", 2.1),
     ]
-    return base + extra + _kdb_suites(kyogre, kdb_bin)
+    return base + extra + _defogger_suites(kyogre, defogger_bin)
 
 
 def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
@@ -146,10 +146,10 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Kyogre parallel tiered test suite runner")
-    ap.add_argument("--tier", choices=["check", "full", "kdb"], required=True)
+    ap.add_argument("--tier", choices=["check", "full", "defogger"], required=True)
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Concurrent suite workers (default: min(cpu/2, 16))")
     ap.add_argument("--kyogre", type=str, default="./kyogre")
-    ap.add_argument("--kdb", type=str, default=str(ROOT / "kdb"))
+    ap.add_argument("--defogger", type=str, default=str(ROOT / "defogger"))
     args = ap.parse_args()
 
     cpus = os.cpu_count() or 4
@@ -158,10 +158,10 @@ def main() -> int:
 
     if args.tier == "check":
         suites = _check_suites(difftest_jobs)
-    elif args.tier == "kdb":
-        suites = _kdb_suites(args.kyogre, args.kdb, skip_qemu_rr=True)
+    elif args.tier == "defogger":
+        suites = _defogger_suites(args.kyogre, args.defogger, skip_qemu_rr=True)
     else:
-        suites = _full_suites(args.kyogre, args.kdb, difftest_jobs)
+        suites = _full_suites(args.kyogre, args.defogger, difftest_jobs)
 
     main_suites = sorted([s for s in suites if not s.quiet_tail], key=lambda s: s.est_s, reverse=True)
     tail_suites = sorted([s for s in suites if s.quiet_tail], key=lambda s: s.est_s, reverse=True)

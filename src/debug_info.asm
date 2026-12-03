@@ -1,5 +1,5 @@
 // Kyogre Source Provenance Sidecar Writer (.kdbg v1)
-// Portable assembly (aapcs64 + sysv_x64), matching docs/kdb/kdbg-format.md byte-for-byte.
+// Portable assembly (aapcs64 + sysv_x64), matching docs/defogger/kdbg-format.md byte-for-byte.
 // Zero effect on emitted binary bytes or default behavior when --kdbg is omitted.
 
 KDBG_MAGIC      = 0x4742444B    // "KDBG" little-endian

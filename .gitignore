@@ -8,8 +8,8 @@
 /kyogre_s2
 /kyogre_s3
 /kyogre_fuzz
-/kdb
-/build/kdb/
+/defogger
+/build/defogger/
 /aquarium
 /.cache/
 *.o

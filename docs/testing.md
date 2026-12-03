@@ -45,15 +45,15 @@ Builds `kyogre` and `bootstrap/kyogre` once up front (preventing concurrent rebu
 
 ### `make check-full` — Pre-Push / Milestone Gate (55 suites, ~3m08s wall)
 
-Builds `kyogre`, `bootstrap/kyogre`, `kyogre_fuzz`, `aquarium`, and `kdb` once up front, upgrades the 4 ISA audits from `--quick` to `--full`, and adds:
-- `test-gpu` (37.1s), `test-gfx` (2.1s), `test-asan` (24.5s), `fuzz` (4.1s), `advise-kdb` (12.3s)
-- All 29 `tests/kdb/test_*.sh` suites in parallel (with `kdb/test_gui` and `kdb/test_record` scheduled in a 2-worker **quiet tail** after the main parallel wave so CPU latency budgets and QEMU icount timing are not starved by 16-way contention).
+Builds `kyogre`, `bootstrap/kyogre`, `kyogre_fuzz`, `aquarium`, and `defogger` once up front, upgrades the 4 ISA audits from `--quick` to `--full`, and adds:
+- `test-gpu` (37.1s), `test-gfx` (2.1s), `test-asan` (24.5s), `fuzz` (4.1s), `advise-defogger` (12.3s)
+- All 29 `tests/defogger/test_*.sh` suites in parallel (with `defogger/test_gui` and `defogger/test_record` scheduled in a 2-worker **quiet tail** after the main parallel wave so CPU latency budgets and QEMU icount timing are not starved by 16-way contention).
 
 ### `make identity OLD=<bin>` — Shared Byte-Identity Sweep
 
 `tools/identity_sweep.py` compares `OLD` vs `NEW` (`./kyogre`) in parallel over the fixed corpus in `tools/identity_corpus.json`:
-- **Default sample (30 entries):** `src/kyogre.asm` (`--map`/`--list`/`--depfile`/`--expand`, `advise --contracts --strict`, `dis`), `tests/spine/kyogre.asm` (both ABIs), `tools/kdb/main.asm` (`--map`/`--list`/`--kdbg`/`--depfile`, `advise`), `tools/kdb/ui/kdbgui.asm` (`--gc`/`--kdbg`), `tools/kdb/adapters/qemu/plugin.asm` (`elf64-obj`/`--kdbg`/`advise`), `tools/kyogre_fuzz/main.asm`, `examples/gpu/aquarium.asm` (`--map`/`--list`/`--depfile`), representative Adreno/AMD/GFX/crypto examples, `tests/fixtures/boot.asm` (`--raw` + 16-bit `dis`), `addr_near_obj.asm` (`elf64-obj` both ABIs), portable fixtures, and negative diagnostic fixtures.
-- **`--all` (99 entries):** every assemblable entry point in `src/`, `tools/`, `examples/`, `tests/fixtures/`, `tests/kdb/fixtures/bare/`, plus `dis`, `advise`, and negative diagnostic fixtures.
+- **Default sample (30 entries):** `src/kyogre.asm` (`--map`/`--list`/`--depfile`/`--expand`, `advise --contracts --strict`, `dis`), `tests/spine/kyogre.asm` (both ABIs), `tools/defogger/main.asm` (`--map`/`--list`/`--kdbg`/`--depfile`, `advise`), `tools/defogger/ui/gui_driver.asm` (`--gc`/`--kdbg`), `tools/defogger/adapters/qemu/plugin.asm` (`elf64-obj`/`--kdbg`/`advise`), `tools/kyogre_fuzz/main.asm`, `examples/gpu/aquarium.asm` (`--map`/`--list`/`--depfile`), representative Adreno/AMD/GFX/crypto examples, `tests/fixtures/boot.asm` (`--raw` + 16-bit `dis`), `addr_near_obj.asm` (`elf64-obj` both ABIs), portable fixtures, and negative diagnostic fixtures.
+- **`--all` (99 entries):** every assemblable entry point in `src/`, `tools/`, `examples/`, `tests/fixtures/`, `tests/defogger/fixtures/bare/`, plus `dis`, `advise`, and negative diagnostic fixtures.
 - **Caching:** OLD outputs are cached under `.cache/identity_sweep/` keyed by `(sha256(old_bin), sha256(transitive input files), flags)`. Repeat runs only execute `NEW`.
 
 | Mode | Entries | Cold Cache | Warm Cache |
@@ -71,10 +71,10 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 
 | Workflow | Serial Baseline | New Parallel Wall | Speedup |
 |---|---:|---:|---:|
-| Full test campaign (all targets + `--full` ISA + all 29 kdb) | **898.6s (15.0 min)** | **186.7s (3m08s)** (`make check-full`) | **4.8×** |
+| Full test campaign (all targets + `--full` ISA + all 29 Defogger) | **898.6s (15.0 min)** | **186.7s (3m08s)** (`make check-full`) | **4.8×** |
 | Default per-change gate (`make check`, 21 suites) | 257.8s (sum) | **43.4s** | **5.9×** |
 | `make test-difftest` (350 specs + WP contracts + 8 identity scripts) | **222.3s** | **16.8s** | **13.2×** |
-| `make test-kdb` (29 kdb suites) | **265.1s** | **70.3s** | **3.8×** |
+| `make test-defogger` (29 Defogger suites) | **265.1s** | **70.3s** | **3.8×** |
 
 ### Per-Target Serial Baseline Table
 
@@ -106,14 +106,14 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 | `make test-asan` | 24.51 | 39.0 | |
 | `make fuzz` | 4.05 | 38.8 | Includes `kyogre_fuzz` build |
 | `make aquarium` | 1.62 | 38.8 | |
-| `make kdb` | 2.45 | 38.6 | |
-| `make advise-kdb` | 12.34 | 35.6 | |
+| `make defogger` | 2.45 | 38.6 | |
+| `make advise-defogger` | 12.34 | 35.6 | |
 | `tests/test_privisa.sh` | 0.43 | 35.6 | |
 | `tests/test_crypto_net.sh` | 1.97 | 34.5 | |
 | `tests/test_imports.sh` | 0.17 | 34.5 | |
 | `tests/test_advise_callbacks.sh` | 0.14 | 34.5 | |
 | `make test-difftest` (serial before consolidation) | 222.28 | 21–33 | 350 specs portable (109.7s) + reference (~100s) + 16 WP scripts (12.45s) |
-| `make test-kdb` (29 scripts serial sum) | 265.13 | 20–28 | Top: `test_x86dec` (49.7s), `test_gui` (37.8s), `test_advise_gate` (30.6s), `test_rr` (16.8s), `test_record` (15.2s), `test_unify` (13.8s), `test_ptrace` (13.1s), `test_contract` (12.7s), `test_shaderprov` (11.9s) |
+| `make test-defogger` (29 scripts serial sum) | 265.13 | 20–28 | Top: `test_x86dec` (49.7s), `test_gui` (37.8s), `test_advise_gate` (30.6s), `test_rr` (16.8s), `test_record` (15.2s), `test_unify` (13.8s), `test_ptrace` (13.1s), `test_contract` (12.7s), `test_shaderprov` (11.9s) |
 | **Total serial** | **898.60** | | **15.0 min** |
 
 ---
@@ -128,12 +128,12 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 
 ---
 
-## Flaky Test Investigation (`test_record.sh` Step 9 & Load-Sensitive KDB Tests)
+## Flaky Test Investigation (`test_record.sh` Step 9 & Load-Sensitive Defogger Tests)
 
-1. **Root cause of `Replay 1: total=0` (`tests/kdb/test_record.sh` step 9 and `tests/kdb/test_unify.sh` step 6):**
+1. **Root cause of `Replay 1: total=0` (`tests/defogger/test_record.sh` step 9 and `tests/defogger/test_unify.sh` step 6):**
    Both scripts launched `qemu-system-aarch64 -icount shift=auto,rr=record/replay` under `nice -n 10`, blindly slept `0.6s`, and sent `SIGINT`/`SIGTERM`. Under host load, QEMU had not yet finished loading the `rr_snap.qcow2` snapshot or executing instructions before being killed, so `libkdb_tcg.so` wrote only its 128-byte header (`total=0` events) or `rr=record` exited before saving `rrsnapshot=init` (causing `a64_rr.sock` not to appear in `test_unify.sh`).
    - **Fix:** Replaced blind `sleep 0.6` with `wait_for_file_gt` readiness polling (waiting until `rep1.bin`/`rep2.bin` exceed the 128-byte header after `libkdb_tcg.so` flushes at `max=256`, and waiting until `RR_FILE` is non-empty before sleeping 0.5s). Verified 3/3 consecutive passes on both scripts.
 2. **Remaining load sensitivity under 16-way parallel saturation:**
    - Under heavy parallel CPU contention, QEMU `-icount shift=auto` reverse-continue (`bc` in `test_record.sh` step 9d) can still rewind past the hardware breakpoint, and `test_gui.sh` step 10 (`<8 ms p99` CPU rasterization benchmark) can exceed 8 ms when competing with 15 other suites.
-   - `tests/kdb/fixtures/ui/pty_harness.py` also had a fixed `0.25s` startup drain that raced `kdbtui` entering alt-screen (`?1049h`) under load; replaced with polling up to `3.0s` for `alt_entered`.
-   - **Mitigation:** `test_record.sh` supports `KDB_SKIP_QEMU_RR=1` (explicitly printing `[SKIP] 9. QEMU icount rr=record/replay skipped`), which is enabled in the default `make test-kdb` gate. In `make check-full`, step 9 runs **unskipped** in a 2-worker **quiet tail** phase alongside `kdb/test_gui` after the main parallel wave completes.
+   - `tests/defogger/fixtures/ui/pty_harness.py` also had a fixed `0.25s` startup drain that raced `defogger-tui` entering alt-screen (`?1049h`) under load; replaced with polling up to `3.0s` for `alt_entered`.
+   - **Mitigation:** `test_record.sh` supports `DEFOGGER_SKIP_QEMU_RR=1` (explicitly printing `[SKIP] 9. QEMU icount rr=record/replay skipped`), which is enabled in the default `make test-defogger` gate. In `make check-full`, step 9 runs **unskipped** in a 2-worker **quiet tail** phase alongside `defogger/test_gui` after the main parallel wave completes.

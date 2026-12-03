@@ -1,32 +1,32 @@
-# tools/kdb/build.mk — kdb pure-assembly build & test targets
-# Usage: make -f tools/kdb/build.mk kdb
-#        make -f tools/kdb/build.mk test-kdb
+# tools/defogger/build.mk — Defogger pure-assembly build & test targets
+# Usage: make -f tools/defogger/build.mk defogger
+#        make -f tools/defogger/build.mk test-defogger
 
 KYOGRE ?= ./kyogre
-KDB_BIN ?= kdb
-KDB_DEP ?= build/kdb/kdb.d
+DEFOGGER_BIN ?= defogger
+DEFOGGER_DEP ?= build/defogger/defogger.d
 
-.PHONY: advise-kdb test-kdb clean-kdb
+.PHONY: advise-defogger test-defogger clean-defogger
 
-# If the depfile does not exist yet (e.g. stale pre-existing kdb binary), force a rebuild so
+# If the depfile does not exist yet (e.g. stale pre-existing defogger binary), force a rebuild so
 # the assembler-generated dependency graph is populated before any test runs.
-ifeq ($(wildcard $(KDB_DEP)),)
-.PHONY: $(KDB_BIN)
+ifeq ($(wildcard $(DEFOGGER_DEP)),)
+.PHONY: $(DEFOGGER_BIN)
 endif
 
-$(KDB_BIN): tools/kdb/main.asm $(KYOGRE)
-	@mkdir -p $(dir $(KDB_DEP))
-	nice -n 10 $(KYOGRE) as --abi sysv_x64 -I . --depfile $(KDB_DEP) tools/kdb/main.asm -o $(KDB_BIN)
-	chmod +x $(KDB_BIN)
+$(DEFOGGER_BIN): tools/defogger/main.asm $(KYOGRE)
+	@mkdir -p $(dir $(DEFOGGER_DEP))
+	nice -n 10 $(KYOGRE) as --abi sysv_x64 -I . --depfile $(DEFOGGER_DEP) tools/defogger/main.asm -o $(DEFOGGER_BIN)
+	chmod +x $(DEFOGGER_BIN)
 
--include $(KDB_DEP)
+-include $(DEFOGGER_DEP)
 
-advise-kdb:
-	nice -n 10 $(KYOGRE) advise --abi sysv_x64 --contracts --strict -I . tools/kdb/main.asm
+advise-defogger:
+	nice -n 10 $(KYOGRE) advise --abi sysv_x64 --contracts --strict -I . tools/defogger/main.asm
 
-test-kdb: $(KDB_BIN)
-	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-kdb: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
-	python3 tools/run_suites.py --tier kdb --kyogre $(KYOGRE) --kdb $(CURDIR)/$(KDB_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
+test-defogger: $(DEFOGGER_BIN)
+	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-defogger: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
+	python3 tools/run_suites.py --tier defogger --kyogre $(KYOGRE) --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
-clean-kdb:
-	rm -f $(KDB_BIN) $(KDB_DEP)
+clean-defogger:
+	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP)
