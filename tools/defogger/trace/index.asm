@@ -90,6 +90,13 @@ end
 assert KidxPager.SIZE == 136
 
 if_arch x86_64
+    contract kidx_sift_down
+        inputs    rdi, rsi, rdx
+        outputs   none
+        clobbers  rax, rcx, rsi, r8..r11, flags
+        stack_max 0
+        stack_net 0
+    end
     contract kidx_sort_postings
         inputs    rdi, rsi
         outputs   none
@@ -213,182 +220,124 @@ end
 
 region text, align=16
 if_arch x86_64
+    // ---- Internal helper: max-heap sift-down on KidxPosting[0..heap_end) ----
+    // kidx_sift_down(rdi=KidxPosting* arr, rsi=u64 root, rdx=u64 heap_end)
+    // Order: (key ASC, chunk_id ASC, flags ASC)
+    kidx_sift_down:
+    .sd_loop:
+        lea r10, [rsi * 2 + 1]          // left = 2*root + 1
+        cmp r10, rdx
+        jae .sd_ret
+        mov r11, rsi                    // largest = root
+        // Compare arr[left] > arr[largest]
+        mov r8, r10
+        shl r8, 4
+        mov r9, r11
+        shl r9, 4
+        mov rax, qword [rdi + r8 + 0]
+        cmp rax, qword [rdi + r9 + 0]
+        ja .sd_left_gt
+        jb .sd_chk_right
+        mov eax, dword [rdi + r8 + 8]
+        cmp eax, dword [rdi + r9 + 8]
+        ja .sd_left_gt
+        jb .sd_chk_right
+        mov eax, dword [rdi + r8 + 12]
+        cmp eax, dword [rdi + r9 + 12]
+        jbe .sd_chk_right
+    .sd_left_gt:
+        mov r11, r10
+    .sd_chk_right:
+        inc r10                         // right = left + 1
+        cmp r10, rdx
+        jae .sd_swap_chk
+        mov r8, r10
+        shl r8, 4
+        mov r9, r11
+        shl r9, 4
+        mov rax, qword [rdi + r8 + 0]
+        cmp rax, qword [rdi + r9 + 0]
+        ja .sd_right_gt
+        jb .sd_swap_chk
+        mov eax, dword [rdi + r8 + 8]
+        cmp eax, dword [rdi + r9 + 8]
+        ja .sd_right_gt
+        jb .sd_swap_chk
+        mov eax, dword [rdi + r8 + 12]
+        cmp eax, dword [rdi + r9 + 12]
+        jbe .sd_swap_chk
+    .sd_right_gt:
+        mov r11, r10
+    .sd_swap_chk:
+        cmp r11, rsi
+        je .sd_ret
+        mov r8, rsi
+        shl r8, 4
+        mov r9, r11
+        shl r9, 4
+        mov rax, qword [rdi + r8 + 0]
+        mov rcx, qword [rdi + r9 + 0]
+        mov qword [rdi + r8 + 0], rcx
+        mov qword [rdi + r9 + 0], rax
+        mov rax, qword [rdi + r8 + 8]
+        mov rcx, qword [rdi + r9 + 8]
+        mov qword [rdi + r8 + 8], rcx
+        mov qword [rdi + r9 + 8], rax
+        mov rsi, r11
+        jmp .sd_loop
+    .sd_ret:
+        ret
+
     // ---- Internal helper: iterative deterministic heapsort on KidxPosting[n] ----
     // kidx_sort_postings(rdi=KidxPosting* arr, rsi=u64 count)
     // Order: (key ASC, chunk_id ASC, flags ASC)
     kidx_sort_postings:
         push rbx
-        push rbp
         push r12
         push r13
-        push r14
-        push r15
         cmp rsi, 2
         jb .sp_done
 
+        mov rbx, rdi                    // arr
+        mov r13, rsi                    // count
+
         // Build max-heap: i = count/2 down to 1 (using i-1 as root)
-        mov r12, rsi
+        mov r12, r13
         shr r12, 1                      // start = count / 2
     .sp_build:
         test r12, r12
-        jz .sp_extract_init
+        jz .sp_extract
         dec r12
-        mov r8, r12                     // root
-        mov r9, rsi                     // heap_end
-        jmp .sp_sift_b
-    .sp_sift_b_ret:
+        mov rdi, rbx
+        mov rsi, r12                    // root
+        mov rdx, r13                    // heap_end = count
+        call kidx_sift_down
         jmp .sp_build
 
-    .sp_extract_init:
-        mov r13, rsi                    // end = count
     .sp_extract:
         dec r13
         jz .sp_done
         // Swap arr[0] and arr[r13]
-        mov rbx, r13
-        shl rbx, 4
-        mov rax, qword [rdi + 0]
-        mov rdx, qword [rdi + 8]
-        mov rcx, qword [rdi + rbx + 0]
-        mov rbp, qword [rdi + rbx + 8]
-        mov qword [rdi + 0], rcx
-        mov qword [rdi + 8], rbp
-        mov qword [rdi + rbx + 0], rax
-        mov qword [rdi + rbx + 8], rdx
+        mov r8, r13
+        shl r8, 4
+        mov rax, qword [rbx + 0]
+        mov rcx, qword [rbx + r8 + 0]
+        mov qword [rbx + 0], rcx
+        mov qword [rbx + r8 + 0], rax
+        mov rax, qword [rbx + 8]
+        mov rcx, qword [rbx + r8 + 8]
+        mov qword [rbx + 8], rcx
+        mov qword [rbx + r8 + 8], rax
 
-        xor r8d, r8d                    // root = 0
-        mov r9, r13                     // heap_end = r13
-        // Sift down arr[r8] in [0..r9)
-    .sp_sift_e:
-        lea r10, [r8 * 2 + 1]           // left = 2*root + 1
-        cmp r10, r9
-        jae .sp_extract
-        mov r11, r8                     // largest = root
-        // Compare arr[left] > arr[largest]
-        mov rbx, r10
-        shl rbx, 4
-        mov rbp, r11
-        shl rbp, 4
-        mov rax, qword [rdi + rbx + 0]
-        cmp rax, qword [rdi + rbp + 0]
-        ja .sp_e_left_gt
-        jb .sp_e_chk_right
-        mov eax, dword [rdi + rbx + 8]
-        cmp eax, dword [rdi + rbp + 8]
-        ja .sp_e_left_gt
-        jb .sp_e_chk_right
-        mov eax, dword [rdi + rbx + 12]
-        cmp eax, dword [rdi + rbp + 12]
-        jbe .sp_e_chk_right
-    .sp_e_left_gt:
-        mov r11, r10
-    .sp_e_chk_right:
-        lea r14, [r10 + 1]              // right = left + 1
-        cmp r14, r9
-        jae .sp_e_swap_chk
-        mov rbx, r14
-        shl rbx, 4
-        mov rbp, r11
-        shl rbp, 4
-        mov rax, qword [rdi + rbx + 0]
-        cmp rax, qword [rdi + rbp + 0]
-        ja .sp_e_right_gt
-        jb .sp_e_swap_chk
-        mov eax, dword [rdi + rbx + 8]
-        cmp eax, dword [rdi + rbp + 8]
-        ja .sp_e_right_gt
-        jb .sp_e_swap_chk
-        mov eax, dword [rdi + rbx + 12]
-        cmp eax, dword [rdi + rbp + 12]
-        jbe .sp_e_swap_chk
-    .sp_e_right_gt:
-        mov r11, r14
-    .sp_e_swap_chk:
-        cmp r11, r8
-        je .sp_extract
-        mov rbx, r8
-        shl rbx, 4
-        mov rbp, r11
-        shl rbp, 4
-        mov rax, qword [rdi + rbx + 0]
-        mov rdx, qword [rdi + rbx + 8]
-        mov rcx, qword [rdi + rbp + 0]
-        mov r15, qword [rdi + rbp + 8]
-        mov qword [rdi + rbx + 0], rcx
-        mov qword [rdi + rbx + 8], r15
-        mov qword [rdi + rbp + 0], rax
-        mov qword [rdi + rbp + 8], rdx
-        mov r8, r11
-        jmp .sp_sift_e
-
-    // Sift down for build phase
-    .sp_sift_b:
-        lea r10, [r8 * 2 + 1]
-        cmp r10, r9
-        jae .sp_sift_b_ret
-        mov r11, r8
-        mov rbx, r10
-        shl rbx, 4
-        mov rbp, r11
-        shl rbp, 4
-        mov rax, qword [rdi + rbx + 0]
-        cmp rax, qword [rdi + rbp + 0]
-        ja .sp_b_left_gt
-        jb .sp_b_chk_right
-        mov eax, dword [rdi + rbx + 8]
-        cmp eax, dword [rdi + rbp + 8]
-        ja .sp_b_left_gt
-        jb .sp_b_chk_right
-        mov eax, dword [rdi + rbx + 12]
-        cmp eax, dword [rdi + rbp + 12]
-        jbe .sp_b_chk_right
-    .sp_b_left_gt:
-        mov r11, r10
-    .sp_b_chk_right:
-        lea r14, [r10 + 1]
-        cmp r14, r9
-        jae .sp_b_swap_chk
-        mov rbx, r14
-        shl rbx, 4
-        mov rbp, r11
-        shl rbp, 4
-        mov rax, qword [rdi + rbx + 0]
-        cmp rax, qword [rdi + rbp + 0]
-        ja .sp_b_right_gt
-        jb .sp_b_swap_chk
-        mov eax, dword [rdi + rbx + 8]
-        cmp eax, dword [rdi + rbp + 8]
-        ja .sp_b_right_gt
-        jb .sp_b_swap_chk
-        mov eax, dword [rdi + rbx + 12]
-        cmp eax, dword [rdi + rbp + 12]
-        jbe .sp_b_swap_chk
-    .sp_b_right_gt:
-        mov r11, r14
-    .sp_b_swap_chk:
-        cmp r11, r8
-        je .sp_sift_b_ret
-        mov rbx, r8
-        shl rbx, 4
-        mov rbp, r11
-        shl rbp, 4
-        mov rax, qword [rdi + rbx + 0]
-        mov rdx, qword [rdi + rbx + 8]
-        mov rcx, qword [rdi + rbp + 0]
-        mov r15, qword [rdi + rbp + 8]
-        mov qword [rdi + rbx + 0], rcx
-        mov qword [rdi + rbx + 8], r15
-        mov qword [rdi + rbp + 0], rax
-        mov qword [rdi + rbp + 8], rdx
-        mov r8, r11
-        jmp .sp_sift_b
+        mov rdi, rbx
+        xor esi, esi                    // root = 0
+        mov rdx, r13                    // heap_end = r13
+        call kidx_sift_down
+        jmp .sp_extract
 
     .sp_done:
-        pop r15
-        pop r14
         pop r13
         pop r12
-        pop rbp
         pop rbx
         ret
 

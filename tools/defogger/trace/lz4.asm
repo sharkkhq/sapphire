@@ -116,16 +116,37 @@ if_arch x86_64
         // Found match! Extend match length starting at 4 up to match_limit
         mov r11d, LZ4_MIN_MATCH         // mlen = 4
         mov rcx, qword [rsp + 4128]     // match_limit
-    .lc_ext:
-        lea rax, [r13 + r11]
-        cmp rax, rcx
-        jae .lc_emit_seq
-        lea rdx, [r9 + r11]
-        movzx ebx, byte [r12 + rax]
-        cmp bl, byte [r12 + rdx]
+        sub rcx, r13
+        sub rcx, LZ4_MIN_MATCH          // rem = match_limit - (ip + 4) (>= 3)
+        lea rsi, [r12 + r13 + LZ4_MIN_MATCH]
+        lea rdi, [r12 + r9 + LZ4_MIN_MATCH]
+    .lc_ext_q:
+        cmp rcx, 8
+        jb .lc_ext_b
+        mov rax, qword [rsi]
+        xor rax, qword [rdi]
+        jnz .lc_ext_diff
+        add rsi, 8
+        add rdi, 8
+        add r11, 8
+        sub rcx, 8
+        jmp .lc_ext_q
+    .lc_ext_diff:
+        bsf rax, rax                    // baseline x86-64; rax guaranteed nonzero
+        shr eax, 3                      // matching byte count (0..7)
+        add r11, rax
+        jmp .lc_emit_seq
+    .lc_ext_b:
+        test rcx, rcx
+        jz .lc_emit_seq
+        movzx eax, byte [rsi]
+        cmp al, byte [rdi]
         jne .lc_emit_seq
+        inc rsi
+        inc rdi
         inc r11
-        jmp .lc_ext
+        dec rcx
+        jmp .lc_ext_b
 
     .lc_next_ip:
         inc r13
@@ -176,6 +197,18 @@ if_arch x86_64
         mov r8, r12
         add r8, qword [rsp + 4144]      // src + anchor
         mov rcx, rbx
+    .lc_cl_q:
+        cmp rcx, 8
+        jb .lc_cl_b_chk
+        mov rax, qword [r8]
+        mov qword [r14], rax
+        add r8, 8
+        add r14, 8
+        sub rcx, 8
+        jmp .lc_cl_q
+    .lc_cl_b_chk:
+        test rcx, rcx
+        jz .lc_emit_off
     .lc_cl_lp:
         mov al, byte [r8]
         mov byte [r14], al
@@ -257,6 +290,18 @@ if_arch x86_64
         mov r8, qword [rsp + 4096]
         add r8, qword [rsp + 4144]
         mov rcx, rbx
+    .lc_ll_q:
+        cmp rcx, 8
+        jb .lc_ll_b_chk
+        mov rax, qword [r8]
+        mov qword [r14], rax
+        add r8, 8
+        add r14, 8
+        sub rcx, 8
+        jmp .lc_ll_q
+    .lc_ll_b_chk:
+        test rcx, rcx
+        jz .lc_ok
     .lc_ll_lp:
         mov al, byte [r8]
         mov byte [r14], al
@@ -334,6 +379,18 @@ if_arch x86_64
         test rax, rax
         jz .ld_after_lit
         mov rcx, rax
+    .ld_lc_q:
+        cmp rcx, 8
+        jb .ld_lc_b_chk
+        mov r8, qword [r12]
+        mov qword [r14], r8
+        add r12, 8
+        add r14, 8
+        sub rcx, 8
+        jmp .ld_lc_q
+    .ld_lc_b_chk:
+        test rcx, rcx
+        jz .ld_after_lit
     .ld_lc_lp:
         mov r8b, byte [r12]
         mov byte [r14], r8b
@@ -382,10 +439,24 @@ if_arch x86_64
         cmp rax, r8
         ja .ld_buf_small
 
-        // Copy match bytes from [r14 - r9] to [r14] (handles overlap safely byte-by-byte)
+        // Copy match bytes from [r14 - r9] to [r14] (qword fast path when offset >= 8)
         mov r10, r14
         sub r10, r9
         mov rcx, rax
+        cmp r9, 8
+        jb .ld_mc_lp
+    .ld_mc_q:
+        cmp rcx, 8
+        jb .ld_mc_b_chk
+        mov r8, qword [r10]
+        mov qword [r14], r8
+        add r10, 8
+        add r14, 8
+        sub rcx, 8
+        jmp .ld_mc_q
+    .ld_mc_b_chk:
+        test rcx, rcx
+        jz .ld_loop
     .ld_mc_lp:
         mov r8b, byte [r10]
         mov byte [r14], r8b
