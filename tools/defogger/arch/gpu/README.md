@@ -5,7 +5,7 @@ Freestanding, pure Kyogre x86-64 assembly libraries for 100% offline GPU shader 
 - **AMD RDNA2 (GFX10.3: `gfx1030`/`gfx1032`/`gfx1036`) & RDNA3 (GFX11: `gfx1100`)** — `rdna/`
 - **Adreno A7xx `ir3`** — `ir3/`
 - **SPIR-V 1.x** — `spirv/`
-- **Unified `gpu disas` API** — `api.asm` (ready for CLI wiring)
+- **Unified `gpu disas` API** — `api.asm`
 
 All modules follow the `tools/defogger/arch/x86/` and `tools/defogger/arch/a64/` invariants:
 - **Zero OS calls, zero libc, zero heap allocation** — caller supplies all structs and output buffers.
@@ -15,7 +15,7 @@ All modules follow the `tools/defogger/arch/x86/` and `tools/defogger/arch/a64/`
 
 ## Unified `gpu disas` CLI Wiring API (`tools/defogger/arch/gpu/api.asm`)
 
-Lane A can wire `gpu disas --arch rdna2|rdna3|ir3|spirv <addr|file>` directly to:
+Unified single-instruction dispatch across RDNA2/RDNA3/ir3/SPIR-V is exposed via `tools/defogger/arch/gpu/api.asm` (RDNA2/3 decoders are also wired directly into `tools/defogger/main.asm`, `target/kfd/`, and `ui/` for live wave disassembly):
 
 ```asm
 import "tools/defogger/arch/gpu/api.asm" as gapi
@@ -28,7 +28,7 @@ contract gpu_disas_one
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 512
+    stack_max 528
     stack_net 0
 end
 ```

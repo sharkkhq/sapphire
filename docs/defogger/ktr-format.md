@@ -176,7 +176,7 @@ Note: `source_id` is stored once in `KtrChunkHeader.source_id` for homogeneous p
 - **RAW (`0`)**: packed little-endian values (`u16`, `u32`, or `u64`).
 - **RLE (`1`)**: sequence of `(run_len:uleb128, value:u16|u32)` pairs.
 - **VARINT_DELTA (`2`)**: first value stored as raw little-endian `u64`, followed by `num_events - 1` zigzag-encoded (`(d << 1) ^ (d >> 63)`) unsigned LEB128 deltas `d = val[i] - val[i-1]`.
-- **LZ4 (`4`)**: 4-byte `num_events:u32` followed by a standard deterministic LZ4 block compressing the packed `KtrEvent[num_events]` bytes (`tools/defogger/trace/lz4.asm`).
+- **LZ4 (`4`)**: 4-byte `num_events:u32` followed by a standard deterministic LZ4 block compressing the packed `KtrEvent[num_events]` bytes (`tools/defogger/trace/lz4.asm`, using bounded 8-byte qword copy/match loops with `xor+bsf` match extension while preserving overlapping `< 8`-byte offset copies).
 
 ---
 
@@ -184,7 +184,7 @@ Note: `source_id` is stored once in `KtrChunkHeader.source_id` for homogeneous p
 
 All checksums use CRC32C (Castagnoli, reflected polynomial `0x82F63B78`, initial `0xFFFFFFFF`, final XOR `0xFFFFFFFF`).
 Standard check vector: `CRC32C("123456789") == 0xE3069283`.
-Implementation provides both a 256-entry software table (`crc32c_sw`) and a CPUID-gated SSE4.2 hardware path (`crc32c_hw`, `CPUID.1:ECX[20]`); both produce bit-identical results.
+Implementation (`tools/defogger/trace/crc.asm`) provides both a 256-entry software table (`crc32c_sw`) and an SSE4.2 hardware path (`crc32c_hw`, `CPUID.1:ECX[20]`); both produce bit-identical results. `crc32c_has_hw` caches the CPUID probe in `crc.bss` (`crc32c_hw_state`) so warm `crc32c()` calls avoid repeated `cpuid` instructions.
 
 ---
 
@@ -228,7 +228,7 @@ Sorted lexicographically by `(key:u64, chunk_id:u32, flags:u32)`:
   - `flags`: bit 0 = `KIDX_POST_WRITE`, bits `1..15` = `last_ev_idx` (highest write event index in chunk, capped at 32767), bits `16..23` = exact 8-byte-word write bitmap within the 64-byte cache line, bits `24..31` = 512-event skip-block-group bitmap (`1 << min(7, ev_idx >> 9)`).
   - KIDX v1 files (4 KiB page key `(addr_space_id << 52) | (addr >> 12)`) remain backward-readable.
 
-Deduplicated per `(key, chunk_id)` during index build so index size remains bounded while allowing `O(log P)` binary search and zero-false-positive 8-byte-slot chunk filtering for `last_write(address)`.
+Deduplicated per `(key, chunk_id)` during index build (sorted in place via a zero-stack `kidx_sift_down` heap sort in `tools/defogger/trace/index.asm`) so index size remains bounded while allowing `O(log P)` binary search and zero-false-positive 8-byte-slot chunk filtering for `last_write(address)`.
 
 ### 5.4 Multi-Resolution LOD Pyramid
 

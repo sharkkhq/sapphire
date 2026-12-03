@@ -1,8 +1,8 @@
 # Defogger: a freestanding debugger and execution-history architecture
 
-**Investigation date:** 2026-11-30, America/Chicago.  
-**Status:** architecture proposal, not an implementation or a claim of hardware availability.  
-**Scope:** Kyogre source tree at `/home/sky/Projects/kyogre`, read-only inspection plus public prior-art research. No build, executable, debugger attachment, GPU/device access, display access, or experiment was performed. No temporary artifacts were created.
+**Original design date:** 2026-11-30, America/Chicago.  
+**Status:** foundational architecture specification; M0–M7 are implemented in `tools/defogger/` and verified by `make test-defogger` (see [`ROADMAP.md`](ROADMAP.md) for current milestone status and [`tools/defogger/README.md`](../../tools/defogger/README.md) for the live module layout).  
+**Scope:** Defogger freestanding debugger, trace store, remote protocol, hardware description, scripting, differential, and UI architecture.
 
 ## Executive decision
 
@@ -18,18 +18,18 @@ The following are observations from this checkout, not assumptions from the proj
 
 | Evidence inspected | Consequence |
 |---|---|
-| `src/kyogre.asm:1–44` rejects non-AArch64 host assembly and manually emits an AArch64 Linux ELF64. The root `Makefile` assembles two AArch64 stages and executes them. | The assembler's **implementation architecture** is not its output target. On this x86-64 host, running the existing assembler needs working AArch64 binfmt emulation or explicit `qemu-aarch64`. Do not assume `--arch x86` makes the assembler itself native x86-64. |
-| `src/x86_dis.asm` and `src/a64_dis.asm` are AArch64 implementations, integrated with assembler-side state/output helpers. | Cannot directly import their machine code into an x86-64 Defogger. Initially consume existing listings; then extract portable tables and write native decoder engines, or explicitly port routines. This is a material M0/M1 cost. |
-| `src/kyogre.asm` defines `Stmt` with `file`, `line`, `mod_id`, `scope`, `bits`, `offset`, `size_b`, `src_reg`, `frame_id`, `sugar`, and `mech_call`. `src/core_emit.asm:2379+` emits source-aware listings and region transitions. | Good starting material for provenance, but not a ready-made stable binary debug-info API. Preserve these relationships after final relaxation/GC. |
-| `src/core_emit.asm:2600+` limits displayed instruction-byte columns; listings can abbreviate long encodings. | A listing is a source-location hint, not an authoritative source of all instruction bytes. Read actual ELF/raw bytes and verify file identity. |
+| `src/kyogre.asm` builds natively for the host via `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) in the root `Makefile`. (Originally, before the portable toolchain migration, it was AArch64-only.) | The assembler's **implementation host ABI** (`HOST_ABI`) is independent of its output target (`--arch`/`--abi`). On x86-64 hosts, `./kyogre` runs natively without QEMU. |
+| `src/x86_dis.asm` and `src/a64_dis.asm` are coupled to assembler-side state/output helpers. | Defogger uses standalone native structured decoder libraries in `tools/defogger/arch/{x86,a64,gpu}/` rather than coupling to assembler internals. |
+| `src/debug_info.asm` (`--kdbg`, `--path-prefix-map`) emits post-layout, post-GC `.kdbg` v1 sidecars (with hash-indexed string interning via `str_intern_ht`), read by `tools/defogger/provenance/kdbg.asm`. | Authoritative binary provenance (CPU + GPU shaders) without fragile listing text parsing. |
+| `src/core_emit.asm` limits displayed instruction-byte columns; listings can abbreviate long encodings. | A listing is a source-location hint, not an authoritative source of all instruction bytes. Read actual ELF/raw bytes and verify file identity. |
 | `docs/assembly-guidance.md` specifies defined/preserved/unspecified/undefined contract states and source-machine-effect links. | Runtime validation must match existing contract semantics; snapshots alone cannot prove input definedness. |
 | `std/README.md` specifies zero-byte imports, explicit `emit`, caller-owned state, AAPCS64/SysV native ABI, and raw Linux errors. | Use the same ownership and composition model. Native ABI calling conventions do not imply linking libc. |
-| `std/os/linux.asm`, `std/abi/linux.asm` provide direct system interfaces; a targeted search of `std/**/*.asm` found no ptrace/process-vm/perf-event bindings. | Add focused debugger ABI definitions; do not describe ptrace as an existing reusable backend. |
-| `std/os/wayland.asm` is presently x86-64, raw Wayland/SHM/memfd, no libwayland, with explicit window/input state. | Suitable optional native-host GUI foundation, initially CPU rasterized. It is not a portable ready-made widget library. |
-| `std/gpu/amd/pm4_regs.asm` contains type-3 packet layout, generation-related constants, and sources; Adreno modules provide corresponding descriptions/emitters. | Reuse constants and golden packet construction. An emitter is not a complete transaction decoder, execution tracer, or hardware state reader. |
+| `std/os/linux.asm`, `std/abi/linux.asm` provide direct system interfaces; debugger-specific ptrace/process-vm/perf-event bindings live under `tools/defogger/target/linux/`, `tools/defogger/capture/perf/`, and `tools/defogger/replay/native/`. | Keep OS/debugger ABI definitions modular inside Defogger's platform/target layers. |
+| `std/os/wayland.asm` is presently x86-64, raw Wayland/SHM/memfd, no libwayland, with explicit window/input state. | Optional native-host GUI foundation (`tools/defogger/ui/gui_wl.asm`), CPU rasterized with zero GPU dependency. |
+| `std/gpu/amd/pm4_regs.asm` contains type-3 packet layout, generation-related constants, and sources; Adreno modules provide corresponding descriptions/emitters. | Reuse constants and golden packet construction (`tools/gpu-specgen` generates KHD tables under `tools/defogger/descriptions/`). |
 | ABI profiles include SysV x64, Win64 x64, AAPCS64, Windows A64, Darwin x64/A64, and ABI-free mode. GPU profiles include RDNA2/3, a7xx, SPIR-V 1.0, and shader IR. | ABI, OS, CPU ISA, host architecture, GPU ISA, and GPU runtime are separate dimensions. Supporting an ABI does not mean having its OS debugging backend. |
-| Root `Makefile` has `test-gpu` with live-silicon work and unrelated application targets. | New debugger test targets must not depend on these. Never make GPU ownership or compositor access an implicit test prerequisite. |
-| README layout prose refers to old `selfhost/` organization, while inspected primary code is under `src/`. | Follow actual paths and source, not stale layout text. |
+| Root `Makefile` has `test-gpu` with live-silicon work and unrelated application targets. | Default `test-defogger` suites never depend on live GPU or display access; live GPU tests are opt-in (`DEFOGGER_GPU_LIVE=1`) with serialization and fail-closed guards. |
+| Primary assembler source lives under `src/` and Defogger source under `tools/defogger/`. | Follow actual paths in `src/` and `tools/defogger/`. |
 
 ### 0.1 Invariants and explicit meanings
 
@@ -814,35 +814,21 @@ Not every listed file needs to exist at M0; create modules at their delivery mil
 * Schemas/IDs are centrally reviewed; descriptions and per-ISA tables are independently implementable. Avoid editing a monolithic `main.asm` for every field/table addition.
 * Do not move all assembler internals into Defogger. Extract stable shared tables through a narrow reviewed boundary; preserve assembler self-host determinism.
 
-### 9.3 Makefile integration proposal
+### 9.3 Makefile integration
 
-Add a small optional `include tools/defogger/build.mk` and `.PHONY` entries. Proposed invocations:
+The root `Makefile` includes `tools/defogger/build.mk` directly (`DEFOGGER_BIN ?= defogger`, `KYOGRE ?= ./kyogre`):
 
-```text
-make defogger                   # build native-host freestanding CLI/TUI
-make test-defogger              # deterministic CPU/unit/fixture tests; no GPU/display
-make test-defogger-bare         # headless QEMU TCG, explicit installed dependency
-make test-defogger-replay       # version-pinned QEMU/controlled native tests
-make bench-defogger             # opt-in substantial disk/CPU work
-make defogger-stub-x64 defogger-stub-a64
-make defogger-wayland           # optional binary build, not a request to open a window
+```sh
+make defogger           # Build freestanding x86-64 defogger binary (tools/defogger/main.asm)
+make advise-defogger    # Run kyogre advise --abi sysv_x64 --contracts --strict on tools/defogger/main.asm
+make test-defogger      # Run all 29 Defogger suites via tools/run_suites.py --tier defogger (incl. 37-entry advise gate)
+make clean-defogger     # Remove defogger binary and build/defogger/defogger.d
+make check-full         # Full repo pre-push gate including advise-defogger and all 29 Defogger suites
 ```
 
-Use `KYOGRE ?= ./kyogre`, `KYOGRE_RUN ?=` and `KDB_ABI ?= sysv_x64`; native x86-64 assembly command conceptually:
+`tools/defogger/build.mk` assembles `tools/defogger/main.asm` with `--abi sysv_x64 -I . --depfile build/defogger/defogger.d -o defogger` using the native self-hosted `./kyogre` (built for `HOST_ABI` by `make kyogre`). Standalone subsystem drivers, stub images, and the QEMU TCG plugin (`--format elf64-obj`) are built and contract-checked by `tests/defogger/test_advise_gate.sh` and their respective `tests/defogger/test_*.sh` suites.
 
-```make
-$(KYOGRE_RUN) $(KYOGRE) as --abi $(KDB_ABI) --gc -I . \
-    tools/defogger/main.asm -o build/defogger/defogger --map build/defogger/defogger.map \
-    --list build/defogger/defogger.lst
-```
-
-`make defogger` publishes/copies the executable to root `defogger` only after a successful build. Native host and target stub ABI/platform settings are distinct.
-
-**Preflight matters:** do not make a phony “ensure assembler” target silently rebuild the current AArch64 toolchain while others are working. Require a usable supplied assembler, or explicitly request existing `make kyogre` as a separate user action. On this host, `make defogger KYOGRE_RUN=qemu-aarch64` is a supported build-tool route if QEMU is installed. C17 bootstrap can create the assembler in an explicit bootstrap workflow, but is not linked into Defogger and must not be a hidden product dependency.
-
-Use direct ELF templates like existing freestanding programs for the initial executable, or `--format elf64-obj` plus a linker with no startup/default libraries. Neither needs a C compiler/runtime. Verify no `PT_INTERP`/`DT_NEEDED`, correct ISA/entry, expected sections, and no undefined libc symbols. Preserve explicit non-executable stacks/data where supported by the selected ELF composition.
-
-No build commands were executed for this report. Future builds/tests should write only designated `build/defogger/` artifacts; this investigation itself leaves the checkout unchanged.
+All shipped executables use direct W^X ELF64 emission (`std/abi/elf64.asm`) with no `PT_INTERP`, no `DT_NEEDED`, and no libc/CRT dependency. Tests write scratch files under `build/defogger/` with EXIT cleanup.
 
 ### 9.4 Tests and safety gates
 

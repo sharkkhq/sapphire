@@ -86,6 +86,8 @@ Sentinel constants: `KDBG_NONE = 0xFFFFFFFF`.
 
 Concatenated NUL-terminated UTF-8 strings. Offset `0` is always a NUL byte (`""`). Every string reference `u32` in other tables must satisfy `str_off < strings.size` and reach a NUL terminator before `strings.size`.
 
+During `write_kdbg_file` in `src/debug_info.asm`, string interning uses an open-addressed 32-bit FNV-1a offset hash table (`str_intern_ht`, starting at 4096 slots and doubling via `sbuf_ht_grow`) so deduplication is O(1) amortized while emitting strings strictly in first-seen deterministic order.
+
 ### 3.2 `FILES` (kind `2`, 48 bytes/entry)
 
 Indexed by `file_id` (`0..count-1`), matching assembler module order.

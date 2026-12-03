@@ -12,24 +12,53 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 - Tests: `tests/defogger/test_<module>.sh` (`set -euo pipefail`, scratch dir with EXIT cleanup). Deterministic, with no GPU or display access.
 - Commits: small and frequent, with scoped subjects such as `defogger/ptrace: add PTRACE_SEIZE attach`.
 
-## Module ownership (one lane per directory)
+## Build & Test
+
+`tools/defogger/build.mk` is included by the root `Makefile`:
+
+```sh
+make defogger           # Build freestanding x86-64 defogger binary (via ./kyogre as --abi sysv_x64)
+make advise-defogger    # Run kyogre advise --abi sysv_x64 --contracts --strict on tools/defogger/main.asm
+make test-defogger      # Run all 29 Defogger suites (incl. 37-entry strict advise gate)
+make clean-defogger     # Remove defogger binary and depfile
+```
+
+The same targets can also be invoked directly via `make -f tools/defogger/build.mk <target>`.
+
+## Module layout
 
 | Directory | Contents |
 |---|---|
-| `main.asm`, `build.mk`, `core/`, `platform/linux/`, `target/linux/` | Native control, CLI, ptrace backend |
-| `arch/x86/` | Native x86 16/32/64 structured decoder and formatter |
-| `arch/a64/`, `arch/gpu/` | Other ISA decoders (later waves) |
-| `provenance/` | `.kdbg` sidecar reader and listing import |
-| `desc/`, `decode/`, `descriptions/` | KHD hardware descriptions and packet/register decoding |
-| `trace/` | KTR trace store |
-| `stub/`, `target/rsp/`, `target/kdp/` | Bare-metal stubs and remote protocols (later waves) |
+| `main.asm`, `build.mk` | Unified x86-64 freestanding binary entry, subsystem wiring, build/test rules |
+| `api/` | Zero-byte schema/type/event definitions (`types.asm`, `event.asm`) |
+| `core/` | CLI parser, declarative `CmdRegistry`, symbol map, provenance, effects ledger, decode hooks |
+| `platform/linux/` | Linux syscall wrappers and buffered I/O |
+| `target/linux/` | Native Linux ptrace backend, memory, breakpoints/watchpoints, xstate, DRM ioctl tracing |
 | `target/common/` | Common `TargetOps` vtable, native/RSP/KDP adapters, Kscript host bridge |
+| `target/rsp/` | GDB Remote Serial Protocol client, target XML parser, Linux transport |
+| `target/kdp/` | KDP v1 wire protocol definitions, COBS/CRC codec, host client, Unix transport |
+| `target/kfd/` | AMD KFD live GPU wave inspection, CWSR register decoding, breakpoints, hazard table |
+| `arch/x86/` | Native x86 16/32/64 structured decoder and formatter |
+| `arch/a64/` | Native AArch64 (ARMv8.0–v9.6, SVE/SVE2, SME/SME2) structured decoder and formatter |
+| `arch/gpu/` | Native GPU ISA decoders/formatters: AMD RDNA2/3 (`rdna/`), Adreno A7xx (`ir3/`), SPIR-V (`spirv/`), unified `api.asm` |
+| `provenance/` | `.kdbg` v1 sidecar reader (CPU + GPU shader provenance) and listing import |
+| `desc/`, `decode/`, `descriptions/` | KHD v1 hardware descriptions, offline AMD/Adreno PM4 decoder, GFX10.3 per-draw state tracker |
+| `trace/` | KTR v1 trace store, codecs (RAW/RLE/VARINT_DELTA/COLUMNAR/LZ4), cached SSE4.2 CRC32C, KIDX v2 index & LOD pager |
+| `capture/` | Single-step audit recorder, CPU PMU/IBS/LBR perf capture, GPU DRM/SQTT/SPM capture & RGP `.rgp` exporter |
+| `replay/` | Audit/QEMU reverse replay controller, rr-style native Linux record/replay (`replay/native/`), GPU dispatch replay (`replay/gpu/`) |
+| `export/` | Pure-assembly Perfetto protobuf export |
+| `contract/` | Runtime contract checker (live + offline) |
+| `diff/` | Cross-architecture (x86↔A64) and GPU (RDNA2↔RDNA3) differential alignment and root-cause slicing |
+| `script/` | Bounded deterministic Kscript compiler, verifier, VM, and in-stub `KSP1` predicate engine |
+| `stub/` | Freestanding bare-metal KDP stubs (`x86_64/`, `aarch64/`, `common/`, `board/`) and RDNA2 GPU trap handler (`gpu/`) |
+| `adapters/qemu/` | Freestanding QEMU TCG observation plugin (`elf64-obj`) |
+| `ui/` | Shared live/offline view model, terminal TUI, pure-asm CPU-rendered Wayland GUI, TrueType/XKB/surface viewer |
 
 ## Adding commands
 
 The CLI dispatches every command through the declarative `CmdRegistry` (`tools/defogger/core/cmd_table.asm`), and `help` is generated directly from the registered tables. To contribute new commands from another module:
 
-1. Define a `rodata` table of `cmdt.CmdDesc` entries (56 bytes each: `name_ptr`, `alias_ptr` (comma-separated or `0`), `args_ptr`, `help_ptr`, `handler`, `req_caps` (`ct.TCAP_*` bitmask), `flags` (`0` or `cmdt.CMD_FLAG_PREFIX`), `pad=0`) in your module's command file (e.g. `tools/defogger/trace/cmds.asm`).
+1. Define a `rodata` table of `cmdt.CmdDesc` entries (56 bytes each: `name_ptr`, `alias_ptr` (comma-separated or `0`), `args_ptr`, `help_ptr`, `handler`, `req_caps` (`ct.TCAP_*` bitmask), `flags` (`0` or `cmdt.CMD_FLAG_PREFIX`), `_pad0=0`) in your module's command file (e.g. `tools/defogger/contract/cmd_table.asm` or `tools/defogger/diff/cmd_table.asm`).
 2. Implement each handler matching the `cmdt.cmd_handler_cb` contract: `(args_ptr=rdi, args_end=rsi, tok_ptr=rdx, tok_len=rcx) -> rax (0=ok, <0=err)`.
 3. `import` your command module in `tools/defogger/main.asm`, `emit` its `text`/`rodata` regions, and register the table during startup with:
    ```asm

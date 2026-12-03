@@ -10,38 +10,38 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 
 | Fact | Source | Consequence |
 |---|---|---|
-| Kyogre emits native x86-64 ELF executables (`std/abi/elf64.asm` W^X header) | internals §4.1 | Defogger is a native x86-64 freestanding binary, built by the AArch64 self-hosted assembler under qemu-aarch64 |
-| The assembler's x86/A64 disassemblers are written in AArch64 code and coupled to assembler state | internals §3.1 | New native structured decoders go in `tools/defogger/arch/` |
+| Kyogre emits native x86-64 ELF executables (`std/abi/elf64.asm` W^X header) and builds natively for the host (`HOST_ABI=sysv_x64` on x86-64, `aapcs64` on AArch64) | internals §4.1 | Defogger is a native x86-64 freestanding binary, built directly by the native self-hosted `./kyogre` assembler |
+| The assembler's x86/A64 disassemblers are coupled to assembler state | internals §3.1 | Standalone native structured decoders live in `tools/defogger/arch/{x86,a64,gpu}/` |
 | ptrace, single-step and AVX-512 xstate work as an unprivileged user | cpu §1.3 | M0 is feasible without root |
 | The retired-conditional-branch counter is exact. SpecLockMap probes returned 0 | cpu §8.3 | rr-style native replay is feasible on this Zen 4 |
 | Zen 4 has LbrExtV2 (depth 16), IBS, and AMD DR address-mask range watchpoints | cpu §7.1, §3.3 | Low-overhead branch history, sampling and range watchpoints |
 | GPUs: Navi 22 `gfx1032` and Raphael `gfx1036` (RDNA2) | gpu §1 | Offline PM4 decoding first. Live GPU work needs exclusive-machine gating |
-| No encodings exist for MOV CR/DR, LGDT/LIDT, RDMSR/WRMSR, IN/OUT, XSAVE or AVX-512, or for A64 debug system registers | internals §6.1 | Add them to the assembler, with oracle tests, before building bare-metal stubs |
+| Privileged x86 (`MOV CR/DR`, `LGDT`/`LIDT`, `RDMSR`/`WRMSR`, `IN`/`OUT`, `XSAVE`, AVX-512) and A64 debug system-register encodings were initially absent | internals §6.1 | Added to the assembler with oracle tests in Wave 1 before building bare-metal stubs |
 
 ## Layout and build
 
-- Code: `tools/defogger/` (see `tools/defogger/README.md` for module ownership). Tests: `tests/defogger/`. Docs: `docs/defogger/`.
-- Build file: `tools/defogger/build.mk`, run with `make -f tools/defogger/build.mk <target>`. The root `Makefile` gets a one-line `include` only when the branch merges to `main`.
-- The assembler is used read-only: `KYOGRE ?= ./kyogre` (copy or point at a known-good build). Never rebuild a shared `./kyogre` implicitly.
-- Tests never touch `/dev/dri`, GPU debugfs or the display. QEMU tests run headless (`-display none -net none`, TCG, bounded timeouts).
+- Code: `tools/defogger/` (see `tools/defogger/README.md` for module layout). Tests: `tests/defogger/`. Docs: `docs/defogger/`.
+- Build file: `tools/defogger/build.mk` is included by the root `Makefile`. Run `make defogger`, `make advise-defogger`, `make test-defogger` (or `make -f tools/defogger/build.mk <target>`), and `make check-full`.
+- `KYOGRE ?= ./kyogre` selects the assembler binary (override when testing against a specific build).
+- Default tests never touch `/dev/dri`, GPU debugfs or the display (live GPU tests are opt-in via `DEFOGGER_GPU_LIVE=1` with `flock` + fail-closed guards). QEMU tests run headless (`-display none -net none`, TCG, bounded timeouts).
 
 ## Milestones
 
 | M | Increment | Status |
 |---|---|---|
-| **M0** | Native x86-64 CLI: launch/attach, stop/continue, software and hardware breakpoints, `si`, GP and xstate registers, memory and maps, native x86 decode, listing-backed provenance, effect ledger, `caps` | wave 1 |
-| **M1** | Threads/exec/signals state machine, watchpoints (including AMD range masks), TUI, RSP client (QEMU x86/A64), `.kdbg` sidecar import, register/ABI descriptors, A64 decode | wave 2 |
-| **M2** | KTR trace store: chunks, codecs, indexes, LOD timeline, `seek/find/lastwrite` | wave 1 (core) / 2 |
-| **M3** | Reverse reference: single-step audit recorder, snapshots, QEMU TCG plugin + record/replay | wave 3 |
-| **M4** | Bare-metal KDP stubs for x86-64 (16/32/64 bring-up) and AArch64 QEMU virt; UART/COBS; RSP gateway | wave 2–3 |
-| **M5** | Runtime contract checking, Kscript VM, differential (x86 vs A64, RDNA2 vs RDNA3) | wave 3–4 |
-| **M6** | KHD hardware descriptions (RDNA2/3, a7xx); CPU/GPU correlation; rr-style native replay pilot (retired conditional branches) | wave 1 (KHD/PM4) / 4 |
-| **M7** | Wayland GUI, GPU provenance, SQTT/SPM/counter import, IBS/LBR perf views | wave 4–5 |
-| **M8** | ETM/ETE/PT imports, broader replay, more OS/probe backends, hardening | ongoing |
+| **M0** | Native x86-64 CLI: launch/attach, stop/continue, software and hardware breakpoints, `si`, GP and xstate registers, memory and maps, native x86 decode, listing-backed provenance, effect ledger, `caps` | done (wave 1) |
+| **M1** | Threads/exec/signals state machine, watchpoints (including AMD range masks), TUI, RSP client (QEMU x86/A64), `.kdbg` sidecar import, register/ABI descriptors, A64 decode | done (wave 2) |
+| **M2** | KTR trace store: chunks, codecs, indexes, LOD timeline, `seek/find/lastwrite` | done (waves 1–2) |
+| **M3** | Reverse reference: single-step audit recorder, snapshots, QEMU TCG plugin + record/replay | done (wave 3) |
+| **M4** | Bare-metal KDP stubs for x86-64 (16/32/64 bring-up) and AArch64 QEMU virt; UART/COBS; RSP gateway | done (waves 2–4) |
+| **M5** | Runtime contract checking, Kscript VM, differential (x86 vs A64, RDNA2 vs RDNA3) | done (waves 3–4) |
+| **M6** | KHD hardware descriptions (RDNA2/3, a7xx); CPU/GPU correlation; rr-style native replay pilot (retired conditional branches) | done (waves 1, 3–5) |
+| **M7** | Wayland GUI, GPU provenance, SQTT/SPM/counter import, RGP `.rgp` export, IBS/LBR perf views, live GPU wave debugging | done (waves 4–7) |
+| **M8** | ETM/ETE/PT imports, broader replay, more OS/probe backends, performance & hardening | ongoing |
 
-## Wave 1 (complete, merged into `kdb`)
+## Wave 1 (complete, merged into historical `kdb` branch)
 
-All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogger` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Branch names are `kdb-<lane>`, because git cannot create `kdb/<lane>` while the branch `defogger` exists. `test-defogger` requires an assembler built from this branch (`make kyogre`).
+All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogger` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Historical lane branch names used `kdb-<lane>` (git cannot create `kdb/<lane>` while a `kdb` branch exists). `test-defogger` requires an assembler with `--kdbg` support (`make kyogre`).
 
 ### Wave 1 lanes
 
@@ -145,8 +145,19 @@ One `defogger` binary (421 KiB) carries every command: record, reverse, rr, perf
 - **Needs owner approval:** GPU counters and SQTT (exclusive profiling lease; may affect clocks and power). Filing the amdkfd bug upstream.
 - RDNA random text residuals (MIMG NSA lists, rare encodings). Offline AArch64 SIMD/SVE state in traces. msm and dxg capture hooks.
 
+## Post-Wave 7 (merged to `main` & hardening)
+
+- **Rebrand & root integration:** moved from `kdb` to `defogger` (`tools/defogger/`, `tests/defogger/`, `docs/defogger/`), integrated into the root `Makefile` (`make defogger`, `make advise-defogger`, `make test-defogger`, `make check-full`).
+- **Verification gate:** **37** strict `advise` entry points (`tests/defogger/test_advise_gate.sh`) and **29** Defogger test suites (`tools/run_suites.py --tier defogger`).
+- **RGP `.rgp` export:** pure-assembly SQTT v1.6 `.rgp` exporter implemented in `tools/defogger/capture/gpuperf/rgp_writer.asm`.
+- **Performance & code quality:**
+  - Hash-indexed string interning (`str_intern_ht`, FNV-1a open-addressed table) in `src/debug_info.asm` (`write_kdbg_file`), cutting `--kdbg` assembly time on `src/kyogre.asm` by 4.2× with byte-identical output.
+  - 8-byte LZ4 compression/decompression loops (`tools/defogger/trace/lz4.asm`) and deduplicated zero-stack `kidx_sift_down` (`tools/defogger/trace/index.asm`).
+  - Cached SSE4.2 `crc32c_has_hw` detection in `crc.bss` (`tools/defogger/trace/crc.asm`) and 64 KiB buffered Perfetto/Chrome JSON export (`tools/defogger/capture/perf_driver.asm`).
+  - Division-free 1× raster fast paths and linear `gpuimg` decode (`tools/defogger/ui/`), bulk `process_vm_writev` stack poison with fallback (`tools/defogger/contract/`), and monotonicity-guarded slice cursor / hoisted `gpu_buf_diff` (`tools/defogger/diff/`).
+
 ## Remaining backlog
 
 - Faster A64 SIMD trace capture (bulk register reads instead of one RSP `p` packet per register).
-- RGP `.rgp` container export. Wave debugging on graphics queues (needs root or kernel support).
+- Wave debugging on graphics queues (needs root or kernel support).
 - File the amdkfd bugs upstream (needs owner approval).
