@@ -6,12 +6,15 @@ include once "../../src/spine.asm"
 
 import "../../std/abi/linux.asm" as lsys
 
-SYS_OPENAT = lsys.SYS_OPENAT
-SYS_CLOSE  = lsys.SYS_CLOSE
-SYS_READ   = lsys.SYS_READ
-SYS_WRITE  = lsys.SYS_WRITE
-SYS_EXIT   = lsys.SYS_EXIT
-SYS_MMAP   = lsys.SYS_MMAP
+SYS_OPENAT     = lsys.SYS_OPENAT
+SYS_CLOSE      = lsys.SYS_CLOSE
+SYS_READ       = lsys.SYS_READ
+SYS_WRITE      = lsys.SYS_WRITE
+SYS_EXIT       = lsys.SYS_EXIT
+SYS_MMAP       = lsys.SYS_MMAP
+SYS_GETCWD     = lsys.SYS_GETCWD
+SYS_READLINKAT = lsys.SYS_READLINKAT
+SYS_FACCESSAT  = lsys.SYS_FACCESSAT
 
 AT_FDCWD   = lsys.AT_FDCWD
 O_RDONLY   = lsys.O_RDONLY

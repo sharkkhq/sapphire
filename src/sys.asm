@@ -804,13 +804,13 @@ getcwd:
             res = 0
             ret
         end
-        buf = mem64[state + kyogre.ST_ARENA_CUR]
+        end_p = mem64[state + kyogre.ST_ARENA_CUR]
         sz = res
         sz += 7
         sz &= ~7
-        sz += buf
+        sz += end_p
         mem64[state + kyogre.ST_ARENA_CUR] = sz
-        res := buf
+        res = end_p
         ret
     end
 

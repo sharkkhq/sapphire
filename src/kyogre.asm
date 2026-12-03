@@ -228,8 +228,14 @@ struct State
     expand_note_len: u64
     expand_note_cap: u64
     eval_gen:        u64
+    proj_root:       u64
+    config_path:     u64
+    std_dir:         u64
+    pkg_names:       u64
+    pkg_paths:       u64
+    pkg_len:         u64
 end
-assert State.SIZE == 1008
+assert State.SIZE == 1056
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -357,6 +363,12 @@ ST_EXPAND_NOTES    = State.expand_notes
 ST_EXPAND_NOTE_LEN = State.expand_note_len
 ST_EXPAND_NOTE_CAP = State.expand_note_cap
 ST_EVAL_GEN        = State.eval_gen
+ST_PROJ_ROOT       = State.proj_root
+ST_CONFIG_PATH     = State.config_path
+ST_STD_DIR         = State.std_dir
+ST_PKG_NAMES       = State.pkg_names
+ST_PKG_PATHS       = State.pkg_paths
+ST_PKG_LEN         = State.pkg_len
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1332,6 +1344,11 @@ host_main:
                     addr.near @out_path, str_default_out
                 end
             end
+            invoke toml.discover_and_load
+            if r0 == 0 then
+                goto .exit_err
+            end
+            invoke toml.discover_std
             a0 = in_path
             invoke core_emit.assemble_file
             if r0 == 0 then
@@ -1878,6 +1895,11 @@ host_main:
             if in_path == 0 then
                 goto .missing_in
             end
+            invoke toml.discover_and_load
+            if r0 == 0 then
+                goto .exit_err
+            end
+            invoke toml.discover_std
             a0 = in_path
             invoke core_emit.assemble_file
             if r0 == 0 then
@@ -2349,6 +2371,8 @@ msg_write_err:  byte "error: cannot write output file\n", 0
 
 align 4
 include once "sys.asm"
+align 4
+include once "toml.asm"
 align 4
 include once "lexer.asm"
 align 4

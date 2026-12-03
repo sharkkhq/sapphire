@@ -41,6 +41,12 @@ ST_CB_CALLS       = 464     // test-only counter for advise_contracts.maybe_reco
 ST_RMC_CALLS      = 472     // test-only counter for core_emit.record_match_case
 ST_RMC_LAST_FILE  = 480     // test-only last 7th arg passed to record_match_case
 ST_ORG_BLOCKED    = 488     // test-only flag for mark_org_blocked
+ST_PROJ_ROOT      = 496     // zero in 512-byte WP9 test State
+ST_CONFIG_PATH    = 496
+ST_STD_DIR        = 504
+ST_PKG_NAMES      = 496
+ST_PKG_PATHS      = 496
+ST_PKG_LEN        = 504
 ST_WP9_SIZE       = 512
 
 FMT_FLAT = 0

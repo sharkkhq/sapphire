@@ -98,12 +98,15 @@ run_target aapcs64  "AArch64"
 echo "=== 2. Strict contracts on src/sys.asm (both ABIs) ==="
 cat > "$TMP/sys_env.asm" << 'EOF'
 import "std/abi/linux.asm" as lsys
-SYS_OPENAT = lsys.SYS_OPENAT
-SYS_CLOSE  = lsys.SYS_CLOSE
-SYS_READ   = lsys.SYS_READ
-SYS_WRITE  = lsys.SYS_WRITE
-SYS_EXIT   = lsys.SYS_EXIT
-SYS_MMAP   = lsys.SYS_MMAP
+SYS_OPENAT     = lsys.SYS_OPENAT
+SYS_CLOSE      = lsys.SYS_CLOSE
+SYS_READ       = lsys.SYS_READ
+SYS_WRITE      = lsys.SYS_WRITE
+SYS_EXIT       = lsys.SYS_EXIT
+SYS_MMAP       = lsys.SYS_MMAP
+SYS_GETCWD     = lsys.SYS_GETCWD
+SYS_READLINKAT = lsys.SYS_READLINKAT
+SYS_FACCESSAT  = lsys.SYS_FACCESSAT
 AT_FDCWD   = lsys.AT_FDCWD
 O_RDONLY   = lsys.O_RDONLY
 O_WRCREAT  = lsys.O_WRCREAT
@@ -128,7 +131,7 @@ EOF
 for abi in aapcs64 sysv_x64; do
     out="$("$KY" advise --abi "$abi" --contracts --strict -I . "$TMP/check_sys.asm")"
     summary="$(printf '%s\n' "$out" | grep '^# advise summary:' || true)"
-    if ! printf '%s\n' "$summary" | grep -q '43 proven, 0 violated, 0 unproven, 0 findings'; then
+    if ! printf '%s\n' "$summary" | grep -q '46 proven, 0 violated, 0 unproven, 0 findings'; then
         echo "FAIL [advise $abi src/sys.asm]: unexpected summary: $summary"
         printf '%s\n' "$out" | tail -n 30
         exit 1

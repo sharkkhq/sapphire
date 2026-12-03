@@ -81,6 +81,21 @@ contract make_gpu_abi_combo_path
     stack_net 0
 end
 
+contract build_variant_cands
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract match_ns_prefix
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
+
 contract is_cmp_op
     inputs    abi.arg0
     outputs   abi.ret0
@@ -894,16 +909,160 @@ probe_dir_variants:
     end
 
 align 4
-// resolve_inc_path(arg0=cur_file, arg1=rel) -> (ret0=resolved_path, ret1=logical_path_or_0)
-resolve_inc_path:
+// build_variant_cands(arg0=rel, arg1=cands_ptr(4x u64))
+build_variant_cands:
     do portable
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
         let r0 @ abi.ret0
+        let t0 @ abi.t0
+        let rel @ abi.s0
+        let cands @ abi.s1
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            rel = a0
+            cands = a1
+            t0 = 0
+            mem64[cands + 0] = t0
+            mem64[cands + 8] = t0
+            mem64[cands + 16] = t0
+            mem64[cands + 24] = rel
+
+            a1 = mem64[state + kyogre.ST_GPU_NAME]
+            a2 = mem64[state + kyogre.ST_ABI_NAME]
+            if a1 ~= 0 then
+                if a2 ~= 0 then
+                    a0 = rel
+                    invoke make_gpu_abi_combo_path
+                    mem64[cands + 0] = r0
+                end
+                a0 = rel
+                addr.near @a1, s_tag_gpu
+                a2 = mem64[state + kyogre.ST_GPU_NAME]
+                invoke make_tag_variant_path
+                mem64[cands + 8] = r0
+            end
+            a2 = mem64[state + kyogre.ST_ABI_NAME]
+            if a2 ~= 0 then
+                a0 = rel
+                addr.near @a1, s_tag_abi
+                invoke make_tag_variant_path
+                mem64[cands + 16] = r0
+            end
+        end
+        ret
+    end
+
+align 4
+// match_ns_prefix(arg0=rel) -> (ret0=base_dir_or_0, ret1=sub_rel_or_flag)
+// Returns (base_dir, sub_rel) on std/ or <pkg>/ match, (0, -1) on dotdot escape, (0, 0) otherwise.
+match_ns_prefix:
+    do portable
+        let a0 @ abi.arg0
+        let a1 @ abi.arg1
+        let r0 @ abi.ret0
         let r1 @ abi.ret1
         let t0 @ abi.t0
-        let t1 @ abi.t1
+        let rel @ abi.s0
+        let cur @ abi.s1
+        let sub @ abi.s2
+        let pkg_dir @ abi.s3
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            rel = a0
+            t0:32 = mem8[rel]
+            if t0:32 == 's' then
+                t0:32 = mem8[rel + 1]
+                if t0:32 == 't' then
+                    t0:32 = mem8[rel + 2]
+                    if t0:32 == 'd' then
+                        t0:32 = mem8[rel + 3]
+                        if t0:32 == '/' then
+                            sub = rel
+                            sub += 4
+                            a0 = sub
+                            invoke toml.has_dotdot
+                            if r0 ~= 0 then
+                                r0 = 0
+                                r1 = -1
+                                goto .mnp_ret
+                            end
+                            r0 = mem64[state + kyogre.ST_STD_DIR]
+                            if r0 ~= 0 then
+                                r1 = sub
+                                goto .mnp_ret
+                            end
+                            r0 = 0
+                            r1 = 0
+                            goto .mnp_ret
+                        end
+                    end
+                end
+            end
+
+            t0:32 = mem8[rel]
+            if t0:32 == 0 then
+                goto .mnp_none
+            end
+            if t0:32 == '.' then
+                goto .mnp_none
+            end
+            if t0:32 == '/' then
+                goto .mnp_none
+            end
+
+            cur = rel
+            cur += 1
+        .mnp_scan:
+            t0:32 = mem8[cur]
+            if t0:32 == 0 then
+                goto .mnp_none
+            end
+            if t0:32 == '/' then
+                goto .mnp_slash
+            end
+            cur += 1
+            goto .mnp_scan
+
+        .mnp_slash:
+            a0 = rel
+            a1 = cur
+            a1 -= rel
+            invoke toml.find_pkg
+            if r0 ~= 0 then
+                pkg_dir = r0
+                sub = cur
+                sub += 1
+                a0 = sub
+                invoke toml.has_dotdot
+                if r0 ~= 0 then
+                    r0 = 0
+                    r1 = -1
+                    goto .mnp_ret
+                end
+                r0 = pkg_dir
+                r1 = sub
+                goto .mnp_ret
+            end
+
+        .mnp_none:
+            r0 = 0
+            r1 = 0
+        .mnp_ret:
+        end
+        ret
+    end
+
+align 4
+// resolve_inc_path(arg0=cur_file, arg1=rel) -> (ret0=resolved_path, ret1=logical_path_or_0)
+resolve_inc_path:
+    do portable
+        let a0 @ abi.arg0
+        let a1 @ abi.arg1
+        let r0 @ abi.ret0
+        let r1 @ abi.ret1
+        let t0 @ abi.t0
         let cur_file @ abi.s0
         let rel @ abi.s1
         let cur_dir @ abi.s2
@@ -913,36 +1072,13 @@ resolve_inc_path:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cands: u64[4]), align 16
             cur_file = a0
             rel = a1
-            t0 = 0
-            mem64[stack + frame.cands + 0] = t0
-            mem64[stack + frame.cands + 8] = t0
-            mem64[stack + frame.cands + 16] = t0
-            mem64[stack + frame.cands + 24] = rel
 
-            a1 = mem64[state + kyogre.ST_GPU_NAME]
-            a2 = mem64[state + kyogre.ST_ABI_NAME]
-            if a1 ~= 0 then
-                if a2 ~= 0 then
-                    a0 = rel
-                    invoke make_gpu_abi_combo_path
-                    mem64[stack + frame.cands + 0] = r0
-                end
-                a0 = rel
-                addr.near @a1, s_tag_gpu
-                a2 = mem64[state + kyogre.ST_GPU_NAME]
-                invoke make_tag_variant_path
-                mem64[stack + frame.cands + 8] = r0
-            end
-            a2 = mem64[state + kyogre.ST_ABI_NAME]
-            if a2 ~= 0 then
-                a0 = rel
-                addr.near @a1, s_tag_abi
-                invoke make_tag_variant_path
-                mem64[stack + frame.cands + 16] = r0
-            end
-
+            // 1. Absolute path
             t0:32 = mem8[rel]
             if t0:32 == '/' then
+                a0 = rel
+                addr_stack @a1, frame.cands
+                invoke build_variant_cands
                 a0 = 0
                 addr_stack @a1, frame.cands
                 invoke probe_dir_variants
@@ -951,13 +1087,41 @@ resolve_inc_path:
                     r1 = 0
                     goto .rip_ret
                 end
-                if r1 ~= 0 then
-                    r1 = rel
-                else
-                    r1 = 0
-                end
+                goto .rip_found
+            end
+
+            // 2. Namespaced path: std/... or <pkg>/...
+            a0 = rel
+            invoke match_ns_prefix
+            t0 = -1
+            if r1 == t0 then
+                r0 = rel
+                r1 = 0
                 goto .rip_ret
             end
+            if r0 ~= 0 then
+                cur_dir = r0
+                inc_len = r1
+                a0 = inc_len
+                addr_stack @a1, frame.cands
+                invoke build_variant_cands
+                a0 = cur_dir
+                addr_stack @a1, frame.cands
+                invoke probe_dir_variants
+                if r0 ~= 0 then
+                    goto .rip_found
+                end
+                a0 = cur_dir
+                a1 = inc_len
+                invoke sys.path_join
+                r1 = 0
+                goto .rip_ret
+            end
+
+            // 3. Ordinary relative path: cur_dir -> -I dirs -> proj_root
+            a0 = rel
+            addr_stack @a1, frame.cands
+            invoke build_variant_cands
 
             a0 = cur_file
             invoke sys.path_dirname
@@ -966,12 +1130,7 @@ resolve_inc_path:
             addr_stack @a1, frame.cands
             invoke probe_dir_variants
             if r0 ~= 0 then
-                if r1 ~= 0 then
-                    r1 = rel
-                else
-                    r1 = 0
-                end
-                goto .rip_ret
+                goto .rip_found
             end
 
             // Search -I dirs
@@ -983,20 +1142,33 @@ resolve_inc_path:
                 addr_stack @a1, frame.cands
                 invoke probe_dir_variants
                 if r0 ~= 0 then
-                    if r1 ~= 0 then
-                        r1 = rel
-                    else
-                        r1 = 0
-                    end
-                    goto .rip_ret
+                    goto .rip_found
                 end
                 idx += 1
+            end
+
+            // Fallback: project root (if discovered)
+            a0 = mem64[state + kyogre.ST_PROJ_ROOT]
+            if a0 ~= 0 then
+                addr_stack @a1, frame.cands
+                invoke probe_dir_variants
+                if r0 ~= 0 then
+                    goto .rip_found
+                end
             end
 
             a0 = cur_dir
             a1 = rel
             invoke sys.path_join
             r1 = 0
+            goto .rip_ret
+
+        .rip_found:
+            if r1 ~= 0 then
+                r1 = rel
+            else
+                r1 = 0
+            end
         .rip_ret:
         end
         ret
