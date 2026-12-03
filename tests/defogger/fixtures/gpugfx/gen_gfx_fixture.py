@@ -2,7 +2,7 @@
 """Generate deterministic offline KGPU v1 GFX capture transcript and test surfaces.
 
 Usage:
-  gen_gfx_fixture.py <sample_gfx.bin> <sample_gfx.kdbg> <out_dir>
+  gen_gfx_fixture.py <sample_gfx.bin> <sample_gfx.defogger> <out_dir>
 """
 import os
 import struct
@@ -47,34 +47,34 @@ def pack_rec(rec_type, args, payload=b"", ts=0):
     )
     return hdr + payload
 
-def parse_kdbg_shaders(kdbg_bytes, bin_bytes):
-    magic, ver, hdr_sz, flags, tbl_cnt = struct.unpack_from("<IHHII", kdbg_bytes, 0)
-    assert magic == 0x4742444B, f"bad kdbg magic {magic:#x}"
-    image_org = struct.unpack_from("<Q", kdbg_bytes, 0x18)[0]
+def parse_defogger_shaders(dfg_bytes, bin_bytes):
+    magic, ver, hdr_sz, flags, tbl_cnt = struct.unpack_from("<IHHII", dfg_bytes, 0)
+    assert magic == 0x52474644, f"bad defogger magic {magic:#x}"
+    image_org = struct.unpack_from("<Q", dfg_bytes, 0x18)[0]
     tables = {}
     for i in range(tbl_cnt):
-        kind, tflags, off, sz, cnt, esz = struct.unpack_from("<IIQQII", kdbg_bytes, hdr_sz + i * 32)
+        kind, tflags, off, sz, cnt, esz = struct.unpack_from("<IIQQII", dfg_bytes, hdr_sz + i * 32)
         tables[kind] = (off, cnt, esz)
     rng_off, rng_cnt, rng_esz = tables[5]
     sh_off, sh_cnt, sh_esz = tables[11]
     out = []
     for i in range(sh_cnt):
         base = sh_off + i * sh_esz
-        sh_id, name_str, mod_id, emit_file, emit_line, emit_exp, host_rng = struct.unpack_from("<7I", kdbg_bytes, base)
-        stage, target = struct.unpack_from("<BB", kdbg_bytes, base + 0x1C)
-        code_size = struct.unpack_from("<I", kdbg_bytes, base + 0x20)[0]
-        raddr = struct.unpack_from("<Q", kdbg_bytes, rng_off + host_rng * rng_esz)[0]
+        sh_id, name_str, mod_id, emit_file, emit_line, emit_exp, host_rng = struct.unpack_from("<7I", dfg_bytes, base)
+        stage, target = struct.unpack_from("<BB", dfg_bytes, base + 0x1C)
+        code_size = struct.unpack_from("<I", dfg_bytes, base + 0x20)[0]
+        raddr = struct.unpack_from("<Q", dfg_bytes, rng_off + host_rng * rng_esz)[0]
         file_off = raddr - image_org
         code = bin_bytes[file_off:file_off + code_size]
         out.append((stage, code))
     return out
 
 def main():
-    bin_path, kdbg_path, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
+    bin_path, dfg_path, out_dir = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(out_dir, exist_ok=True)
     bin_bytes = open(bin_path, "rb").read()
-    kdbg_bytes = open(kdbg_path, "rb").read()
-    shaders = parse_kdbg_shaders(kdbg_bytes, bin_bytes)
+    dfg_bytes = open(dfg_path, "rb").read()
+    shaders = parse_defogger_shaders(dfg_bytes, bin_bytes)
     vs_bytes = [c for st, c in shaders if st == 1][0]
     fs_bytes = [c for st, c in shaders if st == 2][0]
 

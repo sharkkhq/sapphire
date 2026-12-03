@@ -25,7 +25,7 @@ advise-defogger:
 	nice -n 10 $(KYOGRE) advise --abi sysv_x64 --contracts --strict -I . tools/defogger/main.asm
 
 test-defogger: $(DEFOGGER_BIN)
-	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-defogger: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
+	@$(KYOGRE) as --help 2>&1 | grep -q -- --defogger || { echo "test-defogger: $(KYOGRE) lacks --defogger; build this branch's assembler first (make kyogre)"; exit 1; }
 	python3 tools/run_suites.py --tier defogger --kyogre $(KYOGRE) --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 clean-defogger:

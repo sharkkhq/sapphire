@@ -30,7 +30,7 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 | M | Increment | Status |
 |---|---|---|
 | **M0** | Native x86-64 CLI: launch/attach, stop/continue, software and hardware breakpoints, `si`, GP and xstate registers, memory and maps, native x86 decode, listing-backed provenance, effect ledger, `caps` | done (wave 1) |
-| **M1** | Threads/exec/signals state machine, watchpoints (including AMD range masks), TUI, RSP client (QEMU x86/A64), `.kdbg` sidecar import, register/ABI descriptors, A64 decode | done (wave 2) |
+| **M1** | Threads/exec/signals state machine, watchpoints (including AMD range masks), TUI, RSP client (QEMU x86/A64), `.defogger` sidecar import, register/ABI descriptors, A64 decode | done (wave 2) |
 | **M2** | KTR trace store: chunks, codecs, indexes, LOD timeline, `seek/find/lastwrite` | done (waves 1–2) |
 | **M3** | Reverse reference: single-step audit recorder, snapshots, QEMU TCG plugin + record/replay | done (wave 3) |
 | **M4** | Bare-metal KDP stubs for x86-64 (16/32/64 bring-up) and AArch64 QEMU virt; UART/COBS; RSP gateway | done (waves 2–4) |
@@ -41,7 +41,7 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 
 ## Wave 1 (complete, merged into historical `kdb` branch)
 
-All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogger` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Historical lane branch names used `kdb-<lane>` (git cannot create `kdb/<lane>` while a `kdb` branch exists). `test-defogger` requires an assembler with `--kdbg` support (`make kyogre`).
+All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogger` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Historical lane branch names used `kdb-<lane>` (git cannot create `kdb/<lane>` while a `kdb` branch exists). `test-defogger` requires an assembler with `--defogger` support (`make kyogre`).
 
 ### Wave 1 lanes
 
@@ -49,7 +49,7 @@ All six lanes merged and verified: `make -f tools/defogger/build.mk test-defogge
 |---|---|---|---|
 | A ptrace | `kdb/ptrace` | `tools/defogger/{main.asm,build.mk,core,target/linux,platform/linux}`, `tests/defogger/test_ptrace.sh`, fixtures | M0 CLI vertical slice |
 | B x86 decode | `kdb/x86dec` | `tools/defogger/arch/x86/`, `tests/defogger/test_x86dec.sh` | Native structured x86 16/32/64 decoder and formatter, checked against an objdump oracle |
-| C provenance | `kdb/provenance` | `src/` debug-info hook (`--kdbg`), `tools/defogger/provenance/`, `tests/defogger/test_provenance.sh` | Versioned `.kdbg` sidecar plus reader. Self-host fixed point preserved |
+| C provenance | `kdb/provenance` | `src/` debug-info hook (`--defogger`), `tools/defogger/provenance/`, `tests/defogger/test_provenance.sh` | Versioned `.defogger` sidecar plus reader. Self-host fixed point preserved |
 | D privileged ISA | `kdb/privisa` | `src/x86_enc.asm`, `src/x86_dis.asm`, `src/a64_enc.asm`, `src/a64_dis.asm`, oracle tests | Encodings needed for bare-metal stubs |
 | E KHD + PM4 | `kdb/khd` | `tools/defogger/{desc,decode,descriptions}/`, `tests/defogger/test_khd.sh` | Declarative register/packet descriptions and offline PM4 type-3/4/7 decoder |
 | F trace store | `kdb/ktr` | `tools/defogger/trace/`, `tests/defogger/test_ktr.sh` | KTR v1 writer/reader, chunk index, crash-tail recovery, synthetic benchmark |
@@ -64,7 +64,7 @@ All seven lanes merged. `test-defogger` runs 10 suites (ptrace, cli, ktr, khd, p
 
 | Lane | Branch | Owns | Delivers |
 |---|---|---|---|
-| A cli-m1 | `kdb-cli` | `main.asm`, `core/`, `target/linux/`, `platform/linux/`, `api/` (except `event.asm`) | `.kdbg` and decoder wiring (`disas`/`ni`/`finish`/`where`/`contract`), threads/clone/exec state machine, watchpoints including AMD range masks, workaround removal |
+| A cli-m1 | `kdb-cli` | `main.asm`, `core/`, `target/linux/`, `platform/linux/`, `api/` (except `event.asm`) | `.defogger` and decoder wiring (`disas`/`ni`/`finish`/`where`/`contract`), threads/clone/exec state machine, watchpoints including AMD range masks, workaround removal |
 | B1 x86exact | `kdb-x86exact` | `arch/x86/` | Exact text parity with objdump; EVEX disp8\*N, FP16/AMX, 3DNow |
 | B2 a64dec | `kdb-a64dec` | `arch/a64/` | Native structured AArch64 decoder checked against an llvm-objdump oracle |
 | C rsp | `kdb-rsp` | `target/rsp/` | GDB RSP client plus target XML; headless QEMU x86-64/AArch64 tests |
@@ -151,7 +151,7 @@ One `defogger` binary (421 KiB) carries every command: record, reverse, rr, perf
 - **Verification gate:** **37** strict `advise` entry points (`tests/defogger/test_advise_gate.sh`) and **29** Defogger test suites (`tools/run_suites.py --tier defogger`).
 - **RGP `.rgp` export:** pure-assembly SQTT v1.6 `.rgp` exporter implemented in `tools/defogger/capture/gpuperf/rgp_writer.asm`.
 - **Performance & code quality:**
-  - Hash-indexed string interning (`str_intern_ht`, FNV-1a open-addressed table) in `src/debug_info.asm` (`write_kdbg_file`), cutting `--kdbg` assembly time on `src/kyogre.asm` by 4.2× with byte-identical output.
+  - Hash-indexed string interning (`str_intern_ht`, FNV-1a open-addressed table) in `src/debug_info.asm` (`write_defogger_file`), cutting `--defogger` assembly time on `src/kyogre.asm` by 4.2× with byte-identical output.
   - 8-byte LZ4 compression/decompression loops (`tools/defogger/trace/lz4.asm`) and deduplicated zero-stack `kidx_sift_down` (`tools/defogger/trace/index.asm`).
   - Cached SSE4.2 `crc32c_has_hw` detection in `crc.bss` (`tools/defogger/trace/crc.asm`) and 64 KiB buffered Perfetto/Chrome JSON export (`tools/defogger/capture/perf_driver.asm`).
   - Division-free 1× raster fast paths and linear `gpuimg` decode (`tools/defogger/ui/`), bulk `process_vm_writev` stack poison with fallback (`tools/defogger/contract/`), and monotonicity-guarded slice cursor / hoisted `gpu_buf_diff` (`tools/defogger/diff/`).

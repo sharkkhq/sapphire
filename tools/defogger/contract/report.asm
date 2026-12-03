@@ -1,10 +1,10 @@
 // tools/defogger/contract/report.asm — Runtime Contract Diagnostic & Provenance Reporter
 // Prints precise violation/inconclusive/ok diagnostics with source provenance and expansion chain.
-// Dependencies: contract/types.asm, provenance/kdbg.asm, platform/linux/io.asm
+// Dependencies: contract/types.asm, provenance/sidecar.asm, platform/linux/io.asm
 // Regions: text, rodata
 
 import "types.asm" as ct
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../platform/linux/io.asm" as io
 
 if_arch x86
@@ -127,7 +127,7 @@ end
 region text, align=16
 if_arch x86_64
 
-// ct_print_provenance(rdi=KdbgView*, rsi=va, rdx=load_bias)
+// ct_print_provenance(rdi=DefoggerView*, rsi=va, rdx=load_bias)
 // Prints " at <file>:<line>" and walks EXPANSIONS chain (" via <file>:<line>").
 ct_print_provenance:
     push rbx
@@ -135,7 +135,7 @@ ct_print_provenance:
     push r13
     push r14
     push r15
-    mov rbx, rdi                // KdbgView*
+    mov rbx, rdi                // DefoggerView*
     mov r12, rsi                // va
     sub r12, rdx                // static_addr = va - load_bias
 
@@ -145,26 +145,26 @@ ct_print_provenance:
     mov rdi, rbx
     xor esi, esi                // section_id = 0 (raw/flat)
     mov rdx, r12                // static_addr
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .pp_done
     mov r13, rax                // Range*
 
-    mov r14d, dword [r13 + kdbg.RNG_FILE_ID]
-    cmp r14d, kdbg.KDBG_NONE
+    mov r14d, dword [r13 + sidecar.RNG_FILE_ID]
+    cmp r14d, sidecar.DFG_NONE
     je .pp_done
-    cmp r14, qword [rbx + kdbg.KdbgView.files_cnt]
+    cmp r14, qword [rbx + sidecar.DefoggerView.files_cnt]
     jae .pp_done
 
     lea rdi, [s_at]
     call io.write_cstr
 
     // File path
-    imul rax, r14, kdbg.KDBG_FILE_SZ
-    add rax, qword [rbx + kdbg.KdbgView.files_ptr]
+    imul rax, r14, sidecar.DFG_FILE_SZ
+    add rax, qword [rbx + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rax + 0]    // path_str
     mov rdi, rbx
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .pp_line
     mov rdi, rax
@@ -172,11 +172,11 @@ ct_print_provenance:
 .pp_line:
     lea rdi, [s_colon]
     call io.write_cstr
-    mov edi, dword [r13 + kdbg.RNG_LINE]
+    mov edi, dword [r13 + sidecar.RNG_LINE]
     call io.write_dec64
 
     // Walk expansion chain (bounded to 16 hops)
-    mov r14d, dword [r13 + kdbg.RNG_EXP_ID]
+    mov r14d, dword [r13 + sidecar.RNG_EXP_ID]
     xor r15d, r15d              // depth = 0
 .pp_exp_lp:
     test r14d, r14d
@@ -185,26 +185,26 @@ ct_print_provenance:
     jae .pp_done
     mov rdi, rbx
     mov esi, r14d
-    call kdbg.expansion_get
+    call sidecar.expansion_get
     test rax, rax
     jz .pp_done
     mov r13, rax                // Expansion*
 
-    mov eax, dword [r13 + kdbg.EXP_FILE_ID]
-    cmp eax, kdbg.KDBG_NONE
+    mov eax, dword [r13 + sidecar.EXP_FILE_ID]
+    cmp eax, sidecar.DFG_NONE
     je .pp_exp_nx
-    cmp rax, qword [rbx + kdbg.KdbgView.files_cnt]
+    cmp rax, qword [rbx + sidecar.DefoggerView.files_cnt]
     jae .pp_exp_nx
 
     push rax
     lea rdi, [s_via]
     call io.write_cstr
     pop rax
-    imul rax, rax, kdbg.KDBG_FILE_SZ
-    add rax, qword [rbx + kdbg.KdbgView.files_ptr]
+    imul rax, rax, sidecar.DFG_FILE_SZ
+    add rax, qword [rbx + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rax + 0]
     mov rdi, rbx
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .pp_exp_ln
     mov rdi, rax
@@ -212,11 +212,11 @@ ct_print_provenance:
 .pp_exp_ln:
     lea rdi, [s_colon]
     call io.write_cstr
-    mov edi, dword [r13 + kdbg.EXP_LINE]
+    mov edi, dword [r13 + sidecar.EXP_LINE]
     call io.write_dec64
 
 .pp_exp_nx:
-    mov r14d, dword [r13 + kdbg.EXP_PARENT]
+    mov r14d, dword [r13 + sidecar.EXP_PARENT]
     inc r15d
     jmp .pp_exp_lp
 
@@ -228,14 +228,14 @@ ct_print_provenance:
     pop rbx
     ret
 
-// ct_print_finding(rdi=KdbgView*, rsi=ContractFinding*, rdx=load_bias)
+// ct_print_finding(rdi=DefoggerView*, rsi=ContractFinding*, rdx=load_bias)
 ct_print_finding:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    mov rbx, rdi                // KdbgView*
+    mov rbx, rdi                // DefoggerView*
     mov r12, rsi                // ContractFinding*
     mov r13, rdx                // load_bias
 
@@ -269,9 +269,9 @@ ct_print_finding:
     jz .pf_unk_sym
     test rbx, rbx
     jz .pf_unk_sym
-    mov esi, dword [rax + kdbg.CT_NAME_STR]
+    mov esi, dword [rax + sidecar.CT_NAME_STR]
     mov rdi, rbx
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .pf_unk_sym
     mov rdi, rax
@@ -319,7 +319,7 @@ ct_print_finding:
     call io.write_cstr
     test rbx, rbx
     jz .pf_v_gp_x64
-    cmp byte [rbx + kdbg.KdbgView.arch], ct.CT_ARCH_AARCH64
+    cmp byte [rbx + sidecar.DefoggerView.arch], ct.CT_ARCH_AARCH64
     jne .pf_v_gp_x64
     mov eax, dword [r12 + ct.ContractFinding.reg_id]
     cmp eax, 31
@@ -461,7 +461,7 @@ ct_print_finding:
     jnz .pf_v_undef_vec
     test rbx, rbx
     jz .pf_v_undef_x64
-    cmp byte [rbx + kdbg.KdbgView.arch], ct.CT_ARCH_AARCH64
+    cmp byte [rbx + sidecar.DefoggerView.arch], ct.CT_ARCH_AARCH64
     jne .pf_v_undef_x64
     lea rdi, [s_a64_x]
     call io.write_cstr
@@ -581,8 +581,8 @@ ct_print_finding:
     mov rax, qword [r12 + ct.ContractFinding.contract_ptr]
     test rax, rax
     jz .pf_prov
-    mov rcx, qword [rax + kdbg.CT_OUT_GP]
-    or rcx, qword [rax + kdbg.CT_OUT_VEC]
+    mov rcx, qword [rax + sidecar.CT_OUT_GP]
+    or rcx, qword [rax + sidecar.CT_OUT_VEC]
     test rcx, rcx
     jz .pf_prov
     test r14d, ct.CT_EVID_DATAFLOW_OUT
@@ -619,7 +619,7 @@ ct_print_report:
     push r13
     push r14
     mov rbx, rdi                // eng
-    mov r12, qword [rbx + ct.ContractEngine.kdbg_view]
+    mov r12, qword [rbx + ct.ContractEngine.dfg_view]
     mov r13, qword [rbx + ct.ContractEngine.load_bias]
 
     xor r14d, r14d

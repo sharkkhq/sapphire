@@ -8,7 +8,7 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 |---|---|---|
 | `tools/defogger/contract/types.asm` | 0 | Enums, `ContractActivation`, `ContractFinding`, `ContractEngine`, `ContractOpts`, `A64FpSveSnap`, `KtrRegSnapX64`, `KtrRegSnapA64` (zero bytes emitted) |
 | `tools/defogger/contract/engine.asm` | 1 | Pure-logic activation stack, x86-64 & AArch64 GP/SIMD/SVE/flags/FPCR/FPSR/`stack_net`/`stack_max`/tier/definedness validator (zero OS calls) |
-| `tools/defogger/contract/report.asm` | 2 | Diagnostic formatter with KDBG source provenance (`file:line`) and expansion chain (`via ...`) |
+| `tools/defogger/contract/report.asm` | 2 | Diagnostic formatter with Defogger v1 source provenance (`file:line`) and expansion chain (`via ...`) |
 | `tools/defogger/contract/live.asm` | 2 | Multi-threaded live Linux `ptrace` runner consuming `tools/defogger/target/linux/*` read-only; caller-owned `LiveWork`, per-thread activation stacks |
 | `tools/defogger/contract/live_common.asm` | 2 | Common-target live runner consuming `tools/defogger/target/common/*` read-only (AArch64 and x86-64 via RSP / `qemu-aarch64` and bare-metal KDP / `qemu-system-aarch64`) |
 | `tools/defogger/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator for both x86-64 (`KX64`) and AArch64 (`KA64`) traces (bounded-memory sliding-window CRC32C-verified `KTR_CHUNK_REG_IMAGE` + streaming `KDRD` blob replay with no chunk-count or file-size cap + optional ELF binary) |
@@ -19,16 +19,16 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 
 ```sh
 # Live ptrace mode (low overhead, multi-threaded: breakpoints only at contracted entries + active return sites)
-./defogger-check live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
+./defogger-check live [--sym <name>] [--poison <bytes>] <file.defogger> <binary> [args...]
 
 # Live common-target RSP mode (e.g. AArch64 via qemu-aarch64 -g <port>)
-./defogger-check live-rsp [--sym <name>] [--poison <bytes>] <file.kdbg> <host:port|port|unix:/path>
+./defogger-check live-rsp [--sym <name>] [--poison <bytes>] <file.defogger> <host:port|port|unix:/path>
 
 # Live common-target KDP bare-metal mode (e.g. AArch64 via qemu-system-aarch64 + KDP stub)
-./defogger-check live-kdp [--sym <name>] [--poison <bytes>] <file.kdbg> <unix_sock>
+./defogger-check live-kdp [--sym <name>] [--poison <bytes>] <file.defogger> <unix_sock>
 
 # Offline exact KTR trace mode (x86-64 KX64 or AArch64 KA64 traces)
-./defogger-check offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
+./defogger-check offline [--sym <name>] <file.defogger> <trace.ktr> [binary]
 
 # Run full runtime contract validation suite
 bash tests/defogger/test_contract.sh
@@ -63,7 +63,7 @@ Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconc
    - **Live (`[poison-lower-bound]`)**: optionally paints `0xA55AA55AA55AA55A` below `entry_rsp` at entry and scans upward at exit. On Linux (`ct_live_paint_poison` in `tools/defogger/contract/live.asm`), painting uses a bulk `process_vm_writev` (syscall `311`) fast path over up to 8 iovecs referencing a 512-byte read-only poison slab (up to 4096 B), accepting the fast path only when all requested bytes transfer (`rax == total_bytes`) and falling back to the downward `PTRACE_POKEDATA` loop from `aligned_rsp - 8` on partial or faulting writes to preserve exact top-down guard-page semantics. Always labeled `stack_peak_lower_bound>=X`; catches written stack overruns without claiming an exact proof when stack space is reserved but unwritten.
 6. **CPU tier (`requires=...`)**:
    - **x86-64**: Decodes instructions via `tools/defogger/arch/x86/decode.asm` and validates `X86Insn.feature` against expanded `CT_REQ_TIER` (with x86-64 SSE2 baseline).
-   - **AArch64**: Decodes 32-bit instructions via `tools/defogger/arch/a64/decode.asm` (both live RSP/KDP at entry and offline KTR per-step) and validates `A64Insn.feature` (`FEAT_SVE`, `FEAT_SVE2`, `FEAT_SME`, etc.) against expanded `CT_REQ_TIER` (with ARMv8.0-A FP/ASIMD baseline). Executing SVE instructions inside a non-SVE (`requires=asimd` or default) region reports `cpu-tier-violation` with exact PC and KDBG source provenance.
+   - **AArch64**: Decodes 32-bit instructions via `tools/defogger/arch/a64/decode.asm` (both live RSP/KDP at entry and offline KTR per-step) and validates `A64Insn.feature` (`FEAT_SVE`, `FEAT_SVE2`, `FEAT_SME`, etc.) against expanded `CT_REQ_TIER` (with ARMv8.0-A FP/ASIMD baseline). Executing SVE instructions inside a non-SVE (`requires=asimd` or default) region reports `cpu-tier-violation` with exact PC and Defogger v1 source provenance.
 7. **Outputs defined**:
    - **Offline (`[exact-trace]`)**: tracks written GP and VEC operands across executed x86-64 and AArch64 instructions and callee exits; undeclared outputs never written (and not in `inputs`) emit `output-undefined`.
    - **Live (`[entry-exit]`)**: snapshots cannot prove output definedness without dataflow; findings explicitly append `[outputs-defined=inconclusive]`.

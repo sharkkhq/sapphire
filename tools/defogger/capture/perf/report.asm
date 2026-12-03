@@ -1,14 +1,14 @@
 // tools/defogger/capture/perf/report.asm — Layer 2: Perf KTR Attribution & Report Engine
-// Maps sample IPs to source lines (.kdbg), annotated x86 disassembly, IBS cache-miss/latency,
+// Maps sample IPs to source lines (.defogger), annotated x86 disassembly, IBS cache-miss/latency,
 // LBR mispredict rates, and hottest basic blocks reconstructed from LBR stacks.
-// Dependencies: event.asm, trace/format.asm, trace/reader.asm, provenance/kdbg.asm,
+// Dependencies: event.asm, trace/format.asm, trace/reader.asm, provenance/sidecar.asm,
 //               arch/x86/{types,tables,decode,format}.asm, platform/linux/io.asm, perf/abi.asm
 // Regions: rodata, text
 
 import "../../api/event.asm" as ev
 import "../../trace/format.asm" as fmt
 import "../../trace/reader.asm" as rdr
-import "../../provenance/kdbg.asm" as kdbg
+import "../../provenance/sidecar.asm" as sidecar
 import "../../arch/x86/types.asm" as t
 import "../../arch/x86/decode.asm" as x86d
 import "../../arch/x86/format.asm" as x86f
@@ -65,10 +65,10 @@ assert PerfBbEntry.SIZE == 32
 
 // Caller-owned report workspace (~68 KiB)
 struct PerfReportState
-    kdbg_view:        u64       // KdbgView* (or 0)
+    dfg_view:        u64       // DefoggerView* (or 0)
     bin_buf:          u64       // target binary bytes* (or 0)
     bin_size:         u64
-    image_org:        u64       // default 0x400000 or kdbg.image_org
+    image_org:        u64       // default 0x400000 or sidecar.image_org
     total_pmc:        u64
     total_ibs_op:     u64
     total_ibs_fet:    u64
@@ -202,7 +202,7 @@ if_arch x86_64
         dec r9d
         jnz .gp_z
         mov qword [r8 + PerfPcEntry.pc], rsi
-        mov dword [r8 + PerfPcEntry.file_id], kdbg.KDBG_NONE
+        mov dword [r8 + PerfPcEntry.file_id], sidecar.DFG_NONE
         inc dword [rdi + PerfReportState.pc_count]
         mov rax, r8
         ret
@@ -352,7 +352,7 @@ if_arch x86_64
         add rax, qword [rdi + PerfLineEntry.lbr_branches]
         ret
 
-    // Internal helper: print file:line from kdbg_view (rdi=KdbgView*, rsi=file_id, rdx=line)
+    // Internal helper: print file:line from dfg_view (rdi=DefoggerView*, rsi=file_id, rdx=line)
     contract rep_print_src_loc
         inputs    rdi, rsi, rdx
         outputs   none
@@ -367,17 +367,17 @@ if_arch x86_64
         mov rbx, rdx                    // line
         test rdi, rdi
         jz .psl_unk
-        cmp esi, kdbg.KDBG_NONE
+        cmp esi, sidecar.DFG_NONE
         je .psl_unk
-        mov rax, qword [rdi + kdbg.KdbgView.files_cnt]
+        mov rax, qword [rdi + sidecar.DefoggerView.files_cnt]
         cmp rsi, rax
         jae .psl_unk
 
         // File entry at files_ptr + file_id * 48; path_str at offset 0
-        imul rax, rsi, kdbg.KDBG_FILE_SZ
-        add rax, qword [rdi + kdbg.KdbgView.files_ptr]
+        imul rax, rsi, sidecar.DFG_FILE_SZ
+        add rax, qword [rdi + sidecar.DefoggerView.files_ptr]
         mov esi, dword [rax]            // path_str offset
-        call kdbg.get_string
+        call sidecar.get_string
         test rax, rax
         jz .psl_unk
         mov rdi, rax
@@ -397,7 +397,7 @@ if_arch x86_64
         ret
 
     // perf_report_run(rdi=PerfReportState*, rsi=KtrReader*, rdx=ev_buf, rcx=ev_cap) -> rax=0 or <0
-    // Caller must pre-zero PerfReportState and optionally set kdbg_view, bin_buf, bin_size, image_org.
+    // Caller must pre-zero PerfReportState and optionally set dfg_view, bin_buf, bin_size, image_org.
     perf_report_run:
         push rbx
         push r12
@@ -412,8 +412,8 @@ if_arch x86_64
         mov qword [rsp + 416], rdx      // ev_buf
         mov qword [rsp + 424], rcx      // ev_cap
 
-        // Default image_org = 0x400000 only if no kdbg_view was provided
-        cmp qword [r12 + PerfReportState.kdbg_view], 0
+        // Default image_org = 0x400000 only if no dfg_view was provided
+        cmp qword [r12 + PerfReportState.dfg_view], 0
         jne .rr_org_ok
         cmp qword [r12 + PerfReportState.image_org], 0
         jne .rr_org_ok
@@ -650,7 +650,7 @@ if_arch x86_64
         inc r14
         jmp .rr_ev_lp
 
-    // ---- Compute load_bias, resolve PCs to .kdbg source lines and build per-line aggregates ----
+    // ---- Compute load_bias, resolve PCs to .defogger source lines and build per-line aggregates ----
     .rr_aggregate:
         mov qword [r12 + PerfReportState.load_bias], 0
         cmp dword [r12 + PerfReportState.has_load_bias], 0
@@ -662,7 +662,7 @@ if_arch x86_64
         sub rax, rcx
         mov qword [r12 + PerfReportState.load_bias], rax
     .rr_bias_done:
-        mov rbp, qword [r12 + PerfReportState.kdbg_view]
+        mov rbp, qword [r12 + PerfReportState.dfg_view]
         xor r14d, r14d
         mov r15d, dword [r12 + PerfReportState.pc_count]
     .rr_res_lp:
@@ -681,12 +681,12 @@ if_arch x86_64
         cmp rdx, rcx
         jb .rr_res_next
         sub rdx, rcx                    // static_pc = runtime_pc - load_bias
-        call kdbg.addr_to_range
+        call sidecar.addr_to_range
         test rax, rax
         jz .rr_res_next
 
-        mov esi, dword [rax + kdbg.RNG_FILE_ID]
-        mov edx, dword [rax + kdbg.RNG_LINE]
+        mov esi, dword [rax + sidecar.RNG_FILE_ID]
+        mov edx, dword [rax + sidecar.RNG_LINE]
         mov dword [rbx + PerfPcEntry.file_id], esi
         mov dword [rbx + PerfPcEntry.line], edx
 
@@ -1004,7 +1004,7 @@ if_arch x86_64
         imul rbx, r14, PerfLineEntry.SIZE
         lea rbx, [r12 + PerfReportState.lines + rbx]
 
-        mov rdi, qword [r12 + PerfReportState.kdbg_view]
+        mov rdi, qword [r12 + PerfReportState.dfg_view]
         mov esi, dword [rbx + PerfLineEntry.file_id]
         mov edx, dword [rbx + PerfLineEntry.line]
         call rep_print_src_loc
@@ -1096,7 +1096,7 @@ if_arch x86_64
         call pout.out_cstr
 
         // Source loc
-        mov rdi, qword [r12 + PerfReportState.kdbg_view]
+        mov rdi, qword [r12 + PerfReportState.dfg_view]
         mov esi, dword [rbx + PerfPcEntry.file_id]
         mov edx, dword [rbx + PerfPcEntry.line]
         call rep_print_src_loc
@@ -1220,22 +1220,22 @@ if_arch x86_64
         mov rdi, qword [rbx + PerfBbEntry.mispreds]
         call pout.out_dec64
 
-        // Source line of BB start if kdbg loaded
-        mov rbp, qword [r12 + PerfReportState.kdbg_view]
+        // Source line of BB start if defogger loaded
+        mov rbp, qword [r12 + PerfReportState.dfg_view]
         test rbp, rbp
         jz .rr_bb_nl
         mov rdi, rbp
         xor esi, esi                    // section_id = 0
         mov rdx, qword [rbx + PerfBbEntry.start_ip]
-        call kdbg.addr_to_range
+        call sidecar.addr_to_range
         test rax, rax
         jz .rr_bb_nl
         mov r13, rax
         lea rdi, [s_rep_sp]
         call pout.out_cstr
         mov rdi, rbp
-        mov esi, dword [r13 + kdbg.RNG_FILE_ID]
-        mov edx, dword [r13 + kdbg.RNG_LINE]
+        mov esi, dword [r13 + sidecar.RNG_FILE_ID]
+        mov edx, dword [r13 + sidecar.RNG_LINE]
         call rep_print_src_loc
     .rr_bb_nl:
         call pout.out_nl

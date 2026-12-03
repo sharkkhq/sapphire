@@ -1148,7 +1148,7 @@ write_object:
                     sv1 += 1
                 end
 
-                t0 = mem64[state + kyogre.ST_KDBG_PATH]
+                t0 = mem64[state + kyogre.ST_DEFOGGER_PATH]
                 if t0 ~= 0 then
                     t0 = mem64[stack + frame.secs_ptr]
                     mem64[stack + frame.ela_secs] = t0

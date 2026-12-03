@@ -30,7 +30,7 @@ import "../platform/linux/sys.asm" as psys
 import "../platform/linux/io.asm" as io
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../trace/format.asm" as kfmt
 import "../trace/io.asm" as kio
 import "../trace/crc.asm" as crc
@@ -225,7 +225,7 @@ emit linux.ipc
 emit psys.text
 emit io.text
 emit klook.text
-emit kdbg.text
+emit sidecar.text
 emit crc.text
 emit lz4.text
 emit codecs.text
@@ -1546,7 +1546,7 @@ _start:
     // Walk GFX draws into g_gfx_table
     lea rax, [rel g_gpu_sess]
     mov [rel g_walk_opts + gxs.GfxWalkOpts.session], rax
-    mov qword [rel g_walk_opts + gxs.GfxWalkOpts.kdbg_view], 0
+    mov qword [rel g_walk_opts + gxs.GfxWalkOpts.dfg_view], 0
     mov qword [rel g_walk_opts + gxs.GfxWalkOpts.host_bin], 0
     mov qword [rel g_walk_opts + gxs.GfxWalkOpts.host_bin_len], 0
     lea rax, [rel g_gfx_regfile]

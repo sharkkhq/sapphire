@@ -1,12 +1,12 @@
 // tests/defogger/fixtures/provenance/reader_driver.asm
-// Native x86-64 test driver exercising tools/defogger/provenance/kdbg.asm:
-// - valid raw + elf64-obj .kdbg parsing
+// Native x86-64 test driver exercising tools/defogger/provenance/sidecar.asm:
+// - valid raw + elf64-obj .defogger parsing
 // - addr->range binary search, line->addrs, symbol lookup, contract lookup, expansion chains
 // - malformed/truncated/corrupted/cyclic sidecar rejection
 
 import "../../../../std/abi/elf64.asm" as elf
 import "../../../../std/abi/linux.asm" as lsys
-import "../../../../tools/defogger/provenance/kdbg.asm" as kdbg
+import "../../../../tools/defogger/provenance/sidecar.asm" as sidecar
 
 bits 64
 org 0x400000
@@ -90,12 +90,12 @@ fail_exit:
     syscall
 
 _start:
-    // Linux x86-64 entry stack: [rsp]=argc, [rsp+8]=argv[0], [rsp+16]=argv[1] (raw.kdbg), [rsp+24]=argv[2] (obj.kdbg)
+    // Linux x86-64 entry stack: [rsp]=argc, [rsp+8]=argv[0], [rsp+16]=argv[1] (raw.defogger), [rsp+24]=argv[2] (obj.defogger)
     mov rax, qword [rsp]
     cmp rax, 3
     jb .bad_args
-    mov r14, qword [rsp + 16]   // argv[1] = raw.kdbg path
-    mov r15, qword [rsp + 24]   // argv[2] = obj.kdbg path
+    mov r14, qword [rsp + 16]   // argv[1] = raw.defogger path
+    mov r15, qword [rsp + 24]   // argv[2] = obj.defogger path
 
     // Allocate 256 KiB RW anonymous arena via mmap
     xor edi, edi
@@ -113,12 +113,12 @@ _start:
     //   rbp + 0      : raw_buf (65536)
     //   rbp + 65536  : mut_buf (65536)
     //   rbp + 131072 : obj_buf (65536)
-    //   rbp + 196608 : KdbgView raw_view (256)
-    //   rbp + 196864 : KdbgView obj_view (256)
-    //   rbp + 197120 : KdbgView tmp_view (256)
+    //   rbp + 196608 : DefoggerView raw_view (256)
+    //   rbp + 196864 : DefoggerView obj_view (256)
+    //   rbp + 197120 : DefoggerView tmp_view (256)
     //   rbp + 197376 : out_addrs[32] (256)
 
-    // 1. Read raw.kdbg
+    // 1. Read raw.defogger
     mov rdi, r14
     mov rsi, rbp
     mov edx, 65536
@@ -127,11 +127,11 @@ _start:
     jl .fail_read_raw
     mov r12, rax                // raw_len
 
-    // 2. Parse valid raw.kdbg
+    // 2. Parse valid raw.defogger
     lea rdi, [rbp + 196608]
     mov rsi, rbp
     mov rdx, r12
-    call kdbg.parse
+    call sidecar.parse
     test rax, rax
     jnz .fail_parse_raw
 
@@ -139,23 +139,23 @@ _start:
     lea rdi, [rbp + 196608]
     xor esi, esi
     mov edx, 0x400000
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .fail_atr_hit
-    cmp dword [rax + kdbg.RNG_FILE_ID], 0
+    cmp dword [rax + sidecar.RNG_FILE_ID], 0
     jne .fail_atr_fid
 
     lea rdi, [rbp + 196608]
     xor esi, esi
     mov edx, 0x3FFFFF
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jnz .fail_atr_miss
 
     // 4. find_sym_by_name("lib.add_scaled") & contract_by_sym
     lea rdi, [rbp + 196608]
     lea rsi, [s_add_scaled]
-    call kdbg.find_sym_by_name
+    call sidecar.find_sym_by_name
     test rax, rax
     jz .fail_sym_find
     mov rbx, rax                // Symbol* for lib.add_scaled
@@ -163,8 +163,8 @@ _start:
     // Verify find_sym_by_addr(0, sym.addr) returns lib.add_scaled
     lea rdi, [rbp + 196608]
     xor esi, esi
-    mov rdx, qword [rbx + kdbg.SYM_ADDR]
-    call kdbg.find_sym_by_addr
+    mov rdx, qword [rbx + sidecar.SYM_ADDR]
+    call sidecar.find_sym_by_addr
     cmp rax, rbx
     jne .fail_sym_addr
 
@@ -172,31 +172,31 @@ _start:
     // inputs rdi(7), rsi(6) -> 0xC0; outputs rax(0) -> 0x1; clobbers rcx(1), flags(bit0)
     lea rdi, [rbp + 196608]
     mov rsi, rbx
-    call kdbg.contract_by_sym
+    call sidecar.contract_by_sym
     test rax, rax
     jz .fail_ct_sym
-    cmp qword [rax + kdbg.CT_IN_GP], 0xC0
+    cmp qword [rax + sidecar.CT_IN_GP], 0xC0
     jne .fail_ct_in
-    cmp qword [rax + kdbg.CT_OUT_GP], 0x1
+    cmp qword [rax + sidecar.CT_OUT_GP], 0x1
     jne .fail_ct_out
-    cmp qword [rax + kdbg.CT_CLOB_GP], 0x2
+    cmp qword [rax + sidecar.CT_CLOB_GP], 0x2
     jne .fail_ct_clob
     // flags: CLOB_FLAGS(1) | HAS_SMAX(2) | HAS_SNET(4) = 7
-    cmp dword [rax + kdbg.CT_FLAGS], 7
+    cmp dword [rax + sidecar.CT_FLAGS], 7
     jne .fail_ct_flg
 
     // Also verify contract_by_name("lib.add_scaled") returns same pointer
     mov r13, rax
     lea rdi, [rbp + 196608]
     lea rsi, [s_add_scaled]
-    call kdbg.contract_by_name
+    call sidecar.contract_by_name
     cmp rax, r13
     jne .fail_ct_name
 
     // Verify pruned symbol "lib.unused_fn" is NOT in SYMBOLS
     lea rdi, [rbp + 196608]
     lea rsi, [s_unused_fn]
-    call kdbg.find_sym_by_name
+    call sidecar.find_sym_by_name
     test rax, rax
     jnz .fail_gc_sym
 
@@ -206,7 +206,7 @@ _start:
     mov edx, 9
     lea rcx, [rbp + 197376]
     mov r8d, 32
-    call kdbg.line_to_addrs
+    call sidecar.line_to_addrs
     test rax, rax
     jz .fail_lta
 
@@ -214,16 +214,16 @@ _start:
     lea rdi, [rbp + 196608]
     xor esi, esi
     mov edx, 0x400000
-    call kdbg.addr_to_range
-    mov esi, dword [rax + kdbg.RNG_EXP_ID]
+    call sidecar.addr_to_range
+    mov esi, dword [rax + sidecar.RNG_EXP_ID]
     test esi, esi
     jz .fail_exp_zero           // entry starts inside `frame`, so exp_id must be > 0!
     lea rdi, [rbp + 196608]
-    call kdbg.expansion_get
+    call sidecar.expansion_get
     test rax, rax
     jz .fail_exp_get
 
-    // 7. Read & parse obj.kdbg (ELF64-obj)
+    // 7. Read & parse obj.defogger (ELF64-obj)
     mov rdi, r15
     lea rsi, [rbp + 131072]
     mov edx, 65536
@@ -235,39 +235,39 @@ _start:
     lea rdi, [rbp + 196864]
     lea rsi, [rbp + 131072]
     mov rdx, r13
-    call kdbg.parse
+    call sidecar.parse
     test rax, rax
     jnz .fail_parse_obj
-    cmp byte [rbp + 196864 + kdbg.KdbgView.out_fmt], 1
+    cmp byte [rbp + 196864 + sidecar.DefoggerView.out_fmt], 1
     jne .fail_obj_fmt
-    cmp qword [rbp + 196864 + kdbg.KdbgView.secs_cnt], 0
+    cmp qword [rbp + 196864 + sidecar.DefoggerView.secs_cnt], 0
     je .fail_obj_secs
     // addr_to_range(sec=1, addr=0) must hit .text
     lea rdi, [rbp + 196864]
     mov esi, 1
     xor edx, edx
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .fail_obj_atr
 
     // 8. Negative tests: malformed / truncated / corrupted sidecars MUST be rejected!
-    // 8a. Truncated header (len = 40) -> KDBG_ERR_TRUNC
+    // 8a. Truncated header (len = 40) -> DFG_ERR_TRUNC
     lea rdi, [rbp + 197120]
     mov rsi, rbp
     mov edx, 40
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_TRUNC
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_TRUNC
     jne .fail_neg_trunc1
 
-    // 8b. Truncated payload (len = raw_len - 1) -> KDBG_ERR_TRUNC
+    // 8b. Truncated payload (len = raw_len - 1) -> DFG_ERR_TRUNC
     lea rdi, [rbp + 197120]
     mov rsi, rbp
     lea rdx, [r12 - 1]
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_TRUNC
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_TRUNC
     jne .fail_neg_trunc2
 
-    // 8c. Bad magic -> KDBG_ERR_MAGIC
+    // 8c. Bad magic -> DFG_ERR_MAGIC
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
@@ -276,95 +276,95 @@ _start:
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_MAGIC
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_MAGIC
     jne .fail_neg_magic
 
-    // 8d. Bad version -> KDBG_ERR_MAGIC
+    // 8d. Bad version -> DFG_ERR_MAGIC
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
     call copy_buf
-    mov word [rbp + 65536 + kdbg.HDR_VERSION], 99
+    mov word [rbp + 65536 + sidecar.HDR_VERSION], 99
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_MAGIC
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_MAGIC
     jne .fail_neg_ver
 
-    // 8e. Out-of-bounds directory entry size -> KDBG_ERR_DIR
+    // 8e. Out-of-bounds directory entry size -> DFG_ERR_DIR
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
     call copy_buf
-    mov qword [rbp + 65536 + kdbg.KDBG_HDR_SIZE + kdbg.DIR_SIZE], 0x1000000
+    mov qword [rbp + 65536 + sidecar.DFG_HDR_SIZE + sidecar.DIR_SIZE], 0x1000000
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_DIR
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_DIR
     jne .fail_neg_dir
 
-    // 8f. Duplicate directory kind (set dir[1].kind = dir[0].kind) -> KDBG_ERR_DIR
+    // 8f. Duplicate directory kind (set dir[1].kind = dir[0].kind) -> DFG_ERR_DIR
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
     call copy_buf
-    mov dword [rbp + 65536 + kdbg.KDBG_HDR_SIZE + kdbg.KDBG_DIR_SIZE + kdbg.DIR_KIND], 1
+    mov dword [rbp + 65536 + sidecar.DFG_HDR_SIZE + sidecar.DFG_DIR_SIZE + sidecar.DIR_KIND], 1
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_DIR
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_DIR
     jne .fail_neg_dup
 
-    // 8g. Cyclic expansion (exp[1].parent = 1) -> KDBG_ERR_EXPANSION
+    // 8g. Cyclic expansion (exp[1].parent = 1) -> DFG_ERR_EXPANSION
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
     call copy_buf
-    mov rax, qword [rbp + 196608 + kdbg.KdbgView.exps_ptr]
+    mov rax, qword [rbp + 196608 + sidecar.DefoggerView.exps_ptr]
     sub rax, rbp                // offset of EXPANSIONS table
     lea rcx, [rbp + 65536 + rax]
-    mov dword [rcx + kdbg.KDBG_EXP_SZ + kdbg.EXP_PARENT], 1
+    mov dword [rcx + sidecar.DFG_EXP_SZ + sidecar.EXP_PARENT], 1
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_EXPANSION
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_EXPANSION
     jne .fail_neg_exp
 
-    // 8h. Range gap (ranges[0].size -= 1) -> KDBG_ERR_RANGES
+    // 8h. Range gap (ranges[0].size -= 1) -> DFG_ERR_RANGES
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
     call copy_buf
-    mov rax, qword [rbp + 196608 + kdbg.KdbgView.ranges_ptr]
+    mov rax, qword [rbp + 196608 + sidecar.DefoggerView.ranges_ptr]
     sub rax, rbp
     lea rcx, [rbp + 65536 + rax]
-    sub dword [rcx + kdbg.RNG_SIZE], 1
+    sub dword [rcx + sidecar.RNG_SIZE], 1
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_RANGES
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_RANGES
     jne .fail_neg_rng
 
-    // 8i. Non-NUL-terminated STRINGS -> KDBG_ERR_STRINGS
+    // 8i. Non-NUL-terminated STRINGS -> DFG_ERR_STRINGS
     lea rdi, [rbp + 65536]
     mov rsi, rbp
     mov rdx, r12
     call copy_buf
-    mov rax, qword [rbp + 196608 + kdbg.KdbgView.strings_ptr]
+    mov rax, qword [rbp + 196608 + sidecar.DefoggerView.strings_ptr]
     sub rax, rbp
-    add rax, qword [rbp + 196608 + kdbg.KdbgView.strings_size]
+    add rax, qword [rbp + 196608 + sidecar.DefoggerView.strings_size]
     mov byte [rbp + rax + 65535], 'X'
     lea rdi, [rbp + 197120]
     lea rsi, [rbp + 65536]
     mov rdx, r12
-    call kdbg.parse
-    cmp rax, kdbg.KDBG_ERR_STRINGS
+    call sidecar.parse
+    cmp rax, sidecar.DFG_ERR_STRINGS
     jne .fail_neg_str
 
     // ALL CHECKS PASSED!
@@ -475,7 +475,7 @@ s_add_scaled: byte "lib.add_scaled", 0
 s_unused_fn:  byte "lib.unused_fn", 0
 
 align 16
-emit kdbg.text
+emit sidecar.text
 
 align 8
 file_end:

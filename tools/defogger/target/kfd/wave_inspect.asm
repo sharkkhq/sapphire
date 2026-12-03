@@ -5,7 +5,7 @@
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "../../platform/linux/io.asm" as io
-import "../../provenance/kdbg.asm" as kdbg
+import "../../provenance/sidecar.asm" as sidecar
 import "../../arch/gpu/rdna/types.asm" as rt
 import "../../arch/gpu/rdna/decode.asm" as rd
 import "../../arch/gpu/rdna/format.asm" as rf
@@ -24,14 +24,14 @@ end
 struct WaveInspectCtx
     kfd_sess:     u64           // +0  KfdSession*
     gpu_ent:      u64           // +8  GpuEntityTable*
-    kdbg_view:    u64           // +16 KdbgView* (0 if none)
+    dfg_view:    u64           // +16 DefoggerView* (0 if none)
     gpucap_sess:  u64           // +24 GpuCapSession* (0 if none)
     offline_mem:  u64           // +32 optional offline memory buffer (0 if live)
     offline_len:  u64           // +40 offline memory length
     offline_va:   u64           // +48 base VA of offline memory buffer
-    print_src_fn: u64           // +56 optional fn(rdi=KdbgFile*, esi=line, edx=single_line) -> rax
+    print_src_fn: u64           // +56 optional fn(rdi=DefoggerFile*, esi=line, edx=single_line) -> rax
     scratch_ptr:  u64           // +64 caller-owned 4096-byte page scratch buffer
-    has_kdbg:     u32           // +72 1 if kdbg_view valid
+    has_dfg:     u32           // +72 1 if dfg_view valid
     _pad0:        u32           // +76
 end
 assert WaveInspectCtx.SIZE == 80
@@ -173,7 +173,7 @@ end
 region text, align=16
 if_arch x86_64
 
-    // Internal helper: print .kdbg SHADER_REGS provenance tag if present for (kdbg_view, shader_id, byte_off, hw_class, hw_reg)
+    // Internal helper: print .defogger SHADER_REGS provenance tag if present for (dfg_view, shader_id, byte_off, hw_class, hw_reg)
     contract _wi_print_reg_prov
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
@@ -185,9 +185,9 @@ if_arch x86_64
         frame save rbx, r12, align 16
             test rdi, rdi
             jz .done
-            cmp esi, kdbg.KDBG_NONE
+            cmp esi, sidecar.DFG_NONE
             je .done
-            mov rbx, rdi                // KdbgView*
+            mov rbx, rdi                // DefoggerView*
             call gent.gpu_entity_find_reg_provenance
             test rax, rax
             jz .done
@@ -195,14 +195,14 @@ if_arch x86_64
 
             lea rdi, [rel wi_r_ir_open]
             call io.write_cstr
-            movzx edi, word [r12 + kdbg.SHREG_VREG]
+            movzx edi, word [r12 + sidecar.SHREG_VREG]
             call io.write_dec64
 
-            mov esi, dword [r12 + kdbg.SHREG_ALIAS_STR]
+            mov esi, dword [r12 + sidecar.SHREG_ALIAS_STR]
             test esi, esi
             jz .close
             mov rdi, rbx
-            call kdbg.get_string
+            call sidecar.get_string
             test rax, rax
             jz .close
             push rax
@@ -217,7 +217,7 @@ if_arch x86_64
         end
         ret
 
-    // Internal helper: print " <shader_name>+<off>" if wave has shader_id != KDBG_NONE
+    // Internal helper: print " <shader_name>+<off>" if wave has shader_id != DFG_NONE
     contract _wi_print_shader_loc
         inputs    rdi, rsi
         outputs   none
@@ -229,22 +229,22 @@ if_arch x86_64
         frame save rbx, r12, r13, align 16
             mov rbx, rdi                // WaveInspectCtx*
             mov r12, rsi                // GpuWaveEntity*
-            cmp dword [rbx + WaveInspectCtx.has_kdbg], 0
+            cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .done
             mov esi, dword [r12 + gent.GpuWaveEntity.shader_id]
-            cmp esi, kdbg.KDBG_NONE
+            cmp esi, sidecar.DFG_NONE
             je .done
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
             test rdi, rdi
             jz .done
-            call kdbg.shader_get
+            call sidecar.shader_get
             test rax, rax
             jz .done
             mov r13, rax
 
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
-            mov esi, dword [r13 + kdbg.SH_NAME_STR]
-            call kdbg.get_string
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
+            mov esi, dword [r13 + sidecar.SH_NAME_STR]
+            call sidecar.get_string
             test rax, rax
             jz .done
             push rax
@@ -258,23 +258,23 @@ if_arch x86_64
             call io.write_dec64
 
             // Also lookup file:line via gpu_addr_to_origin
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
             mov esi, dword [r12 + gent.GpuWaveEntity.shader_id]
             mov edx, dword [r12 + gent.GpuWaveEntity.shader_off]
-            call kdbg.gpu_addr_to_origin
+            call sidecar.gpu_addr_to_origin
             test rax, rax
             jz .done
             mov r13, rax
-            mov eax, dword [r13 + kdbg.SHRNG_FILE_ID]
-            cmp eax, kdbg.KDBG_NONE
+            mov eax, dword [r13 + sidecar.SHRNG_FILE_ID]
+            cmp eax, sidecar.DFG_NONE
             je .done
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
-            cmp rax, qword [rdi + kdbg.KdbgView.files_cnt]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
+            cmp rax, qword [rdi + sidecar.DefoggerView.files_cnt]
             jae .done
-            imul rax, rax, kdbg.KDBG_FILE_SZ
-            add rax, qword [rdi + kdbg.KdbgView.files_ptr]
-            mov esi, dword [rax + kdbg.FILE_PATH_STR]
-            call kdbg.get_string
+            imul rax, rax, sidecar.DFG_FILE_SZ
+            add rax, qword [rdi + sidecar.DefoggerView.files_ptr]
+            mov esi, dword [rax + sidecar.FILE_PATH_STR]
+            call sidecar.get_string
             test rax, rax
             jz .done
             push rax
@@ -284,7 +284,7 @@ if_arch x86_64
             call io.write_cstr
             lea rdi, [rel wi_colon]
             call io.write_cstr
-            mov edi, dword [r13 + kdbg.SHRNG_LINE]
+            mov edi, dword [r13 + sidecar.SHRNG_LINE]
             call io.write_dec64
             lea rdi, [rel wi_rparen]
             call io.write_cstr
@@ -424,7 +424,7 @@ if_arch x86_64
         ret
 
     // wave_auto_associate_shader(ctx=rdi, wave=rsi) -> rax = GpuShaderMapEntry* or 0
-    // Automatically maps wave.pc -> .kdbg SHADERS entry by content SHA-256 hash without manual registration.
+    // Automatically maps wave.pc -> .defogger SHADERS entry by content SHA-256 hash without manual registration.
     wave_auto_associate_shader:
         frame save rbx, r12, r13, r14, r15, align 16
             mov rbx, rdi                // WaveInspectCtx*
@@ -444,8 +444,8 @@ if_arch x86_64
             test rax, rax
             jnz .apply
 
-            // Need precomputed .kdbg shader hashes + scratch buffer
-            cmp dword [r13 + gent.GpuEntityTable.kdbg_hash_count], 0
+            // Need precomputed .defogger shader hashes + scratch buffer
+            cmp dword [r13 + gent.GpuEntityTable.dfg_hash_count], 0
             je .none
             mov r15, qword [rbx + WaveInspectCtx.scratch_ptr]
             test r15, r15
@@ -617,7 +617,7 @@ if_arch x86_64
             lea r15, [r12 + gent.GpuEntityTable.waves + rax]
 
             // Ensure shader auto-associated
-            cmp dword [r15 + gent.GpuWaveEntity.shader_id], kdbg.KDBG_NONE
+            cmp dword [r15 + gent.GpuWaveEntity.shader_id], sidecar.DFG_NONE
             jne .print_row
             mov rdi, rbx
             mov rsi, r15
@@ -849,9 +849,9 @@ if_arch x86_64
             mov edi, dword [rsp + frame.sgpr_buf + r13 * 4]
             call io.write_hex32
 
-            cmp dword [rbx + WaveInspectCtx.has_kdbg], 0
+            cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .sgpr_nl
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
             mov esi, dword [rsp + frame.sh_id]
             mov edx, dword [rsp + frame.sh_off]
             mov ecx, 1                  // hw_class = SGPR
@@ -937,9 +937,9 @@ if_arch x86_64
             mov edi, r13d
             call io.write_dec64
 
-            cmp dword [rbx + WaveInspectCtx.has_kdbg], 0
+            cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .vg_col
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
             mov esi, dword [rsp + frame.sh_id]
             mov edx, dword [rsp + frame.sh_off]
             xor ecx, ecx                // hw_class = 0 (VGPR)
@@ -1054,32 +1054,32 @@ if_arch x86_64
             call _wi_print_shader_loc
             call io.write_nl
 
-            // Print source line if .kdbg + print_src_fn available
-            cmp dword [rbx + WaveInspectCtx.has_kdbg], 0
+            // Print source line if .defogger + print_src_fn available
+            cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .disas_one
             mov rax, qword [rbx + WaveInspectCtx.print_src_fn]
             test rax, rax
             jz .disas_one
             mov esi, dword [r12 + gent.GpuWaveEntity.shader_id]
-            cmp esi, kdbg.KDBG_NONE
+            cmp esi, sidecar.DFG_NONE
             je .disas_one
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
             mov edx, dword [r12 + gent.GpuWaveEntity.shader_off]
-            call kdbg.gpu_addr_to_origin
+            call sidecar.gpu_addr_to_origin
             test rax, rax
             jz .disas_one
             mov r13, rax
-            mov eax, dword [r13 + kdbg.SHRNG_FILE_ID]
-            cmp eax, kdbg.KDBG_NONE
+            mov eax, dword [r13 + sidecar.SHRNG_FILE_ID]
+            cmp eax, sidecar.DFG_NONE
             je .disas_one
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
-            cmp rax, qword [rdi + kdbg.KdbgView.files_cnt]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
+            cmp rax, qword [rdi + sidecar.DefoggerView.files_cnt]
             jae .disas_one
-            mov esi, dword [r13 + kdbg.SHRNG_LINE]
+            mov esi, dword [r13 + sidecar.SHRNG_LINE]
             test esi, esi
             jz .disas_one
-            imul rax, rax, kdbg.KDBG_FILE_SZ
-            add rax, qword [rdi + kdbg.KdbgView.files_ptr]
+            imul rax, rax, sidecar.DFG_FILE_SZ
+            add rax, qword [rdi + sidecar.DefoggerView.files_ptr]
             mov rdi, rax
             mov edx, 1                  // single line
             mov r8, qword [rbx + WaveInspectCtx.print_src_fn]
@@ -1144,31 +1144,31 @@ if_arch x86_64
             mov rsi, r12
             call wave_auto_associate_shader
 
-            cmp dword [rbx + WaveInspectCtx.has_kdbg], 0
+            cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .no_src
             mov rax, qword [rbx + WaveInspectCtx.print_src_fn]
             test rax, rax
             jz .no_src
             mov esi, dword [r12 + gent.GpuWaveEntity.shader_id]
-            cmp esi, kdbg.KDBG_NONE
+            cmp esi, sidecar.DFG_NONE
             je .no_src
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
             mov edx, dword [r12 + gent.GpuWaveEntity.shader_off]
-            call kdbg.gpu_addr_to_origin
+            call sidecar.gpu_addr_to_origin
             test rax, rax
             jz .no_src
             mov r13, rax
-            mov eax, dword [r13 + kdbg.SHRNG_FILE_ID]
-            cmp eax, kdbg.KDBG_NONE
+            mov eax, dword [r13 + sidecar.SHRNG_FILE_ID]
+            cmp eax, sidecar.DFG_NONE
             je .no_src
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
-            cmp rax, qword [rdi + kdbg.KdbgView.files_cnt]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
+            cmp rax, qword [rdi + sidecar.DefoggerView.files_cnt]
             jae .no_src
-            mov esi, dword [r13 + kdbg.SHRNG_LINE]
+            mov esi, dword [r13 + sidecar.SHRNG_LINE]
             test esi, esi
             jz .no_src
-            imul rax, rax, kdbg.KDBG_FILE_SZ
-            add rax, qword [rdi + kdbg.KdbgView.files_ptr]
+            imul rax, rax, sidecar.DFG_FILE_SZ
+            add rax, qword [rdi + sidecar.DefoggerView.files_ptr]
             mov rdi, rax
             xor edx, edx                // window mode
             mov r8, qword [rbx + WaveInspectCtx.print_src_fn]
@@ -1282,40 +1282,40 @@ if_arch x86_64
             lea rdi, [rsp + frame.fmt_buf]
             call io.write_str
 
-            // Annotate with .kdbg SHADER_RANGES provenance if available
-            cmp dword [rbx + WaveInspectCtx.has_kdbg], 0
+            // Annotate with .defogger SHADER_RANGES provenance if available
+            cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .dis_nl
             mov esi, dword [r12 + gent.GpuWaveEntity.shader_id]
-            cmp esi, kdbg.KDBG_NONE
+            cmp esi, sidecar.DFG_NONE
             je .dis_nl
             lea rdx, [r13 + r15]
             mov r8, qword [r12 + gent.GpuWaveEntity.shader_base_va]
             cmp rdx, r8
             jb .dis_nl
             sub rdx, r8
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
-            call kdbg.gpu_addr_to_origin
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
+            call sidecar.gpu_addr_to_origin
             test rax, rax
             jz .dis_nl
             mov r8, rax                 // ShaderRange*
-            mov ecx, dword [r8 + kdbg.SHRNG_FLAGS]
+            mov ecx, dword [r8 + sidecar.SHRNG_FLAGS]
             test ecx, 1                 // SHRNG_FLG_GENERATED
             jz .chk_src
             lea rdi, [rel wi_gen_tag]
             call io.write_cstr
             jmp .dis_nl
         .chk_src:
-            mov eax, dword [r8 + kdbg.SHRNG_FILE_ID]
-            cmp eax, kdbg.KDBG_NONE
+            mov eax, dword [r8 + sidecar.SHRNG_FILE_ID]
+            cmp eax, sidecar.DFG_NONE
             je .dis_nl
-            mov rdi, qword [rbx + WaveInspectCtx.kdbg_view]
-            cmp rax, qword [rdi + kdbg.KdbgView.files_cnt]
+            mov rdi, qword [rbx + WaveInspectCtx.dfg_view]
+            cmp rax, qword [rdi + sidecar.DefoggerView.files_cnt]
             jae .dis_nl
-            imul rax, rax, kdbg.KDBG_FILE_SZ
-            add rax, qword [rdi + kdbg.KdbgView.files_ptr]
-            mov esi, dword [rax + kdbg.FILE_PATH_STR]
+            imul rax, rax, sidecar.DFG_FILE_SZ
+            add rax, qword [rdi + sidecar.DefoggerView.files_ptr]
+            mov esi, dword [rax + sidecar.FILE_PATH_STR]
             push r8
-            call kdbg.get_string
+            call sidecar.get_string
             pop r8
             test rax, rax
             jz .dis_nl
@@ -1328,7 +1328,7 @@ if_arch x86_64
             lea rdi, [rel wi_colon]
             call io.write_cstr
             pop r8
-            mov edi, dword [r8 + kdbg.SHRNG_LINE]
+            mov edi, dword [r8 + sidecar.SHRNG_LINE]
             call io.write_dec64
 
         .dis_nl:

@@ -38,14 +38,14 @@ echo "$off_out" | grep -q '^GPUBREAK_OFFLINE_PASS trap_insns=' || {
 echo "[PASS] offline RDNA2 trap handler decode + s_trap + classifier + lane conditions ($off_out)"
 pass=$((pass + 1))
 
-# 2. Offline build of pure-Kyogre live GPU breakpoint/watch/memviol fixture + .kdbg provenance
+# 2. Offline build of pure-Kyogre live GPU breakpoint/watch/memviol fixture + .defogger provenance
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tests/defogger/fixtures/gpubreak/kfd_gpubreak_fixture.asm" \
-    --kdbg "$SCRATCH/kfd_gpubreak_fixture.kdbg" \
+    --defogger "$SCRATCH/kfd_gpubreak_fixture.defogger" \
     -o "$SCRATCH/kfd_gpubreak_fixture"
 chmod +x "$SCRATCH/kfd_gpubreak_fixture"
-test -s "$SCRATCH/kfd_gpubreak_fixture.kdbg" || { echo "FAIL: .kdbg missing"; exit 1; }
-echo "[PASS] offline build of kfd_gpubreak_fixture + .kdbg provenance"
+test -s "$SCRATCH/kfd_gpubreak_fixture.defogger" || { echo "FAIL: .defogger missing"; exit 1; }
+echo "[PASS] offline build of kfd_gpubreak_fixture + .defogger provenance"
 pass=$((pass + 1))
 
 # 3. Offline Defogger CLI `gbreak` registration & not-attached guards
@@ -128,10 +128,10 @@ elif [ ! -x "$DEFOGGER" ]; then
 else
     for live_node in ${DEFOGGER_GPU_LIVE_NODES:-2}; do
     gpu_preflight_guard
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.kdbg" "$DEFOGGER" "$live_node" <<'PY'
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.defogger" "$DEFOGGER" "$live_node" <<'PY'
 import os, re, select, signal, subprocess, sys, time
 
-fixture, kdbg, kdb, live_node = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+fixture, defogger, kdb, live_node = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 
 def read_wchan(pid):
     try:
@@ -197,7 +197,7 @@ def run_kdb_session(fix_mode, commands_fn):
         }
 
         dbg = subprocess.Popen(
-            [kdb, "-g", kdbg],
+            [kdb, "-g", defogger],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -279,7 +279,7 @@ def scen_a(inf, dbg, info):
     out_hit = read_until(dbg, "v3[0]=", timeout_s=5.0, need_nl=True)
     print(out_hit.strip())
     assert "reason=BREAKPOINT" in out_hit, f"expected BREAKPOINT stop reason: {out_hit}"
-    assert "kfd_gpubreak_fixture.asm:" in out_hit, f"missing .kdbg source provenance: {out_hit}"
+    assert "kfd_gpubreak_fixture.asm:" in out_hit, f"missing .defogger source provenance: {out_hit}"
     m_pc0 = re.search(r"gbreak: wave 0 pc=(0x[0-9a-fA-F]+)", out_hit)
     assert m_pc0, f"missing wave 0 pc: {out_hit}"
     pc0 = int(m_pc0.group(1), 16)
@@ -411,7 +411,7 @@ def scen_c(inf, dbg, info):
 
 info_c, out_c, inf_c = run_kdb_session("memviol", scen_c)
 assert "reason=MEM_VIOL" in out_c and "kfd_gpubreak_fixture.asm:" in out_c, f"expected MEM_VIOL + source provenance: {out_c}"
-print(f"[PASS] Live Scenario C (node {live_node}): Out-of-bounds store reported MEM_VIOL with exact PC and .kdbg source provenance")
+print(f"[PASS] Live Scenario C (node {live_node}): Out-of-bounds store reported MEM_VIOL with exact PC and .defogger source provenance")
 PY
     pass=$((pass + 1))
     done

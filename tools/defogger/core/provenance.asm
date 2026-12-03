@@ -1,5 +1,5 @@
 // tools/defogger/core/provenance.asm — Pure provenance interface + Kyogre --list reader (no OS calls)
-// Designed so Lane C's .kdbg sidecar reader can plug into ProvTable/lookup_addr cleanly.
+// Designed so Lane C's .defogger sidecar reader can plug into ProvTable/lookup_addr cleanly.
 // Dependencies: tools/defogger/api/types.asm
 // Regions: text
 
@@ -10,7 +10,7 @@ SRC_DIR_STRIDE = 256
 
 struct SrcSearchPath
     dirs:     u8[4096]          // +0    16 * 256 NUL-terminated user search dirs
-    kdbg_dir: u8[256]           // +4096 NUL-terminated dirname of loaded .kdbg (or "")
+    sidecar_dir: u8[256]           // +4096 NUL-terminated dirname of loaded .defogger (or "")
     count:    u32               // +4352 number of active user search dirs
     _pad0:    u32               // +4356
 end
@@ -70,7 +70,7 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract srcpath_set_kdbg_path
+    contract srcpath_set_sidecar_path
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, r8, r9, flags
@@ -357,7 +357,7 @@ if_arch x86_64
     // srcpath_init(sp=rdi)
     srcpath_init:
         mov dword [rdi + SrcSearchPath.count], 0
-        mov byte [rdi + SrcSearchPath.kdbg_dir], 0
+        mov byte [rdi + SrcSearchPath.sidecar_dir], 0
         ret
 
     // srcpath_clear(sp=rdi)
@@ -404,9 +404,9 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // srcpath_set_kdbg_path(sp=rdi, kdbg_path_cstr=rsi)
-    srcpath_set_kdbg_path:
-        mov byte [rdi + SrcSearchPath.kdbg_dir], 0
+    // srcpath_set_sidecar_path(sp=rdi, dfg_path_cstr=rsi)
+    srcpath_set_sidecar_path:
+        mov byte [rdi + SrcSearchPath.sidecar_dir], 0
         test rsi, rsi
         jz .ssk_ret
         xor ecx, ecx
@@ -423,11 +423,11 @@ if_arch x86_64
         jmp .ssk_scan
     .ssk_scanned:
         cmp r8, 0
-        jl .ssk_ret             // no '/' -> empty kdbg_dir
+        jl .ssk_ret             // no '/' -> empty sidecar_dir
         jne .ssk_copy
         // Root dir "/"
-        mov byte [rdi + SrcSearchPath.kdbg_dir], '/'
-        mov byte [rdi + SrcSearchPath.kdbg_dir + 1], 0
+        mov byte [rdi + SrcSearchPath.sidecar_dir], '/'
+        mov byte [rdi + SrcSearchPath.sidecar_dir + 1], 0
         ret
     .ssk_copy:
         cmp r8, SRC_DIR_STRIDE - 1
@@ -439,11 +439,11 @@ if_arch x86_64
         cmp rcx, r8
         jae .ssk_term
         mov r9b, byte [rsi + rcx]
-        mov byte [rdi + SrcSearchPath.kdbg_dir + rcx], r9b
+        mov byte [rdi + SrcSearchPath.sidecar_dir + rcx], r9b
         inc rcx
         jmp .ssk_cp
     .ssk_term:
-        mov byte [rdi + SrcSearchPath.kdbg_dir + rcx], 0
+        mov byte [rdi + SrcSearchPath.sidecar_dir + rcx], 0
     .ssk_ret:
         ret
 
@@ -451,14 +451,14 @@ if_arch x86_64
     // Generates candidate paths in search order:
     //   Relative rec_path:
     //     1. dirs[0..count-1] + "/" + rec_path
-    //     2. kdbg_dir + "/" + rec_path (if kdbg_dir non-empty)
+    //     2. sidecar_dir + "/" + rec_path (if sidecar_dir non-empty)
     //     3. rec_path (CWD)
     //     4. (if rec_path contains '/') dirs[0..count-1] + "/" + basename(rec_path)
-    //     5. (if rec_path contains '/' and kdbg_dir non-empty) kdbg_dir + "/" + basename(rec_path)
+    //     5. (if rec_path contains '/' and sidecar_dir non-empty) sidecar_dir + "/" + basename(rec_path)
     //   Absolute rec_path:
     //     1. rec_path
     //     2. dirs[0..count-1] + "/" + basename(rec_path)
-    //     3. kdbg_dir + "/" + basename(rec_path) (if kdbg_dir non-empty)
+    //     3. sidecar_dir + "/" + basename(rec_path) (if sidecar_dir non-empty)
     //     4. basename(rec_path) (CWD)
     srcpath_format_candidate:
         push rbx
@@ -497,8 +497,8 @@ if_arch x86_64
     .sfc_bn_done:
         mov r8d, dword [r12 + SrcSearchPath.count]  // cnt
         xor r9d, r9d
-        cmp byte [r12 + SrcSearchPath.kdbg_dir], 0
-        setne r9b                                    // has_kdbg (0/1)
+        cmp byte [r12 + SrcSearchPath.sidecar_dir], 0
+        setne r9b                                    // has_dfg (0/1)
 
         cmp byte [r13], '/'
         je .sfc_abs
@@ -506,22 +506,22 @@ if_arch x86_64
         // --- Relative rec_path ---
         // 1. idx < cnt -> dirs[idx] + "/" + rec_path
         cmp rbx, r8
-        jae .sfc_rel_kdbg
+        jae .sfc_rel_dfg
         mov rdi, rbx
         shl rdi, 8
         lea rdi, [r12 + rdi + SrcSearchPath.dirs]
         mov rsi, r13
         jmp .sfc_join
-    .sfc_rel_kdbg:
+    .sfc_rel_dfg:
         sub rbx, r8
         test r9d, r9d
         jz .sfc_rel_cwd
         test rbx, rbx
-        jnz .sfc_rel_kdbg_skip
-        lea rdi, [r12 + SrcSearchPath.kdbg_dir]
+        jnz .sfc_rel_dfg_skip
+        lea rdi, [r12 + SrcSearchPath.sidecar_dir]
         mov rsi, r13
         jmp .sfc_join
-    .sfc_rel_kdbg_skip:
+    .sfc_rel_dfg_skip:
         dec rbx
     .sfc_rel_cwd:
         test rbx, rbx
@@ -536,19 +536,19 @@ if_arch x86_64
         cmp byte [r10], 0
         je .sfc_none
         cmp rbx, r8
-        jae .sfc_rel_bkdbg
+        jae .sfc_rel_bdfg
         mov rdi, rbx
         shl rdi, 8
         lea rdi, [r12 + rdi + SrcSearchPath.dirs]
         mov rsi, r10
         jmp .sfc_join
-    .sfc_rel_bkdbg:
+    .sfc_rel_bdfg:
         sub rbx, r8
         test r9d, r9d
         jz .sfc_none
         test rbx, rbx
         jnz .sfc_none
-        lea rdi, [r12 + SrcSearchPath.kdbg_dir]
+        lea rdi, [r12 + SrcSearchPath.sidecar_dir]
         mov rsi, r10
         jmp .sfc_join
 
@@ -564,22 +564,22 @@ if_arch x86_64
         cmp byte [r10], 0
         je .sfc_none
         cmp rbx, r8
-        jae .sfc_abs_kdbg
+        jae .sfc_abs_dfg
         mov rdi, rbx
         shl rdi, 8
         lea rdi, [r12 + rdi + SrcSearchPath.dirs]
         mov rsi, r10
         jmp .sfc_join
-    .sfc_abs_kdbg:
+    .sfc_abs_dfg:
         sub rbx, r8
         test r9d, r9d
         jz .sfc_abs_cwd
         test rbx, rbx
-        jnz .sfc_abs_kdbg_skip
-        lea rdi, [r12 + SrcSearchPath.kdbg_dir]
+        jnz .sfc_abs_dfg_skip
+        lea rdi, [r12 + SrcSearchPath.sidecar_dir]
         mov rsi, r10
         jmp .sfc_join
-    .sfc_abs_kdbg_skip:
+    .sfc_abs_dfg_skip:
         dec rbx
     .sfc_abs_cwd:
         test rbx, rbx

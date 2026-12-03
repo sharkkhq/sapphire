@@ -63,11 +63,11 @@ Run via `DEFOGGER_GPU_LIVE=1 bash tests/defogger/test_gpubreak.sh` (defaults to 
 
 1. **Offline suite:** All 71 RDNA2 instructions (344 bytes) of `kdb_gpu_trap_gfx103_tba` decode and format cleanly via `tools/defogger/arch/gpu/rdna/`; `s_trap 1` encodes/decodes as `0xBF920001` (`s_trap 1`); stop classifier and `ANY_LANE`/`ALL_LANES` EXEC-masked condition evaluator pass all vectors.
 2. **Live Scenario A (Breakpoint + Regs + 3x Single-Step + Continue):**
-   - Patched `s_trap 1` (`0xbf920001`) over `v_mov_b32_e32 v4, s8` (`0x7e080208`) at `shader+0x08`; received `EC_QUEUE_WAVE_TRAP (0x2)`; classified `reason=BREAKPOINT`, rewound `effective_pc = shader+0x08`, `.kdbg` source `kfd_gpubreak_fixture.asm:49`, `s8=0x0a`, `s9=0x20`.
+   - Patched `s_trap 1` (`0xbf920001`) over `v_mov_b32_e32 v4, s8` (`0x7e080208`) at `shader+0x08`; received `EC_QUEUE_WAVE_TRAP (0x2)`; classified `reason=BREAKPOINT`, rewound `effective_pc = shader+0x08`, `.defogger` source `kfd_gpubreak_fixture.asm:49`, `s8=0x0a`, `s9=0x20`.
    - 3x `gbreak step 0` advanced PC deterministically by +4 bytes per instruction (`v_mov_b32_e32 v5, s9` -> `v_add_nc_u32_e32 v6, v4, v5` -> `v_add_nc_u32_e32 v7, v6, v6`) with `reason=SINGLE_STEP`, `mode=000008c0`.
    - Deleted BP and continued -> shader completed with exact output `out0=00000054` (`84`), `out4=444f4e45` (`"DONE"`), `fence=c0ffee99`.
 3. **Live Scenario B (Hardware Address Watchpoint):**
-   - Installed `SET_NODE_ADDRESS_WATCH` (`mask=0xffffff80`, `mode=write`) on `out[0]`; wave trapped with `EC_QUEUE_WAVE_TRAP (0x2)`, `reason=WATCHPOINT`, `trapsts=40000080` (`ADDR_WATCH0=1`), `mode=000800c0`, `.kdbg` source `kfd_gpubreak_fixture.asm:54`.
+   - Installed `SET_NODE_ADDRESS_WATCH` (`mask=0xffffff80`, `mode=write`) on `out[0]`; wave trapped with `EC_QUEUE_WAVE_TRAP (0x2)`, `reason=WATCHPOINT`, `trapsts=40000080` (`ADDR_WATCH0=1`), `mode=000800c0`, `.defogger` source `kfd_gpubreak_fixture.asm:54`.
    - Cleared watchpoint (`unwatch`) and continued -> `out0=00000054`, `out4=444f4e45`, `fence=c0ffee99`.
 4. **Live Scenario C (Out-of-Bounds Store -> Memory Violation):**
-   - Shader stored to unmapped `0x0000DEAD00000000`; received `event mask=0x20` (`EC_QUEUE_WAVE_APERTURE_VIOLATION`); wave halted with `reason=MEM_VIOL`, `trapsts=40000100` (`MEM_VIOL=1`), `.kdbg` source `kfd_gpubreak_fixture.asm:68`.
+   - Shader stored to unmapped `0x0000DEAD00000000`; received `event mask=0x20` (`EC_QUEUE_WAVE_APERTURE_VIOLATION`); wave halted with `reason=MEM_VIOL`, `trapsts=40000100` (`MEM_VIOL=1`), `.defogger` source `kfd_gpubreak_fixture.asm:68`.

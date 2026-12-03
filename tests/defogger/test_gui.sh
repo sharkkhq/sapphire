@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/defogger/test_gui.sh — End-to-end defogger-gui verification:
 #   1. Strict contract verification (kyogre advise --strict --contracts)
-#   2. Build defogger-gui + offline fixtures (.kdbg, .khd, deterministic KTR+KIDX)
+#   2. Build defogger-gui + offline fixtures (.defogger, .khd, deterministic KTR+KIDX)
 #   3. Isolated headless Wayland sandbox (offscreen + pixman CPU renderer):
 #      - Layouts 1, 2, 3 golden PNG exact comparison
 #      - Keyboard (2, 3, 1, +, l, :seq) & pointer (click, scroll) interaction
@@ -65,7 +65,7 @@ echo "=== [2/10] Build defogger-gui and deterministic offline fixtures ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/defogger/ui/gui_driver.asm" -o "$OUT_DIR/defogger-gui"
 chmod +x "$OUT_DIR/defogger-gui"
 
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg "$OUT_DIR/sample.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --defogger "$OUT_DIR/sample.defogger" \
     "$UI_FIXTURE_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 nice -n 10 "$KYOGRE" as --raw -I "$ROOT" "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
 nice -n 10 "$OUT_DIR/defogger-gui" --gen-ktr "$OUT_DIR/small.ktr" "$OUT_DIR/small.kidx" 4096
@@ -76,7 +76,7 @@ nice -n 10 python3 -B "$TTF_SYNTH" "$OUT_DIR/defogger-gui" "$OUT_DIR"
 COMMON_ARGS=(
     --ktr "$OUT_DIR/small.ktr"
     --kidx "$OUT_DIR/small.kidx"
-    --kdbg "$OUT_DIR/sample.kdbg"
+    --defogger "$OUT_DIR/sample.defogger"
     --code "$OUT_DIR/sample.bin"
     --src "$UI_FIXTURE_DIR/sample_prog.asm"
     --khd "$OUT_DIR/amd_pm4.khd"
@@ -248,13 +248,13 @@ lines = open(p, encoding="utf-8").read().splitlines()
 lines[13] += " // éüñÄÖß āč αβγδΣΩ ┌─┬─┐ …→±×÷≤≥≠∞ \ue000"
 open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 '
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg "$OUT_DIR/long.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --defogger "$OUT_DIR/long.defogger" \
     "$LONG_SRC" -o "$OUT_DIR/long.bin"
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
 # Always test deterministic synthetic TTF vs embedded 8x16 fallback (100% host-independent)
 read -r UPID UWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
     "$OUT_DIR/defogger-gui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
-    --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
+    --defogger "$OUT_DIR/long.defogger" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
     --khd "$OUT_DIR/amd_pm4.khd" --font "$OUT_DIR/synth_fmt12.ttf" \
     --width 1280 --height 720 --app-id defogger-gui-utf8)
 sleep 0.25
@@ -266,7 +266,7 @@ sleep 0.2
 
 read -r FPID FWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
     "$OUT_DIR/defogger-gui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
-    --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
+    --defogger "$OUT_DIR/long.defogger" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
     --khd "$OUT_DIR/amd_pm4.khd" --no-ttf --width 1280 --height 720 --app-id defogger-gui-utf8)
 sleep 0.25
 send_key "$SB_DET" -k 4
@@ -280,7 +280,7 @@ sleep 0.2
 if [ -f "$PINNED_TTF" ] && [ "$(sha256sum "$PINNED_TTF" | awk '{print $1}')" = "$PINNED_TTF_SHA" ]; then
     read -r SPID SWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
         "$OUT_DIR/defogger-gui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
-        --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
+        --defogger "$OUT_DIR/long.defogger" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
         --khd "$OUT_DIR/amd_pm4.khd" --font "$PINNED_TTF" \
         --width 1280 --height 720 --app-id defogger-gui-utf8)
     sleep 0.25
@@ -321,7 +321,7 @@ fi
 BENCH_OUT="$(nice -n 10 "$OUT_DIR/defogger-gui" \
     --ktr "$OUT_DIR/bench.ktr" \
     --kidx "$OUT_DIR/bench.kidx" \
-    --kdbg "$OUT_DIR/sample.kdbg" \
+    --defogger "$OUT_DIR/sample.defogger" \
     --code "$OUT_DIR/sample.bin" \
     --src "$UI_FIXTURE_DIR/sample_prog.asm" \
     --khd "$OUT_DIR/amd_pm4.khd" \

@@ -310,7 +310,7 @@ assemble_file:
     bl core.stmt_ptr
     mov x24, x0
     ldr x3, [x28, kyogre.ST_OUT_LEN]
-    str x3, [sp, -16]!          // save off_before for --kdbg
+    str x3, [sp, -16]!          // save off_before for --defogger
     ldr x3, [x24, kyogre.SN_SRC_REG]
     str x3, [x28, kyogre.ST_EVAL_REGION]
     ldr x4, [x24, kyogre.SN_FRAME_ID]

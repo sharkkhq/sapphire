@@ -1,17 +1,17 @@
 // tests/defogger/fixtures/shaderprov/harness.asm — Pure-assembly x86-64 GPU Shader Provenance Verifier
 // Usage:
-//   harness <binary> <sidecar.kdbg>
-//   harness --check-reject <corrupt.kdbg>
-//   harness --dump <binary> <sidecar.kdbg>
+//   harness <binary> <sidecar.defogger>
+//   harness --check-reject <corrupt.defogger>
+//   harness --dump <binary> <sidecar.defogger>
 //
 // Verifies that EVERY decoded GPU instruction (via native RDNA2/RDNA3/ir3/SPIR-V decoders)
-// of EVERY emitted shader in <sidecar.kdbg> maps via kdbg.gpu_addr_to_origin to an exact
+// of EVERY emitted shader in <sidecar.defogger> maps via sidecar.gpu_addr_to_origin to an exact
 // (byte_off, byte_len) entry with either a valid (file_id, line) or explicit GENERATED flag,
 // and exercises shader_by_name, shader_by_host_addr, origin_to_gpu_offsets, and gpu_reg_lookup.
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "tools/defogger/provenance/kdbg.asm" as kdbg
+import "tools/defogger/provenance/sidecar.asm" as sidecar
 import "tools/defogger/arch/gpu/rdna/types.asm" as rt
 import "tools/defogger/arch/gpu/rdna/tables.asm" as rtbl
 import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
@@ -77,9 +77,9 @@ _start:
     jne .mode_verify
     cmp byte [rax + 1], '-'
     jne .usage_err
-    cmp byte [rax + 2], 'c'         // --check-reject <kdbg>
+    cmp byte [rax + 2], 'c'         // --check-reject <dfg>
     je .mode_reject
-    cmp byte [rax + 2], 'd'         // --dump <bin> <kdbg>
+    cmp byte [rax + 2], 'd'         // --dump <bin> <dfg>
     je .mode_dump
     jmp .usage_err
 
@@ -90,9 +90,9 @@ _start:
     jz .io_err
     lea rdi, [rel g_view]
     mov rsi, rax
-    call kdbg.parse
+    call sidecar.parse
     test eax, eax
-    jz .fail_reject                 // expected error, got KDBG_OK!
+    jz .fail_reject                 // expected error, got DFG_OK!
     mov edi, 1
     lea rsi, [rel s_rej_ok]
     call write_cstr
@@ -103,13 +103,13 @@ _start:
     jb .usage_err
     mov dword [rel g_dump], 1
     mov r14, qword [r13 + 16]       // bin_path
-    mov r15, qword [r13 + 24]       // kdbg_path
+    mov r15, qword [r13 + 24]       // dfg_path
     jmp .do_verify
 
 .mode_verify:
     mov dword [rel g_dump], 0
     mov r14, qword [r13 + 8]        // bin_path
-    mov r15, qword [r13 + 16]       // kdbg_path
+    mov r15, qword [r13 + 16]       // dfg_path
 
 .do_verify:
     mov rdi, r14
@@ -123,13 +123,13 @@ _start:
     call mmap_file
     test rax, rax
     jz .io_err
-    mov qword [rel g_kdbg_ptr], rax
-    mov qword [rel g_kdbg_len], rdx
+    mov qword [rel g_dfg_ptr], rax
+    mov qword [rel g_dfg_len], rdx
 
     lea rdi, [rel g_view]
-    mov rsi, qword [rel g_kdbg_ptr]
-    mov rdx, qword [rel g_kdbg_len]
-    call kdbg.parse
+    mov rsi, qword [rel g_dfg_ptr]
+    mov rdx, qword [rel g_dfg_len]
+    call sidecar.parse
     test eax, eax
     jnz .fail_parse
 
@@ -138,8 +138,8 @@ _start:
     mov qword [rel g_tot_gen], 0
     mov qword [rel g_tot_regs], 0
 
-    // Verify every shader in KDBG
-    mov r14, qword [rel g_view + kdbg.KdbgView.shaders_cnt]
+    // Verify every shader in DFGR
+    mov r14, qword [rel g_view + sidecar.DefoggerView.shaders_cnt]
     xor r15d, r15d                  // sid = 0
 .sh_lp:
     cmp r15, r14
@@ -159,7 +159,7 @@ _start:
     lea rsi, [rel s_ok_sh]
     call write_cstr
     mov edi, 1
-    mov rsi, qword [rel g_view + kdbg.KdbgView.shaders_cnt]
+    mov rsi, qword [rel g_view + sidecar.DefoggerView.shaders_cnt]
     call write_u64_dec
     mov edi, 1
     lea rsi, [rel s_ok_in]
@@ -242,7 +242,7 @@ _start:
     syscall
 
 // ============================================================================
-// verify_shader(rdi=KdbgView*, rsi=sid, rdx=bin_ptr, rcx=bin_len) -> eax=0 ok / err_code
+// verify_shader(rdi=DefoggerView*, rsi=sid, rdx=bin_ptr, rcx=bin_len) -> eax=0 ok / err_code
 // ============================================================================
 align 16
 verify_shader:
@@ -261,35 +261,35 @@ verify_shader:
     // 1. shader_get
     mov rdi, r12
     mov rsi, r13
-    call kdbg.shader_get
+    call sidecar.shader_get
     test rax, rax
     jz .vs_e1
     mov rbx, rax                    // Shader*
 
     // 2. shader_by_name round-trip
     mov rdi, r12
-    mov esi, dword [rbx + kdbg.SH_NAME_STR]
-    call kdbg.get_string
+    mov esi, dword [rbx + sidecar.SH_NAME_STR]
+    call sidecar.get_string
     test rax, rax
     jz .vs_e2
     mov rdi, r12
     mov rsi, rax
-    call kdbg.shader_by_name
+    call sidecar.shader_by_name
     test rax, rax
     jz .vs_e2
 
     // 3. host_range_idx & shader_by_host_addr
-    mov eax, dword [rbx + kdbg.SH_HOST_RNG]
-    cmp rax, qword [r12 + kdbg.KdbgView.ranges_cnt]
+    mov eax, dword [rbx + sidecar.SH_HOST_RNG]
+    cmp rax, qword [r12 + sidecar.DefoggerView.ranges_cnt]
     jae .vs_e3
-    imul rax, rax, kdbg.KDBG_RANGE_SZ
-    add rax, qword [r12 + kdbg.KdbgView.ranges_ptr] // host Range*
+    imul rax, rax, sidecar.DFG_RANGE_SZ
+    add rax, qword [r12 + sidecar.DefoggerView.ranges_ptr] // host Range*
     mov rbp, rax
-    mov eax, dword [rbp + kdbg.RNG_SIZE]
-    cmp eax, dword [rbx + kdbg.SH_CODE_SIZE]
+    mov eax, dword [rbp + sidecar.RNG_SIZE]
+    cmp eax, dword [rbx + sidecar.SH_CODE_SIZE]
     jne .vs_e3
-    mov r8, qword [rbp + kdbg.RNG_FOFF]
-    mov r9d, dword [rbx + kdbg.SH_CODE_SIZE]
+    mov r8, qword [rbp + sidecar.RNG_FOFF]
+    mov r9d, dword [rbx + sidecar.SH_CODE_SIZE]
     mov r10, r8
     add r10, r9
     jc .vs_e3
@@ -298,18 +298,18 @@ verify_shader:
 
     // Verify shader_by_host_addr resolves this shader
     mov rdi, r12
-    mov esi, dword [rbp + kdbg.RNG_SEC_ID]
-    mov rdx, qword [rbp + kdbg.RNG_ADDR]
-    call kdbg.shader_by_host_addr
+    mov esi, dword [rbp + sidecar.RNG_SEC_ID]
+    mov rdx, qword [rbp + sidecar.RNG_ADDR]
+    call sidecar.shader_by_host_addr
     test rax, rax
     jz .vs_e4
 
     // Compute blob_ptr = bin_ptr + host_range.foff, blob_len = code_size
-    add r14, qword [rbp + kdbg.RNG_FOFF]    // r14 = blob_ptr
-    mov r15d, dword [rbx + kdbg.SH_CODE_SIZE] // r15 = blob_len
+    add r14, qword [rbp + sidecar.RNG_FOFF]    // r14 = blob_ptr
+    mov r15d, dword [rbx + sidecar.SH_CODE_SIZE] // r15 = blob_len
 
     // Track reg count
-    mov eax, dword [rbx + kdbg.SH_REG_COUNT]
+    mov eax, dword [rbx + sidecar.SH_REG_COUNT]
     add qword [rel g_tot_regs], rax
 
     // Optional dump header
@@ -319,8 +319,8 @@ verify_shader:
     lea rsi, [rel s_sh_pfx]
     call write_cstr
     mov rdi, r12
-    mov esi, dword [rbx + kdbg.SH_NAME_STR]
-    call kdbg.get_string
+    mov esi, dword [rbx + sidecar.SH_NAME_STR]
+    call sidecar.get_string
     mov edi, 1
     mov rsi, rax
     call write_cstr
@@ -328,7 +328,7 @@ verify_shader:
     lea rsi, [rel s_sp_tgt]
     call write_cstr
     mov edi, 1
-    movzx esi, byte [rbx + kdbg.SH_GPU_TARGET]
+    movzx esi, byte [rbx + sidecar.SH_GPU_TARGET]
     call write_u64_dec
     mov edi, 1
     lea rsi, [rel s_sp_sz]
@@ -342,21 +342,21 @@ verify_shader:
 .vs_no_dump_hdr:
 
     // Clear first-mapped tracking for origin_to_gpu_offsets check
-    mov dword [rel g_first_fid], kdbg.KDBG_NONE
+    mov dword [rel g_first_fid], sidecar.DFG_NONE
     mov dword [rel g_first_line], 0
     mov dword [rel g_first_off], 0
 
     // Dispatch decoder by gpu_target
-    movzx eax, byte [rbx + kdbg.SH_GPU_TARGET]
-    cmp eax, kdbg.KDBG_GPU_RDNA2
+    movzx eax, byte [rbx + sidecar.SH_GPU_TARGET]
+    cmp eax, sidecar.DFG_GPU_RDNA2
     je .vs_rdna2
-    cmp eax, kdbg.KDBG_GPU_RDNA3
+    cmp eax, sidecar.DFG_GPU_RDNA3
     je .vs_rdna3
-    cmp eax, kdbg.KDBG_GPU_IR3
+    cmp eax, sidecar.DFG_GPU_IR3
     je .vs_ir3
-    cmp eax, kdbg.KDBG_GPU_SPIRV10
+    cmp eax, sidecar.DFG_GPU_SPIRV10
     je .vs_spirv
-    cmp eax, kdbg.KDBG_GPU_SHADER_IR
+    cmp eax, sidecar.DFG_GPU_SHADER_IR
     je .vs_sh_ir
     jmp .vs_e5
 
@@ -391,26 +391,26 @@ verify_shader:
     mov rdi, r12
     mov rsi, r13
     mov rdx, rbp
-    call kdbg.gpu_addr_to_origin
+    call sidecar.gpu_addr_to_origin
     test rax, rax
     jz .vs_e11
     movzx r8d, byte [rel g_rinsn + rt.RdnaInsn.length]
-    cmp dword [rax + kdbg.SHRNG_BYTE_OFF], ebp
+    cmp dword [rax + sidecar.SHRNG_BYTE_OFF], ebp
     jne .vs_e12
-    cmp dword [rax + kdbg.SHRNG_BYTE_LEN], r8d
+    cmp dword [rax + sidecar.SHRNG_BYTE_LEN], r8d
     jne .vs_e13
     // Validate origin or GENERATED
-    mov r9d, dword [rax + kdbg.SHRNG_FLAGS]
-    test r9d, kdbg.SHRNG_FLG_GENERATED
+    mov r9d, dword [rax + sidecar.SHRNG_FLAGS]
+    test r9d, sidecar.SHRNG_FLG_GENERATED
     jnz .vs_rd_gen
-    mov r10d, dword [rax + kdbg.SHRNG_FILE_ID]
-    cmp r10, qword [r12 + kdbg.KdbgView.files_cnt]
+    mov r10d, dword [rax + sidecar.SHRNG_FILE_ID]
+    cmp r10, qword [r12 + sidecar.DefoggerView.files_cnt]
     jae .vs_e14
-    mov r11d, dword [rax + kdbg.SHRNG_LINE]
+    mov r11d, dword [rax + sidecar.SHRNG_LINE]
     test r11d, r11d
     jz .vs_e14
     inc qword [rel g_tot_mapped]
-    cmp dword [rel g_first_fid], kdbg.KDBG_NONE
+    cmp dword [rel g_first_fid], sidecar.DFG_NONE
     jne .vs_rd_nx
     mov dword [rel g_first_fid], r10d
     mov dword [rel g_first_line], r11d
@@ -443,24 +443,24 @@ verify_shader:
     mov rdi, r12
     mov rsi, r13
     mov rdx, rbp
-    call kdbg.gpu_addr_to_origin
+    call sidecar.gpu_addr_to_origin
     test rax, rax
     jz .vs_e21
-    cmp dword [rax + kdbg.SHRNG_BYTE_OFF], ebp
+    cmp dword [rax + sidecar.SHRNG_BYTE_OFF], ebp
     jne .vs_e22
-    cmp dword [rax + kdbg.SHRNG_BYTE_LEN], 8
+    cmp dword [rax + sidecar.SHRNG_BYTE_LEN], 8
     jne .vs_e23
-    mov r9d, dword [rax + kdbg.SHRNG_FLAGS]
-    test r9d, kdbg.SHRNG_FLG_GENERATED
+    mov r9d, dword [rax + sidecar.SHRNG_FLAGS]
+    test r9d, sidecar.SHRNG_FLG_GENERATED
     jnz .vs_i3_gen
-    mov r10d, dword [rax + kdbg.SHRNG_FILE_ID]
-    cmp r10, qword [r12 + kdbg.KdbgView.files_cnt]
+    mov r10d, dword [rax + sidecar.SHRNG_FILE_ID]
+    cmp r10, qword [r12 + sidecar.DefoggerView.files_cnt]
     jae .vs_e24
-    mov r11d, dword [rax + kdbg.SHRNG_LINE]
+    mov r11d, dword [rax + sidecar.SHRNG_LINE]
     test r11d, r11d
     jz .vs_e24
     inc qword [rel g_tot_mapped]
-    cmp dword [rel g_first_fid], kdbg.KDBG_NONE
+    cmp dword [rel g_first_fid], sidecar.DFG_NONE
     jne .vs_i3_nx
     mov dword [rel g_first_fid], r10d
     mov dword [rel g_first_line], r11d
@@ -484,14 +484,14 @@ verify_shader:
     mov rdi, r12
     mov rsi, r13
     xor edx, edx
-    call kdbg.gpu_addr_to_origin
+    call sidecar.gpu_addr_to_origin
     test rax, rax
     jz .vs_e31
-    cmp dword [rax + kdbg.SHRNG_BYTE_OFF], 0
+    cmp dword [rax + sidecar.SHRNG_BYTE_OFF], 0
     jne .vs_e31
-    cmp dword [rax + kdbg.SHRNG_BYTE_LEN], 20
+    cmp dword [rax + sidecar.SHRNG_BYTE_LEN], 20
     jne .vs_e31
-    test dword [rax + kdbg.SHRNG_FLAGS], kdbg.SHRNG_FLG_GENERATED
+    test dword [rax + sidecar.SHRNG_FLAGS], sidecar.SHRNG_FLG_GENERATED
     jz .vs_e31
     inc qword [rel g_tot_gen]
 .vs_spv_lp:
@@ -509,26 +509,26 @@ verify_shader:
     mov rdi, r12
     mov rsi, r13
     mov rdx, rbp
-    call kdbg.gpu_addr_to_origin
+    call sidecar.gpu_addr_to_origin
     test rax, rax
     jz .vs_e33
     movzx r8d, word [rel g_sinsn + st.SpvInsn.word_count]
     shl r8d, 2
-    cmp dword [rax + kdbg.SHRNG_BYTE_OFF], ebp
+    cmp dword [rax + sidecar.SHRNG_BYTE_OFF], ebp
     jne .vs_e34
-    cmp dword [rax + kdbg.SHRNG_BYTE_LEN], r8d
+    cmp dword [rax + sidecar.SHRNG_BYTE_LEN], r8d
     jne .vs_e35
-    mov r9d, dword [rax + kdbg.SHRNG_FLAGS]
-    test r9d, kdbg.SHRNG_FLG_GENERATED
+    mov r9d, dword [rax + sidecar.SHRNG_FLAGS]
+    test r9d, sidecar.SHRNG_FLG_GENERATED
     jnz .vs_spv_gen
-    mov r10d, dword [rax + kdbg.SHRNG_FILE_ID]
-    cmp r10, qword [r12 + kdbg.KdbgView.files_cnt]
+    mov r10d, dword [rax + sidecar.SHRNG_FILE_ID]
+    cmp r10, qword [r12 + sidecar.DefoggerView.files_cnt]
     jae .vs_e36
-    mov r11d, dword [rax + kdbg.SHRNG_LINE]
+    mov r11d, dword [rax + sidecar.SHRNG_LINE]
     test r11d, r11d
     jz .vs_e36
     inc qword [rel g_tot_mapped]
-    cmp dword [rel g_first_fid], kdbg.KDBG_NONE
+    cmp dword [rel g_first_fid], sidecar.DFG_NONE
     jne .vs_spv_nx
     mov dword [rel g_first_fid], r10d
     mov dword [rel g_first_line], r11d
@@ -548,22 +548,22 @@ verify_shader:
     mov rdi, r12
     mov rsi, r13
     mov rdx, rbp
-    call kdbg.gpu_addr_to_origin
+    call sidecar.gpu_addr_to_origin
     test rax, rax
     jz .vs_e40
-    cmp dword [rax + kdbg.SHRNG_BYTE_OFF], ebp
+    cmp dword [rax + sidecar.SHRNG_BYTE_OFF], ebp
     jne .vs_e40
-    cmp dword [rax + kdbg.SHRNG_BYTE_LEN], 8
+    cmp dword [rax + sidecar.SHRNG_BYTE_LEN], 8
     jne .vs_e40
-    mov r10d, dword [rax + kdbg.SHRNG_FILE_ID]
-    cmp r10, qword [r12 + kdbg.KdbgView.files_cnt]
+    mov r10d, dword [rax + sidecar.SHRNG_FILE_ID]
+    cmp r10, qword [r12 + sidecar.DefoggerView.files_cnt]
     jae .vs_e40
-    mov r11d, dword [rax + kdbg.SHRNG_LINE]
+    mov r11d, dword [rax + sidecar.SHRNG_LINE]
     test r11d, r11d
     jz .vs_e40
     inc qword [rel g_tot_mapped]
     inc qword [rel g_tot_insns]
-    cmp dword [rel g_first_fid], kdbg.KDBG_NONE
+    cmp dword [rel g_first_fid], sidecar.DFG_NONE
     jne .vs_ir_nx
     mov dword [rel g_first_fid], r10d
     mov dword [rel g_first_line], r11d
@@ -575,14 +575,14 @@ verify_shader:
 .vs_check_rev:
     // Verify origin_to_gpu_offsets finds g_first_off for (g_first_fid, g_first_line)
     mov edx, dword [rel g_first_fid]
-    cmp edx, kdbg.KDBG_NONE
+    cmp edx, sidecar.DFG_NONE
     je .vs_chk_reg
     mov rdi, r12
     mov rsi, r13
     mov ecx, dword [rel g_first_line]
     lea r8, [rel g_offs]
     mov r9d, 256
-    call kdbg.origin_to_gpu_offsets
+    call sidecar.origin_to_gpu_offsets
     test rax, rax
     jz .vs_e50
     // Scan g_offs[0..rax) for g_first_off
@@ -599,18 +599,18 @@ verify_shader:
 
 .vs_chk_reg:
     // If shader has regs, check gpu_reg_lookup(view, sid, probe_off, 0)
-    mov eax, dword [rbx + kdbg.SH_REG_COUNT]
+    mov eax, dword [rbx + sidecar.SH_REG_COUNT]
     test eax, eax
     jz .vs_ok
     xor edx, edx
-    cmp byte [rbx + kdbg.SH_GPU_TARGET], kdbg.KDBG_GPU_SPIRV10
+    cmp byte [rbx + sidecar.SH_GPU_TARGET], sidecar.DFG_GPU_SPIRV10
     jne .vs_reg_go
     mov edx, 20
 .vs_reg_go:
     mov rdi, r12
     mov rsi, r13
     xor ecx, ecx                    // vreg 0
-    call kdbg.gpu_reg_lookup
+    call sidecar.gpu_reg_lookup
     test rax, rax
     jz .vs_e52
 
@@ -790,7 +790,7 @@ write_u64_dec:
     ret
 
 // ---- Emitted Library Regions ----
-emit kdbg.text
+emit sidecar.text
 emit rtbl.rodata
 emit rd.text
 emit itbl.rodata
@@ -798,11 +798,11 @@ emit id.text
 emit stbl.rodata
 emit sd.text
 
-s_usage:     byte "usage: harness <bin> <kdbg> | --check-reject <kdbg> | --dump <bin> <kdbg>", 10, 0
+s_usage:     byte "usage: harness <bin> <dfg> | --check-reject <dfg> | --dump <bin> <dfg>", 10, 0
 s_io_err:    byte "error: failed to open/mmap input file", 10, 0
-s_parse_err: byte "error: kdbg.parse failed", 10, 0
+s_parse_err: byte "error: sidecar.parse failed", 10, 0
 s_rej_ok:    byte "REJECTED_OK", 10, 0
-s_rej_fail:  byte "error: corrupt kdbg was unexpectedly accepted", 10, 0
+s_rej_fail:  byte "error: corrupt dfg was unexpectedly accepted", 10, 0
 s_sh_fail:   byte "error: verify_shader failed code=", 0
 s_ok_sh:     byte "OK shaders=", 0
 s_ok_in:     byte " insns=", 0
@@ -820,7 +820,7 @@ text_end:
 align 4096
 rw_start:
 align 16
-g_view:       fill kdbg.KdbgView.SIZE, 0
+g_view:       fill sidecar.DefoggerView.SIZE, 0
 g_rctx:       fill rt.RdnaDecodeCtx.SIZE, 0
 g_rinsn:      fill rt.RdnaInsn.SIZE, 0
 g_ictx:       fill it.Ir3DecodeCtx.SIZE, 0
@@ -829,8 +829,8 @@ g_smod:       fill st.SpvModule.SIZE, 0
 g_sinsn:      fill st.SpvInsn.SIZE, 0
 g_bin_ptr:    qword 0
 g_bin_len:    qword 0
-g_kdbg_ptr:   qword 0
-g_kdbg_len:   qword 0
+g_dfg_ptr:   qword 0
+g_dfg_len:   qword 0
 g_tot_insns:  qword 0
 g_tot_mapped: qword 0
 g_tot_gen:    qword 0

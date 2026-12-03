@@ -25,11 +25,11 @@ fi
 PROVEN_CNT="$(echo "$ADV_OUT" | grep -c 'PROVEN' || true)"
 echo "[PASS] kyogre advise: ${PROVEN_CNT} routines PROVEN, 0 findings, 0 UNPROVEN"
 
-echo "=== [2/5] Build defogger-tui, sample_prog (.kdbg), amd_pm4.khd ==="
+echo "=== [2/5] Build defogger-tui, sample_prog (.defogger), amd_pm4.khd ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I . tools/defogger/ui/tui_driver.asm -o "$OUT_DIR/defogger-tui"
 chmod +x "$OUT_DIR/defogger-tui"
 
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --kdbg "$OUT_DIR/sample.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --defogger "$OUT_DIR/sample.defogger" \
     "$GOLDEN_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 
 # Build a >100-char nested path + wide CJK/emoji source fixture for path-elision & wcwidth tests
@@ -38,7 +38,7 @@ mkdir -p "$LONG_SUBDIR"
 LONG_SRC="$LONG_SUBDIR/file.asm"
 cp "$GOLDEN_DIR/sample_prog.asm" "$LONG_SRC"
 sed -i '14s|$| // 日本語 🔥🚀|' "$LONG_SRC"
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --kdbg "$OUT_DIR/long.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --defogger "$OUT_DIR/long.defogger" \
     "$LONG_SRC" -o "$OUT_DIR/long.bin"
 
 nice -n 10 "$KYOGRE" as --raw -I . tools/defogger/descriptions/amd_pm4.asm -o "$OUT_DIR/amd_pm4.khd"
@@ -55,12 +55,12 @@ nice -n 10 python3 -B "$GOLDEN_DIR/pty_harness.py" \
     "$OUT_DIR/defogger-tui" \
     "$OUT_DIR/scale.ktr" \
     "$OUT_DIR/scale.kidx" \
-    "$OUT_DIR/sample.kdbg" \
+    "$OUT_DIR/sample.defogger" \
     "$OUT_DIR/sample.bin" \
     "$GOLDEN_DIR/sample_prog.asm" \
     "$OUT_DIR/amd_pm4.khd" \
     "$GOLDEN_DIR" \
-    --long-kdbg "$OUT_DIR/long.kdbg" \
+    --long-defogger "$OUT_DIR/long.defogger" \
     --long-code "$OUT_DIR/long.bin" \
     --long-src "$LONG_SRC" \
     $UPDATE_FLAG
@@ -74,7 +74,7 @@ nice -n 10 "$OUT_DIR/defogger-tui" --gen-ktr "$OUT_DIR/bench.ktr" "$OUT_DIR/benc
 BENCH_OUT="$(nice -n 10 "$OUT_DIR/defogger-tui" \
     --ktr "$OUT_DIR/bench.ktr" \
     --kidx "$OUT_DIR/bench.kidx" \
-    --kdbg "$OUT_DIR/sample.kdbg" \
+    --defogger "$OUT_DIR/sample.defogger" \
     --code "$OUT_DIR/sample.bin" \
     --src "$GOLDEN_DIR/sample_prog.asm" \
     --khd "$OUT_DIR/amd_pm4.khd" \

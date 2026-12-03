@@ -48,8 +48,8 @@ struct KfdSession
     waves:       kabi.KfdWaveInfo[KFD_MAX_WAVES]              // +2184 8192 bytes
     ops:         u64                                    // +10376 KfdOpsVtable* (NULL => default Linux syscalls)
     shader_base: u64                                    // +10384 runtime GPU VA of mapped shader (0 if unmapped)
-    shader_size: u32                                    // +10392 shader code size in bytes (from .kdbg)
-    shader_id:   u32                                    // +10396 shader id in .kdbg KDBG_TBL_SHADERS
+    shader_size: u32                                    // +10392 shader code size in bytes (from .defogger)
+    shader_id:   u32                                    // +10396 shader id in .defogger DFG_TBL_SHADERS
     shader_mapped: u32                                  // +10400 1 if shader_base/shader_id active
     _pad_sh:     u32                                    // +10404
     kernel_ver:  haz.KfdKernelVer                       // +10408 16 bytes parsed uname release

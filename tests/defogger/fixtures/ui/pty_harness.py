@@ -253,7 +253,7 @@ def check_or_update_golden(golden_dir: str, name: str, actual: str, update: bool
 def main():
     if len(sys.argv) < 7:
         print(
-            "Usage: pty_harness.py <defogger-tui> <ktr> <kidx> <kdbg> <code> <src> <khd> <golden_dir> [--update-golden]",
+            "Usage: pty_harness.py <defogger-tui> <ktr> <kidx> <defogger> <code> <src> <khd> <golden_dir> [--update-golden]",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -261,7 +261,7 @@ def main():
     kdbtui = sys.argv[1]
     ktr = sys.argv[2]
     kidx = sys.argv[3]
-    kdbg = sys.argv[4]
+    dfg = sys.argv[4]
     code = sys.argv[5]
     src = sys.argv[6]
     khd = sys.argv[7]
@@ -272,7 +272,7 @@ def main():
         kdbtui,
         "--ktr", ktr,
         "--kidx", kidx,
-        "--kdbg", kdbg,
+        "--defogger", dfg,
         "--code", code,
         "--src", src,
         "--khd", khd,
@@ -293,12 +293,12 @@ def main():
     assert "add_pair" in snap_overview or "push rbp" in snap_overview
     check_or_update_golden(golden_dir, "overview", snap_overview, update_golden)
 
-    # Layout 2: Timeline + Counters + Contract (.kdbg)
+    # Layout 2: Timeline + Counters + Contract (.defogger)
     sess.send(b"2")
     snap_perf = sess.screen.text()
     assert "Timeline (LOD)" in snap_perf
     assert "Counters" in snap_perf
-    assert "Contract (.kdbg)" in snap_perf
+    assert "Contract (.defogger)" in snap_perf
     assert "add_pair" in snap_perf or "scale_sum" in snap_perf
     assert "DECLARED" in snap_perf
     check_or_update_golden(golden_dir, "perf_contract", snap_perf, update_golden)
@@ -436,14 +436,14 @@ def main():
     print("[PASS] no-crash fuzz (150 random/malformed input bursts -> clean exit 0)")
 
     # 5. Long-path left-elision & wide-character (CJK + emoji) column width test
-    long_kdbg = None
+    long_dfg = None
     long_code = None
     long_src = None
     extra = sys.argv[9:]
     i = 0
     while i < len(extra):
-        if extra[i] == "--long-kdbg" and i + 1 < len(extra):
-            long_kdbg = extra[i + 1]
+        if extra[i] == "--long-defogger" and i + 1 < len(extra):
+            long_dfg = extra[i + 1]
             i += 2
         elif extra[i] == "--long-code" and i + 1 < len(extra):
             long_code = extra[i + 1]
@@ -454,12 +454,12 @@ def main():
         else:
             i += 1
 
-    if long_kdbg and long_code and long_src:
+    if long_dfg and long_code and long_src:
         long_argv = [
             kdbtui,
             "--ktr", ktr,
             "--kidx", kidx,
-            "--kdbg", long_kdbg,
+            "--defogger", long_dfg,
             "--code", long_code,
             "--src", long_src,
             "--khd", khd,

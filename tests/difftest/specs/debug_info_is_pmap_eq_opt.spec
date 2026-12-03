@@ -24,5 +24,5 @@ compare ret0
 
 case match     s="--path-prefix-map=a=b" expect ret0=1
 case no_eq     s="--path-prefix-map"     expect ret0=0
-case other_opt s="--kdbg"                expect ret0=0
+case other_opt s="--defogger"            expect ret0=0
 case empty     s=""                      expect ret0=0

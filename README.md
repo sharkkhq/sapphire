@@ -239,7 +239,7 @@ make test-gpu       # Adreno/AMD/SPIR-V portable shader & GPU tests
 # Assemble flat binary (default) or linkable ELF64 object
 kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>] \
               [-D <NAME[=VAL]>] [--gc] [--expand] [--format raw|elf64-obj] \
-              [--map <file>] [--list <file>] [--kdbg <file>] [--depfile <file>] \
+              [--map <file>] [--list <file>] [--defogger <file>] [--depfile <file>] \
               <input.asm> [-o <output>]
 
 # Disassemble raw binary to listing or re-assemblable source

@@ -1,6 +1,6 @@
 // tools/defogger/ui/gpu_views.asm — Layer 1: Pure Additive GPU Shader & Calibrated-Timeline View Helpers
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// Used by model_offline.asm (defogger-tui & defogger-gui) to render RDNA2 shader disassembly + .kdbg SHADER_RANGES
+// Used by model_offline.asm (defogger-tui & defogger-gui) to render RDNA2 shader disassembly + .defogger SHADER_RANGES
 // source provenance when a GPU event (EVT_CMD_PACKET / EVT_GPU_WAVE) is selected on the unified timeline.
 
 if_arch x86_64
@@ -10,7 +10,7 @@ end
 
 bits 64
 
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../arch/gpu/rdna/types.asm" as rt
 import "../arch/gpu/rdna/decode.asm" as rd
 import "../arch/gpu/rdna/format.asm" as rf
@@ -21,7 +21,7 @@ GPU_UI_MAX_INSNS = 256
 
 // Caller-owned GPU shader view descriptor (72 bytes)
 struct GpuShaderViewCfg
-    kdbg_view:   u64            // +0  KdbgView* (0 if none)
+    dfg_view:   u64            // +0  DefoggerView* (0 if none)
     code_ptr:    u64            // +8  RDNA2 shader machine code bytes
     code_len:    u64            // +16 byte length of shader code
     base_va:     u64            // +24 GPU VA of shader start
@@ -29,7 +29,7 @@ struct GpuShaderViewCfg
     src_buf:     u64            // +40 optional source file text buffer
     src_len:     u64            // +48 source file text length
     insn_offs:   u64            // +56 u32[GPU_UI_MAX_INSNS] byte offsets
-    shader_id:   u32            // +64 .kdbg SHADERS index or KDBG_NONE
+    shader_id:   u32            // +64 .defogger SHADERS index or DFG_NONE
     insn_cnt:    u32            // +68 indexed RDNA2 instruction count
 end
 assert GpuShaderViewCfg.SIZE == 72
@@ -105,7 +105,7 @@ gpu_ui_index_rdna:
     ret
 
 // gpu_ui_get_shader_row(cfg=rdi, row_idx=rsi, out_row=rdx) -> rax (1=ok, 0=eof)
-// Populates UiSourceRow with RDNA2 disassembly + .kdbg SHADER_RANGES file:line + source text.
+// Populates UiSourceRow with RDNA2 disassembly + .defogger SHADER_RANGES file:line + source text.
 gpu_ui_get_shader_row:
     frame save rbx, r12, r13, r14, locals(dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn), align 16
         mov rbx, rdi                // GpuShaderViewCfg*
@@ -181,36 +181,36 @@ gpu_ui_get_shader_row:
         call rf.rdna_format
         mov dword [r14 + mdl.UiSourceRow.disasm_len], eax
 
-        // Lookup .kdbg SHADER_RANGES provenance for (shader_id, byte_off=r13d)
-        mov rdi, qword [rbx + GpuShaderViewCfg.kdbg_view]
+        // Lookup .defogger SHADER_RANGES provenance for (shader_id, byte_off=r13d)
+        mov rdi, qword [rbx + GpuShaderViewCfg.dfg_view]
         test rdi, rdi
         jz .ok
         mov esi, dword [rbx + GpuShaderViewCfg.shader_id]
-        cmp esi, kdbg.KDBG_NONE
+        cmp esi, sidecar.DFG_NONE
         je .ok
         mov edx, r13d
-        call kdbg.gpu_addr_to_origin
+        call sidecar.gpu_addr_to_origin
         test rax, rax
         jz .ok
         mov r12, rax                // ShaderRange*
 
-        mov ecx, dword [r12 + kdbg.SHRNG_LINE]
+        mov ecx, dword [r12 + sidecar.SHRNG_LINE]
         test ecx, ecx
         jz .ok
         mov dword [r14 + mdl.UiSourceRow.has_prov], 1
         mov dword [r14 + mdl.UiSourceRow.file_line], ecx
 
-        // Copy elided file name from .kdbg FILES
-        mov eax, dword [r12 + kdbg.SHRNG_FILE_ID]
-        cmp eax, kdbg.KDBG_NONE
+        // Copy elided file name from .defogger FILES
+        mov eax, dword [r12 + sidecar.SHRNG_FILE_ID]
+        cmp eax, sidecar.DFG_NONE
         je .src_line
-        mov rdi, qword [rbx + GpuShaderViewCfg.kdbg_view]
-        cmp rax, qword [rdi + kdbg.KdbgView.files_cnt]
+        mov rdi, qword [rbx + GpuShaderViewCfg.dfg_view]
+        cmp rax, qword [rdi + sidecar.DefoggerView.files_cnt]
         jae .src_line
-        imul rax, rax, kdbg.KDBG_FILE_SZ
-        add rax, qword [rdi + kdbg.KdbgView.files_ptr]
-        mov esi, dword [rax + kdbg.FILE_PATH_STR]
-        call kdbg.get_string
+        imul rax, rax, sidecar.DFG_FILE_SZ
+        add rax, qword [rdi + sidecar.DefoggerView.files_ptr]
+        mov esi, dword [rax + sidecar.FILE_PATH_STR]
+        call sidecar.get_string
         test rax, rax
         jz .src_line
         // ui_elide_path(rdi=dst, rsi=dst_cap, rdx=src, rcx=src_len=-1, r8=max_cols)

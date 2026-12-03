@@ -45,14 +45,14 @@ if [[ ! -x "${DEFOGGER}" ]]; then
     chmod +x "${DEFOGGER}"
 fi
 
-echo "== 1. Assemble M1 CLI fixtures with --kdbg =="
+echo "== 1. Assemble M1 CLI fixtures with --defogger =="
 for f in basic sigtrap contract_demo watch_demo threads_demo exec_demo; do
     nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
-        --kdbg "${SCRATCH}/${f}.kdbg" \
+        --defogger "${SCRATCH}/${f}.defogger" \
         "${ROOT}/tests/defogger/fixtures/cpu/${f}.asm" -o "${SCRATCH}/${f}"
     chmod +x "${SCRATCH}/${f}"
 done
-echo "PASS: 6 fixtures assembled with .kdbg sidecars"
+echo "PASS: 6 fixtures assembled with .defogger sidecars"
 
 echo "== 2. Test decoder wiring: disas, branch target, ni, until, finish =="
 OUT_DEC="$("${DEFOGGER}" \
@@ -67,15 +67,15 @@ OUT_DEC="$("${DEFOGGER}" \
 assert_contains "${OUT_DEC}" "basic.loop_top:" "disas symbol header"
 assert_contains "${OUT_DEC}" "call " "disas decoded call instruction"
 assert_contains "${OUT_DEC}" "; -> " "disas branch target display"
-assert_contains "${OUT_DEC}" "basic.asm:" "disas source annotation from auto-loaded .kdbg"
+assert_contains "${OUT_DEC}" "basic.asm:" "disas source annotation from auto-loaded .defogger"
 assert_contains "${OUT_DEC}" "=> 0x" "decoded current instruction at stop"
 assert_contains "${OUT_DEC}" "basic.after_loop" "until reached after_loop"
 assert_contains "${OUT_DEC}" "exited with code 42" "basic exited 42"
-echo "PASS: disas + branch targets + ni + until + auto-loaded .kdbg"
+echo "PASS: disas + branch targets + ni + until + auto-loaded .defogger"
 
-echo "== 3. Test .kdbg provenance: where, list file:line, break file:line, sym, info contract, hash mismatch =="
+echo "== 3. Test .defogger provenance: where, list file:line, break file:line, sym, info contract, hash mismatch =="
 GOOD_BODY_INSN_LINE="$(grep -n 'lea rax, \[rdi + 100\]' "${ROOT}/tests/defogger/fixtures/cpu/contract_demo.asm" | cut -d: -f1)"
-OUT_PROV="$("${DEFOGGER}" -g "${SCRATCH}/contract_demo.kdbg" \
+OUT_PROV="$("${DEFOGGER}" -g "${SCRATCH}/contract_demo.defogger" \
     -ex "run ${SCRATCH}/contract_demo" \
     -ex "sym good_fn" \
     -ex "info contract good_fn" \
@@ -101,13 +101,13 @@ assert_contains "${OUT_PROV}" "cannot determine return address" "honest finish r
 assert_contains "${OUT_PROV}" "exited with code 0" "contract_demo exited 0"
 
 # Negative: image_hash mismatch must be refused!
-OUT_MISMATCH="$("${DEFOGGER}" -g "${SCRATCH}/basic.kdbg" \
+OUT_MISMATCH="$("${DEFOGGER}" -g "${SCRATCH}/basic.defogger" \
     -ex "run ${SCRATCH}/contract_demo" \
     -ex "info contract good_fn" \
     -ex "kill")"
-assert_contains "${OUT_MISMATCH}" "kdbg image_hash mismatch" "refuse mismatched .kdbg sidecar"
-assert_contains "${OUT_MISMATCH}" "no .kdbg provenance loaded" "mismatched .kdbg not active"
-echo "PASS: .kdbg provenance, break/list file:line, finish, info contract, hash mismatch refusal"
+assert_contains "${OUT_MISMATCH}" "defogger image_hash mismatch" "refuse mismatched .defogger sidecar"
+assert_contains "${OUT_MISMATCH}" "no .defogger provenance loaded" "mismatched .defogger not active"
+echo "PASS: .defogger provenance, break/list file:line, finish, info contract, hash mismatch refusal"
 
 echo "== 4. Test runtime contract checking v0 (pass + violation) =="
 OUT_CT="$("${DEFOGGER}" \

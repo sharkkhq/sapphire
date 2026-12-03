@@ -2,7 +2,7 @@
 // Usage:
 //   kdbdiff record-x64 <out.ktr> <binary> [args...]
 //   kdbdiff record-a64 <port> <out.ktr> [max_steps]
-//   kdbdiff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>
+//   kdbdiff trace <defogger_a> <trace_a.ktr> <defogger_b> <trace_b.ktr>
 //   kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>
 // Exit codes: 0=no divergence (or record ok), 1=divergence, 2=transient divergence (reconverged), 3=error
 // Pure freestanding Kyogre x86-64 assembly.
@@ -18,7 +18,7 @@ import "std/mem.asm" as mem
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 import "../api/types.asm" as kapi
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
 import "../desc/schema.asm" as khd
@@ -54,7 +54,7 @@ import "slice.asm" as slc
 import "gpu_diff.asm" as gdiff
 import "cmd_table.asm" as dctbl
 
-KDBG_BUF_CAP   = 524288
+DFG_BUF_CAP   = 524288
 KTR_BUF_CAP    = 2097152
 KHD_BUF_CAP    = 524288
 STREAM_BUF_CAP = 65536
@@ -497,23 +497,23 @@ _start:
     xor edi, edi
     call linux.exit
 
-    // ---- trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr> ----
+    // ---- trace <defogger_a> <trace_a.ktr> <defogger_b> <trace_b.ktr> ----
 .do_trace:
     cmp r12, 6
     jb .usage
 
-    // Load & parse kdbg_a
+    // Load & parse dfg_a
     mov rdi, qword [r13 + 16]
-    lea rsi, [g_kdbg_a]
-    mov edx, KDBG_BUF_CAP
+    lea rsi, [g_dfg_a]
+    mov edx, DFG_BUF_CAP
     call io.read_file
     test rdx, rdx
     jz .err_io
     lea rdi, [g_view_a]
-    lea rsi, [g_kdbg_a]
+    lea rsi, [g_dfg_a]
     mov rdx, rax
-    call kdbg.parse
-    cmp eax, kdbg.KDBG_OK
+    call sidecar.parse
+    cmp eax, sidecar.DFG_OK
     jne .err_io
 
     // Load trace_a
@@ -525,18 +525,18 @@ _start:
     jz .err_io
     mov qword [rsp + 0], rax    // ktr_a_len
 
-    // Load & parse kdbg_b
+    // Load & parse dfg_b
     mov rdi, qword [r13 + 32]
-    lea rsi, [g_kdbg_b]
-    mov edx, KDBG_BUF_CAP
+    lea rsi, [g_dfg_b]
+    mov edx, DFG_BUF_CAP
     call io.read_file
     test rdx, rdx
     jz .err_io
     lea rdi, [g_view_b]
-    lea rsi, [g_kdbg_b]
+    lea rsi, [g_dfg_b]
     mov rdx, rax
-    call kdbg.parse
-    cmp eax, kdbg.KDBG_OK
+    call sidecar.parse
+    cmp eax, sidecar.DFG_OK
     jne .err_io
 
     // Load trace_b
@@ -607,7 +607,7 @@ _start:
 
     lea r15, [g_slc_in]
     lea rcx, [g_view_a]
-    mov qword [r15 + dt.SliceSideIn.kdbg_view], rcx
+    mov qword [r15 + dt.SliceSideIn.dfg_view], rcx
     lea rcx, [g_ktr_a]
     mov qword [r15 + dt.SliceSideIn.ktr_buf], rcx
     mov rcx, qword [rsp + 0]
@@ -641,7 +641,7 @@ _start:
 
     lea r15, [g_slc_in]
     lea rcx, [g_view_b]
-    mov qword [r15 + dt.SliceSideIn.kdbg_view], rcx
+    mov qword [r15 + dt.SliceSideIn.dfg_view], rcx
     lea rcx, [g_ktr_b]
     mov qword [r15 + dt.SliceSideIn.ktr_buf], rcx
     mov rcx, qword [rsp + 8]
@@ -771,7 +771,7 @@ emit mem.text
 emit str.text
 emit fmt.text
 emit sha.text
-emit kdbg.text
+emit sidecar.text
 emit kcrc.text
 emit kcrc.rodata
 emit klook.text
@@ -810,7 +810,7 @@ emit dctbl.rodata
 s_usage:
     byte "usage: defogger-diff record-x64 <out.ktr> <binary> [args...]\n"
     byte "       defogger-diff record-a64 <port> <out.ktr> [max_steps]\n"
-    byte "       defogger-diff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>\n"
+    byte "       defogger-diff trace <defogger_a> <trace_a.ktr> <defogger_b> <trace_b.ktr>\n"
     byte "       defogger-diff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>\n", 0
 s_cmd_rx64:  byte "record-x64", 0
 s_cmd_ra64:  byte "record-a64", 0
@@ -859,10 +859,10 @@ crc_bss_end:
 region bss, address=crc_bss_end
     g_tx64_work: reserve tx64.TracerX64Work, align=16
     g_ta64_work: reserve ta64.TracerA64Work, align=16
-    g_kdbg_a:    reserve u8[KDBG_BUF_CAP], align=16
-    g_kdbg_b:    reserve u8[KDBG_BUF_CAP], align=16
-    g_view_a:    reserve kdbg.KdbgView, align=8
-    g_view_b:    reserve kdbg.KdbgView, align=8
+    g_dfg_a:    reserve u8[DFG_BUF_CAP], align=16
+    g_dfg_b:    reserve u8[DFG_BUF_CAP], align=16
+    g_view_a:    reserve sidecar.DefoggerView, align=8
+    g_view_b:    reserve sidecar.DefoggerView, align=8
     g_ktr_a:     reserve u8[KTR_BUF_CAP], align=16
     g_ktr_b:     reserve u8[KTR_BUF_CAP], align=16
     g_anc_a:     reserve dt.DiffAnchor[dt.DIFF_MAX_ANCHORS], align=16

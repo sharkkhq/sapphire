@@ -20,7 +20,7 @@ import "tools/defogger/arch/gpu/rdna/types.asm" as rt
 import "tools/defogger/arch/gpu/rdna/tables.asm" as rdnatbl
 import "tools/defogger/arch/gpu/rdna/decode.asm" as rd
 import "tools/defogger/arch/gpu/rdna/format.asm" as rf
-import "tools/defogger/provenance/kdbg.asm" as kdbg
+import "tools/defogger/provenance/sidecar.asm" as sidecar
 import "tools/defogger/target/kfd/abi.asm" as kabi
 import "tools/defogger/target/kfd/sys.asm" as ksys
 import "tools/defogger/target/kfd/cwsr.asm" as cwsr
@@ -388,7 +388,7 @@ emit psys.text
 emit io.text
 emit rd.text
 emit rf.text
-emit kdbg.text
+emit sidecar.text
 emit ksys.text
 emit cwsr.text
 emit haz.text

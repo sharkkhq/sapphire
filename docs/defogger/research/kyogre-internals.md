@@ -2,7 +2,7 @@
 
 > **Current implementation status (post-investigation):** This document is the preserved 2026-11-30 pre-implementation investigation. Since it was written, both Kyogre and Defogger have evolved substantially:
 > - **Portable self-hosted `src/`:** `src/` is now dual-architecture portable Kyogre assembly (`src/spine.asm` + `do portable` across `--abi aapcs64` and `--abi sysv_x64`), not AArch64-only. The root `Makefile` builds `./kyogre` natively for `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) using `bootstrap/kyogre` (the C17 Stage-0 seed in the `bootstrap/` git submodule). `selfhost/` no longer exists and `README.md` reflects the current layout. `src/` also now includes `src/spine.asm`, `src/debug_info.asm`, and `src/x86_x87.asm`.
-> - **`.kdbg` v1 sidecar implemented:** `kyogre as --kdbg <file>` (`src/debug_info.asm`) emits the versioned `.kdbg` sidecar — including files, regions, expansions, ranges, reservations, symbols, contracts, frames, ELF sections, and GPU shader tables (`SHADERS`, `SHADER_RANGES`, `SHADER_REGS`, `SHADER_ORIGINS`) — consumed by `tools/defogger/provenance/kdbg.asm` (see [`../kdbg-format.md`](../kdbg-format.md)).
+> - **Defogger v1 (`.defogger`) sidecar implemented:** `kyogre as --defogger <file>` (`src/debug_info.asm`) emits the versioned `.defogger` sidecar — including files, regions, expansions, ranges, reservations, symbols, contracts, frames, ELF sections, and GPU shader tables (`SHADERS`, `SHADER_RANGES`, `SHADER_REGS`, `SHADER_ORIGINS`) — consumed by `tools/defogger/provenance/sidecar.asm` (see [`../defogger-format.md`](../defogger-format.md)).
 > - **Defogger implemented in `tools/defogger/`:** All P0–P2 gaps in §6 have been implemented, including native x86-64 ptrace (`target/linux/`), native structured x86/A64/GPU ISA decoders (`arch/{x86,a64,gpu}/`), privileged ISA encodings in `src/{x86,a64}_enc.asm`, bare-metal KDP stubs (`stub/`, `target/kdp/`), KHD + `gpu-specgen` (`desc/`, `decode/`, `descriptions/`), KTR trace store (`trace/`), TUI & Wayland GUI (`ui/`), and AMDKFD/DRM GPU debugging ([`../gpu.md`](../gpu.md)). Root `Makefile` includes `tools/defogger/build.mk` (`make defogger`, `make test-defogger`, `make advise-defogger`).
 
 ## Scope, evidence, and result
@@ -292,7 +292,7 @@ Evidence: `src/kyogre.asm:620-634`, `src/kyogre.asm:687-758`, `src/kyogre.asm:78
 
 ### 2.8 Proposed compact sidecar (not implemented)
 
-Use a small versioned, little-endian `KDBG` file with bounds-checkable table directory, target CPU/endian/address-width/ABI, image content hash, string/file tables, regions/sections, symbols/contracts, expansion nodes, ranges, and optional frame/type/shader records. A conceptual range row is:
+Use a small versioned, little-endian `DFGR` file with bounds-checkable table directory, target CPU/endian/address-width/ABI, image content hash, string/file tables, regions/sections, symbols/contracts, expansion nodes, ranges, and optional frame/type/shader records. A conceptual range row is:
 
 ```text
 (image_or_artifact_id, address_space_id, section_id,

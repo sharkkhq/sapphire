@@ -41,7 +41,7 @@ The same targets can also be invoked directly via `make -f tools/defogger/build.
 | `arch/x86/` | Native x86 16/32/64 structured decoder and formatter |
 | `arch/a64/` | Native AArch64 (ARMv8.0–v9.6, SVE/SVE2, SME/SME2) structured decoder and formatter |
 | `arch/gpu/` | Native GPU ISA decoders/formatters: AMD RDNA2/3 (`rdna/`), Adreno A7xx (`ir3/`), SPIR-V (`spirv/`), unified `api.asm` |
-| `provenance/` | `.kdbg` v1 sidecar reader (CPU + GPU shader provenance) and listing import |
+| `provenance/` | `.defogger` v1 sidecar reader (`sidecar.asm`, CPU + GPU shader provenance) and listing import |
 | `desc/`, `decode/`, `descriptions/` | KHD v1 hardware descriptions, offline AMD/Adreno PM4 decoder, GFX10.3 per-draw state tracker |
 | `trace/` | KTR v1 trace store, codecs (RAW/RLE/VARINT_DELTA/COLUMNAR/LZ4), cached SSE4.2 CRC32C, KIDX v2 index & LOD pager |
 | `capture/` | Single-step audit recorder, CPU PMU/IBS/LBR perf capture, GPU DRM/SQTT/SPM capture & RGP `.rgp` exporter |

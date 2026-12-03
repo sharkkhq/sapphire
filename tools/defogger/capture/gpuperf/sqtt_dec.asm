@@ -1,10 +1,10 @@
 // tools/defogger/capture/gpuperf/sqtt_dec.asm — Layer 1: Freestanding AMD RDNA2 (GFX10.3) SQTT
-// Hardware Thread Trace Bitstream Decoder & .kdbg GPU Provenance Attribution.
+// Hardware Thread Trace Bitstream Decoder & .defogger GPU Provenance Attribution.
 // Zero OS calls.
 // Citations:
 //   - ROCm/rocm-systems projects/rocprof-trace-decoder/source/gfx10/{gfx10token.h,gfx10token.cpp,gfx10wave.cpp}
 
-import "../../provenance/kdbg.asm" as kdbg
+import "../../provenance/sidecar.asm" as sidecar
 import "abi.asm" as gpabi
 
 if_arch x86
@@ -40,7 +40,7 @@ if_arch x86_64
         stack_max 128
         stack_net 0
     end
-    contract sqtt_attrib_kdbg
+    contract sqtt_attrib_dfg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -874,8 +874,8 @@ sqtt_decode_stream:
     mov word [rdx + gpabi.SqttInstRec.wave_idx], r13w
     mov byte [rdx + gpabi.SqttInstRec.category], r8b
     mov byte [rdx + gpabi.SqttInstRec.einst], r10b
-    mov dword [rdx + gpabi.SqttInstRec.kdbg_file_id], 0xffffffff
-    mov dword [rdx + gpabi.SqttInstRec.kdbg_line], 0
+    mov dword [rdx + gpabi.SqttInstRec.dfg_file_id], 0xffffffff
+    mov dword [rdx + gpabi.SqttInstRec.dfg_line], 0
     jmp .sd_tok_loop
 
 .sd_done:
@@ -888,16 +888,16 @@ sqtt_decode_stream:
     pop rbx
     ret
 
-// sqtt_attrib_kdbg(rdi=SqttDecodeState*, rsi=KdbgView*, edx=shader_id) -> rax=attributed_count
-// Maps each decoded SqttInstRec.pc (minus shader_base_va) to .kdbg source file_id & line.
-sqtt_attrib_kdbg:
+// sqtt_attrib_dfg(rdi=SqttDecodeState*, rsi=DefoggerView*, edx=shader_id) -> rax=attributed_count
+// Maps each decoded SqttInstRec.pc (minus shader_base_va) to .defogger source file_id & line.
+sqtt_attrib_dfg:
     push rbx
     push r12
     push r13
     push r14
     push r15
     mov rbx, rdi                    // SqttDecodeState*
-    mov r12, rsi                    // KdbgView*
+    mov r12, rsi                    // DefoggerView*
     mov r13d, edx                   // shader_id
     xor r14d, r14d                  // idx = 0
     xor r15d, r15d                  // attrib_count = 0
@@ -924,14 +924,14 @@ sqtt_attrib_kdbg:
     mov rdi, r12
     mov esi, r13d
     // edx = byte_off
-    call kdbg.gpu_addr_to_origin    // rax = KdbgShaderRange* or 0
+    call sidecar.gpu_addr_to_origin    // rax = DefoggerShaderRange* or 0
     pop rcx
     test rax, rax
     jz .ak_next
-    mov edx, dword [rax + kdbg.SHRNG_FILE_ID]
-    mov r8d, dword [rax + kdbg.SHRNG_LINE]
-    mov dword [rcx + gpabi.SqttInstRec.kdbg_file_id], edx
-    mov dword [rcx + gpabi.SqttInstRec.kdbg_line], r8d
+    mov edx, dword [rax + sidecar.SHRNG_FILE_ID]
+    mov r8d, dword [rax + sidecar.SHRNG_LINE]
+    mov dword [rcx + gpabi.SqttInstRec.dfg_file_id], edx
+    mov dword [rcx + gpabi.SqttInstRec.dfg_line], r8d
     test r8d, r8d
     jz .ak_next
     inc r15d

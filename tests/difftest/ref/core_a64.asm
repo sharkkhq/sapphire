@@ -1833,7 +1833,7 @@ parse_include_ex:
     adr x0, s_lim_mod_max
     b fatal_limit
 .mod_cap_ok:
-    // Allocate deterministic unique canonical display name for --map/--list/--kdbg
+    // Allocate deterministic unique canonical display name for --map/--list/--defogger
     mov x0, x25                 // bind_name
     mov x1, x19                 // path
     bl alloc_unique_mod_name

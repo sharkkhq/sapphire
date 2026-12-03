@@ -2,14 +2,14 @@
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // Supports element-typed comparisons (u8, u32, i32, f32 with explicit IEEE-754 ULP tolerance, u64),
 // writing-dispatch identification from KHD-tracked COMPUTE_USER_DATA_0..7 buffer VAs,
-// and shader source-line resolution via .kdbg SHADERS / SHADER_RANGES provenance tables.
+// and shader source-line resolution via .defogger SHADERS / SHADER_RANGES provenance tables.
 
 if_arch x86
     bits 64
 end
 
 import "../replay/gpu/schema.asm" as rsch
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 
 if_arch x86_64
     contract gpu_f32_ulp_dist
@@ -33,7 +33,7 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract gpu_diff_resolve_kdbg_shader
+    contract gpu_diff_resolve_dfg_shader
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -327,14 +327,14 @@ gpu_diff_find_writer_dispatch:
     xor edx, edx
     ret
 
-// gpu_diff_resolve_kdbg_shader(rdi=KdbgView*, esi=shader_idx, rdx=u64* out_name_cstr, rcx=u64* out_file_cstr) -> rax=emit_line (or 0 if unavailable)
-// Resolves shader name, source file path, and source line from .kdbg SHADERS table.
-gpu_diff_resolve_kdbg_shader:
+// gpu_diff_resolve_dfg_shader(rdi=DefoggerView*, esi=shader_idx, rdx=u64* out_name_cstr, rcx=u64* out_file_cstr) -> rax=emit_line (or 0 if unavailable)
+// Resolves shader name, source file path, and source line from .defogger SHADERS table.
+gpu_diff_resolve_dfg_shader:
     push rbx
     push r12
     push r13
     push r14
-    mov rbx, rdi                // KdbgView*
+    mov rbx, rdi                // DefoggerView*
     mov r12, rdx                // out_name_cstr
     mov r13, rcx                // out_file_cstr
     test r12, r12
@@ -348,7 +348,7 @@ gpu_diff_resolve_kdbg_shader:
     test rbx, rbx
     jz .rk_none
     mov rdi, rbx
-    call kdbg.shader_get
+    call sidecar.shader_get
     test rax, rax
     jz .rk_none
     mov r14, rax                // Shader*
@@ -357,8 +357,8 @@ gpu_diff_resolve_kdbg_shader:
     test r12, r12
     jz .rk_file
     mov rdi, rbx
-    mov esi, dword [r14 + kdbg.SH_NAME_STR]
-    call kdbg.get_string
+    mov esi, dword [r14 + sidecar.SH_NAME_STR]
+    call sidecar.get_string
     mov qword [r12], rax
 
 .rk_file:
@@ -366,17 +366,17 @@ gpu_diff_resolve_kdbg_shader:
     test r13, r13
     jz .rk_line
     mov rdi, rbx
-    mov esi, dword [r14 + kdbg.SH_EMIT_FILE]
-    call kdbg.file_get
+    mov esi, dword [r14 + sidecar.SH_EMIT_FILE]
+    call sidecar.file_get
     test rax, rax
     jz .rk_line
     mov esi, dword [rax + 0]    // File.path_str at +0
     mov rdi, rbx
-    call kdbg.get_string
+    call sidecar.get_string
     mov qword [r13], rax
 
 .rk_line:
-    mov eax, dword [r14 + kdbg.SH_EMIT_LINE]
+    mov eax, dword [r14 + sidecar.SH_EMIT_LINE]
     jmp .rk_ret
 .rk_none:
     xor eax, eax

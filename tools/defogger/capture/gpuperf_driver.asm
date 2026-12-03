@@ -2,7 +2,7 @@
 // Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies.
 // Usage:
 //   defogger-gpuperf stat|record|report|export [opts...]
-//   defogger-gpuperf decode-sqtt <sqtt.bin> [--kdbg <file.kdbg>] [--shader-id N] [--shader-base 0x...]
+//   defogger-gpuperf decode-sqtt <sqtt.bin> [--defogger <file.defogger>] [--shader-id N] [--shader-base 0x...]
 //   defogger-gpuperf decode-spm <spm.bin> [--sample-size 32]
 //   defogger-gpuperf bench --mode alu|mem [--dev /dev/dri/renderD128] [--pstate standard|peak|none]
 //                    [--sqtt] [--spm] [-o <out.ktr>] [--dump-sqtt <sqtt.bin>] [--dump-spm <spm.bin>]
@@ -22,7 +22,7 @@ import "../../../std/gpu/amd/pm4.asm" as apm4
 import "../../../std/gpu/amd/compute.asm" as acs
 import "../platform/linux/sys.asm" as psys
 import "../platform/linux/io.asm" as io
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../core/effects.asm" as eff
 import "../trace/crc.asm" as crc
 import "../trace/lz4.asm" as lz4
@@ -46,7 +46,7 @@ import "gpuperf/commands.asm" as gpcmds
 import "gpuperf/rgp_fmt.asm" as rgpf
 import "gpuperf/rgp_writer.asm" as rgpw
 
-// ---- Kyogre Portable Compute Shaders (compiled directly to AMD RDNA2 + .kdbg provenance) ----
+// ---- Kyogre Portable Compute Shaders (compiled directly to AMD RDNA2 + .defogger provenance) ----
 // 1. ALU-bound kernel: u_iters (64) iterations of 8 dependent FMAs/adds per thread, 1 final store
 //    (high VALU/VMEM ratio -> classified ALU-BOUND).
 shader compute gp_alu_cs, local=(64, 1, 1)
@@ -484,7 +484,7 @@ _start:
     jmp .main_exit
 
 .chk_dump_pm4:
-    // Offline KHD-decoded PM4 golden dump: kdbgpuperf dump-pm4 <spm|sqtt|teardown> <amd_perf_pm4.khd>
+    // Offline KHD-decoded PM4 golden dump: defogger-gpuperf dump-pm4 <spm|sqtt|teardown> <amd_perf_pm4.khd>
     mov rdi, rbx
     lea rsi, [rel s_cmd_dump_pm4]
     call str.eq
@@ -492,9 +492,9 @@ _start:
     jz .chk_test_guards
     cmp r12, 4
     jb .main_usage
-    // Read KHD binary into g_kdbg_buf (up to 64 KiB)
+    // Read KHD binary into g_dfg_buf (up to 64 KiB)
     mov rdi, qword [r13 + 24]
-    lea rsi, [g_kdbg_buf]
+    lea rsi, [g_dfg_buf]
     mov edx, 65536
     call io.read_file
     test rdx, rdx
@@ -570,7 +570,7 @@ _start:
     mov rbx, rax                    // pm4_bytes
 
     lea rdi, [g_pm4_opts]
-    lea rax, [g_kdbg_buf]
+    lea rax, [g_dfg_buf]
     mov qword [rdi + pm4dec.Pm4DecodeOpts.khd_base], rax
     mov qword [rdi + pm4dec.Pm4DecodeOpts.khd_len], r15
     mov dword [rdi + pm4dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
@@ -596,7 +596,7 @@ _start:
     jmp .main_exit
 
 .chk_test_guards:
-    // Offline guard unit-test hook: kdbgpuperf test-guards <sysfs_root> <render_path> <vmid_res> <vmid_fd> <drm_fd>
+    // Offline guard unit-test hook: defogger-gpuperf test-guards <sysfs_root> <render_path> <vmid_res> <vmid_fd> <drm_fd>
     mov rdi, rbx
     lea rsi, [rel s_cmd_test_guards]
     call str.eq
@@ -682,8 +682,8 @@ _start:
     jz .main_err
     mov r15, rax                    // sqtt_len
 
-    // Parse optional --kdbg <file>, --shader-id N, --shader-base 0x...
-    mov qword [g_opt_kdbg], 0
+    // Parse optional --defogger <file>, --shader-id N, --shader-base 0x...
+    mov qword [g_opt_dfg], 0
     mov dword [g_opt_shid], 0
     mov qword [g_opt_shbase], 0
     mov ecx, 3
@@ -693,7 +693,7 @@ _start:
     mov rbx, qword [r13 + rcx*8]
     push rcx
     mov rdi, rbx
-    lea rsi, [rel s_opt_kdbg]
+    lea rsi, [rel s_opt_dfg]
     call str.eq
     pop rcx
     test eax, eax
@@ -702,7 +702,7 @@ _start:
     cmp rcx, r12
     jae .ds_run
     mov rax, qword [r13 + rcx*8]
-    mov qword [g_opt_kdbg], rax
+    mov qword [g_opt_dfg], rax
     inc rcx
     jmp .ds_opt_lp
 .ds_chk_sid:
@@ -765,25 +765,25 @@ _start:
     mov rdi, rbx
     call sqtt.sqtt_decode_stream
 
-    // Optional .kdbg GPU provenance attribution
-    mov rdi, qword [g_opt_kdbg]
+    // Optional .defogger GPU provenance attribution
+    mov rdi, qword [g_opt_dfg]
     test rdi, rdi
     jz .ds_print
-    lea rsi, [g_kdbg_buf]
+    lea rsi, [g_dfg_buf]
     mov edx, 65536
     call io.read_file
     test rdx, rdx
     jz .ds_print
-    lea rdi, [g_kdbg_view]
-    lea rsi, [g_kdbg_buf]
+    lea rdi, [g_dfg_view]
+    lea rsi, [g_dfg_buf]
     mov rdx, rax
-    call kdbg.parse
+    call sidecar.parse
     test rax, rax
     jnz .ds_print
     mov rdi, rbx
-    lea rsi, [g_kdbg_view]
+    lea rsi, [g_dfg_view]
     mov edx, dword [g_opt_shid]
-    call sqtt.sqtt_attrib_kdbg
+    call sqtt.sqtt_attrib_dfg
 .ds_print:
     mov rdi, rbx
     call gprep.gpuperf_format_sqtt
@@ -818,7 +818,7 @@ _start:
 
 .chk_export_rgp:
     // Offline (or optional --dev AMDGPU_INFO) RGP exporter:
-    //   kdbgpuperf export-rgp <sqtt.bin> -o <out.rgp> [--spm <spm.bin>] [--shader <shader.bin>]
+    //   defogger-gpuperf export-rgp <sqtt.bin> -o <out.rgp> [--spm <spm.bin>] [--shader <shader.bin>]
     //              [--shader-base 0x...] [--asic gfx1032|gfx1036] [--dev /dev/dri/renderD*]
     mov rdi, rbx
     lea rsi, [rel s_cmd_exp_rgp]
@@ -1535,7 +1535,7 @@ emit apm4.text
 emit acs.text
 emit psys.text
 emit io.text
-emit kdbg.text
+emit sidecar.text
 emit eff.text
 emit crc.text
 emit lz4.text
@@ -1570,7 +1570,7 @@ s_cmd_dec_sqtt: byte "decode-sqtt", 0
 s_cmd_dec_spm:  byte "decode-spm", 0
 s_cmd_exp_rgp:  byte "export-rgp", 0
 s_cmd_bench:    byte "bench", 0
-s_opt_kdbg:     byte "--kdbg", 0
+s_opt_dfg:     byte "--defogger", 0
 s_opt_shid:     byte "--shader-id", 0
 s_opt_shbase:   byte "--shader-base", 0
 s_opt_rgp_sh:   byte "--shader", 0
@@ -1593,7 +1593,7 @@ s_st_pass:      byte "GPUPERF_SELFTEST_PASS", 10, 0
 s_st_fail:      byte "GPUPERF_SELFTEST_FAIL", 10, 0
 s_aud_kfd1:     byte "kfd_profiler_pmc(gpu_id=57311) errno=", 0
 s_aud_kfd2:     byte "kfd_profiler_pmc(gpu_id=6471) errno=", 0
-s_drv_usage:    byte "usage: kdbgpuperf selftest | audit | bench | decode-sqtt | decode-spm | export-rgp | stat | record | report | export", 10, 0
+s_drv_usage:    byte "usage: defogger-gpuperf selftest | audit | bench | decode-sqtt | decode-spm | export-rgp | stat | record | report | export", 10, 0
 
 // ---- Compiler-Emitted RDNA2 (GFX10.3) Wave32 Compute Shaders ----
 align 16
@@ -1638,8 +1638,8 @@ g_sqtt_stall:  reserve u64[32], align=8
 g_sqtt_pc:     reserve u64[32], align=8
 g_spm_samples: reserve gpabi.SpmSampleRec[512], align=8
 g_spm_res:     reserve gpabi.SpmDecodeResult, align=8
-g_kdbg_view:   reserve kdbg.KdbgView, align=8
-g_kdbg_buf:    reserve u8[65536], align=16
+g_dfg_view:   reserve sidecar.DefoggerView, align=8
+g_dfg_buf:    reserve u8[65536], align=16
 g_scratch:     reserve u8[65536], align=16
 g_ktr_file:    reserve lio.KtrLinuxFile, align=8
 g_ktr_cfg:     reserve wr.KtrWriterCfg, align=8
@@ -1647,7 +1647,7 @@ g_ktr_wr:      reserve wr.KtrWriter, align=8
 g_ktr_ctx:     reserve gpktr.GpuPerfKtrCtx, align=8
 g_ktr_evbuf:   reserve u8[4096], align=16
 g_ktr_encbuf:  reserve u8[16384], align=16
-g_opt_kdbg:    reserve u64, align=8
+g_opt_dfg:    reserve u64, align=8
 g_opt_shid:    reserve u32, align=4
 g_opt_shbase:  reserve u64, align=8
 g_b_dev:       reserve u64, align=8

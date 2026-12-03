@@ -159,8 +159,8 @@ s_vt_events:    byte "Events"
 S_VT_EVENTS_LEN = 6
 s_vt_counters:  byte "Counters"
 S_VT_COUNTERS_LEN = 8
-s_vt_contract:  byte "Contract (.kdbg)"
-S_VT_CONTRACT_LEN = 16
+s_vt_contract:  byte "Contract (.defogger)"
+S_VT_CONTRACT_LEN = 20
 
 // Reg format labels (contiguous 7-byte table under one label for --gc)
 s_rf_hex:
@@ -1836,7 +1836,7 @@ wid_render_counters:
     ret
 
 // ============================================================================
-// VIEW 7: Contract Panel (.kdbg contract of current function + check status)
+// VIEW 7: Contract Panel (.defogger contract of current function + check status)
 // ============================================================================
 wid_render_contract:
     push rbx

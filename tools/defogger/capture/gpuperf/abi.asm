@@ -259,8 +259,8 @@ struct SqttInstRec
     wave_idx:       u16         // +24 index into SqttWaveRec[]
     category:       u8          // +26 SQTT_CAT_*
     einst:          u8          // +27 raw GFX10 EINST code
-    kdbg_file_id:   u32         // +28 0xffffffff if unattributed
-    kdbg_line:      u32         // +32 0 if unattributed
+    dfg_file_id:   u32         // +28 0xffffffff if unattributed
+    dfg_line:      u32         // +32 0 if unattributed
     _pad0:          u32         // +36
     _pad1:          u64         // +40
 end

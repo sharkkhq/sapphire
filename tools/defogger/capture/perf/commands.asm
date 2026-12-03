@@ -44,7 +44,7 @@ s_cmd_rec_usage:   byte "perf record -o <file.ktr> [--period <N>] [--no-ibs] [--
 s_cmd_rec_help:    byte "Sample child with PMC+LbrExtV2+IBS Op/Fetch into KTR with CLOCK_MONOTONIC calibration", 0
 
 s_cmd_rep_name:    byte "perf report", 0
-s_cmd_rep_usage:   byte "perf report -i <file.ktr> [--kdbg <file.kdbg>] [--bin <file.elf>]", 0
+s_cmd_rep_usage:   byte "perf report -i <file.ktr> [--defogger <file.defogger>] [--bin <file.elf>]", 0
 s_cmd_rep_help:    byte "Attribute samples to source lines, annotated x86 disassembly, IBS misses, and LBR basic blocks", 0
 
 s_cmd_exp_name:    byte "perf export", 0

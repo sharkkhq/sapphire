@@ -72,7 +72,7 @@ for cmd in "target " "record|rec" "reverse-stepi|rsi" "reverse-continue|rc" \
 done
 echo "[PASS] unified help lists all core, replay, rr, perf, contract, diff, tui, kscript commands"
 
-echo "=== [2/6] Assemble test fixture (contract_demo + mem-write loop) with --kdbg ==="
+echo "=== [2/6] Assemble test fixture (contract_demo + mem-write loop) with --defogger ==="
 cat > "$SCRATCH/unify_prog.asm" << 'EOF'
 bits 64
 org 0x400000
@@ -121,14 +121,14 @@ region bss, address=file_end
 end
 EOF
 
-nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" --kdbg "$SCRATCH/unify_prog.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" --defogger "$SCRATCH/unify_prog.defogger" \
     --map "$SCRATCH/unify_prog.map" "$SCRATCH/unify_prog.asm" -o "$SCRATCH/unify_prog"
 chmod +x "$SCRATCH/unify_prog"
 SLOT_ADDR="$(awk '/g_slot$/ { print $1; exit }' "$SCRATCH/unify_prog.map" | sed 's/^0x//')"
 [ -n "$SLOT_ADDR" ] || fail "failed to resolve g_slot address"
 
 echo "=== [3/6] Full live session script: run -> break -> record -> si N -> rsi -> last-write -> contract -> perf stat -> detach ==="
-SESS_OUT="$(nice -n 10 "$DEFOGGER" -g "$SCRATCH/unify_prog.kdbg" \
+SESS_OUT="$(nice -n 10 "$DEFOGGER" -g "$SCRATCH/unify_prog.defogger" \
     -ex "run $SCRATCH/unify_prog" \
     -ex "break good_add" \
     -ex "c" \
@@ -139,7 +139,7 @@ SESS_OUT="$(nice -n 10 "$DEFOGGER" -g "$SCRATCH/unify_prog.kdbg" \
     -ex "reverse-stepi" \
     -ex "last-write 0x$SLOT_ADDR" \
     -ex "verify" \
-    -ex "contract check $SCRATCH/unify_prog.kdbg $SCRATCH/unify_prog" \
+    -ex "contract check $SCRATCH/unify_prog.defogger $SCRATCH/unify_prog" \
     -ex "perf stat --core-only -- $SCRATCH/unify_prog" \
     -ex "detach" \
     -ex "quit" 2>&1)"
@@ -155,13 +155,13 @@ echo "$SESS_OUT" | grep -q "PERF_STAT:" || { echo "$SESS_OUT"; fail "missing PER
 echo "[PASS] full live session script (run/break/record/si/rsi/last-write/verify/contract/perf/detach)"
 
 echo "=== [4/6] Live TUI command (PTY-driven smoke: render LIVE view + :si + q) ==="
-python3 - "$DEFOGGER" "$SCRATCH/unify_prog" "$SCRATCH/unify_prog.kdbg" << 'PYEOF'
+python3 - "$DEFOGGER" "$SCRATCH/unify_prog" "$SCRATCH/unify_prog.defogger" << 'PYEOF'
 import os, pty, select, signal, struct, fcntl, termios, time, sys
 
-kdb, prog, kdbg = sys.argv[1], sys.argv[2], sys.argv[3]
+kdb, prog, defogger = sys.argv[1], sys.argv[2], sys.argv[3]
 pid, fd = pty.fork()
 if pid == 0:
-    os.execv(kdb, [kdb, "-g", kdbg, "-ex", f"run {prog}", "-ex", "tui", "-ex", "detach", "-ex", "quit"])
+    os.execv(kdb, [kdb, "-g", defogger, "-ex", f"run {prog}", "-ex", "tui", "-ex", "detach", "-ex", "quit"])
 
 # Set 100x30 terminal size
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))

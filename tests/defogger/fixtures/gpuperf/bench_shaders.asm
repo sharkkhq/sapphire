@@ -1,5 +1,5 @@
 // tests/defogger/fixtures/gpuperf/bench_shaders.asm — Minimal Kyogre RDNA2 shader fixture
-// for .kdbg GPU provenance attribution of recorded SQTT traces.
+// for .defogger GPU provenance attribution of recorded SQTT traces.
 bits 64
 org 0
 

@@ -2527,7 +2527,7 @@ parse_include_ex:
             mem64[stack + frame.caller_mid] = t0
 
             a0 = mem64[s_args + PIA_PATH]
-            invoke sys.path_normalize
+            invoke sys.canon_path
             s_norm = r0
 
             s_bname = mem64[s_args + PIA_ALIAS]

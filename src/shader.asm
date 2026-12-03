@@ -129,7 +129,7 @@ SD_ALIASES   = 96               // ShAlias* array (for let alias @ vN names)
 SD_ALIAS_LEN = 104              // u64 count of aliases
 SD_SIZE      = 128
 
-// GPU target IDs for KDBG SHADERS table
+// GPU target IDs for Defogger SHADERS table
 GPU_TGT_SHADER_IR = 1
 GPU_TGT_IR3       = 2
 GPU_TGT_RDNA2     = 3
@@ -4381,10 +4381,10 @@ emit_as:
             sv1 = r0                     // ShaderDecl*
             mem64[stack + frame.sd] = sv1
 
-            // Allocate ShaderProvSink only when --kdbg is active
+            // Allocate ShaderProvSink only when --defogger is active
             t0 = 0
             mem64[stack + frame.prov_sink] = t0
-            t0 = mem64[state + kyogre.ST_KDBG_PATH]
+            t0 = mem64[state + kyogre.ST_DEFOGGER_PATH]
             if t0 ~= 0 then
                 a0 = shir.ShaderProvSink.SIZE
                 invoke sys.alloc
@@ -4449,7 +4449,7 @@ emit_as:
             mem64[r0 + kyogre.SN_ARG2] = sv2     // data_items = DataItem*
             mem64[r0 + kyogre.SN_ARG3] = t0     // data_count = 1
 
-            // Record shader provenance for KDBG when --kdbg is active
+            // Record shader provenance for Defogger when --defogger is active
             t0 = mem64[stack + frame.prov_sink]
             if t0 ~= 0 then
                 mem64[stack + frame.sea + debug_info.SEA_DATA_ITEM] = sv2

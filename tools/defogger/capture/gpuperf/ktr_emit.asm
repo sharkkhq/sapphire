@@ -2,7 +2,7 @@
 // Emits:
 //   - EVT_GPU_COUNTER (24): per-slot hardware counters with explicit evidence class
 //   - EVT_GPU_WAVE (11): SQTT wave start/end intervals (consumed by TUI/GUI GPU wave lane)
-//   - EVT_GPU_SQTT_INST (25): per-instruction latency, stall cycles & .kdbg source line
+//   - EVT_GPU_SQTT_INST (25): per-instruction latency, stall cycles & .defogger source line
 //   - EVT_GPU_SPM_SAMPLE (26): periodic SPM counter time-series samples
 // Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/writer.asm, tools/defogger/capture/gpuperf/abi.asm
 
@@ -275,8 +275,8 @@ gpuperf_ktr_emit_sqtt:
     shl edx, 8
     or eax, edx
     mov qword [rsp + ev.KtrEvent.value], rax
-    // aux = duration:32 | (kdbg_line:32 << 32)
-    mov eax, dword [r15 + gpabi.SqttInstRec.kdbg_line]
+    // aux = duration:32 | (dfg_line:32 << 32)
+    mov eax, dword [r15 + gpabi.SqttInstRec.dfg_line]
     shl rax, 32
     mov edx, dword [r15 + gpabi.SqttInstRec.duration]
     or rax, rdx

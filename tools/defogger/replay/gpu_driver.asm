@@ -26,7 +26,7 @@ import "tools/defogger/trace/reader.asm" as krd
 import "tools/defogger/trace/linux_io.asm" as lio
 import "tools/defogger/desc/schema.asm" as khd
 import "tools/defogger/desc/lookup.asm" as klook
-import "tools/defogger/provenance/kdbg.asm" as kdbg
+import "tools/defogger/provenance/sidecar.asm" as sidecar
 import "tools/defogger/diff/types.asm" as dt
 import "tools/defogger/diff/align.asm" as aln
 import "tools/defogger/diff/gpu_diff.asm" as gdiff
@@ -72,9 +72,9 @@ _start:
     lea rax, [g_gr_khd]
     mov qword [rdi + grcmd.GpuRepCliCtx.khd_buf], rax
     mov qword [rdi + grcmd.GpuRepCliCtx.khd_cap], 262144
-    lea rax, [g_gr_kdbg]
-    mov qword [rdi + grcmd.GpuRepCliCtx.kdbg_buf], rax
-    mov qword [rdi + grcmd.GpuRepCliCtx.kdbg_cap], 1048576
+    lea rax, [g_gr_dfg]
+    mov qword [rdi + grcmd.GpuRepCliCtx.dfg_buf], rax
+    mov qword [rdi + grcmd.GpuRepCliCtx.dfg_cap], 1048576
     lea rax, [g_gr_aux_a]
     mov qword [rdi + grcmd.GpuRepCliCtx.aux_buf_a], rax
     lea rax, [g_gr_aux_b]
@@ -109,7 +109,7 @@ emit codecs.text
 emit krd.text
 emit lio.text
 emit klook.text
-emit kdbg.text
+emit sidecar.text
 emit aln.text
 emit gdiff.text
 emit gbd.text
@@ -144,7 +144,7 @@ region bss, address=crc_bss_end
     g_gr_bo_b:   reserve u8[1048576], align=16
     g_gr_ktr_sc: reserve u8[16384], align=16
     g_gr_khd:    reserve u8[262144], align=16
-    g_gr_kdbg:   reserve u8[1048576], align=16
+    g_gr_dfg:   reserve u8[1048576], align=16
     g_gr_aux_a:  reserve u8[262144], align=16
     g_gr_aux_b:  reserve u8[262144], align=16
     g_gr_pkts:   reserve dt.GpuDiffPacket[1024], align=16

@@ -114,17 +114,17 @@ if_arch aarch64
         stack_net 0
     end
     contract try_std_cand
-        inputs    abi.arg0, abi.arg1, state
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
         outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x8, flags
-        stack_max 272
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, x8, flags
+        stack_max 288
         stack_net 0
     end
     contract discover_std
         inputs    state
         outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x8, flags
-        stack_max 320
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, x8, flags
+        stack_max 352
         stack_net 0
     end
 elseif_arch x86
@@ -164,19 +164,27 @@ elseif_arch x86
         stack_net 0
     end
     contract try_std_cand
-        inputs    abi.arg0, abi.arg1, state
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 272
+        stack_max 288
         stack_net 0
     end
     contract discover_std
         inputs    state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-        stack_max 320
+        stack_max 352
         stack_net 0
     end
+end
+
+contract relativize_to_cwd
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
+    stack_max 0
+    stack_net 0
 end
 
 // ============================================================================
@@ -888,6 +896,10 @@ discover_and_load:
                     a0 := res0
                     invoke sys.file_exists
                     if res0 ~= 0 then
+                        if depth == 0 then
+                            addr.near @cur, s_dot
+                            addr.near @cand, s_kyogre_toml
+                        end
                         mem64[state + kyogre.ST_PROJ_ROOT] = cur
                         mem64[state + kyogre.ST_CONFIG_PATH] = cand
                         a0 = cand
@@ -929,13 +941,54 @@ discover_and_load:
                 end
 
                 if depth ~= 99 then
-                    mem64[state + kyogre.ST_PROJ_ROOT] = cwd
+                    addr.near @a0, s_dot
+                    mem64[state + kyogre.ST_PROJ_ROOT] = a0
                     a0 = 0
                     mem64[state + kyogre.ST_CONFIG_PATH] = a0
                     res0 = 1
                 end
             end
         end
+        ret
+    end
+
+// relativize_to_cwd(arg0=path_cstr, arg1=cwd_cstr) -> ret0=relative_or_orig_cstr
+relativize_to_cwd:
+    do portable
+        let p @ abi.arg0, cwd @ abi.arg1, idx @ abi.arg2, cp @ abi.arg3, cc @ abi.t0, res @ abi.ret0
+        if cwd == 0 then
+            res := p
+            ret
+        end
+        idx = 0
+        repeat
+            cc = mem8[cwd + idx]
+            if cc:32 == 0 then
+                cp = mem8[p + idx]
+                if cp:32 == 0 then
+                    addr.near @res, s_dot
+                    ret
+                end
+                if cp:32 == '/' then
+                    idx += 1
+                    cp = mem8[p + idx]
+                    if cp:32 ~= 0 then
+                        res := p
+                        res += idx
+                        ret
+                    end
+                end
+                res := p
+                ret
+            end
+            cp = mem8[p + idx]
+            if cp:32 ~= cc:32 then
+                res := p
+                ret
+            end
+            idx += 1
+        until idx <s 0
+        res := p
         ret
     end
 
@@ -952,12 +1005,13 @@ probe_std_dir:
         ret
     end
 
-// try_std_cand(arg0=base_dir, arg1=rel_sub) -> ret0=1 if found & stored in ST_STD_DIR, else 0
+// try_std_cand(arg0=base_dir, arg1=rel_sub, arg2=cwd_or_0) -> ret0=1 if found & stored in ST_STD_DIR, else 0
 try_std_cand:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-        let cand @ abi.s0
-        frame save abi.lr, abi.s0, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
+        let cand @ abi.s0, cwd @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            cwd = a2
             invoke sys.path_join
             a0 := res
             invoke sys.path_normalize
@@ -965,7 +1019,10 @@ try_std_cand:
             a0 := res
             invoke probe_std_dir
             if res ~= 0 then
-                mem64[state + kyogre.ST_STD_DIR] = cand
+                a0 = cand
+                a1 = cwd
+                invoke relativize_to_cwd
+                mem64[state + kyogre.ST_STD_DIR] = res
                 res = 1
             end
         end
@@ -975,12 +1032,14 @@ try_std_cand:
 // discover_std() -> ret0=1
 discover_std:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
-        let exe_dir @ abi.s0, done @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
+        let exe_dir @ abi.s0, done @ abi.s1, cwd @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             a0 = mem64[state + kyogre.ST_STD_DIR]
             if a0 == 0 then
                 done = 0
+                invoke sys.getcwd
+                cwd = res
                 invoke sys.readlink_exe
                 if res ~= 0 then
                     a0 := res
@@ -989,6 +1048,7 @@ discover_std:
 
                     a0 = exe_dir
                     addr.near @a1, s_std
+                    a2 = cwd
                     invoke try_std_cand
                     if res ~= 0 then
                         done = 1
@@ -996,6 +1056,7 @@ discover_std:
                     if done == 0 then
                         a0 = exe_dir
                         addr.near @a1, s_rel_up_std
+                        a2 = cwd
                         invoke try_std_cand
                         if res ~= 0 then
                             done = 1
@@ -1004,6 +1065,7 @@ discover_std:
                     if done == 0 then
                         a0 = exe_dir
                         addr.near @a1, s_rel_share_std
+                        a2 = cwd
                         invoke try_std_cand
                         if res ~= 0 then
                             done = 1
@@ -1014,6 +1076,7 @@ discover_std:
                     a0 = mem64[state + kyogre.ST_PROJ_ROOT]
                     if a0 ~= 0 then
                         addr.near @a1, s_std
+                        a2 = cwd
                         invoke try_std_cand
                     end
                 end

@@ -16,7 +16,7 @@ import "../../platform/linux/io.asm" as io
 import "../../arch/gpu/rdna/types.asm" as rt
 import "../../arch/gpu/rdna/decode.asm" as rd
 import "../../arch/gpu/rdna/format.asm" as rf
-import "../../provenance/kdbg.asm" as kdbg
+import "../../provenance/sidecar.asm" as sidecar
 import "abi.asm" as kabi
 import "sys.asm" as ksys
 import "hazard.asm" as haz
@@ -49,7 +49,7 @@ end
 region rodata, align=8
 s_gpu_name:     byte "gpu", 0
 s_gpu_args:     byte "attach|detach|info|suspend|resume|mode|events|waves|wave <id> regs|disas|shader <name|id> <va>", 0
-s_gpu_help:     byte "AMDKFD wave debugger (GFX10.3 CWSR, queue suspend/resume, RDNA2 disas, .kdbg provenance)", 0
+s_gpu_help:     byte "AMDKFD wave debugger (GFX10.3 CWSR, queue suspend/resume, RDNA2 disas, .defogger provenance)", 0
 
 s_sub_attach:   byte "attach", 0
 s_sub_detach:   byte "detach", 0
@@ -74,8 +74,8 @@ s_err_errno:    byte "gpu: ioctl failed errno=", 0
 s_err_bad_wave: byte "gpu: invalid wave id", 10, 0
 s_err_mem:      byte "gpu: failed to read tracee memory at ", 0
 s_err_mode:     byte "gpu: mode must be normal|halt|debug", 10, 0
-s_err_nokdbg:   byte "gpu: no .kdbg loaded (pass -g <file.kdbg>)", 10, 0
-s_err_noshader: byte "gpu: shader not found in .kdbg", 10, 0
+s_err_nodfg:   byte "gpu: no .defogger loaded (pass -g <file.defogger>)", 10, 0
+s_err_noshader: byte "gpu: shader not found in .defogger", 10, 0
 s_sh_mapped:    byte "gpu: shader id=", 0
 s_sh_base:      byte " base=", 0
 s_sh_size:      byte " size=", 0
@@ -323,8 +323,8 @@ if_arch x86_64
     .done:
         ret
 
-    // Helper: print "<prefix><file>:<line>" for a GPU PC via .kdbg shader provenance.
-    // print_gpu_src(kdbg_view=rdi, sess=rsi, gpu_pc=rdx, prefix_cstr=rcx) -> rax = 1 if printed, 0 else
+    // Helper: print "<prefix><file>:<line>" for a GPU PC via .defogger shader provenance.
+    // print_gpu_src(dfg_view=rdi, sess=rsi, gpu_pc=rdx, prefix_cstr=rcx) -> rax = 1 if printed, 0 else
     contract print_gpu_src
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
@@ -346,24 +346,24 @@ if_arch x86_64
             cmp rdx, r8
             jae .no_src
 
-            mov rbx, rdi                // kdbg_view
+            mov rbx, rdi                // dfg_view
             mov r12, rcx                // prefix_cstr
             mov esi, dword [rsi + kfd.KfdSession.shader_id]
-            // kdbg.gpu_addr_to_origin(kdbg_view=rdi, shader_id=rsi, byte_off=rdx)
-            call kdbg.gpu_addr_to_origin
+            // sidecar.gpu_addr_to_origin(dfg_view=rdi, shader_id=rsi, byte_off=rdx)
+            call sidecar.gpu_addr_to_origin
             test rax, rax
             jz .no_src
-            mov r13d, dword [rax + kdbg.SHRNG_LINE]
+            mov r13d, dword [rax + sidecar.SHRNG_LINE]
             test r13d, r13d
             jz .no_src
-            mov esi, dword [rax + kdbg.SHRNG_FILE_ID]
+            mov esi, dword [rax + sidecar.SHRNG_FILE_ID]
             mov rdi, rbx
-            call kdbg.file_get
+            call sidecar.file_get
             test rax, rax
             jz .no_src
-            mov esi, dword [rax + kdbg.FILE_PATH_STR]
+            mov esi, dword [rax + sidecar.FILE_PATH_STR]
             mov rdi, rbx
-            call kdbg.get_string
+            call sidecar.get_string
             test rax, rax
             jz .no_src
             mov r14, rax                // path_cstr
@@ -384,12 +384,12 @@ if_arch x86_64
         end
         ret
 
-    // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx, kdbg_view=r8, batch_mode=r9)
+    // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx, dfg_view=r8, batch_mode=r9)
     kfd_cmd_dispatch:
-        frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, batch_mode: u32, unsafe_flg: u32, kdbg_ptr: u64, conf_buf: u8[16], ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
+        frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, batch_mode: u32, unsafe_flg: u32, dfg_ptr: u64, conf_buf: u8[16], ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
             mov rbx, rdi                // sess
             mov dword [rsp + frame.def_pid], esi
-            mov qword [rsp + frame.kdbg_ptr], r8
+            mov qword [rsp + frame.dfg_ptr], r8
             mov dword [rsp + frame.batch_mode], r9d
             mov dword [rsp + frame.unsafe_flg], 0
 
@@ -925,7 +925,7 @@ if_arch x86_64
             call io.write_cstr
             mov edi, dword [r14 + kabi.KfdWaveInfo.status]
             call io.write_hex32
-            mov rdi, qword [rsp + frame.kdbg_ptr]
+            mov rdi, qword [rsp + frame.dfg_ptr]
             mov rsi, rbx
             mov rdx, qword [r14 + kabi.KfdWaveInfo.pc]
             lea rcx, [rel s_w_src]
@@ -938,9 +938,9 @@ if_arch x86_64
         .do_shader:
             cmp dword [rsp + frame.argc], 3
             jb .print_usage
-            mov r13, qword [rsp + frame.kdbg_ptr]
+            mov r13, qword [rsp + frame.dfg_ptr]
             test r13, r13
-            jz .err_nokdbg
+            jz .err_nodfg
             mov rdi, qword [rsp + frame.ptrs + 16]
             call parse_u64_tok
             test rdx, rdx
@@ -950,7 +950,7 @@ if_arch x86_64
             // Try shader_by_name first, then numeric shader_get
             mov rdi, r13
             mov rsi, qword [rsp + frame.ptrs + 8]
-            call kdbg.shader_by_name
+            call sidecar.shader_by_name
             test rax, rax
             jnz .sh_found
             mov rdi, qword [rsp + frame.ptrs + 8]
@@ -959,20 +959,20 @@ if_arch x86_64
             jz .err_noshader
             mov rdi, r13
             mov rsi, rax
-            call kdbg.shader_get
+            call sidecar.shader_get
             test rax, rax
             jz .err_noshader
         .sh_found:
             mov r15, rax                // Shader*
             mov rdi, rbx
             mov rsi, r14                // base_va
-            mov edx, dword [r15 + kdbg.SH_CODE_SIZE]
-            mov ecx, dword [r15 + kdbg.SH_ID]
+            mov edx, dword [r15 + sidecar.SH_CODE_SIZE]
+            mov ecx, dword [r15 + sidecar.SH_ID]
             call kfd.kfd_set_shader_map
 
             lea rdi, [rel s_sh_mapped]
             call io.write_cstr
-            mov edi, dword [r15 + kdbg.SH_ID]
+            mov edi, dword [r15 + sidecar.SH_ID]
             call io.write_dec64
             lea rdi, [rel s_sh_base]
             call io.write_cstr
@@ -980,13 +980,13 @@ if_arch x86_64
             call io.write_hex64
             lea rdi, [rel s_sh_size]
             call io.write_cstr
-            mov edi, dword [r15 + kdbg.SH_CODE_SIZE]
+            mov edi, dword [r15 + sidecar.SH_CODE_SIZE]
             call io.write_dec64
             call io.write_nl
             jmp .done
 
-        .err_nokdbg:
-            lea rdi, [rel s_err_nokdbg]
+        .err_nodfg:
+            lea rdi, [rel s_err_nodfg]
             call io.write_cstr
             jmp .done
 
@@ -1208,7 +1208,7 @@ if_arch x86_64
             lea rdi, [rsp + 8 + frame.fmt_buf]
             call io.write_str
             mov rcx, qword [rsp + 0]
-            mov rdi, qword [rsp + 8 + frame.kdbg_ptr]
+            mov rdi, qword [rsp + 8 + frame.dfg_ptr]
             mov rsi, rbx
             lea rdx, [r13 + rcx]
             lea rcx, [rel s_dis_src]

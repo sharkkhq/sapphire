@@ -2,7 +2,7 @@
 
 Freestanding, pure Kyogre x86-64 assembly, **CPU-rendered Wayland GUI** for `defogger`. Zero libc, zero libwayland, zero `/dev/dri` or GPU dependencies (rendering is strictly isolated from any GPU being debugged via `wl_shm` XRGB8888 buffers).
 
-All **279 routines** in `defogger-gui` (including shared KTR/KIDX/KDBG/KHD/x86/A64/offline-model, TrueType rasterizer, XKB keymap compiler, and path-elision libraries) are verified by `kyogre advise --strict --contracts --arch x86 --abi sysv_x64` with **0 violated, 0 unproven, and 0 findings**.
+All **279 routines** in `defogger-gui` (including shared KTR/KIDX/DFGR/KHD/x86/A64/offline-model, TrueType rasterizer, XKB keymap compiler, and path-elision libraries) are verified by `kyogre advise --strict --contracts --arch x86 --abi sysv_x64` with **0 violated, 0 unproven, and 0 findings**.
 
 ## 1. Architecture & Module Ownership
 
@@ -13,7 +13,7 @@ All **279 routines** in `defogger-gui` (including shared KTR/KIDX/KDBG/KHD/x86/A
 | `tools/defogger/ui/ttf.asm` | Layer 1 | None | Pure-assembly SFNT/TrueType glyph rasterizer (`head`, `hhea`, `maxp`, `cmap` fmt 4/12, `loca` 16/32, simple + compound `glyf` outlines, quadratic Bézier flattening, 4× vertical supersampled analytic scanline AA coverage, 512-slot glyph cache, missing-glyph tofu box) |
 | `tools/defogger/ui/xkb.asm` | Layer 1 | None | Pure-assembly XKB keymap text compiler (`xkb_keycodes`, `xkb_types` with 4 shift/AltGr levels, `xkb_symbols` multi-group, `modifier_map`, 86-entry FNV-1a named keysym table + `Uxxxx` hex keysyms) |
 | `tools/defogger/ui/raster.asm` | Layer 1 | None | Fractional-scale-aware (`scale120`) XRGB8888 software rasterizer (`FbView`, clipped `rep stosd` rect fills, borders, Bresenham lines, full 1–4 byte UTF-8 decoding, alpha-blended TTF glyph blitting with hoisted column clamping and 8×16 ASCII + tofu fallback, division-free 1× `scale120 == 120` fast paths in `rast_draw_char` and `rast_draw_line`, zero-alloc number formatting) |
-| `tools/defogger/ui/gpu_views.asm` | Layer 1 | None | Pure GPU shader & calibrated-timeline view helpers (RDNA2 shader disassembly + `.kdbg` `SHADER_RANGES` provenance when `--gpu-shader` is supplied) |
+| `tools/defogger/ui/gpu_views.asm` | Layer 1 | None | Pure GPU shader & calibrated-timeline view helpers (RDNA2 shader disassembly + `.defogger` `SHADER_RANGES` provenance when `--gpu-shader` is supplied) |
 | `tools/defogger/ui/gpuimg.asm` | Layer 1 | None | Freestanding GPU surface decoder, pixel inspector, and diff engine (linear and AMD RDNA2 GFX10.3 swizzled surfaces for `RGBA8`, `BGRA8`, `RGBA16F`, `R32F`, `D32F`, `R10G10B10A2`, with a hoisted linear scanline fast path for `RGBA8`/`BGRA8` in `gpuimg_decode_xrgb` and explicit `GPUIMG_ST_DCC_UNAVAIL` handling for DCC-compressed surfaces) |
 | `tools/defogger/ui/gui_wl.asm` | Layer 2 | Linux | Raw AF_UNIX Wayland wire client: `xdg-shell` toplevel, `wl_shm` **triple buffering** with `wl_buffer.release` tracking, `wl_surface.frame` callbacks, `wl_surface.damage_buffer` (v4+) / `damage`, fractional HiDPI (`wp_fractional_scale_manager_v1` + `wp_viewporter` + integer fallback `wl_surface.preferred_buffer_scale` / `wl_output.scale`), `wl_keyboard` (full compiled XKB keymap + US evdev fallback + `wl_seat` capability re-bind), `wl_pointer` (motion, button, axis scroll) |
 | `tools/defogger/ui/gui_views.asm` | Layer 2 | None | Rich CPU-rendered visual widgets for all 8 views sharing the exact `UiModelVtable` (`tools/defogger/ui/model.asm`) with `defogger-tui` — zero duplicated debugger logic |
@@ -38,7 +38,7 @@ All **279 routines** in `defogger-gui` (including shared KTR/KIDX/KDBG/KHD/x86/A
 
 ## 4. The 8 Views
 
-1. **Source + Disasm**: Address, raw instruction bytes, x86-64/AArch64 disassembly, `.kdbg` provenance badge (`file:line`) + source text, cursor & provenance row tinting.
+1. **Source + Disasm**: Address, raw instruction bytes, x86-64/AArch64 disassembly, `.defogger` provenance badge (`file:line`) + source text, cursor & provenance row tinting.
 2. **Registers**: Grouped GP/FLAGS/SIMD/CTRL rows, amber changed-register highlights, distinct purple `<unknown/unobserved>` badges (never fabricated zeros), format toggle (`HEX64`/`U32`/`F32`/`U8`).
 3. **Memory**: Address space + base header, 16-byte hex + ASCII rows with distinct purple `??` / `?` cells for unobserved bytes (`known_mask`).
 4. **Packet Inspector (KHD/PM4)**: Tree-style nested IB guides (`depth` vertical/horizontal connectors), colored left accent bars for `PKT_F_HEADER` (cyan), `PKT_F_IB` (amber), and `PKT_F_ERR` (red).
@@ -79,7 +79,7 @@ Budget: **< 8,000 µs (8 ms) p99** for every view at 1920×1080.
 | `view=timeline` (1920-col LOD + 4 lanes + flamegraph) | 2241 | 2370 |
 | `view=events` (virtual scroll, TTF AA) | 528 | 539 |
 | `view=counters` (LOD line+area charts) | 628 | 663 |
-| `view=contract` (`.kdbg` lookup + grid) | 167 | 175 |
+| `view=contract` (`.defogger` lookup + grid) | 167 | 175 |
 | `nav=dmg1pane` (damage-limited single-pane redraw) | 196 | 218 |
 | `nav=zoom` (4-pane overview) | 1052 | 1097 |
 | `nav=pan` (LOD + `seek_time` + render) | 949 | 968 |

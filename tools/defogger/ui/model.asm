@@ -1,7 +1,7 @@
 // tools/defogger/ui/model.asm — Layer 0: View-Model & Command-Table Interface (0 bytes emitted)
 // Pure data model contract between Defogger UI and any target/offline backend.
 // Lane A binds live targets (ptrace/RSP/KDP) to UiModelVtable + UiCmdTable;
-// model_offline.asm binds KTR/KIDX/.kdbg/KHD/x86/A64 offline artifacts.
+// model_offline.asm binds KTR/KIDX/.defogger/KHD/x86/A64 offline artifacts.
 // Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/format.asm
 
 if_arch x86_64
@@ -78,7 +78,7 @@ struct UiSummary
     pkt_rows:      u32      // +32
     counter_count: u32      // +36
     has_ktr:       u32      // +40
-    has_kdbg:      u32      // +44
+    has_dfg:      u32      // +44
     has_khd:       u32      // +48
     isa_mode:      u32      // +52
     mode_len:      u32      // +56
@@ -93,7 +93,7 @@ struct UiSourceRow
     file_line:  u32         // +8  1-based line (0 if none)
     insn_len:   u32         // +12 1..15 bytes
     is_cursor:  u32         // +16 1 if addr == cursor_pc
-    has_prov:   u32         // +20 1 if provenance from .kdbg
+    has_prov:   u32         // +20 1 if provenance from .defogger
     raw_bytes:  u8[16]      // +24
     disasm_len: u32         // +40
     file_len:   u32         // +44
@@ -147,9 +147,9 @@ assert UiPktRow.SIZE == 160
 
 // ---- Contract Panel Info (208 bytes) ----
 struct UiContractInfo
-    has_contract:  u32      // +0  1 if function has contract in .kdbg
+    has_contract:  u32      // +0  1 if function has contract in .defogger
     check_status:  u32      // +4  CSTAT_*
-    flags:         u32      // +8  KDBG CT_FLAGS
+    flags:         u32      // +8  DFGR CT_FLAGS
     line:          u32      // +12
     sym_addr:      u64      // +16
     in_gp:         u64      // +24

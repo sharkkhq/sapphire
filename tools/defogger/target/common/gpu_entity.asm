@@ -1,6 +1,6 @@
 // tools/defogger/target/common/gpu_entity.asm — Layer 1: Unified GPU Entity Model & Automatic Shader Association
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
-// Dependencies: std/mem.asm, std/crypto/sha256.asm, target/common/types.asm, target/kfd/abi.asm, target/kfd/client.asm, provenance/kdbg.asm
+// Dependencies: std/mem.asm, std/crypto/sha256.asm, target/common/types.asm, target/kfd/abi.asm, target/kfd/client.asm, provenance/sidecar.asm
 
 if_arch x86
     bits 64
@@ -11,7 +11,7 @@ import "../../../../std/crypto/sha256.asm" as sha
 import "types.asm" as ct
 import "../kfd/abi.asm" as kabi
 import "../kfd/client.asm" as kfd
-import "../../provenance/kdbg.asm" as kdbg
+import "../../provenance/sidecar.asm" as sidecar
 
 GPU_ENT_MAX_DEVICES    = 8
 GPU_ENT_MAX_QUEUES     = 16
@@ -59,7 +59,7 @@ struct GpuDispatchEntity
     dispatch_id:  u32           // +4
     queue_id:     u32           // +8
     gpu_id:       u32           // +12
-    shader_id:    u32           // +16 kdbg shader_id or KDBG_NONE
+    shader_id:    u32           // +16 defogger shader_id or DFG_NONE
     code_size:    u32           // +20
     grid_x:       u32           // +24
     grid_y:       u32           // +28
@@ -92,7 +92,7 @@ struct GpuWaveEntity
     mode:              u32      // +64
     m0:                u32      // +68
     hw_id:             u32      // +72  encoded SE/SIMD/slot placement
-    shader_id:         u32      // +76  kdbg shader_id or KDBG_NONE
+    shader_id:         u32      // +76  defogger shader_id or DFG_NONE
     pc:                u64      // +80
     exec_mask:         u64      // +88
     vcc:               u64      // +96
@@ -109,17 +109,17 @@ assert GpuWaveEntity.SIZE == 160
 assert GpuWaveEntity.pc == 80
 assert GpuWaveEntity.exec_mask == 88
 
-// ---- Precomputed .kdbg Shader Content Hash (56 bytes) ----
-struct GpuKdbgShaderHash
+// ---- Precomputed .defogger Shader Content Hash (56 bytes) ----
+struct GpuDfgShaderHash
     shader_id:     u32          // +0
     code_size:     u32          // +4
     host_addr:     u64          // +8
     host_file_off: u64          // +16
     sha256:        u8[32]       // +24
 end
-assert GpuKdbgShaderHash.SIZE == 56
+assert GpuDfgShaderHash.SIZE == 56
 
-// ---- Runtime VA -> .kdbg Shader Mapping (64 bytes) ----
+// ---- Runtime VA -> .defogger Shader Mapping (64 bytes) ----
 struct GpuShaderMapEntry
     base_va:    u64             // +0
     code_size:  u32             // +8
@@ -139,14 +139,14 @@ struct GpuEntityTable
     queue_count:       u32                                      // +12
     dispatch_count:    u32                                      // +16
     wave_count:        u32                                      // +20
-    kdbg_hash_count:   u32                                      // +24
+    dfg_hash_count:   u32                                      // +24
     shader_map_count:  u32                                      // +28
     caps:              u64                                      // +32 ct.TCAP_GPU_*
     devices:           GpuDeviceEntity[GPU_ENT_MAX_DEVICES]     // +40   512B
     queues:            GpuQueueEntity[GPU_ENT_MAX_QUEUES]       // +552  1024B
     dispatches:        GpuDispatchEntity[GPU_ENT_MAX_DISPATCHES]// +1576 2048B
     waves:             GpuWaveEntity[GPU_ENT_MAX_WAVES]         // +3624 10240B
-    kdbg_hashes:       GpuKdbgShaderHash[GPU_ENT_MAX_SHADERS]   // +13864 1792B
+    dfg_hashes:       GpuDfgShaderHash[GPU_ENT_MAX_SHADERS]   // +13864 1792B
     shader_maps:       GpuShaderMapEntry[GPU_ENT_MAX_SHADERS]   // +15656 2048B
 end
 assert GpuEntityTable.devices == 40
@@ -202,7 +202,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_index_kdbg_image
+    contract gpu_entity_index_dfg_image
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -320,7 +320,7 @@ if_arch x86_64
         mov dword [r11 + GpuDispatchEntity.dispatch_id], r10d
         mov dword [r11 + GpuDispatchEntity.queue_id], esi
         mov dword [r11 + GpuDispatchEntity.gpu_id], edx
-        mov dword [r11 + GpuDispatchEntity.shader_id], kdbg.KDBG_NONE
+        mov dword [r11 + GpuDispatchEntity.shader_id], sidecar.DFG_NONE
         mov dword [r11 + GpuDispatchEntity.code_size], r8d
         mov dword [r11 + GpuDispatchEntity.grid_x], 1
         mov dword [r11 + GpuDispatchEntity.grid_y], 1
@@ -467,7 +467,7 @@ if_arch x86_64
             mov dword [r9 + GpuWaveEntity.queue_id], eax
             mov eax, dword [r8 + kabi.KfdWaveInfo.gpu_id]
             mov dword [r9 + GpuWaveEntity.gpu_id], eax
-            mov dword [r9 + GpuWaveEntity.dispatch_id], kdbg.KDBG_NONE
+            mov dword [r9 + GpuWaveEntity.dispatch_id], sidecar.DFG_NONE
 
             mov eax, dword [r8 + kabi.KfdWaveInfo.se_id]
             mov dword [r9 + GpuWaveEntity.se_id], eax
@@ -540,7 +540,7 @@ if_arch x86_64
             mov dword [r15 + GpuWaveEntity.match_kind], ecx
             jmp .w_next
         .w_no_sh:
-            mov dword [r15 + GpuWaveEntity.shader_id], kdbg.KDBG_NONE
+            mov dword [r15 + GpuWaveEntity.shader_id], sidecar.DFG_NONE
             mov qword [r15 + GpuWaveEntity.shader_base_va], 0
             mov dword [r15 + GpuWaveEntity.shader_off], 0
             mov dword [r15 + GpuWaveEntity.match_kind], ct.SHMAP_NONE
@@ -562,23 +562,23 @@ if_arch x86_64
         end
         ret
 
-    // gpu_entity_index_kdbg_image(tbl=rdi, kdbg_view=rsi, img_buf=rdx, img_len=rcx) -> rax = indexed_count
-    // Precomputes SHA-256 of every .kdbg SHADERS[i] blob from host binary image bytes.
-    gpu_entity_index_kdbg_image:
+    // gpu_entity_index_dfg_image(tbl=rdi, dfg_view=rsi, img_buf=rdx, img_len=rcx) -> rax = indexed_count
+    // Precomputes SHA-256 of every .defogger SHADERS[i] blob from host binary image bytes.
+    gpu_entity_index_dfg_image:
         frame save rbx, r12, r13, r14, r15, locals(img_buf: u64, img_len: u64, out_cnt: u32, _p: u32), align 16
             mov rbx, rdi                // tbl
-            mov r12, rsi                // KdbgView*
+            mov r12, rsi                // DefoggerView*
             mov [rsp + frame.img_buf], rdx
             mov [rsp + frame.img_len], rcx
             mov dword [rsp + frame.out_cnt], 0
-            mov dword [rbx + GpuEntityTable.kdbg_hash_count], 0
+            mov dword [rbx + GpuEntityTable.dfg_hash_count], 0
 
             test r12, r12
             jz .done
             test rdx, rdx
             jz .done
 
-            mov r13, qword [r12 + kdbg.KdbgView.shaders_cnt]
+            mov r13, qword [r12 + sidecar.DefoggerView.shaders_cnt]
             cmp r13, GPU_ENT_MAX_SHADERS
             jbe .cnt_ok
             mov r13d, GPU_ENT_MAX_SHADERS
@@ -590,23 +590,23 @@ if_arch x86_64
 
             mov rdi, r12
             mov rsi, r14
-            call kdbg.shader_get
+            call sidecar.shader_get
             test rax, rax
             jz .nx
             mov r15, rax                // Shader*
 
-            mov ecx, dword [r15 + kdbg.SH_CODE_SIZE]
+            mov ecx, dword [r15 + sidecar.SH_CODE_SIZE]
             test ecx, ecx
             jz .nx
 
-            mov eax, dword [r15 + kdbg.SH_HOST_RNG]
-            cmp rax, qword [r12 + kdbg.KdbgView.ranges_cnt]
+            mov eax, dword [r15 + sidecar.SH_HOST_RNG]
+            cmp rax, qword [r12 + sidecar.DefoggerView.ranges_cnt]
             jae .nx
 
-            imul rax, rax, kdbg.KDBG_RANGE_SZ
-            add rax, qword [r12 + kdbg.KdbgView.ranges_ptr]
-            mov r8, qword [rax + kdbg.RNG_FOFF]
-            mov r9, qword [rax + kdbg.RNG_ADDR]
+            imul rax, rax, sidecar.DFG_RANGE_SZ
+            add rax, qword [r12 + sidecar.DefoggerView.ranges_ptr]
+            mov r8, qword [rax + sidecar.RNG_FOFF]
+            mov r9, qword [rax + sidecar.RNG_ADDR]
 
             // Bounds check file_off + code_size <= img_len
             mov r10d, ecx
@@ -616,20 +616,20 @@ if_arch x86_64
             cmp r11, [rsp + frame.img_len]
             ja .nx
 
-            // Store entry in tbl.kdbg_hashes[out_cnt]
+            // Store entry in tbl.dfg_hashes[out_cnt]
             mov eax, dword [rsp + frame.out_cnt]
-            imul rdx, rax, GpuKdbgShaderHash.SIZE
-            lea rdx, [rbx + GpuEntityTable.kdbg_hashes + rdx]
-            mov dword [rdx + GpuKdbgShaderHash.shader_id], r14d
-            mov dword [rdx + GpuKdbgShaderHash.code_size], ecx
-            mov qword [rdx + GpuKdbgShaderHash.host_addr], r9
-            mov qword [rdx + GpuKdbgShaderHash.host_file_off], r8
+            imul rdx, rax, GpuDfgShaderHash.SIZE
+            lea rdx, [rbx + GpuEntityTable.dfg_hashes + rdx]
+            mov dword [rdx + GpuDfgShaderHash.shader_id], r14d
+            mov dword [rdx + GpuDfgShaderHash.code_size], ecx
+            mov qword [rdx + GpuDfgShaderHash.host_addr], r9
+            mov qword [rdx + GpuDfgShaderHash.host_file_off], r8
 
             // Compute SHA-256 of img_buf[file_off .. +code_size]
             mov rdi, [rsp + frame.img_buf]
             add rdi, r8
             mov esi, ecx
-            lea rdx, [rdx + GpuKdbgShaderHash.sha256]
+            lea rdx, [rdx + GpuDfgShaderHash.sha256]
             call sha.sha256_hash
 
             inc dword [rsp + frame.out_cnt]
@@ -639,7 +639,7 @@ if_arch x86_64
 
         .done:
             mov eax, dword [rsp + frame.out_cnt]
-            mov dword [rbx + GpuEntityTable.kdbg_hash_count], eax
+            mov dword [rbx + GpuEntityTable.dfg_hash_count], eax
         end
         ret
 
@@ -728,7 +728,7 @@ if_arch x86_64
 
     // gpu_entity_match_bytes(tbl=rdi, buf=rsi, buf_len=rdx, buf_base_va=rcx, target_pc=r8) -> rax = GpuShaderMapEntry* or 0
     // Scans candidate aligned shader start offsets in buf[] that cover target_pc (or offset 0 if target_pc==0),
-    // hashes [off .. off + shader.code_size) with SHA-256, and matches against tbl.kdbg_hashes[].
+    // hashes [off .. off + shader.code_size) with SHA-256, and matches against tbl.dfg_hashes[].
     gpu_entity_match_bytes:
         frame save rbx, r12, r13, r14, r15, locals(buf: u64, buf_len: u64, base_va: u64, target_pc: u64, digest: u8[32]), align 16
             mov rbx, rdi                // tbl
@@ -747,7 +747,7 @@ if_arch x86_64
             jnz .done
 
         .scan_hashes:
-            mov r12d, dword [rbx + GpuEntityTable.kdbg_hash_count]
+            mov r12d, dword [rbx + GpuEntityTable.dfg_hash_count]
             test r12d, r12d
             jz .not_found
 
@@ -756,9 +756,9 @@ if_arch x86_64
             cmp r13d, r12d
             jae .not_found
 
-            imul rax, r13, GpuKdbgShaderHash.SIZE
-            lea r14, [rbx + GpuEntityTable.kdbg_hashes + rax]
-            mov r15d, dword [r14 + GpuKdbgShaderHash.code_size]
+            imul rax, r13, GpuDfgShaderHash.SIZE
+            lea r14, [rbx + GpuEntityTable.dfg_hashes + rax]
+            mov r15d, dword [r14 + GpuDfgShaderHash.code_size]
             test r15d, r15d
             jz .h_nx
             cmp r15, [rsp + frame.buf_len]
@@ -806,7 +806,7 @@ if_arch x86_64
             call sha.sha256_hash
 
             lea rdi, [rsp + frame.digest + 16]
-            lea rsi, [r14 + GpuKdbgShaderHash.sha256]
+            lea rsi, [r14 + GpuDfgShaderHash.sha256]
             mov edx, 32
             call mem.eq
             pop r9
@@ -829,9 +829,9 @@ if_arch x86_64
             add rsi, r8
             mov rdi, rbx
             mov edx, r15d
-            mov ecx, dword [r14 + GpuKdbgShaderHash.shader_id]
+            mov ecx, dword [r14 + GpuDfgShaderHash.shader_id]
             mov r8d, ct.SHMAP_EXACT_HASH
-            lea r9, [r14 + GpuKdbgShaderHash.sha256]
+            lea r9, [r14 + GpuDfgShaderHash.sha256]
             call gpu_entity_register_shader_map
             jmp .done
 
@@ -845,27 +845,27 @@ if_arch x86_64
         end
         ret
 
-    // gpu_entity_find_reg_provenance(kdbg_view=rdi, shader_id=esi, byte_off=edx, hw_class=ecx, hw_reg=r8d) -> rax = ShaderReg* or 0
+    // gpu_entity_find_reg_provenance(dfg_view=rdi, shader_id=esi, byte_off=edx, hw_class=ecx, hw_reg=r8d) -> rax = ShaderReg* or 0
     // Looks up SHADER_REGS entry matching (shader_id, hw_class, hw_reg) whose [start_off, end_off) covers byte_off.
     gpu_entity_find_reg_provenance:
         frame save rbx, r12, r13, r14, align 16
             test rdi, rdi
             jz .none
-            mov rbx, rdi                // KdbgView*
+            mov rbx, rdi                // DefoggerView*
             mov r12d, edx               // byte_off
             mov r13d, ecx               // hw_class
             mov r14d, r8d               // hw_reg
 
-            call kdbg.shader_get        // (rdi=view, rsi=shader_id) -> Shader*
+            call sidecar.shader_get        // (rdi=view, rsi=shader_id) -> Shader*
             test rax, rax
             jz .none
 
-            mov r8d, dword [rax + kdbg.SH_REG_START]
-            mov r9d, dword [rax + kdbg.SH_REG_COUNT]
+            mov r8d, dword [rax + sidecar.SH_REG_START]
+            mov r9d, dword [rax + sidecar.SH_REG_COUNT]
             test r9d, r9d
             jz .none
 
-            mov r10, qword [rbx + kdbg.KdbgView.sh_regs_ptr]
+            mov r10, qword [rbx + sidecar.DefoggerView.sh_regs_ptr]
             test r10, r10
             jz .none
             add r9d, r8d                // end index
@@ -873,16 +873,16 @@ if_arch x86_64
         .lp:
             cmp r8d, r9d
             jae .none
-            imul rcx, r8, kdbg.KDBG_SHREG_SZ
+            imul rcx, r8, sidecar.DFG_SHREG_SZ
             lea rax, [r10 + rcx]
-            movzx edx, byte [rax + kdbg.SHREG_HW_CLASS]
+            movzx edx, byte [rax + sidecar.SHREG_HW_CLASS]
             cmp edx, r13d
             jne .nx
-            cmp dword [rax + kdbg.SHREG_HW_REG], r14d
+            cmp dword [rax + sidecar.SHREG_HW_REG], r14d
             jne .nx
-            cmp r12d, dword [rax + kdbg.SHREG_START_OFF]
+            cmp r12d, dword [rax + sidecar.SHREG_START_OFF]
             jb .nx
-            cmp r12d, dword [rax + kdbg.SHREG_END_OFF]
+            cmp r12d, dword [rax + sidecar.SHREG_END_OFF]
             jae .nx
             jmp .done
         .nx:

@@ -54,7 +54,7 @@ diff_cmd_table:
     qword DIFF_CMD_F_LIVE
 
 .s_name_trace: byte "diff trace", 0
-.s_use_trace:  byte "diff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>", 0
+.s_use_trace:  byte "diff trace <defogger_a> <trace_a.ktr> <defogger_b> <trace_b.ktr>", 0
 .s_help_trace: byte "Align and compare two executions (x86-64/AArch64) by provenance anchors", 0
 
 .s_name_gpu:   byte "diff gpu", 0

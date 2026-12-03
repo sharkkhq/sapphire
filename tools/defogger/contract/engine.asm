@@ -1,11 +1,11 @@
 // tools/defogger/contract/engine.asm — Layer 1: Pure-Logic Runtime Contract Validation Engine
-// Zero OS calls, caller-owned state. Consumes KDBG v1 and native x86 decoder.
-// Dependencies: contract/types.asm, provenance/kdbg.asm, arch/x86/{types,decode}.asm,
+// Zero OS calls, caller-owned state. Consumes DFGR v1 and native x86 decoder.
+// Dependencies: contract/types.asm, provenance/sidecar.asm, arch/x86/{types,decode}.asm,
 //               target/linux/abi/ptrace_x64.asm, api/types.asm, std/mem.asm
 // Regions: text, rodata
 
 import "types.asm" as ct
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "tools/defogger/arch/x86/types.asm" as t
 import "tools/defogger/arch/x86/decode.asm" as x86dec
 import "tools/defogger/arch/a64/types.asm" as a64t
@@ -174,7 +174,7 @@ end
 region text, align=16
 if_arch x86_64
 
-// ct_init(rdi=eng, rsi=kdbg_view, rdx=acts_buf, rcx=max_acts, r8=finds_buf, r9=max_finds)
+// ct_init(rdi=eng, rsi=dfg_view, rdx=acts_buf, rcx=max_acts, r8=finds_buf, r9=max_finds)
 ct_init:
     push rbx
     push r12
@@ -193,7 +193,7 @@ ct_init:
     call mem.zero
 
     pop r9
-    mov qword [rbx + ct.ContractEngine.kdbg_view], r12
+    mov qword [rbx + ct.ContractEngine.dfg_view], r12
     mov qword [rbx + ct.ContractEngine.acts_buf], r13
     mov dword [rbx + ct.ContractEngine.max_acts], r14d
     mov dword [rbx + ct.ContractEngine.next_act_id], 1
@@ -203,7 +203,7 @@ ct_init:
     xor eax, eax
     test r12, r12
     jz .ci_arch
-    movzx eax, byte [r12 + kdbg.KdbgView.arch]
+    movzx eax, byte [r12 + sidecar.DefoggerView.arch]
 .ci_arch:
     mov dword [rbx + ct.ContractEngine.arch], eax
 
@@ -554,7 +554,7 @@ ct_on_entry:
     mov dword [r14 + ct.ContractActivation.sym_id], eax
     mov rax, qword [r12 + EntryParams.contract_ptr]
     mov qword [r14 + ct.ContractActivation.contract_ptr], rax
-    mov ecx, dword [rax + kdbg.CT_FLAGS]
+    mov ecx, dword [rax + sidecar.CT_FLAGS]
     bt ecx, 3                   // CT_F_NORETURN
     setc cl
     movzx ecx, cl
@@ -736,7 +736,7 @@ ct_check_code_tier:
     mov r15, rax                // ContractActivation*
 
     mov rax, qword [r15 + ct.ContractActivation.contract_ptr]
-    mov rdi, qword [rax + kdbg.CT_REQ_TIER]
+    mov rdi, qword [rax + sidecar.CT_REQ_TIER]
     mov esi, dword [rsp + 304]
     call ct_expand_cpu_tier_arch
     mov qword [rsp + 288], rax  // allowed_tier
@@ -930,7 +930,7 @@ ct_on_step:
 
     // 1. Check CPU tier against top activation's contract
     mov rax, qword [r13 + ct.ContractActivation.contract_ptr]
-    mov rdi, qword [rax + kdbg.CT_REQ_TIER]
+    mov rdi, qword [rax + sidecar.CT_REQ_TIER]
     call ct_expand_cpu_tier
     mov rdx, rax                // allowed_tier
     mov edi, dword [rsp + 32 + t.X86Insn.feature]
@@ -1021,7 +1021,7 @@ ct_on_step:
 
     // 1. Check AArch64 CPU tier against top activation's contract
     mov rax, qword [r13 + ct.ContractActivation.contract_ptr]
-    mov rdi, qword [rax + kdbg.CT_REQ_TIER]
+    mov rdi, qword [rax + sidecar.CT_REQ_TIER]
     mov esi, ct.CT_ARCH_AARCH64
     call ct_expand_cpu_tier_arch
     mov rdx, rax                // allowed_tier
@@ -1215,8 +1215,8 @@ _ct_check_single_exit:
 
 .cse_gp:
     // 2. Check GP preservation (x86-64: 0..15 excl out|clob|RSP(4); AArch64: 0..30 excl out|clob)
-    mov r15, qword [r14 + kdbg.CT_OUT_GP]
-    or r15, qword [r14 + kdbg.CT_CLOB_GP]
+    mov r15, qword [r14 + sidecar.CT_OUT_GP]
+    or r15, qword [r14 + sidecar.CT_CLOB_GP]
     cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
     je .cse_gp_a64
     bts r15, 4                  // RSP checked via stack_net on x86-64
@@ -1281,8 +1281,8 @@ _ct_check_single_exit:
     test rax, rax
     jz .cse_flags
 
-    mov r15, qword [r14 + kdbg.CT_OUT_VEC]
-    or r15, qword [r14 + kdbg.CT_CLOB_VEC]
+    mov r15, qword [r14 + sidecar.CT_OUT_VEC]
+    or r15, qword [r14 + sidecar.CT_CLOB_VEC]
     cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
     je .cse_vec_a64
     mov qword [rsp + 128], 0    // vec_idx = 0..15
@@ -1701,7 +1701,7 @@ _ct_check_single_exit:
 
 .cse_flags:
     // 4. Check flags contract (if !(CT_FLAGS & CT_F_CLOB_FLAGS))
-    mov eax, dword [r14 + kdbg.CT_FLAGS]
+    mov eax, dword [r14 + sidecar.CT_FLAGS]
     test eax, ct.CT_F_CLOB_FLAGS
     jnz .cse_fp_flags
     mov ecx, ct.RFLAGS_CONTRACT_MASK
@@ -1797,7 +1797,7 @@ _ct_check_single_exit:
     call ct_add_finding
 
 .cse_chk_fpsr:
-    test dword [r14 + kdbg.CT_FLAGS], ct.CT_F_CLOB_FLAGS
+    test dword [r14 + sidecar.CT_FLAGS], ct.CT_F_CLOB_FLAGS
     jnz .cse_snet
     mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
     mov r8d, dword [r12 + ct.ContractActivation.entry_fpsr]
@@ -1839,7 +1839,7 @@ _ct_check_single_exit:
 
 .cse_snet:
     // 5. Check stack_net (if CT_FLAGS & CT_F_HAS_STACK_NET)
-    mov eax, dword [r14 + kdbg.CT_FLAGS]
+    mov eax, dword [r14 + sidecar.CT_FLAGS]
     test eax, ct.CT_F_HAS_STACK_NET
     jz .cse_smax
     mov rax, qword [r13 + ExitParams.gp_ptr]
@@ -1855,7 +1855,7 @@ _ct_check_single_exit:
     mov r9, qword [r12 + ct.ContractActivation.entry_rsp]
     sub r8, r9                  // actual_stack_net = exit_sp - entry_sp
 .cse_snet_cmp:
-    mov r9, qword [r14 + kdbg.CT_STACK_NET]
+    mov r9, qword [r14 + sidecar.CT_STACK_NET]
     cmp r8, r9
     je .cse_smax
 
@@ -1890,10 +1890,10 @@ _ct_check_single_exit:
 
 .cse_smax:
     // 6. Check stack_max (if CT_FLAGS & CT_F_HAS_STACK_MAX)
-    mov eax, dword [r14 + kdbg.CT_FLAGS]
+    mov eax, dword [r14 + sidecar.CT_FLAGS]
     test eax, ct.CT_F_HAS_STACK_MAX
     jz .cse_tier
-    mov r9, qword [r14 + kdbg.CT_STACK_MAX]
+    mov r9, qword [r14 + sidecar.CT_STACK_MAX]
     cmp dword [r12 + ct.ContractActivation.mode_exact], 0
     je .cse_smax_live
     // Exact trace mode: peak = entry_rsp - min_rsp
@@ -1960,7 +1960,7 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r12 + ct.ContractActivation.first_tier_viol_pc]
     mov qword [rsp + ct.ContractFinding.pc], rax
-    mov rax, qword [r14 + kdbg.CT_REQ_TIER]
+    mov rax, qword [r14 + sidecar.CT_REQ_TIER]
     mov qword [rsp + ct.ContractFinding.expected], rax
     mov eax, dword [r12 + ct.ContractActivation.first_tier_viol_feat]
     mov qword [rsp + ct.ContractFinding.actual], rax
@@ -1975,9 +1975,9 @@ _ct_check_single_exit:
     // 8. Check output definedness (exact trace mode only — live snapshots cannot prove definedness)
     cmp dword [r12 + ct.ContractActivation.mode_exact], 0
     je .cse_summary
-    mov r8, qword [r14 + kdbg.CT_OUT_GP]
+    mov r8, qword [r14 + sidecar.CT_OUT_GP]
     mov r9, qword [r12 + ct.ContractActivation.def_gp_mask]
-    or r9, qword [r14 + kdbg.CT_IN_GP]
+    or r9, qword [r14 + sidecar.CT_IN_GP]
     not r9
     and r8, r9
     jz .cse_out_def_vec
@@ -2012,9 +2012,9 @@ _ct_check_single_exit:
     call ct_add_finding
 
 .cse_out_def_vec:
-    mov r8, qword [r14 + kdbg.CT_OUT_VEC]
+    mov r8, qword [r14 + sidecar.CT_OUT_VEC]
     mov r9, qword [r12 + ct.ContractActivation.def_vec_mask]
-    or r9, qword [r14 + kdbg.CT_IN_VEC]
+    or r9, qword [r14 + sidecar.CT_IN_VEC]
     not r9
     and r8, r9
     jz .cse_summary
@@ -2082,7 +2082,7 @@ _ct_check_single_exit:
     mov rax, qword [r13 + ExitParams.poison_used_bytes]
     mov qword [rsp + ct.ContractFinding.actual], rax
 .cse_ok_emit:
-    mov rax, qword [r14 + kdbg.CT_STACK_MAX]
+    mov rax, qword [r14 + sidecar.CT_STACK_MAX]
     mov qword [rsp + ct.ContractFinding.expected], rax
     mov qword [rsp + ct.ContractFinding.contract_ptr], r14
     mov rax, qword [r12 + ct.ContractActivation.entry_va]

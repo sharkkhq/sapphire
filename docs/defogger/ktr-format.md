@@ -117,7 +117,7 @@ On recovery, scanning stops at the first chunk failing any check; all preceding 
 | 3 | `KTR_CHUNK_ENTITIES` | Source, clock, actor, address-space table entries |
 | 4 | `KTR_CHUNK_STRINGS` | Interned string table |
 | 5 | `KTR_CHUNK_CODE` | Captured code/binary image or hash |
-| 6 | `KTR_CHUNK_PROVENANCE` | `.kdbg` / symbol provenance reference |
+| 6 | `KTR_CHUNK_PROVENANCE` | `.defogger` / symbol provenance reference |
 | 7 | `KTR_CHUNK_EVENT_COLUMNS` | Columnar batch of `KtrEvent` records (§3.4) |
 | 8 | `KTR_CHUNK_BLOB` | Opaque byte-preserving payload blob |
 | 9 | `KTR_CHUNK_PAGE_IMAGE` | `KtrSnapshotPageHdr` + full/delta page bytes |

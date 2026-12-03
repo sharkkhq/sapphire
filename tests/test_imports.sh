@@ -109,15 +109,15 @@ emit ty.text
 emit tz.text
 EOF
 
-"$KY" as --arch aarch64 --raw --map "$TMP/s1_a.map" --list "$TMP/s1_a.lst" --kdbg "$TMP/s1_a.kdbg" "$TMP/s1/main.asm" -o "$TMP/s1_a.bin"
-"$KY" as --arch aarch64 --raw --map "$TMP/s1_b.map" --list "$TMP/s1_b.lst" --kdbg "$TMP/s1_b.kdbg" "$TMP/s1/main.asm" -o "$TMP/s1_b.bin"
+"$KY" as --arch aarch64 --raw --map "$TMP/s1_a.map" --list "$TMP/s1_a.lst" --defogger "$TMP/s1_a.defogger" "$TMP/s1/main.asm" -o "$TMP/s1_a.bin"
+"$KY" as --arch aarch64 --raw --map "$TMP/s1_b.map" --list "$TMP/s1_b.lst" --defogger "$TMP/s1_b.defogger" "$TMP/s1/main.asm" -o "$TMP/s1_b.bin"
 cmp "$TMP/s1_a.bin" "$TMP/s1_b.bin"
 cmp "$TMP/s1_a.map" "$TMP/s1_b.map"
 cmp "$TMP/s1_a.lst" "$TMP/s1_b.lst"
-cmp "$TMP/s1_a.kdbg" "$TMP/s1_b.kdbg"
+cmp "$TMP/s1_a.defogger" "$TMP/s1_b.defogger"
 
 # Verify --map module names and qualified symbol names are all unique (no collisions across dx/dy/dz)
-python3 - "$TMP/s1_a.map" "$TMP/s1_a.kdbg" <<'PY'
+python3 - "$TMP/s1_a.map" "$TMP/s1_a.defogger" <<'PY'
 import sys, re, struct
 
 map_text = open(sys.argv[1]).read()
@@ -128,9 +128,9 @@ assert len(mods) >= 7, f"Expected >=7 modules in --map, got {mods}"
 syms = re.findall(r'^0x[0-9a-fA-F]+\s+(\S+)$', map_text, re.M)
 assert len(syms) == len(set(syms)), f"Duplicate qualified symbols in --map: {syms}"
 
-# Verify --kdbg header magic and non-empty deterministic output
-kdbg = open(sys.argv[2], "rb").read()
-assert kdbg[:4] == b"KDBG", f"Bad KDBG magic: {kdbg[:4]!r}"
+# Verify --defogger header magic and non-empty deterministic output
+dfg = open(sys.argv[2], "rb").read()
+assert dfg[:4] == b"DFGR", f"Bad Defogger magic: {dfg[:4]!r}"
 PY
 
 # Verify --gc works across colliding lexical aliases and prunes dead_x / dead_y
@@ -140,7 +140,7 @@ if grep -q 'dead_x\|dead_y' "$TMP/s1_gc.map"; then
     cat "$TMP/s1_gc.map"
     exit 1
 fi
-echo "PASS: same alias different targets + alias directive + structs + --gc + deterministic --map/--list/--kdbg"
+echo "PASS: same alias different targets + alias directive + structs + --gc + deterministic --map/--list/--defogger"
 
 echo "=== 2. Same module imported under different aliases (cross-file and same-file) ==="
 mkdir -p "$TMP/s2"

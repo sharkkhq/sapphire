@@ -193,28 +193,28 @@ struct State
     gc_kept:         u64
     gc_pruned:       u64
     gc_stmts_rm:     u64
-    kdbg_path:       u64
+    defogger_path:       u64
     cur_exp:         u64
     exp_buf:         u64
     exp_len:         u64
     exp_cap:         u64
     frames_buf:      u64
     frames_len:      u64
-    kdbg_ranges:     u64
-    kdbg_rlen:       u64
-    kdbg_rcap:       u64
-    kdbg_resv:       u64
-    kdbg_resv_len:   u64
-    kdbg_elf:        u64
+    defogger_ranges:     u64
+    defogger_rlen:       u64
+    defogger_rcap:       u64
+    defogger_resv:       u64
+    defogger_resv_len:   u64
+    defogger_elf:        u64
     cb_fields:       u64
     cb_field_len:    u64
     pmap_old:        u64
     pmap_new:        u64
     pmap_len:        u64
-    kdbg_shaders:    u64
-    kdbg_shader_len: u64
-    kdbg_shader_cap: u64
-    kdbg_flc:        u64
+    defogger_shaders:    u64
+    defogger_shader_len: u64
+    defogger_shader_cap: u64
+    defogger_flc:        u64
     dep_path:        u64
     dep_list:        u64
     dep_len:         u64
@@ -336,26 +336,26 @@ ST_GC_ENABLED      = State.gc_enabled
 ST_GC_KEPT         = State.gc_kept
 ST_GC_PRUNED       = State.gc_pruned
 ST_GC_STMTS_RM     = State.gc_stmts_rm
-ST_KDBG_PATH       = State.kdbg_path
+ST_DEFOGGER_PATH   = State.defogger_path
 ST_CUR_EXP         = State.cur_exp
 ST_EXP_BUF         = State.exp_buf
 ST_EXP_LEN         = State.exp_len
 ST_EXP_CAP         = State.exp_cap
 ST_FRAMES_BUF      = State.frames_buf
 ST_FRAMES_LEN      = State.frames_len
-ST_KDBG_RANGES     = State.kdbg_ranges
-ST_KDBG_RLEN       = State.kdbg_rlen
-ST_KDBG_RCAP       = State.kdbg_rcap
-ST_KDBG_RESV       = State.kdbg_resv
-ST_KDBG_RESV_LEN   = State.kdbg_resv_len
-ST_KDBG_ELF        = State.kdbg_elf
+ST_DFG_RANGES      = State.defogger_ranges
+ST_DFG_RLEN        = State.defogger_rlen
+ST_DFG_RCAP        = State.defogger_rcap
+ST_DFG_RESV        = State.defogger_resv
+ST_DFG_RESV_LEN    = State.defogger_resv_len
+ST_DFG_ELF         = State.defogger_elf
 ST_PMAP_OLD        = State.pmap_old
 ST_PMAP_NEW        = State.pmap_new
 ST_PMAP_LEN        = State.pmap_len
-ST_KDBG_SHADERS    = State.kdbg_shaders
-ST_KDBG_SHLEN      = State.kdbg_shader_len
-ST_KDBG_SHCAP      = State.kdbg_shader_cap
-ST_KDBG_FLC        = State.kdbg_flc
+ST_DFG_SHADERS     = State.defogger_shaders
+ST_DFG_SHLEN       = State.defogger_shader_len
+ST_DFG_SHCAP       = State.defogger_shader_cap
+ST_DFG_FLC         = State.defogger_flc
 ST_PCHKS           = State.port_chks
 ST_PCHK_LEN        = State.port_chk_len
 ST_PCHK_CAP        = State.port_chk_cap
@@ -1084,10 +1084,10 @@ host_main:
             end
 
             a0 = mem64[stack + frame.cur_arg]
-            addr.near @a1, str_kdbg
+            addr.near @a1, str_defogger
             invoke sys.streq
             if r0 ~= 0 then
-                goto .as_opt_kdbg
+                goto .as_opt_defogger
             end
 
             a0 = mem64[stack + frame.cur_arg]
@@ -1247,13 +1247,13 @@ host_main:
             mem64[state + ST_LIST_PATH] = t0
             goto .as_next
 
-        .as_opt_kdbg:
+        .as_opt_defogger:
             idx += 1
             if idx >=s s_argc then
                 goto .bad_opt
             end
             t0 = mem64[s_argv + idx * 8]
-            mem64[state + ST_KDBG_PATH] = t0
+            mem64[state + ST_DEFOGGER_PATH] = t0
             goto .as_next
 
         .as_opt_depfile:
@@ -1364,10 +1364,10 @@ host_main:
                 goto .write_err
             end
 
-            // Optional --kdbg <file> provenance sidecar (runs before --expand/--list/--map while ST_OUT_BUF holds exact binary)
-            a0 = mem64[state + ST_KDBG_PATH]
+            // Optional --defogger <file> provenance sidecar (runs before --expand/--list/--map while ST_OUT_BUF holds exact binary)
+            a0 = mem64[state + ST_DEFOGGER_PATH]
             if a0 ~= 0 then
-                invoke debug_info.write_kdbg_file
+                invoke debug_info.write_defogger_file
                 if r0 ~= 0 then
                     goto .write_err
                 end
@@ -2336,7 +2336,7 @@ str_source:      byte "--source", 0
 str_o:           byte "-o", 0
 str_map:         byte "--map", 0
 str_list:        byte "--list", 0
-str_kdbg:        byte "--kdbg", 0
+str_defogger:    byte "--defogger", 0
 str_depfile:     byte "--depfile", 0
 str_pmap:        byte "--path-prefix-map", 0
 str_expand:      byte "--expand", 0
@@ -2356,7 +2356,7 @@ str_arm64:       byte "arm64", 0
 msg_usage:
     byte "Kyogre Assembly Toolchain\n"
     byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] [--depfile <file>] [--path-prefix-map OLD=NEW]... <input.asm> [-o <output.bin>]\n"
+    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--defogger <file>] [--depfile <file>] [--path-prefix-map OLD=NEW]... <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
     byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--strict] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0

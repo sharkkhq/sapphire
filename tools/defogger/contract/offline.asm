@@ -1,14 +1,14 @@
 // tools/defogger/contract/offline.asm — Layer 2: Offline KTR v1 Trace Runtime Contract Validator
 // Validates KTR v1 header + CRC32C chunks, replays KTR_CHUNK_REG_IMAGE snapshots against
-// KDBG v1 + optional binary image for exact stack_max, GP/SIMD/flags preservation,
+// DFGR v1 + optional binary image for exact stack_max, GP/SIMD/flags preservation,
 // output definedness, and CPU tier checks.
-// Dependencies: contract/{types,engine}.asm, provenance/kdbg.asm, trace/{format,crc}.asm,
+// Dependencies: contract/{types,engine}.asm, provenance/sidecar.asm, trace/{format,crc}.asm,
 //               platform/linux/io.asm, std/mem.asm
 // Regions: text, bss
 
 import "types.asm" as ct
 import "engine.asm" as eng
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
 import "../replay/schema.asm" as rsc
@@ -495,7 +495,7 @@ _off_a64_apply_step:
     pop rbx
     ret
 
-// ct_offline_run(rdi=ContractEngine*, rsi=KdbgView*, rdx=ktr_path, rcx=bin_buf_or_0, r8=bin_len, r9=ContractOpts*) -> rax=0_ok_or_-1
+// ct_offline_run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=ktr_path, rcx=bin_buf_or_0, r8=bin_len, r9=ContractOpts*) -> rax=0_ok_or_-1
 // opts.work_buf must point to a caller-owned OFF_KTR_MAX-byte buffer.
 ct_offline_run:
     push rbx
@@ -520,7 +520,7 @@ ct_offline_run:
     //   [rsp+352..607] gp_a64 (256B: x0..x30 + sp)
 
     mov rbx, rdi                // ContractEngine*
-    mov r12, rsi                // KdbgView*
+    mov r12, rsi                // DefoggerView*
     mov qword [rsp + 280], rcx  // bin_buf
     mov qword [rsp + 288], r8   // bin_len
     mov qword [rsp + 296], r9   // opts*
@@ -706,38 +706,38 @@ ct_offline_run:
 
     // 3. Check contracted symbol entry
 .or_chk_entry:
-    mov rdi, r12                // KdbgView*
+    mov rdi, r12                // DefoggerView*
     xor esi, esi                // section_id = 0
     mov rdx, r14
     sub rdx, qword [rbx + ct.ContractEngine.load_bias]
-    call kdbg.find_sym_by_addr
+    call sidecar.find_sym_by_addr
     test rax, rax
     jz .or_do_step
     mov rcx, r14
     sub rcx, qword [rbx + ct.ContractEngine.load_bias]
-    cmp qword [rax + kdbg.SYM_ADDR], rcx
+    cmp qword [rax + sidecar.SYM_ADDR], rcx
     jne .or_do_step
 
     mov rcx, rax                // sym*
     mov rdi, r12
     mov rsi, rcx
     push rcx
-    call kdbg.contract_by_sym
+    call sidecar.contract_by_sym
     pop rcx
     test rax, rax
     jz .or_do_step
 
     push rax                    // [rsp] = contract_ptr
     mov rax, rcx
-    sub rax, qword [r12 + kdbg.KdbgView.syms_ptr]
+    sub rax, qword [r12 + sidecar.DefoggerView.syms_ptr]
     xor edx, edx
-    mov ecx, kdbg.KDBG_SYM_SZ
+    mov ecx, sidecar.DFG_SYM_SZ
     div rcx
     mov r8, rax                 // sym_id
 
     mov rcx, qword [rsp + 296 + 8]
     mov edx, dword [rcx + ct.ContractOpts.filter_sym]
-    cmp edx, kdbg.KDBG_NONE
+    cmp edx, sidecar.DFG_NONE
     je .or_en_ok
     cmp r8d, edx
     je .or_en_ok
@@ -746,9 +746,9 @@ ct_offline_run:
 
 .or_en_ok:
     mov rax, qword [rsp]        // contract_ptr
-    sub rax, qword [r12 + kdbg.KdbgView.contracts_ptr]
+    sub rax, qword [r12 + sidecar.DefoggerView.contracts_ptr]
     xor edx, edx
-    mov ecx, kdbg.KDBG_CONTRACT_SZ
+    mov ecx, sidecar.DFG_CONTRACT_SZ
     div rcx
     mov r9, rax                 // contract_idx
 
@@ -789,13 +789,13 @@ ct_offline_run:
     xor esi, esi                // section_id = 0
     mov rdx, r14
     sub rdx, qword [rbx + ct.ContractEngine.load_bias]
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .or_no_bytes
     mov rcx, r14
     sub rcx, qword [rbx + ct.ContractEngine.load_bias]
-    sub rcx, qword [rax + kdbg.RNG_ADDR]
-    add rcx, qword [rax + kdbg.RNG_FOFF]
+    sub rcx, qword [rax + sidecar.RNG_ADDR]
+    add rcx, qword [rax + sidecar.RNG_FOFF]
     cmp rcx, qword [rsp + 288]  // bin_len
     jae .or_no_bytes
     mov r8, qword [rsp + 288]
@@ -879,38 +879,38 @@ ct_offline_run:
     call eng.ct_on_unwind
 
     // 3. Check contracted symbol entry
-    mov rdi, r12                // KdbgView*
+    mov rdi, r12                // DefoggerView*
     xor esi, esi                // section_id = 0
     mov rdx, r14
     sub rdx, qword [rbx + ct.ContractEngine.load_bias]
-    call kdbg.find_sym_by_addr
+    call sidecar.find_sym_by_addr
     test rax, rax
     jz .or_a64_step
     mov rcx, r14
     sub rcx, qword [rbx + ct.ContractEngine.load_bias]
-    cmp qword [rax + kdbg.SYM_ADDR], rcx
+    cmp qword [rax + sidecar.SYM_ADDR], rcx
     jne .or_a64_step
 
     mov rcx, rax                // sym*
     mov rdi, r12
     mov rsi, rcx
     push rcx
-    call kdbg.contract_by_sym
+    call sidecar.contract_by_sym
     pop rcx
     test rax, rax
     jz .or_a64_step
 
     push rax                    // [rsp] = contract_ptr
     mov rax, rcx
-    sub rax, qword [r12 + kdbg.KdbgView.syms_ptr]
+    sub rax, qword [r12 + sidecar.DefoggerView.syms_ptr]
     xor edx, edx
-    mov ecx, kdbg.KDBG_SYM_SZ
+    mov ecx, sidecar.DFG_SYM_SZ
     div rcx
     mov r8, rax                 // sym_id
 
     mov rcx, qword [rsp + 296 + 8]
     mov edx, dword [rcx + ct.ContractOpts.filter_sym]
-    cmp edx, kdbg.KDBG_NONE
+    cmp edx, sidecar.DFG_NONE
     je .or_a64_en_ok
     cmp r8d, edx
     je .or_a64_en_ok
@@ -919,9 +919,9 @@ ct_offline_run:
 
 .or_a64_en_ok:
     mov rax, qword [rsp]        // contract_ptr
-    sub rax, qword [r12 + kdbg.KdbgView.contracts_ptr]
+    sub rax, qword [r12 + sidecar.DefoggerView.contracts_ptr]
     xor edx, edx
-    mov ecx, kdbg.KDBG_CONTRACT_SZ
+    mov ecx, sidecar.DFG_CONTRACT_SZ
     div rcx
     mov r9, rax                 // contract_idx
 
@@ -962,13 +962,13 @@ ct_offline_run:
     xor esi, esi
     mov rdx, r14
     sub rdx, qword [rbx + ct.ContractEngine.load_bias]
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .or_a64_nobytes
     mov rcx, r14
     sub rcx, qword [rbx + ct.ContractEngine.load_bias]
-    sub rcx, qword [rax + kdbg.RNG_ADDR]
-    add rcx, qword [rax + kdbg.RNG_FOFF]
+    sub rcx, qword [rax + sidecar.RNG_ADDR]
+    add rcx, qword [rax + sidecar.RNG_FOFF]
     lea rdx, [rcx + 4]
     cmp rdx, qword [rsp + 288]
     ja .or_a64_nobytes

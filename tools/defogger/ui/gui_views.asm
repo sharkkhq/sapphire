@@ -328,7 +328,7 @@ gview_draw_frame:
     ret
 
 // ============================================================================
-// 1. VIEW_SOURCE: Source + Disassembly with .kdbg Provenance Highlighting
+// 1. VIEW_SOURCE: Source + Disassembly with .defogger Provenance Highlighting
 // ============================================================================
 // gview_render_source(rdi=FbView*, rsi=GuiRect*, rdx=UiModelVtable*, rcx=model_ctx, r8=GuiViewCtx*)
 gview_render_source:

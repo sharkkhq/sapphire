@@ -1,10 +1,10 @@
 // tools/defogger/replay/gpu/commands.asm — Layer 2: CLI Dispatcher for GPU Replay, Reverse & Differential
-// Subcommands (under `gpu` in kdb or top-level in standalone `kdbgpurep`):
+// Subcommands (under `gpu` in defogger or top-level in standalone `defogger-gpurep`):
 //   plan        <capture.ktr> [--submit <n>] [--dispatch <k> --khd <file.khd>]
 //   replay      <capture.ktr> [--dev <renderD*>] [--submit <n>] [--dispatch <k> --khd <file.khd>] [--repeat <N>] [--no-verify] [--dry-run]
 //   goto        submit <capture.ktr> <n> [--dev <renderD*>] [--dry-run]
-//   diff-replay <capture.ktr> --dev-a <renderD*> --dev-b <renderD*> [--submit <n>] [--khd <file.khd>] [--kdbg <file.kdbg>] [--type u8|u32|i32|f32|u64] [--ulp <n>]
-//   diff-cap    <cap_a.ktr> <cap_b.ktr> --khd <file.khd> [--submit <n>] [--kdbg <file.kdbg>] [--type u8|u32|i32|f32|u64] [--ulp <n>]
+//   diff-replay <capture.ktr> --dev-a <renderD*> --dev-b <renderD*> [--submit <n>] [--khd <file.khd>] [--defogger <file.defogger>] [--type u8|u32|i32|f32|u64] [--ulp <n>]
+//   diff-cap    <cap_a.ktr> <cap_b.ktr> --khd <file.khd> [--submit <n>] [--defogger <file.defogger>] [--type u8|u32|i32|f32|u64] [--ulp <n>]
 // Zero libc, zero global mutable state, 0 bytes emitted on import.
 
 if_arch x86
@@ -20,7 +20,7 @@ import "../../trace/reader.asm" as krd
 import "../../trace/linux_io.asm" as lio
 import "../../desc/schema.asm" as khd
 import "../../desc/lookup.asm" as klook
-import "../../provenance/kdbg.asm" as kdbg
+import "../../provenance/sidecar.asm" as sidecar
 import "../../diff/types.asm" as dt
 import "../../diff/gpu_diff.asm" as gdiff
 import "../../diff/gpu_bufdiff.asm" as gbd
@@ -45,8 +45,8 @@ struct GpuRepCliCtx
     ktr_scratch_cap:u64             // +88
     khd_buf:        u64             // +96  256 KiB
     khd_cap:        u64             // +104
-    kdbg_buf:       u64             // +112 256 KiB
-    kdbg_cap:       u64             // +120
+    dfg_buf:       u64             // +112 256 KiB
+    dfg_cap:       u64             // +120
     aux_buf_a:      u64             // +128 256 KiB (diff-replay BO snapshot A / extracted IB)
     aux_buf_b:      u64             // +136 256 KiB (diff-replay BO snapshot B)
     aux_cap:        u64             // +144
@@ -148,7 +148,7 @@ s_opt_dev_b:      byte "--dev-b", 0
 s_opt_submit:     byte "--submit", 0
 s_opt_dispatch:   byte "--dispatch", 0
 s_opt_khd:        byte "--khd", 0
-s_opt_kdbg:       byte "--kdbg", 0
+s_opt_dfg:       byte "--defogger", 0
 s_opt_repeat:     byte "--repeat", 0
 s_opt_type:       byte "--type", 0
 s_opt_ulp:        byte "--ulp", 0
@@ -1346,14 +1346,14 @@ _gr_cmd_goto:
 
 // _gr_cmd_diff_replay(rdi=ctx, rsi=argc, rdx=argv) -> rax=0 match, 1 diff, 2 usage/err
 // Runs the same capture on --dev-a and --dev-b, diffs all writable BOs with elem type + ULP tolerance,
-// and attributes first differing element to writing dispatch + .kdbg shader source line.
+// and attributes first differing element to writing dispatch + .defogger shader source line.
 _gr_cmd_diff_replay:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 4528               // [rsp+0..63]=devA, [rsp+64..127]=devB, [rsp+128..207]=GpuBufDiffResult(80B), [rsp+208..3791]=GpuDispatchInfo[32](3584B), [rsp+3920..4223]=locals, [rsp+4224..4487]=KdbgView(264B)
+    sub rsp, 4528               // [rsp+0..63]=devA, [rsp+64..127]=devB, [rsp+128..207]=GpuBufDiffResult(80B), [rsp+208..3791]=GpuDispatchInfo[32](3584B), [rsp+3920..4223]=locals, [rsp+4224..4487]=DefoggerView(264B)
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
@@ -1366,11 +1366,11 @@ _gr_cmd_diff_replay:
     mov qword [rsp + 3936], 0   // dev_b
     mov dword [rsp + 3944], 0   // submit_id = 0
     mov qword [rsp + 3952], 0   // khd_path
-    mov qword [rsp + 3960], 0   // kdbg_path
+    mov qword [rsp + 3960], 0   // dfg_path
     mov dword [rsp + 3968], rsch.BUF_ELEM_U32
     mov dword [rsp + 3972], 0   // ulp_tol = 0
     mov dword [rsp + 3976], 0   // disp_cnt = 0
-    mov dword [rsp + 3980], 0   // has_kdbg = 0
+    mov dword [rsp + 3980], 0   // has_dfg = 0
 
     mov r14d, 2
 .dr_opt:
@@ -1397,10 +1397,10 @@ _gr_cmd_diff_replay:
     test rax, rax
     jnz .dr_o_khd
     mov rdi, qword [r13 + r14*8]
-    lea rsi, [rel s_opt_kdbg]
+    lea rsi, [rel s_opt_dfg]
     call str.eq
     test rax, rax
-    jnz .dr_o_kdbg
+    jnz .dr_o_dfg
     mov rdi, qword [r13 + r14*8]
     lea rsi, [rel s_opt_type]
     call str.eq
@@ -1446,7 +1446,7 @@ _gr_cmd_diff_replay:
     mov qword [rsp + 3952], rax
     inc r14
     jmp .dr_opt
-.dr_o_kdbg:
+.dr_o_dfg:
     inc r14
     cmp r14, r12
     jae .dr_go
@@ -1499,12 +1499,12 @@ _gr_cmd_diff_replay:
     // Optional KHD dispatch scan for writer attribution
     mov rdi, qword [rsp + 3952]
     test rdi, rdi
-    jz .dr_chk_kdbg
+    jz .dr_chk_dfg
     mov rsi, qword [rbx + GpuRepCliCtx.khd_buf]
     mov rdx, qword [rbx + GpuRepCliCtx.khd_cap]
     call _gr_read_file
     test rax, rax
-    jle .dr_chk_kdbg
+    jle .dr_chk_dfg
     mov eax, dword [rsp + 3944]
     imul rax, rax, rsch.GpuReplaySubmit.SIZE
     lea rcx, [r15 + rsch.GpuReplayPlan.submits]
@@ -1524,19 +1524,19 @@ _gr_cmd_diff_replay:
     call gext.gpurep_scan_dispatches
     mov dword [rsp + 3976], eax
 
-.dr_chk_kdbg:
+.dr_chk_dfg:
     mov rdi, qword [rsp + 3960]
     test rdi, rdi
     jz .dr_run_a
-    mov rsi, qword [rbx + GpuRepCliCtx.kdbg_buf]
-    mov rdx, qword [rbx + GpuRepCliCtx.kdbg_cap]
+    mov rsi, qword [rbx + GpuRepCliCtx.dfg_buf]
+    mov rdx, qword [rbx + GpuRepCliCtx.dfg_cap]
     call _gr_read_file
     test rax, rax
     jle .dr_run_a
     mov rdx, rax
     lea rdi, [rsp + 4224]
-    mov rsi, qword [rbx + GpuRepCliCtx.kdbg_buf]
-    call kdbg.parse
+    mov rsi, qword [rbx + GpuRepCliCtx.dfg_buf]
+    call sidecar.parse
     test rax, rax
     jnz .dr_run_a
     mov dword [rsp + 3980], 1
@@ -1750,7 +1750,7 @@ _gr_cmd_diff_replay:
     xor esi, esi
     lea rdx, [rsp + 4000]
     lea rcx, [rsp + 4008]
-    call gbd.gpu_diff_resolve_kdbg_shader
+    call gbd.gpu_diff_resolve_dfg_shader
     test rax, rax
     jz .dr_attr_nl
     mov r13, rax
@@ -1806,14 +1806,14 @@ _gr_cmd_diff_replay:
     ret
 
 // _gr_cmd_diff_cap(rdi=ctx, rsi=argc, rdx=argv) -> rax=0 identical, 1 diff, 2 err
-// Usage: diff-cap <cap_a.ktr> <cap_b.ktr> --khd <file.khd> [--submit <n>] [--kdbg <file.kdbg>] [--type ...] [--ulp <n>]
+// Usage: diff-cap <cap_a.ktr> <cap_b.ktr> --khd <file.khd> [--submit <n>] [--defogger <file.defogger>] [--type ...] [--ulp <n>]
 _gr_cmd_diff_cap:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 4528               // [rsp+0..79]=GpuBufDiffResult(80B), [rsp+80..3663]=GpuDispatchInfo[32](3584B), [rsp+3792..4223]=locals, [rsp+4224..4487]=KdbgView(264B)
+    sub rsp, 4528               // [rsp+0..79]=GpuBufDiffResult(80B), [rsp+80..3663]=GpuDispatchInfo[32](3584B), [rsp+3792..4223]=locals, [rsp+4224..4487]=DefoggerView(264B)
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
@@ -1825,11 +1825,11 @@ _gr_cmd_diff_cap:
     mov rax, qword [r13 + 16]
     mov qword [rsp + 3800], rax // cap_b
     mov qword [rsp + 3808], 0   // khd_path
-    mov qword [rsp + 3816], 0   // kdbg_path
+    mov qword [rsp + 3816], 0   // dfg_path
     mov dword [rsp + 3824], 0   // submit_id = 0
     mov dword [rsp + 3828], rsch.BUF_ELEM_U32
     mov dword [rsp + 3832], 0   // ulp_tol = 0
-    mov dword [rsp + 3836], 0   // has_kdbg = 0
+    mov dword [rsp + 3836], 0   // has_dfg = 0
     mov dword [rsp + 3840], 0   // disp_cnt = 0
 
     mov r14d, 3
@@ -1842,10 +1842,10 @@ _gr_cmd_diff_cap:
     test rax, rax
     jnz .dc_o_khd
     mov rdi, qword [r13 + r14*8]
-    lea rsi, [rel s_opt_kdbg]
+    lea rsi, [rel s_opt_dfg]
     call str.eq
     test rax, rax
-    jnz .dc_o_kdbg
+    jnz .dc_o_dfg
     mov rdi, qword [r13 + r14*8]
     lea rsi, [rel s_opt_submit]
     call str.eq
@@ -1871,7 +1871,7 @@ _gr_cmd_diff_cap:
     mov qword [rsp + 3808], rax
     inc r14
     jmp .dc_opt
-.dc_o_kdbg:
+.dc_o_dfg:
     inc r14
     cmp r14, r12
     jae .dc_go
@@ -1918,19 +1918,19 @@ _gr_cmd_diff_cap:
     test rax, rax
     jle .dc_khd_err
 
-    // Optional .kdbg
+    // Optional .defogger
     mov rdi, qword [rsp + 3816]
     test rdi, rdi
     jz .dc_load_ab
-    mov rsi, qword [rbx + GpuRepCliCtx.kdbg_buf]
-    mov rdx, qword [rbx + GpuRepCliCtx.kdbg_cap]
+    mov rsi, qword [rbx + GpuRepCliCtx.dfg_buf]
+    mov rdx, qword [rbx + GpuRepCliCtx.dfg_cap]
     call _gr_read_file
     test rax, rax
     jle .dc_load_ab
     mov rdx, rax
     lea rdi, [rsp + 4224]
-    mov rsi, qword [rbx + GpuRepCliCtx.kdbg_buf]
-    call kdbg.parse
+    mov rsi, qword [rbx + GpuRepCliCtx.dfg_buf]
+    call sidecar.parse
     test rax, rax
     jnz .dc_load_ab
     mov dword [rsp + 3836], 1
@@ -2116,7 +2116,7 @@ _gr_cmd_diff_cap:
     lea rdi, [rel s_nl]
     call io.write_cstr
 
-    // Attribute writer dispatch & .kdbg shader source line
+    // Attribute writer dispatch & .defogger shader source line
     cmp dword [rsp + 3840], 0
     je .dc_bo_nx
     lea rdi, [rsp + 80]
@@ -2142,7 +2142,7 @@ _gr_cmd_diff_cap:
     xor esi, esi
     lea rdx, [rsp + 3936]
     lea rcx, [rsp + 3944]
-    call gbd.gpu_diff_resolve_kdbg_shader
+    call gbd.gpu_diff_resolve_dfg_shader
     test rax, rax
     jz .dc_attr_nl
     mov qword [rsp + 3952], rax

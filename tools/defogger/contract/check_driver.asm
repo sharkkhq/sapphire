@@ -1,7 +1,7 @@
 // tools/defogger/contract/kdbcheck.asm — Standalone Runtime Contract Validation Driver (`kdbcheck`)
 // Usage:
-//   kdbcheck live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
-//   kdbcheck offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
+//   kdbcheck live [--sym <name>] [--poison <bytes>] <file.defogger> <binary> [args...]
+//   kdbcheck offline [--sym <name>] <file.defogger> <trace.ktr> [binary]
 // Exit codes: 0=OBSERVED_OK (0 violations, 0 inconclusive), 1=VIOLATION, 2=INCONCLUSIVE, 3=error
 // Pure freestanding Kyogre x86-64 assembly.
 
@@ -24,7 +24,7 @@ import "tools/defogger/arch/a64/tables.asm" as a64tbl
 import "tools/defogger/arch/a64/decode.asm" as a64dec
 import "tools/defogger/arch/a64/format.asm" as a64fmt
 import "../core/decode_hook.asm" as dec
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
 import "../replay/delta_codec.asm" as dcod
@@ -57,7 +57,7 @@ import "live_common.asm" as clive
 import "offline.asm" as off
 import "cmd_table.asm" as ctbl
 
-KDBG_MAX_SIZE = 1048576
+DFG_MAX_SIZE = 1048576
 BIN_MAX_SIZE  = 1048576
 
 contract parse_u64_dec
@@ -223,20 +223,20 @@ _start:
     cmp rax, r12
     ja .usage
 
-    // Load & parse .kdbg
+    // Load & parse .defogger
     mov rdi, qword [r13 + rbx * 8]
-    lea rsi, [g_kdbg_buf]
-    mov edx, KDBG_MAX_SIZE
+    lea rsi, [g_dfg_buf]
+    mov edx, DFG_MAX_SIZE
     call io.read_file
     test rdx, rdx
-    jz .err_kdbg
+    jz .err_dfg
 
-    lea rdi, [g_kdbg_view]
-    lea rsi, [g_kdbg_buf]
+    lea rdi, [g_dfg_view]
+    lea rsi, [g_dfg_buf]
     mov rdx, rax
-    call kdbg.parse
-    cmp eax, kdbg.KDBG_OK
-    jne .err_kdbg
+    call sidecar.parse
+    cmp eax, sidecar.DFG_OK
+    jne .err_dfg
 
     // Initialize ContractOpts
     lea rdi, [g_opts]
@@ -244,25 +244,25 @@ _start:
     call mem.zero
     mov rax, qword [rsp + 16]
     mov qword [g_opts + ct.ContractOpts.poison_bytes], rax
-    mov dword [g_opts + ct.ContractOpts.filter_sym], kdbg.KDBG_NONE
+    mov dword [g_opts + ct.ContractOpts.filter_sym], sidecar.DFG_NONE
 
     // Optional --sym filter
     mov rsi, qword [rsp + 8]
     test rsi, rsi
     jz .init_eng
-    lea rdi, [g_kdbg_view]
-    call kdbg.find_sym_by_name
+    lea rdi, [g_dfg_view]
+    call sidecar.find_sym_by_name
     test rax, rax
     jz .err_sym
-    sub rax, qword [g_kdbg_view + kdbg.KdbgView.syms_ptr]
+    sub rax, qword [g_dfg_view + sidecar.DefoggerView.syms_ptr]
     xor edx, edx
-    mov ecx, kdbg.KDBG_SYM_SZ
+    mov ecx, sidecar.DFG_SYM_SZ
     div rcx
     mov dword [g_opts + ct.ContractOpts.filter_sym], eax
 
 .init_eng:
     lea rdi, [g_engine]
-    lea rsi, [g_kdbg_view]
+    lea rsi, [g_dfg_view]
     lea rdx, [g_acts]
     mov ecx, ct.CT_MAX_ACTIVATIONS
     lea r8, [g_finds]
@@ -282,7 +282,7 @@ _start:
     lea rax, [g_live_work]
     mov qword [g_opts + ct.ContractOpts.work_buf], rax
     lea rdi, [g_engine]
-    lea rsi, [g_kdbg_view]
+    lea rsi, [g_dfg_view]
     mov rdx, qword [r13 + rbx * 8]
     lea rcx, [r13 + rbx * 8]
     lea r8, [g_opts]
@@ -292,7 +292,7 @@ _start:
     jmp .report_and_exit
 
 .run_live_rsp:
-    // live-rsp <kdbg> <spec> (e.g. 127.0.0.1:26000, 26000, or unix:/path)
+    // live-rsp <defogger> <spec> (e.g. 127.0.0.1:26000, 26000, or unix:/path)
     mov rsi, qword [r13 + rbx * 8] // spec_cstr
     xor edx, edx
 .rlr_len:
@@ -318,7 +318,7 @@ _start:
     mov qword [g_tgt_handle + ctgt.TargetHandle.self], rax
 
     lea rdi, [g_engine]
-    lea rsi, [g_kdbg_view]
+    lea rsi, [g_dfg_view]
     lea rdx, [g_tgt_handle]
     lea rcx, [g_opts]
     lea r8, [g_clive_work]
@@ -328,7 +328,7 @@ _start:
     jmp .report_and_exit
 
 .run_live_kdp:
-    // live-kdp <kdbg> <unix_sock_path>
+    // live-kdp <defogger> <unix_sock_path>
     mov rsi, qword [r13 + rbx * 8] // unix_sock_cstr
     push rsi
     lea rdi, [g_kdp_ops]
@@ -345,7 +345,7 @@ _start:
     mov qword [g_tgt_handle + ctgt.TargetHandle.self], rax
 
     lea rdi, [g_engine]
-    lea rsi, [g_kdbg_view]
+    lea rsi, [g_dfg_view]
     lea rdx, [g_tgt_handle]
     lea rcx, [g_opts]
     lea r8, [g_clive_work]
@@ -378,7 +378,7 @@ _start:
     xor r8d, r8d
 .off_go:
     lea rdi, [g_engine]
-    lea rsi, [g_kdbg_view]
+    lea rsi, [g_dfg_view]
     mov rdx, qword [r13 + rbx * 8]
     lea r9, [g_opts]
     call off.ct_offline_run
@@ -410,8 +410,8 @@ _start:
     mov edi, 3
     call linux.exit
 
-.err_kdbg:
-    lea rdi, [s_err_kdbg]
+.err_dfg:
+    lea rdi, [s_err_dfg]
     call io.write_cstr
     mov edi, 3
     call linux.exit
@@ -445,7 +445,7 @@ emit a64dec.text
 emit a64fmt.rodata
 emit a64fmt.text
 emit dec.text
-emit kdbg.text
+emit sidecar.text
 emit kcrc.text
 emit kcrc.rodata
 emit dcod.text
@@ -480,18 +480,18 @@ emit off.text
 emit ctbl.rodata
 
 s_usage:
-    byte "usage: defogger-check live [--sym <name>] [--poison <bytes>] <kdbg> <binary> [args...]\n"
-    byte "       defogger-check live-rsp [--sym <name>] [--poison <bytes>] <kdbg> <host:port|port|unix:/path>\n"
-    byte "       defogger-check live-kdp [--sym <name>] [--poison <bytes>] <kdbg> <unix_sock>\n"
-    byte "       defogger-check offline [--sym <name>] <kdbg> <trace.ktr> [binary]\n", 0
+    byte "usage: defogger-check live [--sym <name>] [--poison <bytes>] <defogger> <binary> [args...]\n"
+    byte "       defogger-check live-rsp [--sym <name>] [--poison <bytes>] <defogger> <host:port|port|unix:/path>\n"
+    byte "       defogger-check live-kdp [--sym <name>] [--poison <bytes>] <defogger> <unix_sock>\n"
+    byte "       defogger-check offline [--sym <name>] <defogger> <trace.ktr> [binary]\n", 0
 s_live:      byte "live", 0
 s_live_rsp:  byte "live-rsp", 0
 s_live_kdp:  byte "live-kdp", 0
 s_offline:   byte "offline", 0
 s_opt_sym:   byte "--sym", 0
 s_opt_psn:   byte "--poison", 0
-s_err_kdbg:  byte "defogger-check: failed to read or parse .kdbg\n", 0
-s_err_sym:   byte "defogger-check: symbol not found in .kdbg\n", 0
+s_err_dfg:  byte "defogger-check: failed to read or parse .defogger\n", 0
+s_err_sym:   byte "defogger-check: symbol not found in .defogger\n", 0
 s_err_run:   byte "defogger-check: execution/trace error\n", 0
 
 align 4096
@@ -511,9 +511,9 @@ region bss, address=crc_bss_end
     g_kdp_ops:     reserve ctgt.TargetOps, align=8
     g_tgt_handle:  reserve ctgt.TargetHandle, align=8
     g_off_ktr_buf: reserve u8[off.OFF_KTR_MAX], align=16
-    g_kdbg_buf:    reserve u8[KDBG_MAX_SIZE], align=16
+    g_dfg_buf:    reserve u8[DFG_MAX_SIZE], align=16
     g_bin_buf:     reserve u8[BIN_MAX_SIZE], align=16
-    g_kdbg_view:   reserve kdbg.KdbgView, align=8
+    g_dfg_view:   reserve sidecar.DefoggerView, align=8
     g_engine:      reserve ct.ContractEngine, align=8
     g_acts:        reserve ct.ContractActivation[ct.CT_MAX_ACTIVATIONS], align=16
     g_finds:       reserve ct.ContractFinding[ct.CT_MAX_FINDINGS], align=8

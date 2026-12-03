@@ -56,14 +56,14 @@ chmod +x "$SCRATCH/defogger-diff" "$SCRATCH/gen_gpu_diff"
 
 for name in algo_portable algo_bug algo_transient algo_deep_bug algo_simd_bug; do
     nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-        --kdbg "$SCRATCH/${name}_x64.kdbg" \
+        --defogger "$SCRATCH/${name}_x64.defogger" \
         "$ROOT/tests/defogger/fixtures/diff/${name}.asm" -o "$SCRATCH/${name}_x64"
     nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" \
-        --kdbg "$SCRATCH/${name}_a64.kdbg" \
+        --defogger "$SCRATCH/${name}_a64.defogger" \
         "$ROOT/tests/defogger/fixtures/diff/${name}.asm" -o "$SCRATCH/${name}_a64"
     chmod +x "$SCRATCH/${name}_x64" "$SCRATCH/${name}_a64"
 done
-echo "[PASS] assembled x86-64 and AArch64 binaries + .kdbg sidecars"
+echo "[PASS] assembled x86-64 and AArch64 binaries + .defogger sidecars"
 
 echo "==> [3/5] Recording x86-64 (ptrace) and AArch64 (qemu-aarch64 -g RSP) KTR traces..."
 read -r -a PORTS <<< "$(kdb_alloc_ports 6)"
@@ -109,23 +109,23 @@ run_expect() {
 echo "==> [4/5] Running x86-64 vs AArch64 differential tests..."
 run_expect "x86-64 vs AArch64 identical algorithm" 0 "\[NO_DIVERGENCE\].*diverged=0" \
     "$SCRATCH/defogger-diff" trace \
-    "$SCRATCH/algo_portable_x64.kdbg" "$SCRATCH/portable_x64.ktr" \
-    "$SCRATCH/algo_portable_a64.kdbg" "$SCRATCH/portable_a64.ktr"
+    "$SCRATCH/algo_portable_x64.defogger" "$SCRATCH/portable_x64.ktr" \
+    "$SCRATCH/algo_portable_a64.defogger" "$SCRATCH/portable_a64.ktr"
 
 run_expect "x86-64 vs AArch64 injected bug in step_mul (root cause line 105)" 1 "\[FIRST_DIVERGENCE\] sym=step_mul.*val_a=0x000000000000002d val_b=0x000000000000002e.*\[ROOT_CAUSE\] sym=step_mul.*line_b=105.*val_a=0x000000000000002d val_b=0x000000000000002e" \
     "$SCRATCH/defogger-diff" trace \
-    "$SCRATCH/algo_bug_x64.kdbg" "$SCRATCH/bug_x64.ktr" \
-    "$SCRATCH/algo_bug_a64.kdbg" "$SCRATCH/bug_a64.ktr"
+    "$SCRATCH/algo_bug_x64.defogger" "$SCRATCH/bug_x64.ktr" \
+    "$SCRATCH/algo_bug_a64.defogger" "$SCRATCH/bug_a64.ktr"
 
 run_expect "x86-64 vs AArch64 deep multi-fn memory-propagated bug -> root cause at fn_init:131" 1 "\[FIRST_DIVERGENCE\] sym=fn_finish.*val_a=0x0000000000000034 val_b=0x0000000000000037.*\[ROOT_CAUSE\] sym=fn_init.*line_b=131.*val_a=0x000000000000000f val_b=0x0000000000000010" \
     "$SCRATCH/defogger-diff" trace \
-    "$SCRATCH/algo_deep_bug_x64.kdbg" "$SCRATCH/deep_x64.ktr" \
-    "$SCRATCH/algo_deep_bug_a64.kdbg" "$SCRATCH/deep_a64.ktr"
+    "$SCRATCH/algo_deep_bug_x64.defogger" "$SCRATCH/deep_x64.ktr" \
+    "$SCRATCH/algo_deep_bug_a64.defogger" "$SCRATCH/deep_a64.ktr"
 
 run_expect "x86-64 vs AArch64 SIMD vector+memory def-use bug -> root cause at simd_pack:113" 1 "\[FIRST_DIVERGENCE\] sym=simd_extract.*val_a=0x000000000000001e val_b=0x0000000000000028.*\[ROOT_CAUSE\] sym=simd_pack.*line_b=113.*val_a=0x000000000000000f val_b=0x0000000000000014" \
     "$SCRATCH/defogger-diff" trace \
-    "$SCRATCH/algo_simd_bug_x64.kdbg" "$SCRATCH/simd_x64.ktr" \
-    "$SCRATCH/algo_simd_bug_a64.kdbg" "$SCRATCH/simd_a64.ktr"
+    "$SCRATCH/algo_simd_bug_x64.defogger" "$SCRATCH/simd_x64.ktr" \
+    "$SCRATCH/algo_simd_bug_a64.defogger" "$SCRATCH/simd_a64.ktr"
 
 # Strip KTR_CHUNK_BLOB (kind 8) from deep_a64.ktr -> verify slice reports [SLICE_INCOMPLETE] (never guesses)
 python3 -c '
@@ -146,13 +146,13 @@ open(sys.argv[2], "wb").write(out)
 
 run_expect "missing memory deltas -> honest [SLICE_INCOMPLETE] (never guesses)" 1 "\[FIRST_DIVERGENCE\] sym=fn_finish.*\[SLICE_INCOMPLETE\] side=2 reason=missing-deltas" \
     "$SCRATCH/defogger-diff" trace \
-    "$SCRATCH/algo_deep_bug_x64.kdbg" "$SCRATCH/deep_x64.ktr" \
-    "$SCRATCH/algo_deep_bug_a64.kdbg" "$SCRATCH/deep_a64_nodeltas.ktr"
+    "$SCRATCH/algo_deep_bug_x64.defogger" "$SCRATCH/deep_x64.ktr" \
+    "$SCRATCH/algo_deep_bug_a64.defogger" "$SCRATCH/deep_a64_nodeltas.ktr"
 
 run_expect "x86-64 vs AArch64 transient divergence + reconvergence" 2 "\[FIRST_DIVERGENCE\] sym=step_mid.*\[RECONVERGED\] sym=step_reconverge" \
     "$SCRATCH/defogger-diff" trace \
-    "$SCRATCH/algo_transient_x64.kdbg" "$SCRATCH/trans_x64.ktr" \
-    "$SCRATCH/algo_transient_a64.kdbg" "$SCRATCH/trans_a64.ktr"
+    "$SCRATCH/algo_transient_x64.defogger" "$SCRATCH/trans_x64.ktr" \
+    "$SCRATCH/algo_transient_a64.defogger" "$SCRATCH/trans_a64.ktr"
 
 echo "==> [5/5] Running RDNA2 vs RDNA3 GPU PM4 packet-stream differential tests..."
 nice -n 10 "$SCRATCH/gen_gpu_diff" 1 > "$SCRATCH/r2_clean.bin"

@@ -489,7 +489,7 @@ w_lower_target:
     end
 
 align 4
-// w_emit_as(arg0=decl_src, arg1=emit_src, arg2=with_kdbg, arg3=gpu_name_or_0, arg4=out[256]) -> ret0=err_count
+// w_emit_as(arg0=decl_src, arg1=emit_src, arg2=with_defogger, arg3=gpu_name_or_0, arg4=out[256]) -> ret0=err_count
 // out: [err_cnt, stmt_len, org_blk, prov_calls, prov_tgt, const_calls, const_lo[0..11] (96B), di_len, first 64 bytes]
 w_emit_as:
     do portable
@@ -503,7 +503,7 @@ w_emit_as:
             outp = a4
             if a2 ~= 0 then
                 addr.near @t0, f_test
-                mem64[state + kyogre.ST_KDBG_PATH] = t0
+                mem64[state + kyogre.ST_DEFOGGER_PATH] = t0
             end
             mem64[state + kyogre.ST_GPU_NAME] = a3
             a0 = 4 * shdr.SD_SIZE

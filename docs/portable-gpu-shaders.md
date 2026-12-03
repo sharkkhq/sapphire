@@ -131,7 +131,7 @@ This eliminates manual synchronization between shader code and host dispatch des
 ## 5. Tooling, Examples & Verification
 
 - **Self-hosted assembler & parity**: `src/shader.asm` parses `shader ... end` into `ShaderIrOp[]` and invokes `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, or `std/gpu/spirv.asm` directly, built via `make` with self-hosted fixed-point parity (`make check` / `make test-gpu` / `tests/test_gpu.sh`).
-- **Debugger provenance (`defogger`)**: `emit ... as ...` records shader provenance metadata (`ShaderProvRec`, `ShaderRegRec` in `std/gpu/shader_ir.asm`) into the KDBG `SHADERS` table for inspection in `defogger`.
+- **Debugger provenance (`defogger`)**: `emit ... as ...` records shader provenance metadata (`ShaderProvRec`, `ShaderRegRec` in `std/gpu/shader_ir.asm`) into the Defogger v1 (`DFGR`) `SHADERS` table for inspection in `defogger`.
 - **GLSL ES 3.00 & VFX.LAB frontend (`tools/glsl2kyogre.py`)**: Optional offline translator lowering GLSL ES 3.00 shaders and VFX.LAB presets into portable `shader compute ... end` assembly (`emit ... as gpu.target`).
 - **Showcase & silicon-proven examples (`examples/gpu/`)**:
   - **The Aquarium (`examples/gpu/aquarium.asm`, `make aquarium`)**: Bare-metal multi-exhibit procedural shader showcase combining GLSL-Studies exhibits (`examples/gpu/aquarium_shaders/`) with the **VFX.LAB** bare-metal HDR 3D rasterizer + Dual-Kawase bloom engine (`examples/gpu/vfxlab_engine.asm`), zero libc/Mesa/Vulkan/OpenGL, over zero-copy Wayland DMA-BUF / X11-SHM (`std/gpu/swapchain.asm`).

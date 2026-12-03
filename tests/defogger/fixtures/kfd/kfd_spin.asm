@@ -1,7 +1,7 @@
 // tests/defogger/fixtures/kfd/kfd_spin.asm — Pure-Kyogre Bounded Spin-Loop RDNA2 Compute Inferior
 // Dispatches a bounded RDNA2 compute shader spin loop with a host-writable exit flag so Defogger
 // can attach via AMDKFD DBG_TRAP, suspend the live wave, inspect CWSR state + PC disassembly +
-// .kdbg GPU provenance, resume the wave, and let it complete cleanly.
+// .defogger GPU provenance, resume the wave, and let it complete cleanly.
 //
 // Usage:
 //   kfd_spin 1   (node 1: gpu_id=57311, renderD128, gfx1032)

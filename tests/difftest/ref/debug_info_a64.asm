@@ -1,51 +1,51 @@
-// Kyogre Source Provenance Sidecar Writer (.kdbg v1)
-// Written in AArch64 assembly, matching docs/kdb/kdbg-format.md byte-for-byte.
-// Zero effect on emitted binary bytes or default behavior when --kdbg is omitted.
+// Kyogre Source Provenance Sidecar Writer (.defogger v1)
+// Written in AArch64 assembly, matching docs/defogger/format.md byte-for-byte.
+// Zero effect on emitted binary bytes or default behavior when --defogger is omitted.
 
-KDBG_MAGIC      = 0x4742444B    // "KDBG" little-endian
-KDBG_VERSION    = 1
-KDBG_HDR_SIZE   = 80
-KDBG_DIR_SIZE   = 32
-KDBG_NONE       = 0xFFFFFFFF
+DFG_MAGIC       = 0x52474644    // "DFGR" little-endian
+DFG_VERSION    = 1
+DFG_HDR_SIZE   = 80
+DFG_DIR_SIZE   = 32
+DFG_NONE       = 0xFFFFFFFF
 
 // Header flags
-KDBG_FLG_ELF_SECTIONS  = 1
-KDBG_FLG_GC_ENABLED    = 2
-KDBG_FLG_HAS_CONTRACTS = 4
-KDBG_FLG_HAS_FRAMES    = 8
-KDBG_FLG_HAS_RELOCS    = 16
-KDBG_FLG_HAS_SHADERS   = 32
+DFG_FLG_ELF_SECTIONS  = 1
+DFG_FLG_GC_ENABLED    = 2
+DFG_FLG_HAS_CONTRACTS = 4
+DFG_FLG_HAS_FRAMES    = 8
+DFG_FLG_HAS_RELOCS    = 16
+DFG_FLG_HAS_SHADERS   = 32
 
 // Table kind IDs
-KDBG_TBL_STRINGS        = 1
-KDBG_TBL_FILES          = 2
-KDBG_TBL_REGIONS        = 3
-KDBG_TBL_EXPANSIONS     = 4
-KDBG_TBL_RANGES         = 5
-KDBG_TBL_RESERVATIONS   = 6
-KDBG_TBL_SYMBOLS        = 7
-KDBG_TBL_CONTRACTS      = 8
-KDBG_TBL_FRAMES         = 9
-KDBG_TBL_SECTIONS       = 10
-KDBG_TBL_SHADERS        = 11
-KDBG_TBL_SHADER_RANGES  = 12
-KDBG_TBL_SHADER_REGS    = 13
-KDBG_TBL_SHADER_ORIGINS = 14
+DFG_TBL_STRINGS        = 1
+DFG_TBL_FILES          = 2
+DFG_TBL_REGIONS        = 3
+DFG_TBL_EXPANSIONS     = 4
+DFG_TBL_RANGES         = 5
+DFG_TBL_RESERVATIONS   = 6
+DFG_TBL_SYMBOLS        = 7
+DFG_TBL_CONTRACTS      = 8
+DFG_TBL_FRAMES         = 9
+DFG_TBL_SECTIONS       = 10
+DFG_TBL_SHADERS        = 11
+DFG_TBL_SHADER_RANGES  = 12
+DFG_TBL_SHADER_REGS    = 13
+DFG_TBL_SHADER_ORIGINS = 14
 
 // Fixed entry sizes
-KDBG_FILE_SZ     = 48
-KDBG_REGION_SZ   = 40
-KDBG_EXP_SZ      = 32
-KDBG_RANGE_SZ    = 56
-KDBG_RESV_SZ     = 48
-KDBG_SYM_SZ      = 56
-KDBG_CONTRACT_SZ = 96
-KDBG_FRAME_SZ    = 48
-KDBG_SECTION_SZ  = 48
-KDBG_SHADER_SZ   = 80
-KDBG_SHRANGE_SZ  = 48
-KDBG_SHREG_SZ    = 32
-KDBG_SHORIG_SZ   = 24
+DFG_FILE_SZ     = 48
+DFG_REGION_SZ   = 40
+DFG_EXP_SZ      = 32
+DFG_RANGE_SZ    = 56
+DFG_RESV_SZ     = 48
+DFG_SYM_SZ      = 56
+DFG_CONTRACT_SZ = 96
+DFG_FRAME_SZ    = 48
+DFG_SECTION_SZ  = 48
+DFG_SHADER_SZ   = 80
+DFG_SHRANGE_SZ  = 48
+DFG_SHREG_SZ    = 32
+DFG_SHORIG_SZ   = 24
 
 // Expansion kinds
 EXP_NONE         = 0
@@ -110,7 +110,7 @@ ELFS_TOTLEN   = 48
 ELFS_RCNT     = 56
 ELFS_SIZE     = 64
 
-// RecShader (128 bytes, stored in ST_KDBG_SHADERS)
+// RecShader (128 bytes, stored in ST_DFG_SHADERS)
 RS_DATA_ITEM = 0
 RS_DECL      = 8
 RS_TARGET    = 16
@@ -630,7 +630,7 @@ sha256_compute:
     ret
 
 // ============================================================================
-// Recording Hooks (no-ops when ST_KDBG_PATH == 0)
+// Recording Hooks (no-ops when ST_DEFOGGER_PATH == 0)
 // ============================================================================
 
 align 4
@@ -652,7 +652,7 @@ ensure_exp_init:
 
 // push_exp(x0=kind, x1=file_ptr, x2=line, x3=name_ptr, x4=detail) -> x0=old_exp
 push_exp:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .pe_noop
     stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
@@ -694,7 +694,7 @@ push_exp:
 
 // pop_exp(x0=old_exp)
 pop_exp:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .pop_noop
     str x0, [x28, kyogre.ST_CUR_EXP]
 .pop_noop:
@@ -702,7 +702,7 @@ pop_exp:
 
 // pop_frame_exp() — if current expansion is EXP_FRAME, pop to its parent
 pop_frame_exp:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .pfe_noop
     ldr x10, [x28, kyogre.ST_CUR_EXP]
     cbz x10, .pfe_noop
@@ -721,7 +721,7 @@ pop_frame_exp:
 // clone_exp_under(x0=orig_exp, x1=new_parent) -> x0=chained_exp
 // Chains orig_exp's ancestor path (up to 16 levels) under new_parent so parent_id < self_id.
 clone_exp_under:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .ceu_noop
     cbz x0, .ceu_ret_par
     stp x29, x30, [sp, -64]!
@@ -784,7 +784,7 @@ clone_exp_under:
 
 // record_frame(x0=ActiveFrame*, x1=mod, x2=scope, x3=file_ptr, x4=open_line)
 record_frame:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .rf_noop
     stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
@@ -886,9 +886,9 @@ push_rec_range:
     mov x23, x4
     mov x24, x5
 
-    ldr x6, [x28, kyogre.ST_KDBG_RANGES]
-    ldr x7, [x28, kyogre.ST_KDBG_RLEN]
-    ldr x8, [x28, kyogre.ST_KDBG_RCAP]
+    ldr x6, [x28, kyogre.ST_DFG_RANGES]
+    ldr x7, [x28, kyogre.ST_DFG_RLEN]
+    ldr x8, [x28, kyogre.ST_DFG_RCAP]
     cmp x7, x8
     b.lt .prr_have
     mov x9, 4096
@@ -901,8 +901,8 @@ push_rec_range:
     bl sys.alloc
     ldr x9, [sp], 16
     mov x11, x0
-    ldr x1, [x28, kyogre.ST_KDBG_RANGES]
-    ldr x2, [x28, kyogre.ST_KDBG_RLEN]
+    ldr x1, [x28, kyogre.ST_DFG_RANGES]
+    ldr x2, [x28, kyogre.ST_DFG_RLEN]
     mov x10, RR_SIZE
     mul x2, x2, x10
     cbz x2, .prr_nc
@@ -913,10 +913,10 @@ push_rec_range:
     sub x2, x2, 8
     cbnz x2, .prr_cp
 .prr_nc:
-    str x11, [x28, kyogre.ST_KDBG_RANGES]
-    str x9,  [x28, kyogre.ST_KDBG_RCAP]
+    str x11, [x28, kyogre.ST_DFG_RANGES]
+    str x9,  [x28, kyogre.ST_DFG_RCAP]
     mov x6, x11
-    ldr x7, [x28, kyogre.ST_KDBG_RLEN]
+    ldr x7, [x28, kyogre.ST_DFG_RLEN]
 .prr_have:
     mov x10, RR_SIZE
     madd x11, x7, x10, x6
@@ -927,7 +927,7 @@ push_rec_range:
     str x23, [x11, RR_STMT]
     str x24, [x11, RR_FLAGS]
     add x7, x7, 1
-    str x7, [x28, kyogre.ST_KDBG_RLEN]
+    str x7, [x28, kyogre.ST_DFG_RLEN]
 
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -947,14 +947,14 @@ push_rec_resv:
     mov x22, x3
     mov x23, x4
 
-    ldr x6, [x28, kyogre.ST_KDBG_RESV]
+    ldr x6, [x28, kyogre.ST_DFG_RESV]
     cbnz x6, .prv_have
     movi x0, 16384 * RR_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_KDBG_RESV]
+    str x0, [x28, kyogre.ST_DFG_RESV]
     mov x6, x0
 .prv_have:
-    ldr x7, [x28, kyogre.ST_KDBG_RESV_LEN]
+    ldr x7, [x28, kyogre.ST_DFG_RESV_LEN]
     cmp x7, 16384
     b.ge .prv_done
     mov x10, RR_SIZE
@@ -966,7 +966,7 @@ push_rec_resv:
     str x22, [x11, RR_STMT]
     str x23, [x11, RR_FLAGS]
     add x7, x7, 1
-    str x7, [x28, kyogre.ST_KDBG_RESV_LEN]
+    str x7, [x28, kyogre.ST_DFG_RESV_LEN]
 .prv_done:
     ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -976,7 +976,7 @@ push_rec_resv:
 
 // record_raw_stmt(x0=Stmt*, x1=off_before, x2=off_after)
 record_raw_stmt:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .rrs_noop
     ldr x3, [x0, kyogre.SN_KIND]
     cmp x3, kyogre.STMT_RESERVE
@@ -1010,7 +1010,7 @@ record_raw_stmt:
 
 // record_obj_stmt(x0=reg_idx, x1=Stmt*, x2=off_before, x3=off_after)
 record_obj_stmt:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .ros_noop
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
@@ -1089,7 +1089,7 @@ end
 
 // record_elf_layout(x0=ElfLayoutArgs*)
 record_elf_layout:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .rel_noop
     stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
@@ -1107,7 +1107,7 @@ record_elf_layout:
     mov x0, ELFS_SIZE
     bl sys.alloc
     mov x26, x0
-    str x26, [x28, kyogre.ST_KDBG_ELF]
+    str x26, [x28, kyogre.ST_DFG_ELF]
     str x19, [x26, ELFS_SECS]
     str x20, [x26, ELFS_SEC_LEN]
     str x21, [x26, ELFS_R2S]
@@ -1413,7 +1413,7 @@ str_intern:
     mov x0, 0
     ret
 
-// resolve_file_id(x0=file_ptr) -> x0=file_id or KDBG_NONE
+// resolve_file_id(x0=file_ptr) -> x0=file_id or DFG_NONE
 resolve_file_id:
     cbz x0, .rfi_none
     stp x29, x30, [sp, -48]!
@@ -1449,14 +1449,14 @@ resolve_file_id:
     mov x0, x21
     b .rfi_ret
 .rfi_nf:
-    mov x0, KDBG_NONE
+    mov x0, DFG_NONE
 .rfi_ret:
     ldr x21, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
     ret
 .rfi_none:
-    mov x0, KDBG_NONE
+    mov x0, DFG_NONE
     ret
 
 // find_line_cols(x0=file_id, x1=line, x2=skip_label) -> x0=col(u16), x1=end_col(u16)
@@ -1472,8 +1472,8 @@ find_line_cols:
     mov x19, x1                 // target line
     mov x20, x2                 // skip_label
 
-    // Check monotonic line cache [kdbg_flc] = {fid, line, ptr}
-    ldr x7, [x28, kyogre.ST_KDBG_FLC]
+    // Check monotonic line cache [defogger_flc] = {fid, line, ptr}
+    ldr x7, [x28, kyogre.ST_DFG_FLC]
     cbnz x7, .flc_chk_cache
     mov x0, 24
     bl sys.alloc
@@ -1482,7 +1482,7 @@ find_line_cols:
     str x4, [x7, 0]
     str xzr, [x7, 8]
     str xzr, [x7, 16]
-    str x7, [x28, kyogre.ST_KDBG_FLC]
+    str x7, [x28, kyogre.ST_DFG_FLC]
 .flc_chk_cache:
     ldr x8, [x7, 0]             // cached fid
     cmp x8, x21
@@ -1508,7 +1508,7 @@ find_line_cols:
     add x5, x5, 1
     b .flc_seek
 .flc_save_at:
-    ldr x7, [x28, kyogre.ST_KDBG_FLC]
+    ldr x7, [x28, kyogre.ST_DFG_FLC]
     str x21, [x7, 0]
     str x5,  [x7, 8]
     str x4,  [x7, 16]
@@ -1658,15 +1658,15 @@ emit_range_row:
 
     ldr x24, [x21, RR_STMT]     // Stmt* (may be 0 for ELF_META)
 
-    // If this is a shader STMT_DATA range, record its KDBG range index in matching RecShader
+    // If this is a shader STMT_DATA range, record its Defogger range index in matching RecShader
     cbz x24, .err_hdr_emit
-    ldr x5, [x28, kyogre.ST_KDBG_SHLEN]
+    ldr x5, [x28, kyogre.ST_DFG_SHLEN]
     cbz x5, .err_hdr_emit
     ldr x6, [x24, kyogre.SN_KIND]
     cmp x6, kyogre.STMT_DATA
     b.ne .err_hdr_emit
     ldr x6, [x24, kyogre.SN_ARG2]   // DataItem*
-    ldr x7, [x28, kyogre.ST_KDBG_SHADERS]
+    ldr x7, [x28, kyogre.ST_DFG_SHADERS]
     mov x8, 0
 .err_sh_lp:
     cmp x8, x5
@@ -1677,7 +1677,7 @@ emit_range_row:
     cmp x10, x6
     b.ne .err_sh_nx
     ldr x10, [x19, DB_LEN]
-    mov x11, KDBG_RANGE_SZ
+    mov x11, DFG_RANGE_SZ
     udiv x10, x10, x11
     str x10, [x9, RS_HOST_RNG]
     b .err_hdr_emit
@@ -1738,7 +1738,7 @@ emit_range_row:
     ldr x1, [x24, kyogre.SN_SRC_REG]
     cmp x1, 0
     b.ge .err_reg_ok
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
 .err_reg_ok:
     mov x0, x19
     bl db_u32
@@ -1750,7 +1750,7 @@ emit_range_row:
 
     // 0x30 scope_sym_id
     ldr x5, [x24, kyogre.SN_SCOPE]
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
     cmp x5, 0
     b.lt .err_scp_wr
     ldr x6, [x28, kyogre.ST_SYM_LEN]
@@ -1813,7 +1813,7 @@ emit_range_row:
 .err_meta:
     // Synthetic ELF_META range: file_id=NONE, line=0, col=0, end_col=0, mod=NONE, reg=NONE, exp=0, scope=NONE, kind=RK_ELF_META, bits=0, flags=0
     mov x0, x19
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
     bl db_u32
     mov x0, x19
     mov x1, 0
@@ -1822,16 +1822,16 @@ emit_range_row:
     mov x1, 0
     bl db_u32                   // col=0, end_col=0
     mov x0, x19
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
     bl db_u32                   // mod_id
     mov x0, x19
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
     bl db_u32                   // region_id
     mov x0, x19
     mov x1, 0
     bl db_u32                   // expansion_id
     mov x0, x19
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
     bl db_u32                   // scope_sym_id
     mov x0, x19
     mov x1, RK_ELF_META
@@ -1860,7 +1860,7 @@ emit_range_row:
 //                    x4=ShaderProvSink*, x5=emit_file, x6=emit_line, x7=emit_exp_id)
 align 4
 record_shader_emit:
-    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    ldr x9, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x9, .rse_noop
     stp x29, x30, [sp, -96]!
     stp x19, x20, [sp, 16]
@@ -1878,28 +1878,28 @@ record_shader_emit:
     mov x25, x6                 // emit_line
     mov x26, x7                 // emit_exp_id
 
-    ldr x8, [x28, kyogre.ST_KDBG_SHADERS]
+    ldr x8, [x28, kyogre.ST_DFG_SHADERS]
     cbnz x8, .rse_chk_cap
     mov x0, 32 * RS_SIZE
     bl sys.alloc
-    str x0, [x28, kyogre.ST_KDBG_SHADERS]
-    str xzr, [x28, kyogre.ST_KDBG_SHLEN]
+    str x0, [x28, kyogre.ST_DFG_SHADERS]
+    str xzr, [x28, kyogre.ST_DFG_SHLEN]
     mov x1, 32
-    str x1, [x28, kyogre.ST_KDBG_SHCAP]
+    str x1, [x28, kyogre.ST_DFG_SHCAP]
     mov x8, x0
     b .rse_write
 
 .rse_chk_cap:
-    ldr x9, [x28, kyogre.ST_KDBG_SHLEN]
-    ldr x10, [x28, kyogre.ST_KDBG_SHCAP]
+    ldr x9, [x28, kyogre.ST_DFG_SHLEN]
+    ldr x10, [x28, kyogre.ST_DFG_SHCAP]
     cmp x9, x10
     b.lt .rse_write
     lsl x10, x10, 1
-    str x10, [x28, kyogre.ST_KDBG_SHCAP]
+    str x10, [x28, kyogre.ST_DFG_SHCAP]
     lsl x0, x10, 7              // * 128 (RS_SIZE)
     bl sys.alloc
-    ldr x11, [x28, kyogre.ST_KDBG_SHADERS]
-    ldr x9, [x28, kyogre.ST_KDBG_SHLEN]
+    ldr x11, [x28, kyogre.ST_DFG_SHADERS]
+    ldr x9, [x28, kyogre.ST_DFG_SHLEN]
     lsl x12, x9, 4              // qwords = len * 16
     mov x13, 0
 .rse_cp:
@@ -1910,15 +1910,15 @@ record_shader_emit:
     add x13, x13, 1
     b .rse_cp
 .rse_cpd:
-    str x0, [x28, kyogre.ST_KDBG_SHADERS]
+    str x0, [x28, kyogre.ST_DFG_SHADERS]
     mov x8, x0
 
 .rse_write:
-    ldr x9, [x28, kyogre.ST_KDBG_SHLEN]
+    ldr x9, [x28, kyogre.ST_DFG_SHLEN]
     lsl x10, x9, 7
     add x27, x8, x10            // RecShader*
     add x9, x9, 1
-    str x9, [x28, kyogre.ST_KDBG_SHLEN]
+    str x9, [x28, kyogre.ST_DFG_SHLEN]
 
     str x19, [x27, RS_DATA_ITEM]
     str x20, [x27, RS_DECL]
@@ -1943,7 +1943,7 @@ record_shader_emit:
     str x10, [x27, RS_LOCAL_Z]
     ldr x10, [x22, shdr.SMETA_BSTACK]
     str x10, [x27, RS_BSTACK]
-    mov w10, KDBG_NONE
+    mov w10, DFG_NONE
     str x10, [x27, RS_HOST_RNG]
 
     ldr x27, [sp, 80]
@@ -1982,14 +1982,14 @@ build_gpu_tables:
 
 .bgt_lp:
     ldr x19, [sp, 168]          // i
-    ldr x4, [x28, kyogre.ST_KDBG_SHLEN]
+    ldr x4, [x28, kyogre.ST_DFG_SHLEN]
     cmp x19, x4
     b.ge .bgt_done
-    ldr x5, [x28, kyogre.ST_KDBG_SHADERS]
+    ldr x5, [x28, kyogre.ST_DFG_SHADERS]
     lsl x6, x19, 7
     add x20, x5, x6             // x20 = RecShader*
     ldr x6, [x20, RS_HOST_RNG]
-    mov w7, KDBG_NONE
+    mov w7, DFG_NONE
     cmp x6, x7
     b.eq .bgt_nx                // skip GC-pruned / unplaced shader
 
@@ -2031,7 +2031,7 @@ build_gpu_tables:
     b.ge .bgt_regs
     add x26, x23, x25, lsl 4    // ShaderProvRec*
     ldr w27, [x26, shir.ShaderProvRec.ir_op_idx]
-    mov w4, KDBG_NONE
+    mov w4, DFG_NONE
     cmp w27, w4
     b.eq .bgt_r_gen
     ldr x5, [x21, shdr.SD_OP_LEN]
@@ -2180,10 +2180,10 @@ build_gpu_tables:
     ldr w1, [x26, shir.ShaderProvRec.byte_len]
     bl db_u32                   // 0x08 byte_len
     mov x0, x19
-    mov w1, KDBG_NONE
+    mov w1, DFG_NONE
     bl db_u32                   // 0x0C ir_op_idx
     mov x0, x19
-    mov w1, KDBG_NONE
+    mov w1, DFG_NONE
     bl db_u32                   // 0x10 file_id
     mov x0, x19
     mov x1, 0
@@ -2284,10 +2284,10 @@ build_gpu_tables:
     mov x1, x27
     bl db_u32                   // 0x14 alias_str
     mov x0, x19
-    mov w1, KDBG_NONE
+    mov w1, DFG_NONE
     bl db_u32                   // 0x18 first_ir_op
     mov x0, x19
-    mov w1, KDBG_NONE
+    mov w1, DFG_NONE
     bl db_u32                   // 0x1C last_ir_op
     ldr x4, [sp, 136]
     add x4, x4, 1
@@ -2407,11 +2407,11 @@ build_gpu_tables:
     ret
 
 // ============================================================================
-// Main Serializer: write_kdbg_file() -> x0=err (0=ok, nonzero=error)
+// Main Serializer: write_defogger_file() -> x0=err (0=ok, nonzero=error)
 // Runs BEFORE --expand/--list/--map while ST_OUT_BUF holds exact emitted binary.
 // ============================================================================
 
-// Local frame layout for write_kdbg_file (sp offsets):
+// Local frame layout for write_defogger_file (sp offsets):
 //   0..23    : sbuf   (STRINGS)
 //   24..47   : fbuf   (FILES)
 //   48..71   : rgbuf  (REGIONS)
@@ -2422,10 +2422,10 @@ build_gpu_tables:
 //   168..191 : ctbuf  (CONTRACTS)
 //   192..215 : frbuf  (FRAMES)
 //   216..239 : scbuf  (SECTIONS)
-//   240..263 : outbuf (final KDBG file)
+//   240..263 : outbuf (final Defogger file)
 //   264..295 : img_hash[32]
-//   296      : sym_map* (u32[ST_SYM_LEN] raw_sym -> kdbg_sym_id or KDBG_NONE)
-//   304      : sym_ct*  (u32[ST_SYM_LEN] raw_sym -> kdbg_ct_id or KDBG_NONE)
+//   296      : sym_map* (u32[ST_SYM_LEN] raw_sym -> dfg_sym_id or DFG_NONE)
+//   304      : sym_ct*  (u32[ST_SYM_LEN] raw_sym -> dfg_ct_id or DFG_NONE)
 //   312      : sym_cnt  (u64)
 //   320      : rng_cnt  (u64)
 //   328      : rsv_cnt  (u64)
@@ -2437,7 +2437,7 @@ build_gpu_tables:
 // Total local stack = 560 bytes
 
 align 4
-write_kdbg_file:
+write_defogger_file:
     stp x29, x30, [sp, -112]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -2512,14 +2512,14 @@ write_kdbg_file:
     add x2, sp, 264
     bl sha256_compute
 
-    // Allocate sym_map and sym_ct arrays filled with KDBG_NONE
+    // Allocate sym_map and sym_ct arrays filled with DFG_NONE
     ldr x19, [x28, kyogre.ST_SYM_LEN]
     add x0, x19, 1
     lsl x0, x0, 2
     bl sys.alloc
     str x0, [sp, 296]           // sym_map
     mov x1, x0
-    mov w2, KDBG_NONE
+    mov w2, DFG_NONE
     mov x3, 0
 .wk_im1:
     cmp x3, x19
@@ -2533,7 +2533,7 @@ write_kdbg_file:
     bl sys.alloc
     str x0, [sp, 304]           // sym_ct
     mov x1, x0
-    mov w2, KDBG_NONE
+    mov w2, DFG_NONE
     mov x3, 0
 .wk_im2:
     cmp x3, x19
@@ -2633,8 +2633,8 @@ write_kdbg_file:
 .wk_ra2:
 
     // elf_shndx
-    mov x24, KDBG_NONE
-    ldr x5, [x28, kyogre.ST_KDBG_ELF]
+    mov x24, DFG_NONE
+    ldr x5, [x28, kyogre.ST_DFG_ELF]
     cbz x5, .wk_rshd
     ldr x6, [x5, ELFS_R2S]
     ldr x7, [x5, ELFS_REG_LEN]
@@ -2652,8 +2652,8 @@ write_kdbg_file:
     cmp x5, kyogre.FMT_ELF64_OBJ
     b.eq .wk_rszd
     mov x25, 0
-    ldr x6, [x28, kyogre.ST_KDBG_RANGES]
-    ldr x7, [x28, kyogre.ST_KDBG_RLEN]
+    ldr x6, [x28, kyogre.ST_DFG_RANGES]
+    ldr x7, [x28, kyogre.ST_DFG_RLEN]
     mov x8, 0
 .wk_rsz_lp:
     cmp x8, x7
@@ -2761,11 +2761,11 @@ write_kdbg_file:
     b .wk_elp
 .wk_eld:
 
-    // 5a. Pre-pass: assign kdbg_sym_id for all emitted/placed symbols & externs
+    // 5a. Pre-pass: assign dfg_sym_id for all emitted/placed symbols & externs
     mov x19, 0
     ldr x20, [x28, kyogre.ST_SYM_LEN]
     ldr x21, [sp, 296]          // sym_map*
-    mov x22, 0                  // kdbg_sym_id counter
+    mov x22, 0                  // dfg_sym_id counter
 .wk_sm_lp:
     cmp x19, x20
     b.ge .wk_sm_d
@@ -2805,7 +2805,7 @@ write_kdbg_file:
     ldr x20, [x28, kyogre.ST_CONTRACT_LEN]
     cbz x20, .wk_ctd
     ldr x4, [sp, 344]
-    orr x4, x4, KDBG_FLG_HAS_CONTRACTS
+    orr x4, x4, DFG_FLG_HAS_CONTRACTS
     str x4, [sp, 344]
 .wk_ctlp:
     cmp x19, x20
@@ -2817,7 +2817,7 @@ write_kdbg_file:
     // Find matching raw symbol by (mod_idx, sym_name)
     ldr x22, [x21, kyogre.CT_MOD]
     ldr x23, [x21, kyogre.CT_NAME]
-    mov x24, KDBG_NONE          // matched kdbg sym_id
+    mov x24, DFG_NONE          // matched dfg sym_id
     mov x25, 0                  // req_cpu_tier
     mov x26, 0                  // raw sym loop
     ldr x27, [x28, kyogre.ST_SYM_LEN]
@@ -3046,7 +3046,7 @@ write_kdbg_file:
     // section_id
     mov x25, 0
     ldr x6, [x21, kyogre.SM_REG_IDX]
-    ldr x5, [x28, kyogre.ST_KDBG_ELF]
+    ldr x5, [x28, kyogre.ST_DFG_ELF]
     cbz x5, .wk_sy_secd
     cmp x6, 0
     b.lt .wk_sy_secd
@@ -3082,7 +3082,7 @@ write_kdbg_file:
     bl db_u32                   // 0x18 mod_id
     ldr x1, [x21, kyogre.SM_REG_IDX]
     cmp x1, 0
-    mov x4, KDBG_NONE
+    mov x4, DFG_NONE
     csel x1, x4, x1, lt
     add x0, sp, 144
     bl db_u32                   // 0x1C region_id
@@ -3108,7 +3108,7 @@ write_kdbg_file:
 
     // 0x30 parent_sym_id
     ldr x5, [x21, kyogre.SM_PARENT]
-    mov x1, KDBG_NONE
+    mov x1, DFG_NONE
     cmp x5, 0
     b.lt .wk_syp_wr
     cmp x5, x20
@@ -3135,7 +3135,7 @@ write_kdbg_file:
     ldr x20, [x28, kyogre.ST_FRAMES_LEN]
     cbz x20, .wk_frd
     ldr x4, [sp, 344]
-    orr x4, x4, KDBG_FLG_HAS_FRAMES
+    orr x4, x4, DFG_FLG_HAS_FRAMES
     str x4, [sp, 344]
     ldr x21, [x28, kyogre.ST_FRAMES_BUF]
 .wk_frlp:
@@ -3147,7 +3147,7 @@ write_kdbg_file:
     bl resolve_file_id
     mov x23, x0                 // file_id
     ldr x5, [x22, RF_SCOPE]
-    mov x24, KDBG_NONE
+    mov x24, DFG_NONE
     cmp x5, 0
     b.lt .wk_frs_ok
     ldr x6, [x28, kyogre.ST_SYM_LEN]
@@ -3197,8 +3197,8 @@ write_kdbg_file:
 
     // ---- 7a. RAW MODE RANGES ----
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_KDBG_RLEN]
-    ldr x21, [x28, kyogre.ST_KDBG_RANGES]
+    ldr x20, [x28, kyogre.ST_DFG_RLEN]
+    ldr x21, [x28, kyogre.ST_DFG_RANGES]
 .wk_rr_lp:
     cmp x19, x20
     b.ge .wk_rr_d
@@ -3218,9 +3218,9 @@ write_kdbg_file:
     // ---- 7b. ELF64-OBJ SECTIONS + RANGES ----
 .wk_elf_ranges:
     ldr x4, [sp, 344]
-    orr x4, x4, KDBG_FLG_ELF_SECTIONS
+    orr x4, x4, DFG_FLG_ELF_SECTIONS
     str x4, [sp, 344]
-    ldr x21, [x28, kyogre.ST_KDBG_ELF]
+    ldr x21, [x28, kyogre.ST_DFG_ELF]
     cbz x21, .wk_resv
 
     ldr x22, [x21, ELFS_SECS]
@@ -3239,7 +3239,7 @@ write_kdbg_file:
     madd x20, x19, x5, x22      // ElfSec*
 
     // Find reg_id matching shndx == x19
-    mov x6, KDBG_NONE
+    mov x6, DFG_NONE
     mov x7, 0
 .wk_freg:
     cmp x7, x25
@@ -3266,7 +3266,7 @@ write_kdbg_file:
     ldr w8, [x27, x19, lsl 2]   // reloc_count
     cbz w8, .wk_sc_nr
     ldr x9, [sp, 344]
-    orr x9, x9, KDBG_FLG_HAS_RELOCS
+    orr x9, x9, DFG_FLG_HAS_RELOCS
     str x9, [sp, 344]
 .wk_sc_nr:
     add x0, sp, 216
@@ -3363,8 +3363,8 @@ write_kdbg_file:
 
     // User region x6: emit all recorded RecRanges belonging to region x6
     ldr x8, [x20, elf64_obj.ES_OFFSET] // sec_foff
-    ldr x9, [x28, kyogre.ST_KDBG_RANGES]
-    ldr x10, [x28, kyogre.ST_KDBG_RLEN]
+    ldr x9, [x28, kyogre.ST_DFG_RANGES]
+    ldr x10, [x28, kyogre.ST_DFG_RLEN]
     mov x11, 0
 .wk_er_ur:
     cmp x11, x10
@@ -3484,7 +3484,7 @@ write_kdbg_file:
     add x9, x9, 1
     str x9, [sp, 320]
 
-    // 8. Build RESERVATIONS table (first collect REG_ATTR_ADDRESS reserves, then serialize ST_KDBG_RESV)
+    // 8. Build RESERVATIONS table (first collect REG_ATTR_ADDRESS reserves, then serialize ST_DFG_RESV)
 .wk_resv:
     mov x19, 0
     ldr x20, [x28, kyogre.ST_REG_LEN]
@@ -3524,8 +3524,8 @@ write_kdbg_file:
     b .wk_ar_lp
 .wk_ar_d:
     mov x19, 0
-    ldr x20, [x28, kyogre.ST_KDBG_RESV_LEN]
-    ldr x21, [x28, kyogre.ST_KDBG_RESV]
+    ldr x20, [x28, kyogre.ST_DFG_RESV_LEN]
+    ldr x21, [x28, kyogre.ST_DFG_RESV]
 .wk_rvlp:
     cmp x19, x20
     b.ge .wk_rvd
@@ -3536,7 +3536,7 @@ write_kdbg_file:
     // section_id from reg_idx if ELF
     mov x24, 0
     ldr x6, [x22, RR_REG]
-    ldr x5, [x28, kyogre.ST_KDBG_ELF]
+    ldr x5, [x28, kyogre.ST_DFG_ELF]
     cbz x5, .wk_rv_sd
     cmp x6, 0
     b.lt .wk_rv_sd
@@ -3586,7 +3586,7 @@ write_kdbg_file:
     bl db_u32                   // 0x20 mod_id
     ldr x1, [x22, RR_REG]
     cmp x1, 0
-    mov x4, KDBG_NONE
+    mov x4, DFG_NONE
     csel x1, x4, x1, lt
     add x0, sp, 120
     bl db_u32                   // 0x24 region_id
@@ -3613,15 +3613,15 @@ write_kdbg_file:
     str x2, [sp, 648]           // shrg_cnt
     cbz x0, .wk_no_sh_flg
     ldr x5, [sp, 344]
-    orr x5, x5, KDBG_FLG_HAS_SHADERS
+    orr x5, x5, DFG_FLG_HAS_SHADERS
     str x5, [sp, 344]
 .wk_no_sh_flg:
 
-    // 9. Assemble final KDBG file in outbuf ([sp+240])
+    // 9. Assemble final Defogger file in outbuf ([sp+240])
     ldr x4, [x28, kyogre.ST_GC_ENABLED]
     cbz x4, .wk_no_gc
     ldr x5, [sp, 344]
-    orr x5, x5, KDBG_FLG_GC_ENABLED
+    orr x5, x5, DFG_FLG_GC_ENABLED
     str x5, [sp, 344]
 .wk_no_gc:
 
@@ -3659,13 +3659,13 @@ write_kdbg_file:
 
     // Write 80-byte header
     add x0, sp, 240
-    movi x1, KDBG_MAGIC
+    movi x1, DFG_MAGIC
     bl db_u32                   // 0x00 magic
     add x0, sp, 240
-    mov x1, KDBG_VERSION
+    mov x1, DFG_VERSION
     bl db_u16                   // 0x04 version
     add x0, sp, 240
-    mov x1, KDBG_HDR_SIZE
+    mov x1, DFG_HDR_SIZE
     bl db_u16                   // 0x06 header_size
     add x0, sp, 240
     ldr x1, [sp, 344]
@@ -3706,14 +3706,14 @@ write_kdbg_file:
     bl db_bytes                 // 0x30 image_hash[32]
 
     // Compute payload start offset = 80 + table_count * 32 (already 8-byte aligned)
-    mov x20, KDBG_DIR_SIZE
+    mov x20, DFG_DIR_SIZE
     madd x20, x19, x20, xzr
-    add x20, x20, KDBG_HDR_SIZE // cur_off
+    add x20, x20, DFG_HDR_SIZE // cur_off
 
     // Helper macro-like sequence: emit dir entry for each present table
     // 1. STRINGS
     add x0, sp, 240
-    mov x1, KDBG_TBL_STRINGS
+    mov x1, DFG_TBL_STRINGS
     mov x2, x20
     ldr x3, [sp, 0 + DB_LEN]
     mov x4, x3                  // count = byte size
@@ -3723,41 +3723,41 @@ write_kdbg_file:
 
     // 2. FILES
     add x0, sp, 240
-    mov x1, KDBG_TBL_FILES
+    mov x1, DFG_TBL_FILES
     mov x2, x20
     ldr x3, [sp, 24 + DB_LEN]
     ldr x4, [x28, kyogre.ST_MOD_LEN]
-    mov x5, KDBG_FILE_SZ
+    mov x5, DFG_FILE_SZ
     bl emit_dir_entry
     mov x20, x0
 
     // 3. REGIONS
     add x0, sp, 240
-    mov x1, KDBG_TBL_REGIONS
+    mov x1, DFG_TBL_REGIONS
     mov x2, x20
     ldr x3, [sp, 48 + DB_LEN]
     ldr x4, [x28, kyogre.ST_REG_LEN]
-    mov x5, KDBG_REGION_SZ
+    mov x5, DFG_REGION_SZ
     bl emit_dir_entry
     mov x20, x0
 
     // 4. EXPANSIONS
     add x0, sp, 240
-    mov x1, KDBG_TBL_EXPANSIONS
+    mov x1, DFG_TBL_EXPANSIONS
     mov x2, x20
     ldr x3, [sp, 72 + DB_LEN]
     ldr x4, [x28, kyogre.ST_EXP_LEN]
-    mov x5, KDBG_EXP_SZ
+    mov x5, DFG_EXP_SZ
     bl emit_dir_entry
     mov x20, x0
 
     // 5. RANGES
     add x0, sp, 240
-    mov x1, KDBG_TBL_RANGES
+    mov x1, DFG_TBL_RANGES
     mov x2, x20
     ldr x3, [sp, 96 + DB_LEN]
     ldr x4, [sp, 320]
-    mov x5, KDBG_RANGE_SZ
+    mov x5, DFG_RANGE_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3765,21 +3765,21 @@ write_kdbg_file:
     ldr x4, [sp, 328]
     cbz x4, .wk_d_sym
     add x0, sp, 240
-    mov x1, KDBG_TBL_RESERVATIONS
+    mov x1, DFG_TBL_RESERVATIONS
     mov x2, x20
     ldr x3, [sp, 120 + DB_LEN]
-    mov x5, KDBG_RESV_SZ
+    mov x5, DFG_RESV_SZ
     bl emit_dir_entry
     mov x20, x0
 
 .wk_d_sym:
     // 7. SYMBOLS
     add x0, sp, 240
-    mov x1, KDBG_TBL_SYMBOLS
+    mov x1, DFG_TBL_SYMBOLS
     mov x2, x20
     ldr x3, [sp, 144 + DB_LEN]
     ldr x4, [sp, 312]
-    mov x5, KDBG_SYM_SZ
+    mov x5, DFG_SYM_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3787,10 +3787,10 @@ write_kdbg_file:
     ldr x4, [x28, kyogre.ST_CONTRACT_LEN]
     cbz x4, .wk_d_fr
     add x0, sp, 240
-    mov x1, KDBG_TBL_CONTRACTS
+    mov x1, DFG_TBL_CONTRACTS
     mov x2, x20
     ldr x3, [sp, 168 + DB_LEN]
-    mov x5, KDBG_CONTRACT_SZ
+    mov x5, DFG_CONTRACT_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3799,10 +3799,10 @@ write_kdbg_file:
     ldr x4, [x28, kyogre.ST_FRAMES_LEN]
     cbz x4, .wk_d_sc
     add x0, sp, 240
-    mov x1, KDBG_TBL_FRAMES
+    mov x1, DFG_TBL_FRAMES
     mov x2, x20
     ldr x3, [sp, 192 + DB_LEN]
-    mov x5, KDBG_FRAME_SZ
+    mov x5, DFG_FRAME_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3811,10 +3811,10 @@ write_kdbg_file:
     ldr x4, [sp, 336]
     cbz x4, .wk_d_sh
     add x0, sp, 240
-    mov x1, KDBG_TBL_SECTIONS
+    mov x1, DFG_TBL_SECTIONS
     mov x2, x20
     ldr x3, [sp, 216 + DB_LEN]
-    mov x5, KDBG_SECTION_SZ
+    mov x5, DFG_SECTION_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3823,10 +3823,10 @@ write_kdbg_file:
     ldr x4, [sp, 632]
     cbz x4, .wk_d_shr
     add x0, sp, 240
-    mov x1, KDBG_TBL_SHADERS
+    mov x1, DFG_TBL_SHADERS
     mov x2, x20
     ldr x3, [sp, 560 + DB_LEN]
-    mov x5, KDBG_SHADER_SZ
+    mov x5, DFG_SHADER_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3835,10 +3835,10 @@ write_kdbg_file:
     ldr x4, [sp, 640]
     cbz x4, .wk_d_shrg
     add x0, sp, 240
-    mov x1, KDBG_TBL_SHADER_RANGES
+    mov x1, DFG_TBL_SHADER_RANGES
     mov x2, x20
     ldr x3, [sp, 584 + DB_LEN]
-    mov x5, KDBG_SHRANGE_SZ
+    mov x5, DFG_SHRANGE_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3847,10 +3847,10 @@ write_kdbg_file:
     ldr x4, [sp, 648]
     cbz x4, .wk_pay
     add x0, sp, 240
-    mov x1, KDBG_TBL_SHADER_REGS
+    mov x1, DFG_TBL_SHADER_REGS
     mov x2, x20
     ldr x3, [sp, 608 + DB_LEN]
-    mov x5, KDBG_SHREG_SZ
+    mov x5, DFG_SHREG_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3973,8 +3973,8 @@ write_kdbg_file:
     ldr x2, [sp, 240 + DB_LEN]
     str x2, [x1, 0x28]
 
-    // Write file to ST_KDBG_PATH
-    ldr x0, [x28, kyogre.ST_KDBG_PATH]
+    // Write file to ST_DEFOGGER_PATH
+    ldr x0, [x28, kyogre.ST_DEFOGGER_PATH]
     bl sys.write_file
 
     add sp, sp, 656

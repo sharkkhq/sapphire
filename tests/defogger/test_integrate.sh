@@ -144,7 +144,7 @@ fi
 
 echo "== 4. Kscript: cond (native JIT), eval, assert, source/-x .ks exit status =="
 nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" \
-    --map "${SCRATCH}/basic.map" --kdbg "${SCRATCH}/basic.kdbg" \
+    --map "${SCRATCH}/basic.map" --defogger "${SCRATCH}/basic.defogger" \
     "${ROOT}/tests/defogger/fixtures/cpu/basic.asm" -o "${SCRATCH}/basic"
 chmod +x "${SCRATCH}/basic"
 

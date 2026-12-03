@@ -11,7 +11,7 @@ import "align.asm" as aln
 import "../contract/types.asm" as ct
 import "../replay/schema.asm" as rsc
 import "../replay/delta_codec.asm" as dcod
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
 import "../arch/x86/types.asm" as x86t
@@ -932,13 +932,13 @@ diff_slice_trace:
     mov dword [rsp + 1040], 1   // deltas_sorted = 1
     mov qword [rsp + 1048], 0   // prev_delta_step = 0
 
-    // Image org/size from KdbgView
+    // Image org/size from DefoggerView
     mov r12, qword [rsp + 920]
-    mov r13, qword [r12 + dt.SliceSideIn.kdbg_view]
-    mov rcx, qword [r13 + kdbg.KdbgView.image_org]
+    mov r13, qword [r12 + dt.SliceSideIn.dfg_view]
+    mov rcx, qword [r13 + sidecar.DefoggerView.image_org]
     add rcx, qword [r12 + dt.SliceSideIn.load_bias]
     mov qword [rsp + 992], rcx
-    mov rcx, qword [r13 + kdbg.KdbgView.image_size]
+    mov rcx, qword [r13 + sidecar.DefoggerView.image_size]
     mov qword [rsp + 1000], rcx
 
     // ---- Pass 1: Scan KTR v1 file chunks ----
@@ -1720,31 +1720,31 @@ diff_slice_trace:
     mov dword [r8 + dt.SliceNode.line], 0
     inc dword [rsp + 972]
 
-    // Resolve KDBG provenance (file_hash, line, sym_hash, sym_name_ptr)
+    // Resolve DFGR provenance (file_hash, line, sym_hash, sym_name_ptr)
     push r8
     mov r12, qword [rsp + 928]  // shifted by +8 -> [rsp+928] is in_ptr
-    mov r13, qword [r12 + dt.SliceSideIn.kdbg_view]
+    mov r13, qword [r12 + dt.SliceSideIn.dfg_view]
     mov rdi, r13
     xor esi, esi
     mov rdx, rbp
     sub rdx, qword [r12 + dt.SliceSideIn.load_bias]
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     pop r8
     test rax, rax
     jz .p2_res_sym
-    mov ecx, dword [rax + kdbg.RNG_LINE]
+    mov ecx, dword [rax + sidecar.RNG_LINE]
     mov dword [r8 + dt.SliceNode.line], ecx
-    mov edx, dword [rax + kdbg.RNG_FILE_ID]
-    cmp edx, kdbg.KDBG_NONE
+    mov edx, dword [rax + sidecar.RNG_FILE_ID]
+    cmp edx, sidecar.DFG_NONE
     je .p2_res_sym
-    cmp rdx, qword [r13 + kdbg.KdbgView.files_cnt]
+    cmp rdx, qword [r13 + sidecar.DefoggerView.files_cnt]
     jae .p2_res_sym
-    imul rax, rdx, kdbg.KDBG_FILE_SZ
-    add rax, qword [r13 + kdbg.KdbgView.files_ptr]
+    imul rax, rdx, sidecar.DFG_FILE_SZ
+    add rax, qword [r13 + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rax + 0]
     push r8
     mov rdi, r13
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .p2_fhash_pop
     mov rdi, rax
@@ -1758,17 +1758,17 @@ diff_slice_trace:
 .p2_res_sym:
     push r8
     mov r12, qword [rsp + 928]
-    mov r13, qword [r12 + dt.SliceSideIn.kdbg_view]
+    mov r13, qword [r12 + dt.SliceSideIn.dfg_view]
     mov rdi, r13
     xor esi, esi
     mov rdx, rbp
     sub rdx, qword [r12 + dt.SliceSideIn.load_bias]
-    call kdbg.find_sym_by_addr
+    call sidecar.find_sym_by_addr
     test rax, rax
     jz .p2_sym_pop
-    mov esi, dword [rax + kdbg.SYM_NAME_STR]
+    mov esi, dword [rax + sidecar.SYM_NAME_STR]
     mov rdi, r13
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .p2_sym_pop
     pop r8

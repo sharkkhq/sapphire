@@ -1,5 +1,5 @@
 // tools/defogger/ui/gui_driver.asm — Standalone Pure-Assembly CPU-Rendered Wayland GUI Driver (`defogger-gui`)
-// Opens a KTR trace (+ .kidx, optional .kdbg, .khd, code/source) offline and runs the
+// Opens a KTR trace (+ .kidx, optional .defogger, .khd, code/source) offline and runs the
 // CPU-rendered Wayland GUI (wl_shm triple buffering, damage regions, frame callbacks, HiDPI)
 // or `--bench` 1920x1080 CPU rasterization benchmark.
 // Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/gui_driver.asm -o defogger-gui
@@ -28,7 +28,7 @@ import "../trace/writer.asm" as wr
 import "../trace/reader.asm" as rdr
 import "../trace/index.asm" as idx
 import "../trace/linux_io.asm" as lio
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../arch/x86/types.asm" as t
 import "../arch/x86/tables.asm" as tbl
 import "../arch/x86/decode.asm" as x86d
@@ -88,7 +88,7 @@ emit gui.rodata
 align 8
 s_f_ktr:        byte "--ktr", 0
 s_f_kidx:       byte "--kidx", 0
-s_f_kdbg:       byte "--kdbg", 0
+s_f_dfg:       byte "--defogger", 0
 s_f_code:       byte "--code", 0
 s_f_src:        byte "--src", 0
 s_f_khd:        byte "--khd", 0
@@ -116,7 +116,7 @@ s_ttf_paths:
     qword s_ttf_p0, s_ttf_p1, s_ttf_p2, s_ttf_p3, s_ttf_p4, s_ttf_p5, 0
 
 s_title:        byte "Defogger GUI", 0
-s_usage:        byte "Usage: defogger-gui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--width W] [--height H] [--scale N] [--app-id ID] [--bench]", 10, 0
+s_usage:        byte "Usage: defogger-gui [--ktr FILE] [--kidx FILE] [--defogger FILE] [--code FILE] [--src FILE] [--khd FILE] [--width W] [--height H] [--scale N] [--app-id ID] [--bench]", 10, 0
 s_err_wl:       byte "defogger-gui: failed to open Wayland display", 10, 0
 s_font_pfx:     byte "defogger-gui: font=", 0
 S_FONT_PFX_LEN  = $ - s_font_pfx - 1
@@ -284,7 +284,7 @@ emit wr.text
 emit rdr.text
 emit idx.text
 emit lio.text
-emit kdbg.text
+emit sidecar.text
 emit x86d.text
 emit x86f.text
 emit a64d.text
@@ -1091,7 +1091,7 @@ _start:
     lea rsi, [rel s_f_kidx]
     call cstr_eq
     test eax, eax
-    jz .a_kdbg
+    jz .a_dfg
     add r15, 1
     cmp r15, r12
     jae .args_done
@@ -1099,9 +1099,9 @@ _start:
     mov [rel g_kidx_path], rax
     jmp .a_next
 
-.a_kdbg:
+.a_dfg:
     mov rdi, rbx
-    lea rsi, [rel s_f_kdbg]
+    lea rsi, [rel s_f_dfg]
     call cstr_eq
     test eax, eax
     jz .a_code
@@ -1109,7 +1109,7 @@ _start:
     cmp r15, r12
     jae .args_done
     mov rax, [r13 + r15 * 8]
-    mov [rel g_kdbg_path], rax
+    mov [rel g_dfg_path], rax
     jmp .a_next
 
 .a_code:
@@ -1459,33 +1459,33 @@ _start:
 .ld_src:
     mov rdi, [rel g_src_path]
     test rdi, rdi
-    jz .ld_kdbg
+    jz .ld_dfg
     lea rsi, [rel g_tmp_len]
     call load_entire_file
     test rax, rax
-    jz .ld_kdbg
+    jz .ld_dfg
     mov [rel g_off_model + off.OfflineModel.src_buf], rax
     mov rcx, [rel g_tmp_len]
     mov [rel g_off_model + off.OfflineModel.src_len], rcx
 
-.ld_kdbg:
-    mov rdi, [rel g_kdbg_path]
+.ld_dfg:
+    mov rdi, [rel g_dfg_path]
     test rdi, rdi
     jz .ld_khd
     lea rsi, [rel g_tmp_len]
     call load_entire_file
     test rax, rax
     jz .ld_khd
-    lea rdi, [rel g_kdbg_view]
+    lea rdi, [rel g_dfg_view]
     mov rsi, rax
     mov rdx, [rel g_tmp_len]
-    call kdbg.parse
+    call sidecar.parse
     test rax, rax
     js .ld_khd
-    lea rax, [rel g_kdbg_view]
-    mov [rel g_off_model + off.OfflineModel.kdbg_view], rax
-    mov dword [rel g_off_model + off.OfflineModel.has_kdbg], 1
-    mov rcx, [rax + kdbg.KdbgView.image_org]
+    lea rax, [rel g_dfg_view]
+    mov [rel g_off_model + off.OfflineModel.dfg_view], rax
+    mov dword [rel g_off_model + off.OfflineModel.has_dfg], 1
+    mov rcx, [rax + sidecar.DefoggerView.image_org]
     test rcx, rcx
     jz .ld_khd
     mov [rel g_off_model + off.OfflineModel.x86_code_base], rcx
@@ -1529,10 +1529,10 @@ _start:
     jz .ld_fonts
     mov rsi, rax
     mov rdx, [rel g_tmp_len]
-    mov r8d, kdbg.KDBG_NONE
-    cmp dword [rel g_off_model + off.OfflineModel.has_kdbg], 0
+    mov r8d, sidecar.DFG_NONE
+    cmp dword [rel g_off_model + off.OfflineModel.has_dfg], 0
     je .gui_gsh_bind
-    cmp qword [rel g_kdbg_view + kdbg.KdbgView.shaders_cnt], 0
+    cmp qword [rel g_dfg_view + sidecar.DefoggerView.shaders_cnt], 0
     je .gui_gsh_bind
     xor r8d, r8d
 .gui_gsh_bind:
@@ -1774,7 +1774,7 @@ align 16
 g_envp:          fill 8, 0
 g_ktr_path:      fill 8, 0
 g_kidx_path:     fill 8, 0
-g_kdbg_path:     fill 8, 0
+g_dfg_path:     fill 8, 0
 g_code_path:     fill 8, 0
 g_src_path:      fill 8, 0
 g_khd_path:      fill 8, 0
@@ -1802,7 +1802,7 @@ g_ktr_file:      fill lio.KtrLinuxFile.SIZE, 0
 g_kidx_file:     fill lio.KtrLinuxFile.SIZE, 0
 g_ktr_reader:    fill rdr.KtrReader.SIZE, 0
 g_kidx_reader:   fill idx.KidxReader.SIZE, 0
-g_kdbg_view:     fill kdbg.KdbgView.SIZE, 0
+g_dfg_view:     fill sidecar.DefoggerView.SIZE, 0
 g_off_model:     fill off.OfflineModel.SIZE, 0
 g_gui_app:       fill gui.GuiApp.SIZE, 0
 g_wl_win:        fill gwl.GuiWlWindow.SIZE, 0

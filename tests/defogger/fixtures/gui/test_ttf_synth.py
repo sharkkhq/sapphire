@@ -202,9 +202,9 @@ def build_synth_sfnt(use_fmt12: bool) -> bytes:
     return header + bytes(directory) + bytes(body)
 
 
-def probe(kdbgui: str, ttf_path: str, cp: int, gw: int, gh: int):
+def probe(dfg_gui: str, ttf_path: str, cp: int, gw: int, gh: int):
     res = subprocess.run(
-        [kdbgui, "--font", ttf_path, "--ttf-probe", str(cp), str(gw), str(gh)],
+        [dfg_gui, "--font", ttf_path, "--ttf-probe", str(cp), str(gw), str(gh)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -221,7 +221,7 @@ def main():
     if len(sys.argv) != 3:
         print("Usage: test_ttf_synth.py <defogger_gui_bin> <out_dir>", file=sys.stderr)
         sys.exit(2)
-    kdbgui, out_dir = sys.argv[1], sys.argv[2]
+    dfg_gui, out_dir = sys.argv[1], sys.argv[2]
 
     fmt4_bytes = build_synth_sfnt(use_fmt12=False)
     fmt12_bytes = build_synth_sfnt(use_fmt12=True)
@@ -233,7 +233,7 @@ def main():
     sha12 = hashlib.sha256(fmt12_bytes).hexdigest()
 
     # 1. Verify startup font path + SHA-256 reporting on stderr
-    r_m, err4 = probe(kdbgui, p4, 0x004D, 16, 32)
+    r_m, err4 = probe(dfg_gui, p4, 0x004D, 16, 32)
     expected_err4 = f"defogger-gui: font={p4} sha256={sha4}"
     assert err4 == expected_err4, f"Expected stderr {expected_err4!r}, got {err4!r}"
 
@@ -246,8 +246,8 @@ def main():
     # 3. Quadratic Bezier curve 'A' at 1.0x (8x16), 1.25x (10x20), 1.5x (12x24), 1.75x (14x28), 2.0x (16x32)
     prev_sum = 0
     for gw, gh in [(8, 16), (10, 20), (12, 24), (14, 28), (16, 32)]:
-        r_a, _ = probe(kdbgui, p4, 0x0041, gw, gh)
-        r_a2, _ = probe(kdbgui, p4, 0x0041, gw, gh)
+        r_a, _ = probe(dfg_gui, p4, 0x0041, gw, gh)
+        r_a2, _ = probe(dfg_gui, p4, 0x0041, gw, gh)
         assert r_a["gid"] == 1
         assert r_a["partial"] > 0, f"Expected AA partial coverage on quadratic Bezier at {gw}x{gh}: {r_a}"
         assert r_a["solid"] > 0, f"Expected solid interior on 'A' at {gw}x{gh}: {r_a}"
@@ -256,22 +256,22 @@ def main():
         prev_sum = r_a["sum"]
 
     # 4. Compound glyph 'É' (U+00C9, gid 5) combines base 'A' + shifted accent bar
-    r_a16, _ = probe(kdbgui, p4, 0x0041, 16, 32)
-    r_e16, _ = probe(kdbgui, p4, 0x00C9, 16, 32)
+    r_a16, _ = probe(dfg_gui, p4, 0x0041, 16, 32)
+    r_e16, _ = probe(dfg_gui, p4, 0x00C9, 16, 32)
     assert r_e16["gid"] == 5
     assert r_e16["sum"] > r_a16["sum"], f"Compound 'É' must have more coverage than base 'A': {r_e16} vs {r_a16}"
     assert r_e16["nonzero"] > r_a16["nonzero"]
 
     # 5. Box drawing '─' (U+2500, gid 3) in cmap fmt 4 AND astral U+1F600 (gid 3) in cmap fmt 12
-    r_box4, _ = probe(kdbgui, p4, 0x2500, 16, 32)
-    r_ast12, err12 = probe(kdbgui, p12, 0x1F600, 16, 32)
+    r_box4, _ = probe(dfg_gui, p4, 0x2500, 16, 32)
+    r_ast12, err12 = probe(dfg_gui, p12, 0x1F600, 16, 32)
     assert err12 == f"defogger-gui: font={p12} sha256={sha12}"
     assert r_box4["gid"] == 3 and r_ast12["gid"] == 3
     assert r_box4["sha256"] == r_ast12["sha256"], "cmap fmt4 & fmt12 must rasterize identical gid 3 identically"
     assert r_box4["solid"] == 16 * 4, f"Expected exact 16x4=64 solid px for horizontal bar, got {r_box4}"
 
     # 6. Missing glyph (U+E000 -> gid 0) renders exact tofu box (inset x=1..gw-2, y=2..gh-3, alpha=220)
-    r_tofu, _ = probe(kdbgui, p12, 0xE000, 16, 32)
+    r_tofu, _ = probe(dfg_gui, p12, 0xE000, 16, 32)
     exp_border_px = 2 * (16 - 2) + 2 * (32 - 6)  # top+bottom + left+right walls = 28 + 52 = 80
     assert r_tofu["gid"] == 0
     assert r_tofu["nonzero"] == exp_border_px, f"Tofu box px {r_tofu['nonzero']} != {exp_border_px}"

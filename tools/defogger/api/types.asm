@@ -143,7 +143,7 @@ struct SymTable
 end
 assert SymTable.SIZE == 16
 
-// ---- Provenance Interface (--list / future .kdbg) ----
+// ---- Provenance Interface (--list / future .defogger) ----
 MAX_PROV_ENTRIES = 2048
 
 struct ProvEntry
@@ -161,7 +161,7 @@ struct ProvTable
     entries: u64                // +0  pointer to ProvEntry[cap]
     cap:     u32                // +8
     count:   u32                // +12
-    kind:    u32                // +16 0=none, 1=listing, 2=kdbg (future)
+    kind:    u32                // +16 0=none, 1=listing, 2=defogger (future)
     _pad0:   u32                // +20
 end
 assert ProvTable.SIZE == 24

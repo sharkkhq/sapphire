@@ -20,7 +20,7 @@ The following are observations from this checkout, not assumptions from the proj
 |---|---|
 | `src/kyogre.asm` builds natively for the host via `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) in the root `Makefile`. (Originally, before the portable toolchain migration, it was AArch64-only.) | The assembler's **implementation host ABI** (`HOST_ABI`) is independent of its output target (`--arch`/`--abi`). On x86-64 hosts, `./kyogre` runs natively without QEMU. |
 | `src/x86_dis.asm` and `src/a64_dis.asm` are coupled to assembler-side state/output helpers. | Defogger uses standalone native structured decoder libraries in `tools/defogger/arch/{x86,a64,gpu}/` rather than coupling to assembler internals. |
-| `src/debug_info.asm` (`--kdbg`, `--path-prefix-map`) emits post-layout, post-GC `.kdbg` v1 sidecars (with hash-indexed string interning via `str_intern_ht`), read by `tools/defogger/provenance/kdbg.asm`. | Authoritative binary provenance (CPU + GPU shaders) without fragile listing text parsing. |
+| `src/debug_info.asm` (`--defogger`, `--path-prefix-map`) emits post-layout, post-GC `.defogger` v1 sidecars (with hash-indexed string interning via `str_intern_ht`), read by `tools/defogger/provenance/sidecar.asm`. | Authoritative binary provenance (CPU + GPU shaders) without fragile listing text parsing. |
 | `src/core_emit.asm` limits displayed instruction-byte columns; listings can abbreviate long encodings. | A listing is a source-location hint, not an authoritative source of all instruction bytes. Read actual ELF/raw bytes and verify file identity. |
 | `docs/assembly-guidance.md` specifies defined/preserved/unspecified/undefined contract states and source-machine-effect links. | Runtime validation must match existing contract semantics; snapshots alone cannot prove input definedness. |
 | `std/README.md` specifies zero-byte imports, explicit `emit`, caller-owned state, AAPCS64/SysV native ABI, and raw Linux errors. | Use the same ownership and composition model. Native ABI calling conventions do not imply linking libc. |
@@ -365,7 +365,7 @@ Differential debugging compares **declared semantic observations**, not equal PC
 
 ### 4.1 Provenance required
 
-Propose a versioned `.kdbg` sidecar, optional read-only embedded section later:
+Propose a versioned `.defogger` sidecar, optional read-only embedded section later:
 
 ```text
 build_content_hash, assembler_version/options, target ISA/ABI/GPU,
@@ -380,7 +380,7 @@ optional explicit user semantic anchors.
 
 Generate it **after** relaxation, GC, import selection, frame lowering, and shader lowering. A source line can emit zero, one, or many instructions; a template can instantiate multiple times. Distinguish the definition site, instantiation site, and include chain. Keep a provenance DAG rather than a single line number. Verify executable hash and load bias; wrong/stale source must be visibly rejected.
 
-M0 imports `--list`/`--map` locations conservatively, with binary hashes and module+line identity. Native disassembly reads actual bytes. Later `.kdbg` removes text parsing fragility; no assumption that a current `--map` already encodes all these fields.
+M0 imports `--list`/`--map` locations conservatively, with binary hashes and module+line identity. Native disassembly reads actual bytes. Later `.defogger` removes text parsing fragility; no assumption that a current `--map` already encodes all these fields.
 
 For generated PM4, source origin has two meanings: the instruction that wrote a command buffer, and the higher-level submit/draw intent. Capture writer PC + buffer span/version where available; add explicit origin records only in an authorized instrumented build. A GPU fetch address does not on its own reveal the CPU source line that authored it.
 
@@ -782,7 +782,7 @@ tools/defogger/
   decode/{tables,packet,register,protocol,expr}.asm
   desc/{schema,check,pack}.asm
   descriptions/{amd_rdna2,amd_rdna3,adreno_a7xx,pc,arm}.asm
-  provenance/{listing,kdbg,resolve}.asm
+  provenance/{listing,sidecar,resolve}.asm
   contract/{metadata,activation,check,dataflow}.asm
   script/{lexer,compile,verify,vm,words}.asm
   diff/{anchors,align,normalize,compare}.asm
@@ -855,7 +855,7 @@ All shipped executables use direct W^X ELF64 emission (`std/abi/elf64.asm`) with
 | Milestone | Usable increment / deliverables | Acceptance tests | Dependencies | Rough size |
 |---|---|---|---|---|
 | **M0 — native vertical slice** | Native x86-64 freestanding headless CLI; launch + single-thread attach; stop/continue; explicit SW/HW execution breakpoint; `si`; GP regs; bounded RAM reads; map/load-bias handling; listing-backed source provenance; baseline native x86 decode/verified listing display with safe unknown-byte fallback; effect ledger; `caps`. | Own Kyogre ELF loop/store/call fixture: break→regs→step→memory→source; breakpoint restoration/PC semantics; application SIGTRAP; page-boundary reads; attach denial; detach state/bytes; no interpreter/shared-library runtime; no GPU/display. | Usable assembler execution path and assembly ELF fixture; **no** trace DB or GUI prerequisite. | 5–9 KLOC; 4–7 weeks. |
-| **M1 — reliable control + remote** | Task/exec/signal state machine; xstate/SIMD; data watchpoints; first TUI; RSP client + bounded target XML; QEMU x86/A64 and x86 16/32 modes as decoded targets; versioned `.kdbg` export/import; register/ABI descriptors. | Multi-thread stop coherence, clone/exec/lifecycle, overlapping BP/watch limits, signals, RSP transcripts + real headless QEMU, source GC/relaxation/template cases, known xstate vectors. | M0 target/API contracts. `.kdbg` exporter can start independently once schema agreed. | 8–14 KLOC; 6–10 weeks. |
+| **M1 — reliable control + remote** | Task/exec/signal state machine; xstate/SIMD; data watchpoints; first TUI; RSP client + bounded target XML; QEMU x86/A64 and x86 16/32 modes as decoded targets; versioned `.defogger` export/import; register/ABI descriptors. | Multi-thread stop coherence, clone/exec/lifecycle, overlapping BP/watch limits, signals, RSP transcripts + real headless QEMU, source GC/relaxation/template cases, known xstate vectors. | M0 target/API contracts. `.defogger` exporter can start independently once schema agreed. | 8–14 KLOC; 6–10 weeks. |
 | **M2 — scalable history** | KTR append/read/recovery; column batches + raw/RLE/delta codec; metadata/loss; rebuildable KIDX; PC/source/address postings; LOD timeline; offline `seek/find/lastwrite`; packet raw attachment; import/export minimal Perfetto. | Crash-tail recovery at every chunk boundary, malformed files, exact canonical round trip, missing evidence queries, long-interval LOD, worker-count determinism; opt-in 1e9-event warm navigation benchmark. | M0 API/state IDs; capture adapters can remain mocks. M1 helps real captures but is not a trace-format dependency. | 10–18 KLOC; 8–12 weeks. |
 | **M3 — trustworthy reverse reference** | Fixed-private-RAM single-step audit recorder; register/page images/deltas; exact offline reverse for declared coverage; assembly QEMU observation plugin; controlled single-core QEMU record/replay controller and snapshot seeks. | Reverse to each known store and first fault; registers/pages agree with forward oracle; attempted≠retired; missing memory delta rejects exactness; QEMU replay hashes match and output is isolated. | M2 trace/snapshot core; M1 RSP; pinned external QEMU. Plugin and audit recorder can be independent lanes. | 7–12 KLOC; 6–10 weeks. |
 | **M4 — freestanding remote targets** | Tiny KDP x64/A64 stubs, UART framing/credits, per-core context, fault-safe memory access, hardware breakpoint/watchpoint adapters; host KDP client; optional RSP gateway. | Headless bare QEMU tests on both ISAs; full context restoration; nested exception and partial SMP stop; duplicate requests; transport loss; stop control survives trace flood; byte/RAM footprint budgets. | Frozen target API/KDP definitions from M0/M1. Can run in parallel with M2/M3; no trace DB required for basic stub. | 8–14 KLOC; 7–11 weeks. |
@@ -874,7 +874,7 @@ Freeze small schema documents and `api/` records first. Assign ownership boundar
 |---|---|---|
 | A: native control | `target/linux/`, `platform/linux/`, native integration fixtures | Target API, register IDs, effect/stop semantics |
 | B: trace database | `trace/`, `tests/defogger/*trace*`, navigation benchmarks | Event schema, address/entity IDs; mock captures sufficient |
-| C: metadata + CPU decode | `src/debug_info.asm` and narrow emit hook; `provenance/`; separate decoder files per target ISA | `.kdbg` schema, shared immutable ISA tables; one owner for any assembler hook |
+| C: metadata + CPU decode | `src/debug_info.asm` and narrow emit hook; `provenance/`; separate decoder files per target ISA | `.defogger` schema, shared immutable ISA tables; one owner for any assembler hook |
 | D: remote bare metal | `stub/x86_64/`, `stub/aarch64/`, `stub/common/`; host KDP framing owner agreed once | KDP target API; per-ISA stub implementers edit separate files |
 | E: RSP and external interop | `target/rsp/`, `adapters/qemu/`, recorded protocol fixtures | Target API; plugin ABI version independent of KDP |
 | F: hardware descriptions | `descriptions/`, `desc/`, `decode/` | KHD ABI and pure decode API; AMD/Adreno descriptions independent |

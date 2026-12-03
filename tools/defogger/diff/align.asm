@@ -1,14 +1,14 @@
 // tools/defogger/diff/align.asm — Layer 1: Pure-Logic Cross-Architecture Differential Engine
 // Extracts provenance anchors (contract boundaries, source lines, syscalls) from x86-64 and
-// AArch64 KTR v1 traces + KDBG v1 sidecars, normalizes ABI registers & ASLR addresses,
+// AArch64 KTR v1 traces + DFGR v1 sidecars, normalizes ABI registers & ASLR addresses,
 // aligns with bounded window (O(N*W)), and detects first divergence + transient reconvergence.
 // Zero OS calls, caller-owned buffers.
-// Dependencies: diff/types.asm, contract/types.asm, provenance/kdbg.asm, trace/{format,crc}.asm, std/mem.asm
+// Dependencies: diff/types.asm, contract/types.asm, provenance/sidecar.asm, trace/{format,crc}.asm, std/mem.asm
 // Regions: text
 
 import "types.asm" as dt
 import "../contract/types.asm" as ct
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
 import "std/mem.asm" as mem
@@ -197,7 +197,7 @@ diff_norm_syscall:
     mov eax, dt.NORM_SYS_EXIT_GROUP
     ret
 
-// diff_extract_anchors(rdi=KdbgView*, rsi=ktr_buf, rdx=ktr_len, rcx=anchors_out, r8=max_anchors, r9=load_bias) -> rax=count_or_-1
+// diff_extract_anchors(rdi=DefoggerView*, rsi=ktr_buf, rdx=ktr_len, rcx=anchors_out, r8=max_anchors, r9=load_bias) -> rax=count_or_-1
 // Parses KTR_CHUNK_REG_IMAGE chunks (both KX64 and KA64), emits CONTRACT_ENTRY, CONTRACT_EXIT,
 // and SOURCE_LINE provenance anchors with ABI-normalized and ASLR-normalized values.
 diff_extract_anchors:
@@ -231,7 +231,7 @@ diff_extract_anchors:
     //   [rsp+1688]     cur_line
     //   [rsp+1696]     cur_file_hash
 
-    mov rbx, rdi                // KdbgView*
+    mov rbx, rdi                // DefoggerView*
     mov qword [rsp + 1536], rsi
     mov qword [rsp + 1544], rdx
     mov qword [rsp + 1552], rcx
@@ -244,11 +244,11 @@ diff_extract_anchors:
     mov qword [rsp + 1624], 0   // last_file_hash = 0
     mov qword [rsp + 1632], 0   // seq = 0
 
-    movzx eax, byte [rbx + kdbg.KdbgView.arch]
+    movzx eax, byte [rbx + sidecar.DefoggerView.arch]
     mov qword [rsp + 1640], rax
-    mov rax, qword [rbx + kdbg.KdbgView.image_org]
+    mov rax, qword [rbx + sidecar.DefoggerView.image_org]
     mov qword [rsp + 1648], rax
-    mov rax, qword [rbx + kdbg.KdbgView.image_size]
+    mov rax, qword [rbx + sidecar.DefoggerView.image_size]
     mov qword [rsp + 1656], rax
 
     // Validate KTR header
@@ -339,21 +339,21 @@ diff_extract_anchors:
     xor esi, esi
     mov rdx, qword [rsp + 1672]
     sub rdx, qword [rsp + 1568]
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .ea_chk_exit
-    mov ecx, dword [rax + kdbg.RNG_LINE]
+    mov ecx, dword [rax + sidecar.RNG_LINE]
     mov qword [rsp + 1688], rcx
-    mov edx, dword [rax + kdbg.RNG_FILE_ID]
-    cmp edx, kdbg.KDBG_NONE
+    mov edx, dword [rax + sidecar.RNG_FILE_ID]
+    cmp edx, sidecar.DFG_NONE
     je .ea_chk_exit
-    cmp rdx, qword [rbx + kdbg.KdbgView.files_cnt]
+    cmp rdx, qword [rbx + sidecar.DefoggerView.files_cnt]
     jae .ea_chk_exit
-    imul rax, rdx, kdbg.KDBG_FILE_SZ
-    add rax, qword [rbx + kdbg.KdbgView.files_ptr]
+    imul rax, rdx, sidecar.DFG_FILE_SZ
+    add rax, qword [rbx + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rax + 0]    // path_str
     mov rdi, rbx
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .ea_chk_exit
     mov rdi, rax
@@ -463,25 +463,25 @@ diff_extract_anchors:
     xor esi, esi
     mov rdx, qword [rsp + 1672]
     sub rdx, qword [rsp + 1568]
-    call kdbg.find_sym_by_addr
+    call sidecar.find_sym_by_addr
     test rax, rax
     jz .ea_chk_line
     mov rcx, qword [rsp + 1672]
     sub rcx, qword [rsp + 1568]
-    cmp qword [rax + kdbg.SYM_ADDR], rcx
+    cmp qword [rax + sidecar.SYM_ADDR], rcx
     jne .ea_chk_line
 
     mov rdi, rbx
     mov rsi, rax
-    call kdbg.contract_by_sym
+    call sidecar.contract_by_sym
     test rax, rax
     jz .ea_chk_line
     mov r15, rax                // Contract*
 
     // Resolve contract name & hash
-    mov esi, dword [r15 + kdbg.CT_NAME_STR]
+    mov esi, dword [r15 + sidecar.CT_NAME_STR]
     mov rdi, rbx
-    call kdbg.get_string
+    call sidecar.get_string
     mov r13, rax                // name_ptr
     mov rdi, rax
     call diff_fnv1a
@@ -510,7 +510,7 @@ diff_extract_anchors:
     mov qword [r12 + DiffCallFrame.sym_name_ptr], r13
     mov eax, dword [rsp + 1688 + 8]
     mov dword [r12 + DiffCallFrame.entry_line], eax
-    mov rax, qword [r15 + kdbg.CT_OUT_GP]
+    mov rax, qword [r15 + sidecar.CT_OUT_GP]
     mov qword [r12 + DiffCallFrame.out_gp_mask], rax
 
 .ea_emit_entry:
@@ -545,7 +545,7 @@ diff_extract_anchors:
     mov qword [r12 + dt.DiffAnchor.sym_name_ptr], r13
 
     // Normalize ABI input registers per contract in_gp_mask
-    mov r13, qword [r15 + kdbg.CT_IN_GP]
+    mov r13, qword [r15 + sidecar.CT_IN_GP]
     cmp qword [rsp + 1640], dt.DIFF_ARCH_X86_64
     jne .ea_in_a64
     // SysV x64: arg0=rdi(7), arg1=rsi(6), arg2=rdx(2), arg3=rcx(1)

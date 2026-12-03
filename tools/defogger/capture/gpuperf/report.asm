@@ -123,7 +123,7 @@ s_sqtt_m_salu:    byte " SALU=", 0
 s_sqtt_m_vmem:    byte " VMEM=", 0
 s_sqtt_m_lds:     byte " LDS=", 0
 s_sqtt_m_wait:    byte " WAITCNT=", 0
-s_sqtt_attr_hdr:  byte "  kdbg attributed insts (first 8):", 10, 0
+s_sqtt_attr_hdr:  byte "  defogger attributed insts (first 8):", 10, 0
 s_sqtt_attr_pre:  byte "    pc=", 0
 s_sqtt_attr_ln:   byte " line=", 0
 s_sqtt_attr_st:   byte " stall=", 0
@@ -427,7 +427,7 @@ gpuperf_format_sqtt:
     call io.write_dec64
     call io.write_nl
 
-    // Print up to 8 .kdbg attributed instruction records
+    // Print up to 8 .defogger attributed instruction records
     mov r12, qword [rbx + gpabi.SqttDecodeState.insts_ptr]
     test r12, r12
     jz .fs_done
@@ -442,7 +442,7 @@ gpuperf_format_sqtt:
     mov rcx, r13
     imul rcx, rcx, gpabi.SqttInstRec.SIZE
     add rcx, r12
-    mov edx, dword [rcx + gpabi.SqttInstRec.kdbg_line]
+    mov edx, dword [rcx + gpabi.SqttInstRec.dfg_line]
     test edx, edx
     jz .fs_att_nxt
     cmp qword [rsp], 0
@@ -462,7 +462,7 @@ gpuperf_format_sqtt:
     lea rdi, [rel s_sqtt_attr_ln]
     call io.write_cstr
     mov rcx, qword [rsp]
-    mov edi, dword [rcx + gpabi.SqttInstRec.kdbg_line]
+    mov edi, dword [rcx + gpabi.SqttInstRec.dfg_line]
     call io.write_dec64
     lea rdi, [rel s_sqtt_attr_st]
     call io.write_cstr

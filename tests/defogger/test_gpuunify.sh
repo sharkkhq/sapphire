@@ -3,7 +3,7 @@
 # Offline tests (always run):
 #   1. Unified GPU entity model + SHA-256 auto shader association (no manual `gpu shader`)
 #   2. `info threads`, `thread w0`, `regs` (hex/f32/i32, EXEC filter, all lanes, HW_ID, TTMP, SHADER_REGS aliases)
-#   3. `where`, `list`, `disas` with .kdbg SHADER_RANGES provenance, `x` (mapped vs unavailable)
+#   3. `where`, `list`, `disas` with .defogger SHADER_RANGES provenance, `x` (mapped vs unavailable)
 #   4. Unified `gpu` command family (`gpu help`, `gpu complete`, `gpu shaders`, `gpu cwsr`, `gpu image`)
 #   5. Unified CPU+GPU timeline in `defogger-tui` (headless PTY) and `defogger-gui` (`--gpu-shader`)
 # Live opt-in test (`DEFOGGER_GPU_LIVE=1`):
@@ -34,35 +34,35 @@ if [ ! -x "$DEFOGGER" ]; then
     DEFOGGER="$SCRATCH/defogger"
 fi
 
-# Assemble kfd_spin.asm with --kdbg for real RDNA2 shader + SHADERS/SHADER_RANGES/SHADER_REGS tables
+# Assemble kfd_spin.asm with --defogger for real RDNA2 shader + SHADERS/SHADER_RANGES/SHADER_REGS tables
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
-    --kdbg "$SCRATCH/kfd_spin.kdbg" \
+    --defogger "$SCRATCH/kfd_spin.defogger" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
 
 # 1-4. Build realistic offline GFX10.3 CWSR fixture embedding exact kfd_spin RDNA2 shader bytes
 #      and verify every unified CLI command end-to-end through `defogger`.
-nice -n 10 python3 - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$SCRATCH/cwsr_fixture.bin" "$SCRATCH/kfd_spin_shader.bin" <<'PY'
+nice -n 10 python3 - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.defogger" "$SCRATCH/cwsr_fixture.bin" "$SCRATCH/kfd_spin_shader.bin" <<'PY'
 import struct, sys
 
-bin_path, kdbg_path, cwsr_out, sh_out = sys.argv[1:5]
+bin_path, dfg_path, cwsr_out, sh_out = sys.argv[1:5]
 img = open(bin_path, "rb").read()
-kdbg = open(kdbg_path, "rb").read()
+dfg = open(dfg_path, "rb").read()
 
-# Parse KDBG header + directory to locate RANGES (kind=5) and SHADERS (kind=11)
-magic, ver, hsz, flags, tcnt = struct.unpack_from("<4sHHII", kdbg, 0)
-assert magic == b"KDBG" and ver == 1
+# Parse DFGR header + directory to locate RANGES (kind=5) and SHADERS (kind=11)
+magic, ver, hsz, flags, tcnt = struct.unpack_from("<4sHHII", dfg, 0)
+assert magic == b"DFGR" and ver == 1
 tables = {}
 for i in range(tcnt):
-    kind, tflags, off, sz, cnt, esz = struct.unpack_from("<IIQQII", kdbg, hsz + i * 32)
+    kind, tflags, off, sz, cnt, esz = struct.unpack_from("<IIQQII", dfg, hsz + i * 32)
     tables[kind] = (off, sz, cnt, esz)
 
-assert 11 in tables and tables[11][2] >= 1, "kfd_spin.kdbg missing SHADERS table"
+assert 11 in tables and tables[11][2] >= 1, "kfd_spin.defogger missing SHADERS table"
 sh_off = tables[11][0]
-host_rng_idx = struct.unpack_from("<I", kdbg, sh_off + 0x18)[0]
-code_size = struct.unpack_from("<I", kdbg, sh_off + 0x20)[0]
+host_rng_idx = struct.unpack_from("<I", dfg, sh_off + 0x18)[0]
+code_size = struct.unpack_from("<I", dfg, sh_off + 0x20)[0]
 rng_off = tables[5][0] + host_rng_idx * 56
-file_off = struct.unpack_from("<Q", kdbg, rng_off + 0x08)[0]
+file_off = struct.unpack_from("<Q", dfg, rng_off + 0x08)[0]
 
 shader_bytes = img[file_off : file_off + code_size]
 assert len(shader_bytes) == code_size and code_size >= 16
@@ -143,7 +143,7 @@ open(cwsr_out, "wb").write(buf)
 PY
 
 OUT="$SCRATCH/offline_cli.out"
-nice -n 10 "$DEFOGGER" -g "$SCRATCH/kfd_spin.kdbg" \
+nice -n 10 "$DEFOGGER" -g "$SCRATCH/kfd_spin.defogger" \
     -ex "gpu help" \
     -ex "gpu complete s" \
     -ex "gpu image $SCRATCH/kfd_spin" \
@@ -172,9 +172,9 @@ def must(s, msg=""):
 
 must("GPU commands:", "gpu help")
 must("shaders submits suspend", "gpu complete s")
-must("gpu: indexed kdbg shaders=1", "gpu image")
+must("gpu: indexed defogger shaders=1", "gpu image")
 must("gpu: loaded offline CWSR waves=2", "gpu cwsr")
-must("gpu shaders: kdbg_indexed=1 mapped=1", "auto shader match via SHA-256")
+must("gpu shaders: dfg_indexed=1 mapped=1", "auto shader match via SHA-256")
 must("kfd_spin", "shader name in gpu shaders / info threads")
 must("W0 gpu=0 q=0 se=1 simd=1 slot=2 w32 exec=0x0000000000000005 pc=0x0000000010009010", "W0 entity row")
 must("W1 gpu=0 q=0 se=0 simd=2 slot=3 w32 exec=0x0000000000000003 pc=0x0000000010009000", "W1 entity row")
@@ -211,17 +211,17 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/defogger/de
 # Generate synthetic CPU+GPU KTR+KIDX trace using defogger-tui --gen-ktr
 nice -n 10 "$SCRATCH/defogger-tui" --gen-ktr "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" 128
 
-# Verify defogger-tui headless PTY with --gpu-shader + --kdbg + --khd renders RDNA2 shader + KHD packets
+# Verify defogger-tui headless PTY with --gpu-shader + --defogger + --khd renders RDNA2 shader + KHD packets
 nice -n 10 python3 -B - "$ROOT/tests/defogger/fixtures/ui" "$SCRATCH/defogger-tui" "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" \
-    "$SCRATCH/kfd_spin.kdbg" "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" \
+    "$SCRATCH/kfd_spin.defogger" "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" \
     "$SCRATCH/amd_pm4.khd" "$SCRATCH/kfd_spin_shader.bin" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 from pty_harness import PtySession
 
-tui_bin, ktr, kidx, kdbg, src, khd, gsh = sys.argv[2:9]
+tui_bin, ktr, kidx, defogger, src, khd, gsh = sys.argv[2:9]
 sess = PtySession(
-    [tui_bin, "--ktr", ktr, "--kidx", kidx, "--kdbg", kdbg, "--src", src, "--khd", khd, "--gpu-shader", gsh],
+    [tui_bin, "--ktr", ktr, "--kidx", kidx, "--defogger", defogger, "--src", src, "--khd", khd, "--gpu-shader", gsh],
     cols=120, rows=36
 )
 try:
@@ -241,10 +241,10 @@ finally:
 print("TUI_GPU_SHADER_AND_PACKETS_PASS")
 PY
 
-# Verify defogger-gui --bench runs cleanly with --gpu-shader + --khd + --kdbg
+# Verify defogger-gui --bench runs cleanly with --gpu-shader + --khd + --defogger
 nice -n 10 "$SCRATCH/defogger-gui" --bench --no-ttf \
     --ktr "$SCRATCH/gpu_tl.ktr" --kidx "$SCRATCH/gpu_tl.kidx" \
-    --kdbg "$SCRATCH/kfd_spin.kdbg" --src "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" \
+    --defogger "$SCRATCH/kfd_spin.defogger" --src "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" \
     --khd "$SCRATCH/amd_pm4.khd" --gpu-shader "$SCRATCH/kfd_spin_shader.bin" > "$SCRATCH/gui_gpu_bench.txt"
 kdb_assert_grep_file "$SCRATCH/gui_gpu_bench.txt" "view=timeline"
 kdb_assert_grep_file "$SCRATCH/gui_gpu_bench.txt" "view=packets"
@@ -262,7 +262,7 @@ elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
     skip=$((skip + 1))
 else
     for live_node in ${DEFOGGER_GPU_LIVE_NODES:-2}; do
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$DEFOGGER" "$live_node" <<'PY'
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.defogger" "$DEFOGGER" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path
 
@@ -325,7 +325,7 @@ def graceful_wait(proc, name, deadline_s=12.0, grace_s=5.0):
             time.sleep(0.05)
     raise RuntimeError(f"{name} (pid={proc.pid}) did not exit after SIGTERM/SIGINT; refusing to SIGKILL")
 
-spin_bin, kdbg_path, kdb_bin, live_node = sys.argv[1:5]
+spin_bin, defogger_path, kdb_bin, live_node = sys.argv[1:5]
 inf = subprocess.Popen([spin_bin, live_node], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 try:
     ready = inf.stdout.readline().decode("utf-8", errors="replace").strip()
@@ -335,7 +335,7 @@ try:
         raise AssertionError(f"unexpected kfd_spin output: {ready!r} rc={rc_inf} stderr={err!r}")
     kdb_p = subprocess.Popen(
         [kdb_bin,
-         "-g", kdbg_path,
+         "-g", defogger_path,
          "-ex", f"attach {inf.pid}",
          "-ex", f"gpu image {spin_bin}",
          "-ex", "gpu attach",

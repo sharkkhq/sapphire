@@ -46,7 +46,7 @@ CT_EVID_A64_SIMD          = 1 << 8
 CT_EVID_A64_SVE           = 1 << 9
 CT_EVID_A64_FP_FLAGS      = 1 << 10
 
-// ---- Contract Flag Bits (matches kdbg.asm CT_FLAGS / docs/defogger/kdbg-format.md) ----
+// ---- Contract Flag Bits (matches sidecar.asm CT_FLAGS / docs/defogger/defogger-format.md) ----
 CT_F_CLOB_FLAGS    = 1 << 0
 CT_F_HAS_STACK_MAX = 1 << 1
 CT_F_HAS_STACK_NET = 1 << 2
@@ -128,9 +128,9 @@ assert A64FpSveSnap.SIZE == 2064
 struct ContractActivation
     id:                   u32   // +0   1-based activation ID
     active:               u32   // +4   1=live, 0=free
-    contract_idx:         u32   // +8   index into KDBG CONTRACTS table
-    sym_id:               u32   // +12  index into KDBG SYMBOLS table
-    contract_ptr:         u64   // +16  pointer to KDBG Contract record
+    contract_idx:         u32   // +8   index into DFGR CONTRACTS table
+    sym_id:               u32   // +12  index into DFGR SYMBOLS table
+    contract_ptr:         u64   // +16  pointer to DFGR Contract record
     entry_va:             u64   // +24  runtime VA of function entry
     ret_addr:             u64   // +32  expected return VA ([entry_rsp])
     entry_rsp:            u64   // +40  RSP at entry (pointing to ret_addr)
@@ -182,17 +182,17 @@ struct ContractFinding
     actual:       u64   // +56 actual value (or exit value / observed depth)
     expected_hi:  u64   // +64 upper 64 bits (for vector diffs) or tier mask
     actual_hi:    u64   // +72 upper 64 bits (for vector diffs) or actual tier
-    contract_ptr: u64   // +80 pointer to KDBG Contract record
+    contract_ptr: u64   // +80 pointer to DFGR Contract record
     entry_va:     u64   // +88 activation entry VA
 end
 assert ContractFinding.SIZE == 96
 
 // ---- Engine Options (32 bytes) ----
 struct ContractOpts
-    load_bias:    u64   // +0  runtime load bias added to KDBG addr
+    load_bias:    u64   // +0  runtime load bias added to DFGR addr
     poison_bytes: u64   // +8  live stack poison window (0 = disabled)
     mode_exact:   u32   // +16 1 = offline exact trace, 0 = live entry/exit
-    filter_sym:   u32   // +20 KDBG sym_id filter, or 0xFFFFFFFF for all
+    filter_sym:   u32   // +20 DFGR sym_id filter, or 0xFFFFFFFF for all
     work_buf:     u64   // +24 caller-owned workspace (LiveWork* or ktr_buf)
 end
 assert ContractOpts.SIZE == 32
@@ -212,7 +212,7 @@ assert ContractStats.SIZE == 64
 
 // ---- Engine State (136 bytes, caller-owned) ----
 struct ContractEngine
-    kdbg_view:    u64   // +0   KdbgView*
+    dfg_view:    u64   // +0   DefoggerView*
     acts_buf:     u64   // +8   ContractActivation[max_acts]
     max_acts:     u32   // +16
     active_cnt:   u32   // +20  number of currently active activations

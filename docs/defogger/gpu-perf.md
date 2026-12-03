@@ -37,7 +37,7 @@ Sources audited:
 | `tools/defogger/descriptions/amd_perf_pm4.asm` | KHD | Compilable KHD v1 binary description (`amd_perf_pm4.khd`) for perf/SQTT/SPM PM4 streams |
 | `tools/defogger/capture/gpuperf/abi.asm` | Layer 0 | Ioctl numbers, KTR GPU perf event kinds (`24..27`), evidence classes, GFX10.3 selectors, SQTT token enums, structs |
 | `tools/defogger/capture/gpuperf/pm4_emit.asm` | Layer 1 | Freestanding PM4 builders for 13-slot counters, SQTT start/stop/wait, SPM setup/start/stop, and fixed-point counter math |
-| `tools/defogger/capture/gpuperf/sqtt_dec.asm` | Layer 1 | Freestanding GFX10.3 SQTT nibble-stream decoder (waves, per-SIMD occupancy, instruction categories, waitcnt/stalls) + `.kdbg` GPU provenance attribution |
+| `tools/defogger/capture/gpuperf/sqtt_dec.asm` | Layer 1 | Freestanding GFX10.3 SQTT nibble-stream decoder (waves, per-SIMD occupancy, instruction categories, waitcnt/stalls) + `.defogger` GPU provenance attribution |
 | `tools/defogger/capture/gpuperf/spm_dec.asm` | Layer 1 | Freestanding RLC SPM ring buffer decoder with overflow/alignment checks |
 | `tools/defogger/capture/gpuperf/ktr_emit.asm` | Layer 2 | Emits `EVT_GPU_COUNTER` (24), `EVT_GPU_WAVE` (11), `EVT_GPU_SQTT_INST` (25), `EVT_GPU_SPM_SAMPLE` (26) into KTR v1 |
 | `tools/defogger/capture/gpuperf/live.asm` | Layer 2 | Direct-syscall `amdgpu` render-node profiler (own submissions + ptrace tracee global & opt-in `--mutate-dispatch` CS-wrap recorded in `EffectLedger`) |
@@ -68,7 +68,7 @@ Defogger strictly separates GPU profiling evidence classes and never presents de
 - **KTR v1 events**:
   - `EVT_GPU_WAVE` (`11`): wave start/end intervals (`local_tick=start_cycle`, `addr=end_cycle`, `actor_id=(wgp<<8)|(simd<<5)|wid`) — directly consumed by `defogger-tui`/`defogger-gui` GPU timeline lanes.
   - `EVT_GPU_COUNTER` (`24`): 13 hardware counter slots (`GRBM`, `SQ`, `TCP`, `GL1C`, `GL2C`, `TA`, `SPI`) with explicit evidence class.
-  - `EVT_GPU_SQTT_INST` (`25`): per-instruction PC, stall cycles, category, duration, and `.kdbg` source line.
+  - `EVT_GPU_SQTT_INST` (`25`): per-instruction PC, stall cycles, category, duration, and `.defogger` source line.
   - `EVT_GPU_SPM_SAMPLE` (`26`): periodic SPM timestamped counter samples.
 - **Perfetto export (`gpu perf export <in.ktr> -o <out.pftrace>`)**: deterministic hand-encoded Protobuf emitting `TrackDescriptor`s for all 13 GPU counter tracks (`3000..3012`), 4 SIMD wave timeline lanes (`3100..3103`), and SPM (`3200`), plus `TrackEvent` counter and slice-begin/end packets.
 - **RGP `.rgp` export (Wave 8, Lane B — implemented)**:

@@ -959,7 +959,7 @@ write_object:
     b .shdr_loop
 
 .shdr_done:
-    ldr x0, [x28, kyogre.ST_KDBG_PATH]
+    ldr x0, [x28, kyogre.ST_DEFOGGER_PATH]
     cbz x0, .shdr_ok
     ldr x0, [sp, 72]            // secs_ptr
     ldr x1, [sp, 80]            // sec_len

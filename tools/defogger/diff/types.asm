@@ -24,7 +24,7 @@ ANCHOR_CONTRACT_EXIT  = 2
 ANCHOR_SOURCE_LINE    = 3
 ANCHOR_SYSCALL        = 4
 
-// ---- Architecture IDs (matches KDBG HDR_ARCH) ----
+// ---- Architecture IDs (matches DFGR HDR_ARCH) ----
 DIFF_ARCH_X86_64  = 0
 DIFF_ARCH_AARCH64 = 1
 
@@ -63,7 +63,7 @@ struct DiffAnchor
     val_count:    u32   // +48  number of valid canonical values in vals[0..3]
     val_mask:     u32   // +52  bitmask of which vals[] slots are populated
     vals:         u8[32] // +56..+87  4 * u64 normalized values
-    sym_name_ptr: u64   // +88  NUL-terminated name pointer (in KdbgView) or 0
+    sym_name_ptr: u64   // +88  NUL-terminated name pointer (in DefoggerView) or 0
 end
 assert DiffAnchor.SIZE == 96
 assert DiffAnchor.vals == 56
@@ -168,7 +168,7 @@ struct SliceNode
     pc:           u64   // +8   instruction PC
     file_hash:    u64   // +16  FNV-1a hash of source basename
     sym_hash:     u64   // +24  FNV-1a hash of enclosing symbol
-    sym_name_ptr: u64   // +32  NUL-terminated symbol name pointer (in KdbgView) or 0
+    sym_name_ptr: u64   // +32  NUL-terminated symbol name pointer (in DefoggerView) or 0
     val:          u64   // +40  ASLR-normalized post-step value produced
     old_val:      u64   // +48  ASLR-normalized pre-step value
     line:         u32   // +56  1-based source line
@@ -208,7 +208,7 @@ end
 
 // Input descriptor for diff_slice_trace (64 bytes)
 struct SliceSideIn
-    kdbg_view:   u64    // +0   KdbgView*
+    dfg_view:   u64    // +0   DefoggerView*
     ktr_buf:     u64    // +8   KTR buffer pointer
     ktr_len:     u64    // +16  KTR buffer byte length
     work:        u64    // +24  SliceWork*

@@ -23,13 +23,13 @@ if [ -n "$NON_PROVEN" ]; then
 fi
 echo "[PASS] defogger-perf built and all contracts PROVEN (0 findings, 0 UNPROVEN)"
 
-echo "=== [2/10] Assemble perf fixtures with --kdbg ==="
+echo "=== [2/10] Assemble perf fixtures with --defogger ==="
 for f in ptr_chase branch_misp compute_ipc tiny_exact mt_compute pie_compute; do
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 --kdbg "$OUT_DIR/$f.kdbg" -I . \
+    nice -n 10 "$KYOGRE" as --abi sysv_x64 --defogger "$OUT_DIR/$f.defogger" -I . \
         "tests/defogger/fixtures/perf/$f.asm" -o "$OUT_DIR/$f"
     chmod +x "$OUT_DIR/$f"
 done
-echo "[PASS] All 6 fixtures assembled with .kdbg sidecars"
+echo "[PASS] All 6 fixtures assembled with .defogger sidecars"
 
 echo "=== [3/7] Counting mode (stat) characteristics & multiplexing ==="
 STAT_CI=$("$DEFOGGER_PERF" stat -- "$OUT_DIR/compute_ipc")
@@ -126,10 +126,10 @@ LOAD_LINE=$(grep -n "PTR_CHASE_LOAD_LINE" tests/defogger/fixtures/perf/ptr_chase
 BR_LINE=$(grep -n "UNPREDICTABLE_BRANCH_LINE" tests/defogger/fixtures/perf/branch_misp.asm | cut -d: -f1)
 
 "$DEFOGGER_PERF" record -o "$OUT_DIR/ptr_chase.ktr" --period 200000 -- "$OUT_DIR/ptr_chase"
-REP_PC=$("$DEFOGGER_PERF" report -i "$OUT_DIR/ptr_chase.ktr" --kdbg "$OUT_DIR/ptr_chase.kdbg" --bin "$OUT_DIR/ptr_chase")
+REP_PC=$("$DEFOGGER_PERF" report -i "$OUT_DIR/ptr_chase.ktr" --defogger "$OUT_DIR/ptr_chase.defogger" --bin "$OUT_DIR/ptr_chase")
 
 "$DEFOGGER_PERF" record -o "$OUT_DIR/branch_misp.ktr" --period 100000 -- "$OUT_DIR/branch_misp"
-REP_BM=$("$DEFOGGER_PERF" report -i "$OUT_DIR/branch_misp.ktr" --kdbg "$OUT_DIR/branch_misp.kdbg" --bin "$OUT_DIR/branch_misp")
+REP_BM=$("$DEFOGGER_PERF" report -i "$OUT_DIR/branch_misp.ktr" --defogger "$OUT_DIR/branch_misp.defogger" --bin "$OUT_DIR/branch_misp")
 
 python3 - "$REP_PC" "$LOAD_LINE" "$REP_BM" "$BR_LINE" <<'PY'
 import re, sys
@@ -341,7 +341,7 @@ MT_MAIN_LINE=$(grep -n "MT_MAIN_HOT_LINE" tests/defogger/fixtures/perf/mt_comput
 MT_WORK_LINE=$(grep -n "MT_WORKER_HOT_LINE" tests/defogger/fixtures/perf/mt_compute.asm | cut -d: -f1)
 STAT_MT=$("$DEFOGGER_PERF" stat --core-only -- "$OUT_DIR/mt_compute")
 REC_MT=$("$DEFOGGER_PERF" record -o "$OUT_DIR/mt_compute.ktr" --period 100000 -- "$OUT_DIR/mt_compute")
-REP_MT=$("$DEFOGGER_PERF" report -i "$OUT_DIR/mt_compute.ktr" --kdbg "$OUT_DIR/mt_compute.kdbg" --bin "$OUT_DIR/mt_compute")
+REP_MT=$("$DEFOGGER_PERF" report -i "$OUT_DIR/mt_compute.ktr" --defogger "$OUT_DIR/mt_compute.defogger" --bin "$OUT_DIR/mt_compute")
 
 python3 - "$STAT_MT" "$REC_MT" "$REP_MT" "$MT_MAIN_LINE" "$MT_WORK_LINE" <<'PY'
 import re, sys
@@ -370,7 +370,7 @@ echo "[PASS] Multi-thread perf stat (inherit) and record/report (per-thread ring
 echo "=== [9/10] PIE/ASLR load bias recorded in KTR and used in attribution ==="
 PIE_LINE=$(grep -n "PIE_HOT_LINE" tests/defogger/fixtures/perf/pie_compute.asm | cut -d: -f1)
 "$DEFOGGER_PERF" record -o "$OUT_DIR/pie_compute.ktr" --period 100000 -- "$OUT_DIR/pie_compute"
-REP_PIE=$("$DEFOGGER_PERF" report -i "$OUT_DIR/pie_compute.ktr" --kdbg "$OUT_DIR/pie_compute.kdbg" --bin "$OUT_DIR/pie_compute")
+REP_PIE=$("$DEFOGGER_PERF" report -i "$OUT_DIR/pie_compute.ktr" --defogger "$OUT_DIR/pie_compute.defogger" --bin "$OUT_DIR/pie_compute")
 
 python3 - "$REP_PIE" "$PIE_LINE" <<'PY'
 import re, sys
@@ -388,7 +388,7 @@ assert "add r8, 0x7" in disas_sec and "xor r8, r9" in disas_sec, \
     f"PIE disassembly failed to decode user loop instructions via load bias:\n{disas_sec}"
 print(f"  pie_compute: ASLR load_bias={hex(bias)} attributed to pie_compute.asm:{pie_ln} with decoded disassembly")
 PY
-echo "[PASS] PIE/ASLR load bias recorded in KTR and used in .kdbg + disassembly attribution"
+echo "[PASS] PIE/ASLR load bias recorded in KTR and used in .defogger + disassembly attribution"
 
 echo "=== [10/10] Uncore PMU detection (amd_l3/amd_df/amd_uncore; never fail if absent) ==="
 python3 - "$STAT_MT" <<'PY'

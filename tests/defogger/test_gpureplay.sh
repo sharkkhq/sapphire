@@ -18,14 +18,14 @@ if [ ! -x "$KYOGRE" ]; then
     exit 1
 fi
 
-echo "==> 1. Build AMD KHD table, standalone defogger-gpurep driver, and shader-provenance .kdbg"
+echo "==> 1. Build AMD KHD table, standalone defogger-gpurep driver, and shader-provenance .defogger"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tools/defogger/replay/gpu_driver.asm" -o "$SCRATCH/defogger-gpurep"
 chmod +x "$SCRATCH/defogger-gpurep"
 
-nice -n 10 "$KYOGRE" as --arch x86 --kdbg "$SCRATCH/amd_sgemm_atomic.kdbg" -I "$ROOT" \
+nice -n 10 "$KYOGRE" as --arch x86 --defogger "$SCRATCH/amd_sgemm_atomic.defogger" -I "$ROOT" \
     "$ROOT/examples/gpu/amd_sgemm_atomic.asm" -o "$SCRATCH/amd_sgemm_atomic"
 chmod +x "$SCRATCH/amd_sgemm_atomic"
 
@@ -76,15 +76,15 @@ kdb_assert_grep_file "$SCRATCH/dry.out" "\[GPU_REPLAY\] dry-run ok"
 kdb_assert_grep_file "$SCRATCH/goto_dry.out" "\[GPU_GOTO\] submit=1 mode=dry-run"
 echo "    OK: offline plan, refusal, KHD state tracking, dispatch extraction, and GPU reverse dry-run passed"
 
-echo "==> 3. Offline differential: two-capture KHD packet alignment + typed f32 ULP tolerance + .kdbg provenance"
+echo "==> 3. Offline differential: two-capture KHD packet alignment + typed f32 ULP tolerance + .defogger provenance"
 # 3a. Identical captures match
 "$SCRATCH/defogger-gpurep" diff-cap "$SCRATCH/fx/valid_a.ktr" "$SCRATCH/fx/valid_a.ktr" --khd "$SCRATCH/amd_pm4.khd" --type f32 --ulp 0 > "$SCRATCH/dc_same.out"
 kdb_assert_grep_file "$SCRATCH/dc_same.out" "\[GPU_DIFF_CAP_MATCH\]"
 
-# 3b. Modified capture with --ulp 1 -> catches BOTH packet diff AND 2-ULP float diff + writer dispatch + .kdbg shader source
+# 3b. Modified capture with --ulp 1 -> catches BOTH packet diff AND 2-ULP float diff + writer dispatch + .defogger shader source
 set +e
 "$SCRATCH/defogger-gpurep" diff-cap "$SCRATCH/fx/valid_a.ktr" "$SCRATCH/fx/valid_b.ktr" \
-    --khd "$SCRATCH/amd_pm4.khd" --kdbg "$SCRATCH/amd_sgemm_atomic.kdbg" --type f32 --ulp 1 > "$SCRATCH/dc_ulp1.out"
+    --khd "$SCRATCH/amd_pm4.khd" --defogger "$SCRATCH/amd_sgemm_atomic.defogger" --type f32 --ulp 1 > "$SCRATCH/dc_ulp1.out"
 rc_d1=$?
 set -e
 [ "$rc_d1" -eq 1 ]
@@ -100,7 +100,7 @@ rc_d2=$?
 set -e
 [ "$rc_d2" -eq 1 ]
 kdb_assert_grep_file "$SCRATCH/dc_ulp2.out" "\[GPU_DIFF_CAP_DIFF\] pkt_diffs=1 buf_diffs=0"
-echo "    OK: offline two-capture KHD packet diff, f32 ULP tolerance, and writer/.kdbg attribution passed"
+echo "    OK: offline two-capture KHD packet diff, f32 ULP tolerance, and writer/.defogger attribution passed"
 
 # ============================================================================
 # Part B: Opt-In Live Dual-GPU Replay & Differential Suite (DEFOGGER_GPU_LIVE=1)
@@ -197,7 +197,7 @@ kdb_assert_grep_file "$SCRATCH/goto_live.out" "\[GPU_GOTO\] submit=0 status=ok v
 # 4e. Cross-GPU differential replay: gfx1032 (renderD128) vs gfx1036 (renderD129)
 run_live_locked "$SCRATCH/defogger-gpurep" diff-replay "$SCRATCH/sgemm.ktr" \
     --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 \
-    --khd "$SCRATCH/amd_pm4.khd" --kdbg "$SCRATCH/amd_sgemm_atomic.kdbg" --type u32 > "$SCRATCH/diff_dual.out"
+    --khd "$SCRATCH/amd_pm4.khd" --defogger "$SCRATCH/amd_sgemm_atomic.defogger" --type u32 > "$SCRATCH/diff_dual.out"
 cat "$SCRATCH/diff_dual.out"
 kdb_assert_grep_file "$SCRATCH/diff_dual.out" "\[GPU_DIFF_REPLAY_MATCH\] dev_a=0x00000000000073df dev_b=0x000000000000164e"
 

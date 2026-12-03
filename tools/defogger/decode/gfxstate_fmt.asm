@@ -2,7 +2,7 @@
 // Formats:
 //   - gfx_fmt_draws:        `gpu draws` (draw list + per-draw timeline with EOP timestamps)
 //   - gfx_fmt_draw_state:   `gpu draw <n> state` (full pipeline state, descriptors, preamble)
-//   - gfx_fmt_draw_shaders: `gpu draw <n> shaders` (VS/PS VAs, RSRC, user SGPRs, SHA-256, .kdbg source)
+//   - gfx_fmt_draw_shaders: `gpu draw <n> shaders` (VS/PS VAs, RSRC, user SGPRs, SHA-256, .defogger source)
 //   - gfx_fmt_draw_rt:      `gpu draw <n> rt` (CB_COLOR0..7 format, swizzle, DCC/FMASK, masks)
 //   - gfx_fmt_draw_depth:   `gpu draw <n> depth` (DB_Z/STENCIL base, format, swizzle, zfunc)
 //   - gfx_fmt_image:        `gpu image <va> [format]` (surface decode, DCC guard, pixel inspection)
@@ -13,7 +13,7 @@ bits 64
 
 import "../../../std/fmt.asm" as fmt
 import "../../../std/gpu/amd/gfx10_3d_regs.asm" as g3d
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../capture/gpu/state.asm" as gst
 import "../ui/gpuimg.asm" as gimg
 import "gfxstate.asm" as gxs
@@ -621,12 +621,12 @@ _gf_zfunc_name:
     lea rsi, [rel s_zf_6]
     jmp _gf_cstr
 
-// _gf_fmt_one_shader(rdi=GfxOutBuf*, rsi=stage_cstr, rdx=GfxShaderSnap*, rcx=KdbgView* nullable)
+// _gf_fmt_one_shader(rdi=GfxOutBuf*, rsi=stage_cstr, rdx=GfxShaderSnap*, rcx=DefoggerView* nullable)
 _gf_fmt_one_shader:
     frame save rbx, r12, r13, r14, r15, align 16
         mov rbx, rdi                // out
         mov r12, rdx                // GfxShaderSnap*
-        mov r13, rcx                // KdbgView*
+        mov r13, rcx                // DefoggerView*
 
         push rsi
         lea rsi, [rel s_sh_pre]
@@ -691,7 +691,7 @@ _gf_fmt_one_shader:
 
     .fs_chk_hash:
         test dword [r12 + gxs.GfxShaderSnap.flags], gxs.GFX_SH_F_HASH_VALID
-        jz .fs_chk_kdbg
+        jz .fs_chk_dfg
         mov rdi, rbx
         lea rsi, [rel s_sh_sha]
         call _gf_cstr
@@ -699,7 +699,7 @@ _gf_fmt_one_shader:
         xor r14d, r14d
     .fs_hlp:
         cmp r14d, 8
-        jae .fs_chk_kdbg
+        jae .fs_chk_dfg
         movzx r15d, byte [r12 + gxs.GfxShaderSnap.sha256 + r14]
         lea rax, [rel s_hex]
         mov ecx, r15d
@@ -716,14 +716,14 @@ _gf_fmt_one_shader:
         inc r14d
         jmp .fs_hlp
 
-    .fs_chk_kdbg:
-        test dword [r12 + gxs.GfxShaderSnap.flags], gxs.GFX_SH_F_KDBG_MATCHED
+    .fs_chk_dfg:
+        test dword [r12 + gxs.GfxShaderSnap.flags], gxs.GFX_SH_F_DFG_MATCHED
         jz .fs_nl1
         test r13, r13
         jz .fs_nl1
         mov rdi, r13
-        mov esi, dword [r12 + gxs.GfxShaderSnap.kdbg_shader_id]
-        call kdbg.shader_get
+        mov esi, dword [r12 + gxs.GfxShaderSnap.dfg_shader_id]
+        call sidecar.shader_get
         test rax, rax
         jz .fs_nl1
         mov r14, rax                // Shader*
@@ -731,22 +731,22 @@ _gf_fmt_one_shader:
         lea rsi, [rel s_sh_name]
         call _gf_cstr
         mov rdi, r13
-        mov esi, dword [r14 + kdbg.SH_NAME_STR]
-        call kdbg.get_string
+        mov esi, dword [r14 + sidecar.SH_NAME_STR]
+        call sidecar.get_string
         test rax, rax
         jz .fs_src
         mov rdi, rbx
         mov rsi, rax
         call _gf_cstr
     .fs_src:
-        mov eax, dword [r12 + gxs.GfxShaderSnap.kdbg_file_id]
-        cmp rax, qword [r13 + kdbg.KdbgView.files_cnt]
+        mov eax, dword [r12 + gxs.GfxShaderSnap.dfg_file_id]
+        cmp rax, qword [r13 + sidecar.DefoggerView.files_cnt]
         jae .fs_nl1
-        imul rax, rax, kdbg.KDBG_FILE_SZ
-        add rax, qword [r13 + kdbg.KdbgView.files_ptr]
-        mov esi, dword [rax + kdbg.FILE_PATH_STR]
+        imul rax, rax, sidecar.DFG_FILE_SZ
+        add rax, qword [r13 + sidecar.DefoggerView.files_ptr]
+        mov esi, dword [rax + sidecar.FILE_PATH_STR]
         mov rdi, r13
-        call kdbg.get_string
+        call sidecar.get_string
         test rax, rax
         jz .fs_nl1
         push rax
@@ -760,7 +760,7 @@ _gf_fmt_one_shader:
         mov sil, ':'
         call _gf_ch
         mov rdi, rbx
-        mov esi, dword [r12 + gxs.GfxShaderSnap.kdbg_line]
+        mov esi, dword [r12 + gxs.GfxShaderSnap.dfg_line]
         call _gf_dec
 
     .fs_nl1:
@@ -1315,11 +1315,11 @@ gfx_fmt_draw_state:
     end
     ret
 
-// gfx_fmt_draw_shaders(rdi=GfxDrawTable*, esi=draw_idx, rdx=KdbgView* nullable, rcx=out_buf, r8=out_cap) -> rax=bytes
+// gfx_fmt_draw_shaders(rdi=GfxDrawTable*, esi=draw_idx, rdx=DefoggerView* nullable, rcx=out_buf, r8=out_cap) -> rax=bytes
 gfx_fmt_draw_shaders:
     frame save rbx, r12, r13, r14, locals(ob: GfxOutBuf), align 16
         mov rbx, rdi
-        mov r14, rdx                // KdbgView*
+        mov r14, rdx                // DefoggerView*
         mov [rsp + frame.ob + GfxOutBuf.ptr], rcx
         mov [rsp + frame.ob + GfxOutBuf.cap], r8
         mov qword [rsp + frame.ob + GfxOutBuf.pos], 0

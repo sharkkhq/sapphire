@@ -6,9 +6,9 @@
 #      map every instruction to an exact (byte_off, byte_len) valid origin or GENERATED.
 #   2. Spot-checks known shader source lines, columns, expansion chains, and regalloc aliases.
 #   3. Validates emitted SPIR-V modules with spirv-val (when installed).
-#   4. Verifies byte-identical output with and without --kdbg across examples/gpu/*
+#   4. Verifies byte-identical output with and without --defogger across examples/gpu/*
 #      and aquarium (all 36 shaders, 100k+ GPU instructions).
-#   5. Verifies deterministic .kdbg output and strict rejection of corrupt GPU tables.
+#   5. Verifies deterministic .defogger output and strict rejection of corrupt GPU tables.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -92,37 +92,37 @@ sh_fs_spv:
 EOF
 
 nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_plain.bin"
-nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" --kdbg "$SCRATCH/multi1.kdbg" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_kdbg.bin"
-nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" --kdbg "$SCRATCH/multi2.kdbg" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_kdbg2.bin"
+nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" --defogger "$SCRATCH/multi1.defogger" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_defogger.bin"
+nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" --defogger "$SCRATCH/multi2.defogger" "$SCRATCH/multi_host.asm" -o "$SCRATCH/multi_defogger2.bin"
 
-cmp "$SCRATCH/multi_plain.bin" "$SCRATCH/multi_kdbg.bin"
-cmp "$SCRATCH/multi1.kdbg" "$SCRATCH/multi2.kdbg"
-echo "  multi_host: byte-identical binary & deterministic .kdbg"
+cmp "$SCRATCH/multi_plain.bin" "$SCRATCH/multi_defogger.bin"
+cmp "$SCRATCH/multi1.defogger" "$SCRATCH/multi2.defogger"
+echo "  multi_host: byte-identical binary & deterministic .defogger"
 
-OUT="$("$HARNESS" "$SCRATCH/multi_kdbg.bin" "$SCRATCH/multi1.kdbg")"
+OUT="$("$HARNESS" "$SCRATCH/multi_defogger.bin" "$SCRATCH/multi1.defogger")"
 echo "  harness: $OUT"
 kdb_assert_grep "$OUT" "OK shaders=9 "
 
 echo "=== [3/6] Spot-check known lines, expansion chains, regalloc aliases, & spirv-val ==="
-python3 - "$SCRATCH/multi_kdbg.bin" "$SCRATCH/multi1.kdbg" "$SCRATCH" <<'PYEOF'
+python3 - "$SCRATCH/multi_defogger.bin" "$SCRATCH/multi1.defogger" "$SCRATCH" <<'PYEOF'
 import struct, subprocess, shutil, sys, os
 
-bin_path, kdbg_path, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
+bin_path, defogger_path, scratch = sys.argv[1], sys.argv[2], sys.argv[3]
 bin_data = open(bin_path, "rb").read()
-kdbg_data = open(kdbg_path, "rb").read()
+defogger_data = open(defogger_path, "rb").read()
 
-magic, ver, hsz, flags, tcnt = struct.unpack_from("<4sHHII", kdbg_data, 0)
-assert magic == b"KDBG" and ver == 1 and hsz == 80
-assert (flags & 32) != 0, "KDBG_FLG_HAS_SHADERS not set"
+magic, ver, hsz, flags, tcnt = struct.unpack_from("<4sHHII", defogger_data, 0)
+assert magic == b"DFGR" and ver == 1 and hsz == 80
+assert (flags & 32) != 0, "DFG_FLG_HAS_SHADERS not set"
 
 tables = {}
 for i in range(tcnt):
-    kind, tflg, off, sz, cnt, esz = struct.unpack_from("<IIQQII", kdbg_data, 80 + i * 32)
+    kind, tflg, off, sz, cnt, esz = struct.unpack_from("<IIQQII", defogger_data, 80 + i * 32)
     tables[kind] = (off, sz, cnt, esz)
 
 assert 11 in tables and 12 in tables and 13 in tables
 s_off, s_sz, _, _ = tables[1]
-strings = kdbg_data[s_off:s_off + s_sz]
+strings = defogger_data[s_off:s_off + s_sz]
 def get_str(off):
     end = strings.index(b"\0", off)
     return strings[off:end].decode("utf-8")
@@ -131,20 +131,20 @@ def get_str(off):
 f_off, _, f_cnt, f_esz = tables[2]
 files = []
 for i in range(f_cnt):
-    pstr, nstr, mstr, ssz = struct.unpack_from("<IIII", kdbg_data, f_off + i * f_esz)
+    pstr, nstr, mstr, ssz = struct.unpack_from("<IIII", defogger_data, f_off + i * f_esz)
     files.append((get_str(pstr), get_str(mstr)))
 
 # Parse EXPANSIONS
 e_off, _, e_cnt, e_esz = tables[4]
 exps = []
 for i in range(e_cnt):
-    par, kind, col, fid, line, nstr, ecol, eflg, det = struct.unpack_from("<IHHIIIHHQ", kdbg_data, e_off + i * e_esz)
+    par, kind, col, fid, line, nstr, ecol, eflg, det = struct.unpack_from("<IHHIIIHHQ", defogger_data, e_off + i * e_esz)
     exps.append((par, kind, fid, line, get_str(nstr)))
 
 # Parse RANGES
 r_off, _, r_cnt, r_esz = tables[5]
 def get_host_range(idx):
-    return struct.unpack_from("<QQIIIIII", kdbg_data, r_off + idx * r_esz)
+    return struct.unpack_from("<QQIIIIII", defogger_data, r_off + idx * r_esz)
 
 # Parse SHADERS (80B)
 sh_off, _, sh_cnt, sh_esz = tables[11]
@@ -158,7 +158,7 @@ spirv_val = shutil.which("spirv-val")
 spv_checked = 0
 
 for sid in range(sh_cnt):
-    rec = struct.unpack_from("<IIIIIIIBBHIIIIIIIIIIII", kdbg_data, sh_off + sid * sh_esz)
+    rec = struct.unpack_from("<IIIIIIIBBHIIIIIIIIIIII", defogger_data, sh_off + sid * sh_esz)
     (s_id, name_s, mod_id, efid, eline, eexp, hrng, stage, tgt, sflg,
      csz, opcnt, fregs, cv4, lx, ly, lz, rng_st, rng_cnt, reg_st, reg_cnt, bstack) = rec
     name = get_str(name_s)
@@ -168,7 +168,7 @@ for sid in range(sh_cnt):
     lines_seen = set()
     exps_seen = set()
     for j in range(rng_st, rng_st + rng_cnt):
-        rrec = struct.unpack_from("<IIIIIIHHIIIII", kdbg_data, sr_off + j * sr_esz)
+        rrec = struct.unpack_from("<IIIIIIHHIIIII", defogger_data, sr_off + j * sr_esz)
         r_sid, boff, blen, irop, fid, line, col, ecol, exp_id, rflg, ost, ocnt, _ = rrec
         assert r_sid == sid
         if (rflg & 1) == 0:
@@ -194,7 +194,7 @@ for sid in range(sh_cnt):
     if tgt in (2, 3, 4, 5):
         aliases = {}
         for k in range(reg_st, reg_st + reg_cnt):
-            grec = struct.unpack_from("<IIIHBBIIII", kdbg_data, rg_off + k * rg_esz)
+            grec = struct.unpack_from("<IIIHBBIIII", defogger_data, rg_off + k * rg_esz)
             g_sid, soff, eoff, vreg, hw_cls, gflg, hw_reg, astr, _, _ = grec
             assert g_sid == sid and eoff > soff
             if vreg != 0xFFFF and astr != 0:
@@ -234,9 +234,9 @@ sh_blob:
 end
 EOF
 nice -n 10 "$KYOGRE" as --arch x86 --format elf64-obj -I "$SCRATCH" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_plain.o"
-nice -n 10 "$KYOGRE" as --arch x86 --format elf64-obj -I "$SCRATCH" --kdbg "$SCRATCH/obj.kdbg" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_kdbg.o"
-cmp "$SCRATCH/obj_plain.o" "$SCRATCH/obj_kdbg.o"
-OUT="$("$HARNESS" "$SCRATCH/obj_kdbg.o" "$SCRATCH/obj.kdbg")"
+nice -n 10 "$KYOGRE" as --arch x86 --format elf64-obj -I "$SCRATCH" --defogger "$SCRATCH/obj.defogger" "$SCRATCH/obj_shader.asm" -o "$SCRATCH/obj_defogger.o"
+cmp "$SCRATCH/obj_plain.o" "$SCRATCH/obj_defogger.o"
+OUT="$("$HARNESS" "$SCRATCH/obj_defogger.o" "$SCRATCH/obj.defogger")"
 echo "  elf64-obj harness: $OUT"
 kdb_assert_grep "$OUT" "OK shaders=1 "
 
@@ -252,9 +252,9 @@ for ex in \
     base="$(basename "$ex" .asm)"
     for tgt in amd_rdna2 amd_rdna3; do
         nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu "$tgt" -I "$ROOT" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}.bin"
-        nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu "$tgt" -I "$ROOT" --kdbg "$SCRATCH/${base}_${tgt}.kdbg" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}_k.bin"
+        nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu "$tgt" -I "$ROOT" --defogger "$SCRATCH/${base}_${tgt}.defogger" "$ROOT/$ex" -o "$SCRATCH/${base}_${tgt}_k.bin"
         cmp "$SCRATCH/${base}_${tgt}.bin" "$SCRATCH/${base}_${tgt}_k.bin"
-        out="$("$HARNESS" "$SCRATCH/${base}_${tgt}_k.bin" "$SCRATCH/${base}_${tgt}.kdbg")"
+        out="$("$HARNESS" "$SCRATCH/${base}_${tgt}_k.bin" "$SCRATCH/${base}_${tgt}.defogger")"
         echo "  $base ($tgt): $out"
     done
 done
@@ -266,9 +266,9 @@ for ex in \
     examples/gpu/adreno_hw_tex_pbr.asm; do
     base="$(basename "$ex" .asm)"
     nice -n 10 "$KYOGRE" as --arch aarch64 --gpu adreno_a7xx -I "$ROOT" "$ROOT/$ex" -o "$SCRATCH/${base}.bin"
-    nice -n 10 "$KYOGRE" as --arch aarch64 --gpu adreno_a7xx -I "$ROOT" --kdbg "$SCRATCH/${base}.kdbg" "$ROOT/$ex" -o "$SCRATCH/${base}_k.bin"
+    nice -n 10 "$KYOGRE" as --arch aarch64 --gpu adreno_a7xx -I "$ROOT" --defogger "$SCRATCH/${base}.defogger" "$ROOT/$ex" -o "$SCRATCH/${base}_k.bin"
     cmp "$SCRATCH/${base}.bin" "$SCRATCH/${base}_k.bin"
-    out="$("$HARNESS" "$SCRATCH/${base}_k.bin" "$SCRATCH/${base}.kdbg")"
+    out="$("$HARNESS" "$SCRATCH/${base}_k.bin" "$SCRATCH/${base}.defogger")"
     echo "  $base (adreno_a7xx): $out"
 done
 
@@ -276,13 +276,13 @@ done
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu amd_rdna2 --gc -I "$ROOT" -I "$ROOT/examples/gpu/aquarium_shaders" \
     "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_plain"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gpu amd_rdna2 --gc -I "$ROOT" -I "$ROOT/examples/gpu/aquarium_shaders" \
-    --kdbg "$SCRATCH/aquarium.kdbg" "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_kdbg"
-cmp "$SCRATCH/aquarium_plain" "$SCRATCH/aquarium_kdbg"
-out="$("$HARNESS" "$SCRATCH/aquarium_kdbg" "$SCRATCH/aquarium.kdbg")"
+    --defogger "$SCRATCH/aquarium.defogger" "$ROOT/examples/gpu/aquarium.asm" -o "$SCRATCH/aquarium_defogger"
+cmp "$SCRATCH/aquarium_plain" "$SCRATCH/aquarium_defogger"
+out="$("$HARNESS" "$SCRATCH/aquarium_defogger" "$SCRATCH/aquarium.defogger")"
 echo "  aquarium (amd_rdna2, --gc): $out"
 
 echo "=== [6/6] Corrupt GPU table rejection tests ==="
-python3 - "$SCRATCH/multi1.kdbg" "$SCRATCH" <<'PYEOF'
+python3 - "$SCRATCH/multi1.defogger" "$SCRATCH" <<'PYEOF'
 import struct, sys, os
 
 src = open(sys.argv[1], "rb").read()
@@ -297,26 +297,26 @@ for i in range(tcnt):
 b1 = bytearray(src)
 sh_off = tables[11][1]
 struct.pack_into("<I", b1, sh_off, 99)
-open(os.path.join(scratch, "bad_sid.kdbg"), "wb").write(b1)
+open(os.path.join(scratch, "bad_sid.defogger"), "wb").write(b1)
 
 # 2. Corrupt SHADER_RANGES byte_len = 0
 b2 = bytearray(src)
 sr_off = tables[12][1]
 struct.pack_into("<I", b2, sr_off + 8, 0)
-open(os.path.join(scratch, "bad_len0.kdbg"), "wb").write(b2)
+open(os.path.join(scratch, "bad_len0.defogger"), "wb").write(b2)
 
 # 3. Corrupt SHADER_RANGES overlapping byte_off
 b3 = bytearray(src)
 struct.pack_into("<I", b3, sr_off + 48 + 4, 0)
-open(os.path.join(scratch, "bad_overlap.kdbg"), "wb").write(b3)
+open(os.path.join(scratch, "bad_overlap.defogger"), "wb").write(b3)
 
 # 4. Corrupt SHADERS range_count out of bounds
 b4 = bytearray(src)
 struct.pack_into("<I", b4, sh_off + 0x40, 999999)
-open(os.path.join(scratch, "bad_rcnt.kdbg"), "wb").write(b4)
+open(os.path.join(scratch, "bad_rcnt.defogger"), "wb").write(b4)
 PYEOF
 
-for bad in bad_sid.kdbg bad_len0.kdbg bad_overlap.kdbg bad_rcnt.kdbg; do
+for bad in bad_sid.defogger bad_len0.defogger bad_overlap.defogger bad_rcnt.defogger; do
     REJ_OUT="$("$HARNESS" --check-reject "$SCRATCH/$bad")"
     kdb_assert_grep "$REJ_OUT" "REJECTED_OK" "check-reject $bad"
 done

@@ -40,17 +40,17 @@ st_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" selftest)"
 echo "$st_out"
 kdb_assert_grep "$st_out" 'GPUPERF_SELFTEST_PASS' "defogger-gpuperf selftest"
 
-echo "=== [4/9] Offline real-hardware SQTT decode + .kdbg GPU provenance attribution ==="
+echo "=== [4/9] Offline real-hardware SQTT decode + .defogger GPU provenance attribution ==="
 nice -n 10 "$KYOGRE" as --arch x86 --raw -I . \
-    --kdbg "$SCRATCH/bench_shaders.kdbg" \
+    --defogger "$SCRATCH/bench_shaders.defogger" \
     tests/defogger/fixtures/gpuperf/bench_shaders.asm -o "$SCRATCH/bench_shaders.bin"
 
 alu_sqtt="$(nice -n 10 "$SCRATCH/defogger-gpuperf" decode-sqtt \
     tests/defogger/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
-    --kdbg "$SCRATCH/bench_shaders.kdbg" --shader-id 0 --shader-base 0x20005000)"
+    --defogger "$SCRATCH/bench_shaders.defogger" --shader-id 0 --shader-base 0x20005000)"
 mem_sqtt="$(nice -n 10 "$SCRATCH/defogger-gpuperf" decode-sqtt \
     tests/defogger/fixtures/gpuperf/sqtt_gfx1032_mem.bin \
-    --kdbg "$SCRATCH/bench_shaders.kdbg" --shader-id 1 --shader-base 0x20005000)"
+    --defogger "$SCRATCH/bench_shaders.defogger" --shader-id 1 --shader-base 0x20005000)"
 
 kdb_assert_grep "$alu_sqtt" 'tt_version:     1' "alu sqtt tt_version"
 kdb_assert_grep "$alu_sqtt" 'packet_lost:    0' "alu sqtt packet_lost"
@@ -64,7 +64,7 @@ kdb_assert_grep "$mem_sqtt" 'line=48 ' "mem sqtt line 48"
 alu_vmem="$(echo "$alu_sqtt" | sed -n 's/.*VMEM=\([0-9]*\).*/\1/p')"
 mem_vmem="$(echo "$mem_sqtt" | sed -n 's/.*VMEM=\([0-9]*\).*/\1/p')"
 test "$mem_vmem" -gt $((alu_vmem * 50))
-echo "PASS: SQTT offline decode + .kdbg attribution (ALU VMEM=$alu_vmem vs MEM VMEM=$mem_vmem)"
+echo "PASS: SQTT offline decode + .defogger attribution (ALU VMEM=$alu_vmem vs MEM VMEM=$mem_vmem)"
 
 echo "=== [5/9] Offline real-hardware SPM ring decode ==="
 spm_out="$(nice -n 10 "$SCRATCH/defogger-gpuperf" decode-spm tests/defogger/fixtures/gpuperf/spm_gfx1032_alu.bin)"

@@ -1,8 +1,8 @@
-// tools/defogger/ui/model_offline.asm — Layer 2: Offline View-Model backed by real KTR/KIDX/.kdbg/KHD/x86/A64
+// tools/defogger/ui/model_offline.asm — Layer 2: Offline View-Model backed by real KTR/KIDX/.defogger/KHD/x86/A64
 // Zero OS calls, caller-owned buffers, 0 bytes emitted on import.
 // Implements UiModelVtable (model.asm) with O(log N) seeks, O(1) chunk-cached event scroll,
-// O(log B + width_px) LOD timeline queries, real x86-64 & AArch64 disassembly + .kdbg provenance,
-// real KHD/PM4 packet decoding with nested IB resolution, and real .kdbg contract inspection.
+// O(log B + width_px) LOD timeline queries, real x86-64 & AArch64 disassembly + .defogger provenance,
+// real KHD/PM4 packet decoding with nested IB resolution, and real .defogger contract inspection.
 
 if_arch x86_64
 else
@@ -15,7 +15,7 @@ import "../api/event.asm" as ev
 import "../trace/format.asm" as fmt
 import "../trace/reader.asm" as rdr
 import "../trace/index.asm" as idx
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../arch/x86/types.asm" as t
 import "../arch/x86/decode.asm" as x86d
 import "../arch/x86/format.asm" as x86f
@@ -52,8 +52,8 @@ struct OfflineModel
     ev_cache_lseq:   u64        // +56 last_seq of cached chunk
 
     // Provenance + Code + Source
-    kdbg_view:       u64        // +64 KdbgView* (0 if none)
-    has_kdbg:        u32        // +72
+    dfg_view:       u64        // +64 DefoggerView* (0 if none)
+    has_dfg:        u32        // +72
     isa_mode:        u32        // +76 ISA_X86_64 or ISA_A64
     x86_code:        u64        // +80 pointer to x86 code bytes
     x86_code_len:    u64        // +88
@@ -646,8 +646,8 @@ off_get_summary:
     mov dword [rsi + mdl.UiSummary.counter_count], 6
     mov eax, dword [rbx + OfflineModel.has_ktr]
     mov dword [rsi + mdl.UiSummary.has_ktr], eax
-    mov eax, dword [rbx + OfflineModel.has_kdbg]
-    mov dword [rsi + mdl.UiSummary.has_kdbg], eax
+    mov eax, dword [rbx + OfflineModel.has_dfg]
+    mov dword [rsi + mdl.UiSummary.has_dfg], eax
     mov eax, dword [rbx + OfflineModel.has_khd]
     mov dword [rsi + mdl.UiSummary.has_khd], eax
     mov eax, dword [rbx + OfflineModel.isa_mode]
@@ -671,8 +671,8 @@ off_get_summary:
 off_model_set_gpu_shader:
     push rbx
     mov rbx, rdi
-    mov rax, qword [rbx + OfflineModel.kdbg_view]
-    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.kdbg_view], rax
+    mov rax, qword [rbx + OfflineModel.dfg_view]
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.dfg_view], rax
     mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.code_ptr], rsi
     mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.code_len], rdx
     mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.base_va], rcx
@@ -829,33 +829,33 @@ off_get_source_row:
     call a64f.a64_format
     mov dword [r14 + mdl.UiSourceRow.disasm_len], eax
 
-    // ---- Provenance lookup via .kdbg ----
+    // ---- Provenance lookup via .defogger ----
 .gsr_prov:
-    cmp dword [rbx + OfflineModel.has_kdbg], 0
+    cmp dword [rbx + OfflineModel.has_dfg], 0
     je .gsr_ok
-    mov rdi, qword [rbx + OfflineModel.kdbg_view]
+    mov rdi, qword [rbx + OfflineModel.dfg_view]
     test rdi, rdi
     jz .gsr_ok
     mov rdx, qword [rsp + 288]      // addr
     xor esi, esi                    // section_id = 0
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .gsr_ok
-    mov r15, rax                    // KdbgRange*
-    mov eax, dword [r15 + kdbg.RNG_LINE]
+    mov r15, rax                    // DefoggerRange*
+    mov eax, dword [r15 + sidecar.RNG_LINE]
     test eax, eax
     jz .gsr_ok
     mov dword [r14 + mdl.UiSourceRow.file_line], eax
     mov dword [r14 + mdl.UiSourceRow.has_prov], 1
-    // File name from KDBG FILES table
-    mov ecx, dword [r15 + kdbg.RNG_FILE_ID]
-    mov rdi, qword [rbx + OfflineModel.kdbg_view]
-    cmp rcx, qword [rdi + kdbg.KdbgView.files_cnt]
+    // File name from DFGR FILES table
+    mov ecx, dword [r15 + sidecar.RNG_FILE_ID]
+    mov rdi, qword [rbx + OfflineModel.dfg_view]
+    cmp rcx, qword [rdi + sidecar.DefoggerView.files_cnt]
     jae .gsr_src_line
-    imul rcx, kdbg.KDBG_FILE_SZ
-    add rcx, qword [rdi + kdbg.KdbgView.files_ptr]
+    imul rcx, sidecar.DFG_FILE_SZ
+    add rcx, qword [rdi + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rcx]            // path_str
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .gsr_src_line
     // Elide filename from the left (up to 43 bytes/cols), preserving basename
@@ -1902,25 +1902,25 @@ off_get_contract_info:
     jnz .gci_z
     mov dword [r13 + mdl.UiContractInfo.check_status], mdl.CSTAT_NO_CONTRACT
 
-    cmp dword [rbx + OfflineModel.has_kdbg], 0
+    cmp dword [rbx + OfflineModel.has_dfg], 0
     je .gci_none
-    mov rdi, qword [rbx + OfflineModel.kdbg_view]
+    mov rdi, qword [rbx + OfflineModel.dfg_view]
     test rdi, rdi
     jz .gci_none
 
     xor esi, esi                    // section_id = 0
     mov rdx, r12                    // addr (pc)
-    call kdbg.find_sym_by_addr
+    call sidecar.find_sym_by_addr
     test rax, rax
     jz .gci_none
     mov r14, rax                    // sym*
 
     // Copy symbol name & address even if no contract
-    mov rax, qword [r14 + kdbg.SYM_ADDR]
+    mov rax, qword [r14 + sidecar.SYM_ADDR]
     mov qword [r13 + mdl.UiContractInfo.sym_addr], rax
-    mov rdi, qword [rbx + OfflineModel.kdbg_view]
-    mov esi, dword [r14 + kdbg.SYM_NAME_STR]
-    call kdbg.get_string
+    mov rdi, qword [rbx + OfflineModel.dfg_view]
+    mov esi, dword [r14 + sidecar.SYM_NAME_STR]
+    call sidecar.get_string
     test rax, rax
     jz .gci_chk_ct
     xor ecx, ecx
@@ -1937,47 +1937,47 @@ off_get_contract_info:
     mov dword [r13 + mdl.UiContractInfo.sym_name_len], ecx
 
 .gci_chk_ct:
-    mov rdi, qword [rbx + OfflineModel.kdbg_view]
+    mov rdi, qword [rbx + OfflineModel.dfg_view]
     mov rsi, r14
-    call kdbg.contract_by_sym
+    call sidecar.contract_by_sym
     test rax, rax
     jz .gci_none
-    mov r14, rax                    // KdbgContract*
+    mov r14, rax                    // DefoggerContract*
 
     mov dword [r13 + mdl.UiContractInfo.has_contract], 1
     mov dword [r13 + mdl.UiContractInfo.check_status], mdl.CSTAT_DECLARED
-    mov eax, dword [r14 + kdbg.CT_FLAGS]
+    mov eax, dword [r14 + sidecar.CT_FLAGS]
     mov dword [r13 + mdl.UiContractInfo.flags], eax
-    mov eax, dword [r14 + kdbg.CT_LINE]
+    mov eax, dword [r14 + sidecar.CT_LINE]
     mov dword [r13 + mdl.UiContractInfo.line], eax
-    mov rax, qword [r14 + kdbg.CT_IN_GP]
+    mov rax, qword [r14 + sidecar.CT_IN_GP]
     mov qword [r13 + mdl.UiContractInfo.in_gp], rax
-    mov rax, qword [r14 + kdbg.CT_IN_VEC]
+    mov rax, qword [r14 + sidecar.CT_IN_VEC]
     mov qword [r13 + mdl.UiContractInfo.in_vec], rax
-    mov rax, qword [r14 + kdbg.CT_OUT_GP]
+    mov rax, qword [r14 + sidecar.CT_OUT_GP]
     mov qword [r13 + mdl.UiContractInfo.out_gp], rax
-    mov rax, qword [r14 + kdbg.CT_OUT_VEC]
+    mov rax, qword [r14 + sidecar.CT_OUT_VEC]
     mov qword [r13 + mdl.UiContractInfo.out_vec], rax
-    mov rax, qword [r14 + kdbg.CT_CLOB_GP]
+    mov rax, qword [r14 + sidecar.CT_CLOB_GP]
     mov qword [r13 + mdl.UiContractInfo.clob_gp], rax
-    mov rax, qword [r14 + kdbg.CT_CLOB_VEC]
+    mov rax, qword [r14 + sidecar.CT_CLOB_VEC]
     mov qword [r13 + mdl.UiContractInfo.clob_vec], rax
-    mov rax, qword [r14 + kdbg.CT_STACK_MAX]
+    mov rax, qword [r14 + sidecar.CT_STACK_MAX]
     mov qword [r13 + mdl.UiContractInfo.stack_max], rax
-    mov rax, qword [r14 + kdbg.CT_STACK_NET]
+    mov rax, qword [r14 + sidecar.CT_STACK_NET]
     mov qword [r13 + mdl.UiContractInfo.stack_net], rax
-    mov rax, qword [r14 + kdbg.CT_REQ_TIER]
+    mov rax, qword [r14 + sidecar.CT_REQ_TIER]
     mov qword [r13 + mdl.UiContractInfo.req_tier], rax
 
     // File name
-    mov ecx, dword [r14 + kdbg.CT_FILE_ID]
-    mov rdi, qword [rbx + OfflineModel.kdbg_view]
-    cmp rcx, qword [rdi + kdbg.KdbgView.files_cnt]
+    mov ecx, dword [r14 + sidecar.CT_FILE_ID]
+    mov rdi, qword [rbx + OfflineModel.dfg_view]
+    cmp rcx, qword [rdi + sidecar.DefoggerView.files_cnt]
     jae .gci_ok
-    imul rcx, kdbg.KDBG_FILE_SZ
-    add rcx, qword [rdi + kdbg.KdbgView.files_ptr]
+    imul rcx, sidecar.DFG_FILE_SZ
+    add rcx, qword [rdi + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rcx]
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .gci_ok
     lea rdi, [r13 + mdl.UiContractInfo.file_name]

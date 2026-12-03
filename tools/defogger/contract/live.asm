@@ -2,12 +2,12 @@
 // Consumes tools/defogger/target/linux/{ptrace,breakpoints,memory,xstate}.asm read-only.
 // Zero hidden globals: all state lives in caller-owned LiveWork (passed via opts.work_buf).
 // Low overhead: installs software breakpoints ONLY at contracted entries + active return sites.
-// Dependencies: contract/{types,engine}.asm, provenance/kdbg.asm, target/linux/*, platform/linux/*
+// Dependencies: contract/{types,engine}.asm, provenance/sidecar.asm, target/linux/*, platform/linux/*
 // Regions: text
 
 import "types.asm" as ct
 import "engine.asm" as eng
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../api/types.asm" as kapi
 import "../core/effects.asm" as eff
 import "../target/linux/abi/ptrace_x64.asm" as pt
@@ -345,7 +345,7 @@ ct_live_del_ret_bp:
     pop rbx
     ret
 
-// ct_live_run(rdi=ContractEngine*, rsi=KdbgView*, rdx=bin_path, rcx=child_argv, r8=ContractOpts*) -> rax=0_ok_or_-1
+// ct_live_run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=bin_path, rcx=child_argv, r8=ContractOpts*) -> rax=0_ok_or_-1
 // opts.work_buf must point to a caller-owned LiveWork struct.
 ct_live_run:
     push rbx
@@ -368,7 +368,7 @@ ct_live_run:
     //   [rsp+560]      work* (LiveWork*)
 
     mov rbx, rdi                // ContractEngine*
-    mov r12, rsi                // KdbgView*
+    mov r12, rsi                // DefoggerView*
     mov qword [rsp + 528], rdx  // bin_path
     mov qword [rsp + 536], rcx  // child_argv
     mov qword [rsp + 520], r8   // opts*
@@ -415,7 +415,7 @@ ct_live_run:
 
     // Compute load bias
     mov edi, dword [r15 + LiveWork.ctx + kapi.TargetCtx.pid]
-    mov rsi, qword [r12 + kdbg.KdbgView.image_org]
+    mov rsi, qword [r12 + sidecar.DefoggerView.image_org]
     call io.compute_load_bias
     mov qword [rsp + 544], rax
     mov qword [rbx + ct.ContractEngine.load_bias], rax
@@ -427,7 +427,7 @@ ct_live_run:
     mov dword [rbx + ct.ContractEngine.mode_exact], 0
 
     // Install entry breakpoints for all contracted symbols (or filtered sym_id)
-    mov r13, qword [r12 + kdbg.KdbgView.contracts_cnt]
+    mov r13, qword [r12 + sidecar.DefoggerView.contracts_cnt]
     xor r14d, r14d              // ct_idx = 0
 .lr_bp_lp:
     cmp r14, r13
@@ -436,27 +436,27 @@ ct_live_run:
     cmp dword [r8 + LiveWork.entry_n], ct.CT_MAX_ENTRIES
     jae .lr_loop
 
-    imul r15, r14, kdbg.KDBG_CONTRACT_SZ
-    add r15, qword [r12 + kdbg.KdbgView.contracts_ptr]
-    mov eax, dword [r15 + kdbg.CT_SYM_ID]
-    cmp eax, kdbg.KDBG_NONE
+    imul r15, r14, sidecar.DFG_CONTRACT_SZ
+    add r15, qword [r12 + sidecar.DefoggerView.contracts_ptr]
+    mov eax, dword [r15 + sidecar.CT_SYM_ID]
+    cmp eax, sidecar.DFG_NONE
     je .lr_bp_nx
-    cmp rax, qword [r12 + kdbg.KdbgView.syms_cnt]
+    cmp rax, qword [r12 + sidecar.DefoggerView.syms_cnt]
     jae .lr_bp_nx
 
     mov rcx, qword [rsp + 520]
     mov edx, dword [rcx + ct.ContractOpts.filter_sym]
-    cmp edx, kdbg.KDBG_NONE
+    cmp edx, sidecar.DFG_NONE
     je .lr_bp_ok
     cmp eax, edx
     jne .lr_bp_nx
 
 .lr_bp_ok:
-    imul rcx, rax, kdbg.KDBG_SYM_SZ
-    add rcx, qword [r12 + kdbg.KdbgView.syms_ptr]
-    mov rsi, qword [rcx + kdbg.SYM_ADDR]
+    imul rcx, rax, sidecar.DFG_SYM_SZ
+    add rcx, qword [r12 + sidecar.DefoggerView.syms_ptr]
+    mov rsi, qword [rcx + sidecar.SYM_ADDR]
     add rsi, qword [rsp + 544]  // entry_va
-    mov r8, qword [rcx + kdbg.SYM_SIZE]
+    mov r8, qword [rcx + sidecar.SYM_SIZE]
     push rax                    // sym_id
     push rsi                    // entry_va
     push r8                     // sym_size
@@ -717,7 +717,7 @@ ct_live_run:
     test rcx, rcx
     jz .lr_en_retbp
     mov rax, qword [r15 + EntryBpRec.contract_ptr]
-    test dword [rax + kdbg.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
+    test dword [rax + sidecar.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
     jz .lr_en_retbp
 
     mov edi, dword [rbx + ct.ContractEngine.cur_tid]

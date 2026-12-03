@@ -435,7 +435,7 @@ w_emit_as:
     mov x21, x4
     cbz x2, .wea_nk
     adr x5, f_test
-    str x5, [x28, kyogre.ST_KDBG_PATH]
+    str x5, [x28, kyogre.ST_DEFOGGER_PATH]
 .wea_nk:
     str x3, [x28, kyogre.ST_GPU_NAME]
     mov x0, 4 * shdr.SD_SIZE

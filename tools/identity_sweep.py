@@ -2,7 +2,7 @@
 """Byte-identity sweep comparing OLD vs NEW kyogre binaries over a fixed corpus.
 
 Compares exit codes, stdout/stderr, and all emitted artifacts (-o, --map, --list,
---kdbg, --depfile, --expand, dis outputs, advise outputs, negative diagnostics)
+--defogger, --depfile, --expand, dis outputs, advise outputs, negative diagnostics)
 in parallel. Caches OLD outputs under .cache/identity_sweep/ keyed by
 (old_bin_sha256, transitive_input_hashes, flags) so repeat runs only execute NEW.
 """
@@ -131,10 +131,10 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
                 p = tmp_dir / "out.list"
                 cmd.extend(["--list", str(p)])
                 artifacts_spec["out.list"] = p
-            elif extra == "kdbg":
-                p = tmp_dir / "out.kdbg"
-                cmd.extend(["--kdbg", str(p)])
-                artifacts_spec["out.kdbg"] = p
+            elif extra == "defogger":
+                p = tmp_dir / "out.defogger"
+                cmd.extend(["--defogger", str(p)])
+                artifacts_spec["out.defogger"] = p
             elif extra == "depfile":
                 p = tmp_dir / "out.d"
                 cmd.extend(["--depfile", str(p)])

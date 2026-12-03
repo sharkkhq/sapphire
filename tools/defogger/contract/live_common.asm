@@ -8,7 +8,7 @@
 import "types.asm" as ct
 import "engine.asm" as eng
 import "live.asm" as live
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../api/types.asm" as kapi
 import "../target/common/types.asm" as ctgt
 import "../target/common/dispatch.asm" as disp
@@ -1168,7 +1168,7 @@ _clc_step_over_bp:
     ret
 
 // ============================================================================
-// ct_live_common_run(rdi=ContractEngine*, rsi=KdbgView*, rdx=TargetHandle*,
+// ct_live_common_run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=TargetHandle*,
 //                    rcx=ContractOpts*, r8=CommonLiveWork*) -> rax=0_ok_or_-1
 // ============================================================================
 ct_live_common_run:
@@ -1192,7 +1192,7 @@ ct_live_common_run:
     //   [rsp+208]      bp_id_tmp (u32), [rsp+212] arch (u32)
 
     mov rbx, rdi                // ContractEngine*
-    mov r12, rsi                // KdbgView*
+    mov r12, rsi                // DefoggerView*
     mov qword [rsp + 176], rdx  // TargetHandle*
     mov qword [rsp + 184], rcx  // ContractOpts*
     mov qword [rsp + 192], r8   // CommonLiveWork*
@@ -1234,7 +1234,7 @@ ct_live_common_run:
     mov dword [rbx + ct.ContractEngine.mode_exact], 0
 
     // Install entry SW breakpoints for all contracted symbols (or filtered sym_id)
-    mov r13, qword [r12 + kdbg.KdbgView.contracts_cnt]
+    mov r13, qword [r12 + sidecar.DefoggerView.contracts_cnt]
     xor r14d, r14d              // ct_idx = 0
 .clc_bp_lp:
     cmp r14, r13
@@ -1243,27 +1243,27 @@ ct_live_common_run:
     cmp dword [r15 + CommonLiveWork.entry_n], ct.CT_MAX_ENTRIES
     jae .clc_loop
 
-    imul rbp, r14, kdbg.KDBG_CONTRACT_SZ
-    add rbp, qword [r12 + kdbg.KdbgView.contracts_ptr]
-    mov eax, dword [rbp + kdbg.CT_SYM_ID]
-    cmp eax, kdbg.KDBG_NONE
+    imul rbp, r14, sidecar.DFG_CONTRACT_SZ
+    add rbp, qword [r12 + sidecar.DefoggerView.contracts_ptr]
+    mov eax, dword [rbp + sidecar.CT_SYM_ID]
+    cmp eax, sidecar.DFG_NONE
     je .clc_bp_nx
-    cmp rax, qword [r12 + kdbg.KdbgView.syms_cnt]
+    cmp rax, qword [r12 + sidecar.DefoggerView.syms_cnt]
     jae .clc_bp_nx
 
     mov rcx, qword [rsp + 184]
     mov edx, dword [rcx + ct.ContractOpts.filter_sym]
-    cmp edx, kdbg.KDBG_NONE
+    cmp edx, sidecar.DFG_NONE
     je .clc_bp_ok
     cmp eax, edx
     jne .clc_bp_nx
 
 .clc_bp_ok:
-    imul rcx, rax, kdbg.KDBG_SYM_SZ
-    add rcx, qword [r12 + kdbg.KdbgView.syms_ptr]
-    mov rdx, qword [rcx + kdbg.SYM_ADDR]
+    imul rcx, rax, sidecar.DFG_SYM_SZ
+    add rcx, qword [r12 + sidecar.DefoggerView.syms_ptr]
+    mov rdx, qword [rcx + sidecar.SYM_ADDR]
     add rdx, qword [rsp + 200]  // entry_va
-    mov r8, qword [rcx + kdbg.SYM_SIZE]
+    mov r8, qword [rcx + sidecar.SYM_SIZE]
 
     // Avoid duplicate entry BP at same VA
     xor ecx, ecx
@@ -1526,7 +1526,7 @@ ct_live_common_run:
     test rcx, rcx
     jz .clc_en_retbp
     mov rax, qword [rbp + live.EntryBpRec.contract_ptr]
-    test dword [rax + kdbg.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
+    test dword [rax + sidecar.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
     jz .clc_en_retbp
 
     mov rdi, qword [rsp + 176 + 8]

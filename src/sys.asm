@@ -65,6 +65,13 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract canon_path
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, x8, flags
+        stack_max 272
+        stack_net 0
+    end
     contract out_overflow_fatal
         inputs    state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, x8, flags
@@ -133,6 +140,13 @@ elseif_arch x86
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
         stack_max 0
+        stack_net 0
+    end
+    contract canon_path
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 272
         stack_net 0
     end
     contract out_overflow_fatal
@@ -858,6 +872,67 @@ readlink_exe:
         ret
     end
 .s_proc_self_exe: byte "/proc/self/exe", 0
+align 4
+
+// canon_path(arg0=path) -> ret0=canonical deduplication path (relative if inside CWD, else normalized abs)
+canon_path:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+        let c0 @ abi.arg2, c1 @ abi.arg3, idx @ abi.arg4
+        let p_in @ abi.s0, cwd @ abi.s1, norm @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            p_in = a0
+            invoke getcwd
+            cwd = res
+            if cwd == 0 then
+                a0 = p_in
+                invoke path_normalize
+            else
+                c0 = mem8[p_in]
+                if c0:32 == '/' then
+                    a0 = p_in
+                else
+                    a0 = cwd
+                    a1 = p_in
+                    invoke path_join
+                    a0 := res
+                end
+                invoke path_normalize
+                norm = res
+
+                idx = 0
+                repeat
+                    c1 = mem8[cwd + idx]
+                    if c1:32 == 0 then
+                        c0 = mem8[norm + idx]
+                        if c0:32 == 0 then
+                            addr.near @res, .s_canon_dot
+                            break
+                        end
+                        if c0:32 == '/' then
+                            idx += 1
+                            c0 = mem8[norm + idx]
+                            if c0:32 ~= 0 then
+                                res = norm
+                                res += idx
+                                break
+                            end
+                        end
+                        res = norm
+                        break
+                    end
+                    c0 = mem8[norm + idx]
+                    if c0:32 ~= c1:32 then
+                        res = norm
+                        break
+                    end
+                    idx += 1
+                until idx <s 0
+            end
+        end
+        ret
+    end
+.s_canon_dot: byte ".", 0
 align 4
 
 // ---- Output Buffer Helpers (ST_OUT_BUF / ST_OUT_LEN) ----

@@ -61,7 +61,7 @@ Each source file contributes one namespace, named for its filename without the e
 - Two different modules may bind the same alias (e.g. `t` or `fmt`) to different target files without collision; an imported module's aliases never leak into other modules.
 - The same target file may be imported under different aliases (across modules or within the same file); `import` and `include once` de-duplicate by canonical normalized path so the module is parsed and its regions exist only once.
 - Binding the same alias to two distinct files within the same file is an error.
-- Each loaded module keeps a deterministic, unique canonical name for `--map`, `--list`, and `--kdbg` output (its initial alias if unused, else its filename stem if unused, else `<alias>#<N>`).
+- Each loaded module keeps a deterministic, unique canonical name for `--map`, `--list`, and `--defogger` output (its initial alias if unused, else its filename stem if unused, else `<alias>#<N>`).
 
 ## Constants and image layout
 

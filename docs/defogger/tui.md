@@ -2,7 +2,7 @@
 
 Freestanding, pure Kyogre x86-64 assembly terminal user interface for `defogger`, implementing a double-buffered damage-tracked terminal engine, tiling pane manager, command line with history and completion, and 8 strictly virtualized views.
 
-All 262 routines in `defogger-tui` (including imported KTR/KIDX/KDBG/KHD/x86/A64 and path-elision libraries) are verified by `kyogre advise --abi sysv_x64 --contracts` with **0 findings and 0 UNPROVEN**.
+All 262 routines in `defogger-tui` (including imported KTR/KIDX/DFGR/KHD/x86/A64 and path-elision libraries) are verified by `kyogre advise --abi sysv_x64 --contracts` with **0 findings and 0 UNPROVEN**.
 
 ## 1. Architecture & Module Ownership
 
@@ -12,12 +12,12 @@ All 262 routines in `defogger-tui` (including imported KTR/KIDX/KDBG/KHD/x86/A64
 | `tools/defogger/ui/path_elide.asm` | Layer 1 | None | Shared width-aware left path elision (`…/dir/file.asm:14`) preserving basename, parent directories, and `:line` across TUI and GUI |
 | `tools/defogger/ui/term_linux.asm` | Layer 2 | Linux | Raw mode (`TCGETS`/`TCSETS`), window size (`TIOCGWINSZ`), `SIGWINCH` handler (`rt_sigaction` + `SA_RESTORER`), alt-screen / mouse / paste enter+leave sequences, `poll`+`read`, single `write()` per frame |
 | `tools/defogger/ui/model.asm` | Layer 0 | None | Target-agnostic view-model ABI (`UiModelVtable`, `UiCursor`, `UiSummary`, row structs) and command-table interface (`UiCmdTable`, `UiCmdEntry`) with `callback` contracts |
-| `tools/defogger/ui/model_offline.asm` | Layer 2 | None | Offline `UiModelVtable` implementation backed by KTR v1 + KIDX (1-slot chunk cache + O(log B + W) LOD), `.kdbg` provenance & contracts, x86-64 (`arch/x86`) + A64 disassembly, RDNA2 shader provenance (`gpu_views.asm`), and KHD-table PM4 packet decoding with nested IB expansion |
-| `tools/defogger/ui/model_live.asm` | Layer 2 | None | Live `UiModelVtable` implementation over the common `TargetHandle` (native ptrace / RSP / KDP) + optional KTR/KIDX + `.kdbg` + x86/A64 decoders, wired into `tools/defogger/main.asm` |
-| `tools/defogger/ui/gpu_views.asm` | Layer 1 | None | Pure GPU shader & calibrated-timeline view helpers (RDNA2 shader disassembly + `.kdbg` `SHADER_RANGES` provenance when a GPU event is selected) |
+| `tools/defogger/ui/model_offline.asm` | Layer 2 | None | Offline `UiModelVtable` implementation backed by KTR v1 + KIDX (1-slot chunk cache + O(log B + W) LOD), `.defogger` provenance & contracts, x86-64 (`arch/x86`) + A64 disassembly, RDNA2 shader provenance (`gpu_views.asm`), and KHD-table PM4 packet decoding with nested IB expansion |
+| `tools/defogger/ui/model_live.asm` | Layer 2 | None | Live `UiModelVtable` implementation over the common `TargetHandle` (native ptrace / RSP / KDP) + optional KTR/KIDX + `.defogger` + x86/A64 decoders, wired into `tools/defogger/main.asm` |
+| `tools/defogger/ui/gpu_views.asm` | Layer 1 | None | Pure GPU shader & calibrated-timeline view helpers (RDNA2 shader disassembly + `.defogger` `SHADER_RANGES` provenance when a GPU event is selected) |
 | `tools/defogger/ui/widgets.asm` | Layer 2 | None | Pure `model → cells` virtualized renderers for all 8 views + UTF-8 box drawing |
 | `tools/defogger/ui/tui.asm` | Layer 2 | None | Tiling layout manager (4 presets + zoom), keyboard/mouse dispatcher, `:` command line with Tab completion and 16-entry ring history |
-| `tools/defogger/ui/tui_driver.asm` | Driver | Linux | Standalone offline TUI executable (`defogger-tui`) supporting `--ktr`, `--kidx`, `--kdbg`, `--code`, `--src`, `--khd`, `--pm4`, `--gpu-shader`, `--256`, `--bench`, and `--gen-ktr` |
+| `tools/defogger/ui/tui_driver.asm` | Driver | Linux | Standalone offline TUI executable (`defogger-tui`) supporting `--ktr`, `--kidx`, `--defogger`, `--code`, `--src`, `--khd`, `--pm4`, `--gpu-shader`, `--256`, `--bench`, and `--gen-ktr` |
 
 The UI never calls `ptrace` or accesses devices directly. All data enters through `UiModelVtable`, and all command completion/dispatch goes through `UiCmdTable`.
 
@@ -100,7 +100,7 @@ Each `UiCmdEntry` holds `{ name_ptr, name_len, help_ptr, help_len, handler }` wh
 nice -n 10 ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/tui_driver.asm -o defogger-tui
 
 # Interactive offline session
-./defogger-tui --ktr trace.ktr --kidx trace.kidx --kdbg prog.kdbg --code prog.bin --src prog.asm --khd amd_pm4.khd
+./defogger-tui --ktr trace.ktr --kidx trace.kidx --defogger prog.defogger --code prog.bin --src prog.asm --khd amd_pm4.khd
 
 # Run full test suite (contracts + headless PTY golden snapshots + 256-color + resize + mouse + paste + determinism + fuzz + 1e6 benchmark)
 nice -n 10 bash tests/defogger/test_tui.sh
@@ -122,7 +122,7 @@ Budget: **< 16,000 µs (16 ms) p99** for frame build + diff and navigation.
 | `view=timeline` (LOD build+diff) | 17 / 20 µs | 18 / 22 µs |
 | `view=events` (virtual scroll) | 18 / 20 µs | 18 / 34 µs |
 | `view=counters` (LOD sparklines) | 17 / 31 µs | 16 / 18 µs |
-| `view=contract` (`.kdbg` lookup) | 14 / 19 µs | 14 / 17 µs |
+| `view=contract` (`.defogger` lookup) | 14 / 19 µs | 14 / 17 µs |
 | `nav=zoom` (4-pane overview diff) | 14 / 18 µs | 14 / 18 µs |
 | `nav=pan` (LOD + `seek_time` + diff) | 470 / 627 µs | 491 / 524 µs |
 | `nav=seek` (random `seek_time` + diff) | 484 / 495 µs | 512 / 528 µs |

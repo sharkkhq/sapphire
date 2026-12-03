@@ -18,7 +18,7 @@ import "../trace/codecs.asm" as codecs
 import "../trace/writer.asm" as wr
 import "../trace/reader.asm" as rdr
 import "../trace/linux_io.asm" as lio
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../arch/x86/types.asm" as t
 import "../arch/x86/tables.asm" as tbl
 import "../arch/x86/decode.asm" as x86d
@@ -1428,7 +1428,7 @@ cmd_report:
     push r12
     push r13
     push r14
-    sub rsp, 40                         // [rsp+0]: ktr_path, [rsp+8]: kdbg_path, [rsp+16]: bin_path
+    sub rsp, 40                         // [rsp+0]: ktr_path, [rsp+8]: dfg_path, [rsp+16]: bin_path
 
     mov r12, rdi
     mov r13, rsi
@@ -1449,10 +1449,10 @@ cmd_report:
     jnz .rp_set_i
 
     mov rdi, r14
-    lea rsi, [s_opt_kdbg]
+    lea rsi, [s_opt_dfg]
     call drv_streq
     test rax, rax
-    jnz .rp_set_kdbg
+    jnz .rp_set_dfg
 
     mov rdi, r14
     lea rsi, [s_opt_bin]
@@ -1471,7 +1471,7 @@ cmd_report:
     mov qword [rsp + 0], rax
     inc rbx
     jmp .rp_opt
-.rp_set_kdbg:
+.rp_set_dfg:
     inc rbx
     cmp rbx, r12
     jae .rp_bad
@@ -1514,24 +1514,24 @@ cmd_report:
     mov esi, prep.PerfReportState.SIZE
     call mem.zero
 
-    // Optional .kdbg load
+    // Optional .defogger load
     mov rdi, qword [rsp + 8]
     test rdi, rdi
     jz .rp_chk_bin
-    lea rsi, [g_kdbg_buf]
+    lea rsi, [g_dfg_buf]
     mov edx, 524288
     call pout.out_read_file
     test rax, rax
     js .rp_chk_bin
-    lea rdi, [g_kdbg_view]
-    lea rsi, [g_kdbg_buf]
+    lea rdi, [g_dfg_view]
+    lea rsi, [g_dfg_buf]
     // rdx already holds file bytes read
-    call kdbg.parse
+    call sidecar.parse
     test rax, rax
     jnz .rp_chk_bin
-    lea rax, [g_kdbg_view]
-    mov qword [g_rep_state + prep.PerfReportState.kdbg_view], rax
-    mov rax, qword [g_kdbg_view + kdbg.KdbgView.image_org]
+    lea rax, [g_dfg_view]
+    mov qword [g_rep_state + prep.PerfReportState.dfg_view], rax
+    mov rax, qword [g_dfg_view + sidecar.DefoggerView.image_org]
     mov qword [g_rep_state + prep.PerfReportState.image_org], rax
 
 .rp_chk_bin:
@@ -1745,7 +1745,7 @@ emit codecs.text
 emit wr.text
 emit rdr.text
 emit lio.text
-emit kdbg.text
+emit sidecar.text
 emit x86d.text
 emit x86f.text
 emit pout.text
@@ -1779,7 +1779,7 @@ s_opt_i:         byte "-i", 0
 s_opt_period:    byte "--period", 0
 s_opt_no_ibs:    byte "--no-ibs", 0
 s_opt_no_lbr:    byte "--no-lbr", 0
-s_opt_kdbg:      byte "--kdbg", 0
+s_opt_dfg:      byte "--defogger", 0
 s_opt_bin:       byte "--bin", 0
 s_opt_fmt:       byte "--format", 0
 s_fmt_json:      byte "json", 0
@@ -1838,12 +1838,12 @@ region bss, address=crc_bss_end
     g_ktr_writer:   reserve wr.KtrWriter, align=8
     g_ktr_reader:   reserve rdr.KtrReader, align=8
     g_emit_ctx:     reserve pkemit.PerfKtrEmitCtx, align=8
-    g_kdbg_view:    reserve kdbg.KdbgView, align=8
+    g_dfg_view:    reserve sidecar.DefoggerView, align=8
     g_rep_state:    reserve prep.PerfReportState, align=8
     g_ring_scratch: reserve u8[8192], align=16
     g_ev_buf:       reserve u8[65536], align=16
     g_enc_buf:      reserve u8[262144], align=16
-    g_kdbg_buf:     reserve u8[524288], align=16
+    g_dfg_buf:     reserve u8[524288], align=16
     g_bin_buf:      reserve u8[524288], align=16
     g_exp_buf:      reserve u8[65536], align=16
     g_exp_buf_len:  reserve u64, align=8

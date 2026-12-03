@@ -1,51 +1,51 @@
-// Kyogre Source Provenance Sidecar Writer (.kdbg v1)
-// Portable assembly (aapcs64 + sysv_x64), matching docs/defogger/kdbg-format.md byte-for-byte.
-// Zero effect on emitted binary bytes or default behavior when --kdbg is omitted.
+// Kyogre Source Provenance Sidecar Writer (.defogger v1)
+// Portable assembly (aapcs64 + sysv_x64), matching docs/defogger/format.md byte-for-byte.
+// Zero effect on emitted binary bytes or default behavior when --defogger is omitted.
 
-KDBG_MAGIC      = 0x4742444B    // "KDBG" little-endian
-KDBG_VERSION    = 1
-KDBG_HDR_SIZE   = 80
-KDBG_DIR_SIZE   = 32
-KDBG_NONE       = 0xFFFFFFFF
+DFG_MAGIC       = 0x52474644    // "DFGR" little-endian
+DFG_VERSION    = 1
+DFG_HDR_SIZE   = 80
+DFG_DIR_SIZE   = 32
+DFG_NONE       = 0xFFFFFFFF
 
 // Header flags
-KDBG_FLG_ELF_SECTIONS  = 1
-KDBG_FLG_GC_ENABLED    = 2
-KDBG_FLG_HAS_CONTRACTS = 4
-KDBG_FLG_HAS_FRAMES    = 8
-KDBG_FLG_HAS_RELOCS    = 16
-KDBG_FLG_HAS_SHADERS   = 32
+DFG_FLG_ELF_SECTIONS  = 1
+DFG_FLG_GC_ENABLED    = 2
+DFG_FLG_HAS_CONTRACTS = 4
+DFG_FLG_HAS_FRAMES    = 8
+DFG_FLG_HAS_RELOCS    = 16
+DFG_FLG_HAS_SHADERS   = 32
 
 // Table kind IDs
-KDBG_TBL_STRINGS        = 1
-KDBG_TBL_FILES          = 2
-KDBG_TBL_REGIONS        = 3
-KDBG_TBL_EXPANSIONS     = 4
-KDBG_TBL_RANGES         = 5
-KDBG_TBL_RESERVATIONS   = 6
-KDBG_TBL_SYMBOLS        = 7
-KDBG_TBL_CONTRACTS      = 8
-KDBG_TBL_FRAMES         = 9
-KDBG_TBL_SECTIONS       = 10
-KDBG_TBL_SHADERS        = 11
-KDBG_TBL_SHADER_RANGES  = 12
-KDBG_TBL_SHADER_REGS    = 13
-KDBG_TBL_SHADER_ORIGINS = 14
+DFG_TBL_STRINGS        = 1
+DFG_TBL_FILES          = 2
+DFG_TBL_REGIONS        = 3
+DFG_TBL_EXPANSIONS     = 4
+DFG_TBL_RANGES         = 5
+DFG_TBL_RESERVATIONS   = 6
+DFG_TBL_SYMBOLS        = 7
+DFG_TBL_CONTRACTS      = 8
+DFG_TBL_FRAMES         = 9
+DFG_TBL_SECTIONS       = 10
+DFG_TBL_SHADERS        = 11
+DFG_TBL_SHADER_RANGES  = 12
+DFG_TBL_SHADER_REGS    = 13
+DFG_TBL_SHADER_ORIGINS = 14
 
 // Fixed entry sizes
-KDBG_FILE_SZ     = 48
-KDBG_REGION_SZ   = 40
-KDBG_EXP_SZ      = 32
-KDBG_RANGE_SZ    = 56
-KDBG_RESV_SZ     = 48
-KDBG_SYM_SZ      = 56
-KDBG_CONTRACT_SZ = 96
-KDBG_FRAME_SZ    = 48
-KDBG_SECTION_SZ  = 48
-KDBG_SHADER_SZ   = 80
-KDBG_SHRANGE_SZ  = 48
-KDBG_SHREG_SZ    = 32
-KDBG_SHORIG_SZ   = 24
+DFG_FILE_SZ     = 48
+DFG_REGION_SZ   = 40
+DFG_EXP_SZ      = 32
+DFG_RANGE_SZ    = 56
+DFG_RESV_SZ     = 48
+DFG_SYM_SZ      = 56
+DFG_CONTRACT_SZ = 96
+DFG_FRAME_SZ    = 48
+DFG_SECTION_SZ  = 48
+DFG_SHADER_SZ   = 80
+DFG_SHRANGE_SZ  = 48
+DFG_SHREG_SZ    = 32
+DFG_SHORIG_SZ   = 24
 
 // Expansion kinds
 EXP_NONE         = 0
@@ -110,7 +110,7 @@ ELFS_TOTLEN   = 48
 ELFS_RCNT     = 56
 ELFS_SIZE     = 64
 
-// RecShader (128 bytes, stored in ST_KDBG_SHADERS)
+// RecShader (128 bytes, stored in ST_DFG_SHADERS)
 RS_DATA_ITEM = 0
 RS_DECL      = 8
 RS_TARGET    = 16
@@ -377,7 +377,7 @@ contract emit_dir_entry
     stack_net 0
 end
 if_arch aarch64
-    contract write_kdbg_file
+    contract write_defogger_file
         inputs    state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
@@ -385,7 +385,7 @@ if_arch aarch64
         stack_net 0
     end
 elseif_arch x86
-    contract write_kdbg_file
+    contract write_defogger_file
         inputs    state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -971,7 +971,7 @@ sha256_compute:
     end
 
 // ============================================================================
-// Recording Hooks (no-ops when ST_KDBG_PATH == 0)
+// Recording Hooks (no-ops when ST_DEFOGGER_PATH == 0)
 // ============================================================================
 
 align 4
@@ -1003,7 +1003,7 @@ push_exp:
         let res @ abi.ret0
         let elen @ abi.arg1, ecap @ abi.arg2, old_exp @ abi.arg3
         let ebuf @ abi.arg4, slot @ abi.arg5, tmp @ abi.t0
-        tmp = mem64[state + kyogre.ST_KDBG_PATH]
+        tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if tmp == 0 then
             res = 0
             ret
@@ -1043,7 +1043,7 @@ push_exp:
 pop_exp:
     do portable
         let old_exp @ abi.arg0, p @ abi.t0
-        p = mem64[state + kyogre.ST_KDBG_PATH]
+        p = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if p ~= 0 then
             mem64[state + kyogre.ST_CUR_EXP] = old_exp
         end
@@ -1055,7 +1055,7 @@ pop_frame_exp:
     do portable
         let p @ abi.t0, cur @ abi.t1, buf @ abi.arg0
         let slot @ abi.arg1, val @ abi.arg2
-        p = mem64[state + kyogre.ST_KDBG_PATH]
+        p = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if p ~= 0 then
             cur = mem64[state + kyogre.ST_CUR_EXP]
             if cur ~= 0 then
@@ -1083,7 +1083,7 @@ clone_exp_under:
         let cur_par @ abi.s0, depth @ abi.s1, walk @ abi.s2, ebuf @ abi.s3
         let ids_p @ abi.arg2, elen @ abi.arg3, ecap @ abi.arg4
         let src_p @ abi.arg5, dst_p @ abi.t0, tmp @ abi.t1
-        tmp = mem64[state + kyogre.ST_KDBG_PATH]
+        tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if tmp == 0 then
             res = 0
             ret
@@ -1155,7 +1155,7 @@ record_frame:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let fbuf @ abi.arg1, flen @ abi.arg2, rn @ abi.arg3
         let dst @ abi.arg4, mask @ abi.arg5, arr @ abi.t0, idx @ abi.t1
-        idx = mem64[state + kyogre.ST_KDBG_PATH]
+        idx = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if idx == 0 then
             ret
         end
@@ -1261,9 +1261,9 @@ push_rec_range:
             stmt_s = stmt_in
             mem64[stack + frame.sp_flags] = flg_in
 
-            rbuf = mem64[state + kyogre.ST_KDBG_RANGES]
-            rlen = mem64[state + kyogre.ST_KDBG_RLEN]
-            rcap = mem64[state + kyogre.ST_KDBG_RCAP]
+            rbuf = mem64[state + kyogre.ST_DFG_RANGES]
+            rlen = mem64[state + kyogre.ST_DFG_RLEN]
+            rcap = mem64[state + kyogre.ST_DFG_RCAP]
             if rlen >=s rcap then
                 if rcap == 0 then
                     ncap = 4096
@@ -1276,8 +1276,8 @@ push_rec_range:
                 a0 *= ncap
                 invoke sys.alloc
                 dst = r0
-                rbuf = mem64[state + kyogre.ST_KDBG_RANGES]
-                rlen = mem64[state + kyogre.ST_KDBG_RLEN]
+                rbuf = mem64[state + kyogre.ST_DFG_RANGES]
+                rlen = mem64[state + kyogre.ST_DFG_RLEN]
                 tmp = RR_SIZE
                 tmp *= rlen
                 idx = 0
@@ -1286,11 +1286,11 @@ push_rec_range:
                     mem64[dst + idx] = rcap
                     idx += 8
                 end
-                mem64[state + kyogre.ST_KDBG_RANGES] = dst
+                mem64[state + kyogre.ST_DFG_RANGES] = dst
                 ncap = mem64[stack + frame.sp_ncap]
-                mem64[state + kyogre.ST_KDBG_RCAP] = ncap
+                mem64[state + kyogre.ST_DFG_RCAP] = ncap
                 rbuf = dst
-                rlen = mem64[state + kyogre.ST_KDBG_RLEN]
+                rlen = mem64[state + kyogre.ST_DFG_RLEN]
             end
             dst = RR_SIZE
             dst *= rlen
@@ -1303,7 +1303,7 @@ push_rec_range:
             tmp = mem64[stack + frame.sp_flags]
             mem64[dst + RR_FLAGS] = tmp
             rlen += 1
-            mem64[state + kyogre.ST_KDBG_RLEN] = rlen
+            mem64[state + kyogre.ST_DFG_RLEN] = rlen
         end
         ret
     end
@@ -1324,14 +1324,14 @@ push_rec_resv:
             stmt_s = stmt_in
             flg_s = flg_in
 
-            rbuf = mem64[state + kyogre.ST_KDBG_RESV]
+            rbuf = mem64[state + kyogre.ST_DFG_RESV]
             if rbuf == 0 then
                 movi @a0, 16384 * RR_SIZE
                 invoke sys.alloc
-                mem64[state + kyogre.ST_KDBG_RESV] = r0
+                mem64[state + kyogre.ST_DFG_RESV] = r0
                 rbuf = r0
             end
-            rlen = mem64[state + kyogre.ST_KDBG_RESV_LEN]
+            rlen = mem64[state + kyogre.ST_DFG_RESV_LEN]
             tmp = 16384
             if rlen <s tmp then
                 dst = RR_SIZE
@@ -1345,7 +1345,7 @@ push_rec_resv:
                 mem64[dst + RR_STMT] = stmt_s
                 mem64[dst + RR_FLAGS] = flg_s
                 rlen += 1
-                mem64[state + kyogre.ST_KDBG_RESV_LEN] = rlen
+                mem64[state + kyogre.ST_DFG_RESV_LEN] = rlen
             end
         end
         ret
@@ -1358,7 +1358,7 @@ record_raw_stmt:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let tmp @ abi.t0, kind @ abi.t1
-        tmp = mem64[state + kyogre.ST_KDBG_PATH]
+        tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if tmp == 0 then
             ret
         end
@@ -1396,7 +1396,7 @@ record_obj_stmt:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, tmp @ abi.t0, kind @ abi.t1
 
-        tmp = mem64[state + kyogre.ST_KDBG_PATH]
+        tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if tmp == 0 then
             ret
         end
@@ -1480,7 +1480,7 @@ record_elf_layout:
         assert_distinct num, div24
         assert_distinct rem, div24
 
-        tmp = mem64[state + kyogre.ST_KDBG_PATH]
+        tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if tmp == 0 then
             ret
         end
@@ -1492,7 +1492,7 @@ record_elf_layout:
             a0 = ELFS_SIZE
             invoke sys.alloc
             elfs = r0
-            mem64[state + kyogre.ST_KDBG_ELF] = elfs
+            mem64[state + kyogre.ST_DFG_ELF] = elfs
             mem64[elfs + ELFS_SECS] = secs
             mem64[elfs + ELFS_SEC_LEN] = sec_len
             tmp = mem64[args_s + ELA_R2S]
@@ -2008,7 +2008,7 @@ str_intern:
         ret
     end
 
-// resolve_file_id(file_ptr) -> file_id or KDBG_NONE
+// resolve_file_id(file_ptr) -> file_id or DFG_NONE
 resolve_file_id:
     do portable
         let fp_in @ abi.arg0, res @ abi.ret0
@@ -2016,7 +2016,7 @@ resolve_file_id:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, mp @ abi.arg2
 
         if fp_in == 0 then
-            movi @res, KDBG_NONE
+            movi @res, DFG_NONE
             ret
         end
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -2055,7 +2055,7 @@ resolve_file_id:
             if found ~= 0 then
                 res = idx
             else
-                movi @res, KDBG_NONE
+                movi @res, DFG_NONE
             end
         end
         ret
@@ -2093,8 +2093,8 @@ find_line_cols:
             cur = 0
             eff = 0
 
-            // Check monotonic line cache [kdbg_flc] = {fid, line, ptr}
-            tmp = mem64[state + kyogre.ST_KDBG_FLC]
+            // Check monotonic line cache [defogger_flc] = {fid, line, ptr}
+            tmp = mem64[state + kyogre.ST_DFG_FLC]
             if tmp == 0 then
                 a0 = 24
                 invoke sys.alloc
@@ -2104,7 +2104,7 @@ find_line_cols:
                 c2 = 0
                 mem64[tmp + 8] = c2
                 mem64[tmp + 16] = c2
-                mem64[state + kyogre.ST_KDBG_FLC] = tmp
+                mem64[state + kyogre.ST_DFG_FLC] = tmp
             end
             cur = 1
             ok = 0
@@ -2143,7 +2143,7 @@ find_line_cols:
                 end
             end
             if ok ~= 0 then
-                tmp = mem64[state + kyogre.ST_KDBG_FLC]
+                tmp = mem64[state + kyogre.ST_DFG_FLC]
                 mem64[tmp] = fid_s
                 mem64[tmp + 8] = cur
                 mem64[tmp + 16] = lptr
@@ -2341,14 +2341,14 @@ emit_range_row:
             smap = smap_in
             stmt = mem64[rec + RR_STMT]
 
-            // If this is a shader STMT_DATA range, record its KDBG range index in matching RecShader
+            // If this is a shader STMT_DATA range, record its Defogger range index in matching RecShader
             if stmt ~= 0 then
-                sh_len = mem64[state + kyogre.ST_KDBG_SHLEN]
+                sh_len = mem64[state + kyogre.ST_DFG_SHLEN]
                 if sh_len ~= 0 then
                     div56 = mem64[stmt + kyogre.SN_KIND]
                     if div56 == kyogre.STMT_DATA then
                         rs_p = mem64[stmt + kyogre.SN_ARG2]
-                        sh_arr = mem64[state + kyogre.ST_KDBG_SHADERS]
+                        sh_arr = mem64[state + kyogre.ST_DFG_SHADERS]
                         sh_idx = 0
                         while sh_idx <s sh_len do
                             num = sh_idx
@@ -2358,7 +2358,7 @@ emit_range_row:
                             if div56 == rs_p then
                                 rs_p = num
                                 num = mem64[rdb + DB_LEN]
-                                div56 = KDBG_RANGE_SZ
+                                div56 = DFG_RANGE_SZ
                                 if_arch aarch64
                                     udiv @num, @num, @div56
                                 elseif_arch x86
@@ -2424,7 +2424,7 @@ emit_range_row:
                 if a1 <s 0 then
                     a1 = mem64[stmt + kyogre.SN_SRC_REG]
                     if a1 <s 0 then
-                        movi @a1, KDBG_NONE
+                        movi @a1, DFG_NONE
                     end
                 end
                 a0 = rdb
@@ -2437,7 +2437,7 @@ emit_range_row:
 
                 // 0x30 scope_sym_id
                 sh_idx = mem64[stmt + kyogre.SN_SCOPE]
-                movi @a1, KDBG_NONE
+                movi @a1, DFG_NONE
                 if sh_idx >=s 0 then
                     sh_len = mem64[state + kyogre.ST_SYM_LEN]
                     if sh_idx <s sh_len then
@@ -2492,7 +2492,7 @@ emit_range_row:
             else
                 // Synthetic ELF_META range
                 a0 = rdb
-                movi @a1, KDBG_NONE
+                movi @a1, DFG_NONE
                 invoke db_u32
                 a0 = rdb
                 a1 = 0
@@ -2501,16 +2501,16 @@ emit_range_row:
                 a1 = 0
                 invoke db_u32
                 a0 = rdb
-                movi @a1, KDBG_NONE
+                movi @a1, DFG_NONE
                 invoke db_u32
                 a0 = rdb
-                movi @a1, KDBG_NONE
+                movi @a1, DFG_NONE
                 invoke db_u32
                 a0 = rdb
                 a1 = 0
                 invoke db_u32
                 a0 = rdb
-                movi @a1, KDBG_NONE
+                movi @a1, DFG_NONE
                 invoke db_u32
                 a0 = rdb
                 a1 = RK_ELF_META
@@ -2540,33 +2540,33 @@ record_shader_emit:
         let slen @ abi.arg1, scap @ abi.arg2, oldp @ abi.arg3
         let qcnt @ abi.arg4, idx @ abi.arg5, dst @ abi.t0, tmp @ abi.t1
 
-        tmp = mem64[state + kyogre.ST_KDBG_PATH]
+        tmp = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if tmp == 0 then
             ret
         end
         frame save abi.lr, abi.s0, abi.s1, align 16
             args_s = args_in
-            sh_arr = mem64[state + kyogre.ST_KDBG_SHADERS]
+            sh_arr = mem64[state + kyogre.ST_DFG_SHADERS]
             if sh_arr == 0 then
                 a0 = 32 * RS_SIZE
                 invoke sys.alloc
-                mem64[state + kyogre.ST_KDBG_SHADERS] = r0
+                mem64[state + kyogre.ST_DFG_SHADERS] = r0
                 tmp = 0
-                mem64[state + kyogre.ST_KDBG_SHLEN] = tmp
+                mem64[state + kyogre.ST_DFG_SHLEN] = tmp
                 tmp = 32
-                mem64[state + kyogre.ST_KDBG_SHCAP] = tmp
+                mem64[state + kyogre.ST_DFG_SHCAP] = tmp
                 sh_arr = r0
             else
-                slen = mem64[state + kyogre.ST_KDBG_SHLEN]
-                scap = mem64[state + kyogre.ST_KDBG_SHCAP]
+                slen = mem64[state + kyogre.ST_DFG_SHLEN]
+                scap = mem64[state + kyogre.ST_DFG_SHCAP]
                 if slen >=s scap then
                     scap <<= 1
-                    mem64[state + kyogre.ST_KDBG_SHCAP] = scap
+                    mem64[state + kyogre.ST_DFG_SHCAP] = scap
                     a0 = scap
                     a0 <<= 7
                     invoke sys.alloc
-                    oldp = mem64[state + kyogre.ST_KDBG_SHADERS]
-                    slen = mem64[state + kyogre.ST_KDBG_SHLEN]
+                    oldp = mem64[state + kyogre.ST_DFG_SHADERS]
+                    slen = mem64[state + kyogre.ST_DFG_SHLEN]
                     qcnt = slen
                     qcnt <<= 4
                     idx = 0
@@ -2575,17 +2575,17 @@ record_shader_emit:
                         mem64[r0 + idx * 8] = tmp
                         idx += 1
                     end
-                    mem64[state + kyogre.ST_KDBG_SHADERS] = r0
+                    mem64[state + kyogre.ST_DFG_SHADERS] = r0
                     sh_arr = r0
                 end
             end
 
-            slen = mem64[state + kyogre.ST_KDBG_SHLEN]
+            slen = mem64[state + kyogre.ST_DFG_SHLEN]
             dst = slen
             dst <<= 7
             dst += sh_arr
             slen += 1
-            mem64[state + kyogre.ST_KDBG_SHLEN] = slen
+            mem64[state + kyogre.ST_DFG_SHLEN] = slen
 
             tmp = mem64[args_s + SEA_DATA_ITEM]
             mem64[dst + RS_DATA_ITEM] = tmp
@@ -2619,7 +2619,7 @@ record_shader_emit:
             mem64[dst + RS_LOCAL_Z] = tmp
             tmp = mem64[oldp + shdr.SMETA_BSTACK]
             mem64[dst + RS_BSTACK] = tmp
-            movi @tmp, KDBG_NONE
+            movi @tmp, DFG_NONE
             mem64[dst + RS_HOST_RNG] = tmp
         end
         ret
@@ -2651,14 +2651,14 @@ build_gpu_tables:
             mem64[stack + frame.sp_i] = t0
 
             t0 = mem64[stack + frame.sp_i]
-            t1 = mem64[state + kyogre.ST_KDBG_SHLEN]
+            t1 = mem64[state + kyogre.ST_DFG_SHLEN]
             while t0 <s t1 do
-                t2 = mem64[state + kyogre.ST_KDBG_SHADERS]
+                t2 = mem64[state + kyogre.ST_DFG_SHADERS]
                 rs = t0
                 rs <<= 7
                 rs += t2
                 t3 = mem64[rs + RS_HOST_RNG]
-                movi @t4, KDBG_NONE
+                movi @t4, DFG_NONE
                 if t3 ~= t4 then
                     sd = mem64[rs + RS_DECL]
                     prov = mem64[rs + RS_PROV]
@@ -2704,7 +2704,7 @@ build_gpu_tables:
                                 rec += t0
                                 t3:32 = mem32[rec + shir.ShaderProvRec.ir_op_idx]
                                 mem64[stack + frame.sp_ir_op] = t3
-                                movi @t4, KDBG_NONE
+                                movi @t4, DFG_NONE
                                 a0 = 0
                                 if t3:32 ~= t4:32 then
                                     t4 = mem64[sd + shdr.SD_OP_LEN]
@@ -2888,10 +2888,10 @@ build_gpu_tables:
                                     a1:32 = mem32[rec + shir.ShaderProvRec.byte_len]
                                     invoke db_u32
                                     a0 = db
-                                    movi @a1, KDBG_NONE
+                                    movi @a1, DFG_NONE
                                     invoke db_u32
                                     a0 = db
-                                    movi @a1, KDBG_NONE
+                                    movi @a1, DFG_NONE
                                     invoke db_u32
                                     a0 = db
                                     a1 = 0
@@ -3006,10 +3006,10 @@ build_gpu_tables:
                                 a1 = mem64[stack + frame.sp_alias]
                                 invoke db_u32
                                 a0 = db
-                                movi @a1, KDBG_NONE
+                                movi @a1, DFG_NONE
                                 invoke db_u32
                                 a0 = db
-                                movi @a1, KDBG_NONE
+                                movi @a1, DFG_NONE
                                 invoke db_u32
 
                                 t0 = mem64[stack + frame.sp_shrg_cnt]
@@ -3118,7 +3118,7 @@ build_gpu_tables:
                 t0 = mem64[stack + frame.sp_i]
                 t0 += 1
                 mem64[stack + frame.sp_i] = t0
-                t1 = mem64[state + kyogre.ST_KDBG_SHLEN]
+                t1 = mem64[state + kyogre.ST_DFG_SHLEN]
             end
 
             t0 = mem64[stack + frame.sp_out]
@@ -3133,7 +3133,7 @@ build_gpu_tables:
     end
 
 // ============================================================================
-// Helper: format ".L<id>\0" into dst_ptr (replaces frames.buf_u64 in KDBG)
+// Helper: format ".L<id>\0" into dst_ptr (replaces frames.buf_u64 in Defogger)
 // fmt_priv_label(dst_ptr, id)
 // ============================================================================
 
@@ -3190,12 +3190,12 @@ fmt_priv_label:
     end
 
 // ============================================================================
-// Main Serializer: write_kdbg_file() -> err (0=ok, nonzero=error)
+// Main Serializer: write_defogger_file() -> err (0=ok, nonzero=error)
 // Runs BEFORE --expand/--list/--map while ST_OUT_BUF holds exact emitted binary.
 // ============================================================================
 
 align 4
-write_kdbg_file:
+write_defogger_file:
     do portable
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -3278,7 +3278,7 @@ write_kdbg_file:
             addr_stack @a2, frame.img_hash
             invoke sha256_compute
 
-            // Allocate sym_map and sym_ct arrays filled with KDBG_NONE
+            // Allocate sym_map and sym_ct arrays filled with DFG_NONE
             sv0 = mem64[state + kyogre.ST_SYM_LEN]
             a0 = sv0
             a0 += 1
@@ -3286,7 +3286,7 @@ write_kdbg_file:
             invoke sys.alloc
             mem64[stack + frame.sym_map] = r0
             a1 = r0
-            movi @a2, KDBG_NONE
+            movi @a2, DFG_NONE
             a3 = 0
             while a3 <=u sv0 do
                 mem32[a1 + a3 * 4] = a2:32
@@ -3299,7 +3299,7 @@ write_kdbg_file:
             invoke sys.alloc
             mem64[stack + frame.sym_ct] = r0
             a1 = r0
-            movi @a2, KDBG_NONE
+            movi @a2, DFG_NONE
             a3 = 0
             while a3 <=u sv0 do
                 mem32[a1 + a3 * 4] = a2:32
@@ -3393,8 +3393,8 @@ write_kdbg_file:
                 end
 
                 // elf_shndx
-                movi @sv4, KDBG_NONE
-                t0 = mem64[state + kyogre.ST_KDBG_ELF]
+                movi @sv4, DFG_NONE
+                t0 = mem64[state + kyogre.ST_DFG_ELF]
                 if t0 ~= 0 then
                     a2 = mem64[t0 + ELFS_R2S]
                     a3 = mem64[t0 + ELFS_REG_LEN]
@@ -3411,8 +3411,8 @@ write_kdbg_file:
                 t0 = mem64[state + kyogre.ST_OUT_FMT]
                 if t0 ~= kyogre.FMT_ELF64_OBJ then
                     a5 = 0
-                    a2 = mem64[state + kyogre.ST_KDBG_RANGES]
-                    a3 = mem64[state + kyogre.ST_KDBG_RLEN]
+                    a2 = mem64[state + kyogre.ST_DFG_RANGES]
+                    a3 = mem64[state + kyogre.ST_DFG_RLEN]
                     a4 = 0
                     while a4 <s a3 do
                         t0 = RR_SIZE
@@ -3515,7 +3515,7 @@ write_kdbg_file:
                 sv0 += 1
             end
 
-            // 5a. Pre-pass: assign kdbg_sym_id for all emitted/placed symbols & externs
+            // 5a. Pre-pass: assign dfg_sym_id for all emitted/placed symbols & externs
             sv0 = 0
             sv1 = mem64[state + kyogre.ST_SYM_LEN]
             sv2 = mem64[stack + frame.sym_map]
@@ -3566,7 +3566,7 @@ write_kdbg_file:
             sv1 = mem64[state + kyogre.ST_CONTRACT_LEN]
             if sv1 ~= 0 then
                 t0 = mem64[stack + frame.hdr_flags]
-                t0 |= KDBG_FLG_HAS_CONTRACTS
+                t0 |= DFG_FLG_HAS_CONTRACTS
                 mem64[stack + frame.hdr_flags] = t0
                 while sv0 <s sv1 do
                     t0 = mem64[state + kyogre.ST_CONTRACTS]
@@ -3578,7 +3578,7 @@ write_kdbg_file:
                     mem64[stack + frame.sp_a] = t0
                     t0 = mem64[sv2 + kyogre.CT_NAME]
                     mem64[stack + frame.sp_b] = t0
-                    movi @t0, KDBG_NONE
+                    movi @t0, DFG_NONE
                     mem64[stack + frame.sp_c] = t0
                     t0 = 0
                     mem64[stack + frame.sp_d] = t0
@@ -3687,7 +3687,7 @@ write_kdbg_file:
             while sv0 <s sv1 do
                 t0 = mem64[stack + frame.sym_map]
                 a2:32 = mem32[t0 + sv0 * 4]
-                movi @t1, KDBG_NONE
+                movi @t1, DFG_NONE
                 if a2:32 ~= t1:32 then
                     a0 = sv0
                     invoke core.sym_ptr
@@ -3710,7 +3710,7 @@ write_kdbg_file:
                                 while sv4 <s sv1 do
                                     t0 = mem64[stack + frame.sym_map]
                                     t1:32 = mem32[t0 + sv4 * 4]
-                                    movi @a4, KDBG_NONE
+                                    movi @a4, DFG_NONE
                                     if t1:32 ~= a4:32 then
                                         a0 = sv4
                                         invoke core.sym_ptr
@@ -3815,7 +3815,7 @@ write_kdbg_file:
                     // section_id
                     sv3 = 0
                     a2 = mem64[sv2 + kyogre.SM_REG_IDX]
-                    t0 = mem64[state + kyogre.ST_KDBG_ELF]
+                    t0 = mem64[state + kyogre.ST_DFG_ELF]
                     if t0 ~= 0 then
                         if a2 >=s 0 then
                             a3 = mem64[t0 + ELFS_R2S]
@@ -3851,7 +3851,7 @@ write_kdbg_file:
                     invoke db_u32
                     a1 = mem64[sv2 + kyogre.SM_REG_IDX]
                     if a1 <s 0 then
-                        movi @a1, KDBG_NONE
+                        movi @a1, DFG_NONE
                     end
                     addr_stack @a0, frame.sybuf
                     invoke db_u32
@@ -3877,7 +3877,7 @@ write_kdbg_file:
 
                     // 0x30 parent_sym_id
                     a2 = mem64[sv2 + kyogre.SM_PARENT]
-                    movi @a1, KDBG_NONE
+                    movi @a1, DFG_NONE
                     if a2 >=s 0 then
                         if a2 <s sv1 then
                             t0 = mem64[stack + frame.sym_map]
@@ -3901,7 +3901,7 @@ write_kdbg_file:
             sv1 = mem64[state + kyogre.ST_FRAMES_LEN]
             if sv1 ~= 0 then
                 t0 = mem64[stack + frame.hdr_flags]
-                t0 |= KDBG_FLG_HAS_FRAMES
+                t0 |= DFG_FLG_HAS_FRAMES
                 mem64[stack + frame.hdr_flags] = t0
                 sv2 = mem64[state + kyogre.ST_FRAMES_BUF]
                 while sv0 <s sv1 do
@@ -3912,7 +3912,7 @@ write_kdbg_file:
                     invoke resolve_file_id
                     sv4 = r0
                     a2 = mem64[sv3 + RF_SCOPE]
-                    movi @a3, KDBG_NONE
+                    movi @a3, DFG_NONE
                     if a2 >=s 0 then
                         t0 = mem64[state + kyogre.ST_SYM_LEN]
                         if a2 <s t0 then
@@ -3962,8 +3962,8 @@ write_kdbg_file:
             if t0 ~= kyogre.FMT_ELF64_OBJ then
                 // ---- 7a. RAW MODE RANGES ----
                 sv0 = 0
-                sv1 = mem64[state + kyogre.ST_KDBG_RLEN]
-                sv2 = mem64[state + kyogre.ST_KDBG_RANGES]
+                sv1 = mem64[state + kyogre.ST_DFG_RLEN]
+                sv2 = mem64[state + kyogre.ST_DFG_RANGES]
                 while sv0 <s sv1 do
                     a2 = RR_SIZE
                     a2 *= sv0
@@ -3979,9 +3979,9 @@ write_kdbg_file:
             else
                 // ---- 7b. ELF64-OBJ SECTIONS + RANGES ----
                 t0 = mem64[stack + frame.hdr_flags]
-                t0 |= KDBG_FLG_ELF_SECTIONS
+                t0 |= DFG_FLG_ELF_SECTIONS
                 mem64[stack + frame.hdr_flags] = t0
-                sv2 = mem64[state + kyogre.ST_KDBG_ELF]
+                sv2 = mem64[state + kyogre.ST_DFG_ELF]
                 if sv2 ~= 0 then
                     t0 = mem64[sv2 + ELFS_SECS]
                     mem64[stack + frame.sp_a] = t0
@@ -4005,7 +4005,7 @@ write_kdbg_file:
                         sv2 *= sv0
                         sv2 += t0
 
-                        movi @sv3, KDBG_NONE
+                        movi @sv3, DFG_NONE
                         a2 = mem64[stack + frame.sp_c]
                         a3 = mem64[stack + frame.sp_d]
                         a4 = 0
@@ -4031,7 +4031,7 @@ write_kdbg_file:
                         mem64[stack + frame.sp_g] = a2
                         if a2:32 ~= 0 then
                             t1 = mem64[stack + frame.hdr_flags]
-                            t1 |= KDBG_FLG_HAS_RELOCS
+                            t1 |= DFG_FLG_HAS_RELOCS
                             mem64[stack + frame.hdr_flags] = t1
                         end
 
@@ -4128,9 +4128,9 @@ write_kdbg_file:
                             if sv4 >=s 0 then
                                 t0 = 0
                                 mem64[stack + frame.sp_g] = t0
-                                a4 = mem64[state + kyogre.ST_KDBG_RLEN]
+                                a4 = mem64[state + kyogre.ST_DFG_RLEN]
                                 while t0 <s a4 do
-                                    a3 = mem64[state + kyogre.ST_KDBG_RANGES]
+                                    a3 = mem64[state + kyogre.ST_DFG_RANGES]
                                     a2 = RR_SIZE
                                     a2 *= t0
                                     a2 += a3
@@ -4149,7 +4149,7 @@ write_kdbg_file:
                                         t0 += 1
                                         mem64[stack + frame.rng_cnt] = t0
                                         t0 = mem64[stack + frame.sp_g]
-                                        a3 = mem64[state + kyogre.ST_KDBG_RANGES]
+                                        a3 = mem64[state + kyogre.ST_DFG_RANGES]
                                         a2 = RR_SIZE
                                         a2 *= t0
                                         a2 += a3
@@ -4160,7 +4160,7 @@ write_kdbg_file:
                                     t0 = mem64[stack + frame.sp_g]
                                     t0 += 1
                                     mem64[stack + frame.sp_g] = t0
-                                    a4 = mem64[state + kyogre.ST_KDBG_RLEN]
+                                    a4 = mem64[state + kyogre.ST_DFG_RLEN]
                                 end
 
                                 a5 = mem64[sv2 + elf64_obj.ES_OFFSET]
@@ -4285,8 +4285,8 @@ write_kdbg_file:
             end
 
             sv0 = 0
-            sv1 = mem64[state + kyogre.ST_KDBG_RESV_LEN]
-            sv2 = mem64[state + kyogre.ST_KDBG_RESV]
+            sv1 = mem64[state + kyogre.ST_DFG_RESV_LEN]
+            sv2 = mem64[state + kyogre.ST_DFG_RESV]
             while sv0 <s sv1 do
                 sv3 = RR_SIZE
                 sv3 *= sv0
@@ -4295,7 +4295,7 @@ write_kdbg_file:
 
                 a2 = 0
                 a3 = mem64[sv3 + RR_REG]
-                t0 = mem64[state + kyogre.ST_KDBG_ELF]
+                t0 = mem64[state + kyogre.ST_DFG_ELF]
                 if t0 ~= 0 then
                     if a3 >=s 0 then
                         a4 = mem64[t0 + ELFS_R2S]
@@ -4347,7 +4347,7 @@ write_kdbg_file:
                 invoke db_u32
                 a1 = mem64[sv3 + RR_REG]
                 if a1 <s 0 then
-                    movi @a1, KDBG_NONE
+                    movi @a1, DFG_NONE
                 end
                 addr_stack @a0, frame.rsbuf
                 invoke db_u32
@@ -4372,15 +4372,15 @@ write_kdbg_file:
             t0 = mem64[stack + frame.bgt_out + BGT_SH_CNT]
             if t0 ~= 0 then
                 t1 = mem64[stack + frame.hdr_flags]
-                t1 |= KDBG_FLG_HAS_SHADERS
+                t1 |= DFG_FLG_HAS_SHADERS
                 mem64[stack + frame.hdr_flags] = t1
             end
 
-            // 9. Assemble final KDBG file in outbuf
+            // 9. Assemble final Defogger file in outbuf
             t0 = mem64[state + kyogre.ST_GC_ENABLED]
             if t0 ~= 0 then
                 t1 = mem64[stack + frame.hdr_flags]
-                t1 |= KDBG_FLG_GC_ENABLED
+                t1 |= DFG_FLG_GC_ENABLED
                 mem64[stack + frame.hdr_flags] = t1
             end
 
@@ -4416,13 +4416,13 @@ write_kdbg_file:
 
             // Write 80-byte header
             addr_stack @a0, frame.outbuf
-            movi @a1, KDBG_MAGIC
+            movi @a1, DFG_MAGIC
             invoke db_u32
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_VERSION
+            a1 = DFG_VERSION
             invoke db_u16
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_HDR_SIZE
+            a1 = DFG_HDR_SIZE
             invoke db_u16
             addr_stack @a0, frame.outbuf
             a1 = mem64[stack + frame.hdr_flags]
@@ -4464,13 +4464,13 @@ write_kdbg_file:
             invoke db_bytes
 
             // Compute payload start offset = 80 + table_count * 32
-            sv1 = KDBG_DIR_SIZE
+            sv1 = DFG_DIR_SIZE
             sv1 *= sv0
-            sv1 += KDBG_HDR_SIZE
+            sv1 += DFG_HDR_SIZE
 
             // 1. STRINGS
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_TBL_STRINGS
+            a1 = DFG_TBL_STRINGS
             a2 = sv1
             a3 = mem64[stack + frame.sbuf + DB_LEN]
             a4 = a3
@@ -4480,41 +4480,41 @@ write_kdbg_file:
 
             // 2. FILES
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_TBL_FILES
+            a1 = DFG_TBL_FILES
             a2 = sv1
             a3 = mem64[stack + frame.fbuf + DB_LEN]
             a4 = mem64[state + kyogre.ST_MOD_LEN]
-            a5 = KDBG_FILE_SZ
+            a5 = DFG_FILE_SZ
             invoke emit_dir_entry
             sv1 = r0
 
             // 3. REGIONS
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_TBL_REGIONS
+            a1 = DFG_TBL_REGIONS
             a2 = sv1
             a3 = mem64[stack + frame.rgbuf + DB_LEN]
             a4 = mem64[state + kyogre.ST_REG_LEN]
-            a5 = KDBG_REGION_SZ
+            a5 = DFG_REGION_SZ
             invoke emit_dir_entry
             sv1 = r0
 
             // 4. EXPANSIONS
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_TBL_EXPANSIONS
+            a1 = DFG_TBL_EXPANSIONS
             a2 = sv1
             a3 = mem64[stack + frame.ebuf + DB_LEN]
             a4 = mem64[state + kyogre.ST_EXP_LEN]
-            a5 = KDBG_EXP_SZ
+            a5 = DFG_EXP_SZ
             invoke emit_dir_entry
             sv1 = r0
 
             // 5. RANGES
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_TBL_RANGES
+            a1 = DFG_TBL_RANGES
             a2 = sv1
             a3 = mem64[stack + frame.rnbuf + DB_LEN]
             a4 = mem64[stack + frame.rng_cnt]
-            a5 = KDBG_RANGE_SZ
+            a5 = DFG_RANGE_SZ
             invoke emit_dir_entry
             sv1 = r0
 
@@ -4522,21 +4522,21 @@ write_kdbg_file:
             a4 = mem64[stack + frame.rsv_cnt]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_RESERVATIONS
+                a1 = DFG_TBL_RESERVATIONS
                 a2 = sv1
                 a3 = mem64[stack + frame.rsbuf + DB_LEN]
-                a5 = KDBG_RESV_SZ
+                a5 = DFG_RESV_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
 
             // 7. SYMBOLS
             addr_stack @a0, frame.outbuf
-            a1 = KDBG_TBL_SYMBOLS
+            a1 = DFG_TBL_SYMBOLS
             a2 = sv1
             a3 = mem64[stack + frame.sybuf + DB_LEN]
             a4 = mem64[stack + frame.sym_cnt]
-            a5 = KDBG_SYM_SZ
+            a5 = DFG_SYM_SZ
             invoke emit_dir_entry
             sv1 = r0
 
@@ -4544,10 +4544,10 @@ write_kdbg_file:
             a4 = mem64[state + kyogre.ST_CONTRACT_LEN]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_CONTRACTS
+                a1 = DFG_TBL_CONTRACTS
                 a2 = sv1
                 a3 = mem64[stack + frame.ctbuf + DB_LEN]
-                a5 = KDBG_CONTRACT_SZ
+                a5 = DFG_CONTRACT_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
@@ -4556,10 +4556,10 @@ write_kdbg_file:
             a4 = mem64[state + kyogre.ST_FRAMES_LEN]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_FRAMES
+                a1 = DFG_TBL_FRAMES
                 a2 = sv1
                 a3 = mem64[stack + frame.frbuf + DB_LEN]
-                a5 = KDBG_FRAME_SZ
+                a5 = DFG_FRAME_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
@@ -4568,10 +4568,10 @@ write_kdbg_file:
             a4 = mem64[stack + frame.sec_cnt]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_SECTIONS
+                a1 = DFG_TBL_SECTIONS
                 a2 = sv1
                 a3 = mem64[stack + frame.scbuf + DB_LEN]
-                a5 = KDBG_SECTION_SZ
+                a5 = DFG_SECTION_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
@@ -4580,10 +4580,10 @@ write_kdbg_file:
             a4 = mem64[stack + frame.bgt_out + BGT_SH_CNT]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_SHADERS
+                a1 = DFG_TBL_SHADERS
                 a2 = sv1
                 a3 = mem64[stack + frame.shbuf + DB_LEN]
-                a5 = KDBG_SHADER_SZ
+                a5 = DFG_SHADER_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
@@ -4592,10 +4592,10 @@ write_kdbg_file:
             a4 = mem64[stack + frame.bgt_out + BGT_SHR_CNT]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_SHADER_RANGES
+                a1 = DFG_TBL_SHADER_RANGES
                 a2 = sv1
                 a3 = mem64[stack + frame.shrbuf + DB_LEN]
-                a5 = KDBG_SHRANGE_SZ
+                a5 = DFG_SHRANGE_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
@@ -4604,10 +4604,10 @@ write_kdbg_file:
             a4 = mem64[stack + frame.bgt_out + BGT_SHRG_CNT]
             if a4 ~= 0 then
                 addr_stack @a0, frame.outbuf
-                a1 = KDBG_TBL_SHADER_REGS
+                a1 = DFG_TBL_SHADER_REGS
                 a2 = sv1
                 a3 = mem64[stack + frame.shrgbuf + DB_LEN]
-                a5 = KDBG_SHREG_SZ
+                a5 = DFG_SHREG_SZ
                 invoke emit_dir_entry
                 sv1 = r0
             end
@@ -4730,8 +4730,8 @@ write_kdbg_file:
             a2 = mem64[stack + frame.outbuf + DB_LEN]
             mem64[a1 + 0x28] = a2
 
-            // Write file to ST_KDBG_PATH
-            a0 = mem64[state + kyogre.ST_KDBG_PATH]
+            // Write file to ST_DEFOGGER_PATH
+            a0 = mem64[state + kyogre.ST_DEFOGGER_PATH]
             invoke sys.write_file
         end
         ret

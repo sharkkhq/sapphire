@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/defogger/test_gpugfx.sh — Graphics-pipeline debugging test suite (offline + offscreen GUI + opt-in live GPU)
-#   1. Offline GFX draw-state tracker (CONTEXT_CONTROL / CLEAR_STATE / LOAD_* / nested IB / T#+S# / .kdbg shader hash)
+#   1. Offline GFX draw-state tracker (CONTEXT_CONTROL / CLEAR_STATE / LOAD_* / nested IB / T#+S# / .defogger shader hash)
 #   2. Surface decoder & pixel inspector selftest (6 formats, RDNA2 swizzle bijectivity, DCC guard, diff, last-writer)
 #   3. Offscreen headless Wayland GUI viewer verification (single + timeline, side-by-side diff, DCC, determinism)
 #   4. Opt-in live GPU capture (DEFOGGER_GPU_LIVE=1): headless amd_hw_3d_cube under flock /tmp/kdb-gpu.lock + D-state guard
@@ -26,11 +26,11 @@ if [ ! -x "$KYOGRE" ]; then
     exit 1
 fi
 
-echo "==> 1. Build KHD table, sample_gfx.kdbg, defogger-gpuimg & offline GFX capture fixture"
+echo "==> 1. Build KHD table, sample_gfx.defogger, defogger-gpuimg & offline GFX capture fixture"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" \
     "$ROOT/tools/defogger/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" \
-    --kdbg "$SCRATCH/sample_gfx.kdbg" "$FIX/sample_gfx.asm" -o "$SCRATCH/sample_gfx.bin"
+    --defogger "$SCRATCH/sample_gfx.defogger" "$FIX/sample_gfx.asm" -o "$SCRATCH/sample_gfx.bin"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" \
     "$ROOT/tools/defogger/ui/gpuimg_gui.asm" -o "$SCRATCH/defogger-gpuimg"
 chmod +x "$SCRATCH/defogger-gpuimg"
@@ -42,10 +42,10 @@ if [ ! -x "$DEFOGGER" ]; then
     DEFOGGER="$SCRATCH/defogger"
 fi
 
-python3 -B "$FIX/gen_gfx_fixture.py" "$SCRATCH/sample_gfx.bin" "$SCRATCH/sample_gfx.kdbg" "$SCRATCH"
+python3 -B "$FIX/gen_gfx_fixture.py" "$SCRATCH/sample_gfx.bin" "$SCRATCH/sample_gfx.defogger" "$SCRATCH"
 
-echo "==> 2. Offline GFX draw-state tracker, .kdbg shader hash resolution, LOAD_*, T#/S#, RT/DB & determinism"
-"$DEFOGGER" -g "$SCRATCH/sample_gfx.kdbg" \
+echo "==> 2. Offline GFX draw-state tracker, .defogger shader hash resolution, LOAD_*, T#/S#, RT/DB & determinism"
+"$DEFOGGER" -g "$SCRATCH/sample_gfx.defogger" \
     -ex "gpu bin $SCRATCH/sample_gfx.bin" \
     -ex "gpu capture replay $SCRATCH/gfx_capture.kgpu --khd $SCRATCH/amd_pm4.khd" \
     -ex "gpu draws" \
@@ -59,7 +59,7 @@ echo "==> 2. Offline GFX draw-state tracker, .kdbg shader hash resolution, LOAD_
     -ex "gpu image 0x10060000" \
     -ex "quit" > "$SCRATCH/gfx1.out"
 
-"$DEFOGGER" -g "$SCRATCH/sample_gfx.kdbg" \
+"$DEFOGGER" -g "$SCRATCH/sample_gfx.defogger" \
     -ex "gpu bin $SCRATCH/sample_gfx.bin" \
     -ex "gpu capture replay $SCRATCH/gfx_capture.kgpu --khd $SCRATCH/amd_pm4.khd" \
     -ex "gpu draws" \
@@ -97,7 +97,7 @@ kdb_assert_grep_file "$SCRATCH/gfx1.out" "image: va=0x10020000 dim=64x64 fmt=RGB
 kdb_assert_grep_file "$SCRATCH/gfx1.out" "pixel(0,0) = rgba(0,0,64,255)"
 kdb_assert_grep_file "$SCRATCH/gfx1.out" "pixel(32,32) = rgba(128,128,64,255)"
 kdb_assert_grep_file "$SCRATCH/gfx1.out" "unavailable: DCC-compressed surface"
-echo "    OK: offline draw-state tracker, LOAD_*, nested IB, T#/S#, .kdbg shader hash, DCC guard & determinism passed"
+echo "    OK: offline draw-state tracker, LOAD_*, nested IB, T#/S#, .defogger shader hash, DCC guard & determinism passed"
 
 echo "==> 3. Surface decoder selftest (6 formats, RDNA2 swizzle bijectivity, DCC, diff, last-writer)"
 ST_GFX_OUT="$("$SCRATCH/defogger-gpuimg" --selftest)"
@@ -173,11 +173,11 @@ if [ "${DEFOGGER_GPU_LIVE:-0}" = "1" ]; then
     fi
 
     nice -n 10 "$KYOGRE" as --arch x86 --path-prefix-map "$ROOT/=" \
-        --kdbg "$SCRATCH/amd_cube.kdbg" -I "$ROOT" \
+        --defogger "$SCRATCH/amd_cube.defogger" -I "$ROOT" \
         "$ROOT/examples/gpu/amd_hw_3d_cube.asm" -o "$SCRATCH/amd_cube"
     chmod +x "$SCRATCH/amd_cube"
 
-    flock -w 600 /tmp/kdb-gpu.lock timeout --signal=TERM 30s "$DEFOGGER" -g "$SCRATCH/amd_cube.kdbg" \
+    flock -w 600 /tmp/kdb-gpu.lock timeout --signal=TERM 30s "$DEFOGGER" -g "$SCRATCH/amd_cube.defogger" \
         -ex "gpu bin $SCRATCH/amd_cube" \
         -ex "gpu capture run --khd $SCRATCH/amd_pm4.khd -- $SCRATCH/amd_cube" \
         -ex "gpu draws" \
@@ -193,7 +193,7 @@ if [ "${DEFOGGER_GPU_LIVE:-0}" = "1" ]; then
     kdb_assert_grep_file "$SCRATCH/live.out" "name=.*cube_fs source=examples/gpu/amd_hw_3d_cube.asm:"
     kdb_assert_grep_file "$SCRATCH/live.out" "dim=256x256 fmt=COLOR_8_8_8_8 .* sw=SW_LINEAR dcc=off"
     kdb_assert_grep_file "$SCRATCH/live.out" "z_fmt=Z_32_FLOAT sw=SW_64KB_Z_X"
-    echo "    OK: live RDNA2 amd_hw_3d_cube capture, .kdbg shader hash resolution, RT & DB state verified!"
+    echo "    OK: live RDNA2 amd_hw_3d_cube capture, .defogger shader hash resolution, RT & DB state verified!"
 else
     echo "==> 5. Live GPU capture skipped (set DEFOGGER_GPU_LIVE=1 to run headless amd_hw_3d_cube)"
 fi

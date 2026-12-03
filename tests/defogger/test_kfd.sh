@@ -73,7 +73,7 @@ echo "$haz_out" | grep -q '^KFD_HAZARD_OFFLINE_PASS checks=13$' || {
 echo "[PASS] offline KFD declarative device/kernel hazard guard (13 checks, sound ptrace ACQUIRE_VM proof)"
 pass=$((pass + 1))
 
-# 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .kdbg)
+# 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .defogger)
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
 chmod +x "$SCRATCH/kfd_idle"
@@ -81,23 +81,23 @@ nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_compute.asm" -o "$SCRATCH/kfd_compute"
 chmod +x "$SCRATCH/kfd_compute"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
-    --kdbg "$SCRATCH/kfd_spin.kdbg" \
+    --defogger "$SCRATCH/kfd_spin.defogger" \
     "$ROOT/tests/defogger/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
 chmod +x "$SCRATCH/kfd_spin"
-echo "[PASS] offline build of kfd_idle, kfd_compute, and kfd_spin (+ .kdbg) pure-Kyogre fixtures"
+echo "[PASS] offline build of kfd_idle, kfd_compute, and kfd_spin (+ .defogger) pure-Kyogre fixtures"
 pass=$((pass + 1))
 
-# 4. Offline Defogger CLI `gpu` command registration, guards, & .kdbg shader provenance mapping
+# 4. Offline Defogger CLI `gpu` command registration, guards, & .defogger shader provenance mapping
 if [ -x "$DEFOGGER" ]; then
     gpu_help="$("$DEFOGGER" -ex "gpu attach" -ex "gpu info" -ex "gpu shader foo 0x1000" -ex "quit")"
     echo "$gpu_help" | grep -q 'gpu: no target pid' || { echo "FAIL: gpu attach guard missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: not attached' || { echo "FAIL: gpu not-attached error missing: $gpu_help"; exit 1; }
-    echo "$gpu_help" | grep -q 'gpu: no .kdbg loaded' || { echo "FAIL: gpu no-kdbg guard missing: $gpu_help"; exit 1; }
-    gpu_sh="$("$DEFOGGER" -g "$SCRATCH/kfd_spin.kdbg" -ex "gpu shader kfd_spin.kfd_spin 0x700000000000" -ex "gpu shader 0 0x700000001000" -ex "gpu shader nonexistent 0x1000" -ex "quit")"
+    echo "$gpu_help" | grep -q 'gpu: no .defogger loaded' || { echo "FAIL: gpu no-defogger guard missing: $gpu_help"; exit 1; }
+    gpu_sh="$("$DEFOGGER" -g "$SCRATCH/kfd_spin.defogger" -ex "gpu shader kfd_spin.kfd_spin 0x700000000000" -ex "gpu shader 0 0x700000001000" -ex "gpu shader nonexistent 0x1000" -ex "quit")"
     echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000000000 size=256' || { echo "FAIL: gpu shader by name: $gpu_sh"; exit 1; }
     echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000001000 size=256' || { echo "FAIL: gpu shader by id: $gpu_sh"; exit 1; }
-    echo "$gpu_sh" | grep -q 'gpu: shader not found in .kdbg' || { echo "FAIL: gpu shader missing guard: $gpu_sh"; exit 1; }
-    echo "[PASS] offline Defogger gpu CLI registration, guards, and .kdbg GPU shader provenance mapping"
+    echo "$gpu_sh" | grep -q 'gpu: shader not found in .defogger' || { echo "FAIL: gpu shader missing guard: $gpu_sh"; exit 1; }
+    echo "[PASS] offline Defogger gpu CLI registration, guards, and .defogger GPU shader provenance mapping"
     pass=$((pass + 1))
 else
     echo "[SKIP] defogger binary not present at $DEFOGGER (build with make -f tools/defogger/build.mk defogger)"
@@ -236,7 +236,7 @@ else
     pass=$((pass + 1))
 fi
 
-# 7. Live KFD DBG_TRAP wave suspend/CWSR/regs/disas/.kdbg/resume (OPT-IN ONLY: DEFOGGER_KFD_LIVE_WAVES=1)
+# 7. Live KFD DBG_TRAP wave suspend/CWSR/regs/disas/.defogger/resume (OPT-IN ONLY: DEFOGGER_KFD_LIVE_WAVES=1)
 # Late-attach harness defaults to node 2 (gfx1036); on Linux 7.2.x gfx1032 (node 1) requires
 # complete ptrace observation of AMDKFD_IOC_ACQUIRE_VM from launch (late attach fails closed).
 if [ "${DEFOGGER_KFD_LIVE_WAVES:-0}" != "1" ]; then
@@ -253,7 +253,7 @@ elif ! check_competing_gpu; then
     skip=$((skip + 1))
 else
     for live_node in ${DEFOGGER_KFD_WAVES_NODES:-${DEFOGGER_KFD_WAVES_NODE:-2}}; do
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$DEFOGGER" "$live_node" <<'PY'
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.defogger" "$DEFOGGER" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path
 
@@ -356,7 +356,7 @@ def graceful_wait(proc, name, deadline_s=8.0, grace_s=5.0):
         f"refusing to SIGKILL (see docs/defogger/gpu-waves.md)"
     )
 
-spin_bin, kdbg_path, kdb_bin, node = sys.argv[1:5]
+spin_bin, defogger_path, kdb_bin, node = sys.argv[1:5]
 inf = subprocess.Popen([spin_bin, node], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 kdb_p = None
 kdb_err_msg = None
@@ -366,7 +366,7 @@ try:
     assert m, f"unexpected kfd_spin output: {line!r}"
     pid, gpu, qid, shader_va, out_va = m.groups()
     kdb_p = subprocess.Popen(
-        [kdb_bin, "-g", kdbg_path,
+        [kdb_bin, "-g", defogger_path,
          "-ex", f"attach {pid}",
          "-ex", "gpu attach",
          "-ex", f"gpu shader kfd_spin.kfd_spin {shader_va}",
@@ -386,7 +386,7 @@ try:
     assert rc == 0, f"kdb rc={rc}\n{out}"
     assert "gpu: suspended queues=1" in out, f"missing suspend:\n{out}"
     assert "waves=1" in out, f"missing wave:\n{out}"
-    assert "src=tests/defogger/fixtures/kfd/kfd_spin.asm:" in out, f"missing .kdbg GPU source provenance:\n{out}"
+    assert "src=tests/defogger/fixtures/kfd/kfd_spin.asm:" in out, f"missing .defogger GPU source provenance:\n{out}"
     assert "PC=0x" in out and "EXEC=0x" in out, f"missing wave regs:\n{out}"
     assert "; tests/defogger/fixtures/kfd/kfd_spin.asm:" in out, f"missing disas provenance:\n{out}"
     assert "gpu: resumed queues=1" in out, f"missing resume:\n{out}"
@@ -421,7 +421,7 @@ finally:
     rest = inf.stdout.read() if inf.poll() is not None else ""
 assert inf_rc == 0 and "SPIN_DONE" in rest and "done=444f4e45" in rest, f"kfd_spin rc={inf_rc} out={rest!r}"
 PY
-    echo "[PASS] live KFD DBG_TRAP wave suspend + CWSR + regs + RDNA2 disas + .kdbg provenance + resume (node $live_node)"
+    echo "[PASS] live KFD DBG_TRAP wave suspend + CWSR + regs + RDNA2 disas + .defogger provenance + resume (node $live_node)"
     pass=$((pass + 1))
     done
 fi

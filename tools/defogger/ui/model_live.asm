@@ -1,6 +1,6 @@
 // tools/defogger/ui/model_live.asm — Live Target View-Model implementing UiModelVtable
 // Zero OS calls, caller-owned buffers, 0 bytes emitted on import.
-// Binds common TargetHandle (native ptrace / RSP / KDP) + optional KTR/KIDX + .kdbg + x86/A64 decoders
+// Binds common TargetHandle (native ptrace / RSP / KDP) + optional KTR/KIDX + .defogger + x86/A64 decoders
 // to the TUI (tui.asm / widgets.asm), with µs-level KIDX skip-block seek/pan and live TUI commands.
 
 if_arch x86_64
@@ -14,7 +14,7 @@ import "../api/event.asm" as ev
 import "../trace/format.asm" as fmt
 import "../trace/reader.asm" as rdr
 import "../trace/index.asm" as idx
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../arch/x86/types.asm" as t
 import "../arch/x86/decode.asm" as x86d
 import "../arch/x86/format.asm" as x86f
@@ -44,7 +44,7 @@ LIVE_ACT_MEM     = 7
 
 struct LiveModel
     target:          u64        // +0  TargetHandle*
-    kdbg_view:       u64        // +8  KdbgView* (0 if none)
+    dfg_view:       u64        // +8  DefoggerView* (0 if none)
     ktr:             u64        // +16 KtrReader* (0 if none)
     kidx:            u64        // +24 KidxReader* (0 if none)
     ev_cache_buf:    u64        // +32 KtrEvent* (0 if none)
@@ -54,7 +54,7 @@ struct LiveModel
     ev_cache_lseq:   u64        // +64
     ev_cache_cnt:    u32        // +72
     has_ktr:         u32        // +76
-    has_kdbg:        u32        // +80
+    has_dfg:        u32        // +80
     isa_mode:        u32        // +84 mdl.ISA_X86_64 or mdl.ISA_A64
     x86_bits:        u32        // +88 16, 32, or 64
     reg_count:       u32        // +92
@@ -373,7 +373,7 @@ live_fmt_hex64:
     mov eax, 18
     ret
 
-// live_model_init(rdi=LiveModel*, rsi=TargetHandle*, rdx=KdbgView*_or_0,
+// live_model_init(rdi=LiveModel*, rsi=TargetHandle*, rdx=DefoggerView*_or_0,
 //                 rcx=KtrReader*_or_0, r8=KidxReader*_or_0, r9=ev_cache_buf_or_0)
 live_model_init:
     // Zero LiveModel
@@ -387,11 +387,11 @@ live_model_init:
     jnz .lmi_z
 
     mov qword [rdi + LiveModel.target], rsi
-    mov qword [rdi + LiveModel.kdbg_view], rdx
+    mov qword [rdi + LiveModel.dfg_view], rdx
     test rdx, rdx
-    jz .lmi_nokdbg
-    mov dword [rdi + LiveModel.has_kdbg], 1
-.lmi_nokdbg:
+    jz .lmi_nodfg
+    mov dword [rdi + LiveModel.has_dfg], 1
+.lmi_nodfg:
     mov qword [rdi + LiveModel.ktr], rcx
     mov qword [rdi + LiveModel.kidx], r8
     mov qword [rdi + LiveModel.ev_cache_buf], r9
@@ -658,8 +658,8 @@ live_get_summary:
     mov dword [rbx + mdl.UiSummary.source_rows], eax
     mov eax, dword [rdi + LiveModel.reg_count]
     mov dword [rbx + mdl.UiSummary.reg_rows], eax
-    mov eax, dword [rdi + LiveModel.has_kdbg]
-    mov dword [rbx + mdl.UiSummary.has_kdbg], eax
+    mov eax, dword [rdi + LiveModel.has_dfg]
+    mov dword [rbx + mdl.UiSummary.has_dfg], eax
     mov eax, dword [rdi + LiveModel.isa_mode]
     mov dword [rbx + mdl.UiSummary.isa_mode], eax
 
@@ -794,31 +794,31 @@ live_get_source_row:
     mov dword [r13 + mdl.UiSourceRow.disasm_len], eax
 
 .lsr_prov:
-    // Optional .kdbg source line provenance
-    cmp dword [rbx + LiveModel.has_kdbg], 0
+    // Optional .defogger source line provenance
+    cmp dword [rbx + LiveModel.has_dfg], 0
     je .lsr_ok
-    mov rdi, qword [rbx + LiveModel.kdbg_view]
+    mov rdi, qword [rbx + LiveModel.dfg_view]
     test rdi, rdi
     jz .lsr_ok
     xor esi, esi
     mov rdx, qword [r13 + mdl.UiSourceRow.addr]
-    call kdbg.addr_to_range
+    call sidecar.addr_to_range
     test rax, rax
     jz .lsr_ok
     mov r14, rax
-    mov ecx, dword [r14 + kdbg.RNG_LINE]
+    mov ecx, dword [r14 + sidecar.RNG_LINE]
     test ecx, ecx
     jz .lsr_ok
     mov dword [r13 + mdl.UiSourceRow.has_prov], 1
     mov dword [r13 + mdl.UiSourceRow.file_line], ecx
-    mov ecx, dword [r14 + kdbg.RNG_FILE_ID]
-    mov rdi, qword [rbx + LiveModel.kdbg_view]
-    cmp rcx, qword [rdi + kdbg.KdbgView.files_cnt]
+    mov ecx, dword [r14 + sidecar.RNG_FILE_ID]
+    mov rdi, qword [rbx + LiveModel.dfg_view]
+    cmp rcx, qword [rdi + sidecar.DefoggerView.files_cnt]
     jae .lsr_ok
-    imul rcx, kdbg.KDBG_FILE_SZ
-    add rcx, qword [rdi + kdbg.KdbgView.files_ptr]
+    imul rcx, sidecar.DFG_FILE_SZ
+    add rcx, qword [rdi + sidecar.DefoggerView.files_ptr]
     mov esi, dword [rcx]
-    call kdbg.get_string
+    call sidecar.get_string
     test rax, rax
     jz .lsr_ok
     lea rdi, [r13 + mdl.UiSourceRow.file_name]
@@ -1171,48 +1171,48 @@ live_get_contract_info:
     dec ecx
     jnz .lgc_z
 
-    cmp dword [rbx + LiveModel.has_kdbg], 0
+    cmp dword [rbx + LiveModel.has_dfg], 0
     je .lgc_none
-    mov rdi, qword [rbx + LiveModel.kdbg_view]
+    mov rdi, qword [rbx + LiveModel.dfg_view]
     test rdi, rdi
     jz .lgc_none
     xor esi, esi
     mov rdx, r12
-    call kdbg.find_sym_by_addr
+    call sidecar.find_sym_by_addr
     test rax, rax
     jz .lgc_none
     mov rdx, rax                    // sym*
-    mov rcx, qword [rdx + kdbg.SYM_ADDR]
+    mov rcx, qword [rdx + sidecar.SYM_ADDR]
     mov qword [r13 + mdl.UiContractInfo.sym_addr], rcx
-    mov rdi, qword [rbx + LiveModel.kdbg_view]
+    mov rdi, qword [rbx + LiveModel.dfg_view]
     mov rsi, rdx
-    call kdbg.contract_by_sym
+    call sidecar.contract_by_sym
     test rax, rax
     jz .lgc_none
 
     mov dword [r13 + mdl.UiContractInfo.has_contract], 1
     mov dword [r13 + mdl.UiContractInfo.check_status], mdl.CSTAT_DECLARED
-    mov ecx, dword [rax + kdbg.CT_FLAGS]
+    mov ecx, dword [rax + sidecar.CT_FLAGS]
     mov dword [r13 + mdl.UiContractInfo.flags], ecx
-    mov ecx, dword [rax + kdbg.CT_LINE]
+    mov ecx, dword [rax + sidecar.CT_LINE]
     mov dword [r13 + mdl.UiContractInfo.line], ecx
-    mov rcx, qword [rax + kdbg.CT_IN_GP]
+    mov rcx, qword [rax + sidecar.CT_IN_GP]
     mov qword [r13 + mdl.UiContractInfo.in_gp], rcx
-    mov rcx, qword [rax + kdbg.CT_IN_VEC]
+    mov rcx, qword [rax + sidecar.CT_IN_VEC]
     mov qword [r13 + mdl.UiContractInfo.in_vec], rcx
-    mov rcx, qword [rax + kdbg.CT_OUT_GP]
+    mov rcx, qword [rax + sidecar.CT_OUT_GP]
     mov qword [r13 + mdl.UiContractInfo.out_gp], rcx
-    mov rcx, qword [rax + kdbg.CT_OUT_VEC]
+    mov rcx, qword [rax + sidecar.CT_OUT_VEC]
     mov qword [r13 + mdl.UiContractInfo.out_vec], rcx
-    mov rcx, qword [rax + kdbg.CT_CLOB_GP]
+    mov rcx, qword [rax + sidecar.CT_CLOB_GP]
     mov qword [r13 + mdl.UiContractInfo.clob_gp], rcx
-    mov rcx, qword [rax + kdbg.CT_CLOB_VEC]
+    mov rcx, qword [rax + sidecar.CT_CLOB_VEC]
     mov qword [r13 + mdl.UiContractInfo.clob_vec], rcx
-    mov rcx, qword [rax + kdbg.CT_STACK_MAX]
+    mov rcx, qword [rax + sidecar.CT_STACK_MAX]
     mov qword [r13 + mdl.UiContractInfo.stack_max], rcx
-    mov rcx, qword [rax + kdbg.CT_STACK_NET]
+    mov rcx, qword [rax + sidecar.CT_STACK_NET]
     mov qword [r13 + mdl.UiContractInfo.stack_net], rcx
-    mov rcx, qword [rax + kdbg.CT_REQ_TIER]
+    mov rcx, qword [rax + sidecar.CT_REQ_TIER]
     mov qword [r13 + mdl.UiContractInfo.req_tier], rcx
     mov eax, 1
     pop r13

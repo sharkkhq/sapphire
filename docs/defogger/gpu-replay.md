@@ -9,7 +9,7 @@ Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-gu
 | `tools/defogger/replay/gpu/schema.asm` | 0 | `"KGRP"` KTR blob wire format (`KGRP_REC_DEVICE/BO/VA/BO_PRE/IB/BO_POST`), `GpuReplayPlan`, `GpuDispatchInfo`, `GpuBufDiffResult`, and `GREP_ERR_*` codes (0 bytes emitted) |
 | `tools/defogger/replay/gpu/plan.asm` | 1 | Pure freestanding KTR `"KGRP"` loader, 4 KiB BO slice coalescer, pairwise GPU VA collision detector, unavailable-BO refusal validator, and per-submit pre/post snapshot index |
 | `tools/defogger/replay/gpu/extract.asm` | 1 | KHD-guided PM4 compute state tracker (`SET_SH_REG`/`SET_CONTEXT_REG`/`SET_UCONFIG_REG`), `GpuDispatchInfo` extractor (shader GPU VA + `COMPUTE_USER_DATA_0..15` buffer VAs), and standalone 8-dword-aligned single-dispatch IB synthesizer |
-| `tools/defogger/diff/gpu_bufdiff.asm` | 1 | Pure freestanding typed GPU output buffer differ (`u8`, `u32`, `i32`, `f32` with exact IEEE-754 ULP tolerance & NaN detection, `u64`), writing-dispatch attribution, and `.kdbg` `SHADERS` source-line resolver |
+| `tools/defogger/diff/gpu_bufdiff.asm` | 1 | Pure freestanding typed GPU output buffer differ (`u8`, `u32`, `i32`, `f32` with exact IEEE-754 ULP tolerance & NaN detection, `u64`), writing-dispatch attribution, and `.defogger` `SHADERS` source-line resolver |
 | `tools/defogger/replay/gpu/exec.asm` | 2 | Direct Linux `/dev/dri/renderD*` AMDGPU replay engine: fixed-VA BO recreation (`GEM_CREATE` + `GEM_MMAP` + `GEM_VA`), pre-submit state upload, CS resubmission, bounded `CLOCK_MONOTONIC` `WAIT_CS` (5 s deadline), bit-exact post-submit verification, GPU reverse (`gpurep_dev_goto_submit`), and full resource teardown |
 | `tools/defogger/replay/gpu/commands.asm` | 2 | CLI command dispatcher wired into `tools/defogger/main.asm` (`gpu plan|replay|goto|diff-replay|diff-cap`) |
 | `tools/defogger/replay/gpu_driver.asm` | 3 | Standalone freestanding `defogger-gpurep` ELF64 driver |
@@ -40,11 +40,11 @@ defogger -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 --submit 0 --disp
 # 4. GPU reverse: restore BO state and replay forward to any submit <n>
 defogger -ex "gpu goto submit capture.ktr <n> [--dev /dev/dri/renderD128] [--dry-run]" -ex quit
 
-# 5. Cross-GPU differential replay (gfx1032 vs gfx1036) with typed comparison, ULP tolerance & .kdbg provenance
-defogger -ex "gpu diff-replay capture.ktr --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 --khd amd_pm4.khd --kdbg prog.kdbg --type f32 --ulp 1" -ex quit
+# 5. Cross-GPU differential replay (gfx1032 vs gfx1036) with typed comparison, ULP tolerance & .defogger provenance
+defogger -ex "gpu diff-replay capture.ktr --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 --khd amd_pm4.khd --defogger prog.defogger --type f32 --ulp 1" -ex quit
 
-# 6. Two-capture offline differential (KHD semantic PM4 alignment + post-submit buffer diff + .kdbg attribution)
-defogger -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --kdbg prog.kdbg --type f32 --ulp 1" -ex quit
+# 6. Two-capture offline differential (KHD semantic PM4 alignment + post-submit buffer diff + .defogger attribution)
+defogger -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --defogger prog.defogger --type f32 --ulp 1" -ex quit
 ```
 
 ## Safety & Evidence Invariants

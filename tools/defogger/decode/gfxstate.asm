@@ -1,7 +1,7 @@
 // tools/defogger/decode/gfxstate.asm — Layer 1: Freestanding AMD GFX10.3 Draw-State Tracker
 // Walks captured GFX IBs with KHD, maintains full Context/SH/UCONFIG register shadows with
 // CONTEXT_CONTROL / CLEAR_STATE / LOAD_* semantics, decodes RDNA2 V#/T#/S# descriptors,
-// resolves bound shader VAs -> BO -> SHA-256 -> .kdbg SHADERS -> source, and emits per-draw snapshots.
+// resolves bound shader VAs -> BO -> SHA-256 -> .defogger SHADERS -> source, and emits per-draw snapshots.
 // Zero OS calls, zero global mutable state, 0 bytes emitted on import.
 // All routines carry machine-checked contracts (`kyogre advise --abi sysv_x64 --contracts`).
 
@@ -13,7 +13,7 @@ import "../../../std/gpu/amd/pm4_regs.asm" as pm4r
 import "../../../std/gpu/amd/gfx10_3d_regs.asm" as g3d
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../capture/gpu/state.asm" as gst
 import "pm4.asm" as pm4
 
@@ -42,7 +42,7 @@ GFX_RT_F_BO_AVAIL       = 1 << 4
 // GfxShaderSnap.flags
 GFX_SH_F_BOUND          = 1 << 0
 GFX_SH_F_BO_CAPTURED    = 1 << 1
-GFX_SH_F_KDBG_MATCHED   = 1 << 2
+GFX_SH_F_DFG_MATCHED    = 1 << 2
 GFX_SH_F_HASH_VALID     = 1 << 3
 
 // GfxDrawSnap.state_flags
@@ -163,9 +163,9 @@ struct GfxShaderSnap
     user_valid:     u32         // +80 16-bit mask of valid user SGPRs
     flags:          u32         // +84 GFX_SH_F_*
     sha256:         u8[32]      // +88..119
-    kdbg_shader_id: u32         // +120 KDBG_NONE if unmatched
-    kdbg_file_id:   u32         // +124 KDBG_NONE if unmatched
-    kdbg_line:      u32         // +128 1-based line
+    dfg_shader_id: u32         // +120 DFG_NONE if unmatched
+    dfg_file_id:   u32         // +124 DFG_NONE if unmatched
+    dfg_line:      u32         // +128 1-based line
     code_size:      u32         // +132
     bo_handle:      u32         // +136
     _pad0:          u32         // +140
@@ -300,7 +300,7 @@ assert GfxDrawTable.SIZE == 16 + GFX_MAX_DRAWS * GfxDrawSnap.SIZE
 
 struct GfxWalkOpts
     session:      u64           // +0  GpuCapSession*
-    kdbg_view:    u64           // +8  KdbgView* (nullable)
+    dfg_view:    u64           // +8  DefoggerView* (nullable)
     host_bin:     u64           // +16 host ELF/raw binary bytes (nullable)
     host_bin_len: u64           // +24
     regfile:      u64           // +32 GfxRegFile* scratch (12800 B)
@@ -690,19 +690,19 @@ gfxstate_decode_samp_rsrc:
     xor eax, eax
     ret
 
-// gfxstate_resolve_shader(rdi=GpuCapSession*, rsi=KdbgView* nullable, rdx=host_bin nullable,
-//                         rcx=host_bin_len, r8=GfxShaderSnap*) -> rax=1 if kdbg matched, 0 otherwise
+// gfxstate_resolve_shader(rdi=GpuCapSession*, rsi=DefoggerView* nullable, rdx=host_bin nullable,
+//                         rcx=host_bin_len, r8=GfxShaderSnap*) -> rax=1 if defogger matched, 0 otherwise
 gfxstate_resolve_shader:
-    frame save rbx, r12, r13, r14, r15, locals(h1: u8[32], h2: u8[32], sh_ptr: u64, sh_len: u64, kdbg_v: u64, hbin: u64, hbin_len: u64), align 16
+    frame save rbx, r12, r13, r14, r15, locals(h1: u8[32], h2: u8[32], sh_ptr: u64, sh_len: u64, dfg_v: u64, hbin: u64, hbin_len: u64), align 16
         mov rbx, rdi                // GpuCapSession*
-        mov [rsp + frame.kdbg_v], rsi
+        mov [rsp + frame.dfg_v], rsi
         mov [rsp + frame.hbin], rdx
         mov [rsp + frame.hbin_len], rcx
         mov r12, r8                 // GfxShaderSnap*
 
-        mov dword [r12 + GfxShaderSnap.kdbg_shader_id], kdbg.KDBG_NONE
-        mov dword [r12 + GfxShaderSnap.kdbg_file_id], kdbg.KDBG_NONE
-        mov dword [r12 + GfxShaderSnap.kdbg_line], 0
+        mov dword [r12 + GfxShaderSnap.dfg_shader_id], sidecar.DFG_NONE
+        mov dword [r12 + GfxShaderSnap.dfg_file_id], sidecar.DFG_NONE
+        mov dword [r12 + GfxShaderSnap.dfg_line], 0
         mov dword [r12 + GfxShaderSnap.code_size], 0
         mov dword [r12 + GfxShaderSnap.bo_handle], 0
 
@@ -743,7 +743,7 @@ gfxstate_resolve_shader:
         mov [rsp + frame.sh_len], rcx
         or dword [r12 + GfxShaderSnap.flags], GFX_SH_F_BO_CAPTURED
 
-        // Default hash: SHA-256 of available bytes (capped at 4096 B) in case .kdbg is absent
+        // Default hash: SHA-256 of available bytes (capped at 4096 B) in case .defogger is absent
         mov rsi, rcx
         cmp rsi, 4096
         jbe .rsh_def_len_ok
@@ -755,49 +755,49 @@ gfxstate_resolve_shader:
         call sha.sha256_hash
         or dword [r12 + GfxShaderSnap.flags], GFX_SH_F_HASH_VALID
 
-        // 2. If KdbgView* and host_bin are available, match against .kdbg SHADERS by SHA-256 content hash
-        mov r13, [rsp + frame.kdbg_v]
+        // 2. If DefoggerView* and host_bin are available, match against .defogger SHADERS by SHA-256 content hash
+        mov r13, [rsp + frame.dfg_v]
         test r13, r13
         jz .rsh_nomatch
         mov r14, [rsp + frame.hbin]
         test r14, r14
         jz .rsh_nomatch
-        mov r15, qword [r13 + kdbg.KdbgView.shaders_cnt]
+        mov r15, qword [r13 + sidecar.DefoggerView.shaders_cnt]
         test r15, r15
         jz .rsh_nomatch
 
         xor ebx, ebx                // shader_idx = 0
-    .rsh_kdbg_lp:
+    .rsh_dfg_lp:
         cmp rbx, r15
         jae .rsh_nomatch
         mov rdi, r13
         mov esi, ebx
-        call kdbg.shader_get
+        call sidecar.shader_get
         test rax, rax
-        jz .rsh_kdbg_nx
+        jz .rsh_dfg_nx
         mov r14, rax                // Shader* entry
 
         // Check code_size fits in captured BO bytes
-        mov ecx, dword [r14 + kdbg.SH_CODE_SIZE]
+        mov ecx, dword [r14 + sidecar.SH_CODE_SIZE]
         test ecx, ecx
-        jz .rsh_kdbg_nx
+        jz .rsh_dfg_nx
         cmp rcx, [rsp + frame.sh_len]
-        ja .rsh_kdbg_nx
+        ja .rsh_dfg_nx
 
         // Find host binary offset via SH_HOST_RNG -> RANGES[idx].addr - image_org
-        mov eax, dword [r14 + kdbg.SH_HOST_RNG]
-        cmp rax, qword [r13 + kdbg.KdbgView.ranges_cnt]
-        jae .rsh_kdbg_nx
-        imul rax, rax, kdbg.KDBG_RANGE_SZ
-        add rax, qword [r13 + kdbg.KdbgView.ranges_ptr]
-        mov rdx, qword [rax + kdbg.RNG_ADDR]
-        mov r8, qword [r13 + kdbg.KdbgView.image_org]
+        mov eax, dword [r14 + sidecar.SH_HOST_RNG]
+        cmp rax, qword [r13 + sidecar.DefoggerView.ranges_cnt]
+        jae .rsh_dfg_nx
+        imul rax, rax, sidecar.DFG_RANGE_SZ
+        add rax, qword [r13 + sidecar.DefoggerView.ranges_ptr]
+        mov rdx, qword [rax + sidecar.RNG_ADDR]
+        mov r8, qword [r13 + sidecar.DefoggerView.image_org]
         cmp rdx, r8
-        jb .rsh_kdbg_nx
+        jb .rsh_dfg_nx
         sub rdx, r8                 // file offset in host_bin
         lea r9, [rdx + rcx]
         cmp r9, [rsp + frame.hbin_len]
-        ja .rsh_kdbg_nx
+        ja .rsh_dfg_nx
 
         // Hash host shader bytes -> h1
         mov rdi, [rsp + frame.hbin]
@@ -819,24 +819,24 @@ gfxstate_resolve_shader:
         // Compare 32-byte SHA-256 digests
         mov rax, qword [rsp + frame.h1 + 0]
         cmp rax, qword [rsp + frame.h2 + 0]
-        jne .rsh_kdbg_nx
+        jne .rsh_dfg_nx
         mov rax, qword [rsp + frame.h1 + 8]
         cmp rax, qword [rsp + frame.h2 + 8]
-        jne .rsh_kdbg_nx
+        jne .rsh_dfg_nx
         mov rax, qword [rsp + frame.h1 + 16]
         cmp rax, qword [rsp + frame.h2 + 16]
-        jne .rsh_kdbg_nx
+        jne .rsh_dfg_nx
         mov rax, qword [rsp + frame.h1 + 24]
         cmp rax, qword [rsp + frame.h2 + 24]
-        jne .rsh_kdbg_nx
+        jne .rsh_dfg_nx
 
         // Exact content-hash match! Record provenance and exact shader SHA-256
-        mov eax, dword [r14 + kdbg.SH_ID]
-        mov dword [r12 + GfxShaderSnap.kdbg_shader_id], eax
-        mov eax, dword [r14 + kdbg.SH_EMIT_FILE]
-        mov dword [r12 + GfxShaderSnap.kdbg_file_id], eax
-        mov eax, dword [r14 + kdbg.SH_EMIT_LINE]
-        mov dword [r12 + GfxShaderSnap.kdbg_line], eax
+        mov eax, dword [r14 + sidecar.SH_ID]
+        mov dword [r12 + GfxShaderSnap.dfg_shader_id], eax
+        mov eax, dword [r14 + sidecar.SH_EMIT_FILE]
+        mov dword [r12 + GfxShaderSnap.dfg_file_id], eax
+        mov eax, dword [r14 + sidecar.SH_EMIT_LINE]
+        mov dword [r12 + GfxShaderSnap.dfg_line], eax
         mov dword [r12 + GfxShaderSnap.code_size], ecx
         mov rax, qword [rsp + frame.h2 + 0]
         mov qword [r12 + GfxShaderSnap.sha256 + 0], rax
@@ -846,13 +846,13 @@ gfxstate_resolve_shader:
         mov qword [r12 + GfxShaderSnap.sha256 + 16], rax
         mov rax, qword [rsp + frame.h2 + 24]
         mov qword [r12 + GfxShaderSnap.sha256 + 24], rax
-        or dword [r12 + GfxShaderSnap.flags], GFX_SH_F_KDBG_MATCHED | GFX_SH_F_HASH_VALID
+        or dword [r12 + GfxShaderSnap.flags], GFX_SH_F_DFG_MATCHED | GFX_SH_F_HASH_VALID
         mov eax, 1
         jmp .rsh_done
 
-    .rsh_kdbg_nx:
+    .rsh_dfg_nx:
         inc ebx
-        jmp .rsh_kdbg_lp
+        jmp .rsh_dfg_lp
 
     .rsh_nomatch:
         xor eax, eax
@@ -1220,7 +1220,7 @@ _gfx_emit_draw_snap:
         or dword [r13 + GfxDrawSnap.desc_flags], 1
     .ed_vs_prov:
         mov rdi, qword [rbx + GfxWalkOpts.session]
-        mov rsi, qword [rbx + GfxWalkOpts.kdbg_view]
+        mov rsi, qword [rbx + GfxWalkOpts.dfg_view]
         mov rdx, qword [rbx + GfxWalkOpts.host_bin]
         mov rcx, qword [rbx + GfxWalkOpts.host_bin_len]
         lea r8, [r13 + GfxDrawSnap.vs]
@@ -1296,7 +1296,7 @@ _gfx_emit_draw_snap:
         or dword [r13 + GfxDrawSnap.desc_flags], 2
     .ed_ps_prov:
         mov rdi, qword [rbx + GfxWalkOpts.session]
-        mov rsi, qword [rbx + GfxWalkOpts.kdbg_view]
+        mov rsi, qword [rbx + GfxWalkOpts.dfg_view]
         mov rdx, qword [rbx + GfxWalkOpts.host_bin]
         mov rcx, qword [rbx + GfxWalkOpts.host_bin_len]
         lea r8, [r13 + GfxDrawSnap.ps]

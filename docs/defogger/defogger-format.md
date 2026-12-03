@@ -1,17 +1,17 @@
-# KDBG v1 — Kyogre Source Provenance Sidecar Format
+# Defogger v1 — Kyogre Source Provenance Sidecar Format
 
 Status: implemented (v1)
 Endianness: little-endian throughout
-Extension: `.kdbg`
-CLI: `kyogre as ... [--path-prefix-map OLD=NEW]... --kdbg <output.kdbg> <input.asm> -o <output>`
+Extension: `.defogger`
+CLI: `kyogre as ... [--path-prefix-map OLD=NEW]... --defogger <output.defogger> <input.asm> -o <output>`
 
 ## 1. Design goals and invariants
 
 1. **Post-final-pass authority.** Generated from the final emission pass after branch relaxation, `--gc` reachability compaction, and ELF64 section layout. Addresses, offsets, and sizes match the emitted binary byte-for-byte.
-2. **Zero effect on emitted binaries.** Passing `--kdbg` or `--path-prefix-map` never alters output binary bytes or default assembly behavior. Self-hosting fixed point (`s1 == s2 == s3`) is preserved.
+2. **Zero effect on emitted binaries.** Passing `--defogger` or `--path-prefix-map` never alters output binary bytes or default assembly behavior. Self-hosting fixed point (`s1 == s2 == s3`) is preserved.
 3. **Total physical byte coverage.** Every emitted physical byte in `[0, image_size)` belongs to **exactly one** range in `RANGES`. Virtual-only reservations (`reserve`, `nobits`, address-only regions) are stored separately in `RESERVATIONS` without inventing file bytes.
 4. **Image identity binding.** The header embeds the SHA-256 digest of the emitted image bytes (`image_hash`), and each file record embeds the SHA-256 digest of its source bytes (`content_hash`). Stale or mismatched sidecars and source files are detectable without trusting filenames.
-5. **Deterministic, path-reproducible output.** Two runs on identical inputs produce byte-identical `.kdbg` files. No host pointers, timestamps, or hash-table iteration order appear in the file. Source paths are recorded as resolved from command-line and include inputs without silent absolutization; repeatable `--path-prefix-map OLD=NEW` (also accepted as `--path-prefix-map=OLD=NEW`, last matching rule wins) remaps emitted paths in `--kdbg` (`FILES.path_str`, `FILES.norm_str`, and `EXP_INCLUDE` names), `--map`, `--list`, and `--expand`. Consumers resolve recorded paths via a source search path (`-d <dir>` / `dir <dir>`, `.kdbg` directory, and CWD) and verify `content_hash` before displaying source lines.
+5. **Deterministic, path-reproducible output.** Two runs on identical inputs produce byte-identical `.defogger` files. No host pointers, timestamps, or hash-table iteration order appear in the file. Source paths are recorded as resolved from command-line and include inputs without silent absolutization; repeatable `--path-prefix-map OLD=NEW` (also accepted as `--path-prefix-map=OLD=NEW`, last matching rule wins) remaps emitted paths in `--defogger` (`FILES.path_str`, `FILES.norm_str`, and `EXP_INCLUDE` names), `--map`, `--list`, and `--expand`. Consumers resolve recorded paths via a source search path (`-d <dir>` / `dir <dir>`, `.defogger` directory, and CWD) and verify `content_hash` before displaying source lines.
 6. **Strict bounds-checkable parsing.** Fixed-size header, explicit table directory with byte offsets, sizes, counts, and strides, plus acyclic expansion parent indices (`parent_id < self_id`). Readers must reject truncated, overlapping, out-of-bounds, or cyclic files cleanly.
 7. **Unknown stays unknown.** Unavailable columns are `0`; missing optional IDs use `0xFFFFFFFF`; contract records export declared contracts without fabricating proof status.
 
@@ -19,19 +19,19 @@ CLI: `kyogre as ... [--path-prefix-map OLD=NEW]... --kdbg <output.kdbg> <input.a
 
 ```text
 +-----------------------------------+  offset 0
-| KdbgHeader (80 bytes)             |
+| DefoggerHeader (80 bytes)         |
 +-----------------------------------+  offset 80 (header_size)
-| KdbgDirEntry[table_count]         |  32 bytes each
+| DefoggerDirEntry[table_count]     |  32 bytes each
 +-----------------------------------+  8-byte aligned
 | Table payloads (8-byte aligned)   |
 +-----------------------------------+  offset total_size
 ```
 
-### 2.1 Header (`KdbgHeader`, 80 bytes)
+### 2.1 Header (`DefoggerHeader`, 80 bytes)
 
 | Offset | Size | Type | Field | Semantics |
 |---:|---:|---|---|---|
-| `0x00` | 4 | `u8[4]` | `magic` | ASCII `"KDBG"` (`0x4742444B` LE) |
+| `0x00` | 4 | `u8[4]` | `magic` | ASCII `"DFGR"` (`0x52474644` LE) |
 | `0x04` | 2 | `u16` | `version` | Format version (`1`) |
 | `0x06` | 2 | `u16` | `header_size` | Byte size of header (`80`) |
 | `0x08` | 4 | `u32` | `flags` | Bit 0: `ELF_SECTIONS`, Bit 1: `GC_ENABLED`, Bit 2: `HAS_CONTRACTS`, Bit 3: `HAS_FRAMES`, Bit 4: `HAS_RELOCS`, Bit 5: `HAS_SHADERS` |
@@ -43,10 +43,10 @@ CLI: `kyogre as ... [--path-prefix-map OLD=NEW]... --kdbg <output.kdbg> <input.a
 | `0x14` | 4 | `u32` | `reserved0` | `0` |
 | `0x18` | 8 | `u64` | `image_org` | Base address (`org` for raw; `0` for `elf64-obj`) |
 | `0x20` | 8 | `u64` | `image_size` | Exact byte size of emitted image |
-| `0x28` | 8 | `u64` | `total_size` | Exact byte size of this `.kdbg` file |
+| `0x28` | 8 | `u64` | `total_size` | Exact byte size of this `.defogger` file |
 | `0x30` | 32 | `u8[32]` | `image_hash` | SHA-256 of emitted image `[0..image_size)` |
 
-### 2.2 Table directory (`KdbgDirEntry`, 32 bytes)
+### 2.2 Table directory (`DefoggerDirEntry`, 32 bytes)
 
 | Offset | Size | Type | Field | Semantics |
 |---:|---:|---|---|---|
@@ -80,13 +80,13 @@ Unknown table kinds with `flags == 0` may be skipped by readers. Duplicate table
 
 ## 3. Table schemas
 
-Sentinel constants: `KDBG_NONE = 0xFFFFFFFF`.
+Sentinel constants: `DFG_NONE = 0xFFFFFFFF`.
 
 ### 3.1 `STRINGS` (kind `1`)
 
 Concatenated NUL-terminated UTF-8 strings. Offset `0` is always a NUL byte (`""`). Every string reference `u32` in other tables must satisfy `str_off < strings.size` and reach a NUL terminator before `strings.size`.
 
-During `write_kdbg_file` in `src/debug_info.asm`, string interning uses an open-addressed 32-bit FNV-1a offset hash table (`str_intern_ht`, starting at 4096 slots and doubling via `sbuf_ht_grow`) so deduplication is O(1) amortized while emitting strings strictly in first-seen deterministic order.
+During `write_defogger_file` in `src/debug_info.asm`, string interning uses an open-addressed 32-bit FNV-1a offset hash table (`str_intern_ht`, starting at 4096 slots and doubling via `sbuf_ht_grow`) so deduplication is O(1) amortized while emitting strings strictly in first-seen deterministic order.
 
 ### 3.2 `FILES` (kind `2`, 48 bytes/entry)
 
@@ -107,7 +107,7 @@ Indexed by `file_id` (`0..count-1`), matching assembler module order.
 | `0x00` | 4 | `u32` | `name_str` |
 | `0x04` | 4 | `u32` | `mod_id` |
 | `0x08` | 4 | `u32` | `attrs` — bit 0: `ALLOC`, 1: `WRITE`, 2: `EXEC`, 3: `NOBITS`, 4: `EMITTED`, 5: `ADDR_ONLY` |
-| `0x0C` | 4 | `u32` | `elf_shndx` (`KDBG_NONE` in raw mode or unemitted) |
+| `0x0C` | 4 | `u32` | `elf_shndx` (`DFG_NONE` in raw mode or unemitted) |
 | `0x10` | 8 | `u64` | `align_v` |
 | `0x18` | 8 | `u64` | `vaddr` (`address=` base for address-only regions; `0` for ELF ET_REL) |
 | `0x20` | 8 | `u64` | `size` — emitted byte length (or nobits/virtual length) |
@@ -121,7 +121,7 @@ Parent-linked acyclic provenance DAG. Entry `0` is always the root sentinel (`pa
 | `0x00` | 4 | `u32` | `parent_id` |
 | `0x04` | 2 | `u16` | `kind` |
 | `0x06` | 2 | `u16` | `col` (1-based start column, `0` = unknown) |
-| `0x08` | 4 | `u32` | `file_id` (`KDBG_NONE` for root sentinel) |
+| `0x08` | 4 | `u32` | `file_id` (`DFG_NONE` for root sentinel) |
 | `0x0C` | 4 | `u32` | `line` (1-based line) |
 | `0x10` | 4 | `u32` | `name_str` (construct / region / module / frame name, or `0`) |
 | `0x14` | 2 | `u16` | `end_col` (1-based inclusive end column, `0` = unknown) |
@@ -158,14 +158,14 @@ Physical byte partition of `[0, image_size)`, sorted strictly ascending by `file
 | `0x08` | 8 | `u64` | `file_off` (byte offset in emitted binary) |
 | `0x10` | 4 | `u32` | `size` (byte length, `> 0`) |
 | `0x14` | 4 | `u32` | `section_id` (`0` for raw/meta; ELF `shndx` for object sections) |
-| `0x18` | 4 | `u32` | `file_id` (`KDBG_NONE` for synthetic ELF meta) |
+| `0x18` | 4 | `u32` | `file_id` (`DFG_NONE` for synthetic ELF meta) |
 | `0x1C` | 4 | `u32` | `line` (1-based source line, `0` for synthetic) |
 | `0x20` | 2 | `u16` | `col` (1-based start column, `0` = unknown) |
 | `0x22` | 2 | `u16` | `end_col` (1-based inclusive end column, `0` = unknown) |
-| `0x24` | 4 | `u32` | `mod_id` (`KDBG_NONE` if none) |
-| `0x28` | 4 | `u32` | `region_id` (`KDBG_NONE` if none) |
+| `0x24` | 4 | `u32` | `mod_id` (`DFG_NONE` if none) |
+| `0x28` | 4 | `u32` | `region_id` (`DFG_NONE` if none) |
 | `0x2C` | 4 | `u32` | `expansion_id` (index into `EXPANSIONS`) |
-| `0x30` | 4 | `u32` | `scope_sym_id` (enclosing label symbol index, or `KDBG_NONE`) |
+| `0x30` | 4 | `u32` | `scope_sym_id` (enclosing label symbol index, or `DFG_NONE`) |
 | `0x34` | 1 | `u8` | `stmt_kind` (`1=INSN, 2=DATA, 3=FILL, 4=ALIGN_PAD, 5=PADTO_PAD, 6=ELF_META`) |
 | `0x35` | 1 | `u8` | `isa_bits` (`16`, `32`, `64`, or `0` for non-code/meta) |
 | `0x36` | 2 | `u16` | `flags` — bit 0: `SUGAR`, bit 1: `MECH_CALL` |
@@ -197,15 +197,15 @@ Virtual-only storage (`reserve` statements, `SHT_NOBITS` regions, `address=` reg
 | `0x10` | 4 | `u32` | `name_str` (unqualified symbol name) |
 | `0x14` | 4 | `u32` | `qual_name_str` (`module.name` for module labels, or `name` for local/private) |
 | `0x18` | 4 | `u32` | `mod_id` |
-| `0x1C` | 4 | `u32` | `region_id` (`KDBG_NONE` if none) |
+| `0x1C` | 4 | `u32` | `region_id` (`DFG_NONE` if none) |
 | `0x20` | 4 | `u32` | `section_id` (`0` for raw; ELF `shndx` for object) |
 | `0x24` | 4 | `u32` | `file_id` |
 | `0x28` | 4 | `u32` | `line` |
 | `0x2C` | 1 | `u8` | `kind` (`0=LABEL, 1=LOCAL_LABEL, 2=CONST, 3=PRIVATE_LABEL, 4=EXTERN, 5=ALIAS`) |
 | `0x2D` | 1 | `u8` | `flags` — bit 0: `EXPORTED`, 1: `FUNC`, 2: `OBJECT`, 3: `WEAK`, 4: `HIDDEN` |
 | `0x2E` | 2 | `u16` | `reserved` (`0`) |
-| `0x30` | 4 | `u32` | `parent_sym_id` (`KDBG_NONE` if none) |
-| `0x34` | 4 | `u32` | `contract_id` (index into `CONTRACTS`, or `KDBG_NONE`) |
+| `0x30` | 4 | `u32` | `parent_sym_id` (`DFG_NONE` if none) |
+| `0x34` | 4 | `u32` | `contract_id` (index into `CONTRACTS`, or `DFG_NONE`) |
 
 ### 3.8 `CONTRACTS` (kind `8`, 96 bytes/entry)
 
@@ -213,7 +213,7 @@ Direct export of assembler `ContractDecl` records plus enclosing region CPU tier
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
-| `0x00` | 4 | `u32` | `sym_id` (index into `SYMBOLS`, or `KDBG_NONE` if pruned/unplaced) |
+| `0x00` | 4 | `u32` | `sym_id` (index into `SYMBOLS`, or `DFG_NONE` if pruned/unplaced) |
 | `0x04` | 4 | `u32` | `mod_id` |
 | `0x08` | 4 | `u32` | `name_str` |
 | `0x0C` | 4 | `u32` | `file_id` |
@@ -238,7 +238,7 @@ Metadata captured from `frame save ... locals(...) ... end` blocks.
 | `0x00` | 4 | `u32` | `frame_id` |
 | `0x04` | 4 | `u32` | `file_id` |
 | `0x08` | 4 | `u32` | `open_line` |
-| `0x0C` | 4 | `u32` | `sym_id` (enclosing routine symbol, or `KDBG_NONE`) |
+| `0x0C` | 4 | `u32` | `sym_id` (enclosing routine symbol, or `DFG_NONE`) |
 | `0x10` | 4 | `u32` | `frame_size` |
 | `0x14` | 4 | `u32` | `locals_size` |
 | `0x18` | 4 | `u32` | `save_area` |
@@ -255,7 +255,7 @@ Present when `out_fmt == 1` (`elf64-obj`). Records every ELF section (`shndx >= 
 | `0x00` | 4 | `u32` | `shndx` |
 | `0x04` | 4 | `u32` | `name_str` |
 | `0x08` | 4 | `u32` | `sh_type` (ELF `SHT_*`) |
-| `0x0C` | 4 | `u32` | `reg_id` (index into `REGIONS`, or `KDBG_NONE` for synthetic ELF sections) |
+| `0x0C` | 4 | `u32` | `reg_id` (index into `REGIONS`, or `DFG_NONE` for synthetic ELF sections) |
 | `0x10` | 8 | `u64` | `sh_flags` (ELF `SHF_*`) |
 | `0x18` | 8 | `u64` | `file_offset` |
 | `0x20` | 8 | `u64` | `size` |
@@ -267,7 +267,7 @@ Present when `out_fmt == 1` (`elf64-obj`). Records every ELF section (`shndx >= 
 ## 4. Validation rules (reader contract)
 
 A conforming reader MUST reject any buffer that violates any of:
-1. `buf_len < 80`, `magic != "KDBG"`, `version != 1`, `header_size != 80`, `reserved0 != 0`.
+1. `buf_len < 80`, `magic != "DFGR"`, `version != 1`, `header_size != 80`, `reserved0 != 0`.
 2. `total_size < header_size` or `total_size > buf_len`.
 3. Directory array `header_size + table_count * 32` overflows or exceeds `total_size`.
 4. Any table has `offset + size` overflow, `offset + size > total_size`, duplicate `kind`, or (for fixed-stride tables) `count * entry_size != size` or `entry_size` mismatch.
@@ -279,7 +279,7 @@ A conforming reader MUST reject any buffer that violates any of:
 
 ## 5. GPU shader provenance tables (implemented, v1 optional tables 11–14)
 
-Emitted automatically when `--kdbg` is passed and one or more `emit <shader> as <target>` directives survive `--gc` into the output binary. Emitted GPU machine code / SPIR-V bytes are strictly byte-identical with and without `--kdbg`.
+Emitted automatically when `--defogger` is passed and one or more `emit <shader> as <target>` directives survive `--gc` into the output binary. Emitted GPU machine code / SPIR-V bytes are strictly byte-identical with and without `--defogger`.
 
 ### 5.1 `SHADERS` (kind `11`, 80 bytes/entry)
 
@@ -312,15 +312,15 @@ Indexed by `shader_id` (`0..count-1`).
 
 ### 5.2 `SHADER_RANGES` (kind `12`, 48 bytes/entry)
 
-Per-instruction GPU byte-offset → source origin map. Within each shader's slice `[range_start, range_start + range_count)`, entries are sorted strictly ascending by `byte_off` and non-overlapping within `[0, code_size)`, supporting O(log N) lookup via `gpu_addr_to_origin`. Every decoded GPU instruction maps to either a valid source origin (`file_id != KDBG_NONE && line > 0`) or an explicit compiler-generated marker (`SHRNG_FLG_GENERATED`). Merged or duplicated instructions carry `SHRNG_FLG_MERGED` (with full origin set in `SHADER_ORIGINS`) or `SHRNG_FLG_DUPLICATED` — never a fabricated single line.
+Per-instruction GPU byte-offset → source origin map. Within each shader's slice `[range_start, range_start + range_count)`, entries are sorted strictly ascending by `byte_off` and non-overlapping within `[0, code_size)`, supporting O(log N) lookup via `gpu_addr_to_origin`. Every decoded GPU instruction maps to either a valid source origin (`file_id != DFG_NONE && line > 0`) or an explicit compiler-generated marker (`SHRNG_FLG_GENERATED`). Merged or duplicated instructions carry `SHRNG_FLG_MERGED` (with full origin set in `SHADER_ORIGINS`) or `SHRNG_FLG_DUPLICATED` — never a fabricated single line.
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
 | `0x00` | 4 | `u32` | `shader_id` |
 | `0x04` | 4 | `u32` | `byte_off` (byte offset within shader blob) |
 | `0x08` | 4 | `u32` | `byte_len` (instruction byte length, `> 0`) |
-| `0x0C` | 4 | `u32` | `ir_op_idx` (`ShaderIrOp` index, or `KDBG_NONE` if generated/merged) |
-| `0x10` | 4 | `u32` | `file_id` (`FILES` index, or `KDBG_NONE` if generated) |
+| `0x0C` | 4 | `u32` | `ir_op_idx` (`ShaderIrOp` index, or `DFG_NONE` if generated/merged) |
+| `0x10` | 4 | `u32` | `file_id` (`FILES` index, or `DFG_NONE` if generated) |
 | `0x14` | 4 | `u32` | `line` (1-based source line, or `0` if generated) |
 | `0x18` | 2 | `u16` | `col` (1-based start column, `0` = unknown) |
 | `0x1A` | 2 | `u16` | `end_col` (1-based inclusive end column, `0` = unknown) |
@@ -344,8 +344,8 @@ Maps portable IR virtual registers (`v0..v127`) and compiler-managed slots (scra
 | `0x0F` | 1 | `u8` | `flags` — bit 0: `LIVE_RANGE`, 1: `SCRATCH`, 2: `UNIFORM`, 3: `CF_SAVE` |
 | `0x10` | 4 | `u32` | `hw_reg` (hardware register index, e.g. `4+vreg` for RDNA/ir3, or SPIR-V SSA ID) |
 | `0x14` | 4 | `u32` | `alias_str` (`STRINGS` offset of `let alias @ vN` name, or `0`) |
-| `0x18` | 4 | `u32` | `first_ir_op` (`KDBG_NONE` if whole-shader) |
-| `0x1C` | 4 | `u32` | `last_ir_op` (`KDBG_NONE` if whole-shader) |
+| `0x18` | 4 | `u32` | `first_ir_op` (`DFG_NONE` if whole-shader) |
+| `0x1C` | 4 | `u32` | `last_ir_op` (`DFG_NONE` if whole-shader) |
 
 ### 5.4 `SHADER_ORIGINS` (kind `14`, 24 bytes/entry)
 
@@ -353,7 +353,7 @@ Optional origin-set pool referenced by `SHADER_RANGES[i].origin_set_start..+orig
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
-| `0x00` | 4 | `u32` | `ir_op_idx` (`KDBG_NONE` if none) |
+| `0x00` | 4 | `u32` | `ir_op_idx` (`DFG_NONE` if none) |
 | `0x04` | 4 | `u32` | `file_id` |
 | `0x08` | 4 | `u32` | `line` |
 | `0x0C` | 2 | `u16` | `col` |
@@ -361,7 +361,7 @@ Optional origin-set pool referenced by `SHADER_RANGES[i].origin_set_start..+orig
 | `0x10` | 4 | `u32` | `exp_id` |
 | `0x14` | 4 | `u32` | `reserved` (`0`) |
 
-### 5.5 Native x86-64 reader APIs (`tools/defogger/provenance/kdbg.asm`)
+### 5.5 Native x86-64 reader APIs (`tools/defogger/provenance/sidecar.asm`)
 
 - `shader_get(view, shader_id) -> Shader*`
 - `shader_by_name(view, name_cstr) -> Shader*`

@@ -3,7 +3,7 @@
 //   gpu draws
 //   gpu draw <n> [state|shaders|rt|depth]
 //   gpu image <va> [RGBA8|BGRA8|RGBA16F|R32F|D32F|R10G10B10A2]
-//   gpu bin <path>   (load host binary bytes for .kdbg SHADERS content-hash resolution)
+//   gpu bin <path>   (load host binary bytes for .defogger SHADERS content-hash resolution)
 // Emits 0 bytes on import; consumers emit rodata and text.
 
 if_arch x86_64
@@ -18,8 +18,8 @@ import "gfxstate_fmt.asm" as gfmt
 // Caller-owned CLI context (80 bytes)
 struct GfxCliCtx
     session:      u64           // +0  GpuCapSession*
-    kdbg_view:    u64           // +8  KdbgView* (nullable)
-    kdbg_loaded:  u64           // +16 u32* flag (nullable; if non-null, *flag==0 => ignore kdbg_view)
+    dfg_view:    u64           // +8  DefoggerView* (nullable)
+    dfg_loaded:  u64           // +16 u32* flag (nullable; if non-null, *flag==0 => ignore dfg_view)
     host_bin_buf: u64           // +24 buffer for loaded host binary
     host_bin_cap: u64           // +32
     host_bin_len: u64           // +40
@@ -93,7 +93,7 @@ s_err_draw_use:  byte "usage: gpu draw <n> [state|shaders|rt|depth]", 10, 0
 s_err_img_use:   byte "usage: gpu image <va> [RGBA8|BGRA8|RGBA16F|R32F|D32F|R10G10B10A2]", 10, 0
 s_err_bin_use:   byte "usage: gpu bin <host_binary_path>", 10, 0
 s_err_bin_load:  byte "gpu bin: failed to read file", 10, 0
-s_msg_bin_ok:    byte "gpu bin: loaded host binary for .kdbg shader hash resolution", 10, 0
+s_msg_bin_ok:    byte "gpu bin: loaded host binary for .defogger shader hash resolution", 10, 0
 end
 
 // ============================================================================
@@ -231,15 +231,15 @@ _gfxc_walk:
         mov rax, qword [rbx + GfxCliCtx.session]
         mov [rsp + frame.opts + gxs.GfxWalkOpts.session], rax
         xor eax, eax
-        mov rcx, qword [rbx + GfxCliCtx.kdbg_loaded]
+        mov rcx, qword [rbx + GfxCliCtx.dfg_loaded]
         test rcx, rcx
         jz .wk_kv_direct
         cmp dword [rcx], 0
         je .wk_kv_set
     .wk_kv_direct:
-        mov rax, qword [rbx + GfxCliCtx.kdbg_view]
+        mov rax, qword [rbx + GfxCliCtx.dfg_view]
     .wk_kv_set:
-        mov [rsp + frame.opts + gxs.GfxWalkOpts.kdbg_view], rax
+        mov [rsp + frame.opts + gxs.GfxWalkOpts.dfg_view], rax
         mov rax, qword [rbx + GfxCliCtx.host_bin_buf]
         mov rcx, qword [rbx + GfxCliCtx.host_bin_len]
         test rcx, rcx
@@ -357,13 +357,13 @@ gfx_try_dispatch_argv:
 
     .dr_shaders:
         xor edx, edx
-        mov rax, qword [rbx + GfxCliCtx.kdbg_loaded]
+        mov rax, qword [rbx + GfxCliCtx.dfg_loaded]
         test rax, rax
         jz .dr_sh_kv
         cmp dword [rax], 0
         je .dr_sh_go
     .dr_sh_kv:
-        mov rdx, qword [rbx + GfxCliCtx.kdbg_view]
+        mov rdx, qword [rbx + GfxCliCtx.dfg_view]
     .dr_sh_go:
         mov rdi, qword [rbx + GfxCliCtx.table]
         mov esi, r14d

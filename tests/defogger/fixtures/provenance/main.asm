@@ -33,7 +33,7 @@ emit lib.text
 emit lib.emit_const(val=99)
 
 align 16, 0x90
-banner: byte "KDBG", 0
+banner: byte "DFGR", 0
 
 region ram, address=0x80000000
 scratch: reserve u8[32]

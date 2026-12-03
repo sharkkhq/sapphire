@@ -1,5 +1,5 @@
 // tools/defogger/ui/tui_driver.asm — Standalone Pure-Assembly Offline TUI Driver (`defogger-tui`)
-// Opens a KTR trace (+ .kidx, optional .kdbg, .khd, code/source) offline and runs the
+// Opens a KTR trace (+ .kidx, optional .defogger, .khd, code/source) offline and runs the
 // interactive terminal UI or `--bench` frame/navigation latency benchmark.
 // Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/tui_driver.asm -o defogger-tui
 
@@ -24,7 +24,7 @@ import "../trace/writer.asm" as wr
 import "../trace/reader.asm" as rdr
 import "../trace/index.asm" as idx
 import "../trace/linux_io.asm" as lio
-import "../provenance/kdbg.asm" as kdbg
+import "../provenance/sidecar.asm" as sidecar
 import "../arch/x86/types.asm" as t
 import "../arch/x86/tables.asm" as tbl
 import "../arch/x86/decode.asm" as x86d
@@ -77,7 +77,7 @@ emit tui.rodata
 align 8
 s_f_ktr:        byte "--ktr", 0
 s_f_kidx:       byte "--kidx", 0
-s_f_kdbg:       byte "--kdbg", 0
+s_f_dfg:       byte "--defogger", 0
 s_f_code:       byte "--code", 0
 s_f_src:        byte "--src", 0
 s_f_khd:        byte "--khd", 0
@@ -88,7 +88,7 @@ s_f_bench:      byte "--bench", 0
 s_f_gen:        byte "--gen-ktr", 0
 s_f_help:       byte "--help", 0
 
-s_usage:        byte "Usage: defogger-tui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--256] [--bench]", 10, 0
+s_usage:        byte "Usage: defogger-tui [--ktr FILE] [--kidx FILE] [--defogger FILE] [--code FILE] [--src FILE] [--khd FILE] [--256] [--bench]", 10, 0
 s_b_hdr:        byte "[TUI_BENCH] events=", 0
 s_b_vpre:       byte "  view=", 0
 s_b_p50:        byte " p50_us=", 0
@@ -218,7 +218,7 @@ emit wr.text
 emit rdr.text
 emit idx.text
 emit lio.text
-emit kdbg.text
+emit sidecar.text
 emit x86d.text
 emit x86f.text
 emit a64d.text
@@ -889,10 +889,10 @@ _start:
     jnz .set_kidx
 
     mov rdi, rbx
-    lea rsi, [rel s_f_kdbg]
+    lea rsi, [rel s_f_dfg]
     call cstr_eq
     test eax, eax
-    jnz .set_kdbg
+    jnz .set_dfg
 
     mov rdi, rbx
     lea rsi, [rel s_f_code]
@@ -942,10 +942,10 @@ _start:
     mov rax, qword [r13 + r14*8]
     mov qword [rel g_path_kidx], rax
     jmp .arg_next
-.set_kdbg:
+.set_dfg:
     inc r14
     mov rax, qword [r13 + r14*8]
-    mov qword [rel g_path_kdbg], rax
+    mov qword [rel g_path_dfg], rax
     jmp .arg_next
 .set_code:
     inc r14
@@ -1106,7 +1106,7 @@ _start:
     mov r8d, EV_CACHE_CAP
     call off.off_model_init
 
-    // Attach default sample code + optional --code / --src / --kdbg / --khd
+    // Attach default sample code + optional --code / --src / --defogger / --khd
     lea rbx, [rel g_off_model]
     lea rax, [rel sample_x86_code]
     mov qword [rbx + off.OfflineModel.x86_code], rax
@@ -1134,17 +1134,17 @@ _start:
 .chk_src:
     mov rdi, qword [rel g_path_src]
     test rdi, rdi
-    jz .chk_kdbg
+    jz .chk_dfg
     lea rsi, [rel g_tmp_len]
     call load_entire_file
     test rax, rax
-    jz .chk_kdbg
+    jz .chk_dfg
     mov qword [rbx + off.OfflineModel.src_buf], rax
     mov rcx, qword [rel g_tmp_len]
     mov qword [rbx + off.OfflineModel.src_len], rcx
 
-.chk_kdbg:
-    mov rdi, qword [rel g_path_kdbg]
+.chk_dfg:
+    mov rdi, qword [rel g_path_dfg]
     test rdi, rdi
     jz .chk_khd
     lea rsi, [rel g_tmp_len]
@@ -1152,16 +1152,16 @@ _start:
     test rax, rax
     jz .chk_khd
     mov rsi, rax                    // buf*
-    lea rdi, [rel g_kdbg_view]      // KdbgView*
+    lea rdi, [rel g_dfg_view]      // DefoggerView*
     mov rdx, qword [rel g_tmp_len]  // buf_len
-    call kdbg.parse
+    call sidecar.parse
     test rax, rax
     jnz .chk_khd
-    lea rax, [rel g_kdbg_view]
-    mov qword [rbx + off.OfflineModel.kdbg_view], rax
-    mov dword [rbx + off.OfflineModel.has_kdbg], 1
-    // Align x86_code_base to KDBG image_org
-    mov rax, qword [rax + kdbg.KdbgView.image_org]
+    lea rax, [rel g_dfg_view]
+    mov qword [rbx + off.OfflineModel.dfg_view], rax
+    mov dword [rbx + off.OfflineModel.has_dfg], 1
+    // Align x86_code_base to DFGR image_org
+    mov rax, qword [rax + sidecar.DefoggerView.image_org]
     mov qword [rbx + off.OfflineModel.x86_code_base], rax
 
 .chk_khd:
@@ -1223,10 +1223,10 @@ _start:
     jz .init_grid
     mov rsi, rax
     mov rdx, qword [rel g_tmp_len]
-    mov r8d, kdbg.KDBG_NONE
-    cmp dword [rbx + off.OfflineModel.has_kdbg], 0
+    mov r8d, sidecar.DFG_NONE
+    cmp dword [rbx + off.OfflineModel.has_dfg], 0
     je .gsh_bind
-    cmp qword [rel g_kdbg_view + kdbg.KdbgView.shaders_cnt], 0
+    cmp qword [rel g_dfg_view + sidecar.DefoggerView.shaders_cnt], 0
     je .gsh_bind
     xor r8d, r8d                    // shader_id = 0
 .gsh_bind:
@@ -1258,10 +1258,10 @@ _start:
     xor r9d, r9d                    // default UiCmdTable
     call tui.tui_init
 
-    // Align mem_base & cursor_pc with code_base if KDBG loaded
+    // Align mem_base & cursor_pc with code_base if DFGR loaded
     mov rax, qword [rbx + off.OfflineModel.x86_code_base]
     mov qword [rel g_app + tui.TuiApp.mem_base], rax
-    cmp dword [rbx + off.OfflineModel.has_kdbg], 0
+    cmp dword [rbx + off.OfflineModel.has_dfg], 0
     je .chk_bench
     mov qword [rel g_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
 
@@ -1398,7 +1398,7 @@ g_ws_rows:      fill 4, 0
 g_pad_w:        fill 4, 0
 g_path_ktr:     fill 8, 0
 g_path_kidx:    fill 8, 0
-g_path_kdbg:    fill 8, 0
+g_path_dfg:    fill 8, 0
 g_path_code:    fill 8, 0
 g_path_src:     fill 8, 0
 g_path_khd:     fill 8, 0
@@ -1423,7 +1423,7 @@ g_ktr_file:     fill lio.KtrLinuxFile.SIZE, 0
 g_kidx_file:    fill lio.KtrLinuxFile.SIZE, 0
 g_ktr_reader:   fill rdr.KtrReader.SIZE, 0
 g_kidx_reader:  fill idx.KidxReader.SIZE, 0
-g_kdbg_view:    fill kdbg.KdbgView.SIZE, 0
+g_dfg_view:    fill sidecar.DefoggerView.SIZE, 0
 g_off_model:    fill off.OfflineModel.SIZE, 0
 g_app:          fill tui.TuiApp.SIZE, 0
 g_x86_offs:     fill off.OFF_MAX_INSNS * 4, 0
