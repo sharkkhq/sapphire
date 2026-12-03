@@ -12,16 +12,18 @@ All 262 routines in `defogger-tui` (including imported KTR/KIDX/KDBG/KHD/x86/A64
 | `tools/defogger/ui/path_elide.asm` | Layer 1 | None | Shared width-aware left path elision (`…/dir/file.asm:14`) preserving basename, parent directories, and `:line` across TUI and GUI |
 | `tools/defogger/ui/term_linux.asm` | Layer 2 | Linux | Raw mode (`TCGETS`/`TCSETS`), window size (`TIOCGWINSZ`), `SIGWINCH` handler (`rt_sigaction` + `SA_RESTORER`), alt-screen / mouse / paste enter+leave sequences, `poll`+`read`, single `write()` per frame |
 | `tools/defogger/ui/model.asm` | Layer 0 | None | Target-agnostic view-model ABI (`UiModelVtable`, `UiCursor`, `UiSummary`, row structs) and command-table interface (`UiCmdTable`, `UiCmdEntry`) with `callback` contracts |
-| `tools/defogger/ui/model_offline.asm` | Layer 2 | None | Offline `UiModelVtable` implementation backed by KTR v1 + KIDX (1-slot chunk cache + O(log B + W) LOD), `.kdbg` provenance & contracts, x86-64 (`arch/x86`) + A64 disassembly, and KHD-table PM4 packet decoding with nested IB expansion |
+| `tools/defogger/ui/model_offline.asm` | Layer 2 | None | Offline `UiModelVtable` implementation backed by KTR v1 + KIDX (1-slot chunk cache + O(log B + W) LOD), `.kdbg` provenance & contracts, x86-64 (`arch/x86`) + A64 disassembly, RDNA2 shader provenance (`gpu_views.asm`), and KHD-table PM4 packet decoding with nested IB expansion |
+| `tools/defogger/ui/model_live.asm` | Layer 2 | None | Live `UiModelVtable` implementation over the common `TargetHandle` (native ptrace / RSP / KDP) + optional KTR/KIDX + `.kdbg` + x86/A64 decoders, wired into `tools/defogger/main.asm` |
+| `tools/defogger/ui/gpu_views.asm` | Layer 1 | None | Pure GPU shader & calibrated-timeline view helpers (RDNA2 shader disassembly + `.kdbg` `SHADER_RANGES` provenance when a GPU event is selected) |
 | `tools/defogger/ui/widgets.asm` | Layer 2 | None | Pure `model → cells` virtualized renderers for all 8 views + UTF-8 box drawing |
 | `tools/defogger/ui/tui.asm` | Layer 2 | None | Tiling layout manager (4 presets + zoom), keyboard/mouse dispatcher, `:` command line with Tab completion and 16-entry ring history |
-| `tools/defogger/ui/tui_driver.asm` | Driver | Linux | Standalone offline TUI executable (`defogger-tui`) + `--bench` latency benchmark + `--gen-ktr` trace generator |
+| `tools/defogger/ui/tui_driver.asm` | Driver | Linux | Standalone offline TUI executable (`defogger-tui`) supporting `--ktr`, `--kidx`, `--kdbg`, `--code`, `--src`, `--khd`, `--pm4`, `--gpu-shader`, `--256`, `--bench`, and `--gen-ktr` |
 
 The UI never calls `ptrace` or accesses devices directly. All data enters through `UiModelVtable`, and all command completion/dispatch goes through `UiCmdTable`.
 
-## 2. Binding Live Targets (Lane A Integration Interface)
+## 2. Binding Live Targets
 
-To bind `defogger`'s live target (ptrace, RSP, or KDP) to the TUI, supply a `UiModelVtable` pointer (defined in `tools/defogger/ui/model.asm`) and an optional `UiCmdTable` to `tui_init`:
+`tools/defogger/ui/model_live.asm` binds `defogger`'s live target (`TargetHandle` for native ptrace, RSP, or KDP) to the TUI by supplying a `UiModelVtable` pointer (defined in `tools/defogger/ui/model.asm`) and an optional `UiCmdTable` to `tui_init`:
 
 ```asm
 // tui_init(rdi=TuiApp*, rsi=TermGrid*, rdx=UiModelVtable*, rcx=model_ctx, r8=lod_buf, r9=UiCmdTable* or 0)

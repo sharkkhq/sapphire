@@ -12,7 +12,7 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 | `tools/defogger/contract/live.asm` | 2 | Multi-threaded live Linux `ptrace` runner consuming `tools/defogger/target/linux/*` read-only; caller-owned `LiveWork`, per-thread activation stacks |
 | `tools/defogger/contract/live_common.asm` | 2 | Common-target live runner consuming `tools/defogger/target/common/*` read-only (AArch64 and x86-64 via RSP / `qemu-aarch64` and bare-metal KDP / `qemu-system-aarch64`) |
 | `tools/defogger/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator for both x86-64 (`KX64`) and AArch64 (`KA64`) traces (bounded-memory sliding-window CRC32C-verified `KTR_CHUNK_REG_IMAGE` + streaming `KDRD` blob replay with no chunk-count or file-size cap + optional ELF binary) |
-| `tools/defogger/contract/cmd_table.asm` | 0 | Declarative command table (`contract live`, `contract offline`, `contract report`) for Lane A integration |
+| `tools/defogger/contract/cmd_table.asm` | 0 | Declarative command table (`contract live`, `contract offline`, `contract report`) wired into `tools/defogger/main.asm` |
 | `tools/defogger/contract/check_driver.asm` | 3 | Standalone native x86-64 ELF64 driver `defogger-check` |
 
 ## Usage
@@ -29,6 +29,9 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 
 # Offline exact KTR trace mode (x86-64 KX64 or AArch64 KA64 traces)
 ./defogger-check offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
+
+# Run full runtime contract validation suite
+bash tests/defogger/test_contract.sh
 ```
 
 Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconclusive), `1` = violation detected, `2` = inconclusive (0 violations, ≥1 inconclusive), `3` = usage/IO/parse error.
@@ -57,7 +60,7 @@ Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconc
 4. **`stack_net`**: Exact check `exit_rsp - (entry_rsp + 8) == CT_STACK_NET` on x86-64 (matching `advise` 8-byte `call` accounting) and `exit_sp - entry_sp == CT_STACK_NET` on AArch64 (`bl` uses `x30`/LR rather than pushing).
 5. **`stack_max`**:
    - **Offline (`[exact-trace]`)**: tracks `min_rsp` on every executed step (`peak = entry_rsp - min_rsp`), exact.
-   - **Live (`[poison-lower-bound]`)**: optionally paints `0xA55AA55AA55AA55A` below `entry_rsp` at entry and scans upward at exit. Always labeled `stack_peak_lower_bound>=X`; catches written stack overruns without claiming an exact proof when stack space is reserved but unwritten.
+   - **Live (`[poison-lower-bound]`)**: optionally paints `0xA55AA55AA55AA55A` below `entry_rsp` at entry and scans upward at exit. On Linux (`ct_live_paint_poison` in `tools/defogger/contract/live.asm`), painting uses a bulk `process_vm_writev` (syscall `311`) fast path over up to 8 iovecs referencing a 512-byte read-only poison slab (up to 4096 B), accepting the fast path only when all requested bytes transfer (`rax == total_bytes`) and falling back to the downward `PTRACE_POKEDATA` loop from `aligned_rsp - 8` on partial or faulting writes to preserve exact top-down guard-page semantics. Always labeled `stack_peak_lower_bound>=X`; catches written stack overruns without claiming an exact proof when stack space is reserved but unwritten.
 6. **CPU tier (`requires=...`)**:
    - **x86-64**: Decodes instructions via `tools/defogger/arch/x86/decode.asm` and validates `X86Insn.feature` against expanded `CT_REQ_TIER` (with x86-64 SSE2 baseline).
    - **AArch64**: Decodes 32-bit instructions via `tools/defogger/arch/a64/decode.asm` (both live RSP/KDP at entry and offline KTR per-step) and validates `A64Insn.feature` (`FEAT_SVE`, `FEAT_SVE2`, `FEAT_SME`, etc.) against expanded `CT_REQ_TIER` (with ARMv8.0-A FP/ASIMD baseline). Executing SVE instructions inside a non-SVE (`requires=asimd` or default) region reports `cpu-tier-violation` with exact PC and KDBG source provenance.

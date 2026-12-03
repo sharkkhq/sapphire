@@ -1,6 +1,6 @@
 # Defogger Record / Replay & Reverse Debugging (M3)
 
-Status: **Implemented (Wave 3, Lane B — `kdb-record`)**.
+Status: **Implemented (Wave 3–4 — `defogger-rec`)**.
 Design reference: `docs/defogger/architecture.md` §2.5, §3, §11; `docs/defogger/ktr-format.md`.
 
 All shipped components are written in pure freestanding Kyogre x86-64 assembly with zero libc/GLib dependencies, verified with `kyogre advise --contracts` (0 violations, 0 UNPROVEN in lane B).
@@ -18,7 +18,7 @@ All shipped components are written in pure freestanding Kyogre x86-64 assembly w
 | `tools/defogger/replay/verify.asm` | Forward-oracle vs backward-reconstruction round-trip verifier (`rev_verify_roundtrip`) |
 | `tools/defogger/replay/controller.asm` | Session controller binding `RevCtx` + in-memory KIDX sidecar (`ctrl_open`, `ctrl_close`) |
 | `tools/defogger/replay/commands.asm` | Command registration table (`kdbr_cmd_table`, `kdbr_lookup_cmd`) for Lane A (`tools/defogger/main.asm`) |
-| `tools/defogger/replay/rec_driver.asm` | Standalone CLI driver (`record`, `replay`, `qemu-ingest`) |
+| `tools/defogger/replay/rec_driver.asm` | Standalone CLI driver `defogger-rec` (`record`, `replay`, `qemu-ingest`, `qemu-ctl`) |
 | `tools/defogger/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--format elf64-obj` + `ld -shared`, zero libc) |
 | `tools/defogger/adapters/qemu/ingest.asm` | QEMU TCG binary event stream → KTR v1 + deterministic CRC32C hash |
 | `tools/defogger/replay/qemu.asm` | QEMU `rr=replay` RSP reverse helpers (`bs`, `bc`) over `tools/defogger/target/rsp` |
@@ -91,14 +91,16 @@ Tested headless on `qemu-system-aarch64` (`-accel tcg,thread=single -smp 1 -disp
 
 ---
 
-## 5. Lane A Integration Hook (`tools/defogger/replay/commands.asm`)
+## 5. Core CLI Integration (`tools/defogger/replay/commands.asm`)
 
-Lane A (`tools/defogger/main.asm`) can register the reverse-debugging commands by importing `tools/defogger/replay/commands.asm`:
+`tools/defogger/main.asm` registers the reverse-debugging commands by importing `tools/defogger/replay/commands.asm`:
 ```asm
-import "tools/defogger/replay/commands.asm" as rcmd
+import "replay/commands.asm" as rcmd
 ```
 - `rcmd.kdbr_cmd_table` contains `rcmd.KDBR_CMD_COUNT` (8) `KdbrCmdEntry` descriptors (`record`/`rec`, `reverse-stepi`/`rsi`, `reverse-continue`/`rc`, `last-write`/`lw`, `goto`/`g`, `when`/`w`, `verify`/`v`, `stepi`/`si`).
-- Call `rcmd.kdbr_lookup_cmd(name_ptr, name_len) -> KDBR_CMD_*` (0 if not matched) to dispatch into `audit.asm`, `controller.asm`, `reverse.asm`, and `verify.asm`.
+- `rcmd.kdbr_lookup_cmd(name_ptr, name_len) -> KDBR_CMD_*` (0 if not matched) dispatches into `audit.asm`, `controller.asm`, `reverse.asm`, and `verify.asm`.
+- Compression and checksumming use the shared `tools/defogger/trace/lz4.asm` (8-byte qword copy + `xor`/`bsf` match extension) and `tools/defogger/trace/crc.asm` (cached SSE4.2 hardware CRC32C detection via `crc.bss`).
+- Test suite: `bash tests/defogger/test_record.sh`.
 
 ---
 

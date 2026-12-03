@@ -27,7 +27,7 @@ All code is pure freestanding x86-64 Kyogre assembly (~32 KiB W^X ELF64 binary, 
 ./kyogre as --abi sysv_x64 --gc -I . tools/defogger/replay/native.asm -o defogger-rr
 chmod +x defogger-rr
 
-# Record a single-threaded program into <trace_dir>
+# Record a program (single- or multi-threaded/multi-process) into <trace_dir>
 ./defogger-rr record <trace_dir> [--] <prog> [args...]
 
 # Validate manifest CRC32C, binary SHA-256, and KTR v1 chunk CRCs
@@ -38,9 +38,12 @@ chmod +x defogger-rr
 
 # Seek to event N (0-based; supports forward and backward seeks)
 ./defogger-rr replay <trace_dir> --to <N>
+
+# Run full native record/replay test suite (24 fixtures)
+bash tests/defogger/test_rr.sh
 ```
 
-Exit codes: `0` = success, `1` = error or replay divergence (`[RR_DIVERGENCE]`), `2` = unsupported workload explicitly refused (`[RR_REFUSE]`).
+Exit codes: `0` = success, `1` = error or replay divergence (`[RR_DIVERGENCE]`), `2` = unsupported workload explicitly refused (`[RR_REFUSE]`). All manifest, `/proc/<tid>/maps`, XSTATE, and KTR chunk checksums use the shared cached SSE4.2 CRC32C implementation in `tools/defogger/trace/crc.asm` (`crc.bss`).
 
 ## 3. On-Disk Trace Format
 

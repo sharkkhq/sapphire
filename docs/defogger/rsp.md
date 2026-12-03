@@ -8,8 +8,8 @@ Pure Kyogre x86-64 assembly GDB Remote Serial Protocol (RSP) client, bounded `ta
 |---|---|---|
 | `tools/defogger/target/rsp/types.asm` | Layer 0 records, error codes, feature flags, stop replies, register descriptors, `RspTransport`, `RspCtx` | None |
 | `tools/defogger/target/rsp/proto.asm` | Framing (`$...#xx`), 8-bit checksum, binary escaping (`}`), RLE decode (`*`), ack/no-ack state machine, buffered byte reader for arbitrary split reads, Ctrl-C (`0x03`), hex codecs with `'x'` unavailability tracking | None (vtable) |
-| `tools/defogger/target/rsp/xml.asm` | `qXfer:features:read` pagination + iterative bounded `target.xml` parser (`<architecture>`, `<feature>`, `<reg>`, `<xi:include>`) | None (vtable) |
-| `tools/defogger/target/rsp/client.asm` | High-level RSP operations: `qSupported`, `QStartNoAckMode`, `vCont?`, `?`, `g`/`G`, `p`/`P`, `m`/`M`/`X`, `c`/`s`/`vCont`, `Z0`–`Z4`/`z`, `H`, `qfThreadInfo`/`qsThreadInfo`, `T`/`S`/`W`/`X` stop replies, `O` console packets, `qRcmd`, `D`/`D;pid`, `k`, Ctrl-C | None (vtable) |
+| `tools/defogger/target/rsp/xml.asm` | `qXfer:features:read` pagination + iterative bounded `target.xml` parser (`<architecture>`, `<feature>`, `<reg>`, `<xi:include>`) and `qXfer:memory-map:read` memory-map parser (`fetch_memory_map`, `memmap_find_region`) | None (vtable) |
+| `tools/defogger/target/rsp/client.asm` | High-level RSP operations: `qSupported`, `QStartNoAckMode`, `QNonStop`/`vStopped`, `vCont?`, `?`, `g`/`G`, `p`/`P`, `rsp_read_regs_bulk`, `m`/`M`/`X`, `c`/`s`/`vCont`, `bs`/`bc` (`rsp_reverse_step`/`rsp_reverse_continue`), `Z0`–`Z4`/`z`, `H`, `qfThreadInfo`/`qsThreadInfo`, `T`/`S`/`W`/`X` stop replies, `O` console packets, `qRcmd`, `D`/`D;pid`, `k`, Ctrl-C | None (vtable) |
 | `tools/defogger/target/rsp/transport_linux.asm` | Linux TCP loopback (`127.0.0.1:port`, `TCP_NODELAY`) and Unix-domain socket (`AF_UNIX`) implementation of `RspTransport`, with optional hex transcript logging | Linux sockets |
 | `tools/defogger/target/rsp/rspcli.asm` | Standalone native x86-64 CLI driver (`--tcp`, `--unix`, `--transcript`, `-ex`) | Linux I/O |
 | `tools/defogger/target/rsp/mock_test.asm` | Pure-assembly mock-peer replay & protocol stress tests | Linux file/stdout |
@@ -24,9 +24,9 @@ The RSP client exposes the same conceptual target model as `tools/defogger/targe
 | Connect / attach | `launch` / `attach` | `connect_unix` / `connect_tcp_loopback` + `rsp_handshake` + `fetch_target_xml` |
 | Detach / kill | `detach` / `kill_target` | `rsp_detach` (`D` or `D;pid` in `multiprocess+`) / `rsp_kill` (`k`) |
 | Stop classification | `wait_and_decode` -> `STOP_*` | `rsp_recv_stop` / `rsp_parse_stop` -> `RSP_STOP_*` (signal, swbreak, hwbreak, watch/rwatch/awatch + `watch_addr`, exited, terminated) |
-| Run control | `step_one` / `cont` | `rsp_step` (`vCont;s` or `s`) / `rsp_continue` (`vCont;c` or `c`) / `rsp_vcont` / `rsp_interrupt` (`0x03`) |
-| Registers | `get_regs` / `set_regs` | `rsp_read_all_regs` (`g`, with per-byte `avail_bits` bitmap) / `rsp_write_all_regs` (`G`) / `rsp_read_reg` (`p`) / `rsp_write_reg` (`P`) |
-| Memory | `read_mem` / `write_mem` | `rsp_read_mem` (`m`, chunked) / `rsp_write_mem` (`M`, chunked) / `rsp_write_mem_bin` (`X`, binary escaped) |
+| Run control | `step_one` / `cont` | `rsp_step` (`vCont;s` or `s`) / `rsp_continue` (`vCont;c` or `c`) / `rsp_vcont` / `rsp_interrupt` (`0x03`) / `rsp_reverse_step` (`bs`) / `rsp_reverse_continue` (`bc`) / `rsp_set_nonstop` (`QNonStop`) |
+| Registers | `get_regs` / `set_regs` | `rsp_read_all_regs` (`g`, with per-byte `avail_bits` bitmap) / `rsp_write_all_regs` (`G`) / `rsp_read_reg` (`p`) / `rsp_write_reg` (`P`) / `rsp_read_regs_bulk` |
+| Memory | `read_mem` / `write_mem` | `rsp_read_mem` (`m`, chunked) / `rsp_write_mem` (`M`, chunked) / `rsp_write_mem_bin` (`X`, binary escaped) / `fetch_memory_map` (`qXfer:memory-map:read`) |
 | Breakpoints / watchpoints | `sw_bp_*`, `hw_bp_*` | `rsp_insert_bp` (`Z0`–`Z4`) / `rsp_remove_bp` (`z0`–`z4`) |
 | Threads | TID tracking | `rsp_list_threads` (`qfThreadInfo`/`qsThreadInfo`), `rsp_set_thread` (`H`) |
 
@@ -46,7 +46,7 @@ bash tests/defogger/test_rsp.sh
 ```
 
 This verifies:
-1. `kyogre advise --contracts` reports 0 contract violations on `rspcli.asm` and `mock_test.asm`.
+1. `kyogre advise --strict --contracts` reports 0 contract violations, 0 `[UNPROVEN]` routines, and 0 findings on `rspcli.asm` and `mock_test.asm` (indirect transport/console callbacks carry `// advise:contract` annotations).
 2. Byte-identical deterministic ELF64 assembly of `rspcli`.
 3. Pure-assembly mock-peer replay of `tests/defogger/fixtures/protocols/qemu_a64_golden.rsp` (both normal reads and 1-byte split reads at every boundary), corrupted checksum NAK/retransmit, no-ack mode, RLE + escaping + overflow protection, binary `X`, `O` console packets, unavailable `xx` registers, `qRcmd`, Ctrl-C `0x03`, and bounded XML entity/depth rejections.
 4. Live headless TCG QEMU integration against 4 Kyogre-built guest fixtures in `tests/defogger/fixtures/bare/`:
@@ -57,6 +57,5 @@ This verifies:
 
 ## Limitations
 
-- `proto.write_all`, `proto.read_byte`, and `rcli.rsp_recv_stop` use indirect function-pointer calls (`RspTransport` vtable and `on_console` callback), which `kyogre advise --contracts` marks `[UNPROVEN]` rather than `[PROVEN]` (0 `[VIOLATED]`).
-- Non-stop mode (`QNonStop`), reverse execution (`bs`/`bc`), and `qXfer:memory-map:read` are not yet implemented.
 - On QEMU TCG, watchpoints trap before the triggering store commits; stepping over a watchpoint requires removing it first (standard GDB behavior).
+- `QNonStop` and reverse execution (`bs`/`bc`) depend on peer support (for example, QEMU `rr=replay` for `bs`/`bc`); peers that reply with an empty packet (`$#00`) return `RSP_ERR_UNSUPPORTED`.

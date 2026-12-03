@@ -14,9 +14,9 @@ Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 1
 | `tools/defogger/capture/perf/ring.asm` | Layer 1 | Counting-mode PMC group manager (group read format + multiplexing detection/scaling) and sampling-mode mmap ring reader with `lfence` acquire / `mfence` release ordering on `data_head`/`data_tail` |
 | `tools/defogger/capture/perf/ktr_emit.asm` | Layer 2 | Converts PMC counters, PMC+LBR samples, IBS Op/Fetch samples, `PERF_RECORD_LOST`, and clock calibration pairs into KTR v1 events via `tools/defogger/trace/writer.asm` |
 | `tools/defogger/capture/perf/report.asm` | Layer 2 | Reads KTR v1 traces, maps sample IPs to `.kdbg` source lines (`tools/defogger/provenance/kdbg.asm`) and annotated x86-64 disassembly (`tools/defogger/arch/x86/`), computes IBS miss/latency attribution, LBR mispredict rates, and hottest basic blocks reconstructed from LBR stacks |
-| `tools/defogger/capture/perf/commands.asm` | Layer 0/1 | `perf_cmd_table` for future `tools/defogger/main.asm` CLI integration (`perf stat/record/report/export`) |
+| `tools/defogger/capture/perf/commands.asm` | Layer 0/1 | `perf_cmd_table` wired into `tools/defogger/main.asm` CLI integration (`perf stat/record/report/export`) |
 | `tools/defogger/capture/perf/out.asm` | Layer 1 | Freestanding stdout formatting & file-read helpers |
-| `tools/defogger/capture/perf_driver.asm` | Driver | Standalone `defogger-perf` ELF64 executable (`stat`, `record`, `report`, `export`, `--help`) |
+| `tools/defogger/capture/perf_driver.asm` | Driver | Standalone `defogger-perf` ELF64 executable (`stat`, `record`, `report`, `export`, `--help`) with 64 KiB EINTR/short-write-safe buffered export I/O (`drv_export_write`, `drv_export_flush`, `drv_write_all`) and cached SSE4.2 CRC32C (`crc.bss`) |
 | `tools/defogger/export/perfetto.asm` | Layer 1 | Freestanding, deterministic hand-written Protobuf encoder for Perfetto `Trace` (`.pftrace`) and Chrome Trace Event JSON fallback |
 
 ---
@@ -93,12 +93,14 @@ Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.k
 
 ## 6. Perfetto Protobuf & Chrome JSON Export
 
-`tools/defogger/export/perfetto.asm` streams any KTR v1 file deterministically (identical KTR ⇒ byte-identical output) to:
+`tools/defogger/export/perfetto.asm` streams any KTR v1 file deterministically (identical KTR ⇒ byte-identical output) through `perf_driver.asm`'s **64 KiB EINTR/short-write-safe output buffer** (`g_exp_buf`, `drv_export_write`/`drv_export_flush`/`drv_write_all`), with KTR chunk validation accelerated by cached SSE4.2 CRC32C detection (`crc32c_has_hw` in `tools/defogger/trace/crc.asm` `crc.bss`):
 - **Perfetto `.pftrace`** (`--format perfetto`, default): hand-encoded Protobuf wire format emitting `Trace.packet` (field 1) containing:
-  - `TrackDescriptor` (field 60) for `kdb.perf.samples`, `kdb.perf.ibs_op`, `kdb.perf.ibs_fetch`, `kdb.perf.lbr`, `ibs.load_miss_lat_cyc`, and counter tracks `pmc.*` (slots 0..8)
+  - `TrackDescriptor` (field 60) for `kdb.perf.samples`, `kdb.perf.ibs_op`, `kdb.perf.ibs_fetch`, `kdb.perf.lbr` (wire track names retained for format stability), `ibs.load_miss_lat_cyc`, and counter tracks `pmc.*` (slots 0..8)
   - `ClockSnapshot` (field 6) mapping `CLOCK_MONOTONIC` (builtin ID 6) ↔ `TSC` (custom ID 64)
   - `TrackEvent` (field 11) with `TYPE_INSTANT` (3) + `DebugAnnotation` (`pc`) and `TYPE_COUNTER` (4) for PMC counters and IBS DC miss latencies
 - **Chrome Trace JSON** (`--format json`): deterministic `{"traceEvents":[...]}` with `ph:"i"` and `ph:"C"` events in microseconds.
+
+Run the perf test suite with `bash tests/defogger/test_perf.sh`.
 
 ---
 

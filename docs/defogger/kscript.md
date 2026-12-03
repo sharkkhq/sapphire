@@ -164,3 +164,9 @@ All functions (including internal compiler, verifier, VM, stub, and JIT helpers 
 | `ks_pred_verify_stub` | `(ksp_ptr=rdi, ksp_len=rsi)` | `0` (`KS_OK`) or `<0` `KS_ERR_*` |
 | `ks_pred_eval` | `(ksp_ptr=rdi, ksp_len=rsi, bindings=rdx, budget=rcx)` | `KSP_RES_FALSE/TRUE/UNKNOWN/ERROR` |
 | `ks_pred_compile_x64` | `(ksp_ptr=rdi, ksp_len=rsi, code_buf=rdx, code_cap=rcx)` | `>=0` machine-code length, `<0` `KS_ERR_*` |
+
+## 6. Integration & Testing
+
+- **Host CLI bridge:** `tools/defogger/target/common/kscript_bridge.asm` binds `KsBindings` to Defogger's unified `TargetHandle` (native ptrace, RSP, and KDP) for conditional breakpoints, assertions, and `source` execution in `tools/defogger/main.asm`.
+- **CRC32C verification:** `KSC1` image checksumming uses `tools/defogger/trace/crc.asm` (cached SSE4.2 hardware CRC32C detection via `crc32c_has_hw` in `crc.bss`).
+- **Test suite:** Run `bash tests/defogger/test_kscript.sh` (verifies `kyogre advise --contracts`, deterministic `test_driver.asm` assembly, and the script fixtures in `tests/defogger/fixtures/scripts/`).
