@@ -32,6 +32,11 @@
   {"id": "as/defogger_script_driver", "kind": "as", "input": "tools/defogger/script/test_driver.asm", "flags": ["--arch", "x86", "--abi", "sysv_x64", "--gc", "-I", "."], "sample": false},
   {"id": "as/defogger_trace_driver", "kind": "as", "input": "tools/defogger/trace/test_driver.asm", "flags": ["--arch", "x86", "--abi", "sysv_x64", "-I", "."], "sample": false},
 
+  {"id": "as/hydro_aapcs64", "kind": "as", "input": "tools/hydro/hydro.asm", "flags": ["--abi", "aapcs64", "-I", "."], "artifacts": ["map"], "sample": true},
+  {"id": "as/hydro_sysv_x64", "kind": "as", "input": "tools/hydro/hydro.asm", "flags": ["--abi", "sysv_x64", "-I", "."], "artifacts": ["map"], "sample": true},
+  {"id": "advise/hydro_aapcs64", "kind": "advise", "input": "tools/hydro/hydro.asm", "flags": ["--abi", "aapcs64", "--contracts", "--strict", "-I", "."], "sample": true},
+  {"id": "advise/hydro_sysv_x64", "kind": "advise", "input": "tools/hydro/hydro.asm", "flags": ["--abi", "sysv_x64", "--contracts", "--strict", "-I", "."], "sample": true},
+
   {"id": "as/kyogre_fuzz", "kind": "as", "input": "tools/kyogre_fuzz/main.asm", "flags": ["--abi", "aapcs64", "-I", "."], "artifacts": ["map"], "sample": true},
   {"id": "as/aquarium_full", "kind": "as", "input": "examples/gpu/aquarium.asm", "flags": ["--abi", "sysv_x64", "--gpu", "amd_rdna2", "--gc", "-I", ".", "-I", "examples/gpu/aquarium_shaders"], "artifacts": ["map", "list", "depfile"], "sample": true},
   {"id": "advise/aquarium", "kind": "advise", "input": "examples/gpu/aquarium.asm", "flags": ["--abi", "sysv_x64", "--gpu", "amd_rdna2", "--gc", "-I", ".", "-I", "examples/gpu/aquarium_shaders", "--contracts"], "sample": false},

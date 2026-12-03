@@ -68,6 +68,8 @@ make test-simd      # Run FP/NEON/AVX2/FMA3 oracle, guard-page, ABI & edge-case 
 make test-gfx       # Run Direct3D 12 + Vulkan + SPIR-V 1.0 composability, contract & PE32+ parity tests
 make test-gpu       # Run Adreno PM4, portable shader compute/3D raytracer & live silicon tests
 make test-abi       # Run --abi profiles, *_abixyz.asm selection, alias, XMM frames, layout=c & E2E tests
+make hydro          # Build the pure-assembly Hydro compiler (./hydro) natively for this host
+make test-hydro     # Run Hydro strict dual-ABI contract proofs, cross-host identity & E2E tests
 ```
 
 ## CLI
@@ -93,5 +95,6 @@ kyogre advise [--arch x86|aarch64] [--contracts] [--explain] [--intent] [--hide 
 | [`selfhost/`](selfhost/) | Self-hosting freestanding AArch64 Linux ELF64 toolchain (`kyogre-selfhost`) |
 | [`std/`](std/) | Optional layered freestanding standard library & SIMD kernels (AArch64 + x86-64) |
 | [`tools/defogger/`](tools/defogger/) | Defogger — pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`make defogger`) |
+| [`tools/hydro/`](tools/hydro/) | Hydro — pure portable Kyogre-assembly compiler for the Hydro language (`make hydro`, [`docs/hydro-language.md`](docs/hydro-language.md)) |
 | [`tests/`](tests/) | Unit, ASan/UBSan, clang/GNU oracle, bootstrap, ELF64 interop & SIMD test suites |
 | [`docs/`](docs/) | Core language ([`bare-metal-assembly.md`](docs/bare-metal-assembly.md)), scoped extensions ([`scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md)), ABI profiles & notation ([`abi-profiles.md`](docs/abi-profiles.md)), and advisor ([`assembly-guidance.md`](docs/assembly-guidance.md)) specs |

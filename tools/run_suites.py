@@ -90,6 +90,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-obj", "bash tests/test_obj.sh", 1.5),
         Suite("test-seed-abi", "bash tests/test_seed_abi.sh", 0.9),
         Suite("test-spine", "bash tests/spine/run.sh", 0.7),
+        Suite("test-hydro", "bash tests/hydro/run.sh", 3.0),
         Suite("test-privisa", "bash tests/test_privisa.sh", 0.4),
         Suite("test-seed-advise-callbacks", "bash tests/test_seed_advise_callbacks.sh", 0.4),
         Suite("test-assert-distinct", "bash tests/test_assert_distinct.sh", 0.4),
