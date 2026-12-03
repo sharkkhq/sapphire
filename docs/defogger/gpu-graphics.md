@@ -50,19 +50,19 @@ Supported GFX10.3 swizzle modes (bit equations derived from Mesa AMD `addrlib` `
 gpu bin <host_binary>                           # Load host binary for .kdbg shader SHA-256 matching
 gpu draws                                       # Per-draw summary & timeline with EOP timestamps
 gpu draw <n> [state|shaders|rt|depth]           # Inspect draw N pipeline state, shaders, RTs, or depth
-gpu image <va> [RGBA8|BGRA8|RGBA16F|R32F|D32F|R10G10B10A2]  # Inspect surface pixels & DCC status
+gpu image 0x<va> [RGBA8|BGRA8|RGBA16F|R32F|D32F|R10G10B10A2]  # Inspect surface pixels & DCC status (hex VA; non-hex paths index .kdbg shader hashes)
 ```
 
-Standalone CPU-rendered Wayland viewer (`defogger-gpuimg`, tested strictly inside the headless `offscreen` Wayland sandbox):
+Standalone CPU-rendered Wayland viewer (`defogger-gpuimg`, built via `./kyogre as --abi sysv_x64 --gc -I . tools/defogger/ui/gpuimg_gui.asm -o defogger-gpuimg` and tested strictly inside the headless `offscreen` Wayland sandbox):
 
 ```text
 defogger-gpuimg [--img FILE] [--diff FILE] [--snap FILE]... [--width W] [--height H] \
-          [--fmt FMT] [--sw MODE] [--dcc] [--kgpu FILE] [--win-w W] [--win-h H] [--selftest]
+          [--fmt FMT] [--sw MODE] [--dcc] [--kgpu FILE] [--win-w W] [--win-h H] [--app-id ID] [--selftest]
 ```
 
 Controls: click or `h`/`j`/`k`/`l` move inspected pixel, `d` toggle side-by-side diff, `f` cycle format, `+`/`-` zoom, `n`/`p` select draw on timeline, `q`/`Esc` quit.
 
 ## 5. Capture Sources & Verification
 
-- **Headless live GPU capture:** Presenting Wayland DMA-BUF examples (`aquarium`) require compositor `linux-dmabuf` support; for reproducible headless capture on real RDNA2 hardware, `tests/defogger/test_gpugfx.sh` (with `KDB_GPU_LIVE=1`) captures `examples/gpu/amd_hw_3d_cube.asm` (render-to-BO + readback) under `flock -w 600 /tmp/kdb-gpu.lock` with the fail-closed D-state guard from `docs/defogger/LANES.md`.
+- **Headless live GPU capture:** Presenting Wayland DMA-BUF examples (`aquarium`) require compositor `linux-dmabuf` support; for reproducible headless capture on real RDNA2 hardware, `tests/defogger/test_gpugfx.sh` (with `DEFOGGER_GPU_LIVE=1`) captures `examples/gpu/amd_hw_3d_cube.asm` (render-to-BO + readback) under `flock -w 600 /tmp/kdb-gpu.lock` with the fail-closed D-state guard from [`LANES.md`](LANES.md).
 - **Offline & offscreen GUI gate:** `bash tests/defogger/test_gpugfx.sh` runs offline golden draw-state/shader-hash/`LOAD_*`/DCC checks, `defogger-gpuimg --selftest` (6 formats + `SW_64KB_Z` bijectivity + DCC + diff + last-writer), and headless `offscreen` Wayland screenshots (single+timeline, side-by-side diff, DCC banner, and exact 0-pixel cross-run determinism).

@@ -10,8 +10,12 @@ Pure Kyogre x86-64 assembly AMDKFD 1.23 wave-debugging backend for AMD RDNA2 (GF
 | `tools/defogger/target/kfd/sys.asm` | Thin Linux x86-64 syscalls (`openat`, `close`, `ioctl`, `pipe2`, `poll`, `read`, `clock_gettime(CLOCK_MONOTONIC)`) | Linux syscalls |
 | `tools/defogger/target/kfd/cwsr.asm` | Freestanding GFX10.3 CWSR context-save-area header validation, control-stack iteration, downward wave-area addressing, and HWREG/SGPR decoding | None (100% offline testable) |
 | `tools/defogger/target/kfd/hazard.asm` | Declarative device/kernel hazard table (`gfx_target`, `uname` version range, op, doc anchor) refusing known kernel oops/deadlock combinations before the ioctl | None (100% offline testable) |
+| `tools/defogger/target/kfd/signal.asm` | Alternate-stack (`sigaltstack`) async-signal-safe termination and crash handlers running `kfd_detach()` before exit | Linux `sigaltstack`/`rt_sigaction` |
 | `tools/defogger/target/kfd/client.asm` | `KfdSession` lifecycle (`kfd_attach`, `kfd_detach`), `uname` probing, hazard enforcement, device/queue snapshots, `SUSPEND_QUEUES`/`RESUME_QUEUES`, wave launch mode/override, debug event queries, tracee memory reads (`process_vm_readv` with `PTRACE_PEEKDATA` fallback), and CWSR wave loading | KFD ioctl + ptrace + uname |
+| `tools/defogger/target/kfd/wave_inspect.asm` | Unified wave inspection (`info threads`, `regs [hex\|f32\|i32] [all]`, `where`, `list`, `disas`) over `GpuWaveEntity` with `.kdbg` `SHADER_RANGES`/`SHADER_REGS` annotations | stdout via `io.asm` |
 | `tools/defogger/target/kfd/commands.asm` | `gpu` CLI command registration and handlers, interactive `--unsafe-known-kernel-bug` confirmation (refused in batch/script mode), `.kdbg` GPU shader provenance, wired to `tools/defogger/arch/gpu/rdna/` | stdout via `io.asm` |
+
+*(Shader breakpoints, single-step, and hardware watchpoint modules `trap.asm`, `break.asm`, and `break_cmd.asm` are documented in [`gpu-breakpoints.md`](gpu-breakpoints.md).)*
 
 ## 2. CLI Commands
 
@@ -106,6 +110,7 @@ Layout starting at `ctx_save_restore_address`:
 3. **Trigger:** Send `SIGKILL` to PID B (and PID A) while `DBG_TRAP_ENABLE` is active (e.g. parent harness timeout).
 
 ### Observed Kernel State (`ps -eo pid,stat,wchan:24,comm`)
+*(Verbatim capture from the 2026-12-01 incident, when Defogger's binary name was `kdb`.)*
 ```text
 992030 ZN   -                        kfd_compute <defunct>
 992032 DN   kfd_process_notifier_rel kdb
@@ -138,6 +143,7 @@ On a multi-GPU host (`p->n_pdds == 2`: `pdds[0]` = `gfx1032`/`gpu_id=57311`, `pd
    - `AMDKFD_IOC_DBG_TRAP(GET_QUEUE_SNAPSHOT)` -> `AMDKFD_IOC_DBG_TRAP(SUSPEND_QUEUES, queue_ids=[0])` -> **immediate kernel oops**.
 
 #### Kernel Oops & Call Trace (`journalctl -k -b -1`, `Dec 01 12:50:38`)
+*(Verbatim kernel log capture; `Comm: kdb` was Defogger's pre-rebrand binary name.)*
 ```text
 Dec 01 12:50:38 sky-home kernel: BUG: kernel NULL pointer dereference, address: 0000000000000088
 Dec 01 12:50:38 sky-home kernel: #PF: supervisor read access in kernel mode
@@ -202,7 +208,7 @@ When this oops occurred during Wave 6 validation, **PID `67161` (`defogger`) rem
 | Doorbell ring -> PM4 compute dispatch (`kfd_compute.asm`, pure Kyogre) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | Requires two fixes documented in §7: `close(dup(drm_fd))` before `ACQUIRE_VM` and `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on queue BOs |
 | Doorbell ring -> AQL barrier queue (direct KFD, no `libhsakmt`) | **PASS** (`rp=1 wp=1 sig=0`, 0 faults) | **PASS** (`rp=1 wp=1 sig=0`, 0 faults) | AQL doorbell takes 0-based packet index (`0`), `wptr` takes next packet index (`1`); poll both `sig[1]==0` and `*rptr==1` |
 | Live `DBG_TRAP` wave suspend -> CWSR -> `regs` -> RDNA2 `disas` -> `.kdbg` provenance -> resume (`kfd_spin.asm`) | **PASS** with all-node `ACQUIRE_VM` (`waves=1`, `src=kfd_spin.asm:65`, `disas` `:65..68`, `SPIN_DONE iters=3453313 done=444f4e45`, `taint=0`, 0 faults); **KERNEL OOPS** (`CR2=0x88` in `suspend_queues+0x6d8`) if sibling PDD lacks `ACQUIRE_VM` | **PASS** (`waves=1`, `src=kfd_spin.asm:66`, `disas` `:66..69`, `SPIN_DONE iters=148134 done=444f4e45`, 0 faults) | `defogger` allows `gfx1032` `SUSPEND_QUEUES` under Linux 7.2.x only with complete ptrace-observed `ACQUIRE_VM` (`ret=0`) on all KFD nodes; late attach fails closed |
-| Offline CWSR parser + RDNA2 wave PC disassembly + `.kdbg` shader mapping | **PASS** | **PASS** | Verified in `tests/defogger/test_kfd.sh` |
+| Offline CWSR parser + RDNA2 wave PC disassembly + `.kdbg` shader mapping | **PASS** | **PASS** | Verified in `tests/defogger/test_kfd.sh` (live wave control is opt-in via `DEFOGGER_KFD_LIVE_WAVES=1`, defaulting to node 2 / `DEFOGGER_KFD_WAVES_NODES`) |
 
 ## 7. Root Causes of KFD Queue No-Execute & Fixes (Linux 7.2.15, GFX10.3)
 

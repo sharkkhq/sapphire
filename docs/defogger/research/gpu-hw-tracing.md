@@ -1,5 +1,7 @@
 # Defogger: GPU hardware tracing and debugging investigation
 
+> **Implementation status (post-investigation):** This document is the preserved 2026-11-30 design and hardware-tracing research report. Many deliverables from §8 are now implemented in `tools/defogger/`: KHD hardware descriptions & `gpu-specgen` ([`../khd.md`](../khd.md)), offline GPU ISA decoders for RDNA2/RDNA3/Adreno `ir3`/SPIR-V (`tools/defogger/arch/gpu/`), DRM submission capture for `amdgpu`/`msm`/`dxg` ([`../gpu-capture.md`](../gpu-capture.md)), graphics draw-state & surface inspection ([`../gpu-graphics.md`](../gpu-graphics.md)), deterministic compute replay & differential debugging ([`../gpu-replay.md`](../gpu-replay.md)), user-PM4 counters/SQTT/SPM & RGP `.rgp` export ([`../gpu-perf.md`](../gpu-perf.md)), AMDKFD wave debugging ([`../gpu-waves.md`](../gpu-waves.md)), GFX10.3 shader breakpoints/single-step/watchpoints ([`../gpu-breakpoints.md`](../gpu-breakpoints.md)), and unified CPU+GPU views ([`../gpu.md`](../gpu.md)).
+
 **Investigation:** 2026-11-30, read-only; host `/home/sky/Projects/kyogre`.
 **Local revision observed:** `3a93c18d0e3efae2ff8ea98edb3b96b81c173b62`.
 **Scope:** an assembly implementation of a universal debugger, not a proposal to replace the kernel GPU driver.

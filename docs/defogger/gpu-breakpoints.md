@@ -29,7 +29,7 @@ Pure Kyogre assembly end-to-end instruction-level shader debugging on AMD RDNA2 
 
 1. **Two-level trap chain:** On GFX10.3 with CWSR enabled, KFD's 1st-level trap handler (`cwsr_trap_handler_gfx10.asm`) owns hardware `TBA`/`TMA` and handles `SAVECTX` context save/restore. For non-`SAVECTX` traps (`s_trap`, `MODE.DEBUG_EN` single-step, `MEM_VIOL`, `ILLEGAL_INST`, `ADDR_WATCH`, math exceptions), 1st-level loads the 2nd-level `TBA`/`TMA` from 1st-level TMA (`+0x00`/`+0x08`), copies `debug_trap_enabled` (`+0x10`) into `ttmp11[23]`, and jumps via `s_setpc_b64`.
 2. **Installation & inferior cooperation:** `AMDKFD_IOC_SET_TRAP_HANDLER(tba_addr, tma_addr, gpu_id)` is a process-local KFD ioctl (it takes no `pid` argument), so the KFD inferior must install the 2nd-level TBA/TMA before creating its compute queue. Pure-Kyogre KFD inferiors import `tools/defogger/stub/gpu/trap_gfx103.asm`, copy `kdb_gpu_trap_gfx103_tba` into an executable GTT BO, initialize `KdbGpuTma`, and call `AMDKFD_IOC_SET_TRAP_HANDLER` after `AMDKFD_IOC_RUNTIME_ENABLE(ENABLE | TTMP_SAVE)`.
-3. **Multi-GPU `ACQUIRE_VM` invariant:** On multi-GPU hosts under Linux 7.2.x, any KFD inferior must call `close(dup(drm_fd))` + `AMDKFD_IOC_ACQUIRE_VM` on **all** KFD GPU nodes (matching `libhsakmt`), and `defogger` still enforces `tools/defogger/target/kfd/hazard.asm` to refuse `SUSPEND_QUEUES` on `gfx1032`.
+3. **Multi-GPU `ACQUIRE_VM` invariant:** On multi-GPU hosts under Linux 7.2.x, any KFD inferior must call `close(dup(drm_fd))` + `AMDKFD_IOC_ACQUIRE_VM` on **all** KFD GPU nodes (matching `libhsakmt`), and `defogger` still enforces `tools/defogger/target/kfd/hazard.asm` to refuse `SUSPEND_QUEUES` on `gfx1032` unless complete ptrace observation from launch proves `ACQUIRE_VM` succeeded on every KFD node (late attach fails closed).
 4. **Trap handler behavior (`trap_gfx103.asm`):**
    - Advances `ttmp0:ttmp1` (PC) by `+4` for `s_trap` except `TRAP_ID_ABORT (2)`.
    - Ignores `TRAP_ID_DEBUGTRAP (3)` when `ttmp11[23] == 0` (no debugger attached).
@@ -59,7 +59,7 @@ Pure Kyogre assembly end-to-end instruction-level shader debugging on AMD RDNA2 
 
 ## 6. Empirical Live Verification (`gfx1036` / KFD Node 2 / `renderD129`, Linux 7.2.15)
 
-Run via `KDB_GPU_LIVE=1 bash tests/defogger/test_gpubreak.sh` (serialized with `flock -w 600 /tmp/kdb-gpu.lock` + D-state preflight guard; never `SIGKILL`):
+Run via `DEFOGGER_GPU_LIVE=1 bash tests/defogger/test_gpubreak.sh` (defaults to node 2 / `gfx1036`, override via `DEFOGGER_GPU_LIVE_NODES`; serialized with `flock -w 600 /tmp/kdb-gpu.lock` + D-state preflight guard; never `SIGKILL`):
 
 1. **Offline suite:** All 71 RDNA2 instructions (344 bytes) of `kdb_gpu_trap_gfx103_tba` decode and format cleanly via `tools/defogger/arch/gpu/rdna/`; `s_trap 1` encodes/decodes as `0xBF920001` (`s_trap 1`); stop classifier and `ANY_LANE`/`ALL_LANES` EXEC-masked condition evaluator pass all vectors.
 2. **Live Scenario A (Breakpoint + Regs + 3x Single-Step + Continue):**

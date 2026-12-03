@@ -45,7 +45,7 @@ Sources audited:
 | `tools/defogger/capture/gpuperf/rgp_fmt.asm` | Layer 0 | RGP SQTT v1.6 file format ABI (`0x50303042`), all 11 chunk structs & `static_assert` sizes matching Mesa `ac_rgp.c` |
 | `tools/defogger/capture/gpuperf/rgp_writer.asm` | Layer 1/2 | Pure-asm deterministic `.rgp` exporter (AMDGPU PAL ELF64 + MsgPack metadata) & live `AMDGPU_INFO` ASIC query |
 | `tools/defogger/capture/gpuperf/commands.asm` | Layer 2 | `gpu perf stat|record|report|export|export-rgp` command dispatcher wired into `tools/defogger/main.asm` |
-| `tools/defogger/capture/gpuperf_driver.asm` | Driver | Standalone freestanding `defogger-gpuperf` ELF64 driver (`selftest`, `audit`, `bench`, `decode-sqtt`, `decode-spm`, `stat`, `record`, `report`, `export`) |
+| `tools/defogger/capture/gpuperf_driver.asm` | Driver | Standalone freestanding `defogger-gpuperf` ELF64 driver (`selftest`, `audit`, `bench`, `decode-sqtt`, `decode-spm`, `dump-pm4`, `test-guards`, `export-rgp`, `stat`, `record`, `report`, `export`) |
 
 ---
 
@@ -102,6 +102,7 @@ During initial bring-up, two hand-encoded shader dwords caused a `comp_1.1.1` ri
 
 ---
 
+<a id="vmid-routing-root-cause-issue-4"></a>
 ## 7. VMID Routing Root-Cause & Issue #4 Fix (`#vmid-routing-root-cause-issue-4`)
 
 ### 7.1 Incident & Kernel/Mesa Source Root-Cause Analysis
@@ -139,16 +140,24 @@ Live SPM and live SQTT are **both** refused unless all three hold:
 2. **(b) Non-display GPU**: resolves `/sys/class/drm/<renderD*>/device` to its PCI device, matches `/sys/class/drm/cardN/device`, and checks every `/sys/class/drm/cardN-*/status`; refuses if any connector is `connected` or if sysfs cannot be verified (fail-closed).
 3. **(c) Explicit acknowledgement**: `KDB_GPU_PROFILING_ACK=issue-4-fixed` in the process environment.
 
-### 7.4 Plan for Single Guarded Live Verification on iGPU (`gfx1036`, `/dev/dri/renderD129`)
+### 7.4 Guarded Live Verification on iGPU (`gfx1036`, `/dev/dri/renderD129`)
 
-To be executed **only after owner authorization** (never on display GPU `renderD128` / `gfx1032`):
-1. Confirm `card0` (`renderD129`, PCI `0000:12:00.0`, `gfx1036`) has zero `connected` connectors and run the 2-sample D-state guard.
-2. Record `journalctl -k -b` baseline count for `page fault|ring .* timeout|GPU reset|VRAM is lost`.
-3. Under `flock -w 600 /tmp/kdb-gpu.lock timeout 30s`, run **one** bounded iGPU pass:
-   ```bash
-   KDB_GPU_PROFILING_ACK=issue-4-fixed ./build/defogger/defogger-gpuperf bench \
-     --dev /dev/dri/renderD129 --mode alu --sqtt --spm --pstate standard
-   ```
-4. Verify: exit code 0, `ALU-BOUND` attribution, non-zero SQTT tokens (`packet_lost: 0`), non-zero SPM samples (`overflowed: 0`), and **0 new** `page fault`, `ring .* timeout`, `GPU reset`, or `VRAM is lost` lines in `journalctl -k -b`.
-5. Confirm that running the same command against `/dev/dri/renderD128` (display GPU) is refused immediately before opening `/dev/dri/renderD128`.
+Verified live on `gfx1036` (`/dev/dri/renderD129`, PCI `0000:12:00.0`, zero `connected` connectors) on 2026-12-01 (see also [`LANES.md`](LANES.md) and §4 above): **ALU-BOUND** attribution, 30,055–30,094 SQTT tokens (`packet_lost: 0`), 392–407 SPM samples (`overflowed: 0`), and **0 new** `page fault`, `ring .* timeout`, `GPU reset`, or `VRAM is lost` lines in `journalctl -k -b`. The display GPU (`/dev/dri/renderD128` / `gfx1032`) is refused immediately before opening the device node.
+
+To build and re-run the offline or opt-in live iGPU suite:
+
+```bash
+# Build standalone driver
+./kyogre as --abi sysv_x64 -I . tools/defogger/capture/gpuperf_driver.asm -o defogger-gpuperf
+
+# Offline suite (default, also run by `make test-defogger`)
+bash tests/defogger/test_gpuperf.sh
+
+# Opt-in live iGPU suite (serialized via flock -w 600 /tmp/kdb-gpu.lock + D-state guard)
+DEFOGGER_GPU_LIVE=1 bash tests/defogger/test_gpuperf.sh
+
+# Single bounded iGPU pass (never on display GPU renderD128)
+flock -w 600 /tmp/kdb-gpu.lock timeout 30s env KDB_GPU_PROFILING_ACK=issue-4-fixed \
+  ./defogger-gpuperf bench --dev /dev/dri/renderD129 --mode alu --sqtt --spm --pstate standard
+```
 

@@ -59,11 +59,17 @@ Run `gpu help` for the full command summary or `gpu complete <prefix>` for subco
 | `gpu waves` | Refresh CWSR wave snapshots and sync into the unified entity table. |
 | `gpu wave <id> regs\|disas [n]` | Direct wave register or RDNA2 disassembly inspection. |
 | `gpu shaders` | List indexed `.kdbg` shaders and active runtime VA mappings. |
-| `gpu image <bin>` | Index `.kdbg` shader SHA-256 hashes from a host binary image. |
+| `gpu shader <name\|id> <va>` | Manually associate a `.kdbg` shader with runtime GPU address `<va>` (see [`gpu-waves.md`](gpu-waves.md)). |
+| `gpu image <bin>` | Index `.kdbg` shader SHA-256 hashes from a host binary image (hex `0x...` arguments route to `gpugfx` surface inspection). |
 | `gpu cwsr <file> [base_va]` | Load a recorded GFX10.3 CWSR binary fixture offline. |
-| `gpu capture on\|off\|run\|replay` | Capture/replay DRM submissions (`amdgpu`, `msm`, `dxg`) and export KTR v1 traces. |
+| `gpu capture on\|off\|run\|replay` | Capture/replay DRM submissions (`amdgpu`, `msm`, `dxg`) and export KTR v1 traces (see [`gpu-capture.md`](gpu-capture.md)). |
 | `gpu submits\|ib\|timeline\|bo` | Inspect captured submissions, KHD-decoded PM4 IBs, calibrated timeline, and BOs. |
+| `gpu bin\|draws\|draw\|image 0x<va>` | Graphics-pipeline draw-state, shader provenance, RT/depth, and surface inspection (see [`gpu-graphics.md`](gpu-graphics.md)). |
+| `gpu plan\|replay\|goto\|diff-replay\|diff-cap` | Deterministic GPU replay, GPU reverse (`gpu goto submit`), and differential debugging (see [`gpu-replay.md`](gpu-replay.md)). |
+| `gpu perf stat\|record\|report\|export\|export-rgp` | GPU performance counters, SQTT thread trace, SPM, Perfetto, and RGP `.rgp` export (see [`gpu-perf.md`](gpu-perf.md)). |
 | `gpu complete <prefix>` | Prefix-complete `gpu` subcommands. |
+
+Top-level `gbreak` provides GFX10.3 shader breakpoints, single-step, lane-aware conditions, and hardware address watchpoints (see [`gpu-breakpoints.md`](gpu-breakpoints.md)). Offline structured GPU ISA decoders in `tools/defogger/arch/gpu/` cover AMD RDNA2 (`gfx1030`/`gfx1032`/`gfx1036`), AMD RDNA3 (`gfx1100`), Adreno A7xx `ir3`, and SPIR-V 1.x.
 
 ---
 
@@ -80,9 +86,9 @@ Both `defogger-tui` and `defogger-gui` share `tools/defogger/ui/model_offline.as
 
 ## 6. Live GPU Safety Rules & Known Kernel Hazards
 
-- **Hazard guard (`tools/defogger/target/kfd/hazard.asm`)**: `defogger` refuses `DBG_TRAP SUSPEND_QUEUES` on `gfx1032` under Linux 7.2.x (known kernel NULL-deref oops in `suspend_queues`). Use `gfx1036` (KFD node 2, `/dev/dri/renderD129`) for live suspend/resume debugging.
-- **Never `SIGKILL`** a process holding `/dev/kfd` or `DBG_TRAP`; always use `gpu detach`, `SIGTERM`, or `SIGINT` (see `docs/defogger/gpu-waves.md`).
+- **Hazard guard (`tools/defogger/target/kfd/hazard.asm`)**: `defogger` refuses `DBG_TRAP SUSPEND_QUEUES` on `gfx1032` under Linux 7.2.x (known kernel NULL-deref oops in `suspend_queues`) unless complete ptrace syscall observation from before the debuggee's first `/dev/kfd` open proves `AMDKFD_IOC_ACQUIRE_VM` (`ret == 0`) on every KFD GPU node (late attach fails closed). Use `gfx1036` (KFD node 2, `/dev/dri/renderD129`) for late-attach live suspend/resume debugging.
+- **Never `SIGKILL`** a process holding `/dev/kfd` or `DBG_TRAP`; always use `gpu detach`, `SIGTERM`, or `SIGINT` (see [`gpu-waves.md`](gpu-waves.md)).
 - **Multi-GPU `ACQUIRE_VM`**: Any KFD compute inferior on a multi-GPU host must call `AMDKFD_IOC_ACQUIRE_VM` on all KFD GPU nodes (as `libhsakmt` and `tests/defogger/fixtures/kfd/kfd_spin.asm` do).
 - **Testing**:
-  - Offline suite (no GPU required): `nice -n 10 bash tests/defogger/test_gpuunify.sh`
-  - Live opt-in on `gfx1036` (serialized under `flock -w 600 /tmp/kdb-gpu.lock` + fail-closed D-state guard): `KDB_GPU_LIVE=1 nice -n 10 bash tests/defogger/test_gpuunify.sh`
+  - Offline suite (no GPU required): `nice -n 10 bash tests/defogger/test_gpuunify.sh` (also run by `make test-defogger`)
+  - Live opt-in on `gfx1036` (serialized under `flock -w 600 /tmp/kdb-gpu.lock` + fail-closed D-state guard): `DEFOGGER_GPU_LIVE=1 nice -n 10 bash tests/defogger/test_gpuunify.sh`

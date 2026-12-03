@@ -62,3 +62,8 @@ KTR traces written by `--out <file.ktr>` emit standard `EVT_CMD_PACKET` and `EVT
 - **`dxg` / WSL2 WDDM** (`drm_init_dxg_hooks`, `tools/defogger/capture/gpu/dxg.asm`): verified against Microsoft WSL2 Linux Kernel `include/uapi/misc/d3dkmthk.h` (`linux-msft-wsl-6.18.y`, cross-checked against `std/abi/dxg.asm`, 0 mismatches). Tracks `CreateDevice`/`DestroyDevice`, `CreateContextVirtual`/`DestroyContext`, `CreateHwQueue`/`DestroyHwQueue`, `CreateAllocation`/`DestroyAllocation2`, `MapGpuVirtualAddress`/`FreeGpuVirtualAddress`, `Lock2`/`Unlock2`, `SubmitCommand`/`SubmitCommandToHwQueue`, synchronization objects (`Create`/`Destroy`, `SignalFromGpu2`, `WaitFromCpu`, `WaitFromGpu`, `SignalFromCpu`, HW-queue wait/signal), `QueryAdapterInfo`, and `QueryClockCalibration`.
 
 Offline `"KGPU"` v1 transcripts support `TREC_RAW_IOCTL` (type `14`) carrying raw syscall enter/exit structs plus optional `GpuRawSubBuf` pointer snapshots so offline replay exercises the exact same `msm_on_ioctl_*` and `dxg_on_ioctl_*` decoders as live tracing.
+
+## Building & Testing
+
+- Standalone driver: `./kyogre as --abi sysv_x64 -I . tools/defogger/capture/gpu_driver.asm -o defogger-gpu`
+- Offline verification suite (covers `amdgpu`, `msm`/Adreno, and `dxg`/WSL2 transcripts): `bash tests/defogger/test_gpucap.sh` (also run by `make test-defogger`).

@@ -1,5 +1,10 @@
 # Defogger on Kyogre: engineering investigation
 
+> **Current implementation status (post-investigation):** This document is the preserved 2026-11-30 pre-implementation investigation. Since it was written, both Kyogre and Defogger have evolved substantially:
+> - **Portable self-hosted `src/`:** `src/` is now dual-architecture portable Kyogre assembly (`src/spine.asm` + `do portable` across `--abi aapcs64` and `--abi sysv_x64`), not AArch64-only. The root `Makefile` builds `./kyogre` natively for `HOST_ABI` (`sysv_x64` on x86-64, `aapcs64` on AArch64) using `bootstrap/kyogre` (the C17 Stage-0 seed in the `bootstrap/` git submodule). `selfhost/` no longer exists and `README.md` reflects the current layout. `src/` also now includes `src/spine.asm`, `src/debug_info.asm`, and `src/x86_x87.asm`.
+> - **`.kdbg` v1 sidecar implemented:** `kyogre as --kdbg <file>` (`src/debug_info.asm`) emits the versioned `.kdbg` sidecar — including files, regions, expansions, ranges, reservations, symbols, contracts, frames, ELF sections, and GPU shader tables (`SHADERS`, `SHADER_RANGES`, `SHADER_REGS`, `SHADER_ORIGINS`) — consumed by `tools/defogger/provenance/kdbg.asm` (see [`../kdbg-format.md`](../kdbg-format.md)).
+> - **Defogger implemented in `tools/defogger/`:** All P0–P2 gaps in §6 have been implemented, including native x86-64 ptrace (`target/linux/`), native structured x86/A64/GPU ISA decoders (`arch/{x86,a64,gpu}/`), privileged ISA encodings in `src/{x86,a64}_enc.asm`, bare-metal KDP stubs (`stub/`, `target/kdp/`), KHD + `gpu-specgen` (`desc/`, `decode/`, `descriptions/`), KTR trace store (`trace/`), TUI & Wayland GUI (`ui/`), and AMDKFD/DRM GPU debugging ([`../gpu.md`](../gpu.md)). Root `Makefile` includes `tools/defogger/build.mk` (`make defogger`, `make test-defogger`, `make advise-defogger`).
+
 ## Scope, evidence, and result
 
 - Investigated 2026-11-30, repository `/home/sky/Projects/kyogre`, HEAD `3a93c18d0e3efae2ff8ea98edb3b96b81c173b62`. Repository source was read only. No `make`, rebuild, source edits, GPU execution, display connection, `/dev/dri` access, or GPU debugfs access was performed. `git status --short` was empty at both observed checks; this is a shared live tree, not a frozen checkout.
@@ -27,7 +32,7 @@
 | `bootstrap/` | C17 seed/reference assembler, disassemblers and test runner | `bootstrap/Makefile:1-17`, `bootstrap/Makefile:25-35` |
 | `std/` | Optional freestanding Layer 0 definitions, Layer 1 routines/builders, Layer 2 OS/runtime adapters | `std/README.md:3-31` |
 
-`README.md:90-91` still describes C17 in `src/` and assembly in `selfhost/`; that does **not** describe this checkout. The root Makefile builds `src/kyogre.asm` using `bootstrap/kyogre` (`Makefile:10-16`). Several GPU comments/spec paragraphs also retain historical register limits/plans: use actual definitions such as `VREG_MAX=128`, `UNIF_MAX=64`, `SH_CF_MAX_DEPTH=32` in `std/gpu/shader_ir.asm:11-16`, not older prose promising only 16 registers. Do not copy the speculative `intel_xe` example in `docs/portable-gpu-shaders.md:80-84` as an implemented target; accepted emit targets are enumerated in `src/shader.asm:3969`.
+At the time of the 2026-11-30 investigation, `README.md:90-91` still described C17 in `src/` and assembly in `selfhost/`; that historical prose has since been updated (`selfhost/` no longer exists, `src/` holds the portable dual-arch self-hosted Kyogre-assembly toolchain built via `bootstrap/kyogre`, and `bootstrap/` holds the C17 Stage-0 seed). Several GPU comments/spec paragraphs also retain historical register limits/plans: use actual definitions such as `VREG_MAX=128`, `UNIF_MAX=64`, `SH_CF_MAX_DEPTH=32` in `std/gpu/shader_ir.asm:11-16`, not older prose promising only 16 registers. Do not copy the speculative `intel_xe` example in `docs/portable-gpu-shaders.md` as an implemented target; accepted emit targets are enumerated in `src/shader.asm`.
 
 ### 1.2 How to organize Defogger's assembly
 
@@ -480,7 +485,7 @@ ee8b0e9 shader_ir,rdna,amdgpu,glsl2kyogre: v_fmamk/v_fmaak, FRSUB_IMM, low-prio 
 545b57d amdgpu,shader_ir,rdna,adreno,spirv: local VRAM shaders & immediate float ALU ops (F*_IMM)
 ```
 
-Older nearby commits also use imperative unscoped `Add ...` / `Fix ...` (`c6ea2d4 Fix --gc for elf64-obj root regions and live-chunk imported asserts`). Suggested new subjects: `kdb,linux: add native x86-64 ptrace event loop` and `core_emit,shader: emit versioned Defogger source ranges`. No commits were created.
+Older nearby commits also use imperative unscoped `Add ...` / `Fix ...` (`c6ea2d4 Fix --gc for elf64-obj root regions and live-chunk imported asserts`). Suggested new subjects: `defogger/linux: add native x86-64 ptrace event loop` and `core_emit,shader: emit versioned Defogger source ranges`. No commits were created.
 
 ## 6. Concrete gaps ranked by blocking severity
 

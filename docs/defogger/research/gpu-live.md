@@ -1,5 +1,7 @@
 # Defogger live GPU investigation — this host, 2026-12-01
 
+> **Implementation status (post-investigation):** This document is the preserved 2026-12-01 empirical bring-up record that guided Defogger's GPU stack. Since this investigation, items §6.A–C have been implemented and verified in `tools/defogger/`: DRM submission capture (`amdgpu`/`msm`/`dxg`, [`../gpu-capture.md`](../gpu-capture.md)), AMDKFD wave debugging and CWSR inspection ([`../gpu-waves.md`](../gpu-waves.md)), GFX10.3 2nd-level trap handler, breakpoints, single-step, and watchpoints ([`../gpu-breakpoints.md`](../gpu-breakpoints.md)), graphics-pipeline draw-state and surface inspection ([`../gpu-graphics.md`](../gpu-graphics.md)), GPU performance counters, SQTT, SPM, and RGP `.rgp` export ([`../gpu-perf.md`](../gpu-perf.md)), deterministic GPU replay and differential debugging ([`../gpu-replay.md`](../gpu-replay.md)), and unified CPU+GPU debugging ([`../gpu.md`](../gpu.md)). Historical paths below (such as the temporary worktree `/home/sky/Projects/kyogre-wt/kdb`) are preserved verbatim from the 2026-12-01 session.
+
 ## Result and evidence boundary
 
 **Verified:** unprivileged render-node access on both GPUs; DRM 3.64.0; timestamp queries and short-baseline CPU/GPU calibration; one Kyogre-built COMPUTE-ring PM4 submission captured under ptrace, including its IB and output BO; RELEASE_MEM timestamp completion; KFD 1.23; process-only KFD debugger attachment requiring a ptrace relationship but **not root**.

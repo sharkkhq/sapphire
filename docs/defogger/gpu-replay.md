@@ -52,7 +52,7 @@ defogger -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --kdbg prog.kdb
 - **Render nodes only**: `gpurep_dev_open` rejects any path that does not start with `/dev/dri/renderD`; primary `card*` nodes, sysfs, and debugfs are never touched.
 - **Refuse precisely, never fabricate**: overlapping GPU VA ranges fail with `GREP_ERR_VA_COLLISION`; BOs or IBs marked `GPU_CAP_UNAVAILABLE` at capture fail with `GREP_ERR_BO_UNAVAIL`.
 - **Bounded waits**: `DRM_IOCTL_AMDGPU_WAIT_CS` always uses a finite absolute `CLOCK_MONOTONIC` deadline (5 s), never an infinite timeout.
-- **Live test gating**: `tests/defogger/test_gpureplay.sh` runs offline tests by default in `make -f tools/defogger/build.mk test-defogger`; live dual-GPU tests are opt-in via `KDB_GPU_LIVE=1` and serialize through `flock -w 600 /tmp/kdb-gpu.lock` with a fail-closed D-state guard.
+- **Live test gating**: `tests/defogger/test_gpureplay.sh` runs offline tests by default in `make test-defogger` (or `make -f tools/defogger/build.mk test-defogger`); live dual-GPU tests are opt-in via `DEFOGGER_GPU_LIVE=1` and serialize through `flock -w 600 /tmp/kdb-gpu.lock` with a fail-closed D-state guard.
 
 ## Limitations
 
