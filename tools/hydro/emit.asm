@@ -423,6 +423,26 @@ collect_slot_sizes:
                         mem64[slot_v] = kind
                     end
                 end
+            elseif kind == defs.NK_LOCAL2 then
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    s_cur := r0
+                    slot_v = mem32[s_cur + defs.Sym.slot]
+                    if slot_v <u s_cap then
+                        a0 = mem32[s_cur + defs.Sym.type_id]
+                        invoke type_ptr
+                        kind = mem32[r0 + defs.TypeDesc.size]
+                        slot_v = mem32[s_cur + defs.Sym.slot]
+                        slot_v <<= 3
+                        slot_v += s_tbl
+                        mem64[slot_v] = kind
+                    end
+                end
+                a0 = mem32[s_np + defs.AstNode.c]
+                a1 := s_tbl
+                a2 := s_cap
+                invoke collect_slot_sizes
             elseif kind == defs.NK_BLOCK then
                 s_cur = mem32[s_np + defs.AstNode.a]
                 while s_cur ~= 0 do
@@ -965,6 +985,17 @@ calc_spill_stmt:
                 goto .done
             end
 
+            if kind == defs.NK_LOCAL2 then
+                a0 = mem32[s_np + defs.AstNode.b]
+                if a0 ~= 0 then
+                    a1 := s_depth
+                    invoke calc_spill_expr
+                    goto .done
+                end
+                r0 = 0
+                goto .done
+            end
+
             if kind == defs.NK_ASSIGN then
                 s_aux = mem32[s_np + defs.AstNode.a]   // lhs
                 s_aux2 = mem32[s_np + defs.AstNode.b]  // rhs
@@ -1451,14 +1482,25 @@ emit_call_raw:
                 end
             end
 
-            // Emit invoke <callee>
+            // Emit invoke <callee> (or invoke <alias>.<callee> for imported asm funcs)
             addr.near @a0, s_invoke
             invoke sys.out_cstr
             a0 = mem32[s_np + defs.AstNode.d]
             if a0 ~= 0 then
                 invoke sym_ptr
-                a1 = mem64[r0 + defs.Sym.name_len]
-                a0 = mem64[r0 + defs.Sym.name_ptr]
+                s_aux := r0
+                tmp = mem32[s_aux + defs.Sym.kind]
+                if tmp == defs.SYMK_IMPORT_FUNC then
+                    a0 = mem32[s_aux + defs.Sym.slot]
+                    invoke sym_ptr
+                    a1 = mem64[r0 + defs.Sym.name_len]
+                    a0 = mem64[r0 + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                    a0 = 46 // '.'
+                    invoke sys.out_ch
+                end
+                a1 = mem64[s_aux + defs.Sym.name_len]
+                a0 = mem64[s_aux + defs.Sym.name_ptr]
                 invoke sys.out_bytes
             else
                 a0 = mem32[s_np + defs.AstNode.a]
@@ -2072,6 +2114,42 @@ emit_stmt:
                     invoke sys.out_u64
                     addr.near @a0, s_spill_e_end
                     invoke sys.out_cstr
+                end
+                goto .done
+            end
+
+            if kind == defs.NK_LOCAL2 then
+                s_aux = mem32[s_np + defs.AstNode.b]
+                if s_aux ~= 0 then
+                    a0 := s_aux
+                    a1 := s_depth
+                    invoke emit_call_raw
+                end
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    s_aux2 = mem32[r0 + defs.Sym.slot]
+                    addr.near @a0, s_st_l
+                    invoke sys.out_cstr
+                    a0 := s_aux2
+                    invoke sys.out_u64
+                    addr.near @a0, s_eq_r0_nl
+                    invoke sys.out_cstr
+                end
+                a0 = mem32[s_np + defs.AstNode.c]
+                if a0 ~= 0 then
+                    invoke node_ptr
+                    a0 = mem32[r0 + defs.AstNode.d]
+                    if a0 ~= 0 then
+                        invoke sym_ptr
+                        s_aux2 = mem32[r0 + defs.Sym.slot]
+                        addr.near @a0, s_st_l
+                        invoke sys.out_cstr
+                        a0 := s_aux2
+                        invoke sys.out_u64
+                        addr.near @a0, s_eq_r1_nl
+                        invoke sys.out_cstr
+                    end
                 end
                 goto .done
             end
@@ -2842,26 +2920,22 @@ emit_struct:
         ret
     end
 
-contract emit_func
+contract emit_func_contract
     inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
-emit_func:
+emit_func_contract:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-        let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
-        let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, need_comma: u64), align 16
-            s_id := a0
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_sym @ abi.s0, s_i @ abi.s1, s_n @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             invoke node_ptr
-            s_np := r0
-            a0 = mem32[s_np + defs.AstNode.d]
+            a0 = mem32[r0 + defs.AstNode.d]
             invoke sym_ptr
             s_sym := r0
-            mem64[state + defs.State.cur_fn_node] = s_id
 
             // contract <name>
             addr.near @a0, s_contract_pfx
@@ -2911,6 +2985,30 @@ emit_func:
             // clobbers + stack_net 0 + end
             addr.near @a0, s_clobbers_block
             invoke sys.out_cstr
+        end
+        ret
+    end
+
+contract emit_func_body
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_func_body:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
+        let tmp @ abi.t0, tmp2 @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, need_comma: u64), align 16
+            s_id := a0
+            invoke node_ptr
+            s_np := r0
+            a0 = mem32[s_np + defs.AstNode.d]
+            invoke sym_ptr
+            s_sym := r0
+            mem64[state + defs.State.cur_fn_node] = s_id
 
             // Optional export comment
             tmp = mem32[s_np + defs.AstNode.flags]
@@ -3117,6 +3215,189 @@ emit_func:
         ret
     end
 
+contract emit_func
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_func:
+    do
+        let a0 @ abi.arg0, s_id @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_id := a0
+            invoke emit_func_contract
+            a0 := s_id
+            invoke emit_func_body
+        end
+        ret
+    end
+
+contract emit_import
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_import:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_np @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            invoke node_ptr
+            s_np := r0
+            addr.near @a0, s_import_pfx
+            invoke sys.out_cstr
+            a0 = mem64[s_np + defs.AstNode.ptr]
+            a1 = mem64[s_np + defs.AstNode.len]
+            invoke sys.out_bytes
+            addr.near @a0, s_import_as
+            invoke sys.out_cstr
+            a0 = mem32[s_np + defs.AstNode.a]
+            if a0 ~= 0 then
+                invoke node_ptr
+                a1 = mem64[r0 + defs.AstNode.len]
+                a0 = mem64[r0 + defs.AstNode.ptr]
+                invoke sys.out_bytes
+            end
+            invoke sys.out_nl
+        end
+        ret
+    end
+
+contract emit_emit_decl
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_emit_decl:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_np @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            invoke node_ptr
+            s_np := r0
+            addr.near @a0, s_emit_pfx
+            invoke sys.out_cstr
+            a0 = mem64[s_np + defs.AstNode.ptr]
+            a1 = mem64[s_np + defs.AstNode.len]
+            invoke sys.out_bytes
+            a0 = 46 // '.'
+            invoke sys.out_ch
+            a0 = mem32[s_np + defs.AstNode.a]
+            if a0 ~= 0 then
+                invoke node_ptr
+                a1 = mem64[r0 + defs.AstNode.len]
+                a0 = mem64[r0 + defs.AstNode.ptr]
+                invoke sys.out_bytes
+            end
+            invoke sys.out_nl
+        end
+        ret
+    end
+
+contract emit_region
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_region:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_reg @ abi.s0, s_cur @ abi.s1, s_np @ abi.s2, s_sym @ abi.s3
+        let kind @ abi.t0, body @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            invoke node_ptr
+            s_reg := r0
+
+            // Pass 1: emit 0-byte declarations (imports, consts, structs, and function contracts) outside region
+            s_cur = mem32[s_reg + defs.AstNode.a]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke node_ptr
+                s_np := r0
+                kind = mem32[s_np + defs.AstNode.kind]
+                if kind == defs.NK_IMPORT_DECL then
+                    a0 := s_cur
+                    invoke emit_import
+                elseif kind == defs.NK_CONST_DECL then
+                    a0 = mem32[s_np + defs.AstNode.d]
+                    invoke sym_ptr
+                    s_sym := r0
+                    a0 = mem64[s_sym + defs.Sym.name_ptr]
+                    a1 = mem64[s_sym + defs.Sym.name_len]
+                    invoke sys.out_bytes
+                    addr.near @a0, s_sp_eq_sp
+                    invoke sys.out_cstr
+                    a0 = mem32[s_sym + defs.Sym.type_id]
+                    invoke type_ptr
+                    kind = mem32[r0 + defs.TypeDesc.kind]
+                    a0 = mem64[s_sym + defs.Sym.val]
+                    if kind == defs.TY_INT then
+                        invoke sys.out_i64
+                    else
+                        invoke sys.out_u64
+                    end
+                    invoke sys.out_nl
+                elseif kind == defs.NK_STRUCT_DECL then
+                    a0 := s_cur
+                    invoke emit_struct
+                elseif kind == defs.NK_FUNC_DECL then
+                    body = mem32[s_np + defs.AstNode.c]
+                    if body ~= 0 then
+                        a0 := s_cur
+                        invoke emit_func_contract
+                    end
+                end
+                s_cur = mem32[s_np + defs.AstNode.next]
+            end
+
+            // region <name>
+            addr.near @a0, s_region_pfx
+            invoke sys.out_cstr
+            a0 = mem64[s_reg + defs.AstNode.ptr]
+            a1 = mem64[s_reg + defs.AstNode.len]
+            invoke sys.out_bytes
+            invoke sys.out_nl
+
+            // Pass 2: emit function bodies, raw asm, and emit directives inside region
+            s_cur = mem32[s_reg + defs.AstNode.a]
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke node_ptr
+                s_np := r0
+                kind = mem32[s_np + defs.AstNode.kind]
+                if kind == defs.NK_FUNC_DECL then
+                    body = mem32[s_np + defs.AstNode.c]
+                    if body ~= 0 then
+                        a0 := s_cur
+                        invoke emit_func_body
+                    end
+                elseif kind == defs.NK_RAW_ASM then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    invoke sys.out_bytes
+                    invoke sys.out_nl
+                elseif kind == defs.NK_EMIT_DECL then
+                    a0 := s_cur
+                    invoke emit_emit_decl
+                end
+                s_cur = mem32[s_np + defs.AstNode.next]
+            end
+
+            addr.near @a0, s_end_top
+            invoke sys.out_cstr
+            invoke sys.out_nl
+        end
+        ret
+    end
+
 // ---- String Literal Data Pool Emitter ----
 
 contract emit_strings
@@ -3210,7 +3491,16 @@ emit_module:
                 s_np := r0
                 kind = mem32[s_np + defs.AstNode.kind]
 
-                if kind == defs.NK_CONST_DECL then
+                if kind == defs.NK_IMPORT_DECL then
+                    a0 := s_cur
+                    invoke emit_import
+                elseif kind == defs.NK_EMIT_DECL then
+                    a0 := s_cur
+                    invoke emit_emit_decl
+                elseif kind == defs.NK_REGION_DECL then
+                    a0 := s_cur
+                    invoke emit_region
+                elseif kind == defs.NK_CONST_DECL then
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke sym_ptr
                     s_sym := r0
@@ -3264,6 +3554,10 @@ emit_module:
 
 s_header:         byte "// Generated by hydro (Tier-0 portable Kyogre assembly)", 10, 10, 0
 s_struct_pfx:     byte "struct ", 0
+s_import_pfx:     byte "import \"", 0
+s_import_as:      byte "\" as ", 0
+s_emit_pfx:       byte "emit ", 0
+s_region_pfx:     byte "region ", 0
 s_layout_c:       byte ", layout=c", 10, 0
 s_ind4:           byte "    ", 0
 s_colon_sp:       byte ": ", 0
@@ -3311,6 +3605,8 @@ s_ld_l:           byte "            t0 = mem64[stack + frame.l", 0
 s_ld_t1_l:        byte "            t1 = mem64[stack + frame.l", 0
 s_st_l:           byte "            mem64[stack + frame.l", 0
 s_eq_a:           byte "] = a", 0
+s_eq_r0_nl:       byte "] = r0", 10, 0
+s_eq_r1_nl:       byte "] = r1", 10, 0
 s_spill_e:        byte "            mem64[stack + frame.e", 0
 s_spill_e_end:    byte "] = t0", 10, 0
 s_reload_t0_e:    byte "            t0 = mem64[stack + frame.e", 0

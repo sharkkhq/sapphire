@@ -111,6 +111,7 @@ end
 region text
 if_arch aarch64
     align 4
+    // hydro: function is_pow2(val: u64): bool
     // is_pow2 — test whether val is a nonzero power of two
     //   Convention : Single value (x0)
     //   Inputs     : x0=val
@@ -129,6 +130,7 @@ if_arch aarch64
     .no:
         ret
 
+    // hydro: function min_u64(a: u64, b: u64): u64
     // min_u64 — unsigned 64-bit minimum
     //   Convention : Single value (x0)
     //   Inputs     : x0=a, x1=b
@@ -143,6 +145,7 @@ if_arch aarch64
         csel x0, x0, x1, lo
         ret
 
+    // hydro: function max_u64(a: u64, b: u64): u64
     // max_u64 — unsigned 64-bit maximum
     //   Convention : Single value (x0)
     //   Inputs     : x0=a, x1=b
@@ -157,6 +160,7 @@ if_arch aarch64
         csel x0, x0, x1, hi
         ret
 
+    // hydro: function clz_u64(val: u64): u64
     // clz_u64 — count leading zero bits in 64-bit value (64 if val == 0)
     //   Convention : Single value (x0)
     //   Inputs     : x0=val
@@ -170,6 +174,7 @@ if_arch aarch64
         clz x0, x0
         ret
 
+    // hydro: function ctz_u64(val: u64): u64
     // ctz_u64 — count trailing zero bits in 64-bit value (64 if val == 0)
     //   Convention : Single value (x0)
     //   Inputs     : x0=val
@@ -184,6 +189,7 @@ if_arch aarch64
         clz x0, x0
         ret
 
+    // hydro: function align_down(val: u64, align: u64): (u64, bool)
     // align_down — round val down to power-of-two boundary align
     //   Convention : Value and success boolean (x0=aligned, x1=ok; 0/0 if align invalid)
     //   Inputs     : x0=val, x1=align
@@ -206,6 +212,7 @@ if_arch aarch64
         mov x1, 0
         ret
 
+    // hydro: function align_up(val: u64, align: u64): (u64, bool)
     // align_up — round val up to power-of-two boundary align, checking overflow
     //   Convention : Value and success boolean (x0=aligned, x1=ok; 0/0 on invalid align or overflow)
     //   Inputs     : x0=val, x1=align

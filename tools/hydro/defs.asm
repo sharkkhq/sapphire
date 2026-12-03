@@ -208,6 +208,9 @@ NK_FUNC_DECL    = 5     // ptr/len = name, a = first NK_PARAM, b = ret1_type_nod
 NK_PARAM        = 6     // ptr/len = name, a = type_node, d = sym_id, val = param index 0..5
 NK_CONST_ASSERT = 7     // a = const bool expr
 NK_RAW_ASM      = 8     // ptr/len = raw [=[...]=] payload
+NK_IMPORT_DECL  = 9     // ptr/len = path, a = alias NK_IDENT node, d = module sym_id
+NK_EMIT_DECL    = 10    // ptr/len = alias name, a = region NK_IDENT node, d = module sym_id
+NK_REGION_DECL  = 11    // ptr/len = region name, a = first child decl (linked via .next)
 
 // Type AST nodes
 NK_TY_NAME      = 16    // ptr/len = type name ("u64", "bool", "Arena", ...)
@@ -225,6 +228,7 @@ NK_BREAK        = 38
 NK_CONTINUE     = 39
 NK_RETURN       = 40    // a = expr1 (0=void), b = expr2 (0=single)
 NK_EXPR_STMT    = 41    // a = expr
+NK_LOCAL2       = 42    // ptr/len = name1, a = ty1_node, b = init_expr (NK_CALL), c = NK_LOCAL node2, d = sym1_id (0 if '_')
 
 // Expression AST nodes
 NK_INT_LIT      = 48    // val = u64 value
@@ -333,6 +337,8 @@ SYMK_FIELD      = 3
 SYMK_FUNC       = 4
 SYMK_PARAM      = 5
 SYMK_LOCAL      = 6
+SYMK_MODULE     = 7     // imported .asm module alias (val = head of SYMK_IMPORT_FUNC list)
+SYMK_IMPORT_FUNC = 8    // imported .asm function (slot = mod sym_id, node_id = synthetic NK_FUNC_DECL)
 
 SFLG_EXPORT_C   = 1
 SFLG_EXTERN_C   = 2
@@ -373,6 +379,10 @@ SFLG_HAS_CALLS  = 64    // function makes calls
 //
 // sema.asm:
 //   sema.check_module(root_node: abi.arg0) -> ok: abi.ret0             [1=ok, 0=err]
+//
+// interop.asm:
+//   interop.load_import(import_node_id: abi.arg0, mod_sym_id: abi.arg1)
+//   interop.lookup_mod_member(mod_sym_id: abi.arg0, name_ptr: abi.arg1, name_len: abi.arg2) -> sym_id: abi.ret0
 //
 // emit.asm (included as `codegen`):
 //   codegen.emit_module(root_node: abi.arg0) -> ok: abi.ret0           [1=ok, 0=err]

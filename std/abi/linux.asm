@@ -6,9 +6,10 @@ STDIN  = 0
 STDOUT = 1
 STDERR = 2
 
-// ---- openat / fcntl Flags ----
-AT_FDCWD  = -100
-O_RDONLY  = 0
+// ---- openat / unlinkat / fcntl Flags ----
+AT_FDCWD     = -100
+AT_REMOVEDIR = 0x200
+O_RDONLY     = 0
 O_WRONLY  = 1
 O_RDWR    = 2
 O_CREAT   = 0x40
@@ -211,24 +212,39 @@ end
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
     SYS_GETCWD        = 17
+    SYS_EVENTFD2      = 19
     SYS_EPOLL_CREATE1 = 20
     SYS_EPOLL_CTL     = 21
     SYS_EPOLL_PWAIT   = 22
+    SYS_DUP3          = 24
+    SYS_FCNTL         = 25
     SYS_IOCTL         = 29
+    SYS_MKDIRAT       = 34
+    SYS_UNLINKAT      = 35
     SYS_FTRUNCATE     = 46
     SYS_FACCESSAT     = 48
+    SYS_CHDIR         = 49
     SYS_OPENAT        = 56
     SYS_CLOSE         = 57
+    SYS_PIPE2         = 59
+    SYS_GETDENTS64    = 61
     SYS_LSEEK         = 62
     SYS_READ          = 63
     SYS_WRITE         = 64
+    SYS_PREAD64       = 67
+    SYS_PWRITE64      = 68
     SYS_PPOLL         = 73
     SYS_READLINKAT    = 78
     SYS_FSTAT         = 80
+    SYS_FSYNC         = 82
+    SYS_FDATASYNC     = 83
+    SYS_TIMERFD_CREATE = 85
     SYS_EXIT          = 93
     SYS_EXIT_GROUP    = 94
+    SYS_FUTEX         = 98
     SYS_NANOSLEEP     = 101
     SYS_CLOCK_GETTIME = 113
+    SYS_RT_SIGACTION  = 134
     SYS_GETPID        = 172
     SYS_SOCKET        = 198
     SYS_BIND          = 200
@@ -242,11 +258,16 @@ if_arch aarch64
     SYS_RECVMSG       = 212
     SYS_BRK           = 214
     SYS_MUNMAP        = 215
+    SYS_CLONE         = 220
+    SYS_EXECVE        = 221
     SYS_MMAP          = 222
     SYS_MPROTECT      = 226
     SYS_ACCEPT4       = 242
+    SYS_WAIT4         = 260
+    SYS_RENAMEAT2     = 276
     SYS_GETRANDOM     = 278
     SYS_MEMFD_CREATE  = 279
+    SYS_STATX         = 291
 elseif_arch x86
     SYS_READ          = 0
     SYS_WRITE         = 1
@@ -258,7 +279,10 @@ elseif_arch x86
     SYS_MPROTECT      = 10
     SYS_MUNMAP        = 11
     SYS_BRK           = 12
+    SYS_RT_SIGACTION  = 13
     SYS_IOCTL         = 16
+    SYS_PREAD64       = 17
+    SYS_PWRITE64      = 18
     SYS_NANOSLEEP     = 35
     SYS_GETPID        = 39
     SYS_SOCKET        = 41
@@ -271,20 +295,37 @@ elseif_arch x86
     SYS_BIND          = 49
     SYS_LISTEN        = 50
     SYS_SETSOCKOPT    = 54
+    SYS_CLONE         = 56
+    SYS_EXECVE        = 59
     SYS_EXIT          = 60
+    SYS_WAIT4         = 61
+    SYS_FCNTL         = 72
+    SYS_FSYNC         = 74
+    SYS_FDATASYNC     = 75
     SYS_FTRUNCATE     = 77
     SYS_GETCWD        = 79
+    SYS_CHDIR         = 80
+    SYS_FUTEX         = 202
+    SYS_GETDENTS64    = 217
     SYS_CLOCK_GETTIME = 228
     SYS_EXIT_GROUP    = 231
     SYS_EPOLL_CTL     = 233
     SYS_OPENAT        = 257
+    SYS_MKDIRAT       = 258
+    SYS_UNLINKAT      = 263
     SYS_READLINKAT    = 267
     SYS_FACCESSAT     = 269
     SYS_EPOLL_PWAIT   = 281
+    SYS_TIMERFD_CREATE = 283
     SYS_ACCEPT4       = 288
+    SYS_EVENTFD2      = 290
     SYS_EPOLL_CREATE1 = 291
+    SYS_DUP3          = 292
+    SYS_PIPE2         = 293
+    SYS_RENAMEAT2     = 316
     SYS_GETRANDOM     = 318
     SYS_MEMFD_CREATE  = 319
+    SYS_STATX         = 332
 else
     assert 0
 end

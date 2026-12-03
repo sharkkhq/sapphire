@@ -1,0 +1,76 @@
+// tests/hydro/fixtures/interop.hydro — Bidirectional Kyogre <-> Hydro interop fixture
+// Imports std/math.asm directly (zero shadow headers), wraps code in `region text`,
+// and exercises qualified calls + 2-value call destructuring (`local a, b = ...` and `local a, _ = ...`).
+
+import "std/math.asm" as math
+
+region text
+    function div_mod_pow2(val: u64, shift: u64): (u64, u64)
+        local mask: u64 = (1 as u64) << 4
+        local q: u64 = val >> 4
+        local r: u64 = val & (mask - 1)
+        if shift == 0 then
+            return val, 0
+        end
+        return q, r
+    end
+
+    function check_pow2_and_clz(x: u64): u64
+        if not math.is_pow2(x) then
+            return 100
+        end
+        local lz: u64 = math.clz_u64(x)
+        return lz
+    end
+
+    function align_and_check(val: u64, align: u64): u64
+        local aligned, ok = math.align_up(val, align)
+        if not ok then
+            return 0
+        end
+        local down, _ = math.align_down(aligned, align)
+        if down ~= aligned then
+            return 0
+        end
+        return aligned
+    end
+
+    function interop_main(): u64
+        // 1. math.is_pow2(64) == true, math.is_pow2(65) == false, clz_u64(64) == 57
+        if math.is_pow2(65) then
+            return 1
+        end
+        local lz: u64 = check_pow2_and_clz(64)
+        if lz ~= 57 then
+            return 2
+        end
+
+        // 2. math.align_up(19, 16) -> (32, true) via 2-value destructuring
+        local a1: u64 = align_and_check(19, 16)
+        if a1 ~= 32 then
+            return 3
+        end
+
+        // 3. math.align_up(19, 3) -> (0, false) (invalid non-pow2 align)
+        local _, ok_bad = math.align_up(19, 3)
+        if ok_bad then
+            return 4
+        end
+
+        // 4. Local Hydro 2-return function destructuring: div_mod_pow2(55, 4) -> (3, 7)
+        local q, r = div_mod_pow2(55, 4)
+        if q ~= 3 then
+            return 5
+        end
+        if r ~= 7 then
+            return 6
+        end
+
+        // 5. math.min_u64 / math.max_u64 / math.ctz_u64
+        local mn: u64 = math.min_u64(a1, 40)
+        local mx: u64 = math.max_u64(q, r)
+        local tz: u64 = math.ctz_u64(64)
+        // mn=32, mx=7, tz=6 -> 32 + 7 + 6 - 3 = 42
+        return mn + mx + tz - 3
+    end
+end

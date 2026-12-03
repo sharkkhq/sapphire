@@ -1,0 +1,751 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KY="$ROOT/kyogre"
+QEMU_X64="/usr/local/bin/qemu-x86_64"
+
+TMP="$(mktemp -d /tmp/opencode/test_std_linux_fs.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Import-Only 0-Byte Guarantee (aapcs64 & sysv_x64) ==="
+cat > "$TMP/import_only.asm" <<'EOF'
+import "std/os/linux_fs.asm" as lfs
+import "std/cli_posix.asm" as cli
+EOF
+
+for target in aapcs64 sysv_x64; do
+    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    sz=$(wc -c < "$TMP/imp_${target}.bin")
+    if [ "$sz" -ne 0 ]; then
+        echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
+        exit 1
+    fi
+done
+echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64."
+
+echo "=== 2. Build Full Dual-Arch Test Fixture ==="
+cat > "$TMP/test_linux_fs_cli.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/linux_fs.asm" as lfs
+import "std/cli_posix.asm" as cli
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+emit lfs.text
+emit cli.text
+
+contract sys_exit
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    noreturn
+end
+
+contract cstr_eq
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mem_eq
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.arg4, abi.arg5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract fail_code
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    noreturn
+end
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 256
+    noreturn
+end
+
+align 4
+sys_exit:
+    do
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+// fail_code(arg0=code) -> exits with code
+fail_code:
+    do
+        tail_invoke sys_exit
+    end
+
+// cstr_eq(arg0=a, arg1=b) -> ret0=1 if equal, 0 else
+cstr_eq:
+    do
+        let a @ abi.arg0, b @ abi.arg1
+        let idx @ abi.arg2, c1 @ abi.arg3, c2 @ abi.arg4
+        let res @ abi.ret0
+        idx = 0
+        repeat
+            c1 = mem8[a + idx]
+            c2 = mem8[b + idx]
+            if c1:32 ~= c2:32 then
+                res = 0
+                ret
+            end
+            if c1:32 == 0 then
+                res = 1
+                ret
+            end
+            idx += 1
+        until idx <s 0
+        res = 0
+        ret
+    end
+
+// mem_eq(arg0=a, arg1=b, arg2=len) -> ret0=1 if equal, 0 else
+mem_eq:
+    do
+        let a @ abi.arg0, b @ abi.arg1, len @ abi.arg2
+        let idx @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
+        let res @ abi.ret0
+        idx = 0
+        while idx <u len do
+            c1 = mem8[a + idx]
+            c2 = mem8[b + idx]
+            if c1:32 ~= c2:32 then
+                res = 0
+                ret
+            end
+            idx += 1
+        end
+        res = 1
+        ret
+    end
+
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0
+        let fd @ abi.s0, nread @ abi.s1, off @ abi.s2, rec @ abi.s3, found @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            // 1. mkdirat(AT_FDCWD, "tdir", 0755)
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_dir
+            a2 = 0x1ed
+            invoke lfs.mkdirat
+            if res ~= 0 then
+                a0 = 1
+                invoke fail_code
+            end
+
+            // 2. file_exists("tdir/a.txt") == 0 before creation
+            addr.near @a0, s_file_a
+            invoke lfs.file_exists
+            if res ~= 0 then
+                a0 = 2
+                invoke fail_code
+            end
+
+            // 3. write_file_all("tdir/a.txt", "hello world!", 12) == 0
+            addr.near @a0, s_file_a
+            addr.near @a1, s_payload
+            a2 = 12
+            invoke lfs.write_file_all
+            if res ~= 0 then
+                a0 = 3
+                invoke fail_code
+            end
+
+            // 4. file_exists("tdir/a.txt") == 1 after creation
+            addr.near @a0, s_file_a
+            invoke lfs.file_exists
+            if res ~= 1 then
+                a0 = 4
+                invoke fail_code
+            end
+
+            // 5. read_file_buf("tdir/a.txt", rw_buf, 64) == 12 and matches payload
+            addr.near @a0, s_file_a
+            addr.near @a1, rw_buf
+            a2 = 64
+            invoke lfs.read_file_buf
+            if res ~= 12 then
+                a0 = 5
+                invoke fail_code
+            end
+            addr.near @a0, rw_buf
+            addr.near @a1, s_payload
+            a2 = 12
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 6
+                invoke fail_code
+            end
+
+            // 6. read_file_buf with cap=8 (< 12) returns -ENOSPC
+            addr.near @a0, s_file_a
+            addr.near @a1, rw_buf
+            a2 = 8
+            invoke lfs.read_file_buf
+            a1 = -sys.ENOSPC
+            if res ~= a1 then
+                a0 = 7
+                invoke fail_code
+            end
+
+            // 7. read_file_buf with exact cap=12 succeeds and returns 12
+            addr.near @a0, s_file_a
+            addr.near @a1, rw_buf
+            a2 = 12
+            invoke lfs.read_file_buf
+            if res ~= 12 then
+                a0 = 8
+                invoke fail_code
+            end
+
+            // 8. Open "tdir/a.txt" O_RDWR, lseek to 2, pwrite64 at offset 6 ("KYOGRE", 6),
+            //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, pread64 at offset 0 (12 bytes) == "hello KYOGRE",
+            //    verify lseek(fd, 0, SEEK_CUR) is STILL 2, fsync & fdatasync == 0, close fd.
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_file_a
+            a2 = sys.O_RDWR
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                a0 = 9
+                invoke fail_code
+            end
+            fd = res
+
+            a0 = fd
+            a1 = 2
+            a2 = sys.SEEK_SET
+            invoke lfs.lseek
+            if res ~= 2 then
+                a0 = 10
+                invoke fail_code
+            end
+
+            a0 = fd
+            addr.near @a1, s_patch
+            a2 = 6
+            a3 = 6
+            invoke lfs.pwrite64
+            if res ~= 6 then
+                a0 = 11
+                invoke fail_code
+            end
+
+            // Verify cursor unchanged after pwrite64
+            a0 = fd
+            a1 = 0
+            a2 = sys.SEEK_CUR
+            invoke lfs.lseek
+            if res ~= 2 then
+                a0 = 12
+                invoke fail_code
+            end
+
+            // pread64 at offset 0
+            a0 = fd
+            addr.near @a1, rw_buf
+            a2 = 12
+            a3 = 0
+            invoke lfs.pread64
+            if res ~= 12 then
+                a0 = 13
+                invoke fail_code
+            end
+            addr.near @a0, rw_buf
+            addr.near @a1, s_patched
+            a2 = 12
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 14
+                invoke fail_code
+            end
+
+            // Verify cursor unchanged after pread64
+            a0 = fd
+            a1 = 0
+            a2 = sys.SEEK_CUR
+            invoke lfs.lseek
+            if res ~= 2 then
+                a0 = 15
+                invoke fail_code
+            end
+
+            // fsync and fdatasync
+            a0 = fd
+            invoke lfs.fsync
+            if res ~= 0 then
+                a0 = 16
+                invoke fail_code
+            end
+            a0 = fd
+            invoke lfs.fdatasync
+            if res ~= 0 then
+                a0 = 17
+                invoke fail_code
+            end
+
+            a0 = fd
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            // 9. getdents64 on "tdir" finding "a.txt"
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_dir
+            a2 = sys.O_RDONLY
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                a0 = 18
+                invoke fail_code
+            end
+            fd = res
+
+            a0 = fd
+            addr.near @a1, rw_buf
+            a2 = 1024
+            invoke lfs.getdents64
+            if res <=s 0 then
+                a0 = 19
+                invoke fail_code
+            end
+            nread = res
+            off = 0
+            found = 0
+            while off <s nread do
+                addr.near @rec, rw_buf
+                rec += off
+                a0 = rec
+                a0 += lfs.LinuxDirent64.SIZE
+                addr.near @a1, s_name_a
+                invoke cstr_eq
+                if res == 1 then
+                    found = 1
+                    break
+                end
+                a0 = mem16[rec + lfs.LinuxDirent64.d_reclen]
+                if a0 == 0 then
+                    break
+                end
+                off += a0
+            end
+            a0 = fd
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+            if found ~= 1 then
+                a0 = 20
+                invoke fail_code
+            end
+
+            // 10. renameat2("tdir/a.txt" -> "tdir/b.txt")
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_file_a
+            a2 = sys.AT_FDCWD
+            addr.near @a3, s_file_b
+            a4 = 0
+            invoke lfs.renameat2
+            if res ~= 0 then
+                a0 = 21
+                invoke fail_code
+            end
+            addr.near @a0, s_file_a
+            invoke lfs.file_exists
+            if res ~= 0 then
+                a0 = 22
+                invoke fail_code
+            end
+            addr.near @a0, s_file_b
+            invoke lfs.file_exists
+            if res ~= 1 then
+                a0 = 23
+                invoke fail_code
+            end
+
+            // 11. unlinkat file + AT_REMOVEDIR dir
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_file_b
+            a2 = 0
+            invoke lfs.unlinkat
+            if res ~= 0 then
+                a0 = 24
+                invoke fail_code
+            end
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_dir
+            a2 = sys.AT_REMOVEDIR
+            invoke lfs.unlinkat
+            if res ~= 0 then
+                a0 = 25
+                invoke fail_code
+            end
+
+            // 12. getcwd + chdir
+            addr.near @a0, rw_buf
+            a1 = 512
+            invoke lfs.getcwd
+            if res <=s 0 then
+                a0 = 26
+                invoke fail_code
+            end
+            addr.near @a0, rw_buf
+            a1 = mem8[a0]
+            if a1:32 ~= '/' then
+                a0 = 27
+                invoke fail_code
+            end
+            addr.near @a0, rw_buf
+            invoke lfs.chdir
+            if res ~= 0 then
+                a0 = 28
+                invoke fail_code
+            end
+
+            // 13. readlinkat("/proc/self/exe")
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_proc_exe
+            addr.near @a2, rw_buf
+            a3 = 256
+            invoke lfs.readlinkat
+            if res <=s 0 then
+                a0 = 29
+                invoke fail_code
+            end
+
+            // 14. pipe2 read/write round-trip
+            addr.near @a0, rw_pipefds
+            a1 = 0
+            invoke lfs.pipe2
+            if res ~= 0 then
+                a0 = 30
+                invoke fail_code
+            end
+            addr.near @rec, rw_pipefds
+            fd = mem32[rec + 4]             // write end
+            a0 = fd
+            addr.near @a1, s_pipe_msg
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_WRITE
+            elseif_arch aarch64
+                sys_trap sys.SYS_WRITE
+            end
+            if res ~= 8 then
+                a0 = 31
+                invoke fail_code
+            end
+            a0 = fd
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            addr.near @rec, rw_pipefds
+            fd = mem32[rec]                 // read end
+            a0 = fd
+            addr.near @a1, rw_buf
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            if res ~= 8 then
+                a0 = 32
+                invoke fail_code
+            end
+            a0 = fd
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            addr.near @a0, rw_buf
+            addr.near @a1, s_pipe_msg
+            a2 = 8
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 33
+                invoke fail_code
+            end
+
+            // 15. -EBADF error propagation
+            a0 = -1
+            invoke lfs.fsync
+            a1 = -sys.EBADF
+            if res ~= a1 then
+                a0 = 34
+                invoke fail_code
+            end
+            a0 = -1
+            a1 = 0
+            a2 = sys.SEEK_SET
+            invoke lfs.lseek
+            a1 = -sys.EBADF
+            if res ~= a1 then
+                a0 = 35
+                invoke fail_code
+            end
+            a0 = -1
+            addr.near @a1, rw_buf
+            a2 = 4
+            a3 = 0
+            invoke lfs.pread64
+            a1 = -sys.EBADF
+            if res ~= a1 then
+                a0 = 36
+                invoke fail_code
+            end
+
+            // 16. std/cli_posix.asm tests: argv_has_flag
+            // argv = ["prog", "-v", "--out-dir=nope", "--out", "a.bin", "--mode=fast", "--", "--after", "--k=v"]
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_v
+            invoke cli.argv_has_flag
+            if res ~= 1 then
+                a0 = 40
+                invoke fail_code
+            end
+
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_missing
+            invoke cli.argv_has_flag
+            if res ~= 0 then
+                a0 = 41
+                invoke fail_code
+            end
+
+            // Flag after "--" must NOT match
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_after
+            invoke cli.argv_has_flag
+            if res ~= 0 then
+                a0 = 42
+                invoke fail_code
+            end
+
+            // 17. argv_find_flag: "--out a.bin" (skips "--out-dir=nope" prefix collision)
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_out
+            invoke cli.argv_find_flag
+            if res == 0 then
+                a0 = 43
+                invoke fail_code
+            end
+            a0 := res
+            addr.near @a1, s_val_abin
+            invoke cstr_eq
+            if res ~= 1 then
+                a0 = 44
+                invoke fail_code
+            end
+
+            // argv_find_flag: "--mode=fast"
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_mode
+            invoke cli.argv_find_flag
+            if res == 0 then
+                a0 = 45
+                invoke fail_code
+            end
+            a0 := res
+            addr.near @a1, s_val_fast
+            invoke cstr_eq
+            if res ~= 1 then
+                a0 = 46
+                invoke fail_code
+            end
+
+            // argv_find_flag: missing
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_missing
+            invoke cli.argv_find_flag
+            if res ~= 0 then
+                a0 = 47
+                invoke fail_code
+            end
+
+            // argv_find_flag: after "--" must NOT match
+            a0 = 9
+            addr.near @a1, test_argv
+            addr.near @a2, s_flag_k
+            invoke cli.argv_find_flag
+            if res ~= 0 then
+                a0 = 48
+                invoke fail_code
+            end
+
+            // 18. env_get: present, prefix-collision non-match, missing
+            addr.near @a0, test_envp
+            addr.near @a1, s_key_foo
+            invoke cli.env_get
+            if res == 0 then
+                a0 = 49
+                invoke fail_code
+            end
+            a0 := res
+            addr.near @a1, s_val_real
+            invoke cstr_eq
+            if res ~= 1 then
+                a0 = 50
+                invoke fail_code
+            end
+
+            // Prefix collision only ("BAR_EXTRA=1", searching "BAR" -> 0)
+            addr.near @a0, test_envp
+            addr.near @a1, s_key_bar
+            invoke cli.env_get
+            if res ~= 0 then
+                a0 = 51
+                invoke fail_code
+            end
+
+            // Missing key -> 0
+            addr.near @a0, test_envp
+            addr.near @a1, s_key_missing
+            invoke cli.env_get
+            if res ~= 0 then
+                a0 = 52
+                invoke fail_code
+            end
+
+            // All checks passed!
+            a0 = 0
+            invoke sys_exit
+        end
+    end
+
+// ---- Read-only test strings & tables ----
+s_dir:          byte "tdir", 0
+s_file_a:       byte "tdir/a.txt", 0
+s_file_b:       byte "tdir/b.txt", 0
+s_name_a:       byte "a.txt", 0
+s_payload:      byte "hello world!", 0
+s_patch:        byte "KYOGRE", 0
+s_patched:      byte "hello KYOGRE", 0
+s_proc_exe:     byte "/proc/self/exe", 0
+s_pipe_msg:     byte "PIPE1234", 0
+
+s_arg0:         byte "prog", 0
+s_flag_v:       byte "-v", 0
+s_arg_outdir:   byte "--out-dir=nope", 0
+s_flag_out:     byte "--out", 0
+s_val_abin:     byte "a.bin", 0
+s_arg_mode:     byte "--mode=fast", 0
+s_flag_mode:    byte "--mode", 0
+s_val_fast:     byte "fast", 0
+s_dashdash:     byte "--", 0
+s_flag_after:   byte "--after", 0
+s_arg_after_kv: byte "--k=v", 0
+s_flag_k:       byte "--k", 0
+s_flag_missing: byte "--missing", 0
+
+s_env0:         byte "FOO_PREFIX=wrong", 0
+s_env1:         byte "BAR_EXTRA=1", 0
+s_env2:         byte "FOO=real_val", 0
+s_key_foo:      byte "FOO", 0
+s_val_real:     byte "real_val", 0
+s_key_bar:      byte "BAR", 0
+s_key_missing:  byte "NOPE", 0
+
+align 8
+test_argv:
+    qword s_arg0, s_flag_v, s_arg_outdir, s_flag_out, s_val_abin, s_arg_mode, s_dashdash, s_flag_after, s_arg_after_kv, 0
+test_envp:
+    qword s_env0, s_env1, s_env2, 0
+
+align 0x1000
+text_end:
+rw_start:
+rw_pipefds: fill 16, 0
+rw_buf:     fill 2048, 0
+file_end:
+mem_end:
+EOF
+
+echo "=== 3. Multi-Target Contract Check (sysv_x64,aapcs64) ==="
+set +e
+CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_linux_fs_cli.asm" 2>&1)
+CHECK_RC=$?
+set -e
+printf '%s\n' "$CHECK_OUT"
+if [ "$CHECK_RC" -ne 0 ]; then
+    echo "FAIL: kyogre check exited with status $CHECK_RC"
+    exit 1
+fi
+if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: contract check had VIOLATED or UNPROVEN entries!"
+    exit 1
+fi
+PROVEN_CNT=$(printf '%s\n' "$CHECK_OUT" | grep -c '^\[PROVEN' || true)
+if [ "$PROVEN_CNT" -lt 40 ]; then
+    echo "FAIL: expected >= 40 PROVEN entries across both targets (got $PROVEN_CNT)"
+    exit 1
+fi
+echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
+
+echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
+"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_x64"
+chmod +x "$TMP/test_a64" "$TMP/test_x64"
+echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
+
+echo "=== 5. Execute Natively (aapcs64) ==="
+mkdir -p "$TMP/run_a64"
+(cd "$TMP/run_a64" && "$TMP/test_a64")
+echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+
+echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="
+mkdir -p "$TMP/run_x64"
+(cd "$TMP/run_x64" && "$QEMU_X64" "$TMP/test_x64")
+echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+
+echo "=== ALL TESTS PASSED ==="

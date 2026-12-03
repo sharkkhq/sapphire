@@ -189,6 +189,26 @@ contract check_block
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract p1a_list
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract p1b_list
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract p1c_list
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract p2_list
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract check_module
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -245,6 +265,10 @@ m_bad_unary:    byte "invalid operand type for unary operator", 0
 m_bad_binary:   byte "invalid operand types for binary operator", 0
 m_bad_cast:     byte "invalid type cast", 0
 m_bad_offsetof: byte "offsetof requires a struct type", 0
+m_unk_member:   byte "unknown imported function", 0
+m_unk_module:   byte "unknown imported module", 0
+m_destr_call:   byte "2-value local destructuring requires a function call", 0
+m_destr_ret2:   byte "called function does not return 2 values", 0
 
 align 4
 
@@ -897,21 +921,23 @@ alloc_sym:
             mem32[t0 + defs.Sym.scope] = s_scope:32
             mem64[t0 + defs.Sym.name_ptr] = s_ptr
             mem64[t0 + defs.Sym.name_len] = s_len
-            // Insert non-field symbols at head of sym_ht[hash(name)]
+            // Insert non-field/non-import-func symbols at head of sym_ht[hash(name)]
             if s_kind ~= defs.SYMK_FIELD then
-                s_line := r0
-                s_scope := t0
-                a0 := s_ptr
-                a1 := s_len
-                invoke hash_ident
-                t0 := r0
-                t0 <<= 3
-                t1 = mem64[state + defs.State.sym_ht]
-                t0 += t1
-                t1 = mem64[t0]
-                mem32[s_scope + defs.Sym.next_field] = t1:32
-                mem64[t0] = s_line
-                r0 := s_line
+                if s_kind ~= defs.SYMK_IMPORT_FUNC then
+                    s_line := r0
+                    s_scope := t0
+                    a0 := s_ptr
+                    a1 := s_len
+                    invoke hash_ident
+                    t0 := r0
+                    t0 <<= 3
+                    t1 = mem64[state + defs.State.sym_ht]
+                    t0 += t1
+                    t1 = mem64[t0]
+                    mem32[s_scope + defs.Sym.next_field] = t1:32
+                    mem64[t0] = s_line
+                    r0 := s_line
+                end
             end
         .ret:
         end
@@ -2183,32 +2209,81 @@ check_expr:
                 invoke node_ptr
                 mem64[stack + frame.tmp1] = r0
                 t0:32 = mem32[r0 + defs.AstNode.kind]
-                if t0 ~= defs.NK_IDENT then
-                    a0 = mem64[stack + frame.line]
-                    addr.near @a1, m_bad_callee
-                    invoke sys.diag_err
-                    s_res = 0
-                    goto .store
-                end
-                a1 = mem64[r0 + defs.AstNode.len]
-                a0 = mem64[r0 + defs.AstNode.ptr]
-                invoke lookup_sym
-                if r0 == 0 then
-                    a0 = mem64[stack + frame.line]
-                    addr.near @a1, m_bad_callee
-                    invoke sys.diag_err
-                    s_res = 0
-                    goto .store
-                end
-                mem32[s_np + defs.AstNode.d] = r0:32
-                t1 = mem64[stack + frame.tmp1]
-                mem32[t1 + defs.AstNode.d] = r0:32
-
-                a0 := r0
-                invoke sym_ptr
-                mem64[stack + frame.tmp1] = r0
-                t0:32 = mem32[r0 + defs.Sym.kind]
-                if t0 ~= defs.SYMK_FUNC then
+                if t0 == defs.NK_IDENT then
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    invoke lookup_sym
+                    if r0 == 0 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_callee
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    mem32[s_np + defs.AstNode.d] = r0:32
+                    t1 = mem64[stack + frame.tmp1]
+                    mem32[t1 + defs.AstNode.d] = r0:32
+                    a0 := r0
+                    invoke sym_ptr
+                    mem64[stack + frame.tmp1] = r0
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 ~= defs.SYMK_FUNC then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_callee
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                elseif t0 == defs.NK_FIELD then
+                    // Qualified call: alias.fn(args...)
+                    a0:32 = mem32[r0 + defs.AstNode.a]
+                    invoke node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.kind]
+                    if t0 ~= defs.NK_IDENT then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_callee
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    invoke lookup_sym
+                    if r0 == 0 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_unk_module
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    mem64[stack + frame.tmp2] = r0
+                    a0 := r0
+                    invoke sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 ~= defs.SYMK_MODULE then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_callee
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    t1 = mem64[stack + frame.tmp1]
+                    a0 = mem64[stack + frame.tmp2]
+                    a1 = mem64[t1 + defs.AstNode.ptr]
+                    a2 = mem64[t1 + defs.AstNode.len]
+                    invoke interop.lookup_mod_member
+                    if r0 == 0 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_unk_member
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    mem32[s_np + defs.AstNode.d] = r0:32
+                    a0 := r0
+                    invoke sym_ptr
+                    mem64[stack + frame.tmp1] = r0
+                else
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_callee
                     invoke sys.diag_err
@@ -2217,8 +2292,9 @@ check_expr:
                 end
 
                 // Check arg count == param count
+                t0 = mem64[stack + frame.tmp1]
+                t1 = mem64[t0 + defs.Sym.val]
                 t0:32 = mem32[s_np + defs.AstNode.c]
-                t1 = mem64[r0 + defs.Sym.val]
                 if t0 ~= t1 then
                     a0 = mem64[stack + frame.line]
                     addr.near @a1, m_bad_argc
@@ -2321,7 +2397,7 @@ check_stmt:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_tid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp1: u64, tmp2: u64, tmp3: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp1: u64, tmp2: u64, tmp3: u64, tmp4: u64), align 16
             s_nid := a0
             if s_nid == 0 then
                 goto .ret
@@ -2409,6 +2485,177 @@ check_stmt:
                     mem32[r0 + defs.Sym.node_id] = s_nid:32
                     t0:32 = mem32[s_np + defs.AstNode.b]
                     if t0 ~= 0 then
+                        t1 = defs.SFLG_INIT
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
+                end
+                goto .ret
+            end
+
+            // local a [: T1], b [: T2] = call(...)
+            if s_kind == defs.NK_LOCAL2 then
+                // Check init_expr is NK_CALL returning 2 values
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                if a0 == 0 then
+                    a0 := s_line
+                    addr.near @a1, m_destr_call
+                    invoke sys.diag_err
+                    goto .ret
+                end
+                invoke node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.kind]
+                if t0 ~= defs.NK_CALL then
+                    a0 := s_line
+                    addr.near @a1, m_destr_call
+                    invoke sys.diag_err
+                    goto .ret
+                end
+
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                a1 = 0
+                invoke check_expr
+                mem64[stack + frame.tmp1] = r0         // ret1_tid
+
+                t0 = 0
+                mem64[stack + frame.tmp2] = t0         // ret2_tid
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                invoke node_ptr
+                a0:32 = mem32[r0 + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.ret2_type_id]
+                    mem64[stack + frame.tmp2] = t0
+                end
+                t0 = mem64[stack + frame.tmp2]
+                if t0 == defs.TY_ID_VOID then
+                    a0 := s_line
+                    addr.near @a1, m_destr_ret2
+                    invoke sys.diag_err
+                end
+
+                // Binding 1: resolve optional type, check compatibility, bind unless "_"
+                s_tid = 0
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                if a0 ~= 0 then
+                    invoke resolve_type
+                    s_tid := r0
+                    a0 := s_tid
+                    a1 = mem64[stack + frame.tmp1]
+                    invoke types_compatible
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_ty_mismatch
+                        invoke sys.diag_err
+                    end
+                else
+                    s_tid = mem64[stack + frame.tmp1]
+                end
+
+                t0 = mem64[s_np + defs.AstNode.len]
+                t1 = 0
+                if t0 == 1 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a0 = mem8[a0]
+                    if a0 == '_' then
+                        t1 = 1
+                    end
+                end
+                if t1 == 0 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a2 = mem64[state + defs.State.cur_scope]
+                    invoke lookup_sym_in_scope
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        addr.near @a1, m_dup_local
+                        invoke sys.diag_err
+                    end
+                    a0 = defs.SYMK_LOCAL
+                    a1 = mem64[state + defs.State.cur_scope]
+                    a2 = mem64[s_np + defs.AstNode.ptr]
+                    a3 = mem64[s_np + defs.AstNode.len]
+                    a4 := s_line
+                    invoke alloc_sym
+                    mem64[stack + frame.tmp3] = r0
+                    if r0 ~= 0 then
+                        mem32[s_np + defs.AstNode.d] = r0:32
+                        mem32[s_np + defs.AstNode.type_id] = s_tid:32
+                        invoke alloc_fn_slot
+                        mem64[stack + frame.tmp4] = r0
+                        a0 = mem64[stack + frame.tmp3]
+                        invoke sym_ptr
+                        mem32[r0 + defs.Sym.type_id] = s_tid:32
+                        t0 = mem64[stack + frame.tmp4]
+                        mem32[r0 + defs.Sym.slot] = t0:32
+                        mem32[r0 + defs.Sym.node_id] = s_nid:32
+                        t1 = defs.SFLG_INIT
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
+                end
+
+                // Binding 2 (stored in child NK_LOCAL node s_np.c)
+                a0:32 = mem32[s_np + defs.AstNode.c]
+                if a0 == 0 then
+                    goto .ret
+                end
+                s_nid := a0
+                invoke node_ptr
+                s_np := r0
+
+                s_tid = 0
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                if a0 ~= 0 then
+                    invoke resolve_type
+                    s_tid := r0
+                    a0 := s_tid
+                    a1 = mem64[stack + frame.tmp2]
+                    invoke types_compatible
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_ty_mismatch
+                        invoke sys.diag_err
+                    end
+                else
+                    s_tid = mem64[stack + frame.tmp2]
+                end
+
+                t0 = mem64[s_np + defs.AstNode.len]
+                t1 = 0
+                if t0 == 1 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a0 = mem8[a0]
+                    if a0 == '_' then
+                        t1 = 1
+                    end
+                end
+                if t1 == 0 then
+                    a0 = mem64[s_np + defs.AstNode.ptr]
+                    a1 = mem64[s_np + defs.AstNode.len]
+                    a2 = mem64[state + defs.State.cur_scope]
+                    invoke lookup_sym_in_scope
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        addr.near @a1, m_dup_local
+                        invoke sys.diag_err
+                    end
+                    a0 = defs.SYMK_LOCAL
+                    a1 = mem64[state + defs.State.cur_scope]
+                    a2 = mem64[s_np + defs.AstNode.ptr]
+                    a3 = mem64[s_np + defs.AstNode.len]
+                    a4 := s_line
+                    invoke alloc_sym
+                    mem64[stack + frame.tmp3] = r0
+                    if r0 ~= 0 then
+                        mem32[s_np + defs.AstNode.d] = r0:32
+                        mem32[s_np + defs.AstNode.type_id] = s_tid:32
+                        invoke alloc_fn_slot
+                        mem64[stack + frame.tmp4] = r0
+                        a0 = mem64[stack + frame.tmp3]
+                        invoke sym_ptr
+                        mem32[r0 + defs.Sym.type_id] = s_tid:32
+                        t0 = mem64[stack + frame.tmp4]
+                        mem32[r0 + defs.Sym.slot] = t0:32
+                        mem32[r0 + defs.Sym.node_id] = s_nid:32
                         t1 = defs.SFLG_INIT
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
@@ -2848,35 +3095,57 @@ check_stmt:
         ret
     end
 
-// ---- Exported Entry Point: check_module(root_node: arg0) -> ok: ret0 ----
+// ---- Top-Level Pass Helpers (recurse into NK_REGION_DECL) ----
 
-check_module:
+// p1a_list(head_id: arg0): register structs, consts, funcs, and import aliases in scope 0
+p1a_list:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_root @ abi.s0, s_cur @ abi.s1, s_np @ abi.s2, s_kind @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fcur: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, stid: u64, fsize: u64, falign: u64, fn_sym: u64, fsym: u64), align 16
-            s_root := a0
-            if s_root == 0 then
-                r0 = 0
-                goto .ret
-            end
-            invoke init_types
-
-            // ---- Pass 1a: Register all top-level struct, const, and function names in scope 0 ----
-            a0 := s_root
-            invoke node_ptr
-            s_cur:32 = mem32[r0 + defs.AstNode.a]
-        .p1a_loop:
+        let s_cur @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_tmp @ abi.s3, s_aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_cur := a0
+        .loop:
             if s_cur == 0 then
-                goto .p1b_start
+                goto .ret
             end
             a0 := s_cur
             invoke node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
 
-            if s_kind == defs.NK_STRUCT_DECL then
+            if s_kind == defs.NK_REGION_DECL then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke p1a_list
+            elseif s_kind == defs.NK_IMPORT_DECL then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                if a0 ~= 0 then
+                    invoke node_ptr
+                    s_tmp := r0
+                    a0 = mem64[s_tmp + defs.AstNode.ptr]
+                    a1 = mem64[s_tmp + defs.AstNode.len]
+                    a2 = 0
+                    invoke lookup_sym_in_scope
+                    if r0 ~= 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.line]
+                        addr.near @a1, m_dup_top
+                        invoke sys.diag_err
+                    else
+                        a0 = defs.SYMK_MODULE
+                        a1 = 0
+                        a2 = mem64[s_tmp + defs.AstNode.ptr]
+                        a3 = mem64[s_tmp + defs.AstNode.len]
+                        a4:32 = mem32[s_np + defs.AstNode.line]
+                        invoke alloc_sym
+                        if r0 ~= 0 then
+                            mem32[s_np + defs.AstNode.d] = r0:32
+                            a0 := r0
+                            invoke sym_ptr
+                            mem32[r0 + defs.Sym.node_id] = s_cur:32
+                        end
+                    end
+                end
+            elseif s_kind == defs.NK_STRUCT_DECL then
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
                 a2 = 0
@@ -2898,11 +3167,11 @@ check_module:
                 a3 = mem64[s_np + defs.AstNode.len]
                 a4:32 = mem32[s_np + defs.AstNode.line]
                 invoke alloc_sym
-                mem64[stack + frame.fn_sym] = r0
-                if r0 ~= 0 then
-                    mem32[s_np + defs.AstNode.d] = r0:32
+                s_aux := r0
+                if s_aux ~= 0 then
+                    mem32[s_np + defs.AstNode.d] = s_aux:32
                     mem32[s_np + defs.AstNode.type_id] = s_tmp:32
-                    a0 := r0
+                    a0 := s_aux
                     invoke sym_ptr
                     mem32[r0 + defs.Sym.type_id] = s_tmp:32
                     mem32[r0 + defs.Sym.node_id] = s_cur:32
@@ -2910,8 +3179,7 @@ check_module:
                 if s_tmp ~= 0 then
                     a0 := s_tmp
                     invoke type_ptr
-                    t0 = mem64[stack + frame.fn_sym]
-                    mem32[r0 + defs.TypeDesc.sym_id] = t0:32
+                    mem32[r0 + defs.TypeDesc.sym_id] = s_aux:32
                     t0 = mem64[s_np + defs.AstNode.ptr]
                     mem64[r0 + defs.TypeDesc.name_ptr] = t0
                 end
@@ -2980,24 +3248,37 @@ check_module:
             end
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
-            goto .p1a_loop
+            goto .loop
+        .ret:
+        end
+        ret
+    end
 
-            // ---- Pass 1b: Compute layout=c field offsets, align, and size for every struct ----
-        .p1b_start:
-            a0 := s_root
-            invoke node_ptr
-            s_cur:32 = mem32[r0 + defs.AstNode.a]
-        .p1b_loop:
+// p1b_list(head_id: arg0): compute layout=c field offsets, align, and size for every struct
+p1b_list:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_cur @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_tmp @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fcur: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, stid: u64, fsize: u64, falign: u64, fn_sym: u64, fsym: u64), align 16
+            s_cur := a0
+        .loop:
             if s_cur == 0 then
-                goto .p1c_start
+                goto .ret
             end
             a0 := s_cur
             invoke node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
+            if s_kind == defs.NK_REGION_DECL then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke p1b_list
+                s_cur:32 = mem32[s_np + defs.AstNode.next]
+                goto .loop
+            end
             if s_kind ~= defs.NK_STRUCT_DECL then
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
-                goto .p1b_loop
+                goto .loop
             end
 
             t0:32 = mem32[s_np + defs.AstNode.type_id]
@@ -3134,23 +3415,60 @@ check_module:
             mem32[r0 + defs.TypeDesc.count] = t0:32
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
-            goto .p1b_loop
+            goto .loop
+        .ret:
+        end
+        ret
+    end
 
-            // ---- Pass 1c: Evaluate consts, check const asserts, resolve function signatures ----
-        .p1c_start:
-            a0 := s_root
-            invoke node_ptr
-            s_cur:32 = mem32[r0 + defs.AstNode.a]
-        .p1c_loop:
+// p1c_list(head_id: arg0): evaluate consts, const asserts, function signatures, imports, emits
+p1c_list:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_cur @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_tmp @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(off: u64, fcur: u64, fcnt: u64, fsize: u64, falign: u64), align 16
+            s_cur := a0
+        .loop:
             if s_cur == 0 then
-                goto .p2_start
+                goto .ret
             end
             a0 := s_cur
             invoke node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
 
-            if s_kind == defs.NK_CONST_DECL then
+            if s_kind == defs.NK_REGION_DECL then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke p1c_list
+            elseif s_kind == defs.NK_IMPORT_DECL then
+                a1:32 = mem32[s_np + defs.AstNode.d]
+                if a1 ~= 0 then
+                    a0 := s_cur
+                    invoke interop.load_import
+                end
+            elseif s_kind == defs.NK_EMIT_DECL then
+                a0 = mem64[s_np + defs.AstNode.ptr]
+                a1 = mem64[s_np + defs.AstNode.len]
+                invoke lookup_sym
+                if r0 == 0 then
+                    a0:32 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, m_unk_module
+                    invoke sys.diag_err
+                else
+                    s_tmp := r0
+                    a0 := r0
+                    invoke sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 ~= defs.SYMK_MODULE then
+                        a0:32 = mem32[s_np + defs.AstNode.line]
+                        addr.near @a1, m_unk_module
+                        invoke sys.diag_err
+                    else
+                        mem32[s_np + defs.AstNode.d] = s_tmp:32
+                    end
+                end
+            elseif s_kind == defs.NK_CONST_DECL then
                 s_tmp = 0
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 if a0 ~= 0 then
@@ -3254,30 +3572,43 @@ check_module:
             end
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
-            goto .p1c_loop
+            goto .loop
+        .ret:
+        end
+        ret
+    end
 
-            // ---- Pass 2: Check all non-extern function bodies ----
-        .p2_start:
-            a0 := s_root
-            invoke node_ptr
-            s_cur:32 = mem32[r0 + defs.AstNode.a]
-        .p2_loop:
+// p2_list(head_id: arg0): type-check all non-extern function bodies
+p2_list:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_cur @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_tmp @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(fcur: u64, off: u64, fn_sym: u64), align 16
+            s_cur := a0
+        .loop:
             if s_cur == 0 then
-                goto .finish
+                goto .ret
             end
             a0 := s_cur
             invoke node_ptr
             s_np := r0
             s_kind:32 = mem32[s_np + defs.AstNode.kind]
+            if s_kind == defs.NK_REGION_DECL then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke p2_list
+                s_cur:32 = mem32[s_np + defs.AstNode.next]
+                goto .loop
+            end
             if s_kind ~= defs.NK_FUNC_DECL then
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
-                goto .p2_loop
+                goto .loop
             end
             t0:32 = mem32[s_np + defs.AstNode.c]
             if t0 == 0 then
                 // Extern function (no body)
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
-                goto .p2_loop
+                goto .loop
             end
 
             mem64[state + defs.State.cur_fn_node] = s_cur
@@ -3345,9 +3676,37 @@ check_module:
             mem64[state + defs.State.cur_fn_node] = t0
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
-            goto .p2_loop
+            goto .loop
+        .ret:
+        end
+        ret
+    end
 
-        .finish:
+// ---- Exported Entry Point: check_module(root_node: arg0) -> ok: ret0 ----
+
+check_module:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_head @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            if a0 == 0 then
+                r0 = 0
+                goto .ret
+            end
+            invoke node_ptr
+            s_head:32 = mem32[r0 + defs.AstNode.a]
+            invoke init_types
+
+            a0 := s_head
+            invoke p1a_list
+            a0 := s_head
+            invoke p1b_list
+            a0 := s_head
+            invoke p1c_list
+            a0 := s_head
+            invoke p2_list
+
             t0 = mem64[state + defs.State.err_cnt]
             if t0 == 0 then
                 r0 = 1
