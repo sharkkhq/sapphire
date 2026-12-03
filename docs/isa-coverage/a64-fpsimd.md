@@ -2,6 +2,7 @@
 
 - **Audit tool:** `tools/isa_audit/a64_fpsimd.py`
 - **Test runner:** `tests/test_isa_a64_fpsimd.sh` (`make test-isa-a64-fpsimd`, pass `--full` for exhaustive 200k sweep)
+- **Sources audited:** `src/a64_simd.asm`
 - **Oracles:**
   - GNU Binutils 2.47: `aarch64-linux-gnu-as -march=armv8.6-a+fp16+dotprod+crypto+sha3+rdma+fcma+jscvt+fp16fml+bf16+i8mm+frintts` and `aarch64-linux-gnu-objdump -D -b binary -m aarch64`
   - LLVM 23.1.3: `llvm-mc -triple=aarch64 -mattr=+neon,+fullfp16,+dotprod,+aes,+sha2,+sha3,+rdm,+complxnum,+jsconv,+fp16fml,+bf16,+i8mm,+fptoint` (`-filetype=obj` and `--disassemble`)

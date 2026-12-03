@@ -4,8 +4,8 @@
   - `--quick` (default `make test-isa-x86-gp`, ~31 s): **3,511 valid forms** (encode + disasm text-parity + round-trip), **148 invalid forms** (all rejected), **5,108 decode-sweep probes**, and **24,508 differential operand-acceptance perturbations** across 16/32/64-bit modes.
   - `--full` (~65 s): **4,077 valid forms**, **148 invalid forms**, **61,039 decode-sweep probes**, and **73,688 differential operand-acceptance perturbations** across 16/32/64-bit modes.
 - **Runner / Makefile target:** `tests/test_isa_x86_gp.sh` / `make test-isa-x86-gp`
+- **Sources audited:** `src/x86_enc.asm`, `src/x86_dis.asm` (merged on `main` in `4a6665e`; differential operand-acceptance audit added in `44a6a06`).
 - **Oracles:** `llvm-mc` (LLVM 23.1.3; `-triple=x86_64`, `-triple=i386`, `-triple=i386-unknown-unknown-code16`, `-x86-asm-syntax=intel -output-asm-variant=1`) and GNU `as` + `objdump -D -b binary -M intel`, adjudicated against Intel SDM Vol. 2 / AMD APM where oracles disagree.
-- **Branch:** `audit-x86-gp` (base `52ee4ca`; commits `a27108a`, `f24c38b`, `161e8a6`, plus round-3 kernel/hypervisor updates in working tree).
 
 ---
 

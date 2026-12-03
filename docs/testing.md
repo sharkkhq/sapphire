@@ -1,6 +1,8 @@
 # Kyogre Testing & Proving Loop
 
-Kyogre's verification is organized into two parallel tiers (`make check` and `make check-full`) plus a cached byte-identity sweep (`make identity OLD=<bin>`).
+Kyogre's verification is organized into two parallel tiers (`make check` and `make check-full`), standalone tool suites (`make test-defogger`, `make advise-defogger`, `make test-hydro`, `make advise-hydro`), and a cached byte-identity sweep (`make identity OLD=<bin>`).
+
+`Makefile` auto-detects `HOST_ABI` from `uname -m` (`sysv_x64` on `x86_64`, `aapcs64` on `aarch64`/`arm64`) and builds the self-hosted `./kyogre` binary natively for the host.
 
 ## Agent Verification Recipe
 
@@ -10,16 +12,16 @@ For routine work packages and code changes, run:
 # 1. Save baseline binary before editing (once per branch/WP)
 cp ./kyogre /tmp/opencode/kyogre.old
 
-# 2. After building your changes: run the default per-change gate (~45s wall)
+# 2. After building your changes: run the default per-change gate (22 suites, ~45s wall)
 make check
 
-# 3. Byte-identity sweep against baseline (default 30-entry sample: ~24s cold, ~12s warm)
+# 3. Byte-identity sweep against baseline (default 49-entry sample)
 make identity OLD=/tmp/opencode/kyogre.old
 
-# 4. Full corpus identity sweep (99 entries: ~25s cold, ~13s warm) — optional / milestone
+# 4. Full corpus identity sweep (127 entries) — optional / milestone
 make identity OLD=/tmp/opencode/kyogre.old IDENTITY_ARGS="--all"
 
-# 5. Full pre-push milestone gate (~3 min wall, 55 suites) — run only when asked or before push
+# 5. Full pre-push milestone gate (56 suites, ~3 min wall) — run only when asked or before push
 make check-full
 ```
 
@@ -29,37 +31,44 @@ Per-suite logs are written to `.cache/test_logs/<tier>_<timestamp>/`. On failure
 
 ## Tier Design & Rationale
 
-### `make check` — Default Per-Change Gate (21 suites, ~43s wall)
+### `make check` — Default Per-Change Gate (22 suites, ~45s wall)
 
-Builds `kyogre` and `bootstrap/kyogre` once up front (preventing concurrent rebuilds), then runs 21 independent suites concurrently via `tools/run_suites.py --tier check`.
+Builds `kyogre` and `bootstrap/kyogre` once up front (preventing concurrent rebuilds), then runs 22 independent suites concurrently via `tools/run_suites.py --tier check`.
 
 | Suite | Serial (s) | Rationale (Cost × Bug-Finding Value) |
 |---|---:|---|
-| `test-selfhost` | 30.5 | Mandatory fixed point (`s1 == s2 == s3`), strict contracts on `src/kyogre.asm`, seed parity. |
-| `test-difftest` | 16.8 (parallel) | All 350 portable+reference differential specs, `streq` golden, harness self-tests, all 8 consolidated WP strict contract proofs (`run_wp_contracts.py`), and all cross-host identity scripts (`test_wp*.sh`). Hidden behind `test-selfhost` / `test-isa-x86-gp` in wall time. |
+| `test-selfhost` | 30.5 | Mandatory fixed point (`s1 == s2 == s3`) for every runnable host ABI profile (`sysv_x64`/`aapcs64`) + cross-host identity, 720/720 strict contracts on `src/kyogre.asm`, seed parity. |
+| `test-difftest` | 16.8 (parallel) | All 370 portable+reference differential specs, `streq` golden, harness self-tests, all 10 consolidated WP strict contract proofs (`run_wp_contracts.py`), and all 9 cross-host identity scripts (`test_wp*.sh`). Hidden behind `test-selfhost` / `test-isa-x86-gp` in wall time. |
 | `test-bootstrap-oracle` (`make test`) | 7.5 | C17 seed unit tests + clang/objdump encoding & disassembly oracle for x86 and AArch64. |
-| `test-portable`, `test-seed-portable`, `test-spine` | 4.1 / 2.8 / 0.7 | Portable assembly codegen, C17 seed parity on portable syntax, and x86-64/AArch64 host spine. |
+| `test-portable`, `test-seed-portable`, `test-spine` | 4.1 / 2.8 / 0.7 | Portable assembly codegen, C17 seed parity on portable syntax, and x86-64/AArch64 host spine (`src/spine.asm` + `src/sys.asm` strict contracts). |
+| `test-hydro` | 3.0 | Hydro compiler strict contracts (`aapcs64` + `sysv_x64`), cross-build byte-identical `.asm` emission, lexer & negative diagnostics, and dual-arch end-to-end + regression execution (`tests/hydro/run.sh`). |
 | `test-isa-x86-gp`, `test-isa-x86-simd`, `test-isa-a64-base`, `test-isa-a64-fpsimd` | 39.1 / 10.1 / 6.0 / 2.6 | Quick-mode ISA encoding/decoding audits against clang/llvm-objdump across all 4 ISA groups. |
 | `test-std`, `test-obj`, `test-simd`, `test-abi`, `test-assert-distinct` | 2.2 / 1.5 / 3.6 / 2.4 / 0.4 | Cheap high-signal smoke for standard library, ELF64 relocatable objects, SIMD, ABI profiles, and `assert_distinct`. |
 | `test-seed-abi`, `test-seed-advise-callbacks`, `test-advise-callbacks`, `test-imports`, `test-privisa`, `test-crypto-net` | 0.9 / 0.4 / 0.1 / 0.2 / 0.4 / 2.0 | Fast (<2s each) regression coverage for seed parity, advise callbacks, module imports, privileged ISA, and crypto/net examples. |
 
-### `make check-full` — Pre-Push / Milestone Gate (55 suites, ~3m08s wall)
+### `make check-full` — Pre-Push / Milestone Gate (56 suites, ~3m08s wall)
 
 Builds `kyogre`, `bootstrap/kyogre`, `kyogre_fuzz`, `aquarium`, and `defogger` once up front, upgrades the 4 ISA audits from `--quick` to `--full`, and adds:
 - `test-gpu` (37.1s), `test-gfx` (2.1s), `test-asan` (24.5s), `fuzz` (4.1s), `advise-defogger` (12.3s)
-- All 29 `tests/defogger/test_*.sh` suites in parallel (with `defogger/test_gui` and `defogger/test_record` scheduled in a 2-worker **quiet tail** after the main parallel wave so CPU latency budgets and QEMU icount timing are not starved by 16-way contention).
+- All 29 `tests/defogger/test_*.sh` suites in parallel (with `defogger/test_gui`, `defogger/test_record`, and `defogger/test_bare` scheduled in a 2-worker **quiet tail** after the main parallel wave so CPU latency budgets, QEMU icount timing, and QEMU SMP stop-all timing are not starved by 16-way contention).
+
+### Standalone Tool Suites (Defogger & Hydro)
+
+Included in the root `Makefile` via `tools/defogger/build.mk` and `tools/hydro/build.mk`:
+- `make defogger` / `make advise-defogger` / `make test-defogger`: builds `defogger` (rebranded from `kdb`), verifies strict contracts on `tools/defogger/main.asm`, and runs all 29 `tests/defogger/test_*.sh` suites via `tools/run_suites.py --tier defogger` (with `DEFOGGER_SKIP_QEMU_RR=1` and `test_gui`/`test_bare` in the quiet tail).
+- `make hydro` / `make advise-hydro` / `make test-hydro`: builds `hydro` for `HOST_ABI`, verifies strict contracts on `tools/hydro/hydro.asm` across **both** `aapcs64` and `sysv_x64`, and runs `tests/hydro/run.sh` (also wired into `make check` and `make check-full`).
 
 ### `make identity OLD=<bin>` — Shared Byte-Identity Sweep
 
 `tools/identity_sweep.py` compares `OLD` vs `NEW` (`./kyogre`) in parallel over the fixed corpus in `tools/identity_corpus.json`:
-- **Default sample (30 entries):** `src/kyogre.asm` (`--map`/`--list`/`--depfile`/`--expand`, `advise --contracts --strict`, `dis`), `tests/spine/kyogre.asm` (both ABIs), `tools/defogger/main.asm` (`--map`/`--list`/`--kdbg`/`--depfile`, `advise`), `tools/defogger/ui/gui_driver.asm` (`--gc`/`--kdbg`), `tools/defogger/adapters/qemu/plugin.asm` (`elf64-obj`/`--kdbg`/`advise`), `tools/kyogre_fuzz/main.asm`, `examples/gpu/aquarium.asm` (`--map`/`--list`/`--depfile`), representative Adreno/AMD/GFX/crypto examples, `tests/fixtures/boot.asm` (`--raw` + 16-bit `dis`), `addr_near_obj.asm` (`elf64-obj` both ABIs), portable fixtures, and negative diagnostic fixtures.
-- **`--all` (99 entries):** every assemblable entry point in `src/`, `tools/`, `examples/`, `tests/fixtures/`, `tests/defogger/fixtures/bare/`, plus `dis`, `advise`, and negative diagnostic fixtures.
+- **Default sample (49 entries):** `src/kyogre.asm` (`--map`/`--list`/`--depfile`/`--expand`, `advise --contracts --strict`, `dis`), `tests/spine/kyogre.asm` (both ABIs), `tools/defogger/main.asm` (`--map`/`--list`/`--kdbg`/`--depfile`, `advise`), `tools/defogger/ui/gui_driver.asm` (`--gc`/`--kdbg`), `tools/defogger/adapters/qemu/plugin.asm` (`elf64-obj`/`--kdbg`/`advise`), `tools/hydro/hydro.asm` (both ABIs assemble + `advise --contracts --strict`), `tools/kyogre_fuzz/main.asm`, `examples/gpu/aquarium.asm` (`--map`/`--list`/`--depfile`), representative Adreno/AMD/GFX/crypto examples, `tests/fixtures/boot.asm` (`--raw` + 16-bit `dis`), `addr_near_obj.asm` (`elf64-obj` both ABIs), portable fixtures, negative diagnostic fixtures, and CLI option-parsing/error vectors (`cli/*`).
+- **`--all` (127 entries):** every assemblable entry point in `src/`, `tools/` (Defogger, Hydro, `kyogre_fuzz`), `examples/`, `tests/fixtures/`, `tests/defogger/fixtures/bare/`, plus `dis`, `advise`, negative diagnostic fixtures, and all 24 `cli/*` option-parsing vectors.
 - **Caching:** OLD outputs are cached under `.cache/identity_sweep/` keyed by `(sha256(old_bin), sha256(transitive input files), flags)`. Repeat runs only execute `NEW`.
 
-| Mode | Entries | Cold Cache | Warm Cache |
+| Mode | Current Entries | Cold Cache (baseline) | Warm Cache (baseline) |
 |---|---:|---:|---:|
-| `make identity OLD=…` (default sample) | 30 | 23.8s | 11.7s |
-| `make identity OLD=… IDENTITY_ARGS="--all"` | 99 | 25.2s | 12.8s |
+| `make identity OLD=…` (default sample) | 49 | 23.8s *(at 30 entries)* | 11.7s *(at 30 entries)* |
+| `make identity OLD=… IDENTITY_ARGS="--all"` | 127 | 25.2s *(at 99 entries)* | 12.8s *(at 99 entries)* |
 
 ---
 
@@ -120,11 +129,11 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
 
 ## Difftest Consolidation & Parallelization
 
-- **`tests/difftest/difftest.py`:** Added multi-spec parallel batch execution (`--jobs N --quiet`), single shared `gen_env.materialize_all()` per run (previously regenerated 700 times across 350 specs × 2 modes), and per-run isolation of `/tmp/opencode/ky_difftest_wf.tmp` (previously shared by `sys_write_file.spec`, `wp10_write_map_file.spec`, `wp10_write_depfile.spec`, and `wp10_write_list_file.spec`).
-  - 350 specs `--mode portable`: **109.7s → 6.5s** (16.9× faster).
-  - 350 specs `--mode both`: **~209s → 12.1s** (17.2× faster).
-- **`tests/difftest/run_wp_contracts.py` + `tests/difftest/wp_contracts.json`:** Consolidated the 8 pure contract-proof scripts (`wp9`, `wp10`, `wp11`, `wp12`, `wp14`, `wp15`, `wp20a`, `wp20b`) into one data-driven parallel runner with extracted stub/deferred-contract fixtures under `tests/difftest/fixtures/wp_contracts/` (**4.6s → 0.96s**). Every routine count, `--strict` check, and C17 seed parity check was preserved verbatim.
-- **Cross-host identity scripts:** The 8 cross-host identity scripts (`test_wp4_gpu_ir3.sh`, `test_wp5_gpu_rdna.sh`, `test_wp6_gpu_spirv.sh`, `test_wp8_sha256.sh`, `test_wp16_x86_enc.sh`, `test_wp18a_a64_dis.sh`, `test_wp18b_a64_enc.sh`, `test_wp19_a64_simd.sh`) remain standalone and are auto-discovered (`test_wp*.sh`) and run in parallel by `tests/difftest/run.sh`, so newly added scripts (e.g. WP17) are picked up automatically.
+- **`tests/difftest/difftest.py`:** Added multi-spec parallel batch execution (`--jobs N --quiet`), single shared `gen_env.materialize_all()` per run (previously regenerated per spec × 2 modes), and per-run isolation of `/tmp/opencode/ky_difftest_wf.tmp` (previously shared by `sys_write_file.spec`, `wp10_write_map_file.spec`, `wp10_write_depfile.spec`, and `wp10_write_list_file.spec`). The corpus now contains **370** `.spec` files under `tests/difftest/specs/`.
+  - Baseline speedup (measured at 350 specs) `--mode portable`: **109.7s → 6.5s** (16.9× faster).
+  - Baseline speedup (measured at 350 specs) `--mode both`: **~209s → 12.1s** (17.2× faster).
+- **`tests/difftest/run_wp_contracts.py` + `tests/difftest/wp_contracts.json`:** Consolidated **10** pure contract-proof suites (`wp9`, `wp10`, `wp11`, `wp12`, `wp13`, `wp14`, `wp15`, `wp20a`, `wp20b`, `wp20c`) into one data-driven parallel runner with extracted stub/deferred-contract fixtures under `tests/difftest/fixtures/wp_contracts/` (**4.6s → 0.96s** at 8 suites). Every routine count, `--strict` check, and C17 seed parity check was preserved verbatim.
+- **Cross-host identity scripts:** The **9** cross-host identity scripts (`test_wp4_gpu_ir3.sh`, `test_wp5_gpu_rdna.sh`, `test_wp6_gpu_spirv.sh`, `test_wp8_sha256.sh`, `test_wp16_x86_enc.sh`, `test_wp17_x86_simd.sh`, `test_wp18a_a64_dis.sh`, `test_wp18b_a64_enc.sh`, `test_wp19_a64_simd.sh`) remain standalone and are auto-discovered (`test_wp*.sh`) and run in parallel by `tests/difftest/run.sh`.
 
 ---
 
@@ -134,6 +143,6 @@ Measured on a 32-core Linux x86-64 host (`aarch64` binaries run under `qemu-aarc
    Both scripts launched `qemu-system-aarch64 -icount shift=auto,rr=record/replay` under `nice -n 10`, blindly slept `0.6s`, and sent `SIGINT`/`SIGTERM`. Under host load, QEMU had not yet finished loading the `rr_snap.qcow2` snapshot or executing instructions before being killed, so `libkdb_tcg.so` wrote only its 128-byte header (`total=0` events) or `rr=record` exited before saving `rrsnapshot=init` (causing `a64_rr.sock` not to appear in `test_unify.sh`).
    - **Fix:** Replaced blind `sleep 0.6` with `wait_for_file_gt` readiness polling (waiting until `rep1.bin`/`rep2.bin` exceed the 128-byte header after `libkdb_tcg.so` flushes at `max=256`, and waiting until `RR_FILE` is non-empty before sleeping 0.5s). Verified 3/3 consecutive passes on both scripts.
 2. **Remaining load sensitivity under 16-way parallel saturation:**
-   - Under heavy parallel CPU contention, QEMU `-icount shift=auto` reverse-continue (`bc` in `test_record.sh` step 9d) can still rewind past the hardware breakpoint, and `test_gui.sh` step 10 (`<8 ms p99` CPU rasterization benchmark) can exceed 8 ms when competing with 15 other suites.
+   - Under heavy parallel CPU contention, QEMU `-icount shift=auto` reverse-continue (`bc` in `test_record.sh` step 9d) can still rewind past the hardware breakpoint, QEMU SMP stop-all timing in `test_bare.sh` can race, and `test_gui.sh` step 10 (`<8 ms p99` CPU rasterization benchmark) can exceed 8 ms when competing with 15 other suites.
    - `tests/defogger/fixtures/ui/pty_harness.py` also had a fixed `0.25s` startup drain that raced `defogger-tui` entering alt-screen (`?1049h`) under load; replaced with polling up to `3.0s` for `alt_entered`.
-   - **Mitigation:** `test_record.sh` supports `DEFOGGER_SKIP_QEMU_RR=1` (explicitly printing `[SKIP] 9. QEMU icount rr=record/replay skipped`), which is enabled in the default `make test-defogger` gate. In `make check-full`, step 9 runs **unskipped** in a 2-worker **quiet tail** phase alongside `defogger/test_gui` after the main parallel wave completes.
+   - **Mitigation:** `test_record.sh` supports `DEFOGGER_SKIP_QEMU_RR=1` (explicitly printing `[SKIP] 9. QEMU icount rr=record/replay skipped`), which is enabled in the default `make test-defogger` gate (`--tier defogger`, which runs `defogger/test_gui` and `defogger/test_bare` in the 2-worker quiet tail). In `make check-full`, step 9 runs **unskipped** in the 2-worker **quiet tail** phase alongside `defogger/test_gui` and `defogger/test_bare` after the main parallel wave completes.

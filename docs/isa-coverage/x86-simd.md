@@ -1,5 +1,8 @@
 # x86 Floating-Point & SIMD ISA Coverage Ledger
-Generated from `tools/isa_audit/x86_simd.py` + `tools/isa_audit/x86_simd_norm.py` and verified against `llvm-mc`/`llvm-objdump` (LLVM 23) and GNU `as`/`objdump` (Binutils 2.47).
+- **Audit harness:** `tools/isa_audit/x86_simd.py` + `tools/isa_audit/x86_simd_norm.py` + `tools/isa_audit/x86_accept.py`
+- **Runner / Makefile target:** `tests/test_isa_x86_simd.sh` / `make test-isa-x86-simd` (pass `--full` for full matrix & 20k decode sweep)
+- **Sources audited:** `src/x86_simd.asm`, `src/x86_x87.asm`, `src/x86_enc.asm`, `src/x86_dis.asm`
+- **Oracles:** `llvm-mc`/`llvm-objdump` (LLVM 23) and GNU `as`/`objdump` (Binutils 2.47)
 
 ## Summary
 - **Positive forms (default `make test-isa-x86-simd`)**: 3,976 pass / 0 fail (~1.6s)

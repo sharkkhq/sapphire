@@ -4,6 +4,7 @@ Audited against dual oracles: `llvm-mc -triple=aarch64 -mattr=+v8.7a,+spe` and `
 
 Generator & verifier: `tools/isa_audit/a64_base.py`
 Test runner: `tests/test_isa_a64_base.sh` (`make test-isa-a64-base`, pass `--full` for exhaustive bitmask & 200,000-word decode sweep).
+Sources audited: `src/a64_enc.asm`, `src/a64_dis.asm`.
 
 ## Tier / Extension Gating Policy
 

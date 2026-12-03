@@ -6,36 +6,49 @@
 - **Swarm Testing**: Each seed draws randomized feature/mutation probabilities (`valid_pct`, `mutate_pct`, `deep_pct`, `tight_cap_pct`, `extreme_pct`, `max_depth`) so different seeds hammer radically different input shapes.
 - **`PROT_NONE` Guard Pages & Async-Signal-Safe `SIGSEGV` Handler**: Five reusable `[PROT_NONE | RW | PROT_NONE]` `GuardSlot`s (`mmap` + `mprotect`) right-align slices and structs directly against an unreadable/unwritable page, catching 1-byte over-reads and over-writes immediately on a dedicated `sigaltstack`.
 - **Generic AArch64 ABI Canary Trampoline (`fuzz_abi_call`)**: Loads unique canaries into `x18..x28` and `d8..d15`, poisons caller-saved temps (`x9..x15`, `d16..d31`), and verifies `sp` plus every callee-saved register bit-for-bit on every call.
-- **Genuine Oracles (Zero Crash-Only Shortcuts)**: Ground-truth round-trips, algebraic identities (`M^T * normal_mat == I`), state-machine model checking (`GpuPool` overlap/alignment/100% coalescing), native SPIR-V 1.0 structural/merge-CFG verification, native PM4 Type-4/Type-7 odd-parity decoding, differential `./kyogre` vs `./bootstrap/kyogre` assembly/advise checking, and AArch64 `dis1 -> as -> dis2` fixed-point soundness checking.
+- **Genuine Oracles (Zero Crash-Only Shortcuts)**: Ground-truth round-trips, algebraic identities (`M^T * normal_mat == I`), state-machine model checking (`GpuPool` overlap/alignment/100% coalescing), native SPIR-V 1.0 structural/merge-CFG verification, Adreno `ir3` and AMD `rdna` lowering/alignment bounds checking, native PM4 Type-4/Type-7 odd-parity decoding, differential `./kyogre` vs `./bootstrap/kyogre` assembly/advise checking, and AArch64 `dis1 -> as -> dis2` fixed-point soundness checking.
 
 ---
 
-## Usage
+## Build & Usage
+
+`Makefile` builds `./kyogre_fuzz` as a freestanding AArch64 ELF64 binary (`./kyogre as --abi aapcs64 -I . tools/kyogre_fuzz/main.asm -o kyogre_fuzz`), and `make fuzz` verifies bit-identical determinism on `json` (`--seed 12345 --ops 200`) before running `--target all --seed 42`:
 
 ```bash
 make kyogre_fuzz
+make fuzz
 ./kyogre_fuzz --list
 ./kyogre_fuzz --target all --seed 42
 ./kyogre_fuzz --target dis_diff --seed 7777 --ops 1000
 ./kyogre_fuzz --target asm_diff --seed 2026 --op 69   # exact single-op replay
 ```
 
+### CLI Flags
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--list` | — | Print all registered targets and exit `0` |
+| `--target <name\|all>` | `all` | Run a single target or all registered targets |
+| `--seed <u64>` | `1` | Deterministic PRNG & swarm-profile seed |
+| `--ops <u64>` | per-target `default_ops` | Override the number of operations executed |
+| `--op <u64>` | — | Execute only the single operation index `<u64>` for exact O(1) replay |
+
 ## Registered Targets
 
-| Target | File | Oracle |
-| :--- | :--- | :--- |
-| `parse` | `t_parse.asm` | Ground-truth `u32`/`u64`/`i64`/`hex`/`f64`/`f32` round-trips, overflow/syntax negative oracle, `-0.0` & subnormals, mutated guard-page slices |
-| `json` | `t_json.asm` | Ground-truth `JsonWriter` → `json_validate`/`json_parse`/`json_skip_value`/DOM/`json_unescape_str` round-trip, UTF-16 surrogates, depth 64/65, tight `cap`, RFC 8259 negative oracle |
-| `material` | `t_material.asm` | `.kmat` text/binary unaligned round-trip, `mat_validate`, degenerate-vector GGX shading finiteness, `math3d` `M^T*N == I` + `dst==src` aliasing |
-| `image` | `t_image.asm` | `std/gfx/image.asm` QOI lossless round-trip across all opcodes, TGA 24/32-bit raw & RLE ground-truth, adversarial mutated/truncated guard-page streams |
-| `gltf` | `t_gltf.asm` | Valid GLB 2.0 hierarchy/extract/bake ground-truth + cyclic/OOB/`matrix`+TRS/alignment negative oracle + mutated GLB guard pages |
-| `gpu_mem` | `t_gpu_mem.asm` | `GpuPool`/`GpuArena` state-machine model checker (overlap, alignment, double-free, negative ops, 100% coalescing to 1 free block) |
-| `gpu_ir` | `t_gpu_ir.asm` | Structured + raw random `ShaderIr` → `ir3` + `spirv` lowering + native SPIR-V 1.0 structural/merge-CFG validator + tight `cap` |
-| `gpu_pm4` | `t_gpu_pm4.asm` | `GfxDrawDesc` + `Pm4Stream` atomic rollback on tight `cap` + native PM4 Type-4/Type-7 odd-parity packet decoder |
-| `asm_diff` | `t_cli.asm` | Structured + mutated AArch64/x86-64 `.asm` → `./kyogre` vs `./bootstrap/kyogre` crash/hang/exit-class/byte parity + `dis` check |
-| `shader_asm` | `t_cli.asm` | Structured + mutated `shader compute/vertex/fragment` → `./kyogre as` (`adreno_a7xx`/`spirv10`/`shader_ir`) crash/hang fuzzer |
-| `advise_diff` | `t_cli.asm` | Structured + mutated contract/frame `.asm` → `./kyogre advise --contracts` vs `./bootstrap/kyogre` parity |
-| `dis_diff` | `t_cli.asm` | Random 32-bit AArch64 words → `dis1 -> as -> dis2` fixed-point soundness oracle (+ x86 crash/hang check) |
+| Target | File | Default Ops | Oracle |
+| :--- | :--- | ---: | :--- |
+| `parse` | `t_parse.asm` | 2000 | Ground-truth `u32`/`u64`/`i64`/`hex`/`f64`/`f32` round-trips, overflow/syntax negative oracle, `-0.0` & subnormals, mutated guard-page slices |
+| `json` | `t_json.asm` | 1500 | Ground-truth `JsonWriter` → `json_validate`/`json_parse`/`json_skip_value`/DOM/`json_unescape_str` round-trip, UTF-16 surrogates, depth 64/65, tight `cap`, RFC 8259 negative oracle |
+| `material` | `t_material.asm` | 1500 | `.kmat` text/binary unaligned round-trip, `mat_validate`, degenerate-vector GGX shading finiteness, `math3d` `M^T*N == I` + `dst==src` aliasing |
+| `image` | `t_image.asm` | 1500 | `std/gfx/image.asm` QOI lossless round-trip across all opcodes, TGA 24/32-bit raw & RLE ground-truth, adversarial mutated/truncated guard-page streams |
+| `gltf` | `t_gltf.asm` | 1000 | Valid GLB 2.0 hierarchy/extract/bake ground-truth + cyclic/OOB/`matrix`+TRS/alignment negative oracle + mutated GLB guard pages |
+| `gpu_mem` | `t_gpu_mem.asm` | 500 | `GpuPool`/`GpuArena` state-machine model checker (overlap, alignment, double-free, negative ops, 100% coalescing to 1 free block) |
+| `gpu_ir` | `t_gpu_ir.asm` | 1000 | Structured + raw random `ShaderIr` → `ir3` + `spirv` + `amd/rdna` lowering, native SPIR-V 1.0 structural/merge-CFG validator, 256B RDNA/`ir3` alignment & register/unit bounds, tight `cap` |
+| `gpu_pm4` | `t_gpu_pm4.asm` | 1500 | `GfxDrawDesc` + `Pm4Stream` atomic rollback on tight `cap` + native PM4 Type-4/Type-7 odd-parity packet decoder |
+| `asm_diff` | `t_cli.asm` | 80 | Structured + mutated AArch64/x86-64 `.asm` → `./kyogre` vs `./bootstrap/kyogre` crash/hang/exit-class/byte parity + `dis` check |
+| `shader_asm` | `t_cli.asm` | 80 | Structured + mutated `shader compute/vertex/fragment` → `./kyogre as` (`adreno_a7xx`/`spirv10`/`shader_ir`) crash/hang fuzzer |
+| `advise_diff` | `t_cli.asm` | 80 | Structured + mutated contract/frame `.asm` → `./kyogre advise --contracts` vs `./bootstrap/kyogre` parity |
+| `dis_diff` | `t_cli.asm` | 120 | Random 4..64B machine code → `./kyogre dis` vs `./bootstrap/kyogre dis` exit parity + AArch64 `dis1 -> as -> dis2` fixed-point soundness oracle (+ x86 crash/hang check) |
 
 ## Extending with a New Target
 
