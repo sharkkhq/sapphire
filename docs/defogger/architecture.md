@@ -1,4 +1,4 @@
-# kdb: a freestanding debugger and execution-history architecture
+# Defogger: a freestanding debugger and execution-history architecture
 
 **Investigation date:** 2026-11-30, America/Chicago.  
 **Status:** architecture proposal, not an implementation or a claim of hardware availability.  
@@ -10,7 +10,7 @@ Build **one state/query/control API, one native binary wire protocol, and adapte
 
 The target stub is a bounded, allocation-free monitor; the host owns indexing, disassembly, decoding, scripting, differential analysis, and presentation. A headless command interface and a TUI precede a Wayland front end. Trace data is immutable and append-only; indexes, summaries, and query materializations are disposable derivatives. Default to inspection, with explicit capture policies and visible observer effects.
 
-**Important impossibility boundary:** zero observable influence, complete instruction/device tracing, and arbitrary real-world deterministic replay cannot all be guaranteed simultaneously. Stopping a core changes timing; `INT3` changes code bytes; watchpoints occupy architectural debug state; reading some MMIO acknowledges interrupts; CPU tracing cannot see all DMA or PCIe traffic. kdb must expose those facts instead of promising invisible omniscience.
+**Important impossibility boundary:** zero observable influence, complete instruction/device tracing, and arbitrary real-world deterministic replay cannot all be guaranteed simultaneously. Stopping a core changes timing; `INT3` changes code bytes; watchpoints occupy architectural debug state; reading some MMIO acknowledges interrupts; CPU tracing cannot see all DMA or PCIe traffic. Defogger must expose those facts instead of promising invisible omniscience.
 
 ## 0. Repository facts and architectural constraints
 
@@ -19,7 +19,7 @@ The following are observations from this checkout, not assumptions from the proj
 | Evidence inspected | Consequence |
 |---|---|
 | `src/kyogre.asm:1–44` rejects non-AArch64 host assembly and manually emits an AArch64 Linux ELF64. The root `Makefile` assembles two AArch64 stages and executes them. | The assembler's **implementation architecture** is not its output target. On this x86-64 host, running the existing assembler needs working AArch64 binfmt emulation or explicit `qemu-aarch64`. Do not assume `--arch x86` makes the assembler itself native x86-64. |
-| `src/x86_dis.asm` and `src/a64_dis.asm` are AArch64 implementations, integrated with assembler-side state/output helpers. | Cannot directly import their machine code into an x86-64 kdb. Initially consume existing listings; then extract portable tables and write native decoder engines, or explicitly port routines. This is a material M0/M1 cost. |
+| `src/x86_dis.asm` and `src/a64_dis.asm` are AArch64 implementations, integrated with assembler-side state/output helpers. | Cannot directly import their machine code into an x86-64 Defogger. Initially consume existing listings; then extract portable tables and write native decoder engines, or explicitly port routines. This is a material M0/M1 cost. |
 | `src/kyogre.asm` defines `Stmt` with `file`, `line`, `mod_id`, `scope`, `bits`, `offset`, `size_b`, `src_reg`, `frame_id`, `sugar`, and `mech_call`. `src/core_emit.asm:2379+` emits source-aware listings and region transitions. | Good starting material for provenance, but not a ready-made stable binary debug-info API. Preserve these relationships after final relaxation/GC. |
 | `src/core_emit.asm:2600+` limits displayed instruction-byte columns; listings can abbreviate long encodings. | A listing is a source-location hint, not an authoritative source of all instruction bytes. Read actual ELF/raw bytes and verify file identity. |
 | `docs/assembly-guidance.md` specifies defined/preserved/unspecified/undefined contract states and source-machine-effect links. | Runtime validation must match existing contract semantics; snapshots alone cannot prove input definedness. |
@@ -33,7 +33,7 @@ The following are observations from this checkout, not assumptions from the proj
 
 ### 0.1 Invariants and explicit meanings
 
-1. **Pure assembly product:** every shipped kdb executable, stub, decoder compiler, script interpreter, codec, and optional QEMU plugin is Kyogre assembly. No libc, C startup, C/C++ runtime, dlopen-based host extension system, JIT language runtime, or third-party UI runtime. External QEMU/GDB/SSH programs can be test tools or remote peers; they are not embedded kdb runtime components.
+1. **Pure assembly product:** every shipped Defogger executable, stub, decoder compiler, script interpreter, codec, and optional QEMU plugin is Kyogre assembly. No libc, C startup, C/C++ runtime, dlopen-based host extension system, JIT language runtime, or third-party UI runtime. External QEMU/GDB/SSH programs can be test tools or remote peers; they are not embedded Defogger runtime components.
 2. **Bare-metal capable:** `core/`, `trace/`, `decode/`, and `script/` do not issue OS calls. Platform modules provide memory, storage, time, transport, and input. A remote host can do heavyweight analysis for a tiny bare-metal target.
 3. **Deterministic analysis:** same canonical trace + description/provenance versions + command/script + options gives the same ordered results, independent of worker count. Avoid hash-order output and floating-point-dependent comparisons; use integer/rational time conversion.
 4. **Capture reality is not deterministic:** live timestamps, scheduling, external packets, and loss vary. Deterministic capture/replay is a separately negotiated mode, with an explicit supported execution envelope.
@@ -124,9 +124,9 @@ All front ends call the same methods: `targets`, `describe`, `stop`, `resume`, `
 
 **Choose both, with one semantic contract:**
 
-* **KDP (kdb Debug Protocol)** is the only native protocol used between kdb components. Same event batches on wire and disk; multiplex low-latency control, asynchronous stop notifications, bulk memory, trace streaming, and description tables.
+* **KDP (Defogger Debug Protocol)** is the only native protocol used between Defogger components. Same event batches on wire and disk; multiplex low-latency control, asynchronous stop notifications, bulk memory, trace streaming, and description tables.
 * **RSP client adapter** is an early priority. Connect to QEMU, OpenOCD, J-Link GDB Server, and gdbserver using their advertised features. This avoids reimplementing JTAG/SWD/vendor probe transports. Product compatibility depends on target/server capability, versions, and licenses.
-* **RSP server/gateway** on the host later lets GDB/LLDB inspect a live kdb target or recorded state. The tiny stub need not carry both parsers. An optional minimal RSP-only stub build can be useful on existing deployments, but is not the native streaming design.
+* **RSP server/gateway** on the host later lets GDB/LLDB inspect a live Defogger target or recorded state. The tiny stub need not carry both parsers. An optional minimal RSP-only stub build can be useful on existing deployments, but is not the native streaming design.
 * Do not claim a QEMU/OpenOCD peer speaks KDP. The host adapts it. Do not force GPU waves into RSP CPU-thread records or hide packet streams in console `O` packets.
 
 RSP first subset: `qSupported`, packet-size negotiation, checksums/escaping/acks then no-ack if supported, `?`, `g/p`, `m`, `c/s` or `vCont`, `H`, thread enumeration, stop replies, `Z0/Z1/Z2/Z3/Z4` as available, `z`, detach, target XML via `qXfer:features:read`, and bounded memory-map queries. `g` can be a large or incomplete register block; preserve unavailable-register notation. Do not advertise packets not implemented. Binary memory reads and reverse `bs/bc` are negotiated extensions. Implement a bounded XML subset with no external entities or network resolution; allow only peer-provided feature includes with depth/byte limits. Unknown feature descriptions remain inspectable as raw registers.
@@ -209,7 +209,7 @@ Passive calibration uses existing timestamp pairs or analyzer correlations. Addi
 
 Events within overlapping uncertainty intervals are **not physically totally ordered**. Causal edges (queue order, fences, interrupt dispatch, submission/completion) can establish order independently of clocks. Display ties deterministically by IDs, labeled “display order,” not “actual order.” Never use approximate global time to deliver replay signals; replay uses logical positions and recorded scheduling.
 
-Perfetto's timestamp clock IDs and `ClockSnapshot` graph are useful prior art [S10]. Keep explicit clock identities in kdb exports; do not collapse uncalibrated clocks into falsely precise CPU nanoseconds.
+Perfetto's timestamp clock IDs and `ClockSnapshot` graph are useful prior art [S10]. Keep explicit clock identities in Defogger exports; do not collapse uncalibrated clocks into falsely precise CPU nanoseconds.
 
 ### 2.3 On-disk format: KTR v1
 
@@ -290,7 +290,7 @@ Choose keyframes by target reconstruction work and storage budget, not simply �
 
 | Prior art | Adopt | Do not assume |
 |---|---|---|
-| **WinDbg TTD** | Separate authoritative `.run` and rebuildable `.idx`; explicit logical positions, fragments/gaps, precomputation for fast queries [S8]. kdb similarly separates KTR evidence from KIDX acceleration. | Public APIs/concepts are not a portable specification of every proprietary on-disk detail. Do not clone an undocumented format. Its single-process model is not a whole-device transaction model. |
+| **WinDbg TTD** | Separate authoritative `.run` and rebuildable `.idx`; explicit logical positions, fragments/gaps, precomputation for fast queries [S8]. Defogger similarly separates KTR evidence from KIDX acceleration. | Public APIs/concepts are not a portable specification of every proprietary on-disk detail. Do not clone an undocumented format. Its single-process model is not a whole-device transaction model. |
 | **Perfetto** | Streamable repeated protobuf `TracePacket`s, clock snapshots, interning, source sequences/loss handling, columnar query architecture [S9–S12]. Provide pure-assembly protobuf-wire export for a bounded set of slices, counters, flows, clocks, and metadata. | A Perfetto trace is not a CPU-memory replay log, and opening a huge trace in a trace processor can require ingestion/indexing. Its capture documentation explicitly optimizes write throughput, not lowest read latency. |
 | **Pernosco** | Treat history as a database: “all writes,” “all calls,” “last producer,” source queries, precompute selected histories [S7]. | Instantaneous browsing does not mean zero precomputation, complete hardware visibility, or a tiny database. Materialize expensive indexes on demand and display readiness. |
 | **Tracy** | Responsive linked CPU/GPU lanes, remote telemetry, scope/counter correlation and context-switch views [S13]. | Application instrumentation and GPU timestamp scopes are not instruction/wave execution evidence. |
@@ -414,7 +414,7 @@ Runtime checks complement static proofs; they do not rebrand finite observations
 
 Use a shared, versioned contract record: stable function/entry/exit IDs, GP/vector/flag bit-range inputs/outputs/clobbers, stack_max/net semantics, noreturn, CPU tier requirements, direct-call links, analysis coverage/unknown effects, and code hash. Export static results as `proven/refuted/unproven` with explanation and source references. Runtime status is separately `observed-ok/violation/inconclusive/not-observed`.
 
-Do not silently expand the current language into arbitrary pre/postconditions. Optional value predicates and buffer assertions belong in kdb scripts or a separately specified future extension.
+Do not silently expand the current language into arbitrary pre/postconditions. Optional value predicates and buffer assertions belong in Defogger scripts or a separately specified future extension.
 
 ### 5.2 Entry/exit checking
 
@@ -453,7 +453,7 @@ An offline violation includes activation ID, offending register bits/stack offse
 
 ### 6.1 Recommendation
 
-Start with **KHD v1: ordinary Kyogre `.asm` files emitting typed, self-relative records**, with a shared `tools/kdb/desc/schema.asm` and an assembly validator/packer. No new parser in the assembler, no executable device scripts in the decoder, and no XML/YAML runtime dependency. Existing `struct`, `enum`, constants, assertions, imports, parameterized regions, and explicit data emission are sufficient.
+Start with **KHD v1: ordinary Kyogre `.asm` files emitting typed, self-relative records**, with a shared `tools/defogger/desc/schema.asm` and an assembly validator/packer. No new parser in the assembler, no executable device scripts in the decoder, and no XML/YAML runtime dependency. Existing `struct`, `enum`, constants, assertions, imports, parameterized regions, and explicit data emission are sufficient.
 
 Human-friendly `device/register/packet/encoding` sugar can be specified later as mechanical lowering to the same records, but is not required for bootstrap. Keep numeric constants reusable by existing emitter modules; do not create an inconsistent second `PM4_*` universe.
 
@@ -471,7 +471,7 @@ Expressions are a bounded non-Turing-complete VM: constants, captured-field load
 
 ### 6.3 Concrete ordinary-Kyogre syntax
 
-The following is an illustrative **table layout using existing source syntax**, with schema-local record sizes. It is not a claim that kdb modules already exist. Offsets in records are relative to `description`; fields deliberately use fixed integers rather than host pointers.
+The following is an illustrative **table layout using existing source syntax**, with schema-local record sizes. It is not a claim that Defogger modules already exist. Offsets in records are relative to `description`; fields deliberately use fixed integers rather than host pointers.
 
 ```asm
 bits 64
@@ -609,7 +609,7 @@ The synthetic MMIO example does not encourage reading unknown registers. An unkn
 
 ### 6.4 Compilation and lookup
 
-Build a raw descriptor with Kyogre; `kdb desc check/pack` (assembly implementation) validates:
+Build a raw descriptor with Kyogre; `defogger desc check/pack` (assembly implementation) validates:
 
 * Offsets/sizes/count arithmetic, strings, field overlap, enum widths, address units, bank/array bounds, and access-policy completeness.
 * Variant overlap/priority, ambiguous packet masks, deterministic automaton transitions, expression stack/step bounds, and nested-stream cycles.
@@ -645,7 +645,7 @@ Supported primitives: literals, strings, `dup/drop/swap`, `+ - & | ^ << >>`, `= 
 
 ### 7.2 Proposed syntax samples
 
-These are a proposed kdb command language, not existing Kyogre directives. Braces contain postfix expressions; multiword commands are parsed by the command dispatcher.
+These are a proposed Defogger command language, not existing Kyogre directives. Braces contain postfix expressions; multiword commands are parsed by the command dispatcher.
 
 ```text
 # Live inspection: no inferior expression evaluation.
@@ -753,10 +753,10 @@ Benchmarks report p50/p95/p99, cold/warm states, trace/index sizes, visible lane
 
 ### 9.1 Proposed layout
 
-Choose **`tools/kdb/`**, consistent with `tools/kyogre_fuzz/`; output binary can remain root `kdb` without colliding with a source directory.
+Choose **`tools/defogger/`**, consistent with `tools/kyogre_fuzz/`; output binary can remain root `defogger` without colliding with a source directory.
 
 ```text
-tools/kdb/
+tools/defogger/
   main.asm                    # host composition / ELF entry
   api/{target,event,query}.asm # zero-byte structs, IDs, contracts
   core/{session,state,cursor,capability,effects}.asm
@@ -794,12 +794,12 @@ tools/kdb/
     board/{pc_uart,qemu_virt_uart}.asm
   adapters/qemu/{plugin_abi,plugin}.asm
   build.mk
-tests/kdb/
+tests/defogger/
   fixtures/{cpu,contracts,packets,protocols,traces,scripts,bare}
   golden/                     # small reviewed canonical source/binary expectations
   test_{core,ptrace,rsp,trace,decode,script,replay,diff,bare}.sh
   bench_navigation.sh
-docs/kdb/{architecture,protocol,trace,descriptions,commands}.md
+docs/defogger/{architecture,protocol,trace,descriptions,commands}.md
 src/debug_info.asm            # future narrow assembler metadata export
 ```
 
@@ -812,37 +812,37 @@ Not every listed file needs to exist at M0; create modules at their delivery mil
 * Host architecture code is selected with `if_arch` and existing ABI import conventions. Target ISA decoding is **data selection**, not `if_arch`: an x86-64 host must decode AArch64 and GPUs in the same process.
 * Front ends depend on command/view APIs, never ptrace/device internals. Capture does not call UI. Replay never owns a live-device handle by accident.
 * Schemas/IDs are centrally reviewed; descriptions and per-ISA tables are independently implementable. Avoid editing a monolithic `main.asm` for every field/table addition.
-* Do not move all assembler internals into kdb. Extract stable shared tables through a narrow reviewed boundary; preserve assembler self-host determinism.
+* Do not move all assembler internals into Defogger. Extract stable shared tables through a narrow reviewed boundary; preserve assembler self-host determinism.
 
 ### 9.3 Makefile integration proposal
 
-Add a small optional `include tools/kdb/build.mk` and `.PHONY` entries. Proposed invocations:
+Add a small optional `include tools/defogger/build.mk` and `.PHONY` entries. Proposed invocations:
 
 ```text
-make kdb                   # build native-host freestanding CLI/TUI
-make test-kdb              # deterministic CPU/unit/fixture tests; no GPU/display
-make test-kdb-bare         # headless QEMU TCG, explicit installed dependency
-make test-kdb-replay       # version-pinned QEMU/controlled native tests
-make bench-kdb            # opt-in substantial disk/CPU work
-make kdb-stub-x64 kdb-stub-a64
-make kdb-wayland           # optional binary build, not a request to open a window
+make defogger                   # build native-host freestanding CLI/TUI
+make test-defogger              # deterministic CPU/unit/fixture tests; no GPU/display
+make test-defogger-bare         # headless QEMU TCG, explicit installed dependency
+make test-defogger-replay       # version-pinned QEMU/controlled native tests
+make bench-defogger             # opt-in substantial disk/CPU work
+make defogger-stub-x64 defogger-stub-a64
+make defogger-wayland           # optional binary build, not a request to open a window
 ```
 
 Use `KYOGRE ?= ./kyogre`, `KYOGRE_RUN ?=` and `KDB_ABI ?= sysv_x64`; native x86-64 assembly command conceptually:
 
 ```make
 $(KYOGRE_RUN) $(KYOGRE) as --abi $(KDB_ABI) --gc -I . \
-    tools/kdb/main.asm -o build/kdb/kdb --map build/kdb/kdb.map \
-    --list build/kdb/kdb.lst
+    tools/defogger/main.asm -o build/defogger/defogger --map build/defogger/defogger.map \
+    --list build/defogger/defogger.lst
 ```
 
-`make kdb` publishes/copies the executable to root `kdb` only after a successful build. Native host and target stub ABI/platform settings are distinct.
+`make defogger` publishes/copies the executable to root `defogger` only after a successful build. Native host and target stub ABI/platform settings are distinct.
 
-**Preflight matters:** do not make a phony “ensure assembler” target silently rebuild the current AArch64 toolchain while others are working. Require a usable supplied assembler, or explicitly request existing `make kyogre` as a separate user action. On this host, `make kdb KYOGRE_RUN=qemu-aarch64` is a supported build-tool route if QEMU is installed. C17 bootstrap can create the assembler in an explicit bootstrap workflow, but is not linked into kdb and must not be a hidden product dependency.
+**Preflight matters:** do not make a phony “ensure assembler” target silently rebuild the current AArch64 toolchain while others are working. Require a usable supplied assembler, or explicitly request existing `make kyogre` as a separate user action. On this host, `make defogger KYOGRE_RUN=qemu-aarch64` is a supported build-tool route if QEMU is installed. C17 bootstrap can create the assembler in an explicit bootstrap workflow, but is not linked into Defogger and must not be a hidden product dependency.
 
 Use direct ELF templates like existing freestanding programs for the initial executable, or `--format elf64-obj` plus a linker with no startup/default libraries. Neither needs a C compiler/runtime. Verify no `PT_INTERP`/`DT_NEEDED`, correct ISA/entry, expected sections, and no undefined libc symbols. Preserve explicit non-executable stacks/data where supported by the selected ELF composition.
 
-No build commands were executed for this report. Future builds/tests should write only designated `build/kdb/` artifacts; this investigation itself leaves the checkout unchanged.
+No build commands were executed for this report. Future builds/tests should write only designated `build/defogger/` artifacts; this investigation itself leaves the checkout unchanged.
 
 ### 9.4 Tests and safety gates
 
@@ -856,11 +856,11 @@ No build commands were executed for this report. Future builds/tests should writ
 
 **Replay:** record/replay selected single-core QEMU virtual-machine fixtures twice, compare logical event/state hashes, then reverse to stores/faults/syscall-like boundaries; corrupt/drop an input and require a detected mismatch. Pin machine, CPU model, firmware, disk baseline, QEMU and plugin ABI versions. Disable auto-added devices/network; isolate all replay output. Single-CPU replay first; never assume arbitrary SMP replay support.
 
-**GPU without GPU access:** golden PM4/Adreno/SPIR-V bytes assembled from existing constants, synthetic queue/fence/wave records, captured files supplied by their owner, code-version/provenance tests, malformed nested streams, generation-specific decoding, and differential synthetic dispatches. Physical capture/replay is a separate manual, exclusive-machine test target with an explicit safety checklist. It is not a dependency of `test-kdb`.
+**GPU without GPU access:** golden PM4/Adreno/SPIR-V bytes assembled from existing constants, synthetic queue/fence/wave records, captured files supplied by their owner, code-version/provenance tests, malformed nested streams, generation-specific decoding, and differential synthetic dispatches. Physical capture/replay is a separate manual, exclusive-machine test target with an explicit safety checklist. It is not a dependency of `test-defogger`.
 
 **Scale/performance:** synthetic generator in assembly; genuinely write/read 1e9 varied events only in opt-in benchmarks; small deterministic smoke counterpart in CI. Measure RSS/cache budgets, indexes, chunk loss/recovery, O(viewport) work counters, p95/p99 navigation, cancellation, and control-priority during trace floods.
 
-**Determinism:** assemble twice and compare bytes; run parser/query/script tests with different worker counts and compare canonical output; fixed seeds for fuzz generators; packet/replay inputs content-addressed; explicit failure rather than a “pass” when a required backend is unavailable. Generic `test-kdb` may report optional integration skips, but milestone acceptance cannot count a skipped essential test as passed.
+**Determinism:** assemble twice and compare bytes; run parser/query/script tests with different worker counts and compare canonical output; fixed seeds for fuzz generators; packet/replay inputs content-addressed; explicit failure rather than a “pass” when a required backend is unavailable. Generic `test-defogger` may report optional integration skips, but milestone acceptance cannot count a skipped essential test as passed.
 
 ## 10. Phased roadmap and independent implementation lanes
 
@@ -887,7 +887,7 @@ Freeze small schema documents and `api/` records first. Assign ownership boundar
 | Lane | Owned files / work | Inputs / integration boundary |
 |---|---|---|
 | A: native control | `target/linux/`, `platform/linux/`, native integration fixtures | Target API, register IDs, effect/stop semantics |
-| B: trace database | `trace/`, `tests/kdb/*trace*`, navigation benchmarks | Event schema, address/entity IDs; mock captures sufficient |
+| B: trace database | `trace/`, `tests/defogger/*trace*`, navigation benchmarks | Event schema, address/entity IDs; mock captures sufficient |
 | C: metadata + CPU decode | `src/debug_info.asm` and narrow emit hook; `provenance/`; separate decoder files per target ISA | `.kdbg` schema, shared immutable ISA tables; one owner for any assembler hook |
 | D: remote bare metal | `stub/x86_64/`, `stub/aarch64/`, `stub/common/`; host KDP framing owner agreed once | KDP target API; per-ISA stub implementers edit separate files |
 | E: RSP and external interop | `target/rsp/`, `adapters/qemu/`, recorded protocol fixtures | Target API; plugin ABI version independent of KDP |
@@ -895,7 +895,7 @@ Freeze small schema documents and `api/` records first. Assign ownership boundar
 | G: analysis | `contract/`, `script/`, `diff/` with distinct sub-owners | Snapshot/query/provenance APIs; golden fixtures, not ptrace internals |
 | H: front ends | `ui/tui*`, later `ui/wayland*` and widgets | View model + asynchronous query API; mock models from day one |
 
-Avoid simultaneous edits to root `Makefile`, `src/kyogre.asm`, enum/ID registries, and common KDP/KTR schema files. Use `tools/kdb/build.mk`, separate composition regions, reserved versioned extension namespaces, and a single integration owner for shared hooks. Parallelism is not permission to evolve incompatible trace/provenance schemas independently.
+Avoid simultaneous edits to root `Makefile`, `src/kyogre.asm`, enum/ID registries, and common KDP/KTR schema files. Use `tools/defogger/build.mk`, separate composition regions, reserved versioned extension namespaces, and a single integration owner for shared hooks. Parallelism is not permission to evolve incompatible trace/provenance schemas independently.
 
 ### 10.2 Milestone exit rules
 
@@ -929,7 +929,7 @@ Major risks:
 
 ## 12. Sources and what was actually borrowed
 
-Public sources consulted on 2026-11-30. These references support the architectural comparisons, not unmeasured kdb performance claims. Live `master/main` source links are moving targets; implementation work should pin tested revisions.
+Public sources consulted on 2026-11-30. These references support the architectural comparisons, not unmeasured Defogger performance claims. Live `master/main` source links are moving targets; implementation work should pin tested revisions.
 
 * **[S1] GDB Remote Serial Protocol:** <https://sourceware.org/gdb/download/onlinedocs/gdb.html/Remote-Protocol.html>; vendor packet naming/queries: <https://sourceware.org/gdb/current/onlinedocs/gdb.html/General-Query-Packets.html>. Interoperability and negotiation.
 * **[S2] GDB target descriptions:** <https://sourceware.org/gdb/current/onlinedocs/gdb.html/Target-Descriptions.html>. XML register/feature descriptions; GDB itself uses Expat, but a bounded independent consumer does not need to.
@@ -945,7 +945,7 @@ Public sources consulted on 2026-11-30. These references support the architectur
 * **[S11] Perfetto trace processor architecture:** <https://perfetto.dev/docs/design-docs/trace-processor-architecture>. Incremental import/tokenize/sort/columnar query architecture.
 * **[S12] Perfetto wire schema:** <https://github.com/google/perfetto/blob/main/protos/perfetto/trace/trace.proto>; <https://github.com/google/perfetto/blob/main/protos/perfetto/trace/trace_packet.proto>. Streamable repeated packets, rather than a mandatory whole-file in-memory object.
 * **[S13] Tracy:** <https://github.com/wolfpld/tracy>; technical manual linked from its README. Remote CPU/GPU telemetry, allocations, locks, context switches, interactive profiling views.
-* **[S14] Undo comparison:** <https://undo.io/resources/undo-vs-rr>. Vendor explanation of DBT versus PMU/ptrace-based replay and snapshot/re-execution. Performance figures are product/workload-specific claims, not used as kdb estimates.
+* **[S14] Undo comparison:** <https://undo.io/resources/undo-vs-rr>. Vendor explanation of DBT versus PMU/ptrace-based replay and snapshot/re-execution. Performance figures are product/workload-specific claims, not used as Defogger estimates.
 * **[S15] magic-trace:** <https://github.com/janestreet/magic-trace>. Intel PT ring-triggered control-flow visualization, documented platform limits and 2–10% overhead range.
 * **[S16] Ghidra SLEIGH:** <https://ghidra.re/ghidra_docs/languages/html/sleigh.html>. Declarative decode/display/context and p-code semantics separation.
 * **[S17] Mesa rules-ng documentation:** <https://cgit.freedesktop.org/mesa/mesa/plain/src/freedreno/registers/rules-fd.txt>; directory: <https://cgit.freedesktop.org/mesa/mesa/tree/src/freedreno/registers>; example upstream rnndb: <https://github.com/envytools/envytools/blob/master/rnndb/fifo/nv_object.xml>. Domains, fields, enums, arrays, variants, symbolic translation. Hardware context: <https://docs.mesa3d.org/drivers/freedreno.html>.
@@ -954,7 +954,7 @@ Public sources consulted on 2026-11-30. These references support the architectur
 * **[S20] CMSIS-SVD:** <https://arm-software.github.io/CMSIS_5/SVD/html/svd_Format_pg.html>. Device/peripheral/register/field/enumeration model, addressable units, permissions and access side effects.
 * **[S21] Kaitai Struct:** <https://kaitai.io/>. Declarative binary layouts, dependent structured parsing and generated-parser approach; used as design inspiration, not a runtime dependency.
 * **[S22] Gforth introduction to stacks/postfix:** <https://www.complang.tuwien.ac.at/forth/gforth/Docs-html/Stacks-and-Postfix-notation.html>. Stack-language implementation model; not a proposal to embed Gforth.
-* **[S23] RAD Debugger:** <https://github.com/EpicGames/raddebugger>; project technical README: <https://raw.githubusercontent.com/EpicGames/raddebugger/master/README.md>. Native debugger UX and conversion to a query-friendly dedicated debug-info representation. kdb borrows the fast native-view/materialized-metadata direction, not RAD's implementation language or platform assumptions.
+* **[S23] RAD Debugger:** <https://github.com/EpicGames/raddebugger>; project technical README: <https://raw.githubusercontent.com/EpicGames/raddebugger/master/README.md>. Native debugger UX and conversion to a query-friendly dedicated debug-info representation. Defogger borrows the fast native-view/materialized-metadata direction, not RAD's implementation language or platform assumptions.
 
 ## Final recommendation
 

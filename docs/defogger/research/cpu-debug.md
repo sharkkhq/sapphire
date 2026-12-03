@@ -1,4 +1,4 @@
-# kdb CPU-debugging engineering investigation
+# Defogger CPU-debugging engineering investigation
 
 **Date:** 2026-11-30. **Target project:** Kyogre; pure-assembly debugger with Linux-hosted and bare-metal/remote backends. **Investigation scope:** CPU facilities only.
 
@@ -704,8 +704,8 @@ QEMU `virt` normally needs an explicit 64-bit CPU model. `secure=on` and `virtua
 
 ### 10.1 Two roles, one common target abstraction
 
-* **kdb as RSP client:** connect to QEMU system/user gdbstub, OpenOCD, J-Link GDB Server, existing embedded stubs, or a remote kdb server. This gets AArch64 guest debugging on the current x86 host quickly.
-* **kdb bare-metal stub as RSP server:** expose the same register/memory/run-control model to kdb, ordinary GDB and compatible IDEs.
+* **Defogger as RSP client:** connect to QEMU system/user gdbstub, OpenOCD, J-Link GDB Server, existing embedded stubs, or a remote Defogger server. This gets AArch64 guest debugging on the current x86 host quickly.
+* **Defogger bare-metal stub as RSP server:** expose the same register/memory/run-control model to Defogger, ordinary GDB and compatible IDEs.
 * Native ptrace, in-process cooperative hooks, RSP client, and own stub share a capability-oriented internal interface: read/write memory, enumerate/get/set register banks, run/stop/step, break/watch, thread/vCPU enumeration, optional trace/history/replay.
 * RSP is the lowest common debugger protocol, **not** proof every server has the same watchpoint count, target-description completeness or reverse capabilities.
 
@@ -825,4 +825,4 @@ Primary architecture references were preferred. AMD APM and Intel SDM PDF sectio
 * **[G2] Stop replies and negotiation**: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Stop-Reply-Packets.html ; https://sourceware.org/gdb/current/onlinedocs/gdb.html/General-Query-Packets.html .
 * **[G3] Target description format**, Appendix G §G.2: https://sourceware.org/gdb/current/onlinedocs/gdb.html/Target-Description-Format.html ; required standard features https://sourceware.org/gdb/current/onlinedocs/gdb.html/Standard-Target-Features.html .
 
-**Verification boundary:** this is a CPU capability/design investigation, not a tested kdb implementation. Local measured results establish a useful unprivileged starting point. ARM hardware, Intel hardware, physical bare-metal boot, SMP stubs, complete native replay and QEMU replay integration still need their own controlled acceptance tests.
+**Verification boundary:** this is a CPU capability/design investigation, not a tested Defogger implementation. Local measured results establish a useful unprivileged starting point. ARM hardware, Intel hardware, physical bare-metal boot, SMP stubs, complete native replay and QEMU replay integration still need their own controlled acceptance tests.

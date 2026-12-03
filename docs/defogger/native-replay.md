@@ -1,6 +1,6 @@
-# kdb Native Record/Replay (`kdbrr`) on AMD Zen 4
+# Defogger Native Record/Replay (`defogger-rr`) on AMD Zen 4
 
-Pure Kyogre x86-64 assembly implementation of an rr-style deterministic record/replay engine (`kdbrr`), implementing `docs/kdb/architecture.md` §3.2–§3.3 and `docs/kdb/research/cpu-debug.md` §1.3–§1.4, §5, §8.
+Pure Kyogre x86-64 assembly implementation of an rr-style deterministic record/replay engine (`defogger-rr`), implementing `docs/defogger/architecture.md` §3.2–§3.3 and `docs/defogger/research/cpu-debug.md` §1.3–§1.4, §5, §8.
 
 ## 1. Architecture and Module Layout
 
@@ -8,36 +8,36 @@ All code is pure freestanding x86-64 Kyogre assembly (~32 KiB W^X ELF64 binary, 
 
 | File | Role |
 |---|---|
-| `tools/kdb/replay/native.asm` | Standalone CLI driver `kdbrr` (`record`, `replay`, `check`) |
-| `tools/kdb/replay/native/abi.asm` | Layer 0 Linux ABI constants, `RrManifest` (448 B), `RrRecordHdr` (288 B), `RrThread` (128 B), `RrIoUring` (1152 B), `RrSkidStats` |
-| `tools/kdb/replay/native/sys.asm` | Thin syscall helpers not in `tools/kdb/platform/linux/sys.asm` (`personality`, `prctl`, `arch_prctl`, `process_vm_writev`, `ioctl`, `fcntl`, `mkdirat`, `read/write/openat/close/getpid`) |
-| `tools/kdb/platform/linux/io.asm` | Shared stdout formatting & `sha256_file` helper (reused directly now that module aliases are lexically scoped) |
-| `tools/kdb/replay/native/mem.asm` | `PTRACE_GETREGSET`/`SETREGSET` (`NT_PRSTATUS`), `PTRACE_GETSIGINFO`, `process_vm_readv`/`writev` with `POKETEXT` fallback, `/proc/<tid>/maps` CRC32C, `NT_X86_XSTATE` hashing, post-`execve` CPUID faulting & vDSO patching |
-| `tools/kdb/replay/native/perf.asm` | Zen 4 Retired Conditional Branch PMU counter (`PERF_TYPE_RAW`, `config=0x5100D1`, `pinned`, `exclude_kernel`, `exclude_hv`, optional `sigtrap=1`) |
-| `tools/kdb/replay/native/syscalls.asm` | Whitelisted syscall classifier (`EMULATE` / `EXEC_REPLAY` / `REFUSE`), FD-kind-aware I/O routing, and per-syscall kernel output-buffer model |
-| `tools/kdb/replay/native/iouring.asm` | `io_uring` SQ/CQ ring tracker, pending `IORING_OP_READ` buffer capture, packed ring-patch serializer & replay injector |
-| `tools/kdb/replay/native/trace_io.asm` | Trace directory `manifest.bin` (CRC32C) and KTR v1 `events.ktr` writer/reader (`KTR_CHUNK_EVENT_COLUMNS` + `KTR_CHUNK_NONDET_INPUT` + `KTR_CHUNK_BLOB`) |
-| `tools/kdb/replay/native/record.asm` | Multi-process/multi-thread serialized recorder engine (`PTRACE_SYSCALL`, `PTRACE_O_TRACE{FORK,VFORK,VFORKDONE,CLONE,EXEC}`, RDTSC/RDTSCP/CPUID trapping, `rseq` emulation + deterministic abort, async signal capture) |
-| `tools/kdb/replay/native/replay.asm` | Deterministic replayer (`PTRACE_SYSEMU` + executed process-tree/IPC/memory/signal syscalls, `rec_fd -> live_fd` translation, PMU overflow + `INT3`/`SINGLESTEP` signal delivery, per-event GP + XSTATE divergence checker, `--to N` seek, `check`) |
+| `tools/defogger/replay/native.asm` | Standalone CLI driver `defogger-rr` (`record`, `replay`, `check`) |
+| `tools/defogger/replay/native/abi.asm` | Layer 0 Linux ABI constants, `RrManifest` (448 B), `RrRecordHdr` (288 B), `RrThread` (128 B), `RrIoUring` (1152 B), `RrSkidStats` |
+| `tools/defogger/replay/native/sys.asm` | Thin syscall helpers not in `tools/defogger/platform/linux/sys.asm` (`personality`, `prctl`, `arch_prctl`, `process_vm_writev`, `ioctl`, `fcntl`, `mkdirat`, `read/write/openat/close/getpid`) |
+| `tools/defogger/platform/linux/io.asm` | Shared stdout formatting & `sha256_file` helper (reused directly now that module aliases are lexically scoped) |
+| `tools/defogger/replay/native/mem.asm` | `PTRACE_GETREGSET`/`SETREGSET` (`NT_PRSTATUS`), `PTRACE_GETSIGINFO`, `process_vm_readv`/`writev` with `POKETEXT` fallback, `/proc/<tid>/maps` CRC32C, `NT_X86_XSTATE` hashing, post-`execve` CPUID faulting & vDSO patching |
+| `tools/defogger/replay/native/perf.asm` | Zen 4 Retired Conditional Branch PMU counter (`PERF_TYPE_RAW`, `config=0x5100D1`, `pinned`, `exclude_kernel`, `exclude_hv`, optional `sigtrap=1`) |
+| `tools/defogger/replay/native/syscalls.asm` | Whitelisted syscall classifier (`EMULATE` / `EXEC_REPLAY` / `REFUSE`), FD-kind-aware I/O routing, and per-syscall kernel output-buffer model |
+| `tools/defogger/replay/native/iouring.asm` | `io_uring` SQ/CQ ring tracker, pending `IORING_OP_READ` buffer capture, packed ring-patch serializer & replay injector |
+| `tools/defogger/replay/native/trace_io.asm` | Trace directory `manifest.bin` (CRC32C) and KTR v1 `events.ktr` writer/reader (`KTR_CHUNK_EVENT_COLUMNS` + `KTR_CHUNK_NONDET_INPUT` + `KTR_CHUNK_BLOB`) |
+| `tools/defogger/replay/native/record.asm` | Multi-process/multi-thread serialized recorder engine (`PTRACE_SYSCALL`, `PTRACE_O_TRACE{FORK,VFORK,VFORKDONE,CLONE,EXEC}`, RDTSC/RDTSCP/CPUID trapping, `rseq` emulation + deterministic abort, async signal capture) |
+| `tools/defogger/replay/native/replay.asm` | Deterministic replayer (`PTRACE_SYSEMU` + executed process-tree/IPC/memory/signal syscalls, `rec_fd -> live_fd` translation, PMU overflow + `INT3`/`SINGLESTEP` signal delivery, per-event GP + XSTATE divergence checker, `--to N` seek, `check`) |
 
 ## 2. CLI Usage
 
 ```sh
-# Build kdbrr
-./kyogre as --abi sysv_x64 --gc -I . tools/kdb/replay/native.asm -o kdbrr
-chmod +x kdbrr
+# Build defogger-rr
+./kyogre as --abi sysv_x64 --gc -I . tools/defogger/replay/native.asm -o defogger-rr
+chmod +x defogger-rr
 
 # Record a single-threaded program into <trace_dir>
-./kdbrr record <trace_dir> [--] <prog> [args...]
+./defogger-rr record <trace_dir> [--] <prog> [args...]
 
 # Validate manifest CRC32C, binary SHA-256, and KTR v1 chunk CRCs
-./kdbrr check <trace_dir>
+./defogger-rr check <trace_dir>
 
 # Deterministic replay with full register + RCB verification at every event
-./kdbrr replay <trace_dir>
+./defogger-rr replay <trace_dir>
 
 # Seek to event N (0-based; supports forward and backward seeks)
-./kdbrr replay <trace_dir> --to <N>
+./defogger-rr replay <trace_dir> --to <N>
 ```
 
 Exit codes: `0` = success, `1` = error or replay divergence (`[RR_DIVERGENCE]`), `2` = unsupported workload explicitly refused (`[RR_REFUSE]`).
@@ -47,7 +47,7 @@ Exit codes: `0` = success, `1` = error or replay divergence (`[RR_DIVERGENCE]`),
 A trace directory `<trace_dir>/` contains:
 
 1. **`manifest.bin`**: 448-byte CRC32C-protected `RrManifest` header followed by NUL-separated `argv` bytes. Stores `rcb_config`, `cpuid_faulting`, event/syscall/signal/rdtsc/cpuid counts, exit status, `initial_rip`/`initial_rsp`, initial `/proc/<pid>/maps` CRC32C, and the recorded executable's SHA-256 digest.
-2. **`events.ktr`**: Standard KTR v1 trace (`docs/kdb/ktr-format.md`) written via `tools/kdb/trace/writer.asm`. Each recorded event emits:
+2. **`events.ktr`**: Standard KTR v1 trace (`docs/defogger/ktr-format.md`) written via `tools/defogger/trace/writer.asm`. Each recorded event emits:
    - A 64-byte `KtrEvent` (`EVT_SYSCALL`, `EVT_SIGNAL`, `EVT_DEBUG_ACTION`, or `EVT_SNAPSHOT`) in `KTR_CHUNK_EVENT_COLUMNS` with `local_tick = rcb_count`.
    - A `KTR_CHUNK_NONDET_INPUT` chunk containing the 288-byte `RrRecordHdr` (full 216-byte `UserRegsX64` snapshot, `rcb_count`, `ev_type`, `syscall_nr`/signal, `aux0`, `aux1`, `mem_len`) followed by `mem_len` bytes of recorded kernel-written memory.
 
@@ -59,10 +59,10 @@ A trace directory `<trace_dir>/` contains:
 - **RDTSC / RDTSCP trapping**: `prctl(PR_SET_TSC, PR_TSC_SIGSEGV)` is set before `execve` (inherited across `execve`). On `SIGSEGV`, the tracer inspects bytes at `RIP`: `0F 31` (`rdtsc`) and `0F 01 F9` (`rdtscp`) are emulated and recorded; on replay, the recorded values are injected and `SIGSEGV` is suppressed.
 - **CPUID faulting**: re-armed at the post-`execve` stop (before the first user instruction) on both record and replay by injecting a 2-byte `syscall` (`arch_prctl(ARCH_SET_CPUID, 0)`) and restoring the original instruction bytes and registers. This works around Linux's `flush_thread()` clearing `TIF_NOCPUID` across `execve`, so `cpuid` instructions trap with `SIGSEGV` and are recorded/replayed deterministically (`cpuid=1` verified on `rdtsc`).
 - **vDSO handling (patching chosen over disabling)**: at the post-`execve` stop on both record and replay, `patch_vdso_clock_gettime` reads `AT_SYSINFO_EHDR` from the tracee's initial `auxv`, parses the vDSO `PT_DYNAMIC` symbol table, and patches `__vdso_clock_gettime`/`clock_gettime` (and `gettimeofday`/`time`/`getcpu`) with an 8-byte `mov eax, SYS_NR; syscall; ret` stub via `PTRACE_POKETEXT` (creating a private COW page for the tracee only). Patching is chosen over zeroing `AT_SYSINFO_EHDR` because it preserves valid auxv/ELF layout for dynamic loaders and direct auxv callers alike while routing all vDSO time calls through trapped, deterministically replayed syscalls.
-- **Full vector xstate verification**: every recorded event hashes `MXCSR` + `XMM0..15` + `YMM_Hi` + AVX-512 `K0..7`/`ZMM0..31` (`NT_X86_XSTATE`) into `RrRecordHdr.xstate_crc32c` and `RrRecordHdr.mxcsr`; `kdbrr replay` verifies both alongside all 18 GP registers at every event (`field=mxcsr` / `field=xstate` divergence).
+- **Full vector xstate verification**: every recorded event hashes `MXCSR` + `XMM0..15` + `YMM_Hi` + AVX-512 `K0..7`/`ZMM0..31` (`NT_X86_XSTATE`) into `RrRecordHdr.xstate_crc32c` and `RrRecordHdr.mxcsr`; `defogger-rr replay` verifies both alongside all 18 GP registers at every event (`field=mxcsr` / `field=xstate` divergence).
 - **Process trees & multi-threaded serialized execution**: `fork` (57), `vfork` (58), `clone` (56, both `CLONE_THREAD` and non-thread process clones), and `clone3` (435) are supported (up to 16 tasks in the recorded tree). Each process/thread is recorded as its own per-`tid` replay stream interleaved in a single global serialized schedule (`events.ktr`). Only one task executes at a time; when >1 task is runnable, the active task's Zen 4 RCB counter is armed with `sigtrap=1` (`RR_PREEMPT_QUANTUM = 50,000` RCBs) to preempt and record `RR_EV_SCHED` decisions by `(tid, rcb_count, rip)`.
   - **`vfork` handling**: at `PTRACE_EVENT_VFORK`, the recorder emits `RR_EV_VFORK_START` (recording the child `tid`), parks the parent (`BLOCK_VFORK`), and switches directly to the vfork child. When the child calls `execve` or exits, the parent is unblocked and completes its `vfork` syscall-exit stop (`PTRACE_EVENT_VFORK_DONE` consumed cleanly).
-  - **`execve` in children**: `SYS_EXECVE` executes on both record and replay; on `PTRACE_EVENT_EXEC`, `kdbrr` consumes the syscall-exit stop, re-arms CPUID faulting (`inject_arch_set_cpuid`), re-patches vDSO (`patch_vdso_clock_gettime`), resets the child's RCB counter to 0, clears any `rseq` registration, and emits `RR_EV_EXEC` for the new image.
+  - **`execve` in children**: `SYS_EXECVE` executes on both record and replay; on `PTRACE_EVENT_EXEC`, `defogger-rr` consumes the syscall-exit stop, re-arms CPUID faulting (`inject_arch_set_cpuid`), re-patches vDSO (`patch_vdso_clock_gettime`), resets the child's RCB counter to 0, clears any `rseq` registration, and emits `RR_EV_EXEC` for the new image.
   - **`wait4`/`waitid` & exact `SIGCHLD` delivery**: blocking `wait4`/`waitid` parks the waiter in the kernel and switches to runnable children; on replay, `wait4`/`waitid` are emulated via `PTRACE_SYSEMU` (restoring exact `wstatus`/`siginfo_t` and recorded child PID). `SIGCHLD` is recorded as `RR_EV_SIGNAL` at exact `(rcb_count, rip)` and injected at that exact point on replay; spurious kernel-generated `SIGCHLD` stops from live replay children exiting are suppressed (`expect_sigchld` distinguishes injected vs spurious stops).
 - **Intra-tree vs external I/O classification**: each task maintains a 64-entry `FD_KIND_*` table (inherited on `fork`/`vfork`/`clone`/`clone3`, shared across `CLONE_THREAD` siblings, propagated across `dup*`, cleared on `close`):
   - `FD_KIND_EXTERNAL (0)`: stdin/stdout/stderr, regular files opened externally — `read`/`write`/`close`/`dup*` are **emulated** (`PTRACE_SYSEMU`) with recorded payloads.
@@ -70,7 +70,7 @@ A trace directory `<trace_dir>/` contains:
   - `FD_KIND_EXCL_MEMFD (2)` / `FD_KIND_EXCL_FILE (1)`: exclusive `memfd_create` (executed on replay with `rec_fd -> live_fd` mapping so `MAP_SHARED` mappings in parent and child share the exact same live kernel pages!) and `openat(O_CREAT|O_EXCL)` files.
   - `FD_KIND_IO_URING (4)`: `io_uring_setup` FDs whose ring `MAP_SHARED` mmaps are backed by private anonymous pages on replay.
 - **Cross-process `MAP_SHARED` & streaming syscall buffers (>256 KiB)**: `MAP_SHARED` is allowed for anonymous mappings (shared across `fork`), exclusive `memfd_create` mappings (shared across processes via live `memfd` re-execution), `openat(O_CREAT|O_EXCL)` files, and `io_uring` rings; because execution is globally serialized, all cross-process loads/stores are deterministic. Non-exclusive external `MAP_SHARED` files and SysV `shmget`/`shmat` remain explicitly refused (`rc=2`). Syscalls writing >256 KiB stream their payloads into following `KTR_CHUNK_BLOB` chunks (`RR_FLAG_MEM_STREAMED`).
-- **Glibc-independent `rseq` emulation & deterministic abort**: because Kyogre targets are static binaries, `kdbrr` intercepts `SYS_rseq` (334) at syscall entry, skips it in the real kernel (`orig_rax = -1`), and emulates registration (`flags == 0`) with deterministic virtual CPU `0` (`cpu_id_start = 0, cpu_id = 0, mm_cid = 0, node_id = 0`) and unregistration (`RSEQ_FLAG_UNREGISTER = 1`). Because the real kernel never registers `rseq`, asynchronous kernel writes and nondeterministic CPU-migration aborts cannot occur. On `RR_EV_SIGNAL` or `RR_EV_SCHED` while `RIP` lies inside `[rseq_cs.start_ip, start_ip + post_commit_offset)`, both recorder and replayer deterministically clear `rseq.rseq_cs = 0` and redirect `RIP` to `rseq_cs.abort_ip` (`RR_FLAG_RSEQ_ABORT`, `aux1 = pre_abort_rip`). Unsupported `rseq` flags are explicitly refused (`rc=2`).
+- **Glibc-independent `rseq` emulation & deterministic abort**: because Kyogre targets are static binaries, `defogger-rr` intercepts `SYS_rseq` (334) at syscall entry, skips it in the real kernel (`orig_rax = -1`), and emulates registration (`flags == 0`) with deterministic virtual CPU `0` (`cpu_id_start = 0, cpu_id = 0, mm_cid = 0, node_id = 0`) and unregistration (`RSEQ_FLAG_UNREGISTER = 1`). Because the real kernel never registers `rseq`, asynchronous kernel writes and nondeterministic CPU-migration aborts cannot occur. On `RR_EV_SIGNAL` or `RR_EV_SCHED` while `RIP` lies inside `[rseq_cs.start_ip, start_ip + post_commit_offset)`, both recorder and replayer deterministically clear `rseq.rseq_cs = 0` and redirect `RIP` to `rseq_cs.abort_ip` (`RR_FLAG_RSEQ_ABORT`, `aux1 = pre_abort_rip`). Unsupported `rseq` flags are explicitly refused (`rc=2`).
 - **`io_uring` deterministic record & replay**: `io_uring_setup` (425) and `io_uring_enter` (426) are recorded and replayed via `PTRACE_SYSEMU` (`IORING_SETUP_SQPOLL`, `IORING_SETUP_IOPOLL`, and `io_uring_register` are explicitly refused with `rc=2` because kernel polling threads mutate rings asynchronously outside syscalls). On `io_uring_enter` entry, `iouring.asm` walks submitted SQEs and tracks pending `IORING_OP_READ` destination buffers; on exit, it packs exact memory patches (`RR_FLAG_IO_URING_ENTER`) for the updated `sq_head`, every newly produced CQE in exact completion order, every completed `IORING_OP_READ` user buffer, and `cq_tail`. On replay, `io_uring_enter` applies those patches directly into the tracee's mapped SQ/CQ rings without opening a real kernel `io_uring`. Supports `IORING_OP_READ`, `IORING_OP_WRITE`, `IORING_OP_OPENAT`, `IORING_OP_CLOSE`, `IORING_OP_TIMEOUT`, and `IORING_OP_NOP`.
 
 ### 4.2 Whitelisted Syscalls
@@ -93,15 +93,15 @@ Note on `PTRACE_SYSEMU` → `PTRACE_SYSCALL` transitions: on Linux x86-64, resum
 
 ## 6. Seek / Reverse Strategy
 
-`kdbrr replay <trace> --to <N>` implements forward and backward seeks by **deterministic re-execution from start** to event `N`.
+`defogger-rr replay <trace> --to <N>` implements forward and backward seeks by **deterministic re-execution from start** to event `N`.
 
-Per `docs/kdb/architecture.md` §3.3, injecting `fork()` into an arbitrary tracee alters PID trees, FD/signal semantics, and internal locks; re-running from start avoids target perturbation entirely and completes in **~0.25 ms** for typical syscall traces (and <2 ms for 4M-branch compute loops). Opt-in fork-based checkpoints at coarse intervals can be layered on top of this engine in a future wave for multi-second traces without changing the trace format or verification semantics.
+Per `docs/defogger/architecture.md` §3.3, injecting `fork()` into an arbitrary tracee alters PID trees, FD/signal semantics, and internal locks; re-running from start avoids target perturbation entirely and completes in **~0.25 ms** for typical syscall traces (and <2 ms for 4M-branch compute loops). Opt-in fork-based checkpoints at coarse intervals can be layered on top of this engine in a future wave for multi-second traces without changing the trace format or verification semantics.
 
 ## 7. Measured Performance and Zen 4 Counter-Skid Statistics
 
 Measured on this AMD Zen 4 host (`nice -n 10`, `kernel.perf_event_paranoid=2`):
 
-| Workload | Native | `kdbrr record` | `kdbrr replay` | Notes |
+| Workload | Native | `defogger-rr record` | `defogger-rr replay` | Notes |
 |---|---:|---:|---:|---|
 | `compute` (2M iterations, 4,000,000 RCB) | 1.84 ms | 3.69 ms (2.01x) | 1.85 ms (1.01x) | Steady-state user execution is ~1.0x; record includes `fork`+`exec`+KTR/SHA-256 I/O |
 | `fork_pipe` (2 procs, internal pipe2 + wait4) | 0.24 ms | 2.41 ms (10.17x) | 0.61 ms (2.57x) | Internal pipe data delivered by kernel re-execution, 0 emulated payload |

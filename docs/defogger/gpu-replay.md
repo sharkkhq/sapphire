@@ -1,4 +1,4 @@
-# kdb GPU Submission Replay & Differential Debugging (`gpureplay`)
+# Defogger GPU Submission Replay & Differential Debugging (`gpureplay`)
 
 Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-guided single-dispatch extraction, and cross-GPU / two-capture differential debugging for Linux `amdgpu` (RDNA2: `gfx1032`, `gfx1036`), implemented in pure Kyogre x86-64 assembly (zero C, zero libc, zero libdrm).
 
@@ -6,17 +6,17 @@ Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-gu
 
 | Module | Layer | Role |
 |---|---|---|
-| `tools/kdb/replay/gpu/schema.asm` | 0 | `"KGRP"` KTR blob wire format (`KGRP_REC_DEVICE/BO/VA/BO_PRE/IB/BO_POST`), `GpuReplayPlan`, `GpuDispatchInfo`, `GpuBufDiffResult`, and `GREP_ERR_*` codes (0 bytes emitted) |
-| `tools/kdb/replay/gpu/plan.asm` | 1 | Pure freestanding KTR `"KGRP"` loader, 4 KiB BO slice coalescer, pairwise GPU VA collision detector, unavailable-BO refusal validator, and per-submit pre/post snapshot index |
-| `tools/kdb/replay/gpu/extract.asm` | 1 | KHD-guided PM4 compute state tracker (`SET_SH_REG`/`SET_CONTEXT_REG`/`SET_UCONFIG_REG`), `GpuDispatchInfo` extractor (shader GPU VA + `COMPUTE_USER_DATA_0..15` buffer VAs), and standalone 8-dword-aligned single-dispatch IB synthesizer |
-| `tools/kdb/diff/gpu_bufdiff.asm` | 1 | Pure freestanding typed GPU output buffer differ (`u8`, `u32`, `i32`, `f32` with exact IEEE-754 ULP tolerance & NaN detection, `u64`), writing-dispatch attribution, and `.kdbg` `SHADERS` source-line resolver |
-| `tools/kdb/replay/gpu/exec.asm` | 2 | Direct Linux `/dev/dri/renderD*` AMDGPU replay engine: fixed-VA BO recreation (`GEM_CREATE` + `GEM_MMAP` + `GEM_VA`), pre-submit state upload, CS resubmission, bounded `CLOCK_MONOTONIC` `WAIT_CS` (5 s deadline), bit-exact post-submit verification, GPU reverse (`gpurep_dev_goto_submit`), and full resource teardown |
-| `tools/kdb/replay/gpu/commands.asm` | 2 | CLI command dispatcher wired into `tools/kdb/main.asm` (`gpu plan|replay|goto|diff-replay|diff-cap`) |
-| `tools/kdb/replay/gpu_driver.asm` | 3 | Standalone freestanding `kdbgpurep` ELF64 driver |
+| `tools/defogger/replay/gpu/schema.asm` | 0 | `"KGRP"` KTR blob wire format (`KGRP_REC_DEVICE/BO/VA/BO_PRE/IB/BO_POST`), `GpuReplayPlan`, `GpuDispatchInfo`, `GpuBufDiffResult`, and `GREP_ERR_*` codes (0 bytes emitted) |
+| `tools/defogger/replay/gpu/plan.asm` | 1 | Pure freestanding KTR `"KGRP"` loader, 4 KiB BO slice coalescer, pairwise GPU VA collision detector, unavailable-BO refusal validator, and per-submit pre/post snapshot index |
+| `tools/defogger/replay/gpu/extract.asm` | 1 | KHD-guided PM4 compute state tracker (`SET_SH_REG`/`SET_CONTEXT_REG`/`SET_UCONFIG_REG`), `GpuDispatchInfo` extractor (shader GPU VA + `COMPUTE_USER_DATA_0..15` buffer VAs), and standalone 8-dword-aligned single-dispatch IB synthesizer |
+| `tools/defogger/diff/gpu_bufdiff.asm` | 1 | Pure freestanding typed GPU output buffer differ (`u8`, `u32`, `i32`, `f32` with exact IEEE-754 ULP tolerance & NaN detection, `u64`), writing-dispatch attribution, and `.kdbg` `SHADERS` source-line resolver |
+| `tools/defogger/replay/gpu/exec.asm` | 2 | Direct Linux `/dev/dri/renderD*` AMDGPU replay engine: fixed-VA BO recreation (`GEM_CREATE` + `GEM_MMAP` + `GEM_VA`), pre-submit state upload, CS resubmission, bounded `CLOCK_MONOTONIC` `WAIT_CS` (5 s deadline), bit-exact post-submit verification, GPU reverse (`gpurep_dev_goto_submit`), and full resource teardown |
+| `tools/defogger/replay/gpu/commands.asm` | 2 | CLI command dispatcher wired into `tools/defogger/main.asm` (`gpu plan|replay|goto|diff-replay|diff-cap`) |
+| `tools/defogger/replay/gpu_driver.asm` | 3 | Standalone freestanding `defogger-gpurep` ELF64 driver |
 
 ## Capture Extension (`gpucap` → KTR `"KGRP"` Blobs)
 
-`tools/kdb/capture/gpu/ktr_emit.asm` and `tools/kdb/target/linux/drm_trace.asm` emit tagged `KGRP` (`0x5052474b`) `KTR_CHUNK_BLOB` chunks alongside standard KTR event streams:
+`tools/defogger/capture/gpu/ktr_emit.asm` and `tools/defogger/target/linux/drm_trace.asm` emit tagged `KGRP` (`0x5052474b`) `KTR_CHUNK_BLOB` chunks alongside standard KTR event streams:
 - `KGRP_REC_DEVICE`: device ID, family, GPU counter frequency, active CU count.
 - `KGRP_REC_BO` / `KGRP_REC_VA`: BO lifecycle, visibility flags, and GPU VA mappings.
 - `KGRP_REC_BO_PRE`: pre-submit BO contents (streamed in 4 KiB page slices) for every active BO at `DRM_IOCTL_AMDGPU_CS` entry. Non-CPU-visible or unmapped BOs are recorded explicitly with `GPU_CAP_UNAVAILABLE` and never fabricated.
@@ -25,26 +25,26 @@ Deterministic GPU submission replay, GPU reverse (`gpu goto submit <n>`), KHD-gu
 
 ## Commands
 
-All commands work via both the unified `kdb` CLI (`gpu <subcmd> ...`) and the standalone `kdbgpurep` binary:
+All commands work via both the unified `defogger` CLI (`gpu <subcmd> ...`) and the standalone `defogger-gpurep` binary:
 
 ```sh
 # 1. Inspect & validate a capture offline (VA collision / unavailable-BO checks + KHD dispatch scan)
-kdb -ex "gpu plan capture.ktr --khd amd_pm4.khd [--submit 0] [--dispatch 1]" -ex quit
+defogger -ex "gpu plan capture.ktr --khd amd_pm4.khd [--submit 0] [--dispatch 1]" -ex quit
 
 # 2. Deterministic live replay on a render node (bit-exact post-submit verification, N-times repeat)
-kdb -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 [--submit 0] [--repeat 3] [--no-verify] [--dry-run]" -ex quit
+defogger -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 [--submit 0] [--repeat 3] [--no-verify] [--dry-run]" -ex quit
 
 # 3. Single-dispatch extracted replay (KHD-guided register state tracking + standalone IB)
-kdb -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 --submit 0 --dispatch 0 --khd amd_pm4.khd" -ex quit
+defogger -ex "gpu replay capture.ktr --dev /dev/dri/renderD128 --submit 0 --dispatch 0 --khd amd_pm4.khd" -ex quit
 
 # 4. GPU reverse: restore BO state and replay forward to any submit <n>
-kdb -ex "gpu goto submit capture.ktr <n> [--dev /dev/dri/renderD128] [--dry-run]" -ex quit
+defogger -ex "gpu goto submit capture.ktr <n> [--dev /dev/dri/renderD128] [--dry-run]" -ex quit
 
 # 5. Cross-GPU differential replay (gfx1032 vs gfx1036) with typed comparison, ULP tolerance & .kdbg provenance
-kdb -ex "gpu diff-replay capture.ktr --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 --khd amd_pm4.khd --kdbg prog.kdbg --type f32 --ulp 1" -ex quit
+defogger -ex "gpu diff-replay capture.ktr --dev-a /dev/dri/renderD128 --dev-b /dev/dri/renderD129 --khd amd_pm4.khd --kdbg prog.kdbg --type f32 --ulp 1" -ex quit
 
 # 6. Two-capture offline differential (KHD semantic PM4 alignment + post-submit buffer diff + .kdbg attribution)
-kdb -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --kdbg prog.kdbg --type f32 --ulp 1" -ex quit
+defogger -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --kdbg prog.kdbg --type f32 --ulp 1" -ex quit
 ```
 
 ## Safety & Evidence Invariants
@@ -52,7 +52,7 @@ kdb -ex "gpu diff-cap cap_a.ktr cap_b.ktr --khd amd_pm4.khd --kdbg prog.kdbg --t
 - **Render nodes only**: `gpurep_dev_open` rejects any path that does not start with `/dev/dri/renderD`; primary `card*` nodes, sysfs, and debugfs are never touched.
 - **Refuse precisely, never fabricate**: overlapping GPU VA ranges fail with `GREP_ERR_VA_COLLISION`; BOs or IBs marked `GPU_CAP_UNAVAILABLE` at capture fail with `GREP_ERR_BO_UNAVAIL`.
 - **Bounded waits**: `DRM_IOCTL_AMDGPU_WAIT_CS` always uses a finite absolute `CLOCK_MONOTONIC` deadline (5 s), never an infinite timeout.
-- **Live test gating**: `tests/kdb/test_gpureplay.sh` runs offline tests by default in `make -f tools/kdb/build.mk test-kdb`; live dual-GPU tests are opt-in via `KDB_GPU_LIVE=1` and serialize through `flock -w 600 /tmp/kdb-gpu.lock` with a fail-closed D-state guard.
+- **Live test gating**: `tests/defogger/test_gpureplay.sh` runs offline tests by default in `make -f tools/defogger/build.mk test-defogger`; live dual-GPU tests are opt-in via `KDB_GPU_LIVE=1` and serialize through `flock -w 600 /tmp/kdb-gpu.lock` with a fail-closed D-state guard.
 
 ## Limitations
 

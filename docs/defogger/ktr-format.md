@@ -1,7 +1,7 @@
 # KTR v1 Trace Store & KIDX Sidecar Format Specification
 
-Status: **Finalized v1** (implements `docs/kdb/architecture.md` §1.3, §2.1–§2.5, §8.3).
-Schema definitions live in `tools/kdb/api/event.asm` and `tools/kdb/trace/format.asm`.
+Status: **Finalized v1** (implements `docs/defogger/architecture.md` §1.3, §2.1–§2.5, §8.3).
+Schema definitions live in `tools/defogger/api/event.asm` and `tools/defogger/trace/format.asm`.
 
 ## 1. Design Invariants
 
@@ -10,11 +10,11 @@ Schema definitions live in `tools/kdb/api/event.asm` and `tools/kdb/trace/format
 3. **Crash-safe, footer-less streaming**: every chunk is independently self-validating via header CRC32C, payload CRC32C, and a fixed 24-byte commit trailer. A torn write at any byte offset of the last chunk is detected and cleanly truncated on recovery without losing any prior complete chunk.
 4. **Honest provenance**: unknown, lost, or unobserved events are recorded explicitly (`EVT_LOSS` / `KTR_CHUNK_LOSS` with `LOSS_COUNT_UNKNOWN` when exact drop count is unknown) and never fabricated.
 5. **Rebuildable acceleration**: `.ktr` is the sole authoritative record. `.kidx` is a deterministic, rebuildable sidecar index keyed to the `.ktr` file size and header CRC.
-6. **Zero OS dependency in core**: `tools/kdb/trace/` core performs all I/O through a caller-supplied `KtrIoVtable` (`read_at`, `write_append`, `sync`, `size`, `truncate`), enabling bare-metal or in-memory operation. Linux syscall bindings live exclusively in `tools/kdb/trace/linux_io.asm`.
+6. **Zero OS dependency in core**: `tools/defogger/trace/` core performs all I/O through a caller-supplied `KtrIoVtable` (`read_at`, `write_append`, `sync`, `size`, `truncate`), enabling bare-metal or in-memory operation. Linux syscall bindings live exclusively in `tools/defogger/trace/linux_io.asm`.
 
 ---
 
-## 2. Event Envelope (`tools/kdb/api/event.asm`)
+## 2. Event Envelope (`tools/defogger/api/event.asm`)
 
 In-memory canonical event record (`KtrEvent`, 64 bytes):
 
@@ -176,7 +176,7 @@ Note: `source_id` is stored once in `KtrChunkHeader.source_id` for homogeneous p
 - **RAW (`0`)**: packed little-endian values (`u16`, `u32`, or `u64`).
 - **RLE (`1`)**: sequence of `(run_len:uleb128, value:u16|u32)` pairs.
 - **VARINT_DELTA (`2`)**: first value stored as raw little-endian `u64`, followed by `num_events - 1` zigzag-encoded (`(d << 1) ^ (d >> 63)`) unsigned LEB128 deltas `d = val[i] - val[i-1]`.
-- **LZ4 (`4`)**: 4-byte `num_events:u32` followed by a standard deterministic LZ4 block compressing the packed `KtrEvent[num_events]` bytes (`tools/kdb/trace/lz4.asm`).
+- **LZ4 (`4`)**: 4-byte `num_events:u32` followed by a standard deterministic LZ4 block compressing the packed `KtrEvent[num_events]` bytes (`tools/defogger/trace/lz4.asm`).
 
 ---
 
@@ -253,13 +253,13 @@ For huge traces where loading the entire `.kidx` into RAM is undesirable, `KidxP
 
 - Default test suite (~1e6 events, finishes in seconds):
   ```sh
-  nice -n 10 bash tests/kdb/test_ktr.sh
+  nice -n 10 bash tests/defogger/test_ktr.sh
   ```
 - Opt-in 1e8-event benchmark:
   ```sh
-  nice -n 10 KTR_BENCH=1 bash tests/kdb/test_ktr.sh
+  nice -n 10 KTR_BENCH=1 bash tests/defogger/test_ktr.sh
   ```
-- Opt-in 1e9-event benchmark (requires ~25 GB free disk under `build/kdb/`):
+- Opt-in 1e9-event benchmark (requires ~25 GB free disk under `build/defogger/`):
   ```sh
-  nice -n 10 KTR_BENCH=1 KTR_BENCH_EVENTS=1000000000 bash tests/kdb/test_ktr.sh
+  nice -n 10 KTR_BENCH=1 KTR_BENCH_EVENTS=1000000000 bash tests/defogger/test_ktr.sh
   ```

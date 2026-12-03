@@ -1,4 +1,4 @@
-# kdb Runtime Contract Validation (`tools/kdb/contract/`, `kdbcheck`)
+# Defogger Runtime Contract Validation (`tools/defogger/contract/`, `defogger-check`)
 
 Runtime contract validation complements static `kyogre advise --contracts` by checking Kyogre routine contracts dynamically against live executions (Linux `ptrace`) or offline `KTR v1` traces. Runtime observation never rebrands finite runs as universal proofs; every finding carries an explicit status (`OBSERVED_OK`, `VIOLATION`, `INCONCLUSIVE`) and evidence label.
 
@@ -6,29 +6,29 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 
 | File | Layer | Role |
 |---|---|---|
-| `tools/kdb/contract/types.asm` | 0 | Enums, `ContractActivation`, `ContractFinding`, `ContractEngine`, `ContractOpts`, `A64FpSveSnap`, `KtrRegSnapX64`, `KtrRegSnapA64` (zero bytes emitted) |
-| `tools/kdb/contract/engine.asm` | 1 | Pure-logic activation stack, x86-64 & AArch64 GP/SIMD/SVE/flags/FPCR/FPSR/`stack_net`/`stack_max`/tier/definedness validator (zero OS calls) |
-| `tools/kdb/contract/report.asm` | 2 | Diagnostic formatter with KDBG source provenance (`file:line`) and expansion chain (`via ...`) |
-| `tools/kdb/contract/live.asm` | 2 | Multi-threaded live Linux `ptrace` runner consuming `tools/kdb/target/linux/*` read-only; caller-owned `LiveWork`, per-thread activation stacks |
-| `tools/kdb/contract/live_common.asm` | 2 | Common-target live runner consuming `tools/kdb/target/common/*` read-only (AArch64 and x86-64 via RSP / `qemu-aarch64` and bare-metal KDP / `qemu-system-aarch64`) |
-| `tools/kdb/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator for both x86-64 (`KX64`) and AArch64 (`KA64`) traces (bounded-memory sliding-window CRC32C-verified `KTR_CHUNK_REG_IMAGE` + streaming `KDRD` blob replay with no chunk-count or file-size cap + optional ELF binary) |
-| `tools/kdb/contract/cmd_table.asm` | 0 | Declarative command table (`contract live`, `contract offline`, `contract report`) for Lane A integration |
-| `tools/kdb/contract/kdbcheck.asm` | 3 | Standalone native x86-64 ELF64 driver `kdbcheck` |
+| `tools/defogger/contract/types.asm` | 0 | Enums, `ContractActivation`, `ContractFinding`, `ContractEngine`, `ContractOpts`, `A64FpSveSnap`, `KtrRegSnapX64`, `KtrRegSnapA64` (zero bytes emitted) |
+| `tools/defogger/contract/engine.asm` | 1 | Pure-logic activation stack, x86-64 & AArch64 GP/SIMD/SVE/flags/FPCR/FPSR/`stack_net`/`stack_max`/tier/definedness validator (zero OS calls) |
+| `tools/defogger/contract/report.asm` | 2 | Diagnostic formatter with KDBG source provenance (`file:line`) and expansion chain (`via ...`) |
+| `tools/defogger/contract/live.asm` | 2 | Multi-threaded live Linux `ptrace` runner consuming `tools/defogger/target/linux/*` read-only; caller-owned `LiveWork`, per-thread activation stacks |
+| `tools/defogger/contract/live_common.asm` | 2 | Common-target live runner consuming `tools/defogger/target/common/*` read-only (AArch64 and x86-64 via RSP / `qemu-aarch64` and bare-metal KDP / `qemu-system-aarch64`) |
+| `tools/defogger/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator for both x86-64 (`KX64`) and AArch64 (`KA64`) traces (bounded-memory sliding-window CRC32C-verified `KTR_CHUNK_REG_IMAGE` + streaming `KDRD` blob replay with no chunk-count or file-size cap + optional ELF binary) |
+| `tools/defogger/contract/cmd_table.asm` | 0 | Declarative command table (`contract live`, `contract offline`, `contract report`) for Lane A integration |
+| `tools/defogger/contract/check_driver.asm` | 3 | Standalone native x86-64 ELF64 driver `defogger-check` |
 
 ## Usage
 
 ```sh
 # Live ptrace mode (low overhead, multi-threaded: breakpoints only at contracted entries + active return sites)
-./kdbcheck live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
+./defogger-check live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
 
 # Live common-target RSP mode (e.g. AArch64 via qemu-aarch64 -g <port>)
-./kdbcheck live-rsp [--sym <name>] [--poison <bytes>] <file.kdbg> <host:port|port|unix:/path>
+./defogger-check live-rsp [--sym <name>] [--poison <bytes>] <file.kdbg> <host:port|port|unix:/path>
 
 # Live common-target KDP bare-metal mode (e.g. AArch64 via qemu-system-aarch64 + KDP stub)
-./kdbcheck live-kdp [--sym <name>] [--poison <bytes>] <file.kdbg> <unix_sock>
+./defogger-check live-kdp [--sym <name>] [--poison <bytes>] <file.kdbg> <unix_sock>
 
 # Offline exact KTR trace mode (x86-64 KX64 or AArch64 KA64 traces)
-./kdbcheck offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
+./defogger-check offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
 ```
 
 Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconclusive), `1` = violation detected, `2` = inconclusive (0 violations, ≥1 inconclusive), `3` = usage/IO/parse error.
@@ -59,8 +59,8 @@ Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconc
    - **Offline (`[exact-trace]`)**: tracks `min_rsp` on every executed step (`peak = entry_rsp - min_rsp`), exact.
    - **Live (`[poison-lower-bound]`)**: optionally paints `0xA55AA55AA55AA55A` below `entry_rsp` at entry and scans upward at exit. Always labeled `stack_peak_lower_bound>=X`; catches written stack overruns without claiming an exact proof when stack space is reserved but unwritten.
 6. **CPU tier (`requires=...`)**:
-   - **x86-64**: Decodes instructions via `tools/kdb/arch/x86/decode.asm` and validates `X86Insn.feature` against expanded `CT_REQ_TIER` (with x86-64 SSE2 baseline).
-   - **AArch64**: Decodes 32-bit instructions via `tools/kdb/arch/a64/decode.asm` (both live RSP/KDP at entry and offline KTR per-step) and validates `A64Insn.feature` (`FEAT_SVE`, `FEAT_SVE2`, `FEAT_SME`, etc.) against expanded `CT_REQ_TIER` (with ARMv8.0-A FP/ASIMD baseline). Executing SVE instructions inside a non-SVE (`requires=asimd` or default) region reports `cpu-tier-violation` with exact PC and KDBG source provenance.
+   - **x86-64**: Decodes instructions via `tools/defogger/arch/x86/decode.asm` and validates `X86Insn.feature` against expanded `CT_REQ_TIER` (with x86-64 SSE2 baseline).
+   - **AArch64**: Decodes 32-bit instructions via `tools/defogger/arch/a64/decode.asm` (both live RSP/KDP at entry and offline KTR per-step) and validates `A64Insn.feature` (`FEAT_SVE`, `FEAT_SVE2`, `FEAT_SME`, etc.) against expanded `CT_REQ_TIER` (with ARMv8.0-A FP/ASIMD baseline). Executing SVE instructions inside a non-SVE (`requires=asimd` or default) region reports `cpu-tier-violation` with exact PC and KDBG source provenance.
 7. **Outputs defined**:
    - **Offline (`[exact-trace]`)**: tracks written GP and VEC operands across executed x86-64 and AArch64 instructions and callee exits; undeclared outputs never written (and not in `inputs`) emit `output-undefined`.
    - **Live (`[entry-exit]`)**: snapshots cannot prove output definedness without dataflow; findings explicitly append `[outputs-defined=inconclusive]`.
@@ -68,5 +68,5 @@ Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconc
 ## Limitations
 
 - Live stack poison painting is bounded (default 512 B, max 4096 B) and cannot observe stack space reserved (`sub rsp, N` / `sub sp, sp, N`) without writing memory; use offline trace mode for exact `stack_max`.
-- Offline AArch64 KTR traces recorded via `kdbdiff record-a64` capture GP (`KtrRegSnapA64`) plus compact v3 `KDRD` XOR deltas for SIMD/FP (`V0..V31`, `FPCR`/`FPSR`) and SVE (`Z0..Z31`, `P0..P15`, `FFR`, any VL exposed by `target.xml`), achieving full offline parity with live A64 contract checks (`d8..d15` low-64 callee-saved, undeclared `v0..v31`/`z0..z31`, `FPCR`/`FPSR`, SVE `P4..P15`, CPU tier, exact `stack_max`, and outputs-defined dataflow).
+- Offline AArch64 KTR traces recorded via `defogger-diff record-a64` capture GP (`KtrRegSnapA64`) plus compact v3 `KDRD` XOR deltas for SIMD/FP (`V0..V31`, `FPCR`/`FPSR`) and SVE (`Z0..Z31`, `P0..P15`, `FFR`, any VL exposed by `target.xml`), achieving full offline parity with live A64 contract checks (`d8..d15` low-64 callee-saved, undeclared `v0..v31`/`z0..z31`, `FPCR`/`FPSR`, SVE `P4..P15`, CPU tier, exact `stack_max`, and outputs-defined dataflow).
 - Indirect calls into uncontracted functions or signal handlers modifying stack frames outside normal call/return are reported as `INCONCLUSIVE` rather than guessed.

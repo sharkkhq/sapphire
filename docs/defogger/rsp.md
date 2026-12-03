@@ -1,4 +1,4 @@
-# kdb RSP Client (`tools/kdb/target/rsp/`)
+# Defogger RSP Client (`tools/defogger/target/rsp/`)
 
 Pure Kyogre x86-64 assembly GDB Remote Serial Protocol (RSP) client, bounded `target.xml` parser, Linux TCP/Unix-domain socket transport, standalone `rspcli` driver, and mock-peer replay test suite.
 
@@ -6,17 +6,17 @@ Pure Kyogre x86-64 assembly GDB Remote Serial Protocol (RSP) client, bounded `ta
 
 | File | Role | OS Calls |
 |---|---|---|
-| `tools/kdb/target/rsp/types.asm` | Layer 0 records, error codes, feature flags, stop replies, register descriptors, `RspTransport`, `RspCtx` | None |
-| `tools/kdb/target/rsp/proto.asm` | Framing (`$...#xx`), 8-bit checksum, binary escaping (`}`), RLE decode (`*`), ack/no-ack state machine, buffered byte reader for arbitrary split reads, Ctrl-C (`0x03`), hex codecs with `'x'` unavailability tracking | None (vtable) |
-| `tools/kdb/target/rsp/xml.asm` | `qXfer:features:read` pagination + iterative bounded `target.xml` parser (`<architecture>`, `<feature>`, `<reg>`, `<xi:include>`) | None (vtable) |
-| `tools/kdb/target/rsp/client.asm` | High-level RSP operations: `qSupported`, `QStartNoAckMode`, `vCont?`, `?`, `g`/`G`, `p`/`P`, `m`/`M`/`X`, `c`/`s`/`vCont`, `Z0`–`Z4`/`z`, `H`, `qfThreadInfo`/`qsThreadInfo`, `T`/`S`/`W`/`X` stop replies, `O` console packets, `qRcmd`, `D`/`D;pid`, `k`, Ctrl-C | None (vtable) |
-| `tools/kdb/target/rsp/transport_linux.asm` | Linux TCP loopback (`127.0.0.1:port`, `TCP_NODELAY`) and Unix-domain socket (`AF_UNIX`) implementation of `RspTransport`, with optional hex transcript logging | Linux sockets |
-| `tools/kdb/target/rsp/rspcli.asm` | Standalone native x86-64 CLI driver (`--tcp`, `--unix`, `--transcript`, `-ex`) | Linux I/O |
-| `tools/kdb/target/rsp/mock_test.asm` | Pure-assembly mock-peer replay & protocol stress tests | Linux file/stdout |
+| `tools/defogger/target/rsp/types.asm` | Layer 0 records, error codes, feature flags, stop replies, register descriptors, `RspTransport`, `RspCtx` | None |
+| `tools/defogger/target/rsp/proto.asm` | Framing (`$...#xx`), 8-bit checksum, binary escaping (`}`), RLE decode (`*`), ack/no-ack state machine, buffered byte reader for arbitrary split reads, Ctrl-C (`0x03`), hex codecs with `'x'` unavailability tracking | None (vtable) |
+| `tools/defogger/target/rsp/xml.asm` | `qXfer:features:read` pagination + iterative bounded `target.xml` parser (`<architecture>`, `<feature>`, `<reg>`, `<xi:include>`) | None (vtable) |
+| `tools/defogger/target/rsp/client.asm` | High-level RSP operations: `qSupported`, `QStartNoAckMode`, `vCont?`, `?`, `g`/`G`, `p`/`P`, `m`/`M`/`X`, `c`/`s`/`vCont`, `Z0`–`Z4`/`z`, `H`, `qfThreadInfo`/`qsThreadInfo`, `T`/`S`/`W`/`X` stop replies, `O` console packets, `qRcmd`, `D`/`D;pid`, `k`, Ctrl-C | None (vtable) |
+| `tools/defogger/target/rsp/transport_linux.asm` | Linux TCP loopback (`127.0.0.1:port`, `TCP_NODELAY`) and Unix-domain socket (`AF_UNIX`) implementation of `RspTransport`, with optional hex transcript logging | Linux sockets |
+| `tools/defogger/target/rsp/rspcli.asm` | Standalone native x86-64 CLI driver (`--tcp`, `--unix`, `--transcript`, `-ex`) | Linux I/O |
+| `tools/defogger/target/rsp/mock_test.asm` | Pure-assembly mock-peer replay & protocol stress tests | Linux file/stdout |
 
-## Conceptual Mapping to `tools/kdb/core` & `tools/kdb/target/linux`
+## Conceptual Mapping to `tools/defogger/core` & `tools/defogger/target/linux`
 
-The RSP client exposes the same conceptual target model as `tools/kdb/target/linux/ptrace.asm` (`TargetCtx`) without modifying `core/` or `target/linux/`:
+The RSP client exposes the same conceptual target model as `tools/defogger/target/linux/ptrace.asm` (`TargetCtx`) without modifying `core/` or `target/linux/`:
 
 | Conceptual Operation | `target/linux` (`ptrace.asm` / `memory.asm` / `breakpoints.asm`) | `target/rsp` (`client.asm` / `xml.asm`) |
 |---|---|---|
@@ -42,14 +42,14 @@ The RSP client exposes the same conceptual target model as `tools/kdb/target/lin
 Run the full RSP test suite:
 
 ```bash
-bash tests/kdb/test_rsp.sh
+bash tests/defogger/test_rsp.sh
 ```
 
 This verifies:
 1. `kyogre advise --contracts` reports 0 contract violations on `rspcli.asm` and `mock_test.asm`.
 2. Byte-identical deterministic ELF64 assembly of `rspcli`.
-3. Pure-assembly mock-peer replay of `tests/kdb/fixtures/protocols/qemu_a64_golden.rsp` (both normal reads and 1-byte split reads at every boundary), corrupted checksum NAK/retransmit, no-ack mode, RLE + escaping + overflow protection, binary `X`, `O` console packets, unavailable `xx` registers, `qRcmd`, Ctrl-C `0x03`, and bounded XML entity/depth rejections.
-4. Live headless TCG QEMU integration against 4 Kyogre-built guest fixtures in `tests/kdb/fixtures/bare/`:
+3. Pure-assembly mock-peer replay of `tests/defogger/fixtures/protocols/qemu_a64_golden.rsp` (both normal reads and 1-byte split reads at every boundary), corrupted checksum NAK/retransmit, no-ack mode, RLE + escaping + overflow protection, binary `X`, `O` console packets, unavailable `xx` registers, `qRcmd`, Ctrl-C `0x03`, and bounded XML entity/depth rejections.
+4. Live headless TCG QEMU integration against 4 Kyogre-built guest fixtures in `tests/defogger/fixtures/bare/`:
    - `qemu-system-x86_64` (16-bit BIOS boot sector `x86_boot.asm`)
    - `qemu-system-aarch64` (`-M virt -cpu cortex-a76`, `a64_bare.asm`)
    - `qemu-x86_64 -g` (`user_x64.asm` Linux ELF)

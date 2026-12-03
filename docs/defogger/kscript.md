@@ -1,11 +1,11 @@
-# Kscript — Bounded Deterministic Scripting & Predicate Language for kdb
+# Kscript — Bounded Deterministic Scripting & Predicate Language for Defogger
 
-Status: Wave 2 specification and implementation (`tools/kdb/script/`).
+Status: Wave 2 specification and implementation (`tools/defogger/script/`).
 Design origin: [`architecture.md`](architecture.md) §0.1, §7, §8.1.
 
 ## 1. Design Principles & Invariants
 
-1. **Pure assembly, zero OS calls:** `tools/kdb/script/` is freestanding x86-64 Kyogre assembly. It issues no syscalls and performs no hidden allocations; all host services (registers, memory, symbols, trace queries, output, commands) flow through a caller-supplied `KsBindings` table.
+1. **Pure assembly, zero OS calls:** `tools/defogger/script/` is freestanding x86-64 Kyogre assembly. It issues no syscalls and performs no hidden allocations; all host services (registers, memory, symbols, trace queries, output, commands) flow through a caller-supplied `KsBindings` table.
 2. **Deterministic semantics:** Given identical source/bytecode, bindings, and budgets, execution produces byte-identical bytecode images, identical output, and identical status/fuel counts. Integer arithmetic only — no floating-point semantics, no wall clock, no randomness.
 3. **Guaranteed termination:** No recursion (words form a strict DAG: a word may only call previously defined words), no unbounded `while` or backward jumps, only explicitly counted loops (`times` / `repeat` / `each ... limit N`), and hard fuel/memory/output budgets.
 4. **Unknown is first-class:** Unreadable memory, unavailable registers, missing symbols, and unavailable event fields produce `UNKNOWN`, never fabricated zeroes. `UNKNOWN` propagates through arithmetic, bitwise, cast, comparison, and logical operations. Assertions on `UNKNOWN` fail as `KS_ERR_INCONCLUSIVE` — they never pass.
@@ -147,7 +147,7 @@ Evaluation returns one of four status codes: `KSP_RES_FALSE (0)`, `KSP_RES_TRUE 
 
 ### 4.3 Optional Host-Side Native x86-64 Predicate Codegen
 
-`ks_pred_compile_x64` translates a verified `KSP1` predicate into native x86-64 machine code written into a **caller-supplied buffer** (the host applies W^X `mmap`/`mprotect`; `tools/kdb/script/` issues no OS calls). Generated code adheres to SysV x86-64 ABI (`fn(bindings_ptr=rdi, budget_ptr=rsi) -> rax`), preserves all callee-saved registers, enforces `mem_reads_max` / `mem_bytes_max`, and is equivalence-tested against both `ks_pred_eval` and `ks_run` on every test case and randomized predicate.
+`ks_pred_compile_x64` translates a verified `KSP1` predicate into native x86-64 machine code written into a **caller-supplied buffer** (the host applies W^X `mmap`/`mprotect`; `tools/defogger/script/` issues no OS calls). Generated code adheres to SysV x86-64 ABI (`fn(bindings_ptr=rdi, budget_ptr=rsi) -> rax`), preserves all callee-saved registers, enforces `mem_reads_max` / `mem_bytes_max`, and is equivalence-tested against both `ks_pred_eval` and `ks_run` on every test case and randomized predicate.
 
 ## 5. C-Free Embedding API (SysV x86-64)
 

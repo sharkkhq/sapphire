@@ -1,8 +1,8 @@
-# KDP v1 — kdb Debug Protocol Specification
+# KDP v1 — Defogger Debug Protocol Specification
 
-**Status:** Frozen v1 wire specification (derived from `docs/kdb/architecture.md` §1.4).  
+**Status:** Frozen v1 wire specification (derived from `docs/defogger/architecture.md` §1.4).  
 **Byte order:** Little-endian for all multi-byte header and payload fields.  
-**Scope:** Native binary protocol between kdb host clients and bare-metal or remote debug stubs.
+**Scope:** Native binary protocol between Defogger host clients and bare-metal or remote debug stubs.
 
 ## 1. Frame Format
 

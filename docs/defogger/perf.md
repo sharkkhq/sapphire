@@ -1,4 +1,4 @@
-# kdb Performance Capture, Attribution & Export (`kdbperf`)
+# Defogger Performance Capture, Attribution & Export (`defogger-perf`)
 
 Status: **Implemented (Wave 3, Lane D)**
 Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 100% contract-verified (`kyogre advise --abi sysv_x64 --contracts` reports 0 findings and 0 UNPROVEN).
@@ -9,21 +9,21 @@ Pure Kyogre x86-64 assembly — zero libc, zero external runtime dependencies, 1
 
 | File | Layer | Purpose |
 |---|---|---|
-| `tools/kdb/capture/perf/abi.asm` | Layer 0 | Linux `perf_event_open` UAPI structs (`PerfEventAttr` 128B), AMD Family 19h raw PMC codes, IBS Op/Fetch raw payload offsets, proposed KTR perf event kinds (`20..23`) |
-| `tools/kdb/capture/perf/sys.asm` | Layer 1 | Direct x86-64 Linux syscalls (`perf_event_open`, `ioctl`, `mmap`, `poll`, `ptrace`, `clock_gettime`), sysfs PMU type discovery, `CLOCK_MONOTONIC` ↔ `RDTSC` bracketed calibration, `perf_spawn_stopped` |
-| `tools/kdb/capture/perf/ring.asm` | Layer 1 | Counting-mode PMC group manager (group read format + multiplexing detection/scaling) and sampling-mode mmap ring reader with `lfence` acquire / `mfence` release ordering on `data_head`/`data_tail` |
-| `tools/kdb/capture/perf/ktr_emit.asm` | Layer 2 | Converts PMC counters, PMC+LBR samples, IBS Op/Fetch samples, `PERF_RECORD_LOST`, and clock calibration pairs into KTR v1 events via `tools/kdb/trace/writer.asm` |
-| `tools/kdb/capture/perf/report.asm` | Layer 2 | Reads KTR v1 traces, maps sample IPs to `.kdbg` source lines (`tools/kdb/provenance/kdbg.asm`) and annotated x86-64 disassembly (`tools/kdb/arch/x86/`), computes IBS miss/latency attribution, LBR mispredict rates, and hottest basic blocks reconstructed from LBR stacks |
-| `tools/kdb/capture/perf/commands.asm` | Layer 0/1 | `perf_cmd_table` for future `tools/kdb/main.asm` CLI integration (`perf stat/record/report/export`) |
-| `tools/kdb/capture/perf/out.asm` | Layer 1 | Freestanding stdout formatting & file-read helpers |
-| `tools/kdb/capture/perf_driver.asm` | Driver | Standalone `kdbperf` ELF64 executable (`stat`, `record`, `report`, `export`, `--help`) |
-| `tools/kdb/export/perfetto.asm` | Layer 1 | Freestanding, deterministic hand-written Protobuf encoder for Perfetto `Trace` (`.pftrace`) and Chrome Trace Event JSON fallback |
+| `tools/defogger/capture/perf/abi.asm` | Layer 0 | Linux `perf_event_open` UAPI structs (`PerfEventAttr` 128B), AMD Family 19h raw PMC codes, IBS Op/Fetch raw payload offsets, proposed KTR perf event kinds (`20..23`) |
+| `tools/defogger/capture/perf/sys.asm` | Layer 1 | Direct x86-64 Linux syscalls (`perf_event_open`, `ioctl`, `mmap`, `poll`, `ptrace`, `clock_gettime`), sysfs PMU type discovery, `CLOCK_MONOTONIC` ↔ `RDTSC` bracketed calibration, `perf_spawn_stopped` |
+| `tools/defogger/capture/perf/ring.asm` | Layer 1 | Counting-mode PMC group manager (group read format + multiplexing detection/scaling) and sampling-mode mmap ring reader with `lfence` acquire / `mfence` release ordering on `data_head`/`data_tail` |
+| `tools/defogger/capture/perf/ktr_emit.asm` | Layer 2 | Converts PMC counters, PMC+LBR samples, IBS Op/Fetch samples, `PERF_RECORD_LOST`, and clock calibration pairs into KTR v1 events via `tools/defogger/trace/writer.asm` |
+| `tools/defogger/capture/perf/report.asm` | Layer 2 | Reads KTR v1 traces, maps sample IPs to `.kdbg` source lines (`tools/defogger/provenance/kdbg.asm`) and annotated x86-64 disassembly (`tools/defogger/arch/x86/`), computes IBS miss/latency attribution, LBR mispredict rates, and hottest basic blocks reconstructed from LBR stacks |
+| `tools/defogger/capture/perf/commands.asm` | Layer 0/1 | `perf_cmd_table` for future `tools/defogger/main.asm` CLI integration (`perf stat/record/report/export`) |
+| `tools/defogger/capture/perf/out.asm` | Layer 1 | Freestanding stdout formatting & file-read helpers |
+| `tools/defogger/capture/perf_driver.asm` | Driver | Standalone `defogger-perf` ELF64 executable (`stat`, `record`, `report`, `export`, `--help`) |
+| `tools/defogger/export/perfetto.asm` | Layer 1 | Freestanding, deterministic hand-written Protobuf encoder for Perfetto `Trace` (`.pftrace`) and Chrome Trace Event JSON fallback |
 
 ---
 
 ## 2. Evidence Classes, Skid, and Multiplexing Invariants
 
-kdb never conflates sampled statistical observations with exact instruction counts or exact retirement ledgers:
+Defogger never conflates sampled statistical observations with exact instruction counts or exact retirement ledgers:
 
 | Facility | Evidence Class | Skid / Precision | Caveats |
 |---|---|---|---|
@@ -40,7 +40,7 @@ kdb never conflates sampled statistical observations with exact instruction coun
 
 Core raw PMC config encoding (`PERF_TYPE_RAW = 4`): `event[7:0]` in `config[7:0]`, `umask[7:0]` in `config[15:8]`, `event[11:8]` in `config[35:32]`.
 
-References: AMD PPR Family 19h (pub 55901), `/sys/bus/event_source/devices/cpu/events/*`, and `docs/kdb/research/cpu-debug.md §7.1`.
+References: AMD PPR Family 19h (pub 55901), `/sys/bus/event_source/devices/cpu/events/*`, and `docs/defogger/research/cpu-debug.md §7.1`.
 
 | Slot | Name | Raw Config | AMD Event / Umask | Group | Notes |
 |---:|---|---:|---|---:|---|
@@ -75,9 +75,9 @@ All capture operates strictly on a spawned child process (never system-wide, nev
 
 ## 5. KTR v1 Event Mapping & Clock Calibration
 
-All perf timestamps use `CLOCK_MONOTONIC` (`use_clockid=1`, `clockid=1`). `kdbperf record` records bracketed `CLOCK_MONOTONIC` ↔ `RDTSC` calibration pairs (`KTR_CHUNK_CLOCK_CAL` + `EVT_CLOCK_CAL`) at capture start and end.
+All perf timestamps use `CLOCK_MONOTONIC` (`use_clockid=1`, `clockid=1`). `defogger-perf record` records bracketed `CLOCK_MONOTONIC` ↔ `RDTSC` calibration pairs (`KTR_CHUNK_CLOCK_CAL` + `EVT_CLOCK_CAL`) at capture start and end.
 
-Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.kind_mask` bits `0..31` without modifying `tools/kdb/api/event.asm`):
+Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.kind_mask` bits `0..31` without modifying `tools/defogger/api/event.asm`):
 
 | Kind | Name | `pc` | `addr` | `value` | `aux` |
 |---:|---|---|---|---|---|
@@ -93,7 +93,7 @@ Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.k
 
 ## 6. Perfetto Protobuf & Chrome JSON Export
 
-`tools/kdb/export/perfetto.asm` streams any KTR v1 file deterministically (identical KTR ⇒ byte-identical output) to:
+`tools/defogger/export/perfetto.asm` streams any KTR v1 file deterministically (identical KTR ⇒ byte-identical output) to:
 - **Perfetto `.pftrace`** (`--format perfetto`, default): hand-encoded Protobuf wire format emitting `Trace.packet` (field 1) containing:
   - `TrackDescriptor` (field 60) for `kdb.perf.samples`, `kdb.perf.ibs_op`, `kdb.perf.ibs_fetch`, `kdb.perf.lbr`, `ibs.load_miss_lat_cyc`, and counter tracks `pmc.*` (slots 0..8)
   - `ClockSnapshot` (field 6) mapping `CLOCK_MONOTONIC` (builtin ID 6) ↔ `TSC` (custom ID 64)
@@ -107,8 +107,8 @@ Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.k
 - **`compute_ipc`**: `IPC = 3.33`, branch mispredict `0.00%`, `l3-dram = 0`.
 - **`branch_misp`**: `IPC = 0.94`, branch mispredict `20.00%`; `report` attributes `52%–54%` LBR mispredict rate to the exact `je` line (`branch_misp.asm:30`, top mispredict line).
 - **`ptr_chase`** (64 MiB LCG ring): `IPC = 0.01`, `l2-miss ≈ 4.0M`, `l3-dram ≈ 2.8M`; `report` attributes >3,000 IBS DC/L3 misses with `avg_lat ≈ 343–350` cycles to the exact `mov rax, qword [rbx + rax]` line (`ptr_chase.asm:49`, 0-skid), while PMC overflow samples land 1 instruction later on `dec ecx` (`ptr_chase.asm:50`), clearly demonstrating PMC skid vs IBS precision.
-- **`tiny_exact` exactness**: ptrace single-step = `605` instructions; `kdbperf stat --core-only` = `606` instructions (`[EXACT: 100% running]`, delta = `1` instruction).
-- **Sampling overhead**: on `compute_ipc` (33.65 ms baseline), `kdbperf record --period 500000` (PMC+LBR+IBS Op+IBS Fetch + KTR compression) ran in 38.60 ms (`+14.7%` end-to-end including process spawn, perf fd setup, and KTR disk flush).
+- **`tiny_exact` exactness**: ptrace single-step = `605` instructions; `defogger-perf stat --core-only` = `606` instructions (`[EXACT: 100% running]`, delta = `1` instruction).
+- **Sampling overhead**: on `compute_ipc` (33.65 ms baseline), `defogger-perf record --period 500000` (PMC+LBR+IBS Op+IBS Fetch + KTR compression) ran in 38.60 ms (`+14.7%` end-to-end including process spawn, perf fd setup, and KTR disk flush).
 
 ---
 
@@ -118,4 +118,4 @@ Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.k
 - **PIE/ASLR load bias**: `record` reads `/proc/<pid>/maps` at the initial post-exec stop, skips non-file mappings (`[vdso]`), computes `load_base = start - offset`, and writes a `PerfLoadBiasRec` (`"PLDB"`) into `KTR_CHUNK_PROVENANCE`. `report` computes `load_bias = load_base - image_org` and subtracts it for `.kdbg` source-line lookup and `--bin` disassembly (`pie_compute` verified under live ASLR).
 - **Uncore PMU detection**: probes `/sys/bus/event_source/devices/{amd_l3,amd_df,amd_uncore}/type` via `perf_probe_uncore`, reports presence/absence cleanly, and never fails when uncore PMUs are absent (`amd_uncore` not loaded) or blocked by `perf_event_paranoid=2`.
 - **No kernel/system-wide profiling**: restricted to user-space (`exclude_kernel=1`) on own child by `perf_event_paranoid=2`.
-- **No `trace_processor` installed on host**: protobuf validation uses a strict wire-format decoder in `tests/kdb/test_perf.sh`.
+- **No `trace_processor` installed on host**: protobuf validation uses a strict wire-format decoder in `tests/defogger/test_perf.sh`.

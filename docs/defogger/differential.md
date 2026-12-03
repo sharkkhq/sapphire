@@ -1,4 +1,4 @@
-# kdb Differential Debugging (`tools/kdb/diff/`, `kdbdiff`)
+# Defogger Differential Debugging (`tools/defogger/diff/`, `defogger-diff`)
 
 Differential debugging compares declared semantic observations across two executions (including cross-architecture x86-64 vs AArch64 compiled from the same Kyogre source via `--kdbg`) and across AMD GPU PM4 command streams (RDNA2 `gfx10.3` vs RDNA3 `gfx11` via `KHD v1`).
 
@@ -6,29 +6,29 @@ Differential debugging compares declared semantic observations across two execut
 
 | File | Layer | Role |
 |---|---|---|
-| `tools/kdb/diff/types.asm` | 0 | `KtrRegSnapA64`, `DiffAnchor`, `DiffEvent`, `DiffResult`, `GpuDiffPacket` (zero bytes emitted) |
-| `tools/kdb/diff/ktr_mini.asm` | 1 | Minimal CRC32C-verified KTR v1 writer for `KTR_CHUNK_REG_IMAGE` chunks |
-| `tools/kdb/diff/tracer_x64.asm` | 2 | Native x86-64 `ptrace` single-step KTR recorder (consumes `target/linux/*` read-only) |
-| `tools/kdb/diff/tracer_a64.asm` | 2 | AArch64 RSP single-step KTR recorder module (`kdbdiff record-a64`, consumes `target/rsp/*` including `target.xml` and `rsp_read_regs_bulk` via `qemu-aarch64 -g`; uses conservative A64 decoder write-sets + sound 256-entry icache to read SIMD/SVE/FPCR/FPSR/FFR only when step 0 or when the prior instruction could modify them; emits `KtrRegSnapA64` + byte-identical v3 `KDRD` XOR deltas for `V0..V31`, `FPCR`/`FPSR`, and SVE `Z0..Z31`/`P0..P15`/`FFR` at any VL) |
-| `tools/kdb/diff/align.asm` | 1 | Pure-logic anchor extractor, ABI/ASLR/syscall normalizer, bounded-window aligner, divergence & reconvergence detector |
-| `tools/kdb/diff/slice.asm` | 1 | Pure-logic backward dynamic data-dependence slicer (GP register + SIMD/vector register + `DELTA_MEM` memory def-use chains over decoded x86-64/AArch64 operands) and provenance-aligned root-cause identifier |
-| `tools/kdb/diff/gpu_diff.asm` | 1 | KHD-driven RDNA2 vs RDNA3 PM4 semantic aligner and bitfield/payload differ |
-| `tools/kdb/diff/cmd_table.asm` | 0 | Declarative command table (`diff trace`, `diff gpu`, `trace record-x64`, `trace record-a64`) for Lane A integration |
-| `tools/kdb/diff/kdbdiff.asm` | 3 | Standalone native x86-64 ELF64 driver `kdbdiff` |
+| `tools/defogger/diff/types.asm` | 0 | `KtrRegSnapA64`, `DiffAnchor`, `DiffEvent`, `DiffResult`, `GpuDiffPacket` (zero bytes emitted) |
+| `tools/defogger/diff/ktr_mini.asm` | 1 | Minimal CRC32C-verified KTR v1 writer for `KTR_CHUNK_REG_IMAGE` chunks |
+| `tools/defogger/diff/tracer_x64.asm` | 2 | Native x86-64 `ptrace` single-step KTR recorder (consumes `target/linux/*` read-only) |
+| `tools/defogger/diff/tracer_a64.asm` | 2 | AArch64 RSP single-step KTR recorder module (`defogger-diff record-a64`, consumes `target/rsp/*` including `target.xml` and `rsp_read_regs_bulk` via `qemu-aarch64 -g`; uses conservative A64 decoder write-sets + sound 256-entry icache to read SIMD/SVE/FPCR/FPSR/FFR only when step 0 or when the prior instruction could modify them; emits `KtrRegSnapA64` + byte-identical v3 `KDRD` XOR deltas for `V0..V31`, `FPCR`/`FPSR`, and SVE `Z0..Z31`/`P0..P15`/`FFR` at any VL) |
+| `tools/defogger/diff/align.asm` | 1 | Pure-logic anchor extractor, ABI/ASLR/syscall normalizer, bounded-window aligner, divergence & reconvergence detector |
+| `tools/defogger/diff/slice.asm` | 1 | Pure-logic backward dynamic data-dependence slicer (GP register + SIMD/vector register + `DELTA_MEM` memory def-use chains over decoded x86-64/AArch64 operands) and provenance-aligned root-cause identifier |
+| `tools/defogger/diff/gpu_diff.asm` | 1 | KHD-driven RDNA2 vs RDNA3 PM4 semantic aligner and bitfield/payload differ |
+| `tools/defogger/diff/cmd_table.asm` | 0 | Declarative command table (`diff trace`, `diff gpu`, `trace record-x64`, `trace record-a64`) for Lane A integration |
+| `tools/defogger/diff/diff_driver.asm` | 3 | Standalone native x86-64 ELF64 driver `defogger-diff` |
 
 ## Usage
 
 ```sh
 # 1. Record traces
-./kdbdiff record-x64 prog_x64.ktr ./prog_x64 [args...]
+./defogger-diff record-x64 prog_x64.ktr ./prog_x64 [args...]
 qemu-aarch64 -g 24000 ./prog_a64 &
-./kdbdiff record-a64 24000 prog_a64.ktr 50000
+./defogger-diff record-a64 24000 prog_a64.ktr 50000
 
 # 2. Cross-architecture trace differential
-./kdbdiff trace prog_x64.kdbg prog_x64.ktr prog_a64.kdbg prog_a64.ktr
+./defogger-diff trace prog_x64.kdbg prog_x64.ktr prog_a64.kdbg prog_a64.ktr
 
 # 3. RDNA2 vs RDNA3 PM4 packet-stream differential
-./kdbdiff gpu amd_pm4.khd rdna2.bin rdna3.bin
+./defogger-diff gpu amd_pm4.khd rdna2.bin rdna3.bin
 ```
 
 Exit codes: `0` = identical / no divergence (or recording succeeded), `1` = divergence / GPU field diff detected, `2` = transient divergence that reconverged, `3` = usage/IO/parse error.

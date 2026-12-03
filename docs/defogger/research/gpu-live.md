@@ -1,4 +1,4 @@
-# kdb live GPU investigation — this host, 2026-12-01
+# Defogger live GPU investigation — this host, 2026-12-01
 
 ## Result and evidence boundary
 
@@ -8,7 +8,7 @@
 
 **Not verified:** SQ/GRBM/TCP/TCC counter programming or SQTT capture; KFD queue creation, wave suspension/stepping, or a functioning runtime/trap-handler ABI on either GPU. These are not reported as successes or as kernel permission denials.
 
-Read: `docs/kdb/LANES.md`, `docs/kdb/research/gpu-hw-tracing.md`, `docs/kdb/khd.md`, `std/gpu/drm/amdgpu_rt.asm`, and `std/abi/drm.asm` in `/home/sky/Projects/kyogre-wt/kdb`. Source revision observed: `0e409d81f8252e4aad8af5b5eb71c19d37ce5adb`.
+Read: `docs/defogger/LANES.md`, `docs/defogger/research/gpu-hw-tracing.md`, `docs/defogger/khd.md`, `std/gpu/drm/amdgpu_rt.asm`, and `std/abi/drm.asm` in `/home/sky/Projects/kyogre-wt/kdb`. Source revision observed: `0e409d81f8252e4aad8af5b5eb71c19d37ce5adb`.
 
 No repository files were changed; no build was started in either checkout. The existing main-checkout assembler was executed read-only, writing only into the session artifact workspace. Scratch was `files/investigations/gpu-live-work` in this session, **not `/tmp`**, and was removed afterward. No sudo, primary-node opens, display operations, debugfs access, sysfs writes, resets, register/counter programming, clock/power changes, or persistent GPU processes.
 
@@ -507,7 +507,7 @@ tba_addr:u64@0 tma_addr:u64@8 gpu_id:u32@16 pad:u32@20
 
 It was not issued. A KFD trap-handler/runtime path is a plausible unprivileged implementation route, subject to the actual CWSR/TTMP/runtime ABI. It is **not** a graphics-queue SET_TBA API. Stock DRM CS here exposes no established process-safe graphics-wave debugger/trap-registration interface. Arbitrarily programming privileged TBA/TMA-related state in graphics PM4 is not an acceptable substitute; root alone does not turn it into a supported isolated API. Graphics stepping needs a supported driver extension/kernel integration or a separately isolated device/runtime architecture.
 
-## 6. Ordered implementation plan for kdb
+## 6. Ordered implementation plan for Defogger
 
 ### A. Works unprivileged now (scope demonstrated above)
 
@@ -533,7 +533,7 @@ It was not issued. A KFD trap-handler/runtime path is a plausible unprivileged i
    RUNTIME_ENABLE      0xc0104b25 (r_debug:u64,mode_mask:u32,capabilities_mask:u32)
    ```
 
-   RUNTIME_ENABLE must precede active queues as required by its ABI; handle its debugger/runtime handshake, not a blocking ad-hoc call. Start with one bounded compute/AQL dispatch, owned doorbell/ring/context-save allocations, and no global debug state. Test each GPU independently, preserving the discrete KFD target/GC distinction. If using ROCdbgapi/ROCr as a reference, arrange tools explicitly; none are installed now. Production kdb remains pure assembly.
+   RUNTIME_ENABLE must precede active queues as required by its ABI; handle its debugger/runtime handshake, not a blocking ad-hoc call. Start with one bounded compute/AQL dispatch, owned doorbell/ring/context-save allocations, and no global debug state. Test each GPU independently, preserving the discrete KFD target/GC distinction. If using ROCdbgapi/ROCr as a reference, arrange tools explicitly; none are installed now. Production Defogger remains pure assembly.
 9. **Only then wave control.** DBG_TRAP GET_DEVICE_SNAPSHOT=14, GET_QUEUE_SNAPSHOT=13, QUERY_DEBUG_EVENT=11, QUERY_EXCEPTION_INFO=12; SUSPEND_QUEUES=6/RESUME_QUEUES=7; wave launch override=4/mode=5. Gate every hardware operation on negotiated per-node capability/runtime readiness. Implement finally-path resume/disable/queue destruction. Do not promise precise memory/ALU operations that these capability bits explicitly do not advertise.
 
 ### C. Exclusive profiling needed; privilege status still unresolved

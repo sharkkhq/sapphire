@@ -1,7 +1,7 @@
-# kdb Record / Replay & Reverse Debugging (M3)
+# Defogger Record / Replay & Reverse Debugging (M3)
 
 Status: **Implemented (Wave 3, Lane B — `kdb-record`)**.
-Design reference: `docs/kdb/architecture.md` §2.5, §3, §11; `docs/kdb/ktr-format.md`.
+Design reference: `docs/defogger/architecture.md` §2.5, §3, §11; `docs/defogger/ktr-format.md`.
 
 All shipped components are written in pure freestanding Kyogre x86-64 assembly with zero libc/GLib dependencies, verified with `kyogre advise --contracts` (0 violations, 0 UNPROVEN in lane B).
 
@@ -11,24 +11,24 @@ All shipped components are written in pure freestanding Kyogre x86-64 assembly w
 
 | Module | Role |
 |---|---|
-| `tools/kdb/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdrV2` (16B compact v2/v3) + `KdbrStepHdrV1` (32B legacy v1), typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`, plus v3 `DELTA_A64_FP_CTRL`, `DELTA_A64_VREG`, `DELTA_A64_ZREG`, `DELTA_A64_PREG`, `DELTA_A64_FFR`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
-| `tools/kdb/replay/delta_codec.asm` | Layer 1 single-source-of-truth KDRD delta encoder (v2 + v3 A64 SIMD/FP/SVE) and version-tagged decoder (v3 + v2 + legacy v1 on-disk readability), shared by `audit.asm`, `reverse.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`, `diff/slice.asm`, and `contract/offline.asm` |
-| `tools/kdb/capture/audit.asm` | Tier A Linux native single-step audit recorder → KTR v1 |
-| `tools/kdb/replay/reverse.asm` | Zero-OS reverse state reconstruction engine over KTR v1 (`rev_open`, `rev_goto`, `rev_step_forward`, `rev_step_backward`, `rev_continue_backward`, `rev_read_mem`, `rev_last_write`) |
-| `tools/kdb/replay/verify.asm` | Forward-oracle vs backward-reconstruction round-trip verifier (`rev_verify_roundtrip`) |
-| `tools/kdb/replay/controller.asm` | Session controller binding `RevCtx` + in-memory KIDX sidecar (`ctrl_open`, `ctrl_close`) |
-| `tools/kdb/replay/commands.asm` | Command registration table (`kdbr_cmd_table`, `kdbr_lookup_cmd`) for Lane A (`tools/kdb/main.asm`) |
-| `tools/kdb/replay/kdbrec.asm` | Standalone CLI driver (`record`, `replay`, `qemu-ingest`) |
-| `tools/kdb/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--format elf64-obj` + `ld -shared`, zero libc) |
-| `tools/kdb/adapters/qemu/ingest.asm` | QEMU TCG binary event stream → KTR v1 + deterministic CRC32C hash |
-| `tools/kdb/replay/qemu.asm` | QEMU `rr=replay` RSP reverse helpers (`bs`, `bc`) over `tools/kdb/target/rsp` |
-| `tools/kdb/replay/qemu_ctl.asm` | QEMU RSP reverse controller module (`kdbrec qemu-ctl`: `si`, `cont`, `bs`, `bc`, `hbp`, `rmhbp`, `reg`, `mem`) |
+| `tools/defogger/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdrV2` (16B compact v2/v3) + `KdbrStepHdrV1` (32B legacy v1), typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`, plus v3 `DELTA_A64_FP_CTRL`, `DELTA_A64_VREG`, `DELTA_A64_ZREG`, `DELTA_A64_PREG`, `DELTA_A64_FFR`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
+| `tools/defogger/replay/delta_codec.asm` | Layer 1 single-source-of-truth KDRD delta encoder (v2 + v3 A64 SIMD/FP/SVE) and version-tagged decoder (v3 + v2 + legacy v1 on-disk readability), shared by `audit.asm`, `reverse.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`, `diff/slice.asm`, and `contract/offline.asm` |
+| `tools/defogger/capture/audit.asm` | Tier A Linux native single-step audit recorder → KTR v1 |
+| `tools/defogger/replay/reverse.asm` | Zero-OS reverse state reconstruction engine over KTR v1 (`rev_open`, `rev_goto`, `rev_step_forward`, `rev_step_backward`, `rev_continue_backward`, `rev_read_mem`, `rev_last_write`) |
+| `tools/defogger/replay/verify.asm` | Forward-oracle vs backward-reconstruction round-trip verifier (`rev_verify_roundtrip`) |
+| `tools/defogger/replay/controller.asm` | Session controller binding `RevCtx` + in-memory KIDX sidecar (`ctrl_open`, `ctrl_close`) |
+| `tools/defogger/replay/commands.asm` | Command registration table (`kdbr_cmd_table`, `kdbr_lookup_cmd`) for Lane A (`tools/defogger/main.asm`) |
+| `tools/defogger/replay/rec_driver.asm` | Standalone CLI driver (`record`, `replay`, `qemu-ingest`) |
+| `tools/defogger/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--format elf64-obj` + `ld -shared`, zero libc) |
+| `tools/defogger/adapters/qemu/ingest.asm` | QEMU TCG binary event stream → KTR v1 + deterministic CRC32C hash |
+| `tools/defogger/replay/qemu.asm` | QEMU `rr=replay` RSP reverse helpers (`bs`, `bc`) over `tools/defogger/target/rsp` |
+| `tools/defogger/replay/qemu_ctl.asm` | QEMU RSP reverse controller module (`defogger-rec qemu-ctl`: `si`, `cont`, `bs`, `bc`, `hbp`, `rmhbp`, `reg`, `mem`) |
 
 ---
 
 ## 2. KTR v1 Schema Mapping (Zero Changes to `api/event.asm`)
 
-No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the finalized KTR v1 envelope and chunk kinds:
+No new `EVT_*` kinds were added to `tools/defogger/api/event.asm`. All events use the finalized KTR v1 envelope and chunk kinds:
 
 1. **Canonical `KTR_CHUNK_EVENT_COLUMNS` stream** (enables native KIDX `kidx_seek_time`, `kidx_last_write`, and LOD queries):
    - `EVT_CPU_INSN`: `EVID_OBSERVED | EVID_RETIRED | EVID_COMPLETED` on normal step retirement; `EVID_OBSERVED | EVID_ATTEMPTED` (without `EVID_RETIRED`) on faulting instructions. `aux = step_idx`.
@@ -43,7 +43,7 @@ No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the
 
 3. **Exact Delta Chunks** (`KTR_CHUNK_BLOB`, kind 8):
    - Payload begins with `KdbrDeltaChunkHdr` (`magic = 0x4452444B` `"KDRD"`, `version = 2`, `flags` with optional `KDBR_DELTA_FL_LZ4 = 1`, `step_count`, `reserved = uncompressed_body_bytes`, `first_step`, `last_step`).
-   - All x86-64 writers (`audit.asm`, `diff/tracer_x64.asm`) emit compact v2 (`KdbrStepHdrV2`, 16B; GP reg deltas as 1B `reg_idx < 27` + ULEB128(`old ^ new`); extended deltas as `0x80 | kind` + `u32 payload_bytes` + payload), and `diff/tracer_a64.asm` emits additive v3 (`version = 3`, identical framing with AArch64 SIMD/FP/SVE delta kinds) via the shared `tools/kdb/replay/delta_codec.asm`.
+   - All x86-64 writers (`audit.asm`, `diff/tracer_x64.asm`) emit compact v2 (`KdbrStepHdrV2`, 16B; GP reg deltas as 1B `reg_idx < 27` + ULEB128(`old ^ new`); extended deltas as `0x80 | kind` + `u32 payload_bytes` + payload), and `diff/tracer_a64.asm` emits additive v3 (`version = 3`, identical framing with AArch64 SIMD/FP/SVE delta kinds) via the shared `tools/defogger/replay/delta_codec.asm`.
    - **Version-tagged v1/v2/v3 readability**: `delta_codec.asm` (`kdbr_dec_step_hdr` / `kdbr_dec_delta`) dispatches on `KdbrDeltaChunkHdr.version`, so v1, v2, and v3 KTR traces remain readable across `reverse.asm`, `diff/slice.asm`, and `contract/offline.asm`.
    - Typed delta sub-records:
      - `DELTA_REG_GP (1)`: v2/v3 compact `reg_idx (0..26)` + ULEB128(`old_val ^ new_val`); v1 `KdbrDeltaRegGp` (`old_val`, `new_val`)
@@ -66,7 +66,7 @@ No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the
   - Known syscalls (`read`, `write`, `pipe`, `pipe2`, `mmap`, `munmap`, `brk`, `clock_gettime`, `close`, `lseek`, `mprotect`, `getpid`, `gettid`, `exit`, `exit_group`) have their output buffers or mapped pages explicitly captured.
   - Any unknown syscall emits `DELTA_MEM_UNKNOWN` (`UNK_SYSCALL`) and marks `EVID_PARTIAL`; subsequent `rev_read_mem` calls overlapping an unknown region return `REV_ERR_UNKNOWN_MEM`.
   - Uncaptured pages return `REV_ERR_UNKNOWN_MEM` instead of fabricated zeros.
-- **Exactness refusal**: `rev_open` validates the entire KTR file without truncating (`ktr_reader_validate_and_recover(..., 0)`), rejects any `KTR_CHUNK_LOSS`, verifies strict contiguous step numbering `0..total_steps-1`, and checks `delta_steps == insn_ev_count`. Corrupting a single byte or dropping a single delta chunk causes `kdbrec replay` to refuse with `EXACTNESS_REFUSED` (exit code 2).
+- **Exactness refusal**: `rev_open` validates the entire KTR file without truncating (`ktr_reader_validate_and_recover(..., 0)`), rejects any `KTR_CHUNK_LOSS`, verifies strict contiguous step numbering `0..total_steps-1`, and checks `delta_steps == insn_ev_count`. Corrupting a single byte or dropping a single delta chunk causes `defogger-rec replay` to refuse with `EXACTNESS_REFUSED` (exit code 2).
 
 ---
 
@@ -76,7 +76,7 @@ No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the
 Built without libc or GLib:
 ```sh
 ./kyogre as --arch x86 --abi sysv_x64 --format elf64-obj -I . \
-    tools/kdb/adapters/qemu/plugin.asm -o libkdb_tcg.o
+    tools/defogger/adapters/qemu/plugin.asm -o libkdb_tcg.o
 ld -shared libkdb_tcg.o -o libkdb_tcg.so
 ```
 - Exports `qemu_plugin_version` (`7`, pinned to QEMU 11.1.2 Plugin API v7) and `qemu_plugin_install`.
@@ -87,15 +87,15 @@ ld -shared libkdb_tcg.o -o libkdb_tcg.so
 ### 4.2 QEMU icount Record/Replay + RSP Reverse (`bs`/`bc`)
 Tested headless on `qemu-system-aarch64` (`-accel tcg,thread=single -smp 1 -display none -net none -nodefaults -icount shift=auto,rr=record|replay,rrfile=...,rrsnapshot=init` with a qcow2 overlay):
 - Two independent `rr=replay` runs with `libkdb_tcg.so` produce bit-identical `QemuIngestStats.event_crc32c` hashes (`0x96654dff` on `a64_bare.bin`).
-- `tools/kdb/replay/qemu.asm` drives QEMU's gdbstub in `rr=replay` mode with `bs` (`reverse-stepi`) and `bc` (`reverse-continue`), verified to restore register values and stop at prior breakpoints.
+- `tools/defogger/replay/qemu.asm` drives QEMU's gdbstub in `rr=replay` mode with `bs` (`reverse-stepi`) and `bc` (`reverse-continue`), verified to restore register values and stop at prior breakpoints.
 
 ---
 
-## 5. Lane A Integration Hook (`tools/kdb/replay/commands.asm`)
+## 5. Lane A Integration Hook (`tools/defogger/replay/commands.asm`)
 
-Lane A (`tools/kdb/main.asm`) can register the reverse-debugging commands by importing `tools/kdb/replay/commands.asm`:
+Lane A (`tools/defogger/main.asm`) can register the reverse-debugging commands by importing `tools/defogger/replay/commands.asm`:
 ```asm
-import "tools/kdb/replay/commands.asm" as rcmd
+import "tools/defogger/replay/commands.asm" as rcmd
 ```
 - `rcmd.kdbr_cmd_table` contains `rcmd.KDBR_CMD_COUNT` (8) `KdbrCmdEntry` descriptors (`record`/`rec`, `reverse-stepi`/`rsi`, `reverse-continue`/`rc`, `last-write`/`lw`, `goto`/`g`, `when`/`w`, `verify`/`v`, `stepi`/`si`).
 - Call `rcmd.kdbr_lookup_cmd(name_ptr, name_len) -> KDBR_CMD_*` (0 if not matched) to dispatch into `audit.asm`, `controller.asm`, `reverse.asm`, and `verify.asm`.

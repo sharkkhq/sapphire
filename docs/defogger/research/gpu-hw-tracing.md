@@ -1,4 +1,4 @@
-# kdb: GPU hardware tracing and debugging investigation
+# Defogger: GPU hardware tracing and debugging investigation
 
 **Investigation:** 2026-11-30, read-only; host `/home/sky/Projects/kyogre`.
 **Local revision observed:** `3a93c18d0e3efae2ff8ea98edb3b96b81c173b62`.
@@ -67,10 +67,10 @@ Paths are relative to the repository; line numbers describe the inspected checko
 1. `amdgpu_open_path` opens the chosen render node `O_RDWR|O_CLOEXEC`; verifies `DRM_IOCTL_VERSION` driver string `amdgpu`.
 2. It issues `AMDGPU_INFO_DEV_INFO` (`0x16`), optional MEMORY (`0x19`), HW_IP_INFO (`0x02`) for GFX (`0`) and COMPUTE (`1`). It records CU count, wave-front-size information, timestamp frequency, VA range, GFX major/minor, ring masks and IB start alignment. The runtime information field does not override the explicit Wave32 dispatch setting.
 3. It creates a context with `AMDGPU_CTX_OP_ALLOC_CTX=1`, LOW priority `-512`, falling back to normal priority on failure. LOW priority is not a hang-prevention guarantee.
-4. `amdgpu_open_auto` scans `renderD128…135`, opens/probes/closes each supported device, selects highest active CU count, then reopens it. **This is active device access and must not be used by a passive kdb inventory command.**
+4. `amdgpu_open_auto` scans `renderD128…135`, opens/probes/closes each supported device, selects highest active CU count, then reopens it. **This is active device access and must not be used by a passive Defogger inventory command.**
 5. `amdgpu_bo_alloc` rounds size to 4 KiB; GEM_CREATE alignment is 4096. Normal host-visible storage is GTT with CPU_ACCESS_REQUIRED and VM_ALWAYS_VALID. Shader-code/device-local-with-host-visible allocations request `VRAM|GTT` with CPU access; pure device-local allocations request VRAM with NO_CPU_ACCESS. Exportable storage clears VM_ALWAYS_VALID.
 6. CPU mapping, if requested/appropriate: GEM_MMAP returns a **DRM mmap offset**, then `mmap(PROT_READ|PROT_WRITE,MAP_SHARED,fd,offset)`. This is not the GPUVA or physical address.
-7. GPUVA comes from a 64-KiB-aligned bump cursor. Initial cursor is `max(driver VA offset,0x10000000)`, rounded to 2 MiB. GEM_VA MAP maps the allocation, offset zero, with READABLE|WRITEABLE|EXECUTABLE and zeroed extension/sync fields. kdb should preserve actual flags, not assume all future allocations are RWX.
+7. GPUVA comes from a 64-KiB-aligned bump cursor. Initial cursor is `max(driver VA offset,0x10000000)`, rounded to 2 MiB. GEM_VA MAP maps the allocation, offset zero, with READABLE|WRITEABLE|EXECUTABLE and zeroed extension/sync fields. Defogger should preserve actual flags, not assume all future allocations are RWX.
 8. The caller-owned slab records CPUVA, GPUVA, size, handle, flags and backend. Buffers/arenas can suballocate a slab: capture **slab/BO ownership plus subrange identity**, not a fictional GEM handle per `GpuBuffer`.
 9. Freeing unmaps GPUVA, unmaps CPUVA and GEM_CLOSEs the handle. Export uses PRIME_HANDLE_TO_FD with CLOEXEC|RDWR. Imported/exported dma-bufs and other writers become replay dependencies.
 
@@ -143,7 +143,7 @@ Fence identity is `(DRM file/VM lifetime, context, IP, instance, ring, sequence)
 
 ### 2.5 Waits, syncobjs and observability traps
 
-`amdgpu_wait_cs` passes its timeout directly to WAIT_CS, tests returned status `0=done,1=busy`, and executes `lfence` on success. Its argument is **absolute CLOCK_MONOTONIC nanoseconds**, not a duration. The higher-level `wait`/`wait_fence` wrappers convert **every nonzero timeout to `-1` / infinite**; zero is polling. Thus a positive “timeout_ns” at that API is not a bounded wait. A kdb watchdog must use its own CPU deadline plus polling, or a separately implemented true absolute timeout—not reuse the existing positive-timeout wrapper. [S3, S4]
+`amdgpu_wait_cs` passes its timeout directly to WAIT_CS, tests returned status `0=done,1=busy`, and executes `lfence` on success. Its argument is **absolute CLOCK_MONOTONIC nanoseconds**, not a duration. The higher-level `wait`/`wait_fence` wrappers convert **every nonzero timeout to `-1` / infinite**; zero is polling. Thus a positive “timeout_ns” at that API is not a bounded wait. A Defogger watchdog must use its own CPU deadline plus polling, or a separately implemented true absolute timeout—not reuse the existing positive-timeout wrapper. [S3, S4]
 
 Local ABI declarations include:
 
@@ -249,7 +249,7 @@ Build-time outputs from one typed graph:
 3. Encoder validation metadata and generated offline test vectors/round-trip fixtures.
 4. Human-readable schema/provenance documentation and completeness reports.
 
-The deployed kdb can remain pure assembly; a Go build-time spec compiler already exists. Pin input commits/hashes, schema version and generated-table hash in each capture. Unknown/new hardware must fall back to raw decoding, **not** to guessed write capability.
+The deployed Defogger can remain pure assembly; a Go build-time spec compiler already exists. Pin input commits/hashes, schema version and generated-table hash in each capture. Unknown/new hardware must fall back to raw decoding, **not** to guessed write capability.
 
 ### 3.4 Alternatives and interoperability
 
@@ -294,7 +294,7 @@ UAPI: ioctl type `'K'`, command `0x26`, `_IOWR(...,struct kfd_ioctl_dbg_trap_arg
 
 Operations include ENABLE/DISABLE, set enabled exceptions, wave-launch override/mode, SUSPEND/RESUME_QUEUES, address-watch install/remove, debug flags, QUERY_DEBUG_EVENT/exception info, queue snapshot and device snapshot. Queue snapshots expose queue/context-save bookkeeping; the debugger derives/register-decodes waves from supported saved-state ABIs. It is not a syscall that simply returns every live SGPR/VGPR as a universal array. [S13–S15]
 
-Breakpoints require code patching with the architecture's trap instruction, correct PC adjustment and instruction-cache coherency; ROCdbgapi's API explicitly leaves breakpoint insertion and source/DWARF mapping to its client. Displaced stepping and instruction simulation handle instructions that cannot be naively single-stepped in place. A pure-assembly kdb can port these protocols/ABIs over time, but cannot call a C++ library and still claim a dependency-free assembly runtime. [S15]
+Breakpoints require code patching with the architecture's trap instruction, correct PC adjustment and instruction-cache coherency; ROCdbgapi's API explicitly leaves breakpoint insertion and source/DWARF mapping to its client. Displaced stepping and instruction simulation handle instructions that cannot be naively single-stepped in place. A pure-assembly Defogger can port these protocols/ABIs over time, but cannot call a C++ library and still claim a dependency-free assembly runtime. [S15]
 
 **Permissions/support:** access to `/dev/kfd`, normal process-memory/ptrace checks, runtime debug enablement, supported KFD agent/firmware and trap ABI are required. Current KFD source verifies an active cross-process ptrace/debugger relationship. Root is not inherently needed for a supported dumpable child, but root does not make an unsupported GPU/runtime supported. The installed Raphael and Navi 22 devices were not probed for KFD/debug support; architecture-name resemblance is insufficient.
 
@@ -350,12 +350,12 @@ There is no established universal Adreno a7xx equivalent of process-safe ROCdbga
 
 ### 5.1 What can actually be observed?
 
-| Layer | What kdb can observe | What it cannot infer | Privilege / risk |
+| Layer | What Defogger can observe | What it cannot infer | Privilege / risk |
 |---|---|---|---|
 | Own syscalls | Arguments, return/error, timings, descriptor/object lifetimes; pointed-to data with explicit capture | Kernel-added command packets or GPU execution from ioctl duration alone | Cooperative: none; ptrace: process checks/Yama |
 | Kernel DRM/amdgpu scheduler/fences | Enqueue/run/dependency/wait/completion events, VM maps/faults, IRQ handling | Full BO contents or all PM4 automatically | Usually CAP_PERFMON and tracefs access/admin setup; disabled under default policy without authorization |
 | CPU MMIO | Driver register accesses if explicitly instrumented; mmiotrace can fault/step suitable mappings | GPU-internal register writes or DMA memory traffic | Root/trace configuration; mmiotrace can offline CPUs and require driver reload—**lab only** |
-| Device-owned userspace MMIO | Log every access made by kdb's own MMIO accessor under exclusive VFIO/bare-metal ownership | Direct uninstrumented mapped stores, device-internal transactions, or other devices | Admin ownership setup; exclusive device; never borrow active amdgpu BARs |
+| Device-owned userspace MMIO | Log every access made by Defogger's own MMIO accessor under exclusive VFIO/bare-metal ownership | Direct uninstrumented mapped stores, device-internal transactions, or other devices | Admin ownership setup; exclusive device; never borrow active amdgpu BARs |
 | DMA/IOMMU | Mappings/unmappings, faults, explicit SDMA/CP DMA commands, completion and known before/after BO bytes | Every successful DMA transaction/payload from an IOMMU log | Kernel tracing/admin access; readbacks change workload; fault tricks can stall/reset |
 | PCIe | Identity/topology, negotiated link properties, AER events/counters, selected traffic counters | Arbitrary TLP headers/payloads, ordering and per-transaction timing | Informational access varies; configuration writes/reset/retrain forbidden |
 | Interrupts | `/proc/interrupts` coarse counts; IRQ/softirq entry/exit; driver IH trace events if present | One IRQ = one draw/fence, or all GPU interrupts by CPU IRQ count | Counts often unprivileged; detailed trace privileged |
@@ -400,7 +400,7 @@ Candidate upstream events; discover actual names/field layouts from the deployed
 
 Read `events/<system>/<event>/{id,format}` for runtime schema; `perf_event_open(PERF_TYPE_TRACEPOINT,config=id,...)` yields mmap rings with RAW/TIME/TID/CPU metadata. Parse record loss and format/alignment/endianness robustly. Set a common `clockid` when supported and store it. Tracefs instances can isolate buffers/configuration, **not eliminate global instrumentation overhead**. Do not touch another tracer's global `current_tracer`, enable-all controls or buffer size. [S29–S33]
 
-At observed `perf_event_paranoid=2`, assume unprivileged per-process **userspace CPU** sampling only; kernel/raw tracepoint capture and system-wide IRQ/GPU scheduler observation are not available by default. `exclude_kernel=1` is not a way to turn kernel GPU tracepoints into userspace events. A privileged broker with CAP_PERFMON, permitted tracefs ID/format access and explicit policy can pass a narrowly filtered event FD to kdb; CAP_SYS_PTRACE is not a substitute for CAP_PERFMON. CAP_SYS_ADMIN is broader than needed and should not be the default recommendation. Tracefs ownership/ACLs are a separate control from perf paranoia. LSM/lockdown may add restrictions. [S32, S33]
+At observed `perf_event_paranoid=2`, assume unprivileged per-process **userspace CPU** sampling only; kernel/raw tracepoint capture and system-wide IRQ/GPU scheduler observation are not available by default. `exclude_kernel=1` is not a way to turn kernel GPU tracepoints into userspace events. A privileged broker with CAP_PERFMON, permitted tracefs ID/format access and explicit policy can pass a narrowly filtered event FD to Defogger; CAP_SYS_PTRACE is not a substitute for CAP_PERFMON. CAP_SYS_ADMIN is broader than needed and should not be the default recommendation. Tracefs ownership/ACLs are a separate control from perf paranoia. LSM/lockdown may add restrictions. [S32, S33]
 
 Filter by actual device/context/PASID/fence identifiers and authorized processes. Scheduler/IRQ work often runs in worker/interrupt context: filtering everything by submitting PID **loses completion events**. Keep context-to-job/fence edges from submission events. Kernel pointers/IDs are session-local and can be reused. GPU traces may expose other clients' activity; a multiuser broker must filter before forwarding.
 
@@ -412,7 +412,7 @@ For a future authorized capture:
 
 1. Read CPU `CLOCK_MONOTONIC` at `c0`; query GPU timestamp `g`; read at `c1`.
 2. Associate `g` with midpoint `(c0+c1)/2`, retaining interval `[c0,c1]` and at least half-width uncertainty. Repeat and prefer narrow brackets.
-3. Fit `cpu_ns ≈ a*gpu_tick+b` over the capture; compare `a` to reported counter frequency. Use integer/rational math if avoiding floating point in kdb.
+3. Fit `cpu_ns ≈ a*gpu_tick+b` over the capture; compare `a` to reported counter frequency. Use integer/rational math if avoiding floating point in Defogger.
 4. Add in-stream EOP/RELEASE_MEM timestamps into owned BOs at dispatch/draw boundaries; read only after appropriate completion/coherency. A bottom-of-pipe marker may serialize and measures a completion boundary, not launch time.
 5. Tag CPU submit entry/exit, scheduler queue/run, timestamp execution, hardware/scheduler fence signal, and CPU wait return as separate events. Their differences expose userspace overhead, queue delay, execution, IRQ/driver delay and wakeup latency.
 
@@ -457,7 +457,7 @@ Both host devices enable same-generation `gfx1032` versus `gfx1036` comparison i
 
 ## 7. Mandatory safety design
 
-| Hazard | Why it can disrupt others | Required kdb policy |
+| Hazard | Why it can disrupt others | Required Defogger policy |
 |---|---|---|
 | Auto-probe/open-all devices | Wakes devices, creates contexts, competes with current users | Offline/passive inventory default; explicit BDF and owner-selected process/device for active modes |
 | MMIO/debug-register “reads” | Power-gating, destructive reads, global bank/index writes and races | Separate privileged lab backend; reviewed allowlists and driver-coordinated access; no bulk scans |

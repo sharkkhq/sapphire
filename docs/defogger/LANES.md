@@ -1,4 +1,4 @@
-# kdb implementation lane rules
+# Defogger implementation lane rules
 
 These rules apply to every parallel implementation lane.
 
@@ -24,13 +24,13 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 - **Serialize GPU use across lanes:** wrap every live GPU run in `flock -w 600 /tmp/kdb-gpu.lock <cmd>`. Hold the lock only while the GPU workload actually runs.
 - **Fail-closed guard before every launch.** Abort if any process holding `/dev/kfd` or a render node is in D state, or if a kfd/amdgpu-related task is in D state for 2 or more consecutive samples taken 1 s apart. Ordinary `events_unbound`/`kcryptd`/`btrfs`/`ttm` kworker transients are not stop conditions.
 - **Never SIGKILL** a process holding `/dev/kfd` or a DBG_TRAP. Terminate with SIGTERM or SIGINT, wait gracefully, and report a hang instead of escalating.
-- **Respect the kernel-hazard table** (`tools/kdb/target/kfd/hazard.asm`, docs/kdb/gpu-waves.md). Known oops paths are refused, never retried. In particular, DBG_TRAP SUSPEND_QUEUES on gfx1032 under Linux 7.2.x oopses.
+- **Respect the kernel-hazard table** (`tools/defogger/target/kfd/hazard.asm`, docs/defogger/gpu-waves.md). Known oops paths are refused, never retried. In particular, DBG_TRAP SUSPEND_QUEUES on gfx1032 under Linux 7.2.x oopses.
 - **If a kernel oops, GPU fault storm, or wedge occurs:** stop all live work immediately, record evidence (`journalctl -k -b`), and report. Do not attempt recovery.
 - **Clocks and power:** profiling may use the unprivileged, context-scoped stable-pstate ioctl, which reverts when the context closes. Never write sysfs or debugfs, and never change module parameters.
 
 ## GPU profiling freeze (2026-12-01 incident)
 
-- **Partly lifted:** issue #4 is fixed (Mesa-aligned reserved-VMID routing, plus teardown and guards). It was verified live on the iGPU (gfx1036) on 2026-12-01: SQTT 30,055 tokens with 0 lost, SPM 407 samples with 0 overflow, and 0 kernel faults, resets or VRAM loss. Live SPM/SQTT is now allowed **only on non-display GPUs**: kdb refuses a GPU with a connected display, and requires `KDB_GPU_PROFILING_ACK=issue-4-fixed`. The display GPU remains off-limits for profiling.
+- **Partly lifted:** issue #4 is fixed (Mesa-aligned reserved-VMID routing, plus teardown and guards). It was verified live on the iGPU (gfx1036) on 2026-12-01: SQTT 30,055 tokens with 0 lost, SPM 407 samples with 0 overflow, and 0 kernel faults, resets or VRAM loss. Live SPM/SQTT is now allowed **only on non-display GPUs**: Defogger refuses a GPU with a connected display, and requires `KDB_GPU_PROFILING_ACK=issue-4-fixed`. The display GPU remains off-limits for profiling.
 - **Incident:** SPM ring writes from the RLC landed in VMID 0 (the kernel GPU address space) at VA 0x8600000. The GPU hung, and the mode1 reset failed with -62. The display GPU (Navi 22, which runs Hyprland) died, and the OS crashed.
 - **Earlier incident, misreported:** the 13:33 gpuperf run also triggered a ring timeout plus a GPU reset with VRAM lost. That was reported as only page faults.
 - **Live-test fault check:** it must also fail on `ring .* timeout`, `GPU reset`, and `VRAM is lost` lines in `journalctl -k`, not only on `page fault`.
@@ -57,7 +57,7 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 
 ## Done criteria
 
-- Your new suite passes, and so does the full gate: `nice -n 10 make -f tools/kdb/build.mk test-kdb`. That target starts with `tests/kdb/test_advise_gate.sh` (`kyogre advise --strict --contracts` over every entry point). Register any new entry point in the gate.
+- Your new suite passes, and so does the full gate: `nice -n 10 make -f tools/defogger/build.mk test-defogger`. That target starts with `tests/defogger/test_advise_gate.sh` (`kyogre advise --strict --contracts` over every entry point). Register any new entry point in the gate.
 - If you touched `src/`, these also pass: `tests/test_selfhost.sh`, `verify_oracle.sh`, `test_privisa.sh`, `test_std.sh`, `test_obj.sh`, `test_abi.sh`, `test_simd.sh`, `test_advise_callbacks.sh` and `test_imports.sh`.
 - Before finishing, `git merge kdb` into your branch, re-run the full gate, and resolve any integration breakage yourself.
 - Clean up: delete every artifact you created (binaries, logs, traces, `/tmp` directories, `./kyogre`, the symlink) and make sure no processes you started are still running. Then remove your worktree with `git -C /home/sky/Projects/kyogre-wt/kdb worktree remove /home/sky/Projects/kyogre-wt/<lane>`; keep the branch.

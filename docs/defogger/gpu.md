@@ -1,6 +1,6 @@
-# kdb Unified GPU Debugging Guide
+# Defogger Unified GPU Debugging Guide
 
-`kdb` treats the GPU as a first-class debug target alongside CPU threads, combining AMDKFD 1.23 wave debugging, DRM submission capture (`gpucap`), `.kdbg` shader provenance (`SHADERS` / `SHADER_RANGES` / `SHADER_REGS`), and unified CPU+GPU timeline views in both `kdbtui` and `kdbgui`.
+`defogger` treats the GPU as a first-class debug target alongside CPU threads, combining AMDKFD 1.23 wave debugging, DRM submission capture (`gpucap`), `.kdbg` shader provenance (`SHADERS` / `SHADER_RANGES` / `SHADER_REGS`), and unified CPU+GPU timeline views in both `defogger-tui` and `defogger-gui`.
 
 All components are pure Kyogre assembly (zero libc, zero C runtime) and verified by `kyogre advise --strict --contracts`.
 
@@ -8,7 +8,7 @@ All components are pure Kyogre assembly (zero libc, zero C runtime) and verified
 
 ## 1. Unified Entity Model
 
-`tools/kdb/target/common/gpu_entity.asm` models GPU state in the common target interface with explicit capability bits (`TCAP_GPU_DEVICES`, `TCAP_GPU_QUEUES`, `TCAP_GPU_WAVES`, `TCAP_GPU_MEM`, `TCAP_GPU_SUSPEND`, `TCAP_GPU_CAPTURE`):
+`tools/defogger/target/common/gpu_entity.asm` models GPU state in the common target interface with explicit capability bits (`TCAP_GPU_DEVICES`, `TCAP_GPU_QUEUES`, `TCAP_GPU_WAVES`, `TCAP_GPU_MEM`, `TCAP_GPU_SUSPEND`, `TCAP_GPU_CAPTURE`):
 
 - **Devices** (`GpuDeviceEntity`): KFD `gpu_id`, GFX target version (`gfx1032`, `gfx1036`, etc.), SIMD count, max waves/SIMD, apertures (`gpuvm`, `lds`, `scratch`), and hardware debug capabilities.
 - **Queues** (`GpuQueueEntity`): `queue_id`, `gpu_id`, type (`COMPUTE`, `SDMA`, `COMPUTE_AQL`), ring and CWSR save-area addresses, and suspend state.
@@ -19,7 +19,7 @@ All components are pure Kyogre assembly (zero libc, zero C runtime) and verified
 
 ## 2. Integrated Commands (`info`, `thread`, `regs`, `where`, `list`, `disas`, `x`)
 
-Once GPU waves are available (via live `gpu suspend` + `gpu waves` or offline `gpu cwsr`), standard `kdb` commands operate seamlessly on either CPU threads or GPU waves:
+Once GPU waves are available (via live `gpu suspend` + `gpu waves` or offline `gpu cwsr`), standard `defogger` commands operate seamlessly on either CPU threads or GPU waves:
 
 | Command | Behavior on Selected GPU Wave |
 |---|---|
@@ -35,10 +35,10 @@ Once GPU waves are available (via live `gpu suspend` + `gpu waves` or offline `g
 
 ## 3. Automatic Shader Association
 
-`kdb` maps a wave's runtime GPU `PC` to its `.kdbg` `SHADERS` entry **automatically** — no manual `gpu shader <name> <va>` step is required:
+`defogger` maps a wave's runtime GPU `PC` to its `.kdbg` `SHADERS` entry **automatically** — no manual `gpu shader <name> <va>` step is required:
 
-1. When a target binary and `.kdbg` sidecar are loaded (automatically on launch or via `-g <file.kdbg>` + `gpu image <bin>`), `kdb` precomputes the SHA-256 content hash of every emitted GPU shader blob referenced by `.kdbg` `SHADERS[i].host_range_idx`.
-2. When inspecting a wave at `wave.pc`, `kdb` reads the containing code page from the inferior's memory (or captured BO / offline CWSR buffer), scans candidate aligned shader bases covering `wave.pc`, and matches the exact SHA-256 digest against the indexed `.kdbg` shaders.
+1. When a target binary and `.kdbg` sidecar are loaded (automatically on launch or via `-g <file.kdbg>` + `gpu image <bin>`), `defogger` precomputes the SHA-256 content hash of every emitted GPU shader blob referenced by `.kdbg` `SHADERS[i].host_range_idx`.
+2. When inspecting a wave at `wave.pc`, `defogger` reads the containing code page from the inferior's memory (or captured BO / offline CWSR buffer), scans candidate aligned shader bases covering `wave.pc`, and matches the exact SHA-256 digest against the indexed `.kdbg` shaders.
 3. Matched runtime base VAs are cached in `GpuEntityTable.shader_maps[]` (inspectable with `gpu shaders`), so subsequent `info threads`, `regs`, `where`, `list`, and `disas` calls resolve `SHADER_RANGES` and `SHADER_REGS` immediately.
 
 ---
@@ -67,9 +67,9 @@ Run `gpu help` for the full command summary or `gpu complete <prefix>` for subco
 
 ---
 
-## 5. Unified CPU+GPU Timeline in TUI (`kdbtui`) and GUI (`kdbgui`)
+## 5. Unified CPU+GPU Timeline in TUI (`defogger-tui`) and GUI (`defogger-gui`)
 
-Both `kdbtui` and `kdbgui` share `tools/kdb/ui/model_offline.asm` and `tools/kdb/ui/gpu_views.asm`:
+Both `defogger-tui` and `defogger-gui` share `tools/defogger/ui/model_offline.asm` and `tools/defogger/ui/gpu_views.asm`:
 
 - KTR v1 traces exported by `gpu capture --out trace.ktr` carry `EVT_CMD_PACKET`, `EVT_SYNC`, `EVT_GPU_WAVE`, and `EVT_CLOCK_CAL` records on calibrated clock domains alongside CPU/syscall events.
 - Passing `--gpu-shader <shader.bin> --kdbg <prog.kdbg> --src <prog.asm> --khd <amd_pm4.khd>` binds the RDNA2 shader to the Source+Disasm view:
@@ -80,9 +80,9 @@ Both `kdbtui` and `kdbgui` share `tools/kdb/ui/model_offline.asm` and `tools/kdb
 
 ## 6. Live GPU Safety Rules & Known Kernel Hazards
 
-- **Hazard guard (`tools/kdb/target/kfd/hazard.asm`)**: `kdb` refuses `DBG_TRAP SUSPEND_QUEUES` on `gfx1032` under Linux 7.2.x (known kernel NULL-deref oops in `suspend_queues`). Use `gfx1036` (KFD node 2, `/dev/dri/renderD129`) for live suspend/resume debugging.
-- **Never `SIGKILL`** a process holding `/dev/kfd` or `DBG_TRAP`; always use `gpu detach`, `SIGTERM`, or `SIGINT` (see `docs/kdb/gpu-waves.md`).
-- **Multi-GPU `ACQUIRE_VM`**: Any KFD compute inferior on a multi-GPU host must call `AMDKFD_IOC_ACQUIRE_VM` on all KFD GPU nodes (as `libhsakmt` and `tests/kdb/fixtures/kfd/kfd_spin.asm` do).
+- **Hazard guard (`tools/defogger/target/kfd/hazard.asm`)**: `defogger` refuses `DBG_TRAP SUSPEND_QUEUES` on `gfx1032` under Linux 7.2.x (known kernel NULL-deref oops in `suspend_queues`). Use `gfx1036` (KFD node 2, `/dev/dri/renderD129`) for live suspend/resume debugging.
+- **Never `SIGKILL`** a process holding `/dev/kfd` or `DBG_TRAP`; always use `gpu detach`, `SIGTERM`, or `SIGINT` (see `docs/defogger/gpu-waves.md`).
+- **Multi-GPU `ACQUIRE_VM`**: Any KFD compute inferior on a multi-GPU host must call `AMDKFD_IOC_ACQUIRE_VM` on all KFD GPU nodes (as `libhsakmt` and `tests/defogger/fixtures/kfd/kfd_spin.asm` do).
 - **Testing**:
-  - Offline suite (no GPU required): `nice -n 10 bash tests/kdb/test_gpuunify.sh`
-  - Live opt-in on `gfx1036` (serialized under `flock -w 600 /tmp/kdb-gpu.lock` + fail-closed D-state guard): `KDB_GPU_LIVE=1 nice -n 10 bash tests/kdb/test_gpuunify.sh`
+  - Offline suite (no GPU required): `nice -n 10 bash tests/defogger/test_gpuunify.sh`
+  - Live opt-in on `gfx1036` (serialized under `flock -w 600 /tmp/kdb-gpu.lock` + fail-closed D-state guard): `KDB_GPU_LIVE=1 nice -n 10 bash tests/defogger/test_gpuunify.sh`

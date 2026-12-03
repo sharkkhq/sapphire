@@ -207,7 +207,7 @@ Virtual-only storage (`reserve` statements, `SHT_NOBITS` regions, `address=` reg
 
 ### 3.8 `CONTRACTS` (kind `8`, 96 bytes/entry)
 
-Direct export of assembler `ContractDecl` records plus enclosing region CPU tier requirements (`RG_REQS`). Proof status is **not** fabricated here; static proof belongs to `advise` and runtime status belongs to `kdb`.
+Direct export of assembler `ContractDecl` records plus enclosing region CPU tier requirements (`RG_REQS`). Proof status is **not** fabricated here; static proof belongs to `advise` and runtime status belongs to `defogger`.
 
 | Offset | Size | Type | Field |
 |---:|---:|---|---|
@@ -359,7 +359,7 @@ Optional origin-set pool referenced by `SHADER_RANGES[i].origin_set_start..+orig
 | `0x10` | 4 | `u32` | `exp_id` |
 | `0x14` | 4 | `u32` | `reserved` (`0`) |
 
-### 5.5 Native x86-64 reader APIs (`tools/kdb/provenance/kdbg.asm`)
+### 5.5 Native x86-64 reader APIs (`tools/defogger/provenance/kdbg.asm`)
 
 - `shader_get(view, shader_id) -> Shader*`
 - `shader_by_name(view, name_cstr) -> Shader*`
