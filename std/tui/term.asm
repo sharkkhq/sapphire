@@ -94,7 +94,7 @@ contract term_clear
     stack_net 0
 end
 
-// hydro: function term_set_cell(g: *TermGrid, col: u32, row: u32, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
+// C-ABI 7-arg routine: term_set_cell(g: *TermGrid, col: u32, row: u32, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
 contract term_set_cell
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     clobbers  abi.arg1, abi.arg2, abi.t0, abi.t1, flags
@@ -102,7 +102,7 @@ contract term_set_cell
     stack_net 0
 end
 
-// hydro: function term_draw_str(g: *TermGrid, col: u32, row: u32, s: *const u8, len: usize, fg_rgb: u32, bg_rgb: u32, attrs: u32)
+// C-ABI 8-arg routine: term_draw_str(g: *TermGrid, col: u32, row: u32, s: *const u8, len: usize, fg_rgb: u32, bg_rgb: u32, attrs: u32)
 contract term_draw_str
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags

@@ -52,7 +52,7 @@ contract lookup_mod_member
 end
 
 contract parse_sig_type
-    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_net 0
@@ -335,15 +335,16 @@ lookup_mod_member:
 
 // ---- Signature Type Parser ----
 
-// parse_sig_type(p: arg0, end_p: arg1, line: arg2) -> (tid: ret0, new_p: ret1)
+// parse_sig_type(p: arg0, end_p: arg1, line: arg2, allow_opaque: arg3) -> (tid: ret0, new_p: ret1)
 parse_sig_type:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_p @ abi.s0, s_end @ abi.s1, s_line @ abi.s2, s_const @ abi.s3, s_start @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64), align 16
             s_end := a1
             s_line := a2
+            mem64[stack + frame.allow_op] = a3
             invoke skip_ws
             s_p := r0
             if s_p >=u s_end then
@@ -389,6 +390,7 @@ parse_sig_type:
                 a0 := s_p
                 a1 := s_end
                 a2 := s_line
+                a3 = 1
                 invoke parse_sig_type
                 s_p := r1
                 if r0 == 0 then
@@ -448,6 +450,14 @@ parse_sig_type:
                     r1 := s_p
                     goto .ret
                 end
+            end
+
+            t0 = mem64[stack + frame.allow_op]
+            if t0 ~= 0 then
+                // Opaque foreign .asm struct pointer target -> map pointee to u8 (*u8 / *const u8)
+                r0 = defs.TY_ID_U8
+                r1 := s_p
+                goto .ret
             end
 
             a0 := s_line
@@ -650,6 +660,7 @@ parse_hydro_line:
             a0 := s_p
             a1 := s_end
             a2 := s_line
+            a3 = 0
             invoke parse_sig_type
             s_p := r1
             if r0 == 0 then
@@ -742,6 +753,7 @@ parse_hydro_line:
                         a0 := s_p
                         a1 := s_end
                         a2 := s_line
+                        a3 = 0
                         invoke parse_sig_type
                         s_p := r1
                         if r0 == 0 then
@@ -759,6 +771,7 @@ parse_hydro_line:
                                 a0 := s_p
                                 a1 := s_end
                                 a2 := s_line
+                                a3 = 0
                                 invoke parse_sig_type
                                 s_p := r1
                                 if r0 == 0 then
@@ -782,6 +795,7 @@ parse_hydro_line:
                         a0 := s_p
                         a1 := s_end
                         a2 := s_line
+                        a3 = 0
                         invoke parse_sig_type
                         s_p := r1
                         if r0 == 0 then
