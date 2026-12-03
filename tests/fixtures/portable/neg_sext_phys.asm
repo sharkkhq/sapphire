@@ -1,6 +1,6 @@
 // Negative: physical register inside sext8(...) is rejected in portable block
 f:
-    do portable
+    do
         let a @ abi.arg0
         a = sext8(rdi)
         ret

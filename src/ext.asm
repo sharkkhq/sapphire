@@ -859,7 +859,7 @@ align 4
 
 // cur_tok(a0=ctx) -> r0=Tok* (or 0 if at/past end)
 ext_cur_tok:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         a1 = mem64[a0 + EC_POS_PTR]
@@ -875,7 +875,7 @@ ext_cur_tok:
 
 // peek_tok(a0=ctx, a1=delta) -> r0=Tok* (or 0)
 ext_peek_tok:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         a2 = mem64[a0 + EC_POS_PTR]
@@ -892,7 +892,7 @@ ext_peek_tok:
 
 // is_eol_tok(a0=Tok*) -> r0=1 if NULL/NEWLINE/EOF else 0
 ext_is_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         if a0 == 0 then
             r0 = 1
@@ -913,7 +913,7 @@ ext_is_eol:
 
 // advance(a0=ctx, a1=n)
 ext_adv:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         a2 = mem64[a0 + EC_POS_PTR]
         a3 = mem64[a2]
@@ -924,7 +924,7 @@ ext_adv:
 
 // skip_eol(a0=ctx)
 ext_skip_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         a2 = mem64[a0 + EC_POS_PTR]
         a1 = mem64[a0 + EC_NTOKS]
@@ -934,7 +934,7 @@ ext_skip_eol:
 
 // expect_eol(a0=ctx)
 ext_expect_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         a3 = mem64[a0 + EC_FILE]
         a2 = mem64[a0 + EC_POS_PTR]
@@ -945,7 +945,7 @@ ext_expect_eol:
 
 // err(a0=ctx, a1=line, a2=msg)
 ext_err:
-    do portable
+    do
         let a0 @ abi.arg0
         a0 = mem64[a0 + EC_FILE]
         tail_invoke sys.diag_err
@@ -953,7 +953,7 @@ ext_err:
 
 // push_scope(a0=ctx)
 ext_push_scope:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         a1 = mem64[a0 + EC_MARK_LEN]
         if a1 <s EXT_MAX_DEPTH then
@@ -968,7 +968,7 @@ ext_push_scope:
 
 // pop_scope(a0=ctx)
 ext_pop_scope:
-    do portable
+    do
         let a0 @ abi.arg0, n @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         n = mem64[a0 + EC_MARK_LEN]
         if n ~= 0 then
@@ -983,7 +983,7 @@ ext_pop_scope:
 
 // push_loop(a0=ctx, a1=break_sym, a2=cont_sym)
 ext_push_loop:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
         a3 = mem64[a0 + EC_LOOP_LEN]
@@ -1002,7 +1002,7 @@ ext_push_loop:
 
 // pop_loop(a0=ctx)
 ext_pop_loop:
-    do portable
+    do
         let a0 @ abi.arg0, n @ abi.arg3
         n = mem64[a0 + EC_LOOP_LEN]
         if n ~= 0 then
@@ -1016,7 +1016,7 @@ ext_pop_loop:
 
 // is_syntax_word(a0=name) -> r0=1/0 (case-sensitive)
 ext_is_syntax_word:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1043,7 +1043,7 @@ ext_is_syntax_word:
 
 // parse_eligible_reg(a0=name) -> r0=reg_num (0..15 / 0..30) or -1
 ext_parse_elig_reg:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0
         let r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, align 16
@@ -1073,7 +1073,7 @@ ext_parse_elig_reg:
 
 // ext_other_port_abi() -> r0 = counterpart portable ABI (sysv_x64 <-> aapcs64)
 ext_other_port_abi:
-    do portable
+    do
         let t0 @ abi.t0, r0 @ abi.ret0
         t0 = mem64[state + kyogre.ST_ABI]
         if t0 == kyogre.ABI_AAPCS64 then
@@ -1086,7 +1086,7 @@ ext_other_port_abi:
 
 // ext_a64_mem_disp_ok(a0=lo, a1=hi, a2=access_bytes(1|2|4|8)) -> r0=1 if fits x64 disp32 AND A64 ldr/ldur
 ext_a64_mem_disp_ok:
-    do portable
+    do
         let lo @ abi.arg0, hi @ abi.arg1, ab @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         if hi == 0 then
@@ -1141,7 +1141,7 @@ ext_a64_mem_disp_ok:
 
 // ext_is_mech_kw(a0=kw) -> r0=1 if movi/addr/ldsym/sys_trap else 0
 ext_is_mech_kw:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let kw @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -1180,7 +1180,7 @@ ext_is_mech_kw:
 
 // find_alias(a0=ctx, a1=name) -> r0=reg_num or -1, r1=reg_other or -1
 ext_find_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, name @ abi.s1, idx @ abi.s2, aliases @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1240,7 +1240,7 @@ ext_find_alias:
 
 // ext_check_unmapped_pin(a0=ctx, a1=name, a2=line) -> r0=1 if unmapped pin (error emitted), else 0
 ext_check_unmapped_pin:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, name @ abi.s1, line @ abi.s2, pdecl @ abi.s3
@@ -1289,7 +1289,7 @@ ext_check_unmapped_pin:
 
 // resolve_reg(a0=ctx, a1=name) -> r0=reg_num or -1, r1=reg_other or -1
 ext_resolve_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, name @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1313,7 +1313,7 @@ ext_resolve_reg:
 
 // is_guard_term(a0=ctx, a1=delta) -> r0=1 if EOL/EOF/"then"/"do" else 0
 ext_is_guard_term:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
         let tok @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -1356,7 +1356,7 @@ ext_is_guard_term:
 
 // compound_to_binop(a0=tok_kind) -> r0=binop tok_kind or 0
 ext_compound_to_binop:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == kyogre.TOK_PLUSEQ then
             r0 = kyogre.TOK_PLUS
@@ -1384,7 +1384,7 @@ ext_compound_to_binop:
 
 // bind_alias(a0=ctx, a1=name, a2=reg, a3=line, a4=reg_other) -> r0=ok
 ext_bind_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, name @ abi.s1, reg @ abi.s2, line @ abi.s3, reg_o @ abi.s4
@@ -1483,7 +1483,7 @@ ext_bind_alias:
 
 // parse_mem_width(a0=name) -> r0=1|2|4|8 or 0, r1=is_signed(0/1)
 ext_mem_width:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let name @ abi.s0
@@ -1553,7 +1553,7 @@ ext_mem_width:
 
 // ext_extend_kind(a0=str) -> r0=width(0/8/16/32), r1=is_signed(0/1)
 ext_extend_kind:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let name @ abi.s0
@@ -1609,7 +1609,7 @@ ext_extend_kind:
 
 // emit_stmt_helper(a0=ctx, a1=insn_ptr, a2=line) -> r0=Stmt*
 ext_emit_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0
@@ -1626,7 +1626,7 @@ ext_emit_stmt:
 
 // alloc_x86(a0=ctx, a1=mnem, a2=nops, a3=line) -> r0=X86Insn*
 ext_alloc_x86:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, mnem @ abi.s1, nops @ abi.s2, line @ abi.s3
@@ -1648,7 +1648,7 @@ ext_alloc_x86:
 
 // alloc_a64(a0=ctx, a1=mnem, a2=nops, a3=line) -> r0=A64Insn*
 ext_alloc_a64:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, mnem @ abi.s1, nops @ abi.s2, line @ abi.s3
@@ -1670,7 +1670,7 @@ ext_alloc_a64:
 
 // Set X86Op at a0 to GP reg: a1=cls, a2=num, a3=line
 ext_xop_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4
         a4 = x86_enc.XOP_REG
@@ -1683,7 +1683,7 @@ ext_xop_reg:
 
 // Set X86Op at a0 to [base64 + idx*scale + disp] mem from a1=ExtMemArgs*
 ext_xop_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = x86_enc.XOP_MEM
@@ -1719,7 +1719,7 @@ ext_xop_mem:
 
 // Set X86Op at a0 to imm: a1=Expr*, a2=line
 ext_xop_imm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a4 @ abi.arg4
         a4 = x86_enc.XOP_IMM
         mem64[a0 + x86_enc.XO_KIND] = a4
@@ -1730,7 +1730,7 @@ ext_xop_imm:
 
 // Set A64Op at a0 to reg: a1=cls, a2=num, a3=line
 ext_aop_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4
         a4 = a64_enc.AOP_REG
@@ -1743,7 +1743,7 @@ ext_aop_reg:
 
 // Set A64Op at a0 to [base, #off] or [base, idx, lsl #log2(scale)] from a1=ExtMemArgs*
 ext_aop_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, r0 @ abi.ret0
         let op @ abi.s0
@@ -1791,7 +1791,7 @@ ext_aop_mem:
 
 // Set A64Op at a0 to imm: a1=Expr*, a2=line
 ext_aop_imm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a4 @ abi.arg4
         a4 = a64_enc.AOP_IMM
         mem64[a0 + a64_enc.AO_KIND] = a4
@@ -1804,7 +1804,7 @@ ext_aop_imm:
 
 // emit_mov_imm(a0=ctx, a1=dst, a2=expr_ptr, a3=line)
 ext_emit_mov_imm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, dst @ abi.s1, expr_p @ abi.s2, line @ abi.s3, insn @ abi.s4
@@ -1873,7 +1873,7 @@ ext_emit_mov_imm:
 
 // emit_copy(a0=ctx, a1=dst, a2=src, a3=line)
 ext_emit_copy:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, dst @ abi.s1, src @ abi.s2, line @ abi.s3, insn @ abi.s4
@@ -1955,7 +1955,7 @@ ext_emit_copy:
 // emit_alu_rr(a0=ctx, a1=op_tok_kind, a2=dst, a3=src, a4=line)
 // op_tok_kind: PLUS, MINUS, STAR, AMP, PIPE, TILDE(xor)
 ext_emit_alu_rr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, op @ abi.s1, dst @ abi.s2, src @ abi.s3, line @ abi.s4
@@ -2074,7 +2074,7 @@ ext_emit_alu_rr:
 
 // emit_alu_re(a0=ctx, a1=op_tok_kind, a2=dst, a3=imm_expr, a4=line) -> r0=imm_slot_ptr
 ext_emit_alu_re:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, op @ abi.s1, dst @ abi.s2, imm_e @ abi.s3, line @ abi.s4
@@ -2197,7 +2197,7 @@ ext_emit_alu_re:
 
 // emit_alu_ri(a0=ctx, a1=op_tok_kind, a2=dst, a3=imm_u64, a4=line) -> r0=imm_slot_ptr
 ext_emit_alu_ri:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let ctx @ abi.s0, op @ abi.s1, dst @ abi.s2, imm @ abi.s3, line @ abi.s4
@@ -2224,7 +2224,7 @@ ext_emit_alu_ri:
 
 // ext_emit_unary(a0=ctx, a1=op_tok(MINUS|TILDE), a2=dst, a3=line)
 ext_emit_unary:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, op @ abi.s1, dst @ abi.s2, line @ abi.s3, insn @ abi.s4
@@ -2304,7 +2304,7 @@ ext_emit_unary:
 
 // ext_emit_extend(a0=ctx, a1=dst, a2=src, a3=width(8/16/32), a4=is_signed(0/1), a5=line)
 ext_emit_extend:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, dst @ abi.s1, src @ abi.s2, width @ abi.s3, is_sgn @ abi.s4
@@ -2406,7 +2406,7 @@ ext_emit_extend:
 
 // emit_load(a0=ExtMemArgs*)
 ext_emit_load:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ma @ abi.s0, ctx @ abi.s1, insn @ abi.s2, width @ abi.s3, sc_sgn @ abi.s4
@@ -2510,7 +2510,7 @@ ext_emit_load:
 
 // emit_store(a0=ExtMemArgs*)
 ext_emit_store:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ma @ abi.s0, ctx @ abi.s1, insn @ abi.s2, width @ abi.s3
@@ -2586,7 +2586,7 @@ ext_emit_store:
 
 // emit_jump_expr(a0=ctx, a1=Expr*, a2=line)
 ext_emit_jump_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, expr_p @ abi.s1, line @ abi.s2, insn @ abi.s3
@@ -2632,7 +2632,7 @@ ext_emit_jump_expr:
 
 // emit_jump_priv(a0=ctx, a1=sym_idx, a2=line)
 ext_emit_jump_priv:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -2652,7 +2652,7 @@ ext_emit_jump_priv:
 
 // emit_false_branch(a0=ctx, a1=guard_ptr, a2=target_sym, a3=line)
 ext_emit_false_branch:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, g @ abi.s1, line @ abi.s2, kind @ abi.s3, tgt @ abi.s4
@@ -2889,7 +2889,7 @@ ext_emit_false_branch:
 // emit_direct_match_br(a0=ctx, a1=reg, a2=is_zero, a3=case_expr, a4=target_expr, a5=line)
 // Direct dispatch: branches directly to explicit target_expr when reg == case_val (0 skip/exit jumps)
 ext_emit_direct_match_br:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, reg @ abi.s1, case_e @ abi.s2, tgt_e @ abi.s3, line @ abi.s4
@@ -3037,7 +3037,7 @@ ext_emit_direct_match_br:
 
 // new_priv(a0=ctx, a1=line) -> r0=sym_idx
 ext_new_priv:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         a2 = a1
         a1 = mem64[a0 + EC_FILE]
@@ -3047,7 +3047,7 @@ ext_new_priv:
 
 // place_priv(a0=ctx, a1=sym_idx, a2=line)
 ext_place_priv:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0
@@ -3065,7 +3065,7 @@ ext_place_priv:
 // ---- Guard Parser ----
 // parse_guard(a0=ctx, a1=guard_ptr, a2=stop_kw_or_0, a3=line) -> r0=ok
 ext_parse_guard:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, g @ abi.s1, stop_kw @ abi.s2, line @ abi.s3, cur @ abi.s4
@@ -3555,7 +3555,7 @@ ext_parse_guard:
 
 // parse_let(a0=ctx, a1=line)   // let name @ reg (, name @ reg)*
 ext_parse_let:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, aname @ abi.s2, rname @ abi.s3, rnum @ abi.s4
@@ -3796,7 +3796,7 @@ ext_parse_let:
 // Fills out->width, out->base, out->off_expr, out->idx_reg(-1 if none), out->scale_sign((is_signed<<8)|scale).
 // Expects current token to be mem8/mem16/mem32/mem64 or smem8/smem16/smem32.
 ext_parse_mem_access:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, out @ abi.s2, width @ abi.s3, cur @ abi.s4
@@ -4172,7 +4172,7 @@ ext_parse_mem_access:
 
 // parse_store(a0=ctx, a1=width, a2=line)   // memW[p {+- off | + idx [* S]}] = s
 ext_parse_store:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, sname @ abi.s2, sreg @ abi.s3
@@ -4293,7 +4293,7 @@ ext_parse_store:
 // parse_binop_rhs(a0=ctx, a1=dst_reg, a2=op_tok_kind, a3=line)
 // Current token is the RHS operand. Consumes operand + expects EOL and emits instruction.
 ext_parse_binop_rhs:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, dst @ abi.s1, op @ abi.s2, line @ abi.s3, tok @ abi.s4
@@ -4811,7 +4811,7 @@ ext_parse_binop_rhs:
 // ext_record_expand_note(a0=file, a1=line, a2=phys_reg)
 // Records an elided `:=` note for `--expand` (only when ST_SHOW_EXPAND != 0).
 ext_record_expand_note:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let file @ abi.s0, line @ abi.s1, preg @ abi.s2, reg_or_cap @ abi.s3, stmt_or_buf @ abi.s4
@@ -4884,7 +4884,7 @@ ext_record_expand_note:
 
 // ext_emit_one_note(a0=ExpandNote*)
 ext_emit_one_note:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let note @ abi.s0, col_start @ abi.s1, rname @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -4935,7 +4935,7 @@ ext_emit_one_note:
 
 // ext_flush_notes_at(a0=reg_idx, a1=stmt_idx, a2=printed_flags)
 ext_flush_notes_at:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
         let ridx @ abi.s0, sidx @ abi.s1, flags_p @ abi.s2, i @ abi.s3, nlen @ abi.s4
@@ -4972,7 +4972,7 @@ ext_flush_notes_at:
 // write_expand_with_notes()
 // Wrapper: calls write_expand_with_notes_to(0) to print to stdout.
 write_expand_with_notes:
-    do portable
+    do
         let a0 @ abi.arg0
         a0 = 0
         tail_invoke write_expand_with_notes_to
@@ -4982,7 +4982,7 @@ align 4
 // write_expand_with_notes_to(arg0=out_path_or_0) -> ret0=0 on success, non-zero on write error
 // Interleaves elided `:=` notes with `core_emit.we_emit_one_stmt` for `expand`.
 write_expand_with_notes_to:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let i @ abi.s0, nlen @ abi.s1, reg_p @ abi.s2, j @ abi.s3, slen @ abi.s4
@@ -5157,7 +5157,7 @@ write_expand_with_notes_to:
 // ext_parse_elide_copy(a0=ctx, a1=dst_name, a2=line)
 // Parses `d := s` and `d:32 := s:32` (static-binding-elided copy).
 ext_parse_elide_copy:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, dname @ abi.s1, line @ abi.s2, dreg @ abi.s3, rname_or_sreg @ abi.s4
@@ -5315,7 +5315,7 @@ ext_parse_elide_copy:
 // parse_compound(a0=ctx, a1=dst_name, a2=binop_tok, a3=line)
 // Already checked: tok[0]=IDENT(dst_name), [':', 32], compound_op
 ext_parse_compound:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, dname @ abi.s1, binop @ abi.s2, line @ abi.s3
@@ -5380,7 +5380,7 @@ ext_parse_compound:
 // parse_assign(a0=ctx, a1=dst_name, a2=line)
 // Already checked: tok[0]=IDENT(dst_name), [':', 32], TOK_EQ
 ext_parse_assign:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, dname @ abi.s1, line @ abi.s2, dreg @ abi.s3, cur @ abi.s4
@@ -5842,7 +5842,7 @@ ext_parse_assign:
 
 // parse_label_target(a0=ctx, a1=line) -> r0=Expr* (or 0 on error; does NOT consume EOL)
 ext_parse_label_target:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, tok @ abi.s2, sym @ abi.s3
@@ -5959,7 +5959,7 @@ ext_parse_label_target:
 
 // parse_invoke(a0=ctx, a1=line) -> emits native `call <target>` (x86-64) or `bl <target>` (AArch64)
 ext_parse_invoke:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, tgt @ abi.s2, insn @ abi.s3
@@ -6037,7 +6037,7 @@ ext_parse_invoke:
 
 // parse_goto(a0=ctx, a1=line)
 ext_parse_goto:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, tgt @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -6070,7 +6070,7 @@ ext_parse_goto:
 // parse_if(a0=ctx, a1=line)
 // if g then A [elseif g_i then A_i]* [else E] end
 ext_parse_if:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, exit_lbl @ abi.s2, had_multi @ abi.s3, next_lbl @ abi.s4
@@ -6168,7 +6168,7 @@ ext_parse_if:
 // parse_while(a0=ctx, a1=line)
 // while g do A end
 ext_parse_while:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, exit_lbl @ abi.s3
@@ -6239,7 +6239,7 @@ ext_parse_while:
 // Body aliases remain visible through `until g`!
 // `continue` targets a private test label immediately before `until g`!
 ext_parse_repeat:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, test_lbl @ abi.s3, exit_lbl @ abi.s4
@@ -6358,7 +6358,7 @@ ext_parse_repeat:
 
 // ext_snapshot_aliases(a0=ExtCtx*) -> r0=char*[32] allocated in arena (reg_num -> alias cstr)
 ext_snapshot_aliases:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0
@@ -6388,7 +6388,7 @@ ext_snapshot_aliases:
 // ext_record_match_arm(a0=RecordMatchArmArgs*)
 // Records into active region's RG_MARMS when ST_ACT_REG >= 0, else top-level ST_MARMS.
 ext_record_match_arm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let args @ abi.s0, reg_p @ abi.s1
@@ -6464,7 +6464,7 @@ ext_record_match_arm:
 //   [else goto <label> | else <default_body>]
 // end
 ext_parse_match:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, mreg @ abi.s2, exit_lbl @ abi.s3, cur @ abi.s4
@@ -7158,7 +7158,7 @@ ext_parse_match:
 
 // ext_buf_app(a0=cur, a1=end, a2=cstr) -> r0=new_cur (writes NUL at new_cur)
 ext_buf_app:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         while a0 <u a1 do
@@ -7180,7 +7180,7 @@ ext_buf_app:
 // ext_parse_any_gp_reg(a0=name) -> r0=reg_num (0..15 / 0..30) or -1
 // Accepts 64-bit and narrower views (w0..w30; eax..r15d, ax..r15w, al..r15b, ah..bh).
 ext_parse_any_gp_reg:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0
         let r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, align 16
@@ -7230,7 +7230,7 @@ ext_parse_any_gp_reg:
 
 // ext_fmt_phys_reg(a0=reg_num, a1=buf8) -> r0=cstr
 ext_fmt_phys_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         a2 = mem64[state + kyogre.ST_ARCH]
@@ -7267,7 +7267,7 @@ ext_fmt_phys_reg:
 
 // parse_assert_distinct(a0=ctx, a1=line)   // assert_distinct a, b[, c ...] (0 bytes)
 ext_parse_assert_distinct:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, line @ abi.s1, entries @ abi.s2, cnt @ abi.s3, cur @ abi.s4
@@ -7712,7 +7712,7 @@ ext_parse_assert_distinct:
 // ---- Block Statement Loop ----
 // parse_block(a0=ctx, a1=stop_mask) -> r0=stop_reason (0 on EOF/error), r1=stop_line (for STOP_UNTIL/STOP_WHEN)
 ext_parse_block:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, smask @ abi.s1, tok @ abi.s2, kw @ abi.s3, line @ abi.s4
@@ -8556,7 +8556,7 @@ ext_parse_block:
 // ---- Top-Level Entry Point ----
 // parse_do_block(a0=ParseDoArgs*)
 parse_do_block:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let args @ abi.s0, do_line @ abi.s1, is_port @ abi.s2, ctx @ abi.s3, exp_id @ abi.s4
@@ -8704,7 +8704,7 @@ parse_do_block:
 align 4
 // ext_is_any_arch_reg(a0=name) -> r0=1 if register on ANY supported target (x86-64 or AArch64)
 ext_is_any_arch_reg:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let name @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -8729,7 +8729,7 @@ ext_is_any_arch_reg:
 // ext_is_portable_role(x0=role_name) -> x0=1 if arg0..5, ret0..1, t0..1, s0..5 else 0
 // ext_is_portable_role(a0=role_name) -> r0=1 if arg0..5, ret0..1, t0..1, s0..5 else 0
 ext_is_portable_role:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         a1 = mem8[a0]
         a1 |= 32
@@ -8809,7 +8809,7 @@ ext_is_portable_role:
 
 // ext_check_w32(a0=ctx, a1=delta) -> r0=0(none), 1(:32), -1(invalid :N)
 ext_check_w32:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, delta @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -8861,7 +8861,7 @@ ext_check_w32:
 
 // ext_record_port_check(a0=PortCheckArgs*)
 ext_record_port_check:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let args @ abi.s0, ncap @ abi.s1
@@ -8938,7 +8938,7 @@ ext_record_port_check:
 // validate_port_checks(): validate all deferred portable operand checks after parsing
 // validate_port_checks(): validate all deferred portable operand checks after parsing
 validate_port_checks:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let i @ abi.s0, nlen @ abi.s1, pchk @ abi.s2, lo @ abi.s3, hi @ abi.s4
@@ -9206,7 +9206,7 @@ validate_port_checks:
 
 // ext_phys_reg_name(x0=reg_num, x1=is_32) -> x0=cstr
 ext_phys_reg_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         a2 = mem64[state + kyogre.ST_ARCH]
@@ -9236,7 +9236,7 @@ ext_phys_reg_name:
 // Token-level resolution of `@name` / `@name:32` into native register operand tokens with source line provenance.
 // When `ctx + EC_AT_ABI` is nonzero (counterpart portable ABI), resolves against that ABI's register names.
 ext_resolve_at_line:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
         let ctx @ abi.s0, out_buf @ abi.s1, max_m1 @ abi.s2, line @ abi.s3, cnt @ abi.s4
@@ -9447,7 +9447,7 @@ ext_resolve_at_line:
 // ext_emit_ret(a0=ctx, a1=line)
 // Emits native `ret` keeping SN_SUGAR = 1 so --expand prints it.
 ext_emit_ret:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1
@@ -9477,7 +9477,7 @@ ext_emit_ret:
 // ext_parse_port_movi(a0=ctx, a1=line)
 // Handles `movi @alias, expr` inside a portable block.
 ext_parse_port_movi:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, lbuf @ abi.s2, lntoks @ abi.s3
@@ -9526,7 +9526,7 @@ ext_parse_port_movi:
 
 // ext_eval_native_arm_mask(a0=ctx, a1=is_abi, a2=line) -> r0=bitmask over portable profiles
 ext_eval_native_arm_mask:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, is_abi @ abi.s1, line @ abi.s2, txt @ abi.s3
@@ -9646,7 +9646,7 @@ align 4
 // ext_dry_run_native_line(a0=ctx, a1=target_abi, a2=line)
 // Validates @alias resolution and native ISA operand syntax for a live counterpart native arm without emitting.
 ext_dry_run_native_line:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, tabi @ abi.s1, line @ abi.s2, lbuf @ abi.s3, lntoks @ abi.s4
@@ -9712,7 +9712,7 @@ ext_dry_run_native_line:
 // Parses `if_arch`/`if_abi` ... `elseif_arch`/`elseif_abi` ... `else` ... `end` inside portable blocks.
 // Enforces exhaustiveness over `avail_mask` and dry-run validates live counterpart native arms.
 ext_parse_native_arm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, avail @ abi.s2, covered @ abi.s3, cur_mask @ abi.s4
@@ -10250,7 +10250,7 @@ ext_parse_native_arm:
 // Parses `frame [save ...] [locals(...)] [outargs ...] [align 16] ... end` inside `do portable`.
 // Reuses existing `frames.parse_open_portable` / `frames.emit_epilogue` recipes.
 ext_parse_port_frame:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, fr @ abi.s2, stop_r @ abi.s3
@@ -10341,7 +10341,7 @@ ext_parse_port_frame:
 // ext_parse_port_at_reg(a0=ctx, a1=line) -> r0=rnum (0..30) or -1 on error
 // Parses a 64-bit portable `@alias` operand (rejects physical registers and `:32`).
 ext_parse_port_at_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, tok @ abi.s2, at_or_reg @ abi.s3
@@ -10447,7 +10447,7 @@ ext_parse_port_at_reg:
 // ext_parse_port_addr_near(a0=ctx, a1=line)
 // `addr.near @d, sym` -> A64 `adr Xd, sym` | x86-64 `lea d, [rel sym]`
 ext_parse_port_addr_near:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, dst @ abi.s2, sym_e @ abi.s3, insn @ abi.s4
@@ -10588,7 +10588,7 @@ ext_parse_port_addr_near:
 // ext_parse_port_addr_stack(a0=ctx, a1=line)
 // `addr_stack @d, frame.<slot>[+const]` -> A64 `add Xd, sp, off` | x86-64 `lea d, [rsp + off]`
 ext_parse_port_addr_stack:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, dst @ abi.s2, off_e @ abi.s3, insn @ abi.s4
@@ -10731,7 +10731,7 @@ ext_parse_port_addr_stack:
 // ext_parse_port_tail_invoke(a0=ctx, a1=line)
 // `tail_invoke label` -> A64 `b label` | x86-64 `jmp label` (only outside `frame`)
 ext_parse_port_tail_invoke:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, tgt @ abi.s2
@@ -10774,7 +10774,7 @@ ext_parse_port_tail_invoke:
 // `invoke_ind @r` -> A64 `blr Xr` | x86-64 `call r`
 // `tail_invoke_ind @r` -> A64 `br Xr` | x86-64 `jmp r` (only outside `frame`)
 ext_parse_port_invoke_ind:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, is_tail @ abi.s1, line @ abi.s2, rnum @ abi.s3, insn @ abi.s4

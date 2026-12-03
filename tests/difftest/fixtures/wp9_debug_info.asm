@@ -7,7 +7,7 @@ contract clone_exp_under
 end
 align 4
 clone_exp_under:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         if_abi sysv_x64
             mov @r0, @a0

@@ -25,10 +25,10 @@ contract emit_as
     stack_net 0
 end
 parse_decl:
-    do portable
+    do
         ret
     end
 emit_as:
-    do portable
+    do
         ret
     end

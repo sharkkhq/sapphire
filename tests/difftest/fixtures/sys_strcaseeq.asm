@@ -9,7 +9,7 @@ end
 
 align 4
 strcaseeq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let res @ abi.ret0
         repeat

@@ -8,7 +8,7 @@ contract strlen
 end
 
 strlen:
-    do portable
+    do
         let start @ abi.arg0, cursor @ abi.arg1, byte_value @ abi.arg2
         let result @ abi.ret0
         cursor = start

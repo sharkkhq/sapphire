@@ -9,7 +9,7 @@ end
 
 align 4
 check_contracts:
-    do portable
+    do
         ret
     end
 

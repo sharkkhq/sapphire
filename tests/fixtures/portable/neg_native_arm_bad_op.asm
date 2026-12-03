@@ -1,6 +1,6 @@
 // Negative: invalid operand in selected native arm
 bad_native_arm:
-    do portable
+    do
         let v @ abi.arg2
         if_arch aarch64
             rev @v:32, #1

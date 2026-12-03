@@ -50,28 +50,28 @@ contract parse_dll_import
     stack_net 0
 end
 abi_lookup_const:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 gpu_lookup_const:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 parse_contract_decl:
-    do portable
+    do
         ret
     end
 parse_pin_decl:
-    do portable
+    do
         ret
     end
 parse_dll_import:
-    do portable
+    do
         ret
     end

@@ -25,7 +25,7 @@ end
 
 align 4
 parse:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -33,7 +33,7 @@ parse:
 
 align 4
 make_node:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -41,7 +41,7 @@ make_node:
 
 align 4
 eval:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0

@@ -23,7 +23,7 @@ end
 align 4
 // parse_reg(arg0=cstr) -> (ret0=XR_*, ret1=reg_num)
 parse_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16

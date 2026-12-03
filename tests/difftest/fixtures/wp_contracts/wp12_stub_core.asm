@@ -60,31 +60,31 @@ contract resolve_sym
 end
 align 4
 emit_insn_stmt:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 find_mod_in_scope:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 find_ordinary_sym:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 sym_ptr:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 eval_layout_int:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2
         r0 = 0
         a1 = 0
@@ -92,19 +92,19 @@ eval_layout_int:
         ret
     end
 expect_eol:
-    do portable
+    do
         ret
     end
 skip_eol:
-    do portable
+    do
         ret
     end
 reset_const_caches:
-    do portable
+    do
         ret
     end
 resolve_sym:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0

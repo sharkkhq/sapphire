@@ -39,7 +39,7 @@ end
 align 4
 // cstr_eq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
 cstr_eq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let res @ abi.ret0
         repeat
@@ -63,7 +63,7 @@ cstr_eq:
 align 4
 // cstr_prefix(arg0=s, arg1=prefix) -> ret0=ptr after prefix if matched, 0 otherwise
 cstr_prefix:
-    do portable
+    do
         let s @ abi.arg0, p @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let res @ abi.ret0
         repeat
@@ -85,7 +85,7 @@ cstr_prefix:
 
 // write_output() -> ret0=0 on success, 1 on write error
 write_output:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         frame save abi.lr, align 16
             a0 = mem64[state + defs.State.out_path]
@@ -116,7 +116,7 @@ write_output:
 align 4
 // host_main(arg0=argc, arg1=argv) -> ret0=exit_code
 host_main:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4

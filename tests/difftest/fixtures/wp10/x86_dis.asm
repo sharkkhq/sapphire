@@ -7,7 +7,7 @@ contract disasm_one
 end
 align 4
 disasm_one:
-    do portable
+    do
         let a0 @ abi.arg0
         frame save abi.lr, align 16
             addr.near @a0, .s_nop

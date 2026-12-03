@@ -14,7 +14,7 @@ contract core_ops_ext
 end
 
 core_ops_ext:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
         let out @ abi.ret0
 

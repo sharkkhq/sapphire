@@ -9,7 +9,7 @@ contract indexed_mem
 end
 
 indexed_mem:
-    do portable
+    do
         let base @ abi.arg0, idx @ abi.arg1, val @ abi.arg2
         let tmp @ abi.arg3, acc @ abi.t0, res @ abi.ret0
         mem8[base + idx] = val

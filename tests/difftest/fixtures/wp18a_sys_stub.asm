@@ -4,7 +4,7 @@ import "tests/difftest/fixtures/wp18a_kyogre_env.asm" as kyogre
 
 align 4
 out_push_byte:
-    do portable
+    do
         let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -19,7 +19,7 @@ out_push_byte:
 
 align 4
 out_cstr:
-    do portable
+    do
         let a0 @ abi.arg0, chr @ abi.arg1, ptr @ abi.s0
         frame save abi.lr, abi.s0, align 16
             ptr = a0
@@ -38,7 +38,7 @@ hex_digits: byte "0123456789abcdef"
 
 align 4
 out_hex:
-    do portable
+    do
         let a0 @ abi.arg0, tbl @ abi.arg1, nib @ abi.arg2, bptr @ abi.arg3
         let val @ abi.s0, idx @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[24]), align 16
@@ -75,7 +75,7 @@ out_hex:
 
 align 4
 out_hex_pad:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, tbl @ abi.arg2, nib @ abi.arg3, bptr @ abi.arg4
         let val @ abi.s0, width @ abi.s1, idx @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(buf: u8[24]), align 16
@@ -104,7 +104,7 @@ out_hex_pad:
 
 align 4
 out_dec:
-    do portable
+    do
         let a0 @ abi.arg0, tmp @ abi.arg1, ten @ abi.arg3, rem @ abi.arg2, bptr @ abi.arg4
         let val @ abi.s0, idx @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[32]), align 16

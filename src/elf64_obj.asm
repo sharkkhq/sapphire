@@ -170,7 +170,7 @@ end
 align 4
 // bb_init(bb*, cap)
 bb_init:
-    do portable
+    do
         let bb_in @ abi.arg0, cap_in @ abi.arg1
         let bb @ abi.s0, cap @ abi.s1
         let a0 @ abi.arg0, r0 @ abi.ret0
@@ -190,7 +190,7 @@ bb_init:
 
 // bb_push_u8(bb*, val)
 bb_push_u8:
-    do portable
+    do
         let bb @ abi.arg0, val @ abi.arg1
         let ptr @ abi.arg2, len @ abi.arg3
         ptr = mem64[bb + BB_PTR]
@@ -203,7 +203,7 @@ bb_push_u8:
 
 // bb_push_u16(bb*, val)
 bb_push_u16:
-    do portable
+    do
         let bb @ abi.arg0, val @ abi.arg1
         let ptr @ abi.arg2, len @ abi.arg3
         ptr = mem64[bb + BB_PTR]
@@ -219,7 +219,7 @@ bb_push_u16:
 
 // bb_push_u32(bb*, val)
 bb_push_u32:
-    do portable
+    do
         let bb @ abi.arg0, val @ abi.arg1
         let ptr @ abi.arg2, len @ abi.arg3, cnt @ abi.arg4
         ptr = mem64[bb + BB_PTR]
@@ -237,7 +237,7 @@ bb_push_u32:
 
 // bb_push_u64(bb*, val)
 bb_push_u64:
-    do portable
+    do
         let bb @ abi.arg0, val @ abi.arg1
         let ptr @ abi.arg2, len @ abi.arg3, cnt @ abi.arg4
         ptr = mem64[bb + BB_PTR]
@@ -255,7 +255,7 @@ bb_push_u64:
 
 // strtab_add(bb*, cstr) -> offset
 strtab_add:
-    do portable
+    do
         let bb @ abi.arg0, str_p @ abi.arg1
         let bv @ abi.arg2, ptr @ abi.arg3, len @ abi.arg4, start @ abi.arg5
         let res @ abi.ret0
@@ -285,7 +285,7 @@ strtab_add:
 
 // strtab_add_dot(bb*, prefix_cstr, name_cstr) -> offset
 strtab_add_dot:
-    do portable
+    do
         let bb @ abi.arg0, pfx @ abi.arg1, name @ abi.arg2
         let ptr @ abi.arg3, len @ abi.arg4, start @ abi.arg5
         let bv @ abi.t0
@@ -314,7 +314,7 @@ strtab_add_dot:
 
 // push_sym(bb*, PushSymArgs*)
 push_sym:
-    do portable
+    do
         let bb_in @ abi.arg0, args_in @ abi.arg1
         let bb @ abi.s0, args @ abi.s1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -345,7 +345,7 @@ push_sym:
 
 // out_align(align)
 out_align:
-    do portable
+    do
         let aln @ abi.arg0
         let out_len @ abi.arg1, mask @ abi.arg2, rem @ abi.arg3
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -369,7 +369,7 @@ out_align:
 
 // meta_to_info(obj_meta, force_local) -> (st_info, st_other)
 meta_to_info:
-    do portable
+    do
         let meta @ abi.arg0, force_local @ abi.arg1
         let sym_type @ abi.arg2, bind @ abi.arg3
         let info @ abi.t0, other @ abi.t1
@@ -404,7 +404,7 @@ meta_to_info:
 
 // ---- Main Serializer: write_object() -> ok(1/0) (writes ELF64 ET_REL into ST_OUT_BUF) ----
 write_object:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t3 @ abi.arg3, t4 @ abi.arg4, t5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1

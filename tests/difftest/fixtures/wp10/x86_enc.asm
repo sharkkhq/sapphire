@@ -9,7 +9,7 @@ contract encode_stmt
 end
 align 4
 encode_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         frame save abi.lr, align 16
             if a1 ~= 0 then

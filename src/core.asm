@@ -501,7 +501,7 @@ end
 align 4
 // fatal_limit(msg) — abort with diagnostic on fixed-table overflow
 fatal_limit:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         frame save abi.lr, align 16
             a1 = a0
@@ -519,7 +519,7 @@ s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
 
 align 4
 mod_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0
         let base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_MODS]
@@ -531,7 +531,7 @@ mod_ptr:
     end
 
 sym_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0
         let base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_SYMS]
@@ -543,7 +543,7 @@ sym_ptr:
     end
 
 stmt_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0
         let base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_STMTS]
@@ -555,7 +555,7 @@ stmt_ptr:
     end
 
 reg_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0
         let base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_REGIONS]
@@ -567,7 +567,7 @@ reg_ptr:
     end
 
 cur_stmt_count:
-    do portable
+    do
         let res @ abi.ret0, act @ abi.arg1, base @ abi.arg2, stride @ abi.arg3
         act = mem64[state + kyogre.ST_ACT_REG]
         if act <s 0 then
@@ -585,7 +585,7 @@ cur_stmt_count:
 
 // cur_stmt_ptr(idx) -> Stmt* in active region or main ST_STMTS
 cur_stmt_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0
         let act @ abi.arg1, base @ abi.arg2, stride @ abi.arg3
         act = mem64[state + kyogre.ST_ACT_REG]
@@ -605,7 +605,7 @@ cur_stmt_ptr:
     end
 
 mark_org_blocked:
-    do portable
+    do
         let act @ abi.t0
         act = mem64[state + kyogre.ST_ACT_REG]
         if act <s 0 then
@@ -617,7 +617,7 @@ mark_org_blocked:
 
 // emit_obj_reloc(offset, r_type, sym_idx, addend)
 emit_obj_reloc:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_off @ abi.s0, s_type @ abi.s1, s_sym @ abi.s2, s_add @ abi.s3, s_reg @ abi.s4
@@ -661,7 +661,7 @@ emit_obj_reloc:
 
 // symbol_needs_reloc(sym_idx, is_pc_rel) -> 1/0
 symbol_needs_reloc:
-    do portable
+    do
         let sid @ abi.arg0, is_pc @ abi.arg1, res @ abi.ret0
         let tmp @ abi.arg2, sym @ abi.arg3, v @ abi.arg4
         tmp = mem64[state + kyogre.ST_OUT_FMT]
@@ -719,7 +719,7 @@ symbol_needs_reloc:
 
 // is_directive(name) -> 1/0
 is_directive:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_name @ abi.s0, s_tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -790,7 +790,7 @@ _core_dir_tbl:
 align 4
 // is_reserved(name) -> 1/0
 is_reserved:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         let s_name @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -815,7 +815,7 @@ is_reserved:
 
 // find_mod_alias(mod_idx, name) -> target_mid or -1
 find_mod_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_name @ abi.s0, s_cur @ abi.s1
         if a0 <s 0 then
@@ -849,7 +849,7 @@ find_mod_alias:
 
 // bind_mod_alias(caller_mid, name, target_mid) -> 1(ok) or 0(conflict)
 bind_mod_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
         let s_cid @ abi.s0, s_name @ abi.s1, s_tid @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -883,7 +883,7 @@ bind_mod_alias:
 
 // find_mod_by_canon_name(name) -> idx or -1
 find_mod_by_canon_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_name @ abi.s0, s_i @ abi.s1, s_len @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -910,7 +910,7 @@ find_mod_by_canon_name:
 
 // fmt_mod_disambig(base_cstr, num) -> arena_cstr ("<base>#<num>")
 fmt_mod_disambig:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
         let n @ abi.ret0, rem @ abi.ret1, ten @ abi.t0, q @ abi.t1
@@ -973,7 +973,7 @@ fmt_mod_disambig:
 
 // alloc_unique_mod_name(preferred_name, path) -> unique_canon_name
 alloc_unique_mod_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_pref @ abi.s0, s_path @ abi.s1, s_cand @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -1022,7 +1022,7 @@ alloc_unique_mod_name:
 
 // find_mod_in_scope(cur_mod, name) -> idx or -1
 find_mod_in_scope:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cmod @ abi.s0, s_name @ abi.s1, s_i @ abi.s2, s_len @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1099,7 +1099,7 @@ find_mod_in_scope:
 
 // find_mod_by_name(name) -> idx or -1
 find_mod_by_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_name @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -1117,7 +1117,7 @@ find_mod_by_name:
 
 // find_ordinary_sym(mod_idx, name) -> sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
 find_ordinary_sym:
-    do portable
+    do
         let mod @ abi.arg0, name @ abi.arg1, res @ abi.ret0
         let hash @ abi.arg2, ht @ abi.arg3, syms @ abi.arg4, cur @ abi.arg5
         let sid @ abi.t0, tmp @ abi.t1
@@ -1176,7 +1176,7 @@ find_ordinary_sym:
 
 // find_local_sym(parent_sym, name) -> sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
 find_local_sym:
-    do portable
+    do
         let par @ abi.arg0, name @ abi.arg1, res @ abi.ret0
         let hash @ abi.arg2, ht @ abi.arg3, syms @ abi.arg4, cur @ abi.arg5
         let sid @ abi.t0, tmp @ abi.t1
@@ -1235,7 +1235,7 @@ find_local_sym:
 
 // try_eval_region_param(Expr*) -> (lo @ ret0, hi @ arg1, flags @ arg2, ok @ arg3, found @ arg4)
 try_eval_region_param:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_ex @ abi.s0, s_reg @ abi.s1, s_params @ abi.s2, s_i @ abi.s3, s_rp @ abi.s4
@@ -1352,7 +1352,7 @@ align 4
 
 // resolve_alias_sym(sym_idx) -> canonical_sym_idx or -1
 resolve_alias_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         let s_sid @ abi.s0, s_depth @ abi.s1, s_sym @ abi.s2, s_tmod @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1397,7 +1397,7 @@ resolve_alias_sym:
 
 // resolve_sym(Expr*) -> (lo @ ret0, hi @ arg1, flags @ arg2, ok @ arg3)
 resolve_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_ex @ abi.s0, s_sym @ abi.s1, s_sid @ abi.s2, s_tmp @ abi.s3
@@ -1823,7 +1823,7 @@ align 4
 
 // add_sym(kind, name, mod, parent, file, line) -> sym_idx
 add_sym:
-    do portable
+    do
         let kind @ abi.arg0, name @ abi.arg1, mod @ abi.arg2
         let parent @ abi.arg3, file @ abi.arg4, line @ abi.arg5
         let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1897,7 +1897,7 @@ add_sym:
 
 // add_stmt_region(kind, file, line, mod, scope, bits) -> (Stmt*, stmt_idx)
 add_stmt_region:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -1973,7 +1973,7 @@ add_stmt_region:
 
 // add_stmt(kind, file, line, mod, scope, bits) -> (Stmt*, stmt_idx)
 add_stmt:
-    do portable
+    do
         let kind @ abi.arg0, file @ abi.arg1, line @ abi.arg2
         let mod @ abi.arg3, scope @ abi.arg4, nbits @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -2023,7 +2023,7 @@ add_stmt:
 
 // create_priv_label(mod, file, line) -> sym_idx
 create_priv_label:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         a5 = a2
@@ -2039,7 +2039,7 @@ align 4
 
 // place_priv_label(sym_idx, mod, scope, bits, file, line)
 place_priv_label:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, s_sid @ abi.s0
@@ -2064,7 +2064,7 @@ place_priv_label:
 
 // emit_insn_stmt(insn_ptr, mod, scope, bits, file, line)
 emit_insn_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, s_ins @ abi.s0
@@ -2089,7 +2089,7 @@ emit_insn_stmt:
 
 // define_user_label(args: DefineUserLabelArgs*)
 define_user_label:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0
@@ -2182,7 +2182,7 @@ align 4
 // ============================================================================
 
 reset_const_caches:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_EVAL_GEN]
         t0 += 4
@@ -2192,7 +2192,7 @@ reset_const_caches:
 
 // eval_layout_int(Expr*, mod_idx, scope_idx) -> (lo @ ret0, hi @ arg1, ok @ arg2)
 eval_layout_int:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, s_ex @ abi.s0
         assert_distinct r0, a1
@@ -2240,7 +2240,7 @@ align 4
 
 // skip_eol(toks, ntoks, pos_ptr)
 skip_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_toks @ abi.s0, s_ntoks @ abi.s1, s_posp @ abi.s2
@@ -2272,7 +2272,7 @@ skip_eol:
 
 // expect_eol(toks, ntoks, pos_ptr, file)
 expect_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_toks @ abi.s0, s_ntoks @ abi.s1, s_posp @ abi.s2, s_file @ abi.s3
@@ -2318,7 +2318,7 @@ align 4
 
 // parse_include(path, inc_file, inc_line, inherited_bits, is_root) -> ok(1/0)
 parse_include:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0
         frame save abi.lr, locals(pia: u8[PIA_SIZE]), align 16
@@ -2339,7 +2339,7 @@ parse_include:
 
 // parse_include_ex(args: ParseIncludeArgs*) -> ok(1/0)
 parse_include_ex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -2596,7 +2596,7 @@ align 4
 
 // pft_handle_inactive(ctx)
 pft_handle_inactive:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -2943,7 +2943,7 @@ pft_handle_inactive:
 
 // pft_handle_cond(ctx) -> handled(1/0)
 pft_handle_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3209,7 +3209,7 @@ pft_handle_cond:
 
 // pft_parse_labels(ctx)
 pft_parse_labels:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3348,7 +3348,7 @@ pft_parse_labels:
 
 // pft_dir_incbin(ctx)
 pft_dir_incbin:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -3458,7 +3458,7 @@ pft_dir_incbin:
 
 // pft_dir_reserve(ctx)
 pft_dir_reserve:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3608,7 +3608,7 @@ pft_dir_reserve:
 
 // pft_dir_layout(ctx, stmt_kind)
 pft_dir_layout:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3758,7 +3758,7 @@ pft_dir_layout:
 
 // pft_dir_inc_imp(ctx, is_import)
 pft_dir_inc_imp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_imp @ abi.s1, s_once @ abi.s2, s_rel @ abi.s3, s_alias @ abi.s4
@@ -3914,7 +3914,7 @@ pft_dir_inc_imp:
 
 // pft_dir_region(ctx)
 pft_dir_region:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -4080,7 +4080,7 @@ pft_dir_region:
 
 // pft_dir_emit(ctx)
 pft_dir_emit:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4294,7 +4294,7 @@ pft_dir_emit:
 
 // pft_dir_assert(ctx)
 pft_dir_assert:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_lhs @ abi.s1, s_op @ abi.s2, s_rhs @ abi.s3, s_tmp @ abi.s4
@@ -4387,7 +4387,7 @@ pft_dir_assert:
 
 // pft_dir_alias(ctx)
 pft_dir_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4534,7 +4534,7 @@ pft_dir_alias:
 
 // pft_dir_export_extern(ctx, is_extern)
 pft_dir_export_extern:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4787,7 +4787,7 @@ pft_dir_export_extern:
 
 // pft_parse_insn(ctx)
 pft_parse_insn:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4889,7 +4889,7 @@ pft_parse_insn:
 // ============================================================================
 
 parse_file_tokens:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -5798,7 +5798,7 @@ parse_file_tokens:
 
 // parse_data_stmt(args: ParseDataArgs*)
 parse_data_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -5949,7 +5949,7 @@ align 4
 
 // parse_float_data_stmt(args: ParseDataArgs*)
 parse_float_data_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -6167,7 +6167,7 @@ align 4
 
 // layout_address_regions() -> ok(1/0)
 layout_address_regions:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_i @ abi.s0, s_reg @ abi.s1, s_cur @ abi.s2, s_stmts @ abi.s3, s_j @ abi.s4

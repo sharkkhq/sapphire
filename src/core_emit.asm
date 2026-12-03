@@ -136,7 +136,7 @@ align 4
 // ---- Multi-pass Layout, Branch Relaxation, and Final Emission ----
 // assemble_file(arg0=root_path) -> ret0=ok(1/0)
 assemble_file:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -802,7 +802,7 @@ assemble_file:
 align 4
 // ---- Relocatable ELF64 Object Layout & Emission (--format elf64-obj) ----
 apply_exports:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -916,7 +916,7 @@ apply_exports:
 
 align 4
 layout_and_emit_obj:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1913,7 +1913,7 @@ layout_and_emit_obj:
 align 4
 // next_match_id() -> ret0=unique match_id (1, 2, ...)
 next_match_id:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = mem64[state + kyogre.ST_NEXT_MID]
         r0 += 1
@@ -1924,7 +1924,7 @@ next_match_id:
 align 4
 // record_match_case(arg0=RmcArgs*)
 record_match_case:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2042,7 +2042,7 @@ record_match_case:
 align 4
 // validate_match_cases(): reject relocatable/label-dependent and duplicate case constants
 validate_match_cases:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2193,7 +2193,7 @@ validate_match_cases:
 align 4
 // out_cpu_features(arg0=mask) — append "asimd" / "sse2+avx2+fma3" / "none" to ST_OUT_BUF
 out_cpu_features:
-    do portable
+    do
         let a0 @ abi.arg0
         let t0 @ abi.t0
         let mask @ abi.s0
@@ -2295,7 +2295,7 @@ out_cpu_features:
 align 4
 // write_map_file(arg0=map_path) -> ret0=0 on success, -1 on error
 write_map_file:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2765,7 +2765,7 @@ align 4
 // ---- Makefile Dependency File (`--depfile <file>`) ----
 // out_dep_escaped(arg0=cstr) — emits path with Make-special characters escaped
 out_dep_escaped:
-    do portable
+    do
         let a0 @ abi.arg0
         let ptr @ abi.s0
         let cur_c @ abi.s1
@@ -2810,7 +2810,7 @@ out_dep_escaped:
 align 4
 // write_depfile(arg0=dep_path, arg1=out_path) -> ret0=0 on success, -1 on error
 write_depfile:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2877,7 +2877,7 @@ align 4
 // ---- Expanded Assembly Listing (`--list <file>`) ----
 // out_origin(arg0=mod_idx, arg1=reg_idx) — emits "<mod>" or "<mod>.<reg>"
 out_origin:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -2905,7 +2905,7 @@ align 4
 // Emits "; <file>:<line> | <src>\n" if found.
 // Optional 24-byte cache {src_base, line_num, byte_ptr} avoids O(lines^2) rescans.
 out_src_line:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3018,7 +3018,7 @@ out_src_line:
 align 4
 // out_pad_to(arg0=col_start_out_len, arg1=target_width)
 out_pad_to:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let t0 @ abi.t0
@@ -3038,7 +3038,7 @@ out_pad_to:
 align 4
 // we_emit_one_stmt(arg0=Stmt*, arg1=data_buf, arg2=data_len, arg3=base_org)
 we_emit_one_stmt:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3147,7 +3147,7 @@ align 4
 // write_expand_stdout()
 // Prints all sugar/mechanical expanded labels & concrete instructions to stdout.
 write_expand_stdout:
-    do portable
+    do
         let a0 @ abi.arg0
         a0 = 0
         tail_invoke write_expand_to
@@ -3159,7 +3159,7 @@ align 4
 // Supports both flat binary (`bin`) and relocatable ELF64 object (`obj`) modes.
 // Preserves ST_OUT_BUF bytes & ST_OUT_LEN.
 write_expand_to:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3323,7 +3323,7 @@ align 4
 // write_list_file(arg0=list_path) -> ret0=0 on success, -1 on error
 // Preserves ST_OUT_LEN = bin_len on return so subsequent --map sees exact binary size.
 write_list_file:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2

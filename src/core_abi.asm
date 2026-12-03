@@ -203,7 +203,7 @@ end
 align 4
 // parse_contract_reg_num(arg0=name) -> (ret0=ok(1/0), arg1=reg_num, arg2=is_vec(1/0))
 parse_contract_reg_num:
-    do portable
+    do
         let name @ abi.arg0
         let ok @ abi.ret0
         let rnum_in @ abi.ret1
@@ -296,7 +296,7 @@ parse_contract_reg_num:
 align 4
 // parse_contract_reg_list(arg0=ContractRegListArgs*) -> ret0=flags_seen(0/1)
 parse_contract_reg_list:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -606,7 +606,7 @@ parse_contract_reg_list:
 align 4
 // parse_contract_decl(arg0=ContractDeclArgs*)
 parse_contract_decl:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -938,7 +938,7 @@ align 4
 // abi_lookup_const(arg0=member_name) -> (ret0=val, ret1=found(1/0))
 // Purely assembly-time ABI profile constants (0 bytes emitted).
 abi_lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -1112,7 +1112,7 @@ align 4
 // gpu_lookup_const(arg0=member_name) -> (ret0=val, ret1=found(1/0))
 // Assembly-time GPU target constants (0 bytes emitted).
 gpu_lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -1234,7 +1234,7 @@ align 4
 align 4
 // abi_resolve_role_for(arg0=abi, arg1=role_name) -> (ret0=kind, arg1=val1, arg2=val2, arg3=flags_bit)
 abi_resolve_role_for:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, s_saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_saved = mem64[state + kyogre.ST_ABI]
@@ -1249,7 +1249,7 @@ abi_resolve_role_for:
 align 4
 // abi_resolve_role(arg0=role_name) -> (ret0=kind(0=err,1=gp,2=vec,3=mask,4=lr_noop), arg1=val1, arg2=val2, arg3=flags_bit)
 abi_resolve_role:
-    do portable
+    do
         let a0 @ abi.arg0
         let kind @ abi.ret0
         let val1 @ abi.arg1
@@ -1743,7 +1743,7 @@ align 4
 // parse_dll_import(arg0=DllImportArgs*)
 // Declares 0-byte PE32+ import regions: <pfx>_iat, <pfx>_idt, <pfx>_rdata + iat_<fn> labels.
 parse_dll_import:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2142,7 +2142,7 @@ parse_dll_import:
 align 4
 // abi_canon_name(arg0=abi) -> ret0=cstr
 abi_canon_name:
-    do portable
+    do
         let cur_abi @ abi.arg0
         let idx @ abi.arg1
         let tbl @ abi.arg2
@@ -2173,7 +2173,7 @@ align 8
 align 4
 // abi_phys_reg_name(arg0=abi, arg1=reg_num) -> ret0=cstr
 abi_phys_reg_name:
-    do portable
+    do
         let cur_abi @ abi.arg0
         let rnum @ abi.arg1
         let tbl @ abi.arg2
@@ -2268,7 +2268,7 @@ align 8
 align 4
 // pin_buf_app(arg0=cur, arg1=end, arg2=cstr) -> ret0=new_cur
 pin_buf_app:
-    do portable
+    do
         let cur @ abi.arg0
         let endp @ abi.arg1
         let src @ abi.arg2
@@ -2295,7 +2295,7 @@ pin_buf_app:
 align 4
 // pin_find(arg0=name) -> ret0=PinRec* or 0
 pin_find:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -2338,7 +2338,7 @@ pin_find:
 align 4
 // pin_find_by_reg(arg0=abi, arg1=reg_num) -> ret0=PinRec* or 0
 pin_find_by_reg:
-    do portable
+    do
         let cur_abi @ abi.arg0
         let rnum @ abi.arg1
         let pins @ abi.arg2
@@ -2390,7 +2390,7 @@ pin_find_by_reg:
 align 4
 // pin_active_reg(arg0=PinRec*) -> ret0=reg_num or -1
 pin_active_reg:
-    do portable
+    do
         let rec @ abi.arg0
         let cur_abi @ abi.arg1
         let res @ abi.ret0
@@ -2417,7 +2417,7 @@ pin_active_reg:
 align 4
 // err_pin_unmapped(arg0=file, arg1=line, arg2=pin_name)
 err_pin_unmapped:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2467,7 +2467,7 @@ err_pin_unmapped:
 align 4
 // err_pin_unmapped_for(arg0=file, arg1=line, arg2=pin_name, arg3=abi)
 err_pin_unmapped_for:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
         let file @ abi.s0, line @ abi.s1, pname @ abi.s2, target_abi @ abi.s3
@@ -2518,7 +2518,7 @@ err_pin_unmapped_for:
 align 4
 // err_pin_reserved(arg0=file, arg1=line, arg2=reg_num, arg3=role_or_0, arg4=pin_name)
 err_pin_reserved:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2600,7 +2600,7 @@ err_pin_reserved:
 align 4
 // err_pin_reserved_for(arg0=file, arg1=line, arg2=reg_num, arg3=role_or_0, arg4=pin_name, arg5=abi)
 err_pin_reserved_for:
-    do portable
+    do
         let a5 @ abi.arg5, s_saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_saved = mem64[state + kyogre.ST_ABI]
@@ -2614,7 +2614,7 @@ err_pin_reserved_for:
 align 4
 // err_pin_alias_conflict(arg0=file, arg1=line, arg2=name)
 err_pin_alias_conflict:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2652,7 +2652,7 @@ err_pin_alias_conflict:
 align 4
 // parse_pin_decl(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=kw_line)
 parse_pin_decl:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2

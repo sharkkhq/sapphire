@@ -7,7 +7,7 @@ contract buf_cstr
 end
 align 4
 buf_cstr:
-    do portable
+    do
         let dst @ abi.arg0, src @ abi.arg1, chr @ abi.arg2, res @ abi.ret0
     .lp:
         chr:32 = mem8[src]

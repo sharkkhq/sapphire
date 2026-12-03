@@ -7,7 +7,7 @@
 //   op & 3 == 3: a ^ (b + 100)  (via tail_invoke_ind @fn -> op_xor)
 
 op_add:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, res @ abi.ret0
         b += a
         res = b
@@ -15,7 +15,7 @@ op_add:
     end
 
 op_sub:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, res @ abi.ret0
         a -= b
         res = a
@@ -23,7 +23,7 @@ op_sub:
     end
 
 op_xor:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, res @ abi.ret0
         a ~= b
         res = a
@@ -31,14 +31,14 @@ op_xor:
     end
 
 op_tail_add10:
-    do portable
+    do
         let a @ abi.arg0
         a += 10
         tail_invoke op_add
     end
 
 op_tail_ind:
-    do portable
+    do
         let b @ abi.arg1, fn @ abi.t0
         b += 100
         addr.near @fn, op_xor
@@ -46,7 +46,7 @@ op_tail_ind:
     end
 
 dispatch_ind:
-    do portable
+    do
         let op @ abi.arg0, a @ abi.arg1, b @ abi.arg2
         let tbl @ abi.t0, fn @ abi.t1, mask @ abi.arg3
         frame save abi.lr, locals(fn_tbl: u64[4]), align 16

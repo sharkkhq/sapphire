@@ -94,7 +94,7 @@ end
 
 align 4
 lookup_abi_tag:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -139,7 +139,7 @@ align 8
 
 align 4
 lookup_gpu_tag:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16

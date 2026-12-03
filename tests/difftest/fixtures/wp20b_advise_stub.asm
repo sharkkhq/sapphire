@@ -161,7 +161,7 @@ end
 
 align 4
 eval_pure_i64:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
@@ -170,7 +170,7 @@ eval_pure_i64:
 
 align 4
 is_rule_hidden:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -178,7 +178,7 @@ is_rule_hidden:
 
 align 4
 is_suppressed_at:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -186,19 +186,19 @@ is_suppressed_at:
 
 align 4
 push_finding_rec:
-    do portable
+    do
         ret
     end
 
 align 4
 push_finding:
-    do portable
+    do
         ret
     end
 
 align 4
 resolve_expr_to_label_sym:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
@@ -206,7 +206,7 @@ resolve_expr_to_label_sym:
 
 align 4
 sb_begin:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -214,19 +214,19 @@ sb_begin:
 
 align 4
 sb_ch:
-    do portable
+    do
         ret
     end
 
 align 4
 sb_cstr:
-    do portable
+    do
         ret
     end
 
 align 4
 sb_end:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         r0 := a0
         ret
@@ -234,25 +234,25 @@ sb_end:
 
 align 4
 sb_i64:
-    do portable
+    do
         ret
     end
 
 align 4
 sb_reg_mask:
-    do portable
+    do
         ret
     end
 
 align 4
 sb_u64:
-    do portable
+    do
         ret
     end
 
 align 4
 str_has_prefix:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -260,7 +260,7 @@ str_has_prefix:
 
 align 4
 x86_cc_read_flags:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -268,7 +268,7 @@ x86_cc_read_flags:
 
 align 4
 x86_reg_bit:
-    do portable
+    do
         let cls @ abi.arg0, num @ abi.arg1, cnt @ abi.arg3, r0 @ abi.ret0
         assert_distinct r0, cnt
         if cls == x86_enc.XR_GP64 then

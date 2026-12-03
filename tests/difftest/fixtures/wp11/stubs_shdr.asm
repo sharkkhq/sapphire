@@ -15,6 +15,6 @@ EAA_SIZE       = 96
 
 parse_decl:
 emit_as:
-    do portable
+    do
         ret
     end

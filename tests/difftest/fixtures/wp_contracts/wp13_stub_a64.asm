@@ -53,20 +53,20 @@ contract parse_insn
 end
 align 4
 parse_reg:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 is_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 encode_bitmask:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0
@@ -75,7 +75,7 @@ encode_bitmask:
         ret
     end
 parse_insn:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

@@ -14,7 +14,7 @@ contract mod_ptr
 end
 align 4
 mod_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.MOD_SIZE
         if_abi sysv_x64
@@ -36,7 +36,7 @@ contract sym_ptr
 end
 align 4
 sym_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.SM_SIZE
         if_abi sysv_x64
@@ -58,7 +58,7 @@ contract stmt_ptr
 end
 align 4
 stmt_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.SN_SIZE
         if_abi sysv_x64
@@ -80,7 +80,7 @@ contract reg_ptr
 end
 align 4
 reg_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.RG_SIZE
         if_abi sysv_x64
@@ -102,7 +102,7 @@ contract find_ordinary_sym
 end
 align 4
 find_ordinary_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let mod_v @ abi.s0, name_v @ abi.s1, idx @ abi.s2, len @ abi.s3
@@ -144,7 +144,7 @@ contract resolve_alias_sym
 end
 align 4
 resolve_alias_sym:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke sym_ptr
@@ -161,7 +161,7 @@ contract reset_const_caches
 end
 align 4
 reset_const_caches:
-    do portable
+    do
         ret
     end
 
@@ -174,7 +174,7 @@ contract layout_address_regions
 end
 align 4
 layout_address_regions:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 1
         ret
@@ -189,7 +189,7 @@ contract parse_include
 end
 align 4
 parse_include:
-    do portable
+    do
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         // Populate 2 simple statements (LABEL + FILL 4 bytes of 0xAA) if ST_STMT_LEN == 0
         t0 = mem64[state + kyogre.ST_STMTS]
@@ -226,7 +226,7 @@ contract emit_obj_reloc
 end
 align 4
 emit_obj_reloc:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_TST_CALLS]
         t0 += 1

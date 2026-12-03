@@ -11,7 +11,7 @@ check_direct_match_dispatch:
 check_x86_proven_rules:
 check_flag_source:
 next_insn_idx:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret

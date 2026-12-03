@@ -7,6 +7,6 @@ contract validate_port_checks
 end
 align 4
 validate_port_checks:
-    do portable
+    do
         ret
     end

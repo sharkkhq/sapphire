@@ -901,7 +901,7 @@ t_el_long:
 align 4
 // lookup_tbl(abi.arg0=key, abi.arg1=tbl) -> abi.ret0=found(1/0), abi.ret1=val
 lookup_tbl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let key @ abi.s0, tbl @ abi.s1
@@ -934,7 +934,7 @@ lookup_tbl:
 
 // parse_vec_arr(abi.arg0=s) -> abi.ret0=ARR_* (0 if none)
 parse_vec_arr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let str @ abi.s0, tbl @ abi.s1
@@ -973,7 +973,7 @@ _va_tbl:
 align 4
 // parse_vec_lane_sz(abi.arg0=s) -> abi.ret0=0..3 or -1
 parse_vec_lane_sz:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let str @ abi.s0
@@ -1015,7 +1015,7 @@ parse_vec_lane_sz:
 // parse_vreg_suffix(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos_ptr, abi.arg3=file, abi.arg4=A64Op*) -> abi.ret0=ok(1/0)
 // Expects *pos at TOK_DOT followed by TOK_IDENT. Updates AO_C (arr) or AO_D/E/F (lane).
 parse_vreg_suffix:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1198,7 +1198,7 @@ align 4
 // parse_vlist_suf(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos_ptr) -> abi.ret0=ok(1/0), abi.arg1=arr_or_0, abi.arg2=lsz_or_-1
 // Parses ".<arr>" or ".<b|h|s|d>" (without "[idx]") inside a vector register list.
 parse_vlist_suf:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0
@@ -1269,7 +1269,7 @@ parse_vlist_suf:
 // Supports both arrangement lists ({v0.16b, v1.16b}, {v0.4s-v3.4s}) and
 // single-structure lane lists ({v0.b, v1.b}[15], {v0.s-v3.s}[2]).
 parse_vlist:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1569,7 +1569,7 @@ _m_vlist: byte "malformed AArch64 vector register list", 0
 align 4
 // is_fp_scalar(abi.arg0=rcls) -> abi.ret0=1 if B/H/S/D/Q else 0
 is_fp_scalar:
-    do portable
+    do
         let a0 @ abi.arg0
         let r0 @ abi.ret0
         if a0 <s a64_enc.RCLS_B then
@@ -1586,7 +1586,7 @@ is_fp_scalar:
 
 // is_sd(abi.arg0=rcls) -> abi.ret0=1 if S or D else 0
 is_sd:
-    do portable
+    do
         let a0 @ abi.arg0
         let r0 @ abi.ret0
         if a0 == a64_enc.RCLS_S then
@@ -1603,7 +1603,7 @@ is_sd:
 
 // fp_ftype(abi.arg0=rcls) -> abi.ret0 = 0(S), 1(D), 3(H), or -1
 fp_ftype:
-    do portable
+    do
         let a0 @ abi.arg0
         let r0 @ abi.ret0
         if a0 == a64_enc.RCLS_S then
@@ -1624,7 +1624,7 @@ fp_ftype:
 
 // vec_arr_info(abi.arg0=ARR_*) -> abi.ret0=ok(1/0), abi.arg1=Q(0|1), abi.arg2=sz(0..3)
 vec_arr_info:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0
@@ -1654,7 +1654,7 @@ vec_arr_info:
     end
 
 enc_ldst_fp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3033,7 +3033,7 @@ _t_ldst_s:
 align 4
 
 enc_scalar_fp3:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3700,7 +3700,7 @@ enc_scalar_fp3:
     end
 
 enc_scalar_fp2:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4671,7 +4671,7 @@ enc_scalar_fp2:
     end
 
 enc_vec_3same:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -6064,7 +6064,7 @@ enc_vec_3same:
     end
 
 enc_vec_elem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -6817,7 +6817,7 @@ enc_vec_elem:
     end
 
 enc_vec_shift_cmp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -8418,7 +8418,7 @@ enc_vec_shift_cmp:
     end
 
 enc_vec_4op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -9128,7 +9128,7 @@ enc_vec_4op:
     end
 
 enc_vec_2op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -10881,7 +10881,7 @@ enc_vec_2op:
     end
 
 enc_vec_modimm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -11515,7 +11515,7 @@ enc_vec_modimm:
 
 // try_encode(abi.arg0=Stmt*, abi.arg1=A64Insn*) -> abi.ret0=handled(1/0), abi.arg1=ok(1/0), abi.arg2=word
 try_encode:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -11668,7 +11668,7 @@ _m_unsup: byte "unknown or unsupported AArch64 FP/NEON instruction/operand form"
 align 4
 // out_freg(abi.arg0=ch('b'|'h'|'s'|'d'|'q'), abi.arg1=rnum)
 out_freg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let rn @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -11683,7 +11683,7 @@ out_freg:
 
 // out_vreg(abi.arg0=rnum, abi.arg1=Q, abi.arg2=sz) -> "v<r>.<arr>"
 out_vreg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
         let rn @ abi.s0, qv @ abi.s1, sz @ abi.s2
@@ -11712,7 +11712,7 @@ out_vreg:
 
 // out_vlane(abi.arg0=rnum, abi.arg1=lsz(0..3), abi.arg2=lidx) -> "v<r>.<c>[<idx>]"
 out_vlane:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
         let rn @ abi.s0, lsz @ abi.s1, lidx @ abi.s2
@@ -11745,7 +11745,7 @@ _lc_chars: byte "bhsd"
 align 4
 // out_vlist(abi.arg0=first, abi.arg1=cnt, abi.arg2=Q, abi.arg3=sz) -> "{v0.16b, ...}"
 out_vlist:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let first @ abi.s0, cnt @ abi.s1, qv @ abi.s2, sz @ abi.s3, idx @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -11776,7 +11776,7 @@ out_vlist:
 
 // out_v3(abi.arg0=mnem, abi.arg1=rd, abi.arg2=rn, abi.arg3=rm, abi.arg4=Q, abi.arg5=sz)
 out_v3:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let rd @ abi.s0, rn @ abi.s1, rm @ abi.s2, qv @ abi.s3, sz @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -11808,7 +11808,7 @@ out_v3:
 
 // out_v2(abi.arg0=mnem, abi.arg1=rd, abi.arg2=rn, abi.arg3=Q, abi.arg4=sz)
 out_v2:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let rd @ abi.s0, rn @ abi.s1, qv @ abi.s2, sz @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -11833,7 +11833,7 @@ out_v2:
     end
 
 disasm_ldst_fp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -12699,7 +12699,7 @@ disasm_ldst_fp:
     end
 
 disasm_scalar_fp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -13427,7 +13427,7 @@ disasm_scalar_fp:
     end
 
 disasm_crypto_scalar:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -15299,7 +15299,7 @@ disasm_crypto_scalar:
     end
 
 disasm_vec_misc:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -16390,7 +16390,7 @@ disasm_vec_misc:
     end
 
 disasm_vec_elem_red:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -17135,7 +17135,7 @@ disasm_vec_elem_red:
     end
 
 disasm_vec_2reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -17828,7 +17828,7 @@ disasm_vec_2reg:
     end
 
 disasm_vec_3op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -18702,7 +18702,7 @@ disasm_vec_3op:
 
 // disasm_fp_simd(abi.arg0=word, abi.arg1=pc) -> abi.ret0=handled(1/0)
 disasm_fp_simd:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let iw @ abi.s0

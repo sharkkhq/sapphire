@@ -17,14 +17,14 @@ contract addr_near_demo
 end
 
 target_fn:
-    do portable
+    do
         let res @ abi.ret0
         res = 7
         ret
     end
 
 addr_near_demo:
-    do portable
+    do
         let p0 @ abi.t0, p1 @ abi.t1, res @ abi.ret0
         addr.near @p0, data_buf
         addr.near @p1, target_fn

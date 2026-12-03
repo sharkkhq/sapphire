@@ -8,7 +8,7 @@ contract map_path
 end
 align 4
 map_path:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if_abi sysv_x64
             mov @r0, @a0
@@ -25,7 +25,7 @@ contract record_raw_stmt
 end
 align 4
 record_raw_stmt:
-    do portable
+    do
         ret
     end
 
@@ -37,6 +37,6 @@ contract record_obj_stmt
 end
 align 4
 record_obj_stmt:
-    do portable
+    do
         ret
     end

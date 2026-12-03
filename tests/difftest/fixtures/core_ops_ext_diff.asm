@@ -11,7 +11,7 @@ contract op_log_imm
 end
 
 op_log_imm:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, out @ abi.ret0
         a &= ~7
         a |= 0x80
@@ -33,7 +33,7 @@ contract op_mul
 end
 
 op_mul:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t @ abi.t0, out @ abi.ret0
         t = a
         t *= b
@@ -52,7 +52,7 @@ contract op_unary
 end
 
 op_unary:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t @ abi.t0, out @ abi.ret0
         t = a
         t = -t
@@ -75,7 +75,7 @@ contract op_asr
 end
 
 op_asr:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t @ abi.t0, out @ abi.ret0
         t = a
         t >>>= 1
@@ -96,7 +96,7 @@ contract op_extend
 end
 
 op_extend:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, out @ abi.ret0
         t0 = sext8(a)
         t1 = sext16(b)

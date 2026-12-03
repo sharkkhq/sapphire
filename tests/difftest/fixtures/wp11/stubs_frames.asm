@@ -27,7 +27,7 @@ MA_BITS    = 48
 MA_SIZE    = 56
 
 lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, align 16
             a0 = a1
@@ -47,19 +47,19 @@ _fr_k_x: byte "x", 0
 align 4
 
 emit_epilogue:
-    do portable
+    do
         ret
     end
 
 try_expand_mech_insn:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 
 parse_open:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 1
         ret

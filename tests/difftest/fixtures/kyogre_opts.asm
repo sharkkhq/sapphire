@@ -40,7 +40,7 @@ end
 
 align 4
 parse_arch_arg:
-    do portable
+    do
         let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved_s @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -102,7 +102,7 @@ end
 
 align 4
 lookup_abi_tag:
-    do portable
+    do
         let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved_s @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -136,7 +136,7 @@ end
 
 align 4
 finalize_abi_opt:
-    do portable
+    do
         let a0 @ abi.arg0, res @ abi.ret0
         let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, req_arch @ abi.arg4
         let t0 @ abi.t0
@@ -217,7 +217,7 @@ end
 
 align 4
 lookup_gpu_tag:
-    do portable
+    do
         let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved_s @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -251,7 +251,7 @@ end
 
 align 4
 finalize_gpu_opt:
-    do portable
+    do
         let a0 @ abi.arg0, res @ abi.ret0
         let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, t0 @ abi.t0
         frame save abi.lr, align 16
@@ -292,7 +292,7 @@ finalize_gpu_opt:
 // If abi_str[0] == 0, sets ST_ABI_NAME = 0 (no --abi given).
 align 4
 w_finalize_abi_opt:
-    do portable
+    do
         let s @ abi.arg0, cur_a @ abi.arg1, a_exp @ abi.arg2, outp @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_out @ abi.s0
@@ -335,7 +335,7 @@ w_finalize_abi_opt:
 // Difftest wrapper: w_finalize_gpu_opt(gpu_str_or_empty, out_name_buf) -> (ok<<8)|ST_GPU
 align 4
 w_finalize_gpu_opt:
-    do portable
+    do
         let s @ abi.arg0, outp @ abi.arg1
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_out @ abi.s0

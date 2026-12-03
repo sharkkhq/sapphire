@@ -1,5 +1,5 @@
 // Negative: physical register target in tail_invoke
 fn:
-    do portable
+    do
         tail_invoke x0
     end

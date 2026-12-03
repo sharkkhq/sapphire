@@ -135,7 +135,7 @@ end
 align 4
 // exit(arg0=code) [noreturn]
 exit:
-    do portable
+    do
         let code @ abi.arg0
         if_arch aarch64
             mov x8, lsys.SYS_EXIT
@@ -148,7 +148,7 @@ exit:
 
 // alloc(arg0=bytes) -> ret0=zeroed 8-byte aligned pointer
 alloc:
-    do portable
+    do
         let sz @ abi.arg0, cur @ abi.arg1, next @ abi.arg2, endp @ abi.arg3
         let res @ abi.ret0
         sz += 7
@@ -185,7 +185,7 @@ alloc:
 align 4
 // write_fd(arg0=fd, arg1=buf, arg2=len)
 write_fd:
-    do portable
+    do
         let fd @ abi.s0, buf @ abi.s1, rem @ abi.s2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, nw @ abi.ret0
         frame save abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
@@ -230,7 +230,7 @@ write_fd:
 
 // strlen(arg0=cstr) -> ret0=len
 strlen:
-    do portable
+    do
         let start @ abi.arg0, cursor @ abi.arg1, bval @ abi.arg2
         let res @ abi.ret0
         cursor = start
@@ -248,7 +248,7 @@ strlen:
 
 // write_cstr(arg0=fd, arg1=cstr)
 write_cstr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let fd @ abi.s0, str_p @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -266,7 +266,7 @@ write_cstr:
 
 // write_u64_fd(arg0=fd, arg1=u64 val)
 write_u64_fd:
-    do portable
+    do
         let fd @ abi.s0
         let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
         let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
@@ -309,7 +309,7 @@ write_u64_fd:
 
 // read_file(arg0=path) -> ret0=buf (NUL-terminated, 0 on error), ret1=len
 read_file:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res0 @ abi.ret0, res1 @ abi.ret1
         let fd @ abi.s0, max_sz @ abi.s1, buf @ abi.s2, total @ abi.s3, had_err @ abi.s4
@@ -439,7 +439,7 @@ read_file:
 
 // write_file(arg0=path, arg1=buf, arg2=len) -> ret0=1 on success, 0 on failure
 write_file:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
@@ -495,7 +495,7 @@ write_file:
 
 // streq_slice(arg0=p1, arg1=l1, arg2=p2, arg3=l2) -> ret0=1 if equal, 0 otherwise
 streq_slice:
-    do portable
+    do
         let p1 @ abi.arg0, l1 @ abi.arg1, p2 @ abi.arg2, l2 @ abi.arg3
         let c1 @ abi.arg4, c2 @ abi.arg5, res @ abi.ret0
         if l1 ~= l2 then
@@ -536,7 +536,7 @@ streq_slice:
 
 // streq_cstr(arg0=p1, arg1=l1, arg2=cstr) -> ret0=1 if equal, 0 otherwise
 streq_cstr:
-    do portable
+    do
         let p1 @ abi.arg0, l1 @ abi.arg1, cstr_p @ abi.arg2
         let c1 @ abi.arg3, c2 @ abi.arg4, res @ abi.ret0
         if l1 ~= 0 then
@@ -582,7 +582,7 @@ streq_cstr:
 
 // diag_err(arg0=line, arg1=msg_cstr)
 diag_err:
-    do portable
+    do
         let line @ abi.s0, msg @ abi.s1, src_p @ abi.s2
         let a0 @ abi.arg0, a1 @ abi.arg1, errs @ abi.arg2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -629,7 +629,7 @@ diag_err:
 align 4
 // out_bytes(arg0=buf, arg1=len)
 out_bytes:
-    do portable
+    do
         let src @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
         let cap @ abi.arg4, end_len @ abi.arg5
         dst = mem64[state + defs.State.out_buf]
@@ -670,7 +670,7 @@ out_bytes:
 
 // out_cstr(arg0=cstr) — single-pass leaf copy into out_buf
 out_cstr:
-    do portable
+    do
         let src @ abi.arg0, dst @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, bval @ abi.arg4
         bval = mem8[src]
         if bval:32 == 0 then
@@ -697,7 +697,7 @@ out_cstr:
 
 // out_ch(arg0=ch)
 out_ch:
-    do portable
+    do
         let bval @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
         buf = mem64[state + defs.State.out_buf]
         len = mem64[state + defs.State.out_len]
@@ -716,7 +716,7 @@ out_ch:
 
 // out_u64(arg0=val)
 out_u64:
-    do portable
+    do
         let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2, cap @ abi.arg3
         let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
         let ten @ abi.t0
@@ -773,7 +773,7 @@ out_u64:
 
 // out_i64(arg0=val) — handles INT64_MIN safely via unsigned negation
 out_i64:
-    do portable
+    do
         let a0 @ abi.arg0, val @ abi.s0
         frame save abi.lr, abi.s0, align 16
             val = a0
@@ -790,7 +790,7 @@ out_i64:
 
 // out_nl()
 out_nl:
-    do portable
+    do
         let a0 @ abi.arg0
         a0:32 = 10
         tail_invoke out_ch

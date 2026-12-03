@@ -931,7 +931,7 @@ DI_SIZE = DataItem.SIZE
 // ---- Host Entry (called from spine._start with arg0=argc, arg1=argv, state=State*) ----
 align 4
 host_main:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1257,7 +1257,7 @@ end
 
 // parse_arch_arg(arg0=str) -> ret0 = ARCH_X86 / ARCH_AARCH64 / -1
 parse_arch_arg:
-    do portable
+    do
         let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved_s @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -1319,7 +1319,7 @@ end
 
 // lookup_abi_tag(arg0=str) -> ret0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
 lookup_abi_tag:
-    do portable
+    do
         let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved_s @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1353,7 +1353,7 @@ end
 
 // finalize_abi_opt() -> ret0=1 (ok) / 0 (invalid or incompatible with --arch)
 finalize_abi_opt:
-    do portable
+    do
         let a0 @ abi.arg0, res @ abi.ret0
         let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, req_arch @ abi.arg4
         let t0 @ abi.t0
@@ -1436,7 +1436,7 @@ end
 
 // lookup_gpu_tag(arg0=str) -> ret0=tag (0=none, 1..5=exact GPU, 10=amd/rdna, -1=unknown)
 lookup_gpu_tag:
-    do portable
+    do
         let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved_s @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1470,7 +1470,7 @@ end
 
 // finalize_gpu_opt() -> ret0=1 (ok) / 0 (invalid)
 finalize_gpu_opt:
-    do portable
+    do
         let a0 @ abi.arg0, res @ abi.ret0
         let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, t0 @ abi.t0
         frame save abi.lr, align 16

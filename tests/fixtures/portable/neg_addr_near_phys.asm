@@ -1,6 +1,6 @@
 // Negative: physical register operand in addr.near
 fn:
-    do portable
+    do
         addr.near x0, sym
         ret
     end

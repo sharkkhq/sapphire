@@ -55,7 +55,7 @@ ST_SIZE        = State.SIZE
 
 align 4
 host_main:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res0 @ abi.ret0, res1 @ abi.ret1
         let argc @ abi.s0, argv @ abi.s1, path @ abi.s2, rbuf @ abi.s3, rlen @ abi.s4

@@ -57,7 +57,7 @@ end
 align 4
 // hex_val(arg0=ch) -> ret0=0..15 or -1
 hex_val:
-    do portable
+    do
         let chr @ abi.arg0, res @ abi.ret0
         res := chr
         res &= 255
@@ -89,7 +89,7 @@ align 4
 // parse_escape(arg0=src, arg1=slen, arg2=pos_after_backslash, arg3=line)
 //   -> ret0=byte (0..255) or -1 on error, ret1=new_pos
 parse_escape:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -201,7 +201,7 @@ parse_escape:
 align 4
 // lookup_kw(arg0=ptr, arg1=len) -> ret0=defs.KW_* or 0 (leaf, (len, first_char) dispatch)
 lookup_kw:
-    do portable
+    do
         let ptr @ abi.arg0, len @ abi.arg1, c0 @ abi.arg2
         let cand @ abi.arg3, kw_id @ abi.arg4, c1 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -470,7 +470,7 @@ lookup_kw:
 align 4
 // lexer.lex_all() -> ret0 = 1 if err_cnt == 0 else 0
 lex_all:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1367,7 +1367,7 @@ align 16
 align 4
 // tok_kind_name(arg0=kind) -> ret0=cstr
 tok_kind_name:
-    do portable
+    do
         let kind @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         if kind >u defs.TK_INVALID then
             kind = defs.TK_INVALID
@@ -1481,7 +1481,7 @@ align 4
 align 4
 // lexer.dump_tokens() — dumps 0 .. state.tok_cnt - 1 into OutBuf via sys.out_*
 dump_tokens:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0
         let toks @ abi.s0, cnt @ abi.s1, idx @ abi.s2, tp @ abi.s3, kind @ abi.s4

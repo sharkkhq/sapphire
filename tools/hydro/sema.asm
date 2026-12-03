@@ -251,7 +251,7 @@ align 4
 // ---- Low-Level Table Helpers ----
 
 node_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
@@ -263,7 +263,7 @@ node_ptr:
     end
 
 type_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
@@ -275,7 +275,7 @@ type_ptr:
     end
 
 sym_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
@@ -288,7 +288,7 @@ sym_ptr:
 
 // set_prim_type(id: arg0, kind: arg1, size: arg2, align: arg3)
 set_prim_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
@@ -308,7 +308,7 @@ set_prim_type:
 
 // init_types(): pre-populate TY_ID_VOID..TY_ID_NIL and cache *const u8
 init_types:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0
         frame save abi.lr, align 16
@@ -415,7 +415,7 @@ init_types:
 
 // is_int_type(tid: arg0) -> bool: ret0
 is_int_type:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         if a0 == 0 then
@@ -441,7 +441,7 @@ is_int_type:
 
 // is_ptr_type(tid: arg0) -> bool: ret0
 is_ptr_type:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         if a0 == 0 then
@@ -467,7 +467,7 @@ is_ptr_type:
 
 // is_scalar_type(tid: arg0) -> bool: ret0
 is_scalar_type:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         if a0 == 0 then
@@ -497,7 +497,7 @@ is_scalar_type:
 
 // types_compatible(dst_tid: arg0, src_tid: arg1) -> bool: ret0
 types_compatible:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_dst @ abi.s0, s_src @ abi.s1
@@ -551,7 +551,7 @@ types_compatible:
 
 // hash_ident(ptr: arg0, len: arg1) -> bucket: ret0 (0..SYM_HT_MASK)
 hash_ident:
-    do portable
+    do
         let ptr @ abi.arg0, len @ abi.arg1, byt @ abi.arg2, r0 @ abi.ret0
         let h @ abi.t0, prime @ abi.t1
         h = 0x811c
@@ -578,7 +578,7 @@ hash_ident:
 
 // open_scope()
 open_scope:
-    do portable
+    do
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.cur_scope]
         t0 += 1
@@ -595,7 +595,7 @@ open_scope:
 
 // close_scope()
 close_scope:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_scope @ abi.s0, s_start @ abi.s1, s_i @ abi.s2, s_syms @ abi.s3, s_sp @ abi.s4
@@ -680,7 +680,7 @@ close_scope:
 
 // alloc_fn_slot() -> slot: ret0
 alloc_fn_slot:
-    do portable
+    do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.cur_fn_node]
@@ -710,7 +710,7 @@ alloc_fn_slot:
 
 // alloc_type(kind: arg0, size: arg1, align: arg2, line: arg3) -> tid: ret0
 alloc_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_kind @ abi.s0, s_size @ abi.s1, s_align @ abi.s2, s_line @ abi.s3
@@ -750,7 +750,7 @@ alloc_type:
 
 // intern_ptr_type(elem_tid: arg0, is_const: arg1, line: arg2) -> tid: ret0
 intern_ptr_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_elem @ abi.s0, s_kind @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_cnt @ abi.s4
@@ -800,7 +800,7 @@ intern_ptr_type:
 
 // intern_array_type(elem_tid: arg0, count: arg1, line: arg2) -> tid: ret0
 intern_array_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_elem @ abi.s0, s_cnt @ abi.s1, s_line @ abi.s2, s_i @ abi.s3, s_tcnt @ abi.s4
@@ -858,7 +858,7 @@ intern_array_type:
 
 // alloc_sym(kind: arg0, scope: arg1, name_ptr: arg2, name_len: arg3, line: arg4) -> sym_id: ret0
 alloc_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_kind @ abi.s0, s_scope @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_line @ abi.s4
@@ -920,7 +920,7 @@ alloc_sym:
 
 // lookup_sym(name_ptr: arg0, name_len: arg1) -> sym_id: ret0 (0 if not found)
 lookup_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3, s_syms @ abi.s4
@@ -964,7 +964,7 @@ lookup_sym:
 
 // lookup_sym_in_scope(name_ptr: arg0, name_len: arg1, scope: arg2) -> sym_id: ret0
 lookup_sym_in_scope:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_ptr @ abi.s0, s_len @ abi.s1, s_scope @ abi.s2, s_cur @ abi.s3, s_sp @ abi.s4
@@ -1016,7 +1016,7 @@ lookup_sym_in_scope:
 
 // lookup_field(struct_tid: arg0, name_ptr: arg1, name_len: arg2) -> field_sym_id: ret0
 lookup_field:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1052,7 +1052,7 @@ lookup_field:
 
 // resolve_prim_name(ptr: arg0, len: arg1) -> tid: ret0 (0 if not primitive)
 resolve_prim_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_ptr @ abi.s0, s_len @ abi.s1
@@ -1197,7 +1197,7 @@ resolve_prim_name:
 
 // resolve_type(ty_node_id: arg0) -> tid: ret0
 resolve_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_res @ abi.s4
@@ -1283,7 +1283,7 @@ resolve_type:
 
 // eval_const_expr(node_id: arg0) -> (val: ret0, ok: ret1)
 eval_const_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_lval @ abi.s3, s_rval @ abi.s4
@@ -1597,7 +1597,7 @@ eval_const_expr:
 
 // check_expr(node_id: arg0, hint_tid: arg1) -> tid: ret0
 check_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_hint @ abi.s1, s_np @ abi.s2, s_kind @ abi.s3, s_res @ abi.s4
@@ -2288,7 +2288,7 @@ check_expr:
 
 // check_block(block_id: arg0)
 check_block:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_cur @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -2317,7 +2317,7 @@ check_block:
 
 // check_stmt(node_id: arg0)
 check_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_nid @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2, s_line @ abi.s3, s_tid @ abi.s4
@@ -2851,7 +2851,7 @@ check_stmt:
 // ---- Exported Entry Point: check_module(root_node: arg0) -> ok: ret0 ----
 
 check_module:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_root @ abi.s0, s_cur @ abi.s1, s_np @ abi.s2, s_kind @ abi.s3, s_tmp @ abi.s4

@@ -15,7 +15,7 @@ elseif_arch x86
 end
 align 4
 record_match_case:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
         if_arch aarch64

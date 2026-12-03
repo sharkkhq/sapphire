@@ -7,6 +7,6 @@ contract run_gc
 end
 align 4
 run_gc:
-    do portable
+    do
         ret
     end

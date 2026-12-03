@@ -109,7 +109,7 @@ end
 align 4
 // check_zero_branch(arg0=AdviseCtx*) — AArch64: cmp Xn/Wn, #0 + b.eq/b.ne -> cbz/cbnz
 check_zero_branch:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, bs @ abi.s3, bins @ abi.s4
@@ -349,7 +349,7 @@ s_zb_cs:  byte "local: -1 instruction, -4 bytes (8 -> 4)", 0
 align 4
 // check_branch_to_next(arg0=AdviseCtx*) — Both architectures
 check_branch_to_next:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, st @ abi.s3, tgt @ abi.s4
@@ -510,7 +510,7 @@ s_b2n_cs:  byte "local: -1 instruction", 0
 align 4
 // check_redundant_move(arg0=AdviseCtx*) — Both architectures (excludes 32-bit zero-extending mov!)
 check_redundant_move:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3, u1 @ abi.arg4
         let ctx @ abi.s0, stmt_len @ abi.s1, arch @ abi.s2, idx @ abi.s3, st @ abi.s4
@@ -700,7 +700,7 @@ d_s_rm_evs: byte "full-width self-move leaves all architectural registers and fl
 align 4
 // check_multiply_add(arg0=AdviseCtx*) — AArch64: mul tmp, a, b + add dst, acc, tmp -> madd
 check_multiply_add:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3, u1 @ abi.arg4
         let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, ms @ abi.s4
@@ -937,7 +937,7 @@ d_s_ma_evs: byte "single entry through mul; intermediate is overwritten or dead 
 align 4
 // check_x86_proven_rules(arg0=AdviseCtx*) — x86-64: smaller-immediate, zero-idiom, test-immediate-zero
 check_x86_proven_rules:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, st @ abi.s3, ops @ abi.s4
@@ -1299,7 +1299,7 @@ d_s_ti_cs:  byte "local: -1 byte", 0
 align 4
 // next_insn_idx(arg0=start_idx) -> ret0=idx or -1
 next_insn_idx:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, k @ abi.arg1
         let idx @ abi.s0, slen @ abi.s1, res @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -1328,7 +1328,7 @@ next_insn_idx:
 
 // a64_can_single_mov_imm(arg0=val, arg1=is_64) -> ret0=1 if fits movz/movn/bitmask else 0
 a64_can_single_mov_imm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let inv @ abi.arg2, mask @ abi.arg3, tmp @ abi.t0, lanes @ abi.t1
         let val @ abi.s0, nbits @ abi.s1
@@ -1380,7 +1380,7 @@ a64_can_single_mov_imm:
 // Matches: sub r64, ... ; (sugar) test r64, r64 ; (sugar) jnz <backward> with CF|OF|AF dead
 align 4
 check_repeat_zero_test:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, ts @ abi.s3, bs @ abi.s4
@@ -1625,7 +1625,7 @@ d_s_rzt_cs:  byte "local: -1 instruction, -3 bytes", 0
 // Matches: plain `sub xN, ...` immediately before sugar `b.ne <backward>` (`until flags.z`)
 align 4
 check_flag_source:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, bs @ abi.s4
@@ -1769,7 +1769,7 @@ d_s_fs_cs:  byte "intent question: no equivalence claimed; same 4-byte branch in
 // Matches: mov dst, base ; add/sub dst, reg/imm32 OR shl dst, 1 with ALL RFLAGS dead -> lea dst, [...]
 align 4
 check_address_arithmetic:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt2 @ abi.s3, stmt1 @ abi.s4
@@ -2178,7 +2178,7 @@ d_s_aa_cs:  byte "local: -1 instruction", 0
 // check_constant_materialization(arg0=AdviseCtx*) — Both architectures proven
 align 4
 check_constant_materialization:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt0 @ abi.s3, ins0 @ abi.s4
@@ -2750,7 +2750,7 @@ d_s_cm_cs:   byte "local: shorter constant materialization", 0
 // check_direct_match_dispatch(arg0=AdviseCtx*) — Both architectures proven
 align 4
 check_direct_match_dispatch:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, marms @ abi.s1, mlen @ abi.s2, idx @ abi.s3, mam @ abi.s4

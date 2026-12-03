@@ -23,7 +23,7 @@ end
 align 4
 // parse_reg(arg0=cstr) -> (ret0=RCLS_*, ret1=reg_num)
 parse_reg:
-    do portable
+    do
         let s @ abi.arg0
         let r0 @ abi.ret0
         let r1 @ abi.ret1

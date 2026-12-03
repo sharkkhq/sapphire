@@ -16,7 +16,7 @@ contract caller
 end
 
 clobber_callee:
-    do portable
+    do
         let a @ abi.arg0, tmp @ abi.arg2, r @ abi.ret0
         tmp = a
         tmp += 1
@@ -25,7 +25,7 @@ clobber_callee:
     end
 
 caller:
-    do portable
+    do
         frame save abi.lr, align 16
             invoke clobber_callee
         end

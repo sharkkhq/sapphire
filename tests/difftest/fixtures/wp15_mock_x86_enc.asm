@@ -25,7 +25,7 @@ end
 align 4
 // es_init(es*, insn*, mode_bits): initializes es[0..64], recording non-null insn flag and mode_bits
 es_init:
-    do portable
+    do
         let es_p @ abi.arg0, insn @ abi.arg1, mode @ abi.arg2, z @ abi.arg3
         z = 0
         if insn ~= 0 then

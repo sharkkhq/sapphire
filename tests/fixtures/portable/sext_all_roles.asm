@@ -1,7 +1,7 @@
 // Exercises sext8/sext16/sext32/zext8/zext16 on every single portable ABI role
 // (verifying all 14 x86-64 GP registers incl. bpl, sil, dil, r8b..r15b with REX).
 sext_all_roles:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1

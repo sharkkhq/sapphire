@@ -1,7 +1,7 @@
 // Minimal core mock for WP12 difftest
 align 4
 emit_insn_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         frame save abi.lr, align 16
             a0 = 256
@@ -11,28 +11,28 @@ emit_insn_stmt:
     end
 
 find_mod_in_scope:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 
 find_ordinary_sym:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 
 sym_ptr:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 
 eval_layout_int:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
         assert_distinct r0, a1, a2, t0
         t0 = a0
@@ -43,7 +43,7 @@ eval_layout_int:
     end
 
 expect_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_toks @ abi.s0, s_ntoks @ abi.s1, s_pos @ abi.s2
@@ -67,7 +67,7 @@ expect_eol:
     end
 
 skip_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_toks @ abi.s0, s_ntoks @ abi.s1, s_pos @ abi.s2
@@ -96,12 +96,12 @@ skip_eol:
     end
 
 reset_const_caches:
-    do portable
+    do
         ret
     end
 
 resolve_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         assert_distinct r0, a1, a2, a3

@@ -16,7 +16,7 @@ end
 
 align 4
 tok_ptr:
-    do portable
+    do
         let toks @ abi.arg0, idx @ abi.arg1
         let t0 @ abi.t0, r0 @ abi.ret0
         // idx * 48 = (idx << 5) + (idx << 4)
@@ -31,7 +31,7 @@ tok_ptr:
 
 align 4
 hex_val:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret

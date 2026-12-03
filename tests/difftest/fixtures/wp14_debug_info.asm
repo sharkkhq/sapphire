@@ -18,7 +18,7 @@ contract record_shader_emit
 end
 
 record_shader_emit:
-    do portable
+    do
         let sea @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + kyogre.ST_PROV_CALLS]
         t0 += 1

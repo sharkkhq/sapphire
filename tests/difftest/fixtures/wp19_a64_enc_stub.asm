@@ -97,14 +97,14 @@ end
 
 align 4
 parse_reg:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 is_zr_gp:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == RCLS_X then
             r0 = 1
@@ -118,7 +118,7 @@ is_zr_gp:
         ret
     end
 mod_to_ext:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 >=s AMOD_UXTB then
             if a0 <=s AMOD_SXTX then

@@ -8,14 +8,14 @@ contract caller
 end
 
 uncontracted_callee:
-    do portable
+    do
         let a @ abi.arg0, r @ abi.ret0
         r = a
         ret
     end
 
 caller:
-    do portable
+    do
         frame save abi.lr, align 16
             invoke uncontracted_callee
         end

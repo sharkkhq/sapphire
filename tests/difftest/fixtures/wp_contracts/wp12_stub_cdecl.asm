@@ -7,7 +7,7 @@ contract lookup_prim_type
 end
 align 4
 lookup_prim_type:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

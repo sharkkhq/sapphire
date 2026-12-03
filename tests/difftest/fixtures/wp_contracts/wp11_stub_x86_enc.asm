@@ -13,13 +13,13 @@ contract parse_insn
     stack_net 0
 end
 is_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 parse_insn:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

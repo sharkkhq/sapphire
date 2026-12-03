@@ -2,7 +2,7 @@
 
 // w_buf_app(dst, cap, s1, s2) -> bytes_written
 w_buf_app:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let dst @ abi.s0, endp @ abi.s1, str2 @ abi.s2
@@ -24,7 +24,7 @@ w_buf_app:
 
 // w_fmt_phys_reg(dst, arch, rnum) -> strlen(result)
 w_fmt_phys_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, r0 @ abi.ret0
         let dst @ abi.s0, res @ abi.s1
@@ -47,7 +47,7 @@ w_fmt_phys_reg:
 
 // w_phys_reg_name(dst, arch, rnum, is_32) -> strlen(result)
 w_phys_reg_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let dst @ abi.s0, res @ abi.s1
@@ -71,7 +71,7 @@ w_phys_reg_name:
 // w_scopes_loops(out_u64x6) -> 0
 // Exercises ext_push_scope, ext_pop_scope, ext_push_loop, ext_pop_loop and records state snapshots.
 w_scopes_loops:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, r0 @ abi.ret0
         let out @ abi.s0, ctx @ abi.s1

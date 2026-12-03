@@ -11,7 +11,7 @@ contract bb_push_u8
 end
 
 bb_push_u8:
-    do portable
+    do
         let bb @ abi.arg0, val @ abi.arg1, ptr @ abi.arg2, len @ abi.arg3
         ptr = mem64[bb + BB_PTR]
         len = mem64[bb + BB_LEN]

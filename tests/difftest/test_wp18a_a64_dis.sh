@@ -78,7 +78,7 @@ phdr:
 
 align 4
 _start:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let inbuf @ abi.s0, inlen @ abi.s1, outbuf @ abi.s2, cur @ abi.s3

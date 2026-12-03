@@ -384,7 +384,7 @@ end
 align 4
 // add_const(a0=frame_id, a1=name, a2=val)
 add_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_fid @ abi.s0, s_name @ abi.s1, s_val @ abi.s2
@@ -439,7 +439,7 @@ add_const:
 
 // lookup_const(a0=frame_id, a1=name) -> r0=val, r1=found(1/0)
 lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_fid @ abi.s0, s_name @ abi.s1, s_entries @ abi.s2, s_ent @ abi.s3
@@ -487,7 +487,7 @@ lookup_const:
 // ---- Local String Buffer Formatting Helpers ----
 // buf_cstr(a0=dst_ptr, a1=cstr) -> r0=new_dst_ptr
 buf_cstr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, t0 @ abi.t0
         assert_distinct r0, a1, t0
@@ -506,7 +506,7 @@ buf_cstr:
 
 // buf_u64(a0=dst_ptr, a1=u64 val) -> r0=new_dst_ptr
 buf_u64:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -546,7 +546,7 @@ buf_u64:
 
 // emit_synth_str(a0=text, a1=mod, a2=scope, a3=bits, a4=file, a5=line) -> r0=stmt_or_0
 emit_synth_str:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
@@ -600,7 +600,7 @@ _s_frame_file: byte "<frame>", 0
 align 4
 // parse_a64_dreg(a0=name) -> r0=rnum (0..31) or -1
 parse_a64_dreg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         assert_distinct r0, a1, a2, a3, t0, t1
@@ -652,7 +652,7 @@ parse_a64_dreg:
 
 // parse_save_reg(a0=name) -> r0=rnum (or -1), r1=is_dreg(0/1)
 parse_save_reg:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let s_name @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -708,7 +708,7 @@ parse_save_reg:
 // ---- Emit Helpers for Prologue & Epilogue ----
 // emit_a64_pair(a0=EmitA64PairArgs*)
 emit_a64_pair:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0
@@ -776,7 +776,7 @@ emit_a64_pair:
 
 // emit_a64_single(a0=op_str, a1=reg_ch('x'|'d'), a2=r, a3=off, a4=ctx_ptr)
 emit_a64_single:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -819,7 +819,7 @@ emit_a64_single:
 
 // emit_prefix_u64(a0=prefix_str, a1=val, a2=ctx_ptr)
 emit_prefix_u64:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -848,7 +848,7 @@ emit_prefix_u64:
 
 // emit_prefix_str(a0=prefix_str, a1=suffix_str, a2=ctx_ptr)
 emit_prefix_str:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -895,7 +895,7 @@ s_x64_pop:  byte "pop ", 0
 align 4
 // emit_x64_xmm(a0=is_load(0=store,1=load), a1=rnum, a2=off, a3=ctx_ptr)
 emit_x64_xmm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0
@@ -967,7 +967,7 @@ align 4
 
 // emit_prologue(a0=mod, a1=scope, a2=bits, a3=fr*, a4=file, a5=line)
 emit_prologue:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1208,7 +1208,7 @@ emit_prologue:
 
 // emit_epilogue(a0=mod, a1=scope, a2=bits, a3=fr*, a4=file, a5=line)
 emit_epilogue:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1444,7 +1444,7 @@ emit_epilogue:
 
 // is_portable_save_role(a0=role) -> r0=1 if lr, s0..s5, arg0..arg5, ret0..ret1, t0..t1 else 0
 is_portable_save_role:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         assert_distinct r0, a1, t0, t1
         a1 = a0
@@ -1530,7 +1530,7 @@ is_portable_save_role:
 // ---- Parse `frame [save ...] [locals(...)] [outargs ...] [align 16]` ----
 // parse_open(a0=ParseOpenArgs*) -> r0=ok(1/0)
 parse_open:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0
         t0 = 0
         mem64[a0 + POA_PORTABLE] = t0
@@ -1539,7 +1539,7 @@ parse_open:
 
 // parse_open_portable(a0=ParseOpenArgs*) -> r0=ok(1/0)
 parse_open_portable:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0
         t0 = 1
         mem64[a0 + POA_PORTABLE] = t0
@@ -1548,7 +1548,7 @@ parse_open_portable:
 
 // parse_open_save(a0=ParseOpenCtx*) -> r0: 0=ok, 1=already-reported error, else err_msg cstr
 parse_open_save:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -1926,7 +1926,7 @@ parse_open_save:
 
 // parse_open_locals(a0=ParseOpenCtx*) -> r0: 0=ok, 1=already-reported error, else err_msg cstr
 parse_open_locals:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_args @ abi.s1, s_txt @ abi.s2, s_esz @ abi.s3, s_cnt @ abi.s4
@@ -2197,7 +2197,7 @@ parse_open_locals:
 
 // parse_open_impl(a0=ParseOpenArgs*) -> r0=ok(1/0)
 parse_open_impl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -2687,7 +2687,7 @@ _po_m_a64_sz:   byte "AArch64 'frame' size exceeds single-instruction addressing
 align 4
 // buf_hex(a0=dst, a1=val) -> r0=new_dst (writes "0x" + lowercase hex)
 buf_hex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         assert_distinct r0, a1, a3, a4, t0, t1
@@ -2729,7 +2729,7 @@ buf_hex:
 align 4
 // parse_mech_gp_reg(a0=name) -> r0=ok(1/0), a1=is64(1/0), a2=rnum
 parse_mech_gp_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_name @ abi.s0, s_tbl @ abi.s1, s_idx @ abi.s2
@@ -2819,7 +2819,7 @@ parse_mech_gp_reg:
 align 4
 // format_tok_span(a0=toks, a1=start, a2=end, a3=buf, a4=cap) -> r0=ok(1/0)
 format_tok_span:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -2936,7 +2936,7 @@ format_tok_span:
 align 4
 // a64_fits_single_mov(a0=val, a1=is64) -> r0=1/0
 a64_fits_single_mov:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, align 16
@@ -2981,7 +2981,7 @@ a64_fits_single_mov:
 align 4
 // try_eval_const_quiet(a0=expr, a1=mod, a2=scope) -> r0=lo, a1=hi, a2=ok(1/0)
 try_eval_const_quiet:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_ex @ abi.s0, s_ec @ abi.s1
@@ -3027,7 +3027,7 @@ try_eval_const_quiet:
 align 4
 // mech_expand_addr_ldsym(a0=MechCtx*)
 mech_expand_addr_ldsym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0
@@ -3191,7 +3191,7 @@ mech_expand_addr_ldsym:
 align 4
 // mech_expand_movi(a0=MechCtx*)
 mech_expand_movi:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3485,7 +3485,7 @@ mech_expand_movi:
 align 4
 // mech_expand_calltail(a0=MechCtx*) -> r0: 0=not handled, 1=handled, else err_msg cstr
 mech_expand_calltail:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3818,7 +3818,7 @@ mech_expand_calltail:
 align 4
 // mech_expand_vcall(a0=MechCtx*) -> r0: 1=handled, else err_msg cstr
 mech_expand_vcall:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4102,7 +4102,7 @@ mech_expand_vcall:
 align 4
 // mech_expand_systrap(a0=MechCtx*) -> r0: 1=handled, else err_msg cstr
 mech_expand_systrap:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4218,7 +4218,7 @@ mech_expand_systrap:
 align 4
 // try_expand_mech_insn(a0=MechArgs*) -> r0=handled(1/0)
 try_expand_mech_insn:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1

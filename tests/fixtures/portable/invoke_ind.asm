@@ -28,7 +28,7 @@ contract tail_ind_demo
 end
 
 add_leaf:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, res @ abi.ret0
         b += a
         res = b
@@ -36,7 +36,7 @@ add_leaf:
     end
 
 call_ind_demo:
-    do portable
+    do
         let fn @ abi.t0
         frame save abi.lr, align 16
             addr.near @fn, add_leaf
@@ -46,7 +46,7 @@ call_ind_demo:
     end
 
 tail_ind_demo:
-    do portable
+    do
         let fn @ abi.t0
         addr.near @fn, add_leaf
         tail_invoke_ind @fn

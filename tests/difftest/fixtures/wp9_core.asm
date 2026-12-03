@@ -137,7 +137,7 @@ end
 align 4
 // expect_eol(toks, ntoks, pos_ptr, file)
 expect_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2
@@ -164,7 +164,7 @@ expect_eol:
 align 4
 // skip_eol(toks, ntoks, pos_ptr)
 skip_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2
@@ -200,7 +200,7 @@ align 4
 // eval_layout_int(expr, mod, scope) -> (ret0=lo, arg1=hi, arg2=ok)
 // Evaluates EXPR_INT directly (and EXPR_UNARY '-' / EXPR_BINARY '+'/'-'/'*') for WP9 difftests
 eval_layout_int:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         assert_distinct r0, a1
@@ -240,7 +240,7 @@ eval_layout_int:
 
 align 4
 parse_file_tokens:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_PFT_CALLS]
         t0 += 1
@@ -250,7 +250,7 @@ parse_file_tokens:
 
 align 4
 is_directive:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, .s_org
@@ -262,7 +262,7 @@ is_directive:
 
 align 4
 is_reserved:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, .s_res
@@ -274,7 +274,7 @@ is_reserved:
 
 align 4
 find_ordinary_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let mid @ abi.s0, name @ abi.s1, arr @ abi.s2, slen @ abi.s3, idx @ abi.s4
@@ -313,7 +313,7 @@ find_ordinary_sym:
 align 4
 // add_sym(kind, name, mod, scope, file, line) -> sym_idx
 add_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let kind @ abi.s0, name @ abi.s1, mid @ abi.s2, scope @ abi.s3
@@ -346,7 +346,7 @@ add_sym:
 
 align 4
 sym_ptr:
-    do portable
+    do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_SYM_ARR]
         if_abi sysv_x64
@@ -360,7 +360,7 @@ sym_ptr:
 
 align 4
 find_mod_in_scope:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
@@ -368,7 +368,7 @@ find_mod_in_scope:
 
 align 4
 reg_ptr:
-    do portable
+    do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_REG_ARR]
         if_abi sysv_x64
@@ -382,7 +382,7 @@ reg_ptr:
 
 align 4
 stmt_ptr:
-    do portable
+    do
         let idx @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_STMT_ARR]
         if_abi sysv_x64
@@ -396,7 +396,7 @@ stmt_ptr:
 
 align 4
 fatal_limit:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
@@ -404,7 +404,7 @@ fatal_limit:
 
 align 4
 mark_org_blocked:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = 1
         mem64[state + kyogre.ST_ORG_BLOCKED] = t0
@@ -413,7 +413,7 @@ mark_org_blocked:
 
 align 4
 cur_stmt_count:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = mem64[state + kyogre.ST_STMT_LEN]
         ret
@@ -422,7 +422,7 @@ cur_stmt_count:
 align 4
 // add_stmt(kind, file, line, mod, scope, bits) -> (ret0=Stmt*, ret1=idx)
 add_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let kind @ abi.s0, file @ abi.s1, line @ abi.s2, mid @ abi.s3, scope @ abi.s4
@@ -460,7 +460,7 @@ add_stmt:
 
 align 4
 resolve_sym:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0

@@ -1,6 +1,6 @@
 // Negative: forward-referenced 32-bit shift count 32 rejected in portable block
 f:
-    do portable
+    do
         let x @ abi.arg0
         x:32 >>>= fwdref_defs.BAD_SH_32
         ret

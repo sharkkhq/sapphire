@@ -2,7 +2,7 @@
 pin state @ aapcs64:x19, sysv_x64:r15
 
 f:
-    do portable
+    do
         assert_distinct state, abi.s0
         ret
     end

@@ -17,7 +17,7 @@ end
 
 align 4
 record_elf_layout:
-    do portable
+    do
         let args @ abi.arg0, tmp @ abi.arg1
         tmp = mem64[args + ELA_SEC_LEN]
         ret

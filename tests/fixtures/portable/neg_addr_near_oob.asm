@@ -1,6 +1,6 @@
 // Negative: addr.near out of +/- 1 MiB range on AArch64 (no silent fallback to adrp+add)
 fn:
-    do portable
+    do
         let p @ abi.ret0
         addr.near @p, far_sym
         ret

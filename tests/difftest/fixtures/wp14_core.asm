@@ -56,7 +56,7 @@ contract sym_ptr
 end
 
 eval_layout_int:
-    do portable
+    do
         let ex @ abi.arg0, r0 @ abi.ret0, hi @ abi.arg1, ok @ abi.arg2, k @ abi.t0
         assert_distinct r0, hi, ok
         if ex == 0 then
@@ -101,7 +101,7 @@ eval_layout_int:
     end
 
 reg_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.t0, res @ abi.ret0
         base = mem64[state + kyogre.ST_REG_ARR]
         idx <<= 7
@@ -114,7 +114,7 @@ reg_ptr:
     end
 
 is_reserved:
-    do portable
+    do
         let s @ abi.arg0, r0 @ abi.ret0
         let a1 @ abi.arg1
         frame save abi.lr, align 16
@@ -126,14 +126,14 @@ is_reserved:
 .s_mov: byte "mov", 0
 
 find_mod_in_scope:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 
 mark_org_blocked:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = 1
         mem64[state + kyogre.ST_ORG_BLOCKED] = t0
@@ -141,7 +141,7 @@ mark_org_blocked:
     end
 
 add_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -162,7 +162,7 @@ add_stmt:
     end
 
 sym_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.t0, res @ abi.ret0
         base = mem64[state + kyogre.ST_SYM_ARR]
         res = kyogre.SM_SIZE
@@ -172,7 +172,7 @@ sym_ptr:
     end
 
 resolve_sym:
-    do portable
+    do
         let r0 @ abi.ret0, hi @ abi.arg1, fl @ abi.arg2, ok @ abi.arg3
         assert_distinct r0, hi, fl, ok
         r0 = 0

@@ -13,10 +13,10 @@ contract push_exp
 end
 align 4
 record_frame:
-    do portable
+    do
         ret
     end
 push_exp:
-    do portable
+    do
         ret
     end

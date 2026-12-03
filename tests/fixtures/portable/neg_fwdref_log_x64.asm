@@ -1,6 +1,6 @@
 // Negative: forward-referenced logical immediate not encodable on x86-64
 f:
-    do portable
+    do
         let x @ abi.arg0
         x &= fwdref_defs.BAD_LOG_X64
         ret

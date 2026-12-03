@@ -12,7 +12,7 @@ contract node_ptr
 end
 align 4
 node_ptr:
-    do portable
+    do
         let id @ abi.arg0, res @ abi.ret0, base @ abi.t0
         base = mem64[state + defs.State.nodes]
         id <<= 6
@@ -30,7 +30,7 @@ contract type_ptr
 end
 align 4
 type_ptr:
-    do portable
+    do
         let id @ abi.arg0, res @ abi.ret0, base @ abi.t0
         base = mem64[state + defs.State.types]
         id <<= 5
@@ -48,7 +48,7 @@ contract sym_ptr
 end
 align 4
 sym_ptr:
-    do portable
+    do
         let id @ abi.arg0, res @ abi.ret0, base @ abi.t0
         base = mem64[state + defs.State.syms]
         id <<= 6
@@ -66,7 +66,7 @@ contract alloc_lbl
 end
 align 4
 alloc_lbl:
-    do portable
+    do
         let res @ abi.ret0, cur @ abi.t0, nxt @ abi.t1
         cur = mem64[state + defs.State.next_lbl]
         nxt := cur
@@ -86,7 +86,7 @@ contract emit_load_imm_t0
 end
 align 4
 emit_load_imm_t0:
-    do portable
+    do
         let a0 @ abi.arg0, s_val @ abi.s0, lim @ abi.t0
         frame save abi.lr, abi.s0, align 16
             s_val := a0
@@ -113,7 +113,7 @@ contract emit_load_imm_t1
 end
 align 4
 emit_load_imm_t1:
-    do portable
+    do
         let a0 @ abi.arg0, s_val @ abi.s0, lim @ abi.t0
         frame save abi.lr, abi.s0, align 16
             s_val := a0
@@ -140,7 +140,7 @@ contract emit_normalize_t0
 end
 align 4
 emit_normalize_t0:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_kind @ abi.s0, s_sz @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -182,7 +182,7 @@ contract emit_load_typed_t0
 end
 align 4
 emit_load_typed_t0:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_kind @ abi.s0, s_sz @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -237,7 +237,7 @@ contract emit_store_typed_t1_t0
 end
 align 4
 emit_store_typed_t1_t0:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, sz @ abi.t0
         frame save abi.lr, align 16
             invoke type_ptr
@@ -264,7 +264,7 @@ contract emit_kyogre_type
 end
 align 4
 emit_kyogre_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_td @ abi.s0, s_kind @ abi.s1, s_sz @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -320,7 +320,7 @@ contract get_const_shift
 end
 align 4
 get_const_shift:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0, s_np @ abi.s0
         frame save abi.lr, abi.s0, align 16
             invoke node_ptr
@@ -347,7 +347,7 @@ contract emit_shift_t0
 end
 align 4
 emit_shift_t0:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_shr @ abi.s0, s_tid @ abi.s1, s_amt @ abi.s2, kind @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -394,7 +394,7 @@ contract collect_slot_sizes
 end
 align 4
 collect_slot_sizes:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_np @ abi.s0, s_tbl @ abi.s1, s_cap @ abi.s2, s_cur @ abi.s3
         let kind @ abi.t0, slot_v @ abi.t1
@@ -470,7 +470,7 @@ contract classify_simple_rhs
 end
 align 4
 classify_simple_rhs:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_sym @ abi.s1
         let kind @ abi.t0
@@ -549,7 +549,7 @@ contract expr_has_call
 end
 align 4
 expr_has_call:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_np @ abi.s0, kind @ abi.t0
         frame save abi.lr, abi.s0, align 16
@@ -615,7 +615,7 @@ contract calc_spill_addr
 end
 align 4
 calc_spill_addr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_max @ abi.s2, s_aux @ abi.s3
         let kind @ abi.t0
@@ -706,7 +706,7 @@ contract calc_spill_expr
 end
 align 4
 calc_spill_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_max @ abi.s3, s_aux @ abi.s4
         let kind @ abi.t0, op @ abi.t1
@@ -922,7 +922,7 @@ contract calc_spill_stmt
 end
 align 4
 calc_spill_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_max @ abi.s2, s_aux @ abi.s3, s_aux2 @ abi.s4
         let kind @ abi.t0, op @ abi.t1
@@ -1149,7 +1149,7 @@ contract emit_bin_operands
 end
 align 4
 emit_bin_operands:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_rk @ abi.s2, s_rv @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1216,7 +1216,7 @@ contract emit_cond_branch
 end
 align 4
 emit_cond_branch:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let s_cid @ abi.s0, s_depth @ abi.s1, s_inv @ abi.s2, s_lbl @ abi.s3, s_np @ abi.s4
         let kind @ abi.t0, op @ abi.t1
@@ -1341,7 +1341,7 @@ contract emit_call_raw
 end
 align 4
 emit_call_raw:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_idx @ abi.s3, s_argc @ abi.s4
         let tmp @ abi.t0
@@ -1482,7 +1482,7 @@ contract emit_addr
 end
 align 4
 emit_addr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_aux2 @ abi.s3
         let kind @ abi.t0, op @ abi.t1
@@ -1644,7 +1644,7 @@ contract emit_expr
 end
 align 4
 emit_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_aux @ abi.s3, s_aux2 @ abi.s4
         let kind @ abi.t0, op @ abi.t1
@@ -2024,7 +2024,7 @@ contract emit_stmt
 end
 align 4
 emit_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_aux2 @ abi.s3, s_aux3 @ abi.s4
         let kind @ abi.t0, op @ abi.t1
@@ -2708,7 +2708,7 @@ contract emit_compound_op
 end
 align 4
 emit_compound_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let s_op @ abi.s0, s_tid @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -2753,7 +2753,7 @@ contract emit_struct
 end
 align 4
 emit_struct:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_np @ abi.s0, s_sym @ abi.s1, s_cur @ abi.s2, s_fp @ abi.s3, s_td @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -2850,7 +2850,7 @@ contract emit_func
 end
 align 4
 emit_func:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
@@ -3127,7 +3127,7 @@ contract emit_strings
 end
 align 4
 emit_strings:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_id @ abi.s0, s_cnt @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_i @ abi.s4
         let cbyte @ abi.t0, nxt @ abi.t1
@@ -3193,7 +3193,7 @@ contract emit_module
 end
 align 4
 emit_module:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cur @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2
         let kind @ abi.t0, body @ abi.t1
@@ -3290,7 +3290,7 @@ s_ret01_nl:       byte "abi.ret0, abi.ret1", 10, 0
 s_clobbers_block: byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, "    stack_net 0", 10, "end", 10, 0
 s_export_c_cmt:   byte "// export \"c\"", 10, 0
 s_align4:         byte "align 4", 10, 0
-s_fn_hdr_pfx:     byte "    do portable", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
+s_fn_hdr_pfx:     byte "    do", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
 s_frame_pfx:      byte "        frame ", 0
 s_save_lr:        byte "save abi.lr", 0
 s_locals_pfx:     byte "locals(", 0

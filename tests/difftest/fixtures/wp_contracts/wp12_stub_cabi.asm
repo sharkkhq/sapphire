@@ -61,7 +61,7 @@ end
 align 4
 abi_resolve_role:
 abi_resolve_role_for:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0
@@ -70,30 +70,30 @@ abi_resolve_role_for:
         ret
     end
 pin_find:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 pin_find_by_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 pin_active_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 err_pin_reserved:
 err_pin_reserved_for:
-    do portable
+    do
         ret
     end
 err_pin_unmapped:
 err_pin_unmapped_for:
-    do portable
+    do
         ret
     end

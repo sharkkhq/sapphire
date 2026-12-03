@@ -151,7 +151,7 @@ contract parse_enum_decl
 end
 
 find_cli_define:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2
         r0 = 0
         a1 = 0
@@ -159,7 +159,7 @@ find_cli_define:
         ret
     end
 is_end_closed_opener:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -168,20 +168,20 @@ eval_arch_cond:
 eval_abi_cond:
 eval_gpu_cond:
 eval_const_cond:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 resolve_inc_path:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 parse_reserve_type:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2
         r0 = 0
         a1 = 0
@@ -189,14 +189,14 @@ parse_reserve_type:
         ret
     end
 parse_region_params:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 parse_region_attrs:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         r0 = 0
         a1 = 0
@@ -210,7 +210,7 @@ find_or_create_region:
 find_region:
 bind_region_params:
 is_cmp_op:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -219,6 +219,6 @@ emit_region_into_current:
 record_assert:
 parse_struct_decl:
 parse_enum_decl:
-    do portable
+    do
         ret
     end

@@ -258,7 +258,7 @@ end
 align 4
 // Helper: set_vex(es*, map, pp, L, W, vvvv)
 set_vex:
-    do portable
+    do
         let es_p @ abi.arg0, map @ abi.arg1, pp @ abi.arg2, vl @ abi.arg3, vw @ abi.arg4, vv @ abi.arg5
         let rex @ abi.t0
         rex = mem64[es_p + x86_enc.ES_REX]
@@ -284,7 +284,7 @@ set_vex:
 
 // Helper: set_mand_pp(es*, pp)
 set_mand_pp:
-    do portable
+    do
         let es_p @ abi.arg0, pp @ abi.arg1, tbl @ abi.arg2, bv @ abi.arg3, pfx @ abi.t0
         addr.near @tbl, t_pp_pfx
         bv = mem8[tbl + pp]
@@ -299,7 +299,7 @@ set_mand_pp:
 
 // Helper: set_legacy_op(es*, map, op)
 set_legacy_op:
-    do portable
+    do
         let es_p @ abi.arg0, map @ abi.arg1, op @ abi.arg2, tmp @ abi.arg3, v @ abi.t0
         if map == 1 then
             tmp = 2
@@ -326,7 +326,7 @@ set_legacy_op:
 
 // Helper: finish_cand(es*, best*) -> (1, 1)
 finish_cand:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_best @ abi.s0
         frame save abi.lr, abi.s0, locals(f_cand: u8[32]), align 16
@@ -344,7 +344,7 @@ finish_cand:
 
 // Helper: check_imm8(val) -> (u8 @ ret0, ok @ ret1)
 check_imm8:
-    do portable
+    do
         let val @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, lo @ abi.t0
         assert_distinct val, r1
         lo = -128
@@ -365,7 +365,7 @@ check_imm8:
 // Helper: tbl_expect_msz(packed, is256) -> expect_msz
 // Uses SF_MSZ (bits 33..35: 0=default, 1=1B, 2=2B, 3=4B, 4=8B, 5=16B, 6=8B/32B) and SF_HSRC.
 tbl_expect_msz:
-    do portable
+    do
         let packed @ abi.arg0, is256 @ abi.arg1, r0 @ abi.ret0
         let msz @ abi.arg2, tmp @ abi.arg3, tbl @ abi.t0
         msz = packed
@@ -411,7 +411,7 @@ tbl_expect_msz:
 // expect_rcls: >0 exact reg class, -1 any GP reg, -2 XMM or YMM, -3 MEM ONLY, -4 GP32 or GP64 (64-bit)
 // expect_msz : >0 require XO_SZHINT==0 or ==expect_msz, 0 any mem size, -1 REG ONLY
 apply_rm_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_args @ abi.s0, s_op @ abi.s1
@@ -515,7 +515,7 @@ apply_rm_op:
 // ---- Encoder Helper 0: 0-op emms & 1-op memory-only ([v]ldmxcsr/[v]stmxcsr, clflush, prefetch*) ----
 // enc_0op_1op(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_0op_1op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -659,7 +659,7 @@ enc_0op_1op:
 // ---- Encoder Helper 1a/1b: VEX FMA3 & Broadcasts ----
 // enc_vex_fma_bcast(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_vex_fma_bcast:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1050,7 +1050,7 @@ enc_vex_fma_bcast:
 // ---- Encoder Helper 1c: VEX vpermq/pd, vpermd/ps, vpermilps/pd, AVX2 VSIB gathers ----
 // enc_vex_perm_gather(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_vex_perm_gather:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1749,7 +1749,7 @@ enc_vex_perm_gather:
 // ---- Encoder Helper 1d: VEX vcvtps2ph, vextract128, v[p]maskmov*, 4-op vperm2*/vinsert128/vblendv* ----
 // enc_vex_extr_p4(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_vex_extr_p4:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2293,7 +2293,7 @@ enc_vex_extr_p4:
 // ---- Encoder Helper 2a: Legacy SSE / MMX table encoding ----
 // enc_tbl_legacy(ctx: XSimdEncCtx*, packed: u64) -> (handled, ok)
 enc_tbl_legacy:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2621,7 +2621,7 @@ enc_tbl_legacy:
 // ---- Encoder Helper 2b: VEX table encoding ----
 // enc_tbl_vex(ctx: XSimdEncCtx*, packed: u64) -> (handled, ok)
 enc_tbl_vex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3206,7 +3206,7 @@ enc_tbl_vex:
 // ---- Encoder Helper 2: PCLMULQDQ pseudo-mnemonics + simd_tbl scan ----
 // enc_tbl_simd(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_tbl_simd:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3374,7 +3374,7 @@ enc_tbl_simd:
 // ---- Encoder Helper 3: Packed Integer Shifts (SSE + VEX + MMX) ----
 // enc_packed_shifts(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_packed_shifts:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3683,7 +3683,7 @@ enc_packed_shifts:
 // ---- Encoder Helper 4a/4b/4c: GP <-> XMM Conversions & Masks ----
 // enc_conv_msk(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_conv_msk:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4091,7 +4091,7 @@ enc_conv_msk:
 // ---- Encoder Helper 4d: [v]movd / [v]movq ----
 // enc_movdq(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_movdq:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4563,7 +4563,7 @@ enc_movdq:
 // ---- Encoder Helper 4e/4f/4g: pextr*, extractps, pinsr*, movnti, MMX/SSE bridge ----
 // enc_pextr_pinsr_mmx(ctx: XSimdEncCtx*) -> (handled, ok)
 enc_pextr_pinsr_mmx:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5178,7 +5178,7 @@ enc_pextr_pinsr_mmx:
 // ---- Main SIMD Encoder Entry ----
 // try_encode(insn*, mode_bits, best*, es*, mem*) -> (handled, ok)
 try_encode:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5273,7 +5273,7 @@ try_encode:
 
 // Helper: out_vreg(is_ymm[0|1], idx)
 out_vreg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, s_idx @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_idx = a1
@@ -5293,7 +5293,7 @@ out_vreg:
 
 // Helper: out_mm(idx) -> outputs "mm0".."mm7"
 out_mm:
-    do portable
+    do
         let a0 @ abi.arg0, s_idx @ abi.s0
         frame save abi.lr, abi.s0, align 16
             a0 &= 7
@@ -5309,7 +5309,7 @@ out_mm:
 // ---- Disassembler Helper 1: 1-op & legacy specials (emms, movnti, prefetch*, [v]ld/stmxcsr, clflush) ----
 // disasm_simd_1op(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
 disasm_simd_1op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_dc @ abi.s1, s_reg @ abi.s2, s_rm @ abi.s3, s_aux @ abi.s4
@@ -5547,7 +5547,7 @@ disasm_simd_1op:
 // ---- Disassembler Helper 2: VEX-only specials (map=1 vzero*, map=2 gathers/FMA3/bcast/perm/maskmov) ----
 // disasm_simd_vex_m2(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
 disasm_simd_vex_m2:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -6294,7 +6294,7 @@ disasm_simd_vex_m2:
 // ---- Disassembler Helper 3: VEX-only specials (map=3, pp=1) ----
 // disasm_simd_vex_m3(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
 disasm_simd_vex_m3:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -6679,7 +6679,7 @@ disasm_simd_vex_m3:
 // ---- Disassembler Helper 4: Packed shifts (imm8/rm) + GP<->XMM conversions + F3/F2 movq ----
 // disasm_simd_shifts_cvt(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
 disasm_simd_shifts_cvt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -7159,7 +7159,7 @@ disasm_simd_shifts_cvt:
 // ---- Disassembler Helper 5: MMX conv, pmovmskb/movmsk*, movd/movq, pextr*, pinsr* ----
 // disasm_simd_msk_pextr(ctx: XSimdDisCtx*) -> status (0=next, 1=ok, 2=fail)
 disasm_simd_msk_pextr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -7840,7 +7840,7 @@ disasm_simd_msk_pextr:
 // ---- Disassembler Helper 6: General SSE / VEX / MMX table scan ----
 // disasm_simd_tbl(ctx: XSimdDisCtx*) -> ok (1/0)
 disasm_simd_tbl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -8362,7 +8362,7 @@ disasm_simd_tbl:
 // ---- Main SIMD Disassembler Entry ----
 // disasm_simd_op(dc*, map, pp, op, is_vex) -> ok(1/0)
 disasm_simd_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0

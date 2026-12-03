@@ -6,7 +6,7 @@ contract maybe_record_cb_field
 end
 align 4
 maybe_record_cb_field:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_CB_CALLS]
         t0 += 1

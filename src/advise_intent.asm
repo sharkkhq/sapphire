@@ -92,7 +92,7 @@ end
 // check_paired_memory(arg0=AdviseCtx*) — AArch64 --intent
 align 4
 check_paired_memory:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt2 @ abi.s3, ins2 @ abi.s4
@@ -365,7 +365,7 @@ d_s_pm_cs:  byte "intent question: -1 instruction, -4 bytes (8 -> 4)", 0
 // a64_is_basic_mem_mnem(arg0=mnem) -> ret0=1/0
 align 4
 a64_is_basic_mem_mnem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s @ abi.s0, tbl @ abi.s1, found @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -396,7 +396,7 @@ d_bmem_tbl:
 // a64_extract_base_bump(arg0=st, arg1=A64Insn*) -> (ret0=ok, arg1=base_num, arg2=delta)
 align 4
 a64_extract_base_bump:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -496,7 +496,7 @@ a64_extract_base_bump:
 // check_indexed_memory(arg0=AdviseCtx*) — AArch64 --intent
 align 4
 check_indexed_memory:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt2 @ abi.s3, stmt1 @ abi.s4
@@ -701,7 +701,7 @@ d_s_im_evs: byte "single-entry base update + zero-offset access within imm9 [-25
 // check_tail_call(arg0=AdviseCtx*) — Both architectures --intent
 align 4
 check_tail_call:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, pidx @ abi.s4
@@ -869,7 +869,7 @@ d_s_tc_cs:  byte "intent question: removes `ret` and return hop if ABI permits",
 // check_leaf_frame(arg0=AdviseCtx*) — Both architectures --intent
 align 4
 check_leaf_frame:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, scan_i @ abi.s4
@@ -1437,7 +1437,7 @@ d_s_lf_cs:  byte "intent question: removes leaf frame instructions if unwinding 
 // is_simple_loop_region(arg0=AdviseCtx*, arg1=head, arg2=backedge, arg3=max_insns, arg4=allow_internal_br) -> ret0=1/0
 align 4
 is_simple_loop_region:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let cfg @ abi.s0, k @ abi.s1, backedge @ abi.s2, max_ins @ abi.s3, icnt @ abi.s4
@@ -1514,7 +1514,7 @@ is_simple_loop_region:
 // check_loop_backedge(arg0=AdviseCtx*) — Both architectures --intent
 align 4
 check_loop_backedge:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, st @ abi.s4
@@ -1644,7 +1644,7 @@ d_s_lb_cs:  byte "intent question: trades duplicated entry guard for 1 fewer bra
 // check_accumulator_chain(arg0=AdviseCtx*) — Both architectures --intent
 align 4
 check_accumulator_chain:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, k @ abi.s4
@@ -2087,7 +2087,7 @@ d_s_ac_cs:  byte "intent question: microarchitectural ILP vs. register pressure 
 // check_vectorization(arg0=AdviseCtx*) — Both architectures --intent
 align 4
 check_vectorization:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1

@@ -11,7 +11,7 @@ end
 align 4
 // resolve_sym(arg0=Expr*) -> ret0=lo, arg1=hi, arg2=flags, arg3=ok
 resolve_sym:
-    do portable
+    do
         let ex @ abi.arg0
         let r_lo @ abi.ret0, r_hi @ abi.arg1, r_fl @ abi.arg2, r_ok @ abi.arg3
         let k @ abi.arg4, p @ abi.arg5

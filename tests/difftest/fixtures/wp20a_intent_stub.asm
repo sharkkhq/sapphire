@@ -7,6 +7,6 @@ check_leaf_frame:
 check_loop_backedge:
 check_accumulator_chain:
 check_vectorization:
-    do portable
+    do
         ret
     end

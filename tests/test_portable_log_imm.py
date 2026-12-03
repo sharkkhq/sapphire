@@ -224,7 +224,7 @@ def main():
                 lit = format_lit(v)
                 rsrc = os.path.join(tmp, f"rej_{width_tag}_{idx}.asm")
                 with open(rsrc, "w") as f:
-                    f.write(f"f:\n    do portable\n        let a @ abi.arg0\n        a{sfx} &= {lit}\n        ret\n    end\n")
+                    f.write(f"f:\n    do\n        let a @ abi.arg0\n        a{sfx} &= {lit}\n        ret\n    end\n")
                 for abi in ("aapcs64", "sysv_x64"):
                     for exe, tag in [(SELF, "self"), (SEED, "seed")]:
                         r = subprocess.run([exe, "build", "--target", abi, rsrc, "-o", os.path.join(tmp, "out.bin")],

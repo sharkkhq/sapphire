@@ -1,6 +1,6 @@
 // Uses constants from fwdref_defs in every checked portable operand kind
 fwdref_demo:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t @ abi.t0, r @ abi.ret0
         // ALU immediates (imm8 + imm32 + chained forward constant)
         a += fwdref_defs.ALU_SM

@@ -7,7 +7,7 @@ contract gp_name
 end
 align 4
 gp_name:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

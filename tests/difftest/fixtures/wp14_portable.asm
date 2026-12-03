@@ -31,7 +31,7 @@ s_sh_name: byte "s0", 0
 align 4
 // w_sh_ptr(arg0=idx) -> ret0 = sh_ptr(idx) - ST_SHADERS
 w_sh_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, base @ abi.t0
         frame save abi.lr, align 16
             invoke shdr.sh_ptr
@@ -44,7 +44,7 @@ w_sh_ptr:
 align 4
 // w_at_eol(arg0=src_cstr, arg1=pos) -> ret0=1/0
 w_at_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let src @ abi.s0, pos @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -69,7 +69,7 @@ w_at_eol:
 align 4
 // w_sh_skip_line(arg0=src_cstr, arg1=start_pos) -> ret0=end_pos
 w_sh_skip_line:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let src @ abi.s0
         frame save abi.lr, abi.s0, locals(pos: u64), align 16
@@ -95,7 +95,7 @@ w_sh_skip_line:
 align 4
 // w_sh_expr_uses_binding(arg0=src_cstr, arg1=with_px_alias) -> ret0=1/0
 w_sh_expr_uses_binding:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, with_al @ abi.s1
@@ -142,7 +142,7 @@ w_sh_expr_uses_binding:
 align 4
 // w_sh_eval_const(arg0=src_cstr, arg1=with_px_alias, arg2=out[24]) -> ret0=ok
 w_sh_eval_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let src @ abi.s0, with_al @ abi.s1, outp @ abi.s2
@@ -196,7 +196,7 @@ align 4
 // w_sh_push_op(arg0=count, arg1=init_cap, arg2=op_base, arg3=imm32, arg4=out[40]) -> ret0=final_len
 // out: [final_len, final_cap, first_op_u64, last_op_u64, last_line]
 w_sh_push_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -259,7 +259,7 @@ align 4
 // w_sh_push_alias(arg0=count, arg1=init_cap, arg2=kind, arg3=out[32]) -> ret0=final_len
 // out: [final_len, final_cap, last_kind, last_idx]
 w_sh_push_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let cnt @ abi.s0, icap @ abi.s1, kind @ abi.s2, outp @ abi.s3, idx @ abi.s4
@@ -307,7 +307,7 @@ align 4
 // w_parse_decl(arg0=src_cstr, arg1=out[136]) -> ret0=err_count
 // out: [err_cnt, sh_len, lx, ly, lz, num_bufs, stage, op_len, alias_len, op0..op7 (64B)]
 w_parse_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -385,7 +385,7 @@ align 4
 // w_lower_target(arg0=src_cstr, arg1=target_cstr, arg2=with_prov, arg3=out[256]) -> ret0=gpu_tgt
 // out: [gpu_tgt, bytes_len, rec_cnt, meta[0..11] (96B), first 128 bytes of lowered code]
 w_lower_target:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -497,7 +497,7 @@ align 4
 // w_emit_as(arg0=decl_src, arg1=emit_src, arg2=with_defogger, arg3=gpu_name_or_0, arg4=out[256]) -> ret0=err_count
 // out: [err_cnt, stmt_len, org_blk, prov_calls, prov_tgt, const_calls, const_lo[0..11] (96B), di_len, first 64 bytes]
 w_emit_as:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1

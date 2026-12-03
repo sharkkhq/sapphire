@@ -23,7 +23,7 @@ end
 
 align 4
 resolve_sym:
-    do portable
+    do
         let r_lo @ abi.ret0, r_hi @ abi.arg1, r_fl @ abi.arg2, r_ok @ abi.arg3
         let t0 @ abi.t0
         assert_distinct r_lo, r_hi
@@ -43,7 +43,7 @@ resolve_sym:
 
 align 4
 symbol_needs_reloc:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -51,6 +51,6 @@ symbol_needs_reloc:
 
 align 4
 emit_obj_reloc:
-    do portable
+    do
         ret
     end

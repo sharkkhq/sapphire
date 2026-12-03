@@ -12,7 +12,7 @@ contract addr_stack_demo
 end
 
 addr_stack_demo:
-    do portable
+    do
         let v @ abi.arg0, p0 @ abi.t0, p1 @ abi.t1, res @ abi.ret0
         frame locals(buf: u8[16], tail: u64), align 16
             addr_stack @p0, frame.buf

@@ -5,7 +5,7 @@
 // structured if/elseif/else, while, repeat..until with value guards, if_abi native arm, ret.
 
 core_ops:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, c @ abi.arg2, d @ abi.arg3
         let t @ abi.t0, res @ abi.ret0
 

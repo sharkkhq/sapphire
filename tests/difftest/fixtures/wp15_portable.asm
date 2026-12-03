@@ -27,7 +27,7 @@ disasm_buffer    = x86_dis.disasm_buffer
 align 4
 // Wrap gp_name(sz, idx, has_rex, out_buf[16]) -> ret0=len (copies cstr into out_buf for portable diff)
 gp_name_wrap:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_out @ abi.s0
@@ -52,7 +52,7 @@ gp_name_wrap:
 // Wrap decode_modrm_str(dc*, rm_sz, show_sz, trail_imm, out_rec[80]) -> ret0=ok
 // out_rec: +0=ok, +8=reg_idx, +16=dc.pos, +24..79=cstr (NUL-terminated)
 modrm_wrap:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_dc @ abi.s0, s_out @ abi.s1

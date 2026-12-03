@@ -1,7 +1,7 @@
 // Reference AArch64 mock of pre-WP17 7-arg x86_simd.apply_rm_op for wp15_ref_a64.asm
 align 4
 finish_cand:
-    do portable
+    do
         let es_p @ abi.arg0, best @ abi.arg1, tmp @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         assert_distinct best, r0
@@ -29,7 +29,7 @@ finish_cand:
     end
 
 apply_rm_op:
-    do portable
+    do
         let op @ abi.arg1, es_p @ abi.arg3, mem @ abi.arg4, rcls @ abi.arg5
         let r0 @ abi.ret0
         r0 = mem64[op + 0]
@@ -40,7 +40,7 @@ apply_rm_op:
     end
 
 disasm_simd_op:
-    do portable
+    do
         let a0 @ abi.arg0, a3 @ abi.arg3, r0 @ abi.ret0
         frame save abi.lr, align 16
             if a3 == 0x58 then

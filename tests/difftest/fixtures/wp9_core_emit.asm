@@ -6,7 +6,7 @@ contract record_match_case
 end
 align 4
 record_match_case:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[a0 + kyogre.MC_FILE]

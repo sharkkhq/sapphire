@@ -20,7 +20,7 @@ contract tail_add
 end
 
 add_leaf:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, res @ abi.ret0
         b += a
         res = b
@@ -28,6 +28,6 @@ add_leaf:
     end
 
 tail_add:
-    do portable
+    do
         tail_invoke add_leaf
     end

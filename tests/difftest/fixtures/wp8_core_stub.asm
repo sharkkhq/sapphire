@@ -25,7 +25,7 @@ end
 
 align 4
 mod_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
         base = mem64[state + kyogre.ST_MODS]
         sz = kyogre.MOD_SIZE
@@ -36,7 +36,7 @@ mod_ptr:
     end
 
 reg_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
         base = mem64[state + kyogre.ST_REGS]
         sz = kyogre.RG_SIZE
@@ -47,7 +47,7 @@ reg_ptr:
     end
 
 sym_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
         base = mem64[state + kyogre.ST_SYMS]
         sz = kyogre.SM_SIZE

@@ -10,7 +10,7 @@ contract pin_active_reg
 end
 align 4
 pin_active_reg:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         r0 = mem64[a0 + 8]
         ret
@@ -25,7 +25,7 @@ contract abi_phys_reg_name
 end
 align 4
 abi_phys_reg_name:
-    do portable
+    do
         let a1 @ abi.arg1, r0 @ abi.ret0
         if a1 == 28 then
             addr.near @r0, .s_x28

@@ -313,7 +313,7 @@ end
 align 4
 // exit(arg0=code)
 exit:
-    do portable
+    do
         let code @ abi.arg0
         if_arch aarch64
             mov x8, kyogre.SYS_EXIT
@@ -326,7 +326,7 @@ exit:
 
 // alloc(arg0=size) -> ret0=zeroed 8-byte aligned pointer
 alloc:
-    do portable
+    do
         let sz @ abi.arg0, cur @ abi.arg1, next @ abi.arg2, endp @ abi.arg3
         let res @ abi.ret0
         sz += 7
@@ -354,7 +354,7 @@ alloc:
 align 4
 // write_fd(arg0=fd, arg1=buf, arg2=len)
 write_fd:
-    do portable
+    do
         let fd @ abi.s0, buf @ abi.s1, rem @ abi.s2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, nw @ abi.ret0
         frame save abi.s0, abi.s1, abi.s2, align 16
@@ -384,7 +384,7 @@ write_fd:
 
 // strlen(arg0=s) -> ret0=len
 strlen:
-    do portable
+    do
         let start @ abi.arg0, cursor @ abi.arg1, byte_val @ abi.arg2
         let result @ abi.ret0
         cursor = start
@@ -402,7 +402,7 @@ strlen:
 
 // write_cstr(arg0=fd, arg1=cstr)
 write_cstr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let fd @ abi.s0, str_p @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -420,7 +420,7 @@ write_cstr:
 
 // write_dec(arg0=fd, arg1=signed i64)
 write_dec:
-    do portable
+    do
         let fd @ abi.s0
         let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
         let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
@@ -475,7 +475,7 @@ write_dec:
 
 // dep_record(arg0=path) — records a read input file path (normalized + deduplicated) for --depfile
 dep_record:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2, idx @ abi.t0, new_list @ abi.t1
         let res @ abi.ret0
         let norm @ abi.s0, list @ abi.s1, len @ abi.s2, i @ abi.s3, cap @ abi.s4
@@ -526,7 +526,7 @@ dep_record:
 
 // read_file(arg0=path) -> ret0=buf (NUL terminated, 0 on error), ret1=len
 read_file:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res0 @ abi.ret0, res1 @ abi.ret1
         let fd @ abi.s0, max_sz @ abi.s1, buf @ abi.s2, total @ abi.s3, path @ abi.s4
@@ -643,7 +643,7 @@ read_file:
 
 // write_file(arg0=path, arg1=buf, arg2=len) -> ret0=0 on success, -1 on error
 write_file:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -689,7 +689,7 @@ write_file:
 
 // file_exists(arg0=path) -> ret0=1 if exists (F_OK), 0 otherwise
 file_exists:
-    do portable
+    do
         let res @ abi.ret0
         if_arch aarch64
             mov x1, x0
@@ -716,7 +716,7 @@ file_exists:
 
 // getcwd() -> ret0=arena C string of CWD, or 0 on error
 getcwd:
-    do portable
+    do
         let buf @ abi.arg0, sz @ abi.arg1, end_p @ abi.arg2, res @ abi.ret0
         buf = mem64[state + kyogre.ST_ARENA_CUR]
         end_p = mem64[state + kyogre.ST_ARENA_END]
@@ -751,7 +751,7 @@ getcwd:
 
 // readlink_exe() -> ret0=arena C string of /proc/self/exe, or 0 on error
 readlink_exe:
-    do portable
+    do
         let p @ abi.arg1, buf @ abi.arg2, end_p @ abi.arg3, res @ abi.ret0
         buf = mem64[state + kyogre.ST_ARENA_CUR]
         end_p = mem64[state + kyogre.ST_ARENA_END]
@@ -797,7 +797,7 @@ align 4
 
 // canon_path(arg0=path) -> ret0=canonical deduplication path (relative if inside CWD, else normalized abs)
 canon_path:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let c0 @ abi.arg2, c1 @ abi.arg3, idx @ abi.arg4
         let p_in @ abi.s0, cwd @ abi.s1, norm @ abi.s2
@@ -859,7 +859,7 @@ align 4
 // ---- Output Buffer Helpers (ST_OUT_BUF / ST_OUT_LEN) ----
 
 out_overflow_fatal:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         a0 = 2
         addr.near @a1, .s_out_ovf
@@ -879,7 +879,7 @@ out_overflow_fatal:
 align 4
 // out_push_byte(arg0=byte)
 out_push_byte:
-    do portable
+    do
         let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -895,7 +895,7 @@ out_push_byte:
 
 // out_push_u16(arg0=val) — direct little-endian 16-bit leaf store
 out_push_u16:
-    do portable
+    do
         let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -912,7 +912,7 @@ out_push_u16:
 
 // out_push_u32(arg0=val) — direct little-endian 32-bit leaf store
 out_push_u32:
-    do portable
+    do
         let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -929,7 +929,7 @@ out_push_u32:
 
 // out_push_u64(arg0=val) — direct little-endian 64-bit leaf store
 out_push_u64:
-    do portable
+    do
         let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -946,7 +946,7 @@ out_push_u64:
 
 // out_bytes(arg0=ptr, arg1=len) — 8-byte word-wide copy + byte tail
 out_bytes:
-    do portable
+    do
         let src @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
         let cap @ abi.arg4, end_len @ abi.arg5
         dst = mem64[state + kyogre.ST_OUT_BUF]
@@ -978,7 +978,7 @@ out_bytes:
 
 // out_fill(arg0=byte, arg1=count) — 8-byte word-wide fill + byte tail
 out_fill:
-    do portable
+    do
         let b @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
         let wfill @ abi.arg4, end_len @ abi.arg5, tmp @ abi.t0
         dst = mem64[state + kyogre.ST_OUT_BUF]
@@ -1016,7 +1016,7 @@ out_fill:
 
 // out_cstr(arg0=cstr)
 out_cstr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -1031,7 +1031,7 @@ out_cstr:
 
 // out_hex(arg0=u64 val) — prints "0x..." lowercase minimal hex
 out_hex:
-    do portable
+    do
         let a0 @ abi.arg0, saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
             saved = a0
@@ -1047,7 +1047,7 @@ out_hex:
 
 // out_hex_raw(arg0=u64 val) — minimal hex without 0x prefix
 out_hex_raw:
-    do portable
+    do
         let val @ abi.arg0, ptr @ abi.arg1, end_p @ abi.arg2
         let tbl @ abi.arg3, nib @ abi.arg4, c @ abi.arg5
         frame save abi.lr, locals(buf: u8[33]), align 16
@@ -1072,7 +1072,7 @@ out_hex_raw:
 
 // out_hex_pad(arg0=u64 val, arg1=width nibbles)
 out_hex_pad:
-    do portable
+    do
         let val @ abi.s0, rem @ abi.s1
         let a0 @ abi.arg0, a1 @ abi.arg1, tbl @ abi.arg2
         let sh @ abi.arg3, nib @ abi.arg4
@@ -1102,7 +1102,7 @@ out_hex_pad:
 
 // out_dec(arg0=signed i64)
 out_dec:
-    do portable
+    do
         let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
         let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
         let ten @ abi.t0, is_neg @ abi.t1
@@ -1155,7 +1155,7 @@ out_dec:
 
 // out_shex(arg0=signed i64) — prints -0x... if negative, else 0x...
 out_shex:
-    do portable
+    do
         let a0 @ abi.arg0, saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
             saved = a0
@@ -1177,7 +1177,7 @@ align 4
 
 // streq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
 streq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let result @ abi.ret0
         ca = mem8[a]
@@ -1210,7 +1210,7 @@ streq:
 
 // tolower_char(arg0=c) -> ret0=c
 tolower_char:
-    do portable
+    do
         let c @ abi.arg0, res @ abi.ret0
         if c:32 >=s 'A' then
             if c:32 <=s 'Z' then
@@ -1223,7 +1223,7 @@ tolower_char:
 
 // strcaseeq(arg0=a, arg1=b) -> ret0=1 if ASCII case-insensitive equal, 0 otherwise
 strcaseeq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
         let res @ abi.ret0
         if a == b then
@@ -1255,7 +1255,7 @@ strcaseeq:
 
 // strndup(arg0=src, arg1=len) -> ret0=new NUL-terminated string (8-byte word-wide copy)
 strndup:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2, res @ abi.ret0
         let src @ abi.s0, len @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1287,7 +1287,7 @@ strndup:
 
 // strdup_lower(arg0=src) -> ret0=new lowercased NUL-terminated string
 strdup_lower:
-    do portable
+    do
         let a0 @ abi.arg0, p @ abi.arg1, c @ abi.arg2, res @ abi.ret0
         let src @ abi.s0, len @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1318,7 +1318,7 @@ strdup_lower:
 
 // is_ident_start(arg0=c) -> ret0=1/0
 is_ident_start:
-    do portable
+    do
         let c @ abi.arg0, res @ abi.ret0
         if c:32 == '_' then
             res = 1
@@ -1337,7 +1337,7 @@ is_ident_start:
 
 // is_ident_char(arg0=c) -> ret0=1/0
 is_ident_char:
-    do portable
+    do
         let c @ abi.arg0, res @ abi.ret0
         if c:32 == '_' then
             res = 1
@@ -1362,7 +1362,7 @@ is_ident_char:
 
 // is_valid_ident(arg0=s) -> ret0=1/0
 is_valid_ident:
-    do portable
+    do
         let a0 @ abi.arg0, res @ abi.ret0, p @ abi.s0
         frame save abi.lr, abi.s0, align 16
             p = a0
@@ -1385,7 +1385,7 @@ is_valid_ident:
 
 // parse_u64(arg0=cstr) -> ret0=val, ret1=ok(1/0)
 parse_u64:
-    do portable
+    do
         let s @ abi.arg0, next_c @ abi.arg1
         let val @ abi.arg3, c @ abi.arg4, ten @ abi.arg5
         let res0 @ abi.ret0, res1 @ abi.ret1
@@ -1465,7 +1465,7 @@ parse_u64:
 
 // path_dirname(arg0=path) -> ret0=dir string
 path_dirname:
-    do portable
+    do
         let p @ abi.arg0, c @ abi.arg1, a1 @ abi.arg1
         let orig @ abi.s0, last_sl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1502,7 +1502,7 @@ path_dirname:
 align 4
 // path_join(arg0=dir, arg1=rel) -> ret0=joined path
 path_join:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, idx @ abi.arg2, c @ abi.arg3
         let off @ abi.arg4, dst_idx @ abi.arg5, res @ abi.ret0
         let dir @ abi.s0, rel @ abi.s1, dlen @ abi.s2, rlen @ abi.s3
@@ -1568,7 +1568,7 @@ path_join:
 
 // path_module_name(arg0=path) -> ret0=basename without final .ext
 path_module_name:
-    do portable
+    do
         let a0 @ abi.arg0, p @ abi.arg1, c @ abi.arg2
         let base @ abi.s0, last_dot @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1613,7 +1613,7 @@ path_module_name:
 
 // path_normalize(arg0=path) -> ret0=normalized path (collapses ./ and foo/..)
 path_normalize:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, c @ abi.arg2, idx @ abi.arg3
         let res @ abi.ret0
         let orig @ abi.s0, parts @ abi.s1, nparts @ abi.s2, p @ abi.s3, tok @ abi.s4
@@ -1751,7 +1751,7 @@ align 4
 
 // diag_err(arg0=file, arg1=line, arg2=msg)
 diag_err:
-    do portable
+    do
         let file @ abi.s0, line @ abi.s1, msg @ abi.s2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, errs @ abi.arg3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -1801,7 +1801,7 @@ align 4
 
 // i128_fits_signed(arg0=lo, arg1=hi, arg2=nbits [1..64]) -> ret0=1/0
 i128_fits_signed:
-    do portable
+    do
         let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
         let sh @ abi.arg3, pow2 @ abi.arg4, bound @ abi.arg5
         let res @ abi.ret0
@@ -1861,7 +1861,7 @@ i128_fits_signed:
 
 // i128_fits_unsigned(arg0=lo, arg1=hi, arg2=nbits [1..64]) -> ret0=1/0
 i128_fits_unsigned:
-    do portable
+    do
         let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
         let sh @ abi.arg3, mask @ abi.arg4, res @ abi.ret0
         if hi ~= 0 then
@@ -1891,7 +1891,7 @@ i128_fits_unsigned:
 // i128_fits_data_width(arg0=lo, arg1=hi, arg2=nbits [8,16,32,64]) -> ret0=1/0
 // Accepts [-2^(W-1), 2^W - 1]
 i128_fits_data_width:
-    do portable
+    do
         let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
         let sh @ abi.arg3, bound @ abi.arg4, neg1 @ abi.arg5
         let res @ abi.ret0
@@ -1950,7 +1950,7 @@ i128_fits_data_width:
 
 // str_join_dot(arg0=a, arg1=b) -> ret0="a.b" (arena-allocated)
 str_join_dot:
-    do portable
+    do
         let a0 @ abi.arg0, p @ abi.arg1, cnt @ abi.arg2, c @ abi.arg3, res @ abi.ret0
         let sa @ abi.s0, sb @ abi.s1, la @ abi.s2, lb @ abi.s3, dst @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -1997,7 +1997,7 @@ str_join_dot:
 
 // str_has_char(arg0=s, arg1=c) -> ret0=1 if found else 0
 str_has_char:
-    do portable
+    do
         let s @ abi.arg0, target @ abi.arg1, c @ abi.arg2, res @ abi.ret0
         repeat
             c = mem8[s]
@@ -2013,7 +2013,7 @@ str_has_char:
 
 // i128_cmp(arg0=a.lo, arg1=a.hi, arg2=b.lo, arg3=b.hi) -> ret0 = -1, 0, or +1 (signed 128-bit)
 i128_cmp:
-    do portable
+    do
         let a_lo @ abi.arg0, a_hi @ abi.arg1, b_lo @ abi.arg2, b_hi @ abi.arg3
         let res @ abi.ret0
         if a_hi <s b_hi then
@@ -2038,7 +2038,7 @@ i128_cmp:
 
 // parse_i64(arg0=str) -> ret0=val, ret1=ok(1/0); handles optional leading '-' and 0x/dec
 parse_i64:
-    do portable
+    do
         let s @ abi.arg0, c @ abi.arg1
         let val @ abi.ret0, ok @ abi.ret1
         let is_neg @ abi.s0

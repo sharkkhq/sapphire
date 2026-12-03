@@ -8,7 +8,7 @@ contract bswap32
 end
 
 bswap32:
-    do portable
+    do
         let value @ abi.arg2, result @ abi.ret0
         if_arch aarch64
             rev @value:32, @value:32

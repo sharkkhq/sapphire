@@ -30,7 +30,7 @@ end
 
 align 4
 out_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rnum @ abi.s0, is64 @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -73,7 +73,7 @@ out_reg:
 
 align 4
 out_comma:
-    do portable
+    do
         let a0 @ abi.arg0
         addr.near @a0, .s_cm
         tail_invoke sys.out_cstr
@@ -82,7 +82,7 @@ out_comma:
 
 align 4
 sign_ext:
-    do portable
+    do
         let val @ abi.arg0, nbits @ abi.arg1
         let sh @ abi.arg3
         let res @ abi.ret0
@@ -101,7 +101,7 @@ sign_ext:
 
 align 4
 out_cond:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0
         a0 &= 15
         addr.near @t0, .c_tbl

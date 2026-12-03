@@ -9,7 +9,7 @@ end
 
 align 4
 eval:
-    do portable
+    do
         let r_lo @ abi.ret0, r_hi @ abi.arg1, r_fl @ abi.arg2, r_ok @ abi.arg3
         assert_distinct r_lo, r_hi
         assert_distinct r_lo, r_fl

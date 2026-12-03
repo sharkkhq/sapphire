@@ -10,6 +10,6 @@ PDOA_FILE      = 48
 PDOA_SIZE      = 56
 
 parse_do_block:
-    do portable
+    do
         ret
     end

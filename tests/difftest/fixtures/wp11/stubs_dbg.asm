@@ -4,13 +4,13 @@ EXP_REGION_EMIT  = 2
 EXP_REGION_PARAM = 3
 
 push_exp:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 pop_exp:
 pop_frame_exp:
-    do portable
+    do
         ret
     end

@@ -415,7 +415,7 @@ end
 align 4
 // sb_begin() -> ret0 = start_ptr
 sb_begin:
-    do portable
+    do
         let res @ abi.ret0
         res = mem64[state + kyogre.ST_ARENA_CUR]
         ret
@@ -423,7 +423,7 @@ sb_begin:
 
 // sb_ch(arg0=byte)
 sb_ch:
-    do portable
+    do
         let chr @ abi.arg0, cur @ abi.arg1, lim @ abi.arg2
         cur = mem64[state + kyogre.ST_ARENA_CUR]
         lim = mem64[state + kyogre.ST_ARENA_END]
@@ -437,7 +437,7 @@ sb_ch:
 
 // sb_cstr(arg0=str)
 sb_cstr:
-    do portable
+    do
         let s @ abi.arg0, cur @ abi.arg1, lim @ abi.arg2, chr @ abi.arg3
         if s ~= 0 then
             cur = mem64[state + kyogre.ST_ARENA_CUR]
@@ -459,7 +459,7 @@ sb_cstr:
 
 // sb_u64(arg0=val)
 sb_u64:
-    do portable
+    do
         let val @ abi.arg0, a0 @ abi.arg0
         let ten @ abi.arg3
         let q @ abi.t0, r @ abi.t1
@@ -503,7 +503,7 @@ sb_u64:
 
 // sb_i64(arg0=signed val)
 sb_i64:
-    do portable
+    do
         let a0 @ abi.arg0
         let v @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -521,7 +521,7 @@ sb_i64:
 
 // sb_end(arg0=start_ptr) -> ret0=start_ptr (terminates with 0 and 8-aligns arena_cur)
 sb_end:
-    do portable
+    do
         let start @ abi.arg0, res @ abi.ret0
         let cur @ abi.arg1, lim @ abi.arg2, z @ abi.arg3
         cur = mem64[state + kyogre.ST_ARENA_CUR]
@@ -545,7 +545,7 @@ sb_end:
 align 4
 // str_has_prefix(arg0=str, arg1=prefix) -> ret0=1/0
 str_has_prefix:
-    do portable
+    do
         let s @ abi.arg0, pfx @ abi.arg1
         let c1 @ abi.arg2, c2 @ abi.arg3, res @ abi.ret0
         c1 = mem8[pfx]
@@ -570,7 +570,7 @@ str_has_prefix:
 align 4
 // is_rule_hidden(arg0=rule_id) -> ret0=1/0
 is_rule_hidden:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let rule @ abi.s0, arr @ abi.s1, cnt @ abi.s2, idx @ abi.s3, found @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -599,7 +599,7 @@ is_rule_hidden:
 align 4
 // comment_ignores_rule(arg0=comment_text, arg1=rule_id) -> ret0=1/0
 comment_ignores_rule:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let chr @ abi.arg2, k @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
         let p @ abi.s0, rule @ abi.s1, rlen @ abi.s2, tok @ abi.s3, found @ abi.s4
@@ -718,7 +718,7 @@ d_s_adv_ign: byte "advise:ignore", 0
 align 4
 // is_suppressed_at(arg0=file, arg1=line, arg2=rule_id) -> ret0=1/0
 is_suppressed_at:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let ent @ abi.arg3, t0 @ abi.t0
         let file @ abi.s0, line @ abi.s1, rule @ abi.s2, idx @ abi.s3, cnt @ abi.s4
@@ -774,7 +774,7 @@ is_suppressed_at:
 align 4
 // x64_reg64_name(arg0=rnum) -> ret0=cstr
 x64_reg64_name:
-    do portable
+    do
         let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
         if rnum >=u 16 then
             addr.near @res, s_qmark
@@ -787,7 +787,7 @@ x64_reg64_name:
 
 // x64_reg32_name(arg0=rnum) -> ret0=cstr
 x64_reg32_name:
-    do portable
+    do
         let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
         if rnum >=u 16 then
             addr.near @res, s_qmark
@@ -800,7 +800,7 @@ x64_reg32_name:
 
 // x64_reg16_name(arg0=rnum) -> ret0=cstr
 x64_reg16_name:
-    do portable
+    do
         let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
         if rnum >=u 16 then
             addr.near @res, s_qmark
@@ -813,7 +813,7 @@ x64_reg16_name:
 
 // x64_reg8_name(arg0=rnum) -> ret0=cstr
 x64_reg8_name:
-    do portable
+    do
         let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
         if rnum >=u 16 then
             addr.near @res, s_qmark
@@ -826,7 +826,7 @@ x64_reg8_name:
 
 // x64_reg_name(arg0=cls, arg1=num) -> ret0=cstr
 x64_reg_name:
-    do portable
+    do
         let cls @ abi.arg0, num @ abi.arg1, tbl @ abi.arg2, res @ abi.ret0
         if cls == x86_enc.XR_GP64 then
             cls = num
@@ -945,7 +945,7 @@ s_qmark: byte "?", 0
 align 4
 // sb_a64_reg(arg0=cls, arg1=num) — appends AArch64 register name to arena sb
 sb_a64_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let cls @ abi.s0, num @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -998,7 +998,7 @@ d_s_wzr: byte "wzr", 0
 align 4
 // sb_reg_mask(arg0=gp_mask, arg1=vec_mask, arg2=flags_bool) — appends comma-separated register list or "none"
 sb_reg_mask:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let tmp @ abi.t0
         let mask @ abi.s0, first @ abi.s1, arch @ abi.s2, r @ abi.s3, max_r @ abi.s4
@@ -1094,7 +1094,7 @@ d_s_none:  byte "none", 0
 align 4
 // sb_target_expr(arg0=Expr*) — appends human-readable branch target name
 sb_target_expr:
-    do portable
+    do
         let a0 @ abi.arg0, kind @ abi.arg1
         let ex @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -1146,7 +1146,7 @@ d_s_dotL: byte ".L", 0
 align 4
 // resolve_expr_to_label_sym(arg0=Stmt*, arg1=Expr*) -> ret0=sym_idx or -1
 resolve_expr_to_label_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         let st @ abi.s0, ex @ abi.s1, kind @ abi.s2, sid @ abi.s3, res @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -1235,7 +1235,7 @@ resolve_expr_to_label_sym:
 align 4
 // eval_pure_i64(arg0=Stmt*, arg1=Expr*) -> ret0=i64_val, ret1=ok(1/0)
 eval_pure_i64:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2
         let res_val @ abi.ret0, res_ok @ abi.ret1
@@ -1294,7 +1294,7 @@ eval_pure_i64:
 
 // eval_pure_u32(arg0=Stmt*, arg1=Expr*) -> ret0=u64_val, ret1=ok(1/0) (fits unsigned 32-bit, nonneg)
 eval_pure_u32:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2
         let res_val @ abi.ret0, res_ok @ abi.ret1
@@ -1362,7 +1362,7 @@ eval_pure_u32:
 align 4
 // push_finding_rec(arg0=AdviseCtx*, arg1=AdviseFinding*) — portable 2-arg record push
 push_finding_rec:
-    do portable
+    do
         let ac @ abi.arg0, rec @ abi.arg1
         let len @ abi.arg2, dst @ abi.arg3, val @ abi.arg4
         len = mem64[ac + AC_FIND_LEN]
@@ -1407,7 +1407,7 @@ d_bit32_tbl:
 align 4
 // x86_reg_bit(arg0=cls, arg1=num) -> ret0=bitmask
 x86_reg_bit:
-    do portable
+    do
         let cls @ abi.arg0, num @ abi.arg1, tbl @ abi.arg2, res @ abi.ret0
         if cls == x86_enc.XR_GP8H then
             num -= 4
@@ -1459,7 +1459,7 @@ x86_reg_bit:
 
 // x86_op_read_regs(arg0=X86Op*) -> ret0=mask
 x86_op_read_regs:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, kind @ abi.arg2, r0 @ abi.ret0
         let op @ abi.s0, m @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1489,7 +1489,7 @@ x86_op_read_regs:
 
 // x86_cc_read_flags(arg0=cc_str) -> ret0=XF_* mask (0 if not cc)
 x86_cc_read_flags:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s @ abi.s0, tbl @ abi.s1, res @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -1580,7 +1580,7 @@ d_cc_nle: byte "nle",0
 align 4
 // a64_reg_bit(arg0=cls, arg1=num) -> ret0=bitmask
 a64_reg_bit:
-    do portable
+    do
         let cls @ abi.arg0, num @ abi.arg1, tbl @ abi.arg2, res @ abi.ret0
         if cls == a64_enc.RCLS_SP then
             movi @res, 1 << 31
@@ -1612,7 +1612,7 @@ a64_reg_bit:
 
 // a64_op_read_regs(arg0=A64Op*) -> ret0=mask
 a64_op_read_regs:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, kind @ abi.arg2, tbl @ abi.arg3, r0 @ abi.ret0
         let op @ abi.s0, m @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1655,7 +1655,7 @@ a64_op_read_regs:
 
 // a64_cond_read_flags(arg0=cond 0..15) -> ret0=AF_*
 a64_cond_read_flags:
-    do portable
+    do
         let cond @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
         if cond >=u 16 then
             res = AF_ALL
@@ -1677,7 +1677,7 @@ d_acrf_tbl:
 align 4
 // analyze_a64_cfg_entry(arg0=A64Insn*, arg1=CfgRec*)
 analyze_a64_cfg_entry:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
         let rec @ abi.s0, mnem @ abi.s1, nops @ abi.s2, ops @ abi.s3, idx @ abi.s4
@@ -2176,7 +2176,7 @@ m_ldur:  byte "ldur",0
 align 4
 // analyze_x86_cfg_entry(arg0=X86Insn*, arg1=CfgRec*)
 analyze_x86_cfg_entry:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
         let rec @ abi.s0, mnem @ abi.s1, nops @ abi.s2, ops @ abi.s3, aux @ abi.s4
@@ -2559,7 +2559,7 @@ d_xm_dec:    byte "dec",0
 align 4
 // build_cfg(arg0=AdviseCtx*)
 build_cfg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let u0 @ abi.arg2, u1 @ abi.arg3, u2 @ abi.arg4, u3 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2945,7 +2945,7 @@ build_cfg:
 align 4
 // find_single_entry_prev_insn(arg0=ctx, arg1=idx) -> ret0=prev_idx or -1
 find_single_entry_prev_insn:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ctx @ abi.s0, idx @ abi.s1, cfg @ abi.s2, st @ abi.s3, res @ abi.s4
@@ -3025,7 +3025,7 @@ find_single_entry_prev_insn:
 align 4
 // x86_insn_req_features(arg0=X86Insn*) -> ret0=CPU_FEAT_* mask
 x86_insn_req_features:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let u0 @ abi.arg2, u1 @ abi.arg3, u2 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3202,7 +3202,7 @@ d_f_pmaxud:      byte "pmaxud",0
 align 4
 // expand_cpu_features(arg0=mask) -> ret0=expanded
 expand_cpu_features:
-    do portable
+    do
         let m @ abi.arg0, t @ abi.arg1, res @ abi.ret0
         t = m
         t &= kyogre.CPU_FEAT_AVX2
@@ -3225,7 +3225,7 @@ expand_cpu_features:
 
 // first_missing_feat_name(arg0=missing_mask) -> ret0=cstr
 first_missing_feat_name:
-    do portable
+    do
         let m @ abi.arg0, t @ abi.arg1, res @ abi.ret0
         t = m
         t &= kyogre.CPU_FEAT_SHANI
@@ -3277,7 +3277,7 @@ d_s_unk_f: byte "unknown", 0
 align 4
 // stmt_direct_target_sym(arg0=Stmt*) -> ret0=sym_idx or -1
 stmt_direct_target_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let st @ abi.s0, ins @ abi.s1, mnem @ abi.s2, res @ abi.s3, op_idx @ abi.s4
@@ -3407,7 +3407,7 @@ stmt_direct_target_sym:
 align 4
 // check_region_features(arg0=AdviseCtx*)
 check_region_features:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
         let ctx @ abi.s0, reg_len @ abi.s1, stmt_len @ abi.s2, eff_req @ abi.s3, idx @ abi.s4
@@ -3705,7 +3705,7 @@ d_s_cf_tcs:  byte "correctness (prevents #UD via unguarded cross-tier call)", 0
 
 align 4
 cmp_cstr_lex:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, c1 @ abi.arg2, c2 @ abi.arg3, res @ abi.ret0
         if a == 0 then
             if b == 0 then
@@ -3737,7 +3737,7 @@ cmp_cstr_lex:
 // sort_findings(arg0=AdviseCtx*) — deterministic insertion sort by (file, line, rule_id)
 align 4
 sort_findings:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
         let arr @ abi.s0, flen @ abi.s1, i @ abi.s2, j @ abi.s3, prev_p @ abi.s4
@@ -3824,7 +3824,7 @@ sort_findings:
 
 align 4
 run_advise:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg1
         let ctx @ abi.s0, arr @ abi.s1, flen @ abi.s2, idx @ abi.s3, cur @ abi.s4

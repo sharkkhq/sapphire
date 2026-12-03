@@ -7,7 +7,7 @@ contract encode_stmt
 end
 align 4
 encode_stmt:
-    do portable
+    do
         let a0 @ abi.arg0
         frame save abi.lr, align 16
             movi @a0, 0xd503201f

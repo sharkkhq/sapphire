@@ -5,14 +5,14 @@ export get_local_addr, function
 
 region text, alloc, exec
 get_ext_addr:
-    do portable
+    do
         let res @ abi.ret0
         addr.near @res, ext_value
         ret
     end
 
 get_local_addr:
-    do portable
+    do
         let res @ abi.ret0
         addr.near @res, local_msg
         ret

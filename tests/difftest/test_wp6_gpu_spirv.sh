@@ -52,11 +52,11 @@ export k_spirv_lower_prov
 
 region text, alloc, exec, align=16
 k_spirv_lower:
-    do portable
+    do
         tail_invoke gspv.spirv_lower_shader_ir
     end
 k_spirv_lower_prov:
-    do portable
+    do
         tail_invoke gspv.spirv_lower_shader_ir_prov
     end
 emit gspv.text

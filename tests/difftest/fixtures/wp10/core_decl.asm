@@ -15,6 +15,6 @@ contract validate_asserts
 end
 align 4
 validate_asserts:
-    do portable
+    do
         ret
     end

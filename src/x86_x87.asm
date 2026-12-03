@@ -54,7 +54,7 @@ end
 align 4
 // Helper: emit_fixed_x87(es*, best*, packed_ops, oplen) -> (handled=1, ok=1)
 emit_fixed_x87:
-    do portable
+    do
         let es_p @ abi.arg0, best @ abi.arg1, packed @ abi.arg2, oplen @ abi.arg3
         mem64[es_p + x86_enc.ES_OPLEN] = oplen
         mem64[es_p + x86_enc.ES_OP0] = packed
@@ -64,7 +64,7 @@ emit_fixed_x87:
 // Helper: emit_mem_x87(args: EmitMemX87Args*) -> (handled, ok)
 // args.EMX_OPW: bits0..7 = op (D8..DF), bit8 = prepend 0x9B (fwait)
 emit_mem_x87:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -132,7 +132,7 @@ emit_mem_x87:
 // ---- Main x87 Encoder Entry ----
 // try_encode(insn*, mode_bits, best*, es*, mem*) -> (handled, ok)
 try_encode:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -426,7 +426,7 @@ try_encode:
 // x87 FPU Disassembler: disasm_x87(Dec*, op [0x9B or 0xD8..0xDF]) -> ok
 // ============================================================================
 out_st:
-    do portable
+    do
         let a0 @ abi.arg0, s_idx @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_idx = a0
@@ -441,7 +441,7 @@ out_st:
     end
 
 disasm_x87:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1

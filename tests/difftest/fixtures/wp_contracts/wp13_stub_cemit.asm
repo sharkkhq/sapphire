@@ -27,13 +27,13 @@ contract we_emit_one_stmt
 end
 align 4
 next_match_id:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 record_match_case:
 we_emit_one_stmt:
-    do portable
+    do
         ret
     end

@@ -24,7 +24,7 @@ align 4
 eval_arch_cond:
 eval_abi_cond:
 is_end_closed_opener:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

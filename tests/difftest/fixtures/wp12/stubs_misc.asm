@@ -7,7 +7,7 @@ EXP_FRAME = 1
 align 4
 // a64_enc.parse_reg(a0=name) -> (r0=cls, r1=num)
 a64_parse_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         assert_distinct r0, r1, a3, t0, t1
         a3 = a0
@@ -55,7 +55,7 @@ a64_parse_reg:
 
 // x86_enc.parse_reg(a0=name) -> (r0=cls, r1=num)
 x86_parse_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let s_name @ abi.s0, s_i @ abi.s1, s_tbl @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -119,7 +119,7 @@ x86_parse_reg:
 
 // x86_dis.gp_name(a0=sz, a1=rnum, a2=rex) -> r0=cstr
 gp_name:
-    do portable
+    do
         let a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         addr.near @t0, _x86_gp_tbl
         r0 = mem64[t0 + a1 * 8]
@@ -128,7 +128,7 @@ gp_name:
 
 // a64_enc.encode_bitmask(a0=val, a1=bits) -> r0=1/0 (simple subset for difftest)
 encode_bitmask:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         // Accept power-of-two-minus-one masks (0x1, 0x3, 0x7, ..., 0x7FFFFFFF) for testing
         if a0 == 0 then
@@ -147,17 +147,17 @@ encode_bitmask:
     end
 
 record_frame:
-    do portable
+    do
         ret
     end
 
 push_exp:
-    do portable
+    do
         ret
     end
 
 lookup_prim_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_nm @ abi.s0
         frame save abi.lr, abi.s0, align 16

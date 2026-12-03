@@ -95,7 +95,7 @@ end
 align 4
 // out_reg(arg0=rnum, arg1=is64, arg2=sp_mode)
 out_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rnum @ abi.s0, is64 @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -138,7 +138,7 @@ out_reg:
 align 4
 // out_comma()
 out_comma:
-    do portable
+    do
         let a0 @ abi.arg0
         addr.near @a0, .s_cm
         tail_invoke sys.out_cstr
@@ -148,7 +148,7 @@ out_comma:
 align 4
 // sign_ext(arg0=val, arg1=bits) -> ret0
 sign_ext:
-    do portable
+    do
         let val @ abi.arg0, nbits @ abi.arg1, sh @ abi.arg3, res @ abi.ret0
         sh = 64
         sh -= nbits
@@ -166,7 +166,7 @@ sign_ext:
 align 4
 // out_cond(arg0=cond 0..15)
 out_cond:
-    do portable
+    do
         let a0 @ abi.arg0, tbl @ abi.arg1
         a0 &= 15
         addr.near @tbl, .cond_names
@@ -218,7 +218,7 @@ t_ext_names:
 align 4
 // out_unknown(arg0=word) — emits "dword 0xXXXXXXXX"
 out_unknown:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, insn @ abi.s0
         frame save abi.lr, abi.s0, align 16
             insn = a0
@@ -235,7 +235,7 @@ align 4
 // disasm_sys_br(arg0=word, arg1=pc) -> ret0=handled(1/0)
 // Decodes fixed encodings, hints, barriers, MSR/MRS, SYS, exceptions, branches, ADR/ADRP.
 disasm_sys_br:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let tmp @ abi.arg3, tmp2 @ abi.arg4, mask @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -967,7 +967,7 @@ align 4
 // disasm_dp_imm(arg0=word) -> ret0=handled(1/0)
 // Decodes Add/Sub imm, Logical imm, Move wide, Bitfield, Extract.
 disasm_dp_imm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let tmp @ abi.arg4, mask @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
@@ -1547,7 +1547,7 @@ align 4
 // CCMP/CCMN, RMIF, SETF, DP 2-source (incl. CRC32/PACGA), DP 1-source (incl. PAuth),
 // Multiply 3-source, Widening multiply, UMULH/SMULH.
 disasm_dp_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let tmp @ abi.arg4, mask @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -2477,7 +2477,7 @@ align 4
 // Decodes Literal LDR/PRFM, Load/Store Pair, LDAPR, Single-register Load/Store
 // (incl. LDRAA/LDRAB, LSE LD<op>/ST<op>/SWP, PRFM/PRFUM), and Exclusive/Acquire/Release/CAS/CASP.
 disasm_ldst:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let tmp @ abi.arg4, mask @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -3569,7 +3569,7 @@ disasm_ldst:
 align 4
 // disasm_one(arg0=word, arg1=pc) — appends decoded instruction text to ST_OUT_BUF
 disasm_one:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let insn @ abi.s0, pc_val @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -3607,7 +3607,7 @@ disasm_one:
 align 4
 // out_sysreg(arg0=enc15, arg1=is_msr)
 out_sysreg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let tmp @ abi.arg3, tmp2 @ abi.arg4
         let enc @ abi.s0, aux @ abi.s1
@@ -3750,7 +3750,7 @@ align 8
 align 4
 // is_movwide(arg0=val, arg1=sf) -> ret0=1 if val is encodable as a single MOVZ or MOVN
 is_movwide:
-    do portable
+    do
         let val @ abi.arg0, sf @ abi.arg1, tmp @ abi.arg2, tmp2 @ abi.arg3
         let res @ abi.ret0
         if sf == 0 then
@@ -3826,7 +3826,7 @@ is_movwide:
 align 4
 // out_prfop(arg0=op 0..31)
 out_prfop:
-    do portable
+    do
         let a0 @ abi.arg0, tbl @ abi.arg1, name @ abi.arg2
         a0 &= 31
         addr.near @tbl, t_prfop_names
@@ -3841,7 +3841,7 @@ out_prfop:
 align 4
 // disasm_buffer(arg0=code, arg1=len)
 disasm_buffer:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2
         let code @ abi.s0, len @ abi.s1, org_val @ abi.s2, dis_src @ abi.s3, off @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u64), align 16

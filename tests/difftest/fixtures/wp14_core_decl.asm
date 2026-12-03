@@ -17,7 +17,7 @@ contract add_const_int
 end
 
 add_const_int:
-    do portable
+    do
         let acia @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + kyogre.ST_CONST_CALLS]
         t1 = mem64[state + kyogre.ST_CONST_OUT]

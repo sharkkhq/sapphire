@@ -112,7 +112,7 @@ end
 align 4
 // make_node(arg0=kind, arg1=line, arg2=file) -> ret0=Expr*
 make_node:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0
         let s_kind @ abi.s0, s_line @ abi.s1, s_file @ abi.s2
@@ -131,7 +131,7 @@ make_node:
 
 // make_int(arg0=lo, arg1=hi, arg2=line, arg3=file) -> ret0=Expr*
 make_int:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
         let s_lo @ abi.s0, s_hi @ abi.s1
@@ -150,7 +150,7 @@ make_int:
 
 // make_priv_sym(arg0=sym_idx, arg1=line, arg2=file) -> ret0=Expr*
 make_priv_sym:
-    do portable
+    do
         let a0 @ abi.arg0, res @ abi.ret0, s_sym @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_sym = a0
@@ -163,7 +163,7 @@ make_priv_sym:
 
 // make_unary(arg0=op_tok, arg1=sub_expr, arg2=line, arg3=file) -> ret0=Expr*
 make_unary:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
         let s_op @ abi.s0, s_sub @ abi.s1
@@ -182,7 +182,7 @@ make_unary:
 
 // parse(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file) -> ret0=Expr* (0 on error)
 parse:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 5
         tail_invoke parse_bin
@@ -190,7 +190,7 @@ parse:
 
 // Primary: INT | '$' | '.local' | 'mod.name' | 'name' | '(' expr ')'
 parse_primary:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
         let u0 @ abi.arg4, u1 @ abi.arg5
@@ -455,7 +455,7 @@ parse_primary:
 align 4
 // parse_reloc_op(arg0=name) -> ret0=RELOC_OP_* (0 if none)
 parse_reloc_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, s_name @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_name = a0
@@ -530,7 +530,7 @@ parse_reloc_op:
 
 align 4
 clear_ev_reloc:
-    do portable
+    do
         let neg1 @ abi.t0, zero @ abi.t1
         neg1 = -1
         zero = 0
@@ -544,7 +544,7 @@ clear_ev_reloc:
 align 4
 // Unary: (+ | - | ~) unary | primary
 parse_unary:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
         let u0 @ abi.arg4
@@ -607,7 +607,7 @@ parse_unary:
 // Precedence-climbing left-associative binary parser (precedence levels 0..5, 0=tightest, 5=loosest):
 // parse_bin(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=max_prec) -> ret0=Expr*
 parse_bin:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
         let u0 @ abi.arg5
@@ -707,42 +707,42 @@ assert kyogre.TOK_SHR   == kyogre.TOK_PLUS + 8
 
 align 4
 parse_mul:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 0
         tail_invoke parse_bin
     end
 
 parse_add:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 1
         tail_invoke parse_bin
     end
 
 parse_shift:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 2
         tail_invoke parse_bin
     end
 
 parse_and:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 3
         tail_invoke parse_bin
     end
 
 parse_xor:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 4
         tail_invoke parse_bin
     end
 
 parse_or:
-    do portable
+    do
         let prec @ abi.arg4
         prec = 5
         tail_invoke parse_bin
@@ -754,7 +754,7 @@ parse_or:
 // on both aapcs64 and sysv_x64 (PROVEN, 0 findings); it will be enabled directly
 // in src/expr.asm in WP11 once core.resolve_sym is contracted.
 eval:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r_lo @ abi.ret0, r_hi @ abi.arg1, r_fl @ abi.arg2, r_ok @ abi.arg3
         let u0 @ abi.arg4, u1 @ abi.arg5

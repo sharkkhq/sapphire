@@ -3,7 +3,7 @@ import "tests/difftest/fixtures/wp8_kyogre_env.asm" as kyogre
 
 align 4
 alloc:
-    do portable
+    do
         let sz_in @ abi.arg0
         let sz @ abi.s0, cur @ abi.arg1, next_p @ abi.arg2, endp @ abi.arg3
         let res @ abi.ret0
@@ -52,7 +52,7 @@ alloc:
     end
 
 strlen:
-    do portable
+    do
         let start @ abi.arg0, cursor @ abi.arg1, bv @ abi.arg2, res @ abi.ret0
         cursor = start
         bv:32 = mem8[cursor]
@@ -66,7 +66,7 @@ strlen:
     end
 
 streq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3, res @ abi.ret0
         repeat
             ca:32 = mem8[a]
@@ -83,7 +83,7 @@ streq:
     end
 
 strndup:
-    do portable
+    do
         let src_in @ abi.arg0, len_in @ abi.arg1
         let src @ abi.s0, nlen @ abi.s1
         let a0 @ abi.arg0, r0 @ abi.ret0, idx @ abi.arg1, bv @ abi.arg2
@@ -107,14 +107,14 @@ strndup:
 
 // Stub path_normalize: identity return (sufficient for difftest; real path_normalize is already tested in WP1)
 path_normalize:
-    do portable
+    do
         let p @ abi.arg0, res @ abi.ret0
         res = p
         ret
     end
 
 str_join_dot:
-    do portable
+    do
         let a_in @ abi.arg0, b_in @ abi.arg1
         let sa @ abi.s0, sb @ abi.s1, la @ abi.s2, lb @ abi.s3
         let a0 @ abi.arg0, r0 @ abi.ret0, idx @ abi.arg1, bv @ abi.arg2, dst @ abi.arg3
@@ -156,7 +156,7 @@ str_join_dot:
 
 // write_file stub: copies buffer into ST_OUT_BUF[0..len] if ST_OUT_CAP >= len and returns 0
 write_file:
-    do portable
+    do
         let path_in @ abi.arg0, buf_in @ abi.arg1, len_in @ abi.arg2
         let dst @ abi.arg3, cap @ abi.arg4, idx @ abi.arg5, bv @ abi.t0, res @ abi.ret0
         dst = mem64[state + kyogre.ST_OUT_BUF]

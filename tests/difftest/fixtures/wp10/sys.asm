@@ -20,7 +20,7 @@ write_file           = real_sys.write_file
 
 align 4
 write_fd:
-    do portable
+    do
         let a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1, a3 @ abi.arg3
         t0 = mem64[state + kyogre.ST_TMP_BUF]

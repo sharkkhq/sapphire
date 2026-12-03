@@ -10,7 +10,7 @@ contract read_state_field
 end
 
 read_state_field:
-    do portable
+    do
         let res @ abi.ret0
         res = mem64[state + defs.STATE_OFF]
         if_arch aarch64

@@ -211,7 +211,7 @@ elseif_arch x86
 end
 
 .oom:
-    do portable
+    do
         let fd @ abi.arg0, msg @ abi.arg1
         fd = 2
         addr.near @msg, .msg_oom

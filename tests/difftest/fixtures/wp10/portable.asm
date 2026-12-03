@@ -36,7 +36,7 @@ write_list_file      = core_emit.write_list_file
 
 align 4
 w_out_src_line:
-    do portable
+    do
         let a3 @ abi.arg3
         a3 = 0
         tail_invoke core_emit.out_src_line
@@ -44,7 +44,7 @@ w_out_src_line:
 
 align 4
 w_assemble_file:
-    do portable
+    do
         let t0 @ abi.t0
         addr.near @t0, _wp10_big_arena
         mem64[state + kyogre.ST_ARENA_CUR] = t0

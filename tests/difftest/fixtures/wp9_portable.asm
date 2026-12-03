@@ -49,7 +49,7 @@ emit_region_into_current = core_decl.emit_region_into_current
 align 4
 // w_abi_resolve_role(arg0=role_name, arg1=out[32]) -> ret0=kind
 w_abi_resolve_role:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let outp @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -66,7 +66,7 @@ w_abi_resolve_role:
 align 4
 // w_parse_contract_reg_num(arg0=name, arg1=out[24]) -> ret0=ok
 w_parse_contract_reg_num:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let outp @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -83,7 +83,7 @@ align 4
 // w_parse_contract_reg_list(arg0=src_cstr, arg1=allow_flags, arg2=out[32]) -> ret0=flags_seen
 // out: [gp_mask, vec_mask, err_count, pos]
 w_parse_contract_reg_list:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let src @ abi.s0, allow @ abi.s1, outp @ abi.s2, slen @ abi.s3
@@ -133,7 +133,7 @@ align 4
 // w_parse_contract_decl(arg0=src_cstr, arg1=out[88]) -> ret0=contract_len
 // out: [in_mask, in_vec, out_mask, out_vec, clob_mask, clob_vec, smax, snet, flags, err_count, contract_len]
 w_parse_contract_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2
@@ -197,7 +197,7 @@ align 4
 // w_parse_dll_import(arg0=src_cstr, arg1=out[16]) -> ret0=pft_calls
 // out: [pft_calls, err_count]
 w_parse_dll_import:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2
@@ -241,7 +241,7 @@ align 4
 // w_parse_pin_decl(arg0=src_cstr, arg1=out[64]) -> ret0=pin_len
 // out: [pin_len, err_count, regs[0..5]]
 w_parse_pin_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2
@@ -290,7 +290,7 @@ w_parse_pin_decl:
 align 4
 // w_find_cli_define(arg0=spec_to_add, arg1=query, arg2=out[24]) -> ret0=found
 w_find_cli_define:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let query @ abi.s0, outp @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -312,7 +312,7 @@ w_find_cli_define:
 align 4
 // w_eval_arch_cond(arg0=src_cstr, arg1=cur_bits) -> ret0=1/0
 w_eval_arch_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, cbits @ abi.s1, slen @ abi.s2
@@ -342,7 +342,7 @@ w_eval_arch_cond:
 align 4
 // w_eval_abi_cond(arg0=src_cstr) -> ret0=1/0
 w_eval_abi_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, slen @ abi.s1
@@ -370,7 +370,7 @@ w_eval_abi_cond:
 align 4
 // w_eval_gpu_cond(arg0=src_cstr) -> ret0=1/0
 w_eval_gpu_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, slen @ abi.s1
@@ -398,7 +398,7 @@ w_eval_gpu_cond:
 align 4
 // w_eval_const_cond(arg0=src_cstr) -> ret0=1/0
 w_eval_const_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, slen @ abi.s1
@@ -427,7 +427,7 @@ w_eval_const_cond:
 align 4
 // w_add_const_int(arg0=name, arg1=lo, arg2=hi) -> ret0=sym_len, ret1=err_count
 w_add_const_int:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         frame save abi.lr, locals(acia: u64[7]), align 16
             t0 = 0
@@ -453,7 +453,7 @@ align 4
 // w_parse_struct_decl(arg0=src_cstr, arg1=out[64]) -> ret0=sym_len
 // out: [sym_len, err_count, cb_calls, sym0..4 lo values]
 w_parse_struct_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2, idx @ abi.s3
@@ -515,7 +515,7 @@ align 4
 // w_parse_enum_decl(arg0=src_cstr, arg1=out[80]) -> ret0=sym_len
 // out: [sym_len, err_count, (lo, hi) for first 4 syms]
 w_parse_enum_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2, idx @ abi.s3
@@ -578,7 +578,7 @@ w_parse_enum_decl:
 align 4
 // w_record_and_validate_assert(arg0=lhs_lo, arg1=op, arg2=rhs_lo, arg3=no_dollar) -> ret0=err_count, ret1=as_stmt
 w_record_and_validate_assert:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let op @ abi.s0, rhs_v @ abi.s1, nodol @ abi.s2, lhs_ex @ abi.s3, rhs_ex @ abi.s4
@@ -625,7 +625,7 @@ w_record_and_validate_assert:
 align 4
 // w_parse_reserve_type(arg0=src_cstr, arg1=out[24]) -> ret0=ok
 w_parse_reserve_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2
@@ -659,7 +659,7 @@ align 4
 // w_region_params_and_bind(arg0=decl_src, arg1=emit_src, arg2=out[24]) -> ret0=bind_ok
 // out: [param_cnt, bind_ok, err_count]
 w_region_params_and_bind:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let dsrc @ abi.s0, esrc @ abi.s1, outp @ abi.s2, rid @ abi.s3, slen @ abi.s4
@@ -727,7 +727,7 @@ align 4
 // w_parse_region_attrs(arg0=src_cstr, arg1=out[56]) -> ret0=ok
 // out: [ok, reqs, align_val, has_attrs, elf_attrs, has_addr_expr, err_count]
 w_parse_region_attrs:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let src @ abi.s0, outp @ abi.s1, slen @ abi.s2
@@ -771,7 +771,7 @@ align 4
 // w_emit_region(arg0=rid, arg1=out[56]) -> ret0=stmt_len
 // out: [stmt_len, assert_len, mcase_len, marm_len, rmc_last_file, org_blocked, marm_cmp_start]
 w_emit_region:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let outp @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -805,7 +805,7 @@ s_reg:  byte "r0", 0
 align 4
 // w_pin_buf_app(arg0=cur, arg1=cap, arg2=src_or_empty_null) -> ret0=len_written
 w_pin_buf_app:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let base @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -820,7 +820,7 @@ w_pin_buf_app:
 align 4
 // w_err_pin_reserved(arg0=file, arg1=line, arg2=rnum, arg3=role_cstr_or_empty, arg4=pname)
 w_err_pin_reserved:
-    do portable
+    do
         let a3 @ abi.arg3, t0 @ abi.t0
         frame save abi.lr, align 16
             t0:32 = mem8[a3]

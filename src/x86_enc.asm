@@ -339,7 +339,7 @@ align 4
 // ---- Register Table & Lookup ----
 // parse_reg(arg0=name) -> (ret0=cls [0 if not reg], ret1=num)
 parse_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -721,7 +721,7 @@ parse_reg:
     end
 
 is_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke parse_reg
@@ -889,7 +889,7 @@ reg_tbl:
 align 4
 reg_size:
     // arg0=cls -> ret0=GP register bytes (1,2,4,8), or 0 for non-GP registers
-    do portable
+    do
         let cls @ abi.arg0, res @ abi.ret0
         if cls == XR_GP8 then
             res = 1
@@ -917,7 +917,7 @@ reg_size:
 
 // Helper: is_gp_sz(arg0=sz) -> ret0 (1 if sz in {1,2,4,8}, else 0)
 is_gp_sz:
-    do portable
+    do
         let sz @ abi.arg0, res @ abi.ret0
         if sz == 1 then
             res = 1
@@ -941,7 +941,7 @@ is_gp_sz:
 
 // Helper: check_mem_sz(arg0=op*, arg1=expected_sz) -> ret0 (1 if SZHINT==0 or SZHINT==expected_sz, else 0)
 check_mem_sz:
-    do portable
+    do
         let op @ abi.arg0, exp_sz @ abi.arg1, res @ abi.ret0, h @ abi.t0
         h = mem64[op + XO_SZHINT]
         if h == 0 then
@@ -957,7 +957,7 @@ check_mem_sz:
     end
 
 is_gp:
-    do portable
+    do
         let cls @ abi.arg0, res @ abi.ret0
         if cls >=s XR_GP8 then
             if cls <=s XR_GP64 then
@@ -970,7 +970,7 @@ is_gp:
     end
 
 parse_cc:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let p0 @ abi.s0, p1 @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1036,7 +1036,7 @@ align 4
 // ---- Memory Operand Parser ----
 // parse_x86_mem(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=X86Op*) -> ret0=ok
 parse_x86_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1398,7 +1398,7 @@ align 4
 // ---- Instruction Parser ----
 // parse_insn(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=bits) -> ret0=X86Insn*
 parse_insn:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1960,7 +1960,7 @@ align 4
 
 // cand_consider(arg0=best*, arg1=cand*)
 cand_consider:
-    do portable
+    do
         let best @ abi.arg0, cand @ abi.arg1
         let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2010,7 +2010,7 @@ cand_consider:
 
 // build_cand(arg0=EmitSpec*, arg1=X86Cand*) -> ret0=ok(1/0)
 build_cand:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2569,7 +2569,7 @@ build_cand:
 align 4
 // Public helper: es_init(arg0=es, arg1=insn, arg2=mode_bits)
 es_init:
-    do portable
+    do
         let es_p @ abi.arg0, insn @ abi.arg1, mbits @ abi.arg2
         let i @ abi.arg3, z @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
         z = 0
@@ -2603,7 +2603,7 @@ es_init:
 
 // Helper: es_apply_osize(arg0=es, arg1=sz_bytes, arg2=default64)
 es_apply_osize:
-    do portable
+    do
         let es_p @ abi.arg0, sz @ abi.arg1, def64 @ abi.arg2
         let mb @ abi.arg3, t0 @ abi.t0
         mb = mem64[es_p + ES_MBITS]
@@ -2635,7 +2635,7 @@ es_apply_osize:
 
 // es_apply_rm_reg(arg0=es, arg1=rcls, arg2=rnum)
 es_apply_rm_reg:
-    do portable
+    do
         let es_p @ abi.arg0, rcls @ abi.arg1, rnum @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
         a3 = mem64[es_p + ES_MODRM]
@@ -2672,7 +2672,7 @@ es_apply_rm_reg:
 
 // es_apply_reg_fld(arg0=es, arg1=rcls, arg2=rnum)
 es_apply_reg_fld:
-    do portable
+    do
         let es_p @ abi.arg0, rcls @ abi.arg1, rnum @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, t0 @ abi.t0
         a3 = mem64[es_p + ES_MODRM]
@@ -2707,7 +2707,7 @@ es_apply_reg_fld:
 
 // es_apply_rm_mem(arg0=es, arg1=EncMem*)
 es_apply_rm_mem:
-    do portable
+    do
         let es_p @ abi.arg0, em @ abi.arg1
         let pack @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2781,7 +2781,7 @@ es_apply_rm_mem:
 // ---- Memory Resolver ----
 // resolve_mem(arg0=insn, arg1=op, arg2=mode_bits, arg3=EncMem*) -> ret0=ok(1/0)
 resolve_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3411,7 +3411,7 @@ align 4
 // Helper: imm_fits_sz(arg0=lo, arg1=hi, arg2=flags, arg3=nbytes, arg4=mode) -> ret0 (1=fits, 0=overflow)
 // mode: 0 = signed or unsigned, 1 = unsigned only, 2 = signed only
 imm_fits_sz:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0
         let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2, p3 @ abi.s3
@@ -3454,7 +3454,7 @@ imm_fits_sz:
 
 // Helper: imm_fits_s8_for_sz(arg0=lo, arg1=flags, arg2=op_sz) -> ret0 (1=fits signed imm8 after op_sz wrap, else 0)
 imm_fits_s8_for_sz:
-    do portable
+    do
         let lo @ abi.arg0, flg @ abi.arg1, op_sz @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0
         t0 = flg
@@ -3487,7 +3487,7 @@ align 4
 // ---- Category 1: Zero-operand fixed instructions ----
 // enc_zero_op(arg0=XEncCtx*) -> ret0=XRES_*
 enc_zero_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3696,7 +3696,7 @@ align 4
 // ---- Category 2: Direct & indirect JMP / CALL / Jcc / LOOP / INT / RET imm16 / XBEGIN ----
 // enc_branches(arg0=XEncCtx*) -> (ret0=XRES_*, ret1=widen_sz)
 enc_branches:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4608,7 +4608,7 @@ align 4
 // ---- Category 3: MOV / MOVABS (2 ops) ----
 // enc_mov(arg0=XEncCtx*) -> ret0=XRES_*
 enc_mov:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5487,7 +5487,7 @@ align 4
 // ---- Category 4: ALU Group 1 (add/or/adc/sbb/and/sub/xor/cmp) ----
 // enc_alu_grp1(arg0=XEncCtx*) -> ret0=XRES_*
 enc_alu_grp1:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5937,7 +5937,7 @@ align 4
 // ---- Category 5: TEST, LEA, MOVZX, MOVSX, MOVSXD, BSF, BSR, CMOVcc, SHIFTS ----
 // enc_test_lea_shift(arg0=XEncCtx*) -> ret0=XRES_*
 enc_test_lea_shift:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -6801,7 +6801,7 @@ align 4
 // ---- Category 6: 3-op GP (SHLD/SHRD/IMUL/BMI1/BMI2) & 1-op GP (PUSH/POP/INC/DEC/BSWAP/SETcc/Grp3) ----
 // enc_3op_1op_gp(arg0=XEncCtx*) -> ret0=XRES_*
 enc_3op_1op_gp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -8025,7 +8025,7 @@ align 4
 // ---- Category 7: Extended 2-op GP (ENTER/XCHG/CMPXCHG/XADD/MOVBE/BMI1-2op/ADX/INVPCID/VMRW/MOVDIR/WRSS/INVLPGA/UD01/BOUND/ARPL/LSEG) ----
 // enc_ext2_gp(arg0=XEncCtx*) -> ret0=XRES_*
 enc_ext2_gp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -9506,7 +9506,7 @@ align 4
 // ---- Category 8: IN/OUT, LAR/LSL, 2-op IMUL, BT*, POPCNT/LZCNT/TZCNT, CRC32, AVX-512 KMOV/EVEX MOV ----
 // enc_io_imul_bt_avx512(arg0=XEncCtx*) -> ret0=XRES_*
 enc_io_imul_bt_avx512:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -10879,7 +10879,7 @@ align 4
 // ---- Category 9: 1-op System / Privileged / Extended GP ----
 // enc_sys_1op(arg0=XEncCtx*) -> ret0=XRES_*
 enc_sys_1op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -12018,7 +12018,7 @@ align 4
 // ---- Main x86 Statement Encoder ----
 // encode_stmt(arg0=Stmt*, arg1=emit_mode[0|1]) -> (ret0=size, arg1=ok[1/0], arg2=needs_widen[1/0])
 encode_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1

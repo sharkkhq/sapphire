@@ -46,7 +46,7 @@ end
 
 align 4
 reg_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
         base = mem64[state + kyogre.ST_REGS]
         sz = kyogre.RG_SIZE
@@ -57,7 +57,7 @@ reg_ptr:
     end
 
 sym_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
         base = mem64[state + kyogre.ST_SYMS]
         sz = kyogre.SM_SIZE
@@ -69,7 +69,7 @@ sym_ptr:
 
 // resolve_alias_sym stub: if SYM_ALIAS, follow SM_CACHE_LO as direct target sym_idx (or -1)
 resolve_alias_sym:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, sz @ abi.arg2, res @ abi.ret0
         base = mem64[state + kyogre.ST_SYMS]
         sz = kyogre.SM_SIZE
@@ -87,7 +87,7 @@ resolve_alias_sym:
 
 // find_ordinary_sym(mod_id, name_cstr) -> matching sym_idx or -1 (linear scan over ST_SYMS)
 find_ordinary_sym:
-    do portable
+    do
         let mid @ abi.arg0, name @ abi.arg1
         let syms @ abi.arg2, slen @ abi.arg3, idx @ abi.arg4, cur @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -116,7 +116,7 @@ find_ordinary_sym:
 
 // find_local_sym(scope, name_cstr) -> matching sym_idx or -1 (matches SM_PARENT == scope && SM_NAME == name)
 find_local_sym:
-    do portable
+    do
         let scope @ abi.arg0, name @ abi.arg1
         let syms @ abi.arg2, slen @ abi.arg3, idx @ abi.arg4, cur @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -145,7 +145,7 @@ find_local_sym:
 
 // find_mod_in_scope(cur_mod, mod_name_cstr) -> returns mod_id 1 if first byte == 'm', else -1
 find_mod_in_scope:
-    do portable
+    do
         let mid @ abi.arg0, name @ abi.arg1
         let t0 @ abi.arg2, res @ abi.ret0
         if name ~= 0 then

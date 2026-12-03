@@ -172,7 +172,7 @@ align 4
 
 // has_dotdot(arg0=path_cstr) -> ret0=1 if any path component is "..", else 0
 has_dotdot:
-    do portable
+    do
         let a0 @ abi.arg0, p @ abi.arg1, c @ abi.arg2, res @ abi.ret0
         p = a0
         c = mem8[p]
@@ -213,7 +213,7 @@ has_dotdot:
 
 // streq_n(arg0=cstr, arg1=ptr, arg2=len) -> ret0=1 if exact match, else 0
 streq_n:
-    do portable
+    do
         let s @ abi.arg0, p @ abi.arg1, len @ abi.arg2
         let i @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5, res @ abi.ret0
         i = 0
@@ -245,7 +245,7 @@ streq_n:
 
 // add_pkg(arg0=name_cstr, arg1=dir_cstr) -> ret0=1 (ok) / 0 (dup, "std", full)
 add_pkg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, off @ abi.arg2, paths @ abi.arg3
         let res @ abi.ret0
         let name @ abi.s0, dir @ abi.s1, names @ abi.s2, len @ abi.s3, i @ abi.s4
@@ -307,7 +307,7 @@ add_pkg:
 
 // find_pkg(arg0=name_ptr, arg1=name_len) -> ret0=dir_cstr_or_0
 find_pkg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, off @ abi.arg3
         let res @ abi.ret0
         let nptr @ abi.s0, nlen @ abi.s1, names @ abi.s2, len @ abi.s3, i @ abi.s4
@@ -346,7 +346,7 @@ find_pkg:
 
 // is_key_start(arg0=c) -> ret0=1 if [A-Za-z_], else 0
 is_key_start:
-    do portable
+    do
         let c @ abi.arg0, res @ abi.ret0
         if c:32 == '_' then
             res = 1
@@ -365,7 +365,7 @@ is_key_start:
 
 // is_key_char(arg0=c) -> ret0=1 if [A-Za-z0-9_-], else 0
 is_key_char:
-    do portable
+    do
         let c @ abi.arg0, res @ abi.ret0
         if c:32 == '_' then
             res = 1
@@ -394,7 +394,7 @@ is_key_char:
 
 // skip_ws(arg0=ptr, arg1=end) -> ret0=ptr advanced past ' ' and '\t'
 skip_ws:
-    do portable
+    do
         let p @ abi.arg0, lim @ abi.arg1, c @ abi.arg2, res @ abi.ret0
         while p <s lim do
             c = mem8[p]
@@ -412,7 +412,7 @@ skip_ws:
 
 // check_eol_trailing(arg0=ptr, arg1=end) -> ret0=1 if only ws / # comment, else 0
 check_eol_trailing:
-    do portable
+    do
         let p @ abi.arg0, lim @ abi.arg1, c @ abi.arg2, res @ abi.ret0
         while p <s lim do
             c = mem8[p]
@@ -441,7 +441,7 @@ check_eol_trailing:
 //   5 = leading '/' (absolute path rejected)
 //   6 = trailing non-comment tokens after closing '"'
 parse_quoted_val:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let cur @ abi.arg3, lim @ abi.arg4, start @ abi.arg5, c @ abi.t0
         let res0 @ abi.ret0, res1 @ abi.ret1
@@ -515,7 +515,7 @@ parse_quoted_val:
 
 // parse_section_line(arg0=p, arg1=eol, arg2=in_pkg, arg3=path, arg4=line_no) -> ret0=1/0
 parse_section_line:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let c @ abi.t0, res @ abi.ret0
         let p @ abi.s0, eol @ abi.s1, nstart @ abi.s2, nlen @ abi.s3, in_pkg @ abi.s4
@@ -608,7 +608,7 @@ parse_section_line:
 
 // parse_kv_line(arg0=p, arg1=eol, arg2=path, arg3=line_no, arg4=base_dir) -> ret0=1/0
 parse_kv_line:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res0 @ abi.ret0, res1 @ abi.ret1
         let p @ abi.s0, eol @ abi.s1, kstart @ abi.s2, klen @ abi.s3, vstart @ abi.s4
@@ -731,7 +731,7 @@ parse_kv_line:
 
 // parse_toml(arg0=path_cstr, arg1=src_ptr, arg2=src_len, arg3=base_dir_cstr) -> ret0=1/0
 parse_toml:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let c @ abi.t0, res @ abi.ret0
         let cur @ abi.s0, src_end @ abi.s1, eol @ abi.s2, next_cur @ abi.s3, lno @ abi.s4
@@ -823,7 +823,7 @@ parse_toml:
 
 // discover_and_load() -> ret0=1 (ok) / 0 (parse or read error)
 discover_and_load:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res0 @ abi.ret0, res1 @ abi.ret1
         let cwd @ abi.s0, cur @ abi.s1, depth @ abi.s2, cand @ abi.s3, parent @ abi.s4
@@ -902,7 +902,7 @@ discover_and_load:
 
 // relativize_to_cwd(arg0=path_cstr, arg1=cwd_cstr) -> ret0=relative_or_orig_cstr
 relativize_to_cwd:
-    do portable
+    do
         let p @ abi.arg0, cwd @ abi.arg1, idx @ abi.arg2, cp @ abi.arg3, cc @ abi.t0, res @ abi.ret0
         if cwd == 0 then
             res := p
@@ -942,7 +942,7 @@ relativize_to_cwd:
 
 // probe_std_dir(arg0=dir) -> ret0=1 if <dir>/abi/linux.asm exists, else 0
 probe_std_dir:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, s_abi_linux
@@ -955,7 +955,7 @@ probe_std_dir:
 
 // try_std_cand(arg0=base_dir, arg1=rel_sub, arg2=cwd_or_0) -> ret0=1 if found & stored in ST_STD_DIR, else 0
 try_std_cand:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let cand @ abi.s0, cwd @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -979,7 +979,7 @@ try_std_cand:
 
 // discover_std() -> ret0=1
 discover_std:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let exe_dir @ abi.s0, done @ abi.s1, cwd @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16

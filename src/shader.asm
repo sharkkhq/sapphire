@@ -353,7 +353,7 @@ end
 align 4
 // sh_ptr(abi.arg0=idx) -> abi.ret0=ShaderDecl*
 sh_ptr:
-    do portable
+    do
         let idx @ abi.arg0, base @ abi.arg1, res @ abi.ret0
         base = mem64[state + kyogre.ST_SHADERS]
         idx <<= 7               // * 128 (SD_SIZE)
@@ -364,7 +364,7 @@ sh_ptr:
 
 // find_decl(abi.arg0=mod_idx, abi.arg1=name) -> abi.ret0=idx or -1
 find_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0
         let mod_idx @ abi.s0, name @ abi.s1, slen @ abi.s2, idx @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -395,7 +395,7 @@ find_decl:
 
 // parse_raw_vreg(abi.arg0=cstr) -> abi.ret0=0..127 or -1
 parse_raw_vreg:
-    do portable
+    do
         let s @ abi.arg0, c1 @ abi.arg1, val @ abi.arg2, c2 @ abi.arg3
         let c3 @ abi.arg4, ten @ abi.arg5, c4 @ abi.t0, res @ abi.ret0
         assert_distinct s, c1, val, c2, c3, ten, c4
@@ -463,7 +463,7 @@ parse_raw_vreg:
 
 // is_sh_reserved(abi.arg0=cstr) -> abi.ret0=1/0
 is_sh_reserved:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let sptr @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -495,7 +495,7 @@ is_sh_reserved:
 
 // find_alias(abi.arg0=arr, abi.arg1=n, abi.arg2=name, abi.arg3=kind_or_neg1) -> abi.ret0=index or -1
 find_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, tmp @ abi.t0
         let cur @ abi.s0, rem @ abi.s1, name @ abi.s2, kind @ abi.s3
@@ -530,7 +530,7 @@ find_alias:
 
 // resolve_vreg(abi.arg0=arr, abi.arg1=n, abi.arg2=name) -> abi.ret0=0..127 or -1
 resolve_vreg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let arr @ abi.s0, cnt @ abi.s1, name @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -552,7 +552,7 @@ resolve_vreg:
 
 // at_eol(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos) -> abi.ret0=1/0
 at_eol:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tk @ abi.t0
         frame save abi.lr, align 16
             if a2 >=s a1 then
@@ -578,7 +578,7 @@ at_eol:
 
 // sh_skip_line(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos_ptr)
 sh_skip_line:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tk @ abi.t0
         let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -610,7 +610,7 @@ sh_skip_line:
 
 // sh_expr_uses_binding(abi.arg0=expr, abi.arg1=aliases_buf, abi.arg2=alias_len) -> abi.ret0=1/0
 sh_expr_uses_binding:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, tmp @ abi.t0
         let ex @ abi.s0, abuf @ abi.s1, alen @ abi.s2
@@ -680,7 +680,7 @@ sh_expr_uses_binding:
 
 // sh_eval_const(abi.arg0=ShEvalConstArgs*) -> (abi.ret0=lo, abi.arg1=hi, abi.arg2=ok)
 sh_eval_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let seca @ abi.s0, ex @ abi.s1
@@ -719,7 +719,7 @@ sh_eval_const:
 
 // sh_push_op(abi.arg0=ShOpBuf*, abi.arg1=op, abi.arg2=dst, abi.arg3=src0, abi.arg4=src1, abi.arg5=imm32) -> abi.ret0=1
 sh_push_op:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -789,7 +789,7 @@ sh_push_op:
 
 // sh_push_alias(abi.arg0=ShAliasBuf*, abi.arg1=name, abi.arg2=kind, abi.arg3=index)
 sh_push_alias:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -848,7 +848,7 @@ sh_push_alias:
 // Parses `shader <compute|vertex|fragment> <name> ... end` and stores ShaderDecl.
 // ============================================================================
 parse_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3900,7 +3900,7 @@ parse_decl:
 //   -> (abi.ret0=bytes_ptr, abi.arg1=bytes_len, abi.arg2=gpu_target_id (1..5))
 // ============================================================================
 lower_target:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4189,7 +4189,7 @@ lower_target:
 // emit_as(abi.arg0=EmitAsArgs*)
 // ============================================================================
 emit_as:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1

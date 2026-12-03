@@ -34,7 +34,7 @@ end
 align 4
 // finish_cand(es*, best*) -> (1, 1); copies es[0..64] into best[0..64]
 finish_cand:
-    do portable
+    do
         let es_p @ abi.arg0, best @ abi.arg1, tmp @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         assert_distinct best, r0
@@ -64,7 +64,7 @@ finish_cand:
 // apply_rm_op(args: ApplyRmArgs*) -> status from mem[0] (0/1/2)
 // Records op.XO_KIND at es[16] and expect_rcls at es[24] for observability (ASLR-independent).
 apply_rm_op:
-    do portable
+    do
         let args @ abi.arg0, op @ abi.arg1, es_p @ abi.arg2, tmp @ abi.arg3
         let r0 @ abi.ret0
         assert_distinct op, r0
@@ -83,7 +83,7 @@ apply_rm_op:
 
 // disasm_simd_op(dc*, map, pp, op, is_vex) -> 1 if op==0x58 (emits "simd_mock"), else 0
 disasm_simd_op:
-    do portable
+    do
         let a0 @ abi.arg0, a3 @ abi.arg3, r0 @ abi.ret0
         frame save abi.lr, align 16
             if a3 == 0x58 then

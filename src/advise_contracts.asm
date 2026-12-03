@@ -390,7 +390,7 @@ end
 align 4
 // find_contract_for_sym(arg0=mod_idx, arg1=sym_name) -> ret0=ContractDecl* or 0
 find_contract_for_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let mod_idx @ abi.s0, sym_name @ abi.s1
@@ -432,7 +432,7 @@ align 4
 // cc_find_contract_for_sym(arg0=ContractCheckCtx*, arg1=mod_idx, arg2=sym_name) -> ret0=ContractDecl* or 0
 // O(1) FNV-1a open-addressed lookup in ccc->ct_ht (preserves first-declared match, includes callbacks)
 cc_find_contract_for_sym:
-    do portable
+    do
         let ccc @ abi.arg0, mod @ abi.arg1, name @ abi.arg2
         let hash @ abi.arg3, ht @ abi.arg4, mask @ abi.arg5
         let r0 @ abi.ret0
@@ -504,7 +504,7 @@ align 4
 // find_adv_annot_at(arg0=file, arg1=line, arg2=kw_cstr, arg3=kw_len) -> ret0=arg_cstr or 0
 // Searches ST_ADV_IGNORES for `// <kw> <arg>` on (file, line) and returns pointer to <arg>.
 find_adv_annot_at:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -595,7 +595,7 @@ align 4
 // parse_mod_sym_from_text(arg0=text, arg1=default_mod, arg2=buf1_128, arg3=buf2_128)
 //   -> ret0=mod_idx (-1 if bad), ret1=sym_cstr (0 if bad)
 parse_mod_sym_from_text:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -722,7 +722,7 @@ parse_mod_sym_from_text:
 align 4
 // find_call_contract_at(arg0=file, arg1=line, arg2=mod_idx) -> ret0=ContractDecl* or 0
 find_call_contract_at:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let mod_idx @ abi.s0
@@ -759,7 +759,7 @@ d_s_adv_jt_kw: byte "advise:jumptable", 0
 align 4
 // maybe_record_cb_field(arg0=mod_idx, arg1=sname, arg2=fname, arg3=off, arg4=file, arg5=line)
 maybe_record_cb_field:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -819,7 +819,7 @@ maybe_record_cb_field:
 align 4
 // contract_satisfies_callback(arg0=fn_ct, arg1=cb_ct) -> ret0=1 if sound, 0 if violated
 contract_satisfies_callback:
-    do portable
+    do
         let fn_ct @ abi.arg0, cb_ct @ abi.arg1, r0 @ abi.ret0
         let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -935,7 +935,7 @@ contract_satisfies_callback:
 align 4
 // lookup_cb_field(arg0=mod_idx, arg1=fname_cstr) -> ret0=CbFieldRec* or 0
 lookup_cb_field:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let mod_idx @ abi.s0, fname @ abi.s1
@@ -977,7 +977,7 @@ align 4
 // find_cb_field_for_expr(arg0=stmt, arg1=expr) -> ret0=CbFieldRec* or 0
 // Iterative DFS over '+' binary expressions (EX_A before EX_B) so stack usage is statically bounded.
 find_cb_field_for_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let stmt @ abi.s0, cur @ abi.s1, top @ abi.s2, stk_base @ abi.s3
@@ -1051,7 +1051,7 @@ find_cb_field_for_expr:
 align 4
 // resolve_cb_field_contract(arg0=CbFieldRec*) -> ret0=ContractDecl* or 0
 resolve_cb_field_contract:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let cbf @ abi.s0
@@ -1077,7 +1077,7 @@ resolve_cb_field_contract:
 align 4
 // cstate_clear_reg_sym(arg0=ContractState*, arg1=gp_mask)
 cstate_clear_reg_sym:
-    do portable
+    do
         let cst @ abi.arg0, mask @ abi.arg1
         let base @ abi.arg2, idx @ abi.arg3, t0 @ abi.t0, z @ abi.t1
         base = cst
@@ -1103,7 +1103,7 @@ cstate_clear_reg_sym:
 align 4
 // cstate_invalidate_slot(arg0=ContractState*, arg1=frame_off)
 cstate_invalidate_slot:
-    do portable
+    do
         let cst @ abi.arg0, foff @ abi.arg1
         let nslots @ abi.arg2, slots @ abi.arg3
         let idx @ abi.arg4, off @ abi.arg5
@@ -1138,7 +1138,7 @@ cstate_invalidate_slot:
 align 4
 // cstate_save_slot(arg0=ContractState*, arg1=frame_off, arg2=reg_num)
 cstate_save_slot:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let cnt @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
         let cst @ abi.s0, foff @ abi.s1, rnum @ abi.s2
@@ -1205,7 +1205,7 @@ cstate_save_slot:
 align 4
 // cstate_try_restore(arg0=ContractState*, arg1=frame_off, arg2=reg_num) -> ret0=1/0
 cstate_try_restore:
-    do portable
+    do
         let cst @ abi.arg0, foff @ abi.arg1, rnum @ abi.arg2
         let cnt @ abi.arg3, nslots @ abi.arg4, idx @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1282,7 +1282,7 @@ cstate_try_restore:
 align 4
 // cstate_copy(arg0=dst, arg1=src) — copies advise.CS_SIZE (864 = 27 * 32) bytes
 cstate_copy:
-    do portable
+    do
         let dst @ abi.arg0, src @ abi.arg1, rem @ abi.arg2, t0 @ abi.t0
         rem = advise.CS_SIZE
         while rem ~= 0 do
@@ -1304,7 +1304,7 @@ cstate_copy:
 align 4
 // cstate_define(arg0=state, arg1=gp_write_mask, arg2=vec_write_mask)
 cstate_define:
-    do portable
+    do
         let cst @ abi.arg0, gpm @ abi.arg1, vecm @ abi.arg2
         let inv @ abi.arg3, t0 @ abi.t0
         t0 = mem64[cst + advise.CS_VAL_GP]
@@ -1336,7 +1336,7 @@ cstate_define:
 align 4
 // cstate_clobber(arg0=state, arg1=gp_mask, arg2=vec_mask)
 cstate_clobber:
-    do portable
+    do
         let cst @ abi.arg0, gpm @ abi.arg1, vecm @ abi.arg2
         let inv @ abi.arg3, t0 @ abi.t0
         inv = gpm
@@ -1368,7 +1368,7 @@ cstate_clobber:
 align 4
 // check_unsp_a64_reads(arg0=state, arg1=Insn*) -> ret0=mask of unspecified registers meaningfully read
 check_unsp_a64_reads:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let cnt @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
         let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
@@ -1420,7 +1420,7 @@ align 4
 // check_unsp_x86_reads(arg0=state, arg1=Insn*) -> ret0=unspecified GPRs read
 // Deferred contract in src/ (calls uncontracted advise.x86_reg_bit)
 check_unsp_x86_reads:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
@@ -1513,7 +1513,7 @@ check_unsp_x86_reads:
 align 4
 // apply_callee_state(arg0=state, arg1=contract) -> ret0=missing input GP, ret1=missing input vectors
 apply_callee_state:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1563,7 +1563,7 @@ apply_callee_state:
 align 4
 // cstate_merge(arg0=dst, arg1=src) -> ret0=changed(1/0), ret1=stack_conflict(1/0)
 cstate_merge:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -1742,7 +1742,7 @@ cstate_merge:
 align 4
 // print_contract_line(arg0=PrintContractLineArgs*)
 print_contract_line:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
         let args @ abi.s0, ctx @ abi.s1, status @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -1818,7 +1818,7 @@ d_s_rp_em:  byte ") ", 0xe2, 0x80, 0x94, " ", 0
 align 4
 // verify_cb_store(arg0=CbFieldRec*, arg1=reg_sym_val) -> ret0=0(ok) / 1(violated) / 2(unproven)
 verify_cb_store:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let cbf @ abi.s0, sval @ abi.s1, cb_ct @ abi.s2
@@ -1872,7 +1872,7 @@ align 4
 // verify_data_item_against_cb(arg0=stmt, arg1=expr, arg2=cb_ct) -> ret0=0(ok)/1(viol)/2(unproven)
 // Deferred contract in src/ (calls uncontracted advise.resolve_expr_to_label_sym, advise.eval_pure_i64)
 verify_data_item_against_cb:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
@@ -1929,7 +1929,7 @@ verify_data_item_against_cb:
 align 4
 // find_cb_field_at_off(arg0=mod_idx, arg1=sname, arg2=off) -> ret0=CbFieldRec* or 0
 find_cb_field_at_off:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let mod_idx @ abi.s0, sname @ abi.s1, off @ abi.s2
@@ -1980,7 +1980,7 @@ align 4
 // cc_push_finding(arg0=PushFindingArgs*)
 // Tail-calls advise.push_finding_rec(pfa->ctx, &pfa->rule).
 cc_push_finding:
-    do portable
+    do
         let pfa @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1
         a1 = pfa
         a1 += 8
@@ -1994,7 +1994,7 @@ align 4
 // callback-annotated data statements (`// advise:callback [mod.]cb_contract`).
 // Deferred contract in src/ (calls uncontracted advise.*).
 check_callback_vtables:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2277,7 +2277,7 @@ check_callback_vtables:
 align 4
 // cc_enqueue_merge(arg0=ContractCheckCtx*, arg1=target_stmt_idx)
 cc_enqueue_merge:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2328,7 +2328,7 @@ align 4
 //   mode 3 = x86 mech call (+8 smax, skips CLOB_FLAGS & sdepth<0 check)
 //   mode 4 = direct tail call (val_err=1, skips HAS_SNET, checks CLOB_FLAGS & sdepth<0)
 cc_apply_call_effects:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2420,7 +2420,7 @@ cc_apply_call_effects:
 align 4
 // cc_do_ret(arg0=ContractCheckCtx*)
 cc_do_ret:
-    do portable
+    do
         let ccc @ abi.arg0, cd @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
         let a2 @ abi.arg2, a3 @ abi.arg3
         cd = mem64[ccc + CCC_CD]
@@ -2481,7 +2481,7 @@ cc_do_ret:
 align 4
 // cc_propagate(arg0=ContractCheckCtx*)
 cc_propagate:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
         let ccc @ abi.s0
@@ -2546,7 +2546,7 @@ align 4
 // Handles AArch64 ret, svc, br, blr, bl, b, conditional branches.
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_a64_ctrl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2864,7 +2864,7 @@ align 4
 // Handles AArch64 stp, ldp, str/strb/strh/stur, ldr/ldrb/ldrh/ldrsw/ldur, ld1/st1, add/sub sp.
 // Deferred contract in src/ (calls uncontracted advise.eval_pure_i64).
 cc_step_a64_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3682,7 +3682,7 @@ align 4
 // Handles general AArch64 flag/dst/adr/mov/pair_chk effects.
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_a64_gen:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3972,7 +3972,7 @@ align 4
 // Handles x86 ret, syscall, call, mech_call, jmp, jcc.
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_x86_ctrl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4250,7 +4250,7 @@ align 4
 // and mov/movdqu/movdqa/movups/movaps (callback store check + rsp spill/restore).
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_x86_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4798,7 +4798,7 @@ align 4
 // Handles general x86 SIMD and GP flags/dst/reg_sym effects.
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_x86_gen:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5121,7 +5121,7 @@ align 4
 // Handles indirect jump-table annotation (`// advise:jumptable [mod.]tbl`).
 // Deferred contract in src/ (calls uncontracted advise.resolve_expr_to_label_sym).
 cc_try_jumptable:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5366,7 +5366,7 @@ align 4
 // Evaluates contract result after worklist completion and emits line + finding.
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_eval_and_report:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5813,7 +5813,7 @@ align 4
 // check_contracts(arg0=AdviseCtx*)
 // Deferred contract in src/ (calls uncontracted advise.*).
 check_contracts:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1

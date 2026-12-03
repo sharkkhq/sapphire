@@ -22,7 +22,7 @@ contract make_node
 end
 
 make_node:
-    do portable
+    do
         let kind_in @ abi.arg0, line_in @ abi.arg1, file_in @ abi.arg2
         let saved_kind @ abi.s0, saved_line @ abi.s1
         let alloc_sz @ abi.arg0, node @ abi.ret0
@@ -41,7 +41,7 @@ make_node:
     end
 
 alloc_node:
-    do portable
+    do
         let res @ abi.ret0
         if_arch aarch64
             adr @res, node_pool

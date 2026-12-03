@@ -663,7 +663,7 @@ done
 echo "=== 9. Cross-Arch Construct Invariants Parity (Leaks 1..7) ==="
 cat > "$TMP/xarch_mdisp.asm" <<'ASM'
 f:
-    do portable
+    do
         let p @ abi.arg0, r @ abi.ret0
         r = mem64[p + 257]
         ret
@@ -671,7 +671,7 @@ f:
 ASM
 cat > "$TMP/xarch_smem_disp.asm" <<'ASM'
 f:
-    do portable
+    do
         let r @ abi.ret0
         frame locals(b: u8[512]), align 16
             r = mem64[stack + 260]
@@ -681,7 +681,7 @@ f:
 ASM
 cat > "$TMP/xarch_astk_rng.asm" <<'ASM'
 f:
-    do portable
+    do
         let p @ abi.ret0
         frame locals(b: u8[8192]), align 16
             addr_stack @p, 4097
@@ -691,7 +691,7 @@ f:
 ASM
 cat > "$TMP/xarch_frame_sz.asm" <<'ASM'
 f:
-    do portable
+    do
         frame locals(b: u8[5000]), align 16
         end
         ret
@@ -699,7 +699,7 @@ f:
 ASM
 cat > "$TMP/xarch_match_imm.asm" <<'ASM'
 f:
-    do portable
+    do
         let x @ abi.arg0
         match x
         when 5000 then
@@ -709,7 +709,7 @@ f:
 ASM
 cat > "$TMP/xarch_unary_alias.asm" <<'ASM'
 f:
-    do portable
+    do
         let a @ abi.arg0, r @ abi.ret0
         r = -a
         ret
@@ -717,7 +717,7 @@ f:
 ASM
 cat > "$TMP/xarch_bin_alias.asm" <<'ASM'
 f:
-    do portable
+    do
         let a @ abi.arg0, r @ abi.ret0
         r = a + 1
         ret
@@ -725,7 +725,7 @@ f:
 ASM
 cat > "$TMP/xarch_nonex_arm.asm" <<'ASM'
 f:
-    do portable
+    do
         if_arch aarch64
             nop
         end
@@ -734,7 +734,7 @@ f:
 ASM
 cat > "$TMP/xarch_inact_at.asm" <<'ASM'
 f:
-    do portable
+    do
         let a @ abi.arg0
         if_arch x86
             nop
@@ -746,11 +746,11 @@ f:
 ASM
 cat > "$TMP/xarch_label_do.asm" <<'ASM'
 if_arch aarch64
-foo: do portable
+foo: do
     ret
 end
 end
-bar: do portable
+bar: do
     ret
 end
 ASM

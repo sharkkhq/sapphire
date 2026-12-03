@@ -1,6 +1,6 @@
 // Negative: invoke_ind inside portable frame without align 16
 fn:
-    do portable
+    do
         let target @ abi.arg0
         frame save abi.lr
             invoke_ind @target

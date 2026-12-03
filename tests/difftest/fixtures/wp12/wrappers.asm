@@ -2,7 +2,7 @@
 
 align 4
 _wp12_init_arena:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -50,7 +50,7 @@ _wp12_init_arena:
 
 // Copy ST_OUT_BUF (clamped to cap) into dst, return copied len
 _wp12_copy_out:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let a2 @ abi.arg2, a3 @ abi.arg3
         assert_distinct a0, a1, a2, a3, t0, t1
@@ -71,7 +71,7 @@ _wp12_copy_out:
 
 // w_add_lookup_const(a0=fid, a1=name, a2=val, a3=qfid, a4=qname, a5=out[16]) -> r0=found
 w_add_lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -101,7 +101,7 @@ w_add_lookup_const:
 
 // w_buf_cstr(a0=dst, a1=cstr) -> r0=len
 w_buf_cstr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, s_dst @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_dst = a0
@@ -113,7 +113,7 @@ w_buf_cstr:
 
 // w_buf_u64(a0=dst, a1=val) -> r0=len
 w_buf_u64:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, s_dst @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_dst = a0
@@ -125,7 +125,7 @@ w_buf_u64:
 
 // w_buf_hex(a0=dst, a1=val) -> r0=len
 w_buf_hex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, s_dst @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_dst = a0
@@ -137,7 +137,7 @@ w_buf_hex:
 
 // w_parse_save_reg(a0=arch, a1=name, a2=out[16]) -> r0=rnum
 w_parse_save_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1, s_out @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -153,7 +153,7 @@ w_parse_save_reg:
 
 // w_parse_mech_gp_reg(a0=arch, a1=name, a2=out[24]) -> r0=ok
 w_parse_mech_gp_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, s_out @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -170,7 +170,7 @@ w_parse_mech_gp_reg:
 
 // w_format_tok_span(a0=src, a1=cap, a2=out_buf) -> r0=ok
 w_format_tok_span:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let s_src @ abi.s0, s_cap @ abi.s1, s_out @ abi.s2
@@ -201,7 +201,7 @@ w_format_tok_span:
 
 // w_try_eval_const_quiet(a0=src, a1=out[24]) -> r0=ok
 w_try_eval_const_quiet:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let s_src @ abi.s0, s_out @ abi.s1
@@ -237,7 +237,7 @@ w_try_eval_const_quiet:
 // w_emit_helpers(a0=which, a1=arch, a2=out_buf[256]) -> r0=out_len
 // which: 0=emit_synth_str, 1=pair_off, 2=pair_pre, 3=pair_post, 4=single, 5=pfx_u64, 6=pfx_str, 7=xmm_st0, 8=xmm_st16, 9=xmm_ld0, 10=xmm_ld16
 w_emit_helpers:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0
@@ -340,7 +340,7 @@ w_emit_helpers:
 
 // w_proepi(a0=arch, a1=is_epi, a2=fr_in, a3=out_buf[512]) -> r0=out_len
 w_proepi:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
@@ -372,7 +372,7 @@ w_proepi:
 
 // w_parse_open(a0=arch, a1=abi, a2=bits, a3=is_port, a4=src, a5=out_buf[512]) -> r0=ok
 w_parse_open:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
@@ -468,7 +468,7 @@ w_parse_open:
 
 // w_mech(a0=arch, a1=out_fmt, a2=bits, a3=src, a4=out_buf[512]) -> r0=handled
 w_mech:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0

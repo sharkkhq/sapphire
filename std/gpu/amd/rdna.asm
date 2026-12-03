@@ -265,7 +265,7 @@ region text, align=4
 
 // rdna_push(arg0=RdnaOut*, arg1=dword) -> ret0=1 ok / 0 overflow
 rdna_push:
-    do portable
+    do
         let out_p @ abi.arg0, dw @ abi.arg1
         let cnt @ abi.arg2, tmp @ abi.arg3, ptr @ abi.arg4, res @ abi.ret0
         cnt = mem64[out_p + RdnaOut.count]
@@ -308,7 +308,7 @@ rdna_push:
 // rdna_push2(arg0=RdnaOut*, arg1=lo, arg2=hi) -> ret0=1 ok / 0 overflow
 // Emits one 8-byte (2-dword) instruction.
 rdna_push2:
-    do portable
+    do
         let out_p @ abi.arg0, lo @ abi.arg1, hi @ abi.arg2
         let cnt @ abi.arg3, next_cnt @ abi.arg4, ptr @ abi.arg5, res @ abi.ret0
         cnt = mem64[out_p + RdnaOut.count]
@@ -354,7 +354,7 @@ rdna_push2:
 // rdna_push_pair(arg0=RdnaOut*, arg1=insn0, arg2=insn1) -> ret0=1 ok / 0 overflow
 // Emits two consecutive 4-byte instructions with distinct provenance entries.
 rdna_push_pair:
-    do portable
+    do
         let out_p @ abi.arg0, insn0 @ abi.arg1, insn1 @ abi.arg2
         let cnt @ abi.arg3, next_cnt @ abi.arg4, ptr @ abi.arg5, res @ abi.ret0
         cnt = mem64[out_p + RdnaOut.count]
@@ -404,7 +404,7 @@ rdna_push_pair:
 
 // rdna_reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
 rdna_reg_push:
-    do portable
+    do
         let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
         let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
         if sink == 0 then
@@ -434,7 +434,7 @@ rdna_reg_push:
 // rdna_enc_vop1(arg0=op, arg1=vdst, arg2=src0_9bit) -> ret0=dword
 // 0x7e000000 | ((vdst & 0xff) << 17) | ((op & 0xff) << 9) | (src0 & 0x1ff)
 rdna_enc_vop1:
-    do portable
+    do
         let op @ abi.arg0, vdst @ abi.arg1, src0 @ abi.arg2, res @ abi.ret0
         res:32 = op:32
         res:32 &= 0xff
@@ -451,7 +451,7 @@ rdna_enc_vop1:
 // rdna_enc_vop2(arg0=op, arg1=vdst, arg2=src0_9bit, arg3=vsrc1) -> ret0=dword
 // ((op & 0x3f) << 25) | ((vdst & 0xff) << 17) | ((vsrc1 & 0xff) << 9) | (src0 & 0x1ff)
 rdna_enc_vop2:
-    do portable
+    do
         let op @ abi.arg0, vdst @ abi.arg1, src0 @ abi.arg2, vsrc1 @ abi.arg3, res @ abi.ret0
         res:32 = op:32
         res:32 &= 0x3f
@@ -471,7 +471,7 @@ rdna_enc_vop2:
 // lo = 0xd4000000 | ((op10 & 0x3ff) << 16) | ((sdst & 0x7f) << 8) | (vdst & 0xff)
 // hi = ((src2 & 0x1ff) << 18) | ((src1 & 0x1ff) << 9) | (src0 & 0x1ff)
 rdna_enc_vop3:
-    do portable
+    do
         let op10 @ abi.arg0, vdst @ abi.arg1, sdst @ abi.arg2
         let src0 @ abi.arg3, src1 @ abi.arg4, src2 @ abi.arg5
         let lo @ abi.t0, hi @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
@@ -502,7 +502,7 @@ rdna_enc_vop3:
 // Encodes GFX10/GFX11 Wave32 v_cmp_*_e32 vcc_lo, vA, vB:
 //   0x7c000000 | (opc8 << 17) | ((vB & 0xff) << 9) | (0x100 + (vA & 0xff))
 rdna_enc_vcmp:
-    do portable
+    do
         let cmp_op @ abi.arg0, cmptype @ abi.arg1, va @ abi.arg2, vb @ abi.arg3, gen @ abi.arg4
         let base_op @ abi.arg5, sub_op @ abi.t0, res @ abi.ret0
         if cmp_op:32 == 0 then
@@ -568,7 +568,7 @@ rdna_enc_vcmp:
 
 // rdna_inline_imm(arg0=imm32) -> ret0=src9 (hardware inline constant 0..64, -1..-16, +/-0.5/1/2/4, INV_2PI, or RDNA_SRC_LIT32)
 rdna_inline_imm:
-    do portable
+    do
         let imm @ abi.arg0, tmp @ abi.arg1, res @ abi.ret0
         if imm:32 <=u 64 then
             res:32 = imm:32
@@ -636,7 +636,7 @@ rdna_inline_imm:
 // rdna_emit_mov_imm(arg0=RdnaOut*, arg1=vdst, arg2=imm32) -> ret0=1 ok / 0 fail
 // Encodes RDNA 2/3 inline constants (0..64, -1..-16, +/-0.5/1.0/2.0/4.0, INV_2PI) as 4-byte VOP1!
 rdna_emit_mov_imm:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
             let out_p @ abi.s0, imm_v @ abi.s1, vdst_v @ abi.s2
@@ -669,7 +669,7 @@ rdna_emit_mov_imm:
 //   v_add_co_u32    vScr0,   vcc_lo, s[buf_id*2],   vOff
 //   v_add_co_ci_u32 vScr0+1, vcc_lo, s[buf_id*2+1], 0, vcc_lo
 rdna_emit_buf_addr:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
             let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0
@@ -731,7 +731,7 @@ rdna_emit_buf_addr:
 // rdna_patch_branch(arg0=RdnaOut*, arg1=branch_dw_idx, arg2=target_dw_idx) -> ret0=1 ok / 0 range error
 // Patches low 16 bits of SOPP branch at branch_dw_idx with simm16 = target - (branch + 1).
 rdna_patch_branch:
-    do portable
+    do
         let out_p @ abi.arg0, br_idx @ abi.arg1, tgt_idx @ abi.arg2
         let rel @ abi.arg3, tmp @ abi.arg4, insn_w @ abi.arg5, res @ abi.ret0
         rel = tgt_idx
@@ -759,7 +759,7 @@ rdna_patch_branch:
 
 // rdna_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
 rdna_lower_shader_ir:
-    do portable
+    do
         let gen @ abi.arg4, prov @ abi.arg5
         gen:32 = RDNA_GEN_2
         prov = 0
@@ -768,7 +768,7 @@ rdna_lower_shader_ir:
 
 // rdna3_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
 rdna3_lower_shader_ir:
-    do portable
+    do
         let gen @ abi.arg4, prov @ abi.arg5
         gen:32 = RDNA_GEN_3
         prov = 0
@@ -777,7 +777,7 @@ rdna3_lower_shader_ir:
 
 // rdna_lower_shader_ir_gen(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen) -> ret0=1/0
 rdna_lower_shader_ir_gen:
-    do portable
+    do
         let prov @ abi.arg5
         prov = 0
         tail_invoke rdna_lower_shader_ir_prov
@@ -785,7 +785,7 @@ rdna_lower_shader_ir_gen:
 
 // rdna_lower_shader_ir_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 rdna_lower_shader_ir_prov:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, tmp0: u32, tmp1: u32, tmp2: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1

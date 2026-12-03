@@ -101,7 +101,7 @@ contract resolve_sym
 end
 align 4
 resolve_sym:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0
@@ -114,7 +114,7 @@ expect_eol:
 place_priv_label:
 define_user_label:
 reset_const_caches:
-    do portable
+    do
         ret
     end
 is_directive:
@@ -125,7 +125,7 @@ cur_stmt_count:
 cur_stmt_ptr:
 stmt_ptr:
 reg_ptr:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

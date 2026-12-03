@@ -272,7 +272,7 @@ align 4
 
 // add_inc_dir(arg0=dir_cstr)
 add_inc_dir:
-    do portable
+    do
         let a0 @ abi.arg0
         let r0 @ abi.ret0
         let arr @ abi.t0
@@ -301,7 +301,7 @@ add_inc_dir:
 align 4
 // add_cli_define(arg0=spec "NAME" or "NAME=VAL") -> ret0=1/0
 add_cli_define:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -448,7 +448,7 @@ add_cli_define:
 align 4
 // find_cli_define(arg0=name) -> (ret0=lo, arg1=hi, arg2=found(1/0))
 find_cli_define:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -497,7 +497,7 @@ find_cli_define:
 align 4
 // make_tag_variant_path(arg0=path, arg1=tag4_cstr("_abi"|"_gpu"), arg2=val_cstr) -> ret0=variant_path or 0
 make_tag_variant_path:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -661,7 +661,7 @@ s_tag_gpu: byte "_gpu", 0
 align 4
 // make_gpu_abi_combo_path(arg0=rel, arg1=gpu_name, arg2=abi_name) -> ret0=combo_path or 0
 make_gpu_abi_combo_path:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -745,7 +745,7 @@ make_gpu_abi_combo_path:
 align 4
 // probe_dir_variants(arg0=dir_or_0, arg1=cands_ptr(4x ptr)) -> (ret0=found_path or 0, ret1=is_variant(0/1))
 probe_dir_variants:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -793,7 +793,7 @@ probe_dir_variants:
 align 4
 // build_variant_cands(arg0=rel, arg1=cands_ptr(4x u64))
 build_variant_cands:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -840,7 +840,7 @@ align 4
 // match_ns_prefix(arg0=rel) -> (ret0=base_dir_or_0, ret1=sub_rel_or_flag)
 // Returns (base_dir, sub_rel) on std/ or <pkg>/ match, (0, -1) on dotdot escape, (0, 0) otherwise.
 match_ns_prefix:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -939,7 +939,7 @@ match_ns_prefix:
 align 4
 // resolve_inc_path(arg0=cur_file, arg1=rel) -> (ret0=resolved_path, ret1=logical_path_or_0)
 resolve_inc_path:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -1059,7 +1059,7 @@ resolve_inc_path:
 align 4
 // is_cmp_op(arg0=tok_kind) -> ret0=1/0
 is_cmp_op:
-    do portable
+    do
         let kind @ abi.arg0
         let res @ abi.ret0
         if kind == kyogre.TOK_EQEQ then
@@ -1093,7 +1093,7 @@ is_cmp_op:
 align 4
 // eval_cmp_i128(arg0=a.lo, arg1=a.hi, arg2=op, arg3=b.lo, arg4=b.hi) -> ret0=1/0
 eval_cmp_i128:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1160,7 +1160,7 @@ eval_cmp_i128:
 align 4
 // eval_arch_cond(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=cur_bits, arg5=line) -> ret0=1/0
 eval_arch_cond:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1297,7 +1297,7 @@ eval_arch_cond:
 align 4
 // eval_abi_cond(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=line) -> ret0=1/0
 eval_abi_cond:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1379,7 +1379,7 @@ eval_abi_cond:
 align 4
 // eval_gpu_cond(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=line) -> ret0=1/0
 eval_gpu_cond:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1450,7 +1450,7 @@ eval_gpu_cond:
 align 4
 // eval_const_cond(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=mod_idx, arg5=cur_scope) -> ret0=1/0
 eval_const_cond:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1549,7 +1549,7 @@ eval_const_cond:
 align 4
 // is_end_closed_opener(arg0=word, arg1=next_is_eol) -> ret0=1/0
 is_end_closed_opener:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -1657,7 +1657,7 @@ is_end_closed_opener:
 align 4
 // add_const_int(arg0=AddConstIntArgs*)
 add_const_int:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -1709,7 +1709,7 @@ add_const_int:
 align 4
 // lookup_prim_type(arg0=type_name, arg1=cur_bits) -> ret0=size (1/2/4/8, or 0 if not primitive)
 lookup_prim_type:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -1786,7 +1786,7 @@ align 8
 align 4
 // parse_struct_decl(arg0=DeclBlockArgs*)
 parse_struct_decl:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2431,7 +2431,7 @@ parse_struct_decl:
 align 4
 // parse_enum_decl(arg0=DeclBlockArgs*)
 parse_enum_decl:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2664,7 +2664,7 @@ parse_enum_decl:
 align 4
 // record_assert(arg0=RecordAssertArgs*)
 record_assert:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2788,7 +2788,7 @@ record_assert:
 align 4
 // validate_asserts()
 validate_asserts:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -2899,7 +2899,7 @@ align 4
 // ---- Region Lookup & Emission Helpers ----
 // find_region(arg0=mod_idx, arg1=name) -> ret0=rid or -1
 find_region:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -2938,7 +2938,7 @@ find_region:
 align 4
 // find_or_create_region(arg0=mod_idx, arg1=name) -> ret0=rid
 find_or_create_region:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let r0 @ abi.ret0
@@ -2977,7 +2977,7 @@ find_or_create_region:
 align 4
 // emit_region_into_current(arg0=rid)
 emit_region_into_current:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3316,7 +3316,7 @@ emit_region_into_current:
 align 4
 // parse_reserve_type(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=mod) -> (ret0=size, arg1=align, arg2=ok)
 parse_reserve_type:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3491,7 +3491,7 @@ parse_reserve_type:
 align 4
 // bind_region_params(arg0=BindRegionParamsArgs*) -> ret0=ok(1/0)
 bind_region_params:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3668,7 +3668,7 @@ bind_region_params:
 align 4
 // parse_region_params(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file) -> (ret0=params, ret1=count)
 parse_region_params:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2
@@ -3841,7 +3841,7 @@ align 4
 // parse_region_attrs(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=mod_idx, arg5=cur_scope)
 //   -> (ret0=ok, arg1=reqs_mask, arg2=align_val, arg3=has_attrs, arg4=elf_attrs, arg5=addr_expr)
 parse_region_attrs:
-    do portable
+    do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
         let a2 @ abi.arg2

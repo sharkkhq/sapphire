@@ -13,7 +13,7 @@ contract write_object
 end
 align 4
 write_object:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 1
         ret

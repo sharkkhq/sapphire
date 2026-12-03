@@ -24,7 +24,7 @@ end
 
 align 4
 parse_vlist:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -32,7 +32,7 @@ parse_vlist:
 
 align 4
 parse_vreg_suffix:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -40,7 +40,7 @@ parse_vreg_suffix:
 
 align 4
 try_encode:
-    do portable
+    do
         let r0 @ abi.ret0, r_ok @ abi.arg1, r_word @ abi.arg2
         assert_distinct r0, r_ok
         assert_distinct r0, r_word

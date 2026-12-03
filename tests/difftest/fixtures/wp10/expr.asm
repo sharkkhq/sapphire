@@ -10,7 +10,7 @@ contract eval
 end
 align 4
 eval:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
         t0 = a0

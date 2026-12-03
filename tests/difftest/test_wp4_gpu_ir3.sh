@@ -78,107 +78,107 @@ export k_ir3_lower_prov
 
 region text, alloc, exec, align=16
 k_shir_init:
-    do portable
+    do
         tail_invoke shir.shir_init
     end
 k_shir_emit:
-    do portable
+    do
         tail_invoke shir.shir_emit
     end
 k_shir_mov_imm:
-    do portable
+    do
         tail_invoke shir.shir_mov_imm
     end
 k_shir_mov_reg:
-    do portable
+    do
         tail_invoke shir.shir_mov_reg
     end
 k_shir_mov_uniform:
-    do portable
+    do
         tail_invoke shir.shir_mov_uniform
     end
 k_shir_mov_sys:
-    do portable
+    do
         tail_invoke shir.shir_mov_sys
     end
 k_shir_binop:
-    do portable
+    do
         tail_invoke shir.shir_binop
     end
 k_shir_immop:
-    do portable
+    do
         tail_invoke shir.shir_immop
     end
 k_shir_store_u32:
-    do portable
+    do
         tail_invoke shir.shir_store_u32
     end
 k_shir_load_u32:
-    do portable
+    do
         tail_invoke shir.shir_load_u32
     end
 k_shir_end:
-    do portable
+    do
         tail_invoke shir.shir_end
     end
 k_shir_unop:
-    do portable
+    do
         tail_invoke shir.shir_unop
     end
 k_shir_fma:
-    do portable
+    do
         tail_invoke shir.shir_fma
     end
 k_shir_if:
-    do portable
+    do
         tail_invoke shir.shir_if
     end
 k_shir_else:
-    do portable
+    do
         tail_invoke shir.shir_else
     end
 k_shir_endif:
-    do portable
+    do
         tail_invoke shir.shir_endif
     end
 k_shir_while_begin:
-    do portable
+    do
         tail_invoke shir.shir_while_begin
     end
 k_shir_while_cond:
-    do portable
+    do
         tail_invoke shir.shir_while_cond
     end
 k_shir_while_end:
-    do portable
+    do
         tail_invoke shir.shir_while_end
     end
 k_shir_bary_f:
-    do portable
+    do
         tail_invoke shir.shir_bary_f
     end
 k_shir_set_stage:
-    do portable
+    do
         tail_invoke shir.shir_set_stage
     end
 k_shir_sample_tex2d:
-    do portable
+    do
         tail_invoke shir.shir_sample_tex2d
     end
 k_shir_prov_push:
-    do portable
+    do
         tail_invoke shir.shir_prov_push
     end
 k_shir_reg_push:
-    do portable
+    do
         tail_invoke shir.shir_reg_push
     end
 k_ir3_lower:
-    do portable
+    do
         tail_invoke ir3.ir3_lower_shader_ir
     end
 k_ir3_lower_prov:
-    do portable
+    do
         tail_invoke ir3.ir3_lower_shader_ir_prov
     end
 emit shir.text

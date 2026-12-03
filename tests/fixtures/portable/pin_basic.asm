@@ -10,7 +10,7 @@ contract pin_demo
 end
 
 pin_demo:
-    do portable
+    do
         let idx @ abi.arg0, tmp @ abi.t0, res @ abi.ret0
         assert_distinct state, idx
         res = mem64[state + 8]

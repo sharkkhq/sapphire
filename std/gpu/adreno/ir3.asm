@@ -317,7 +317,7 @@ region text, align=4
 
 // ir3_push(arg0=Ir3Out*, arg1=insn64) -> ret0=1 ok / 0 overflow
 ir3_push:
-    do portable
+    do
         let out_p @ abi.arg0, insn @ abi.arg1
         let cnt @ abi.arg2, tmp @ abi.arg3, ptr @ abi.arg4, res @ abi.ret0
         cnt = mem64[out_p + Ir3Out.count]
@@ -359,7 +359,7 @@ ir3_push:
 
 // ir3_reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
 ir3_reg_push:
-    do portable
+    do
         let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
         let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
         if sink == 0 then
@@ -388,7 +388,7 @@ ir3_reg_push:
 
 // ir3_enc_nop(arg0=rpt(0..7), arg1=sy(0/1), arg2=ss(0/1)) -> ret0=insn64
 ir3_enc_nop:
-    do portable
+    do
         let rpt @ abi.arg0, sy_bit @ abi.arg1, ss_bit @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         acc = rpt
         acc &= 7
@@ -405,7 +405,7 @@ ir3_enc_nop:
 
 // ir3_enc_end() -> ret0=insn64 (cat0, opc=6)
 ir3_enc_end:
-    do portable
+    do
         let res @ abi.ret0
         movi @res, 6 << 55
         ret
@@ -413,7 +413,7 @@ ir3_enc_end:
 
 // ir3_enc_jp_nop() -> ret0=insn64 ((jp)nop: bit 59 = join/reconvergence point)
 ir3_enc_jp_nop:
-    do portable
+    do
         let res @ abi.ret0
         movi @res, 1 << 59
         ret
@@ -421,7 +421,7 @@ ir3_enc_jp_nop:
 
 // ir3_enc_br(arg0=inv1(0/1), arg1=signed_off32) -> ret0=insn64 (cat0 br [!]p0.x, #off)
 ir3_enc_br:
-    do portable
+    do
         let inv1 @ abi.arg0, off_v @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         off_v:32 = off_v:32             // zero-extend 32-bit signed delta
         inv1 &= 1
@@ -435,7 +435,7 @@ ir3_enc_br:
 
 // ir3_enc_jump(arg0=signed_off32) -> ret0=insn64 (cat0 jump #off)
 ir3_enc_jump:
-    do portable
+    do
         let off_v @ abi.arg0, acc @ abi.arg1, res @ abi.ret0
         off_v:32 = off_v:32             // zero-extend 32-bit signed delta
         movi @acc, 2 << 55
@@ -447,7 +447,7 @@ ir3_enc_jump:
 // ir3_enc_cov(arg0=dst_gpr, arg1=src_gpr, arg2=src_type, arg3=dst_type) -> ret0=insn64 (cat1 cov)
 // Uses IEEE-754 ROUND_EVEN (bit 55 = 1) when converting int->f32, ROUND_ZERO (0) for f32->int.
 ir3_enc_cov:
-    do portable
+    do
         let dst_g @ abi.arg0, src_g @ abi.arg1, src_t @ abi.arg2, dst_t @ abi.arg3
         let acc @ abi.arg4, res @ abi.ret0
         dst_g &= 0xff
@@ -472,7 +472,7 @@ ir3_enc_cov:
 
 // ir3_enc_mad_f32(arg0=dst_gpr, arg1=src1_gpr, arg2=src2_gpr, arg3=src3_gpr) -> ret0=insn64 (cat3 mad.f32)
 ir3_enc_mad_f32:
-    do portable
+    do
         let dst_g @ abi.arg0, s1_g @ abi.arg1, s2_g @ abi.arg2, s3_g @ abi.arg3
         let acc @ abi.arg4, res @ abi.ret0
         dst_g &= 0xff
@@ -493,7 +493,7 @@ ir3_enc_mad_f32:
 
 // ir3_enc_sel_b32(arg0=dst_gpr, arg1=src1_true, arg2=src2_cond, arg3=src3_false) -> ret0=insn64 (cat3 sel.b32: cond!=0 ? src1 : src3)
 ir3_enc_sel_b32:
-    do portable
+    do
         let dst_g @ abi.arg0, s1_g @ abi.arg1, s2_g @ abi.arg2, s3_g @ abi.arg3
         let acc @ abi.arg4, res @ abi.ret0
         dst_g &= 0xff
@@ -514,7 +514,7 @@ ir3_enc_sel_b32:
 
 // ir3_enc_cat4(arg0=opc, arg1=dst_gpr, arg2=src_multisrc) -> ret0=insn64 (cat4 SFU, FULL=1)
 ir3_enc_cat4:
-    do portable
+    do
         let opc @ abi.arg0, dst_g @ abi.arg1, src_m @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         opc &= 0x3f
         dst_g &= 0xff
@@ -531,7 +531,7 @@ ir3_enc_cat4:
 
 // ir3_enc_mov_imm(arg0=dst_regid, arg1=imm32) -> ret0=insn64 (cat1 mov.u32u32 imm)
 ir3_enc_mov_imm:
-    do portable
+    do
         let dst_g @ abi.arg0, imm_v @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         imm_v:32 = imm_v:32             // zero-extend imm32
         dst_g &= 0xff
@@ -545,7 +545,7 @@ ir3_enc_mov_imm:
 
 // ir3_enc_mov_const(arg0=dst_regid, arg1=const_regid) -> ret0=insn64 (cat1 mov.u32u32 const)
 ir3_enc_mov_const:
-    do portable
+    do
         let dst_g @ abi.arg0, cslot @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
         cslot &= 0x7ff
@@ -559,7 +559,7 @@ ir3_enc_mov_const:
 
 // ir3_enc_mov_gpr(arg0=dst_regid, arg1=src_regid) -> ret0=insn64 (cat1 mov.u32u32 gpr)
 ir3_enc_mov_gpr:
-    do portable
+    do
         let dst_g @ abi.arg0, src_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
         src_g &= 0xff
@@ -574,7 +574,7 @@ ir3_enc_mov_gpr:
 // ir3_enc_cat2(arg0=op, arg1=cond, arg2=dst_regid, arg3=multisrc1, arg4=multisrc2) -> ret0=insn64
 // Full 32-bit cat2 ALU instruction (FULL=1 at bit 52).
 ir3_enc_cat2:
-    do portable
+    do
         let opc @ abi.arg0, cond_v @ abi.arg1, dst_g @ abi.arg2, ms1 @ abi.arg3, ms2 @ abi.arg4
         let acc @ abi.arg5, res @ abi.ret0
         opc &= 0x3f
@@ -599,7 +599,7 @@ ir3_enc_cat2:
 // ir3_enc_stg_u32(arg0=base_gpr_pair, arg1=val_gpr) -> ret0=insn64
 // Plain stg.u32 g[r{base}+0], r{val}, 1 (verified on Adreno X1-85).
 ir3_enc_stg_u32:
-    do portable
+    do
         let base_g @ abi.arg0, val_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         base_g &= 0xff
         val_g &= 0xff
@@ -615,7 +615,7 @@ ir3_enc_stg_u32:
 // ir3_enc_ldg_u32(arg0=dst_gpr, arg1=base_gpr_pair) -> ret0=insn64
 // Plain ldg.u32 r{dst}, g[r{base}+0], 1 (cat6, opc=0, imm offset=0, size=1).
 ir3_enc_ldg_u32:
-    do portable
+    do
         let dst_g @ abi.arg0, base_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
         base_g &= 0xff
@@ -631,7 +631,7 @@ ir3_enc_ldg_u32:
 // ir3_enc_ldl_u32(arg0=dst_gpr, arg1=addr_gpr) -> ret0=insn64
 // Load 32-bit word from workgroup shared local memory: ldl.u32 r{dst}, l[r{addr}+0], 1 (cat6, opc=1).
 ir3_enc_ldl_u32:
-    do portable
+    do
         let dst_g @ abi.arg0, addr_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         dst_g &= 0xff
         addr_g &= 0xff
@@ -647,7 +647,7 @@ ir3_enc_ldl_u32:
 // ir3_enc_stl_u32(arg0=addr_gpr, arg1=val_gpr) -> ret0=insn64
 // Store 32-bit word to workgroup shared local memory: stl.u32 l[r{addr}+0], r{val}, 1 (cat6, opc=4).
 ir3_enc_stl_u32:
-    do portable
+    do
         let addr_g @ abi.arg0, val_g @ abi.arg1, acc @ abi.arg2, res @ abi.ret0
         addr_g &= 0xff
         val_g &= 0xff
@@ -663,7 +663,7 @@ ir3_enc_stl_u32:
 // ir3_enc_fence_glrw() -> ret0=insn64
 // (sy)fence.g.l.r.w (cat7, opc=1, SY=1, G|L|R|W=0xf, bit49=1).
 ir3_enc_fence_glrw:
-    do portable
+    do
         let res @ abi.ret0
         movi @res, (7 << 61) | (1 << 60) | (1 << 55) | (0xf << 51) | (1 << 49)
         ret
@@ -672,7 +672,7 @@ ir3_enc_fence_glrw:
 // ir3_enc_bar_glrw() -> ret0=insn64
 // (sy)bar.g.l.r.w (cat7, opc=0, SY=1, G|L|R|W=0xf, bit49=1).
 ir3_enc_bar_glrw:
-    do portable
+    do
         let res @ abi.ret0
         movi @res, (7 << 61) | (1 << 60) | (0xf << 51) | (1 << 49)
         ret
@@ -681,7 +681,7 @@ ir3_enc_bar_glrw:
 // ir3_enc_atomic_g_add_u32(arg0=dst_gpr, arg1=addr64_pair, arg2=val_gpr) -> ret0=insn64
 // atomic.g.add.untyped.1d.u32.1.g r{dst}, r{addr64}, r{val} (cat6, opc=16, G=1, type=u32).
 ir3_enc_atomic_g_add_u32:
-    do portable
+    do
         let dst_g @ abi.arg0, addr_g @ abi.arg1, val_g @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         dst_g &= 0xff
         addr_g &= 0xff
@@ -700,7 +700,7 @@ ir3_enc_atomic_g_add_u32:
 // ir3_enc_bary_f(arg0=dst_gpr, arg1=vpc_slot, arg2=ei) -> ret0=insn64
 // bary.f [(ei)] r{dst}, vpc_slot, r0.x (cat2, opc=57, FULL=1, src1=0x2000|slot, src2=r0.x).
 ir3_enc_bary_f:
-    do portable
+    do
         let dst_g @ abi.arg0, slot_v @ abi.arg1, ei_v @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         dst_g &= 0xff
         slot_v &= 0x3f
@@ -719,7 +719,7 @@ ir3_enc_bary_f:
 // Cat5 sam.f32 (xyzw)r{dst}, r{src1}, s#{idx}, t#{idx} (Mesa ir3-cat5.xml: cat=5, opc=3, TYPE_F32=1,
 // WRMASK=0xf, S2EN_BINDLESS=0, FULL=1).
 ir3_enc_sam_f32:
-    do portable
+    do
         let dst_g @ abi.arg0, uv_g @ abi.arg1, idx_v @ abi.arg2, acc @ abi.arg3, res @ abi.ret0
         dst_g &= 0xff
         uv_g &= 0xff
@@ -740,7 +740,7 @@ ir3_enc_sam_f32:
 // ir3_emit_addr64(arg0=Ir3Out*, arg1=base_cslot, arg2=off_gpr, arg3=scr0_gpr) -> ret0=1 ok / 0 overflow
 // Computes exact 64-bit GPU VA with unsigned 32-bit carry into scr0:scr1:
 ir3_emit_addr64:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
             let res @ abi.ret0
@@ -840,7 +840,7 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(arg0=ShaderIr*, arg1=out_u64_buf, arg2=cap_qwords, arg3=ShaderArtifact*) -> ret0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    do portable
+    do
         let prov_arg @ abi.arg4
         prov_arg = 0
         tail_invoke ir3_lower_shader_ir_prov
@@ -848,7 +848,7 @@ ir3_lower_shader_ir:
 
 // ir3_lower_shader_ir_prov(arg0=ShaderIr*, arg1=out_u64_buf, arg2=cap_qwords, arg3=ShaderArtifact*, arg4=ShaderProvSink*_or_0) -> ret0=1/0
 ir3_lower_shader_ir_prov:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: Ir3Out, cf_stack: u8[512], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32, max_vreg: u32, art_ptr: u64, ops_ptr: u64, op_cnt: u64, op_idx: u64, saw_end: u32, tmp_a: u32, tmp_b: u32, tmp_u64: u64), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
@@ -2344,7 +2344,7 @@ ir3_lower_shader_ir_prov:
 // Lowers extended ops: SH_OP_F16_LO/HI/PACK (53..55), SH_OP_DDX/DDY (56..57), SH_OP_CMP (58),
 // SH_OP_FADD..FRSUB_IMM (59..64), SH_OP_FMAMK/FMAAK/FNMA/FSIN_TURN/FCOS_TURN (65..69).
 ir3_lower_ext_op:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
             let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0

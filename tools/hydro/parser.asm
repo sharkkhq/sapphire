@@ -263,7 +263,7 @@ align 4
 
 // node_ptr(id: arg0) -> ptr: ret0
 node_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
@@ -276,7 +276,7 @@ node_ptr:
 
 // cur_tok() -> tok_ptr: ret0
 cur_tok:
-    do portable
+    do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
@@ -298,7 +298,7 @@ cur_tok:
 
 // peek_kind() -> kind: ret0
 peek_kind:
-    do portable
+    do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
@@ -320,7 +320,7 @@ peek_kind:
 
 // peek_kw() -> kw: ret0 (0 if not TK_KW)
 peek_kw:
-    do portable
+    do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
@@ -347,7 +347,7 @@ peek_kw:
 
 // peek_line() -> line: ret0
 peek_line:
-    do portable
+    do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
@@ -369,7 +369,7 @@ peek_line:
 
 // advance()
 advance:
-    do portable
+    do
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.tok_pos]
         t1 = mem64[state + defs.State.tok_cnt]
@@ -382,7 +382,7 @@ advance:
 
 // skip_semis()
 skip_semis:
-    do portable
+    do
         let r0 @ abi.ret0
         frame save abi.lr, align 16
         .loop:
@@ -397,7 +397,7 @@ skip_semis:
 
 // enter_depth(line: arg0) -> ok: ret0 (1=ok, 0=overflow)
 enter_depth:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         frame save abi.lr, align 16
@@ -418,7 +418,7 @@ enter_depth:
 
 // leave_depth()
 leave_depth:
-    do portable
+    do
         let t0 @ abi.t0
         t0 = mem64[state + defs.State.parse_depth]
         if t0 >u 0 then
@@ -430,7 +430,7 @@ leave_depth:
 
 // alloc_node(kind: arg0, line: arg1) -> id: ret0 (0 on OOM)
 alloc_node:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_kind @ abi.s0, s_line @ abi.s1
@@ -472,7 +472,7 @@ alloc_node:
 
 // expect(kind: arg0, msg: arg1) -> ok: ret0 (1=matched, 0=err)
 expect:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_kind @ abi.s0, s_msg @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -496,7 +496,7 @@ expect:
 
 // expect_kw(kw: arg0, msg: arg1) -> ok: ret0 (1=matched, 0=err)
 expect_kw:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_kw @ abi.s0, s_msg @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -521,7 +521,7 @@ expect_kw:
 // infix_info() -> (prec: ret0, op: ret1)
 // Precedence: or(1), and(2), cmp(3), |(4), ^(5), &(6), <</>>(7), +/-(8), *(9)
 infix_info:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, align 16
@@ -624,7 +624,7 @@ infix_info:
 
 // parse_type() -> node_id: ret0
 parse_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_line @ abi.s0, s_flags @ abi.s1, s_a @ abi.s2, s_b @ abi.s3, s_nid @ abi.s4
@@ -726,7 +726,7 @@ parse_type:
 
 // parse_primary() -> node_id: ret0
 parse_primary:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_line @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2, s_val @ abi.s3, s_nid @ abi.s4
@@ -950,7 +950,7 @@ parse_primary:
 
 // parse_postfix(lhs: arg0) -> node_id: ret0
 parse_postfix:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_lhs @ abi.s0, s_line @ abi.s1, s_nid @ abi.s2, s_head @ abi.s3, s_tail @ abi.s4
@@ -1109,7 +1109,7 @@ parse_postfix:
 
 // parse_expr(min_prec: arg0) -> node_id: ret0
 parse_expr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_min @ abi.s0, s_lhs @ abi.s1, s_line @ abi.s2, s_op @ abi.s3, s_rhs @ abi.s4
@@ -1241,7 +1241,7 @@ parse_expr:
 
 // parse_block() -> block_id: ret0
 parse_block:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_blk @ abi.s0, s_head @ abi.s1, s_tail @ abi.s2, s_st @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -1298,7 +1298,7 @@ parse_block:
 
 // parse_if_stmt(expect_end: arg0, line: arg1) -> if_node_id: ret0
 parse_if_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_end @ abi.s0, s_line @ abi.s1, s_cond @ abi.s2, s_then @ abi.s3, s_else @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -1352,7 +1352,7 @@ parse_if_stmt:
 
 // parse_stmt() -> stmt_id: ret0
 parse_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_line @ abi.s0, s_a @ abi.s1, s_b @ abi.s2, s_c @ abi.s3, s_nid @ abi.s4
@@ -1735,7 +1735,7 @@ parse_stmt:
 
 // parse_func_decl(flags: arg0, line: arg1) -> func_id: ret0
 parse_func_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_flags @ abi.s0, s_line @ abi.s1, s_phead @ abi.s2, s_ptail @ abi.s3, s_nid @ abi.s4
@@ -1917,7 +1917,7 @@ parse_func_decl:
 
 // parse_top_decl() -> decl_id: ret0
 parse_top_decl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_line @ abi.s0, s_a @ abi.s1, s_b @ abi.s2, s_c @ abi.s3, s_nid @ abi.s4
@@ -2248,7 +2248,7 @@ parse_top_decl:
 // ---- Exported Entry Point: parse_module() -> root_node: ret0 (0 on err) ----
 
 parse_module:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_root @ abi.s0, s_head @ abi.s1, s_tail @ abi.s2, s_decl @ abi.s3
@@ -2315,7 +2315,7 @@ parse_module:
 
 // emit_indent(n: arg0)
 emit_indent:
-    do portable
+    do
         let a0 @ abi.arg0
         let s_n @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -2337,7 +2337,7 @@ emit_indent:
 
 // kind_name(kind: arg0) -> cstr: ret0
 kind_name:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == defs.NK_MODULE then
             addr.near @r0, k_module
@@ -2485,7 +2485,7 @@ kind_name:
 
 // dump_list(head_id: arg0, indent: arg1)
 dump_list:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let s_cur @ abi.s0, s_ind @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -2509,7 +2509,7 @@ dump_list:
 
 // dump_ast(node_id: arg0, indent: arg1)
 dump_ast:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
         let s_nid @ abi.s0, s_ind @ abi.s1, s_ptr @ abi.s2, s_kind @ abi.s3, s_nind @ abi.s4

@@ -1,6 +1,6 @@
 // Negative: 32-bit @alias:32 operand in addr.near
 fn:
-    do portable
+    do
         let p @ abi.ret0
         addr.near @p:32, sym
         ret

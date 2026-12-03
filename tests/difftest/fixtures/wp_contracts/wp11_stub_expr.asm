@@ -13,13 +13,13 @@ contract eval
     stack_net 0
 end
 parse:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 eval:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0

@@ -13,7 +13,7 @@ align 4
 // decode_bitmask(arg0=N, arg1=immr, arg2=imms, arg3=reg_bits) -> ret0=ok(1/0), ret1=val
 // Portable implementation matching src/a64_enc.asm:decode_bitmask
 decode_bitmask:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let tmp @ abi.arg4, tmp2 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1

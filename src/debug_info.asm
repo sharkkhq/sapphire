@@ -391,7 +391,7 @@ end
 align 4
 // db_init(db*, cap)
 db_init:
-    do portable
+    do
         let db_in @ abi.arg0, cap_in @ abi.arg1
         let db @ abi.s0, cap @ abi.s1
         let a0 @ abi.arg0, r0 @ abi.ret0
@@ -411,7 +411,7 @@ db_init:
 
 // db_ensure(db*, add)
 db_ensure:
-    do portable
+    do
         let db_in @ abi.arg0, add_in @ abi.arg1
         let len @ abi.arg2, cap @ abi.arg3, need @ abi.arg4
         let db @ abi.s0, cap_s @ abi.s1, newp @ abi.s2
@@ -448,7 +448,7 @@ db_ensure:
 
 // db_u8(db*, val)
 db_u8:
-    do portable
+    do
         let db_in @ abi.arg0, val_in @ abi.arg1
         let db @ abi.s0, val @ abi.s1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -470,7 +470,7 @@ db_u8:
 
 // db_u16(db*, val)
 db_u16:
-    do portable
+    do
         let db_in @ abi.arg0, val_in @ abi.arg1
         let db @ abi.s0, val @ abi.s1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -495,7 +495,7 @@ db_u16:
 
 // db_u32(db*, val)
 db_u32:
-    do portable
+    do
         let db_in @ abi.arg0, val_in @ abi.arg1
         let db @ abi.s0, val @ abi.s1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -522,7 +522,7 @@ db_u32:
 
 // db_u64(db*, val)
 db_u64:
-    do portable
+    do
         let db_in @ abi.arg0, val_in @ abi.arg1
         let db @ abi.s0, val @ abi.s1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -549,7 +549,7 @@ db_u64:
 
 // db_bytes(db*, src, len)
 db_bytes:
-    do portable
+    do
         let db_in @ abi.arg0, src_in @ abi.arg1, len_in @ abi.arg2
         let db @ abi.s0, src @ abi.s1, nbytes @ abi.s2
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -580,7 +580,7 @@ db_bytes:
 
 // db_align8(db*)
 db_align8:
-    do portable
+    do
         let db_in @ abi.arg0
         let db @ abi.s0
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -631,7 +631,7 @@ sha256_iv:
 align 4
 // sha256_compress(state_u32[8], block64, w_u32[64])
 sha256_compress:
-    do portable
+    do
         let h_in @ abi.arg0, blk_in @ abi.arg1, w_in @ abi.arg2
         let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4
         let f @ abi.arg0, g @ abi.arg1, h @ abi.arg2
@@ -847,7 +847,7 @@ sha256_compress:
 
 // sha256_compute(data_ptr, data_len, out32_ptr)
 sha256_compute:
-    do portable
+    do
         let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
         let data @ abi.s0, dlen @ abi.s1, out32 @ abi.s2, off @ abi.s3, pad @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -967,7 +967,7 @@ sha256_compute:
 align 4
 // ensure_exp_init() — ensures ST_EXP_BUF exists with root sentinel at index 0
 ensure_exp_init:
-    do portable
+    do
         let buf @ abi.t0, a0 @ abi.arg0, r0 @ abi.ret0, tmp @ abi.arg1
         buf = mem64[state + kyogre.ST_EXP_BUF]
         if buf == 0 then
@@ -986,7 +986,7 @@ ensure_exp_init:
 
 // push_exp(kind, file_ptr, line, name_ptr, detail) -> old_exp
 push_exp:
-    do portable
+    do
         let k_in @ abi.arg0, f_in @ abi.arg1, l_in @ abi.arg2
         let n_in @ abi.arg3, d_in @ abi.arg4
         let k_s @ abi.s0, f_s @ abi.s1, l_s @ abi.s2, n_s @ abi.s3, d_s @ abi.s4
@@ -1031,7 +1031,7 @@ push_exp:
 
 // pop_exp(old_exp)
 pop_exp:
-    do portable
+    do
         let old_exp @ abi.arg0, p @ abi.t0
         p = mem64[state + kyogre.ST_DEFOGGER_PATH]
         if p ~= 0 then
@@ -1042,7 +1042,7 @@ pop_exp:
 
 // pop_frame_exp() — if current expansion is EXP_FRAME, pop to its parent
 pop_frame_exp:
-    do portable
+    do
         let p @ abi.t0, cur @ abi.t1, buf @ abi.arg0
         let slot @ abi.arg1, val @ abi.arg2
         p = mem64[state + kyogre.ST_DEFOGGER_PATH]
@@ -1068,7 +1068,7 @@ pop_frame_exp:
 // clone_exp_under(orig_exp, new_parent) -> chained_exp
 // Chains orig_exp's ancestor path (up to 16 levels) under new_parent so parent_id < self_id.
 clone_exp_under:
-    do portable
+    do
         let orig_in @ abi.arg0, par_in @ abi.arg1, res @ abi.ret0
         let cur_par @ abi.s0, depth @ abi.s1, walk @ abi.s2, ebuf @ abi.s3
         let ids_p @ abi.arg2, elen @ abi.arg3, ecap @ abi.arg4
@@ -1138,7 +1138,7 @@ clone_exp_under:
 
 // record_frame(ActiveFrame*, mod, scope, file_ptr, open_line)
 record_frame:
-    do portable
+    do
         let fr_in @ abi.arg0, mod_in @ abi.arg1, scp_in @ abi.arg2
         let fil_in @ abi.arg3, lin_in @ abi.arg4
         let fr @ abi.s0, mod_s @ abi.s1, scp_s @ abi.s2, fil_s @ abi.s3, lin_s @ abi.s4
@@ -1235,7 +1235,7 @@ record_frame:
 
 // push_rec_range(addr, foff, size, reg, stmt, flags)
 push_rec_range:
-    do portable
+    do
         let addr_in @ abi.arg0, foff_in @ abi.arg1, sz_in @ abi.arg2
         let reg_in @ abi.arg3, stmt_in @ abi.arg4, flg_in @ abi.arg5
         let addr_s @ abi.s0, foff_s @ abi.s1, sz_s @ abi.s2, reg_s @ abi.s3, stmt_s @ abi.s4
@@ -1300,7 +1300,7 @@ push_rec_range:
 
 // push_rec_resv(vaddr, size, reg, stmt, flags)
 push_rec_resv:
-    do portable
+    do
         let vaddr_in @ abi.arg0, sz_in @ abi.arg1, reg_in @ abi.arg2
         let stmt_in @ abi.arg3, flg_in @ abi.arg4
         let vaddr_s @ abi.s0, sz_s @ abi.s1, reg_s @ abi.s2, stmt_s @ abi.s3, flg_s @ abi.s4
@@ -1343,7 +1343,7 @@ push_rec_resv:
 
 // record_raw_stmt(Stmt*, off_before, off_after)
 record_raw_stmt:
-    do portable
+    do
         let stmt_in @ abi.arg0, ob_in @ abi.arg1, oa_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -1379,7 +1379,7 @@ record_raw_stmt:
 
 // record_obj_stmt(reg_idx, Stmt*, off_before, off_after)
 record_obj_stmt:
-    do portable
+    do
         let reg_in @ abi.arg0, stmt_in @ abi.arg1, ob_in @ abi.arg2, oa_in @ abi.arg3
         let reg_s @ abi.s0, stmt_s @ abi.s1, ob_s @ abi.s2, oa_s @ abi.s3
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -1457,7 +1457,7 @@ ELA_SIZE    = 56
 
 // record_elf_layout(ElfLayoutArgs*)
 record_elf_layout:
-    do portable
+    do
         let args_in @ abi.arg0
         let args_s @ abi.s0, secs @ abi.s1, sec_len @ abi.s2, elfs @ abi.s3
         let rcnt @ abi.s0
@@ -1540,7 +1540,7 @@ PMAP_MAX = 64
 align 4
 // is_pmap_eq_opt(arg) -> 1 if starts with "--remap-path=", else 0
 is_pmap_eq_opt:
-    do portable
+    do
         let arg @ abi.arg0, pfx @ abi.arg1, idx @ abi.arg2
         let c1 @ abi.arg3, c2 @ abi.arg4, res @ abi.ret0
         addr.near @pfx, _ipm_pfx
@@ -1566,7 +1566,7 @@ _ipm_pfx: byte "--remap-path=", 0
 align 4
 // add_path_prefix_map(arg_cstr "OLD=NEW") -> 1/0
 add_path_prefix_map:
-    do portable
+    do
         let arg_in @ abi.arg0
         let arg @ abi.s0, cur @ abi.s1, old_len @ abi.s2, new_p @ abi.s3
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
@@ -1629,7 +1629,7 @@ add_path_prefix_map:
 align 4
 // map_path(path) -> remapped_path (last matching --path-prefix-map wins)
 map_path:
-    do portable
+    do
         let path_in @ abi.arg0, res @ abi.ret0
         let path @ abi.s0, cnt @ abi.s1, old_p @ abi.s2, new_p @ abi.s3, tail @ abi.s4
         let a0 @ abi.arg0, r0 @ abi.ret0
@@ -1795,7 +1795,7 @@ _mp_dot: byte ".", 0
 align 4
 // sbuf_ht_grow(sbuf*)
 sbuf_ht_grow:
-    do portable
+    do
         let sbuf_in @ abi.arg0
         let sbuf @ abi.s0, old_ht @ abi.s1, old_cap @ abi.s2, new_ht @ abi.s3, new_mask @ abi.s4
         let a0 @ abi.arg0, r0 @ abi.ret0
@@ -1851,7 +1851,7 @@ sbuf_ht_grow:
 align 4
 // str_intern_ht(sbuf_with_ht*, cstr) -> u32_off (O(1) FNV-1a open-addressed hash table)
 str_intern_ht:
-    do portable
+    do
         let sbuf_in @ abi.arg0, cstr_in @ abi.arg1, res @ abi.ret0
         let sbuf @ abi.s0, str_p @ abi.s1, slen @ abi.s2, slot @ abi.s3, new_off @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
@@ -1943,7 +1943,7 @@ str_intern_ht:
 align 4
 // str_intern(sbuf*, cstr) -> u32_off (plain 24-byte DynBuf-compatible fallback)
 str_intern:
-    do portable
+    do
         let sbuf_in @ abi.arg0, cstr_in @ abi.arg1, res @ abi.ret0
         let sbuf @ abi.s0, str_p @ abi.s1, sptr @ abi.s2, slen @ abi.s3, pos @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
@@ -2000,7 +2000,7 @@ str_intern:
 
 // resolve_file_id(file_ptr) -> file_id or DFG_NONE
 resolve_file_id:
-    do portable
+    do
         let fp_in @ abi.arg0, res @ abi.ret0
         let f_ptr @ abi.s0, mlen @ abi.s1, idx @ abi.s2, found @ abi.s3
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, mp @ abi.arg2
@@ -2053,7 +2053,7 @@ resolve_file_id:
 
 // find_line_cols(file_id, line, skip_label) -> (col: u16, end_col: u16)
 find_line_cols:
-    do portable
+    do
         let fid_in @ abi.arg0, line_in @ abi.arg1, skip_in @ abi.arg2
         let res0 @ abi.ret0, res1 @ abi.ret1
         let line_s @ abi.s0, skip_s @ abi.s1, fid_s @ abi.s2, lptr @ abi.s3, lstart @ abi.s4
@@ -2310,7 +2310,7 @@ find_line_cols:
 
 align 4
 emit_range_row:
-    do portable
+    do
         let rdb_in @ abi.arg0, sbuf_in @ abi.arg1, rec_in @ abi.arg2
         let sec_in @ abi.arg3, smap_in @ abi.arg4
         let rdb @ abi.s0, rec @ abi.s1, sec_id @ abi.s2, smap @ abi.s3, stmt @ abi.s4
@@ -2523,7 +2523,7 @@ emit_range_row:
 // record_shader_emit(ShaderEmitArgs*)
 align 4
 record_shader_emit:
-    do portable
+    do
         let args_in @ abi.arg0
         let args_s @ abi.s0, sh_arr @ abi.s1
         let a0 @ abi.arg0, r0 @ abi.ret0
@@ -2619,7 +2619,7 @@ record_shader_emit:
 //   writes out_counts[BGT_SH_CNT / BGT_SHR_CNT / BGT_SHRG_CNT]
 align 4
 build_gpu_tables:
-    do portable
+    do
         let sbuf_in @ abi.arg0, shbuf_in @ abi.arg1, shrbuf_in @ abi.arg2
         let shrgbuf_in @ abi.arg3, out_in @ abi.arg4
         let rs @ abi.s0, sd @ abi.s1, prov @ abi.s2, rec @ abi.s3, db @ abi.s4
@@ -3129,7 +3129,7 @@ build_gpu_tables:
 
 align 4
 fmt_priv_label:
-    do portable
+    do
         let dst_in @ abi.arg0, id_in @ abi.arg1
         let dst @ abi.s0
         let val @ abi.ret0, rem @ abi.ret1
@@ -3186,7 +3186,7 @@ fmt_priv_label:
 
 align 4
 write_defogger_file:
-    do portable
+    do
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -4729,7 +4729,7 @@ write_defogger_file:
 
 // emit_dir_entry(db*, kind, off, size, count, entry_size) -> next_aligned_off
 emit_dir_entry:
-    do portable
+    do
         let db_in @ abi.arg0, kind_in @ abi.arg1, off_in @ abi.arg2
         let sz_in @ abi.arg3, cnt_in @ abi.arg4, esz_in @ abi.arg5
         let db @ abi.s0, kind_s @ abi.s1, off_s @ abi.s2, sz_s @ abi.s3, cnt_s @ abi.s4

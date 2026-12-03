@@ -138,7 +138,7 @@ end
 align 4
 // run_gc() — partition emitted streams, trace reachability from roots, compact dead chunks
 run_gc:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0
@@ -441,7 +441,7 @@ run_gc:
 
 // open_chunk(ctx*, OpenChunkArgs*) -> chunk_idx
 open_chunk:
-    do portable
+    do
         let ctx @ abi.arg0, args @ abi.arg1
         let n @ abi.arg2, chunks @ abi.arg3, ck @ abi.arg4, val @ abi.arg5
         let next_n @ abi.t0
@@ -476,7 +476,7 @@ open_chunk:
 
 // close_chunk(ctx*, chunk_idx, end_idx)
 close_chunk:
-    do portable
+    do
         let ctx @ abi.arg0, ck_idx @ abi.arg1, end_idx @ abi.arg2
         let chunks @ abi.arg3, off @ abi.arg4
         if ck_idx >=s 0 then
@@ -491,7 +491,7 @@ close_chunk:
 
 // partition_stream(ctx*, stmts, stmt_len, reg_idx)
 partition_stream:
-    do portable
+    do
         let ctx_in @ abi.arg0, stmts_in @ abi.arg1, slen_in @ abi.arg2, ridx_in @ abi.arg3
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t3 @ abi.arg3, t4 @ abi.arg4, t5 @ abi.arg5
@@ -862,7 +862,7 @@ partition_stream:
 
 // chunk_falls_through(Chunk*) -> 1 if chunk can fall through to next chunk, else 0
 chunk_falls_through:
-    do portable
+    do
         let ck_in @ abi.arg0
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t4 @ abi.arg4
@@ -916,7 +916,7 @@ chunk_falls_through:
 
 // is_uncond_terminator(mnem_cstr) -> 1 if unconditional control terminator, else 0
 is_uncond_terminator:
-    do portable
+    do
         let mnem_in @ abi.arg0
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0
@@ -973,7 +973,7 @@ gc_t_brk:   byte "brk", 0
 align 4
 // mark_chunk(ctx*, chunk_idx)
 mark_chunk:
-    do portable
+    do
         let ctx @ abi.arg0, ck_idx @ abi.arg1
         let n @ abi.arg2, ck @ abi.arg3, fl @ abi.arg4, wl @ abi.arg5
         let tail @ abi.t0
@@ -1003,7 +1003,7 @@ mark_chunk:
 
 // mark_sym(ctx*, sym_idx) — follows SYM_ALIAS chains, walks SYM_CONST exprs, marks label chunks
 mark_sym:
-    do portable
+    do
         let ctx_in @ abi.arg0, sid_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1083,7 +1083,7 @@ mark_sym:
 
 // walk_expr(ctx*, Expr*, mod_id, scope, src_reg)
 walk_expr:
-    do portable
+    do
         let ctx_in @ abi.arg0, expr_in @ abi.arg1, mod_in @ abi.arg2, scope_in @ abi.arg3, sreg_in @ abi.arg4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1265,7 +1265,7 @@ walk_expr:
 
 // scan_stmt_refs(ctx*, Stmt*) — walk all expressions referenced by an instruction or data directive
 scan_stmt_refs:
-    do portable
+    do
         let ctx_in @ abi.arg0, stmt_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1418,7 +1418,7 @@ scan_stmt_refs:
 
 // seed_root_asserts(ctx*, AssertCheck*, count) — walk mod==0 assert expressions as GC roots
 seed_root_asserts:
-    do portable
+    do
         let ctx_in @ abi.arg0, arr_in @ abi.arg1, cnt_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0
@@ -1455,7 +1455,7 @@ seed_root_asserts:
 
 // scan_chunk_asserts(ctx*, Chunk*) — walk imported asserts in [CK_START, CK_END] for a live chunk
 scan_chunk_asserts:
-    do portable
+    do
         let ctx_in @ abi.arg0, ck_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1520,7 +1520,7 @@ scan_chunk_asserts:
 
 // compact_stream(ctx*, reg_idx; -1 for raw ST_STMTS, >=0 for elf64-obj RegRec)
 compact_stream:
-    do portable
+    do
         let ctx_in @ abi.arg0, ridx_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1693,7 +1693,7 @@ compact_stream:
 // remap_mcases(arr, len, old_to_new, old_len) -> new_len
 // Replaces 8 non-SP ldp/stp pairs with ascending single 64-bit accesses over disjoint 64B elements (dst < i).
 remap_mcases:
-    do portable
+    do
         let arr @ abi.arg0, len @ abi.arg1, o2n @ abi.arg2, old_len @ abi.arg3
         let idx @ abi.arg4, dst @ abi.arg5
         let src_p @ abi.t0, val @ abi.t1
@@ -1741,7 +1741,7 @@ remap_mcases:
 // remap_asserts(arr, len, old_to_new, old_len) -> new_len
 // Replaces 8 non-SP ldp/stp pairs with ascending single 64-bit accesses over disjoint 64B elements (dst < i).
 remap_asserts:
-    do portable
+    do
         let arr @ abi.arg0, len @ abi.arg1, o2n @ abi.arg2, old_len @ abi.arg3
         let idx @ abi.arg4, dst @ abi.arg5
         let src_p @ abi.t0, val @ abi.t1
@@ -1796,7 +1796,7 @@ remap_asserts:
 // remap_marms(arr, len, old_to_new, old_len) -> new_len
 // Replaces 8 non-SP ldp/stp pairs with ascending single 64-bit accesses over disjoint 64B elements (dst < i).
 remap_marms:
-    do portable
+    do
         let arr @ abi.arg0, len @ abi.arg1, o2n @ abi.arg2, old_len @ abi.arg3
         let idx @ abi.arg4, dst @ abi.arg5
         let src_p @ abi.t0, val @ abi.t1

@@ -8,7 +8,7 @@ contract lookup_abi_tag
 end
 align 4
 lookup_abi_tag:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret

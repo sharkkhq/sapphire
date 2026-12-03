@@ -59,7 +59,7 @@ end
 align 4
 // Returns 1 if first char of name is 'm', else -1 (deterministic for difftest)
 find_mod_in_scope:
-    do portable
+    do
         let a1 @ abi.arg1, r0 @ abi.ret0
         r0 = mem8[a1]
         if r0 == 'm' then
@@ -72,7 +72,7 @@ find_mod_in_scope:
 
 align 4
 find_ordinary_sym:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
@@ -80,7 +80,7 @@ find_ordinary_sym:
 
 align 4
 resolve_alias_sym:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         r0 := a0
         ret
@@ -88,7 +88,7 @@ resolve_alias_sym:
 
 align 4
 mod_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.MOD_SIZE
         r0 := a0
@@ -100,7 +100,7 @@ mod_ptr:
 
 align 4
 sym_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.SM_SIZE
         r0 := a0
@@ -112,7 +112,7 @@ sym_ptr:
 
 align 4
 stmt_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.SN_SIZE
         r0 := a0
@@ -124,7 +124,7 @@ stmt_ptr:
 
 align 4
 reg_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         t0 = kyogre.RG_SIZE
         r0 := a0

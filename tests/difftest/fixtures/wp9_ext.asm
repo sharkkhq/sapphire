@@ -14,7 +14,7 @@ contract ext_is_any_arch_reg
 end
 align 4
 ext_is_syntax_word:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, .s_if
@@ -25,7 +25,7 @@ ext_is_syntax_word:
 .s_if: byte "if", 0
 align 4
 ext_is_any_arch_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, .s_ch

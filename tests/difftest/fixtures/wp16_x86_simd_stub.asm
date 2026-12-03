@@ -11,7 +11,7 @@ end
 align 4
 // try_encode(insn, mode_bits, best*, es*, mem*) -> (handled=0, ok=0)
 try_encode:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0

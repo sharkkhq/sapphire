@@ -3,7 +3,7 @@ import "tests/difftest/fixtures/wp7_kyogre_env.asm" as kyogre
 
 align 4
 alloc:
-    do portable
+    do
         let sz_in @ abi.arg0
         let sz @ abi.s0, cur @ abi.arg1, next_p @ abi.arg2, endp @ abi.arg3
         let res @ abi.ret0
@@ -52,7 +52,7 @@ alloc:
     end
 
 out_push_byte:
-    do portable
+    do
         let bv @ abi.arg0, buf @ abi.arg1, len @ abi.arg2
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -63,7 +63,7 @@ out_push_byte:
     end
 
 out_push_u16:
-    do portable
+    do
         let v @ abi.arg0, buf @ abi.arg1, len @ abi.arg2
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -77,7 +77,7 @@ out_push_u16:
     end
 
 out_push_u32:
-    do portable
+    do
         let v @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cnt @ abi.arg3
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -93,7 +93,7 @@ out_push_u32:
     end
 
 out_push_u64:
-    do portable
+    do
         let v @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cnt @ abi.arg3
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -109,7 +109,7 @@ out_push_u64:
     end
 
 out_bytes:
-    do portable
+    do
         let src @ abi.arg0, n @ abi.arg1, buf @ abi.arg2, len @ abi.arg3, idx @ abi.arg4, bv @ abi.arg5
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -125,7 +125,7 @@ out_bytes:
     end
 
 out_fill:
-    do portable
+    do
         let bv @ abi.arg0, n @ abi.arg1, buf @ abi.arg2, len @ abi.arg3, idx @ abi.arg4
         buf = mem64[state + kyogre.ST_OUT_BUF]
         len = mem64[state + kyogre.ST_OUT_LEN]
@@ -140,7 +140,7 @@ out_fill:
     end
 
 diag_err:
-    do portable
+    do
         let cnt @ abi.arg3
         cnt = mem64[state + kyogre.ST_ERR_COUNT]
         cnt += 1
@@ -149,7 +149,7 @@ diag_err:
     end
 
 streq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3, res @ abi.ret0
         repeat
             ca:32 = mem8[a]
@@ -166,7 +166,7 @@ streq:
     end
 
 strcaseeq:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3, res @ abi.ret0
         repeat
             ca:32 = mem8[a]
@@ -193,7 +193,7 @@ strcaseeq:
     end
 
 str_join_dot:
-    do portable
+    do
         let a_in @ abi.arg0, b_in @ abi.arg1
         let a0 @ abi.arg0, r0 @ abi.ret0
         let dst @ abi.arg2, bv @ abi.arg3

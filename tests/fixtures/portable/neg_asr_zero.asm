@@ -1,6 +1,6 @@
 // Negative: arithmetic right shift count 0 is rejected in portable block
 f:
-    do portable
+    do
         let a @ abi.arg0
         a >>>= 0
         ret

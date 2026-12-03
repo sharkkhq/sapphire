@@ -2,7 +2,7 @@
 // and two-operand native forms, if_abi + else arms, movi @alias, and inactive top-level do portable.
 
 if_abi win64_x64
-    do portable
+    do
         let dead @ abi.arg0
         if_arch x86
             nop
@@ -12,7 +12,7 @@ if_abi win64_x64
 end
 
 edge_native:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, t @ abi.t0, res @ abi.ret0
         movi @t, 0x123456
         if_arch aarch64

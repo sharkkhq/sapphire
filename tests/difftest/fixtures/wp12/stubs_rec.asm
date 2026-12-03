@@ -5,7 +5,7 @@
 // Helper: append token stream from lexer to ST_OUT_BUF and return a 256-byte dummy Insn*
 align 4
 _wp12_rec_parse_insn:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_toks @ abi.s0, s_ntoks @ abi.s1, s_pos @ abi.s2, s_i @ abi.s3

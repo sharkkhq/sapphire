@@ -51,7 +51,7 @@ end
 
 align 4
 parse_cond:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -59,7 +59,7 @@ parse_cond:
 
 align 4
 encode_bitmask:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0

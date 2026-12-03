@@ -9,7 +9,7 @@ end
 
 align 4
 tok_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
         t0 = 40
         a1 *= t0

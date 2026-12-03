@@ -43,12 +43,12 @@ end
 align 4
 parse_open_portable:
 try_expand_mech_insn:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 emit_epilogue:
-    do portable
+    do
         ret
     end

@@ -20,7 +20,7 @@ contract call_leaf
 end
 
 add_leaf:
-    do portable
+    do
         let a @ abi.arg0, b @ abi.arg1, res @ abi.ret0
         b += a
         res = b
@@ -28,7 +28,7 @@ add_leaf:
     end
 
 call_leaf:
-    do portable
+    do
         frame save abi.lr, align 16
             invoke add_leaf
         end

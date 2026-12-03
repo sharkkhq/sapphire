@@ -20,7 +20,7 @@ DIA_SIZE    = 64
 
 align 4
 abi_lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, align 16
             addr.near @a1, _ca_sa
@@ -39,7 +39,7 @@ _ca_sa: byte "stack_align", 0
 align 4
 
 gpu_lookup_const:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, align 16
             addr.near @a1, _ca_wv
@@ -60,6 +60,6 @@ align 4
 parse_contract_decl:
 parse_pin_decl:
 parse_dll_import:
-    do portable
+    do
         ret
     end

@@ -50,7 +50,7 @@ layout_address_regions = core.layout_address_regions
 // Helper: mmap scratch arena (2 MiB + both symbol hash tables) + allocate core tables inside state
 align 4
 _wp11_init_tables:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, align 16
             if_arch aarch64
@@ -116,7 +116,7 @@ _wp11_init_tables:
 align 4
 // w_try_eval_region_param(Expr* @ a0, out[40] @ a1) -> found
 w_try_eval_region_param:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, s_out @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -135,7 +135,7 @@ w_try_eval_region_param:
 align 4
 // w_resolve_sym(Expr* @ a0, out[32] @ a1) -> ok
 w_resolve_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, s_out @ abi.s0, s_ex @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -156,7 +156,7 @@ w_resolve_sym:
 align 4
 // w_eval_layout_int(Expr* @ a0, mod @ a1, scope @ a2, out[24] @ a3) -> ok
 w_eval_layout_int:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, s_out @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -173,7 +173,7 @@ w_eval_layout_int:
 align 4
 // w_fmt_mod_disambig(base @ a0, num @ a1, out_buf @ a2) -> len
 w_fmt_mod_disambig:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, s_out @ abi.s0, s_src @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -196,7 +196,7 @@ w_fmt_mod_disambig:
 align 4
 // w_alloc_unique_mod_name(pref @ a0, path @ a1, out_buf @ a2) -> len
 w_alloc_unique_mod_name:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, s_out @ abi.s0, s_src @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -219,7 +219,7 @@ w_alloc_unique_mod_name:
 align 4
 // w_parse_data_src(width @ a0, src_cstr @ a1, is_float @ a2, out[32] @ a3) -> stmt_len
 w_parse_data_src:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_w @ abi.s0, s_src @ abi.s1, s_flt @ abi.s2, s_out @ abi.s3
@@ -280,7 +280,7 @@ w_parse_data_src:
 align 4
 // w_parse_tokens_src(src_cstr @ a0, is_root @ a1, is_import @ a2, out[32] @ a3) -> err_count
 w_parse_tokens_src:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
@@ -332,7 +332,7 @@ w_parse_tokens_src:
 align 4
 // w_parse_include(path_cstr @ a0, out[32] @ a1) -> ok
 w_parse_include:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_path @ abi.s0, s_out @ abi.s1
@@ -360,7 +360,7 @@ w_parse_include:
 align 4
 // w_parse_include_ex(path_cstr @ a0, alias @ a1, is_once @ a2, is_imp @ a3, out[32] @ a4) -> ok
 w_parse_include_ex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_path @ abi.s0, s_al @ abi.s1, s_once @ abi.s2, s_imp @ abi.s3, s_out @ abi.s4
@@ -399,7 +399,7 @@ w_parse_include_ex:
 // Helper: ensure ST_SYM_HT and ST_LOC_HT are allocated (256 KiB each via mmap)
 align 4
 _wp11_alloc_hts:
-    do portable
+    do
         let t0 @ abi.t0, t1 @ abi.t1
         if_arch aarch64
             mov x0, 0
@@ -432,7 +432,7 @@ _wp11_alloc_hts:
 align 4
 // w_add_sym(kind, name, mod, parent, file, line) -> sym_idx
 w_add_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
@@ -458,7 +458,7 @@ w_add_sym:
 align 4
 // w_define_user_label(args: DefineUserLabelArgs*)
 w_define_user_label:
-    do portable
+    do
         let a0 @ abi.arg0, sv0 @ abi.s0
         frame save abi.lr, abi.s0, align 16
             sv0 = a0
@@ -472,7 +472,7 @@ w_define_user_label:
 align 4
 // w_find_ordinary_sym(mod, name, slot_idx, slot_val) -> sym_idx
 w_find_ordinary_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, t0 @ abi.t0
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -495,7 +495,7 @@ w_find_ordinary_sym:
 align 4
 // w_find_local_sym(par, name, slot_idx, slot_val) -> sym_idx
 w_find_local_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, t0 @ abi.t0
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
@@ -518,7 +518,7 @@ w_find_local_sym:
 align 4
 // w_resolve_alias_sym(sid, slot_idx, slot_val) -> canon_sid
 w_resolve_alias_sym:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16

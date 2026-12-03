@@ -27,7 +27,7 @@ contract elide_frame
 end
 
 elide_basic:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         r0 := a0
         a0 := r0
@@ -38,7 +38,7 @@ elide_basic:
     end
 
 elide_w32:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         a1:32 := a0:32
         r0:32 := a0:32
@@ -47,7 +47,7 @@ elide_w32:
     end
 
 elide_frame:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke elide_basic

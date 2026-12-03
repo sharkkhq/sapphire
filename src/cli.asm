@@ -163,7 +163,7 @@ end
 align 4
 // print_usage(arg0=fd)
 print_usage:
-    do portable
+    do
         let a1 @ abi.arg1
         frame save abi.lr, align 16
             addr.near @a1, msg_usage
@@ -175,7 +175,7 @@ print_usage:
 align 4
 // parse_verb(arg0=str) -> ret0=VERB_* (VERB_NONE if unknown)
 parse_verb:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
         let s_in @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -202,7 +202,7 @@ parse_verb:
 align 4
 // match_long_opt(arg0=arg, arg1=name) -> ret0=0 (no match), 1 (exact), 2 ('=' match, ret1=val_ptr)
 match_long_opt:
-    do portable
+    do
         let arg @ abi.arg0, name @ abi.arg1
         let p_arg @ abi.arg3, p_name @ abi.arg4, idx @ abi.arg5
         let ca @ abi.t0, cn @ abi.t1
@@ -240,7 +240,7 @@ match_long_opt:
 align 4
 // parse_target(arg0=str) -> ret0=canonical_name_cstr (non-zero) or 0 (invalid)
 parse_target:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
         let s_in @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -273,7 +273,7 @@ parse_target:
 align 4
 // parse_target_list(arg0=str, arg1=cfg) -> ret0=1 (ok) / 0 (invalid)
 parse_target_list:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let p @ abi.s0, cfg @ abi.s1, cnt @ abi.s2, seg_len @ abi.s3, chr @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tok: u8[32]), align 16
@@ -348,7 +348,7 @@ parse_target_list:
 align 4
 // parse_gpu(arg0=str) -> ret0=1 (ok) / 0 (invalid)
 parse_gpu:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0, t0 @ abi.t0
         let s_in @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -379,7 +379,7 @@ parse_gpu:
 align 4
 // add_adv_hide(arg0=rule_cstr)
 add_adv_hide:
-    do portable
+    do
         let a0 @ abi.arg0, arr @ abi.arg1, cnt @ abi.arg2, r0 @ abi.ret0
         let rule @ abi.s0
         frame save abi.lr, abi.s0, align 16
@@ -404,7 +404,7 @@ add_adv_hide:
 align 4
 // lookup_opt(arg0=arg, arg1=verb_bit) -> ret0=opt_id (0=unknown, -1=bool with '='), ret1=inline_val_or_0
 lookup_opt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let arg @ abi.s0, vbit @ abi.s1, tbl @ abi.s2, sch @ abi.s3
@@ -485,7 +485,7 @@ align 4
 // apply_asm_val_opt(arg0=opt_id, arg1=val, arg2=cfg) -> ret0=PARSE_OK|PARSE_ERR
 // Handles OPT_TARGET..OPT_OUTPUT (7..13)
 apply_asm_val_opt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
         let oid @ abi.s0, val @ abi.s1, cfg @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -575,7 +575,7 @@ align 4
 // apply_extra_val_opt(arg0=opt_id, arg1=val, arg2=cfg) -> ret0=PARSE_OK|PARSE_ERR
 // Handles OPT_DEFOGGER..OPT_ORG (14..22)
 apply_extra_val_opt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
         let oid @ abi.s0, val @ abi.s1, cfg @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
@@ -686,7 +686,7 @@ apply_extra_val_opt:
 align 4
 // parse_verb_args(arg0=verb_bit, arg1=argc, arg2=argv, arg3=cfg) -> ret0=PARSE_OK|PARSE_HELP|PARSE_ERR
 parse_verb_args:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let vbit @ abi.s0, argc @ abi.s1, argv @ abi.s2, cfg @ abi.s3, idx @ abi.s4

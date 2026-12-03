@@ -122,7 +122,7 @@ end
 
 align 4
 run_enc:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -563,7 +563,7 @@ end
 
 align 4
 run_dis:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1

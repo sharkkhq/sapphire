@@ -29,7 +29,7 @@ BRPA_SCOPE   = 48
 BRPA_SIZE    = 56
 
 find_cli_define:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, _cd_cli
@@ -50,7 +50,7 @@ _cd_cli: byte "CLI_X", 0
 align 4
 
 is_end_closed_opener:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -60,7 +60,7 @@ eval_arch_cond:
 eval_abi_cond:
 eval_gpu_cond:
 eval_const_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
         // Advance past 1 token and return 1
         t0 = mem64[a2]
@@ -73,7 +73,7 @@ eval_const_cond:
     end
 
 resolve_inc_path:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         r0 = a1
         r1 = a1
@@ -81,7 +81,7 @@ resolve_inc_path:
     end
 
 parse_reserve_type:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
         t0 = mem64[a2]
         if t0 <s a1 then
@@ -95,7 +95,7 @@ parse_reserve_type:
     end
 
 parse_region_params:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
@@ -103,7 +103,7 @@ parse_region_params:
     end
 
 parse_region_attrs:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         r0 = 1
         a1 = 0
@@ -115,21 +115,21 @@ parse_region_attrs:
     end
 
 find_or_create_region:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 
 find_region:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 
 bind_region_params:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 1
         ret
@@ -139,12 +139,12 @@ emit_region_into_current:
 record_assert:
 parse_struct_decl:
 parse_enum_decl:
-    do portable
+    do
         ret
     end
 
 is_cmp_op:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

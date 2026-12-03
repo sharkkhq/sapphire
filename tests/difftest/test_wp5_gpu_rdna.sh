@@ -82,80 +82,80 @@ export k_rdna_lower_gen
 export k_rdna_lower_prov
 
 region text, alloc, exec, align=16
-k_shir_init:         do portable
+k_shir_init:         do
                          tail_invoke shir.shir_init
                      end
-k_shir_emit:         do portable
+k_shir_emit:         do
                          tail_invoke shir.shir_emit
                      end
-k_shir_mov_imm:      do portable
+k_shir_mov_imm:      do
                          tail_invoke shir.shir_mov_imm
                      end
-k_shir_mov_reg:      do portable
+k_shir_mov_reg:      do
                          tail_invoke shir.shir_mov_reg
                      end
-k_shir_mov_uniform:  do portable
+k_shir_mov_uniform:  do
                          tail_invoke shir.shir_mov_uniform
                      end
-k_shir_mov_sys:      do portable
+k_shir_mov_sys:      do
                          tail_invoke shir.shir_mov_sys
                      end
-k_shir_binop:        do portable
+k_shir_binop:        do
                          tail_invoke shir.shir_binop
                      end
-k_shir_immop:        do portable
+k_shir_immop:        do
                          tail_invoke shir.shir_immop
                      end
-k_shir_store_u32:    do portable
+k_shir_store_u32:    do
                          tail_invoke shir.shir_store_u32
                      end
-k_shir_load_u32:     do portable
+k_shir_load_u32:     do
                          tail_invoke shir.shir_load_u32
                      end
-k_shir_end:          do portable
+k_shir_end:          do
                          tail_invoke shir.shir_end
                      end
-k_shir_unop:         do portable
+k_shir_unop:         do
                          tail_invoke shir.shir_unop
                      end
-k_shir_fma:          do portable
+k_shir_fma:          do
                          tail_invoke shir.shir_fma
                      end
-k_shir_if:           do portable
+k_shir_if:           do
                          tail_invoke shir.shir_if
                      end
-k_shir_else:         do portable
+k_shir_else:         do
                          tail_invoke shir.shir_else
                      end
-k_shir_endif:        do portable
+k_shir_endif:        do
                          tail_invoke shir.shir_endif
                      end
-k_shir_while_begin:  do portable
+k_shir_while_begin:  do
                          tail_invoke shir.shir_while_begin
                      end
-k_shir_while_cond:   do portable
+k_shir_while_cond:   do
                          tail_invoke shir.shir_while_cond
                      end
-k_shir_while_end:    do portable
+k_shir_while_end:    do
                          tail_invoke shir.shir_while_end
                      end
-k_shir_bary_f:       do portable
+k_shir_bary_f:       do
                          tail_invoke shir.shir_bary_f
                      end
-k_shir_set_stage:    do portable
+k_shir_set_stage:    do
                          tail_invoke shir.shir_set_stage
                      end
-k_shir_sample_tex2d: do portable
+k_shir_sample_tex2d: do
                          tail_invoke shir.shir_sample_tex2d
                      end
-k_rdna_enc_vop1:     do portable
+k_rdna_enc_vop1:     do
                          tail_invoke rdna.rdna_enc_vop1
                      end
-k_rdna_enc_vop2:     do portable
+k_rdna_enc_vop2:     do
                          tail_invoke rdna.rdna_enc_vop2
                      end
 k_rdna_enc_vop3_pack:
-    do portable
+    do
         frame save abi.lr, align 16
             let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
             invoke rdna.rdna_enc_vop3
@@ -165,28 +165,28 @@ k_rdna_enc_vop3_pack:
         end
         ret
     end
-k_rdna_enc_vcmp:     do portable
+k_rdna_enc_vcmp:     do
                          tail_invoke rdna.rdna_enc_vcmp
                      end
-k_rdna_inline_imm:   do portable
+k_rdna_inline_imm:   do
                          tail_invoke rdna.rdna_inline_imm
                      end
-k_rdna_patch_branch: do portable
+k_rdna_patch_branch: do
                          tail_invoke rdna.rdna_patch_branch
                      end
-k_rdna_reg_push:     do portable
+k_rdna_reg_push:     do
                          tail_invoke rdna.rdna_reg_push
                      end
-k_rdna_lower:        do portable
+k_rdna_lower:        do
                          tail_invoke rdna.rdna_lower_shader_ir
                      end
-k_rdna3_lower:       do portable
+k_rdna3_lower:       do
                          tail_invoke rdna.rdna3_lower_shader_ir
                      end
-k_rdna_lower_gen:    do portable
+k_rdna_lower_gen:    do
                          tail_invoke rdna.rdna_lower_shader_ir_gen
                      end
-k_rdna_lower_prov:   do portable
+k_rdna_lower_prov:   do
                          tail_invoke rdna.rdna_lower_shader_ir_prov
                      end
 emit shir.text

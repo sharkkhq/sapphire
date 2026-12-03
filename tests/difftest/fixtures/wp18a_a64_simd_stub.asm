@@ -11,7 +11,7 @@ end
 align 4
 // disasm_fp_simd(arg0=word, arg1=pc) -> ret0=0 (unhandled in stub)
 disasm_fp_simd:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret

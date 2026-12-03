@@ -53,24 +53,24 @@ contract parse_open
     stack_net 0
 end
 lookup_const:
-    do portable
+    do
         let r0 @ abi.ret0, r1 @ abi.ret1
         r0 = 0
         r1 = 0
         ret
     end
 emit_epilogue:
-    do portable
+    do
         ret
     end
 try_expand_mech_insn:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
     end
 parse_open:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 1
         ret

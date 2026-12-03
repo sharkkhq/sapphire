@@ -101,7 +101,7 @@ align 4
 // ---- 2048-bit Unsigned BigInt Primitives ----
 // bi_zero(arg0=p)
 bi_zero:
-    do portable
+    do
         let ptr @ abi.arg0, off @ abi.arg1, z @ abi.arg2
         off = 0
         z = 0
@@ -114,7 +114,7 @@ bi_zero:
 
 // bi_is_zero(arg0=p) -> ret0=1 if zero else 0
 bi_is_zero:
-    do portable
+    do
         let ptr @ abi.arg0, off @ abi.arg1, w @ abi.arg2, res @ abi.ret0
         off = 0
         repeat
@@ -131,7 +131,7 @@ bi_is_zero:
 
 // bi_bitlen(arg0=p) -> ret0 = 1-based bit length (0 if zero)
 bi_bitlen:
-    do portable
+    do
         let ptr @ abi.arg0, idx @ abi.arg1, w @ abi.arg2
         let nbits @ abi.arg3, tmp @ abi.arg4, res @ abi.ret0
         idx = BI_WORDS - 1
@@ -159,7 +159,7 @@ bi_bitlen:
 
 // bi_cmp(arg0=a, arg1=b) -> ret0 = -1 (a<b), 0 (a==b), 1 (a>b)
 bi_cmp:
-    do portable
+    do
         let pa @ abi.arg0, pb @ abi.arg1, idx @ abi.arg2
         let wa @ abi.arg3, wb @ abi.arg4, res @ abi.ret0
         idx = BI_WORDS - 1
@@ -182,7 +182,7 @@ bi_cmp:
 
 // bi_sub(arg0=a, arg1=b): a -= b (assumes a >= b)
 bi_sub:
-    do portable
+    do
         let pa @ abi.arg0, pb @ abi.arg1, off @ abi.arg2
         let wa @ abi.arg3, wb @ abi.arg4, borrow @ abi.arg5, nb @ abi.t0
         off = 0
@@ -208,7 +208,7 @@ bi_sub:
 
 // bi_shl1(arg0=a): a <<= 1
 bi_shl1:
-    do portable
+    do
         let ptr @ abi.arg0, off @ abi.arg1, carry @ abi.arg2
         let w @ abi.arg3, nc @ abi.arg4
         off = 0
@@ -228,7 +228,7 @@ bi_shl1:
 
 // bi_shl(arg0=a, arg1=shift_bits): a <<= shift_bits
 bi_shl:
-    do portable
+    do
         let ptr @ abi.arg0, shift @ abi.arg1, wshift @ abi.arg2, bshift @ abi.arg3
         let idx @ abi.arg4, w @ abi.arg5, prev @ abi.t0, inv @ abi.t1
         assert_distinct ptr, bshift
@@ -293,7 +293,7 @@ bi_shl:
 
 // bi_mul_add(arg0=a, arg1=mul_u64, arg2=add_u64): a = a * mul + add
 bi_mul_add:
-    do portable
+    do
         let ptr @ abi.arg0, mul_v @ abi.arg1, add_v @ abi.arg2
         let off @ abi.arg3, carry @ abi.arg4, w @ abi.arg5
         let lo @ abi.t0, hi @ abi.t1
@@ -322,7 +322,7 @@ bi_mul_add:
 
 // bi_mul_pow10(arg0=a, arg1=exp_nonneg): a *= 10^exp
 bi_mul_pow10:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let ptr @ abi.s0, exp @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -350,7 +350,7 @@ bi_mul_pow10:
 // pack_ratio(arg0=N*, arg1=D*, arg2=exp_adj, arg3=is_f32, arg4=sign(0|1)) -> ret0=ieee_bits
 // Computes exact round-to-nearest-even of (-1)^sign * (N / D) * 2^exp_adj
 pack_ratio:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.arg5, t1 @ abi.t0, t2 @ abi.t1
         let res @ abi.ret0
@@ -549,7 +549,7 @@ pack_ratio:
 
 // ---- Public Entry: parse_float_bits(arg0=cstr, arg1=is_f32) -> ret0=ieee_bits, ret1=ok(1/0) ----
 parse_float_bits:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.arg5, t1 @ abi.t0, t2 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -899,7 +899,7 @@ parse_float_bits:
 // ---- Exact u64 / i64 -> IEEE-754 f32/f64 bits ----
 // u64_to_fp_bits(arg0=u64_val, arg1=is_f32, arg2=sign(0|1)) -> ret0=ieee_bits
 u64_to_fp_bits:
-    do portable
+    do
         let val @ abi.arg0, is_f32 @ abi.arg1, sign @ abi.arg2
         let lz @ abi.arg3, exp @ abi.arg4, norm @ abi.arg5
         let q @ abi.t0, tmp @ abi.t1, res @ abi.ret0
@@ -1013,7 +1013,7 @@ u64_to_fp_bits:
 // ---- AArch64 8-bit FP Immediate Codec ----
 // encode_fp_imm8(arg0=f64_bits) -> ret0=ok(1/0), ret1=imm8
 encode_fp_imm8:
-    do portable
+    do
         let fbits @ abi.arg0, mask @ abi.arg1, sgn @ abi.arg2
         let exp @ abi.arg3, frac @ abi.arg4, bbit @ abi.arg5
         let acc @ abi.t0, ok @ abi.ret0, out_imm @ abi.ret1
@@ -1063,7 +1063,7 @@ encode_fp_imm8:
 
 // out_fp_imm8(arg0=imm8) — formats exact decimal representation into ST_OUT_BUF
 out_fp_imm8:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, sh @ abi.arg3
         let t0 @ abi.arg4, t1 @ abi.arg5, scaled @ abi.t0, div_v @ abi.t1
         let q @ abi.ret0, rem @ abi.ret1

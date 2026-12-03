@@ -83,7 +83,7 @@ end
 align 4
 abi_resolve_role:
 abi_resolve_role_for:
-    do portable
+    do
         let r0 @ abi.ret0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         r0 = 0
         a1 = 0
@@ -96,7 +96,7 @@ abi_phys_reg_name:
 pin_find:
 pin_active_reg:
 pin_find_by_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = 0
         ret
@@ -106,6 +106,6 @@ err_pin_unmapped_for:
 err_pin_reserved:
 err_pin_reserved_for:
 err_pin_alias_conflict:
-    do portable
+    do
         ret
     end

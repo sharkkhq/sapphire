@@ -147,7 +147,7 @@ end
 align 4
 // gp_name(sz_bytes, idx, has_rex) -> cstr
 gp_name:
-    do portable
+    do
         let sz @ abi.arg0, idx @ abi.arg1, has_rex @ abi.arg2, tbl @ abi.arg3
         let res @ abi.ret0
         idx &= 15
@@ -179,7 +179,7 @@ gp_name:
 
 // dec_u8(Dec*) -> (byte, ok)
 dec_u8:
-    do portable
+    do
         let dc @ abi.arg0, pos @ abi.arg3, len @ abi.arg4, code @ abi.arg5
         let val @ abi.ret0, ok @ abi.ret1
         assert_distinct val, ok
@@ -203,7 +203,7 @@ dec_u8:
 
 // dec_u16(Dec*) -> (u16, ok)
 dec_u16:
-    do portable
+    do
         let dc @ abi.arg0, pos @ abi.arg3, endp @ abi.arg4, code @ abi.arg5
         let val @ abi.ret0, ok @ abi.ret1
         assert_distinct val, ok
@@ -227,7 +227,7 @@ dec_u16:
 
 // dec_u32(Dec*) -> (u32, ok)
 dec_u32:
-    do portable
+    do
         let dc @ abi.arg0, pos @ abi.arg3, endp @ abi.arg4, code @ abi.arg5
         let val @ abi.ret0, ok @ abi.ret1
         assert_distinct val, ok
@@ -251,7 +251,7 @@ dec_u32:
 
 // dec_u64(Dec*) -> (u64, ok)
 dec_u64:
-    do portable
+    do
         let dc @ abi.arg0, pos @ abi.arg3, endp @ abi.arg4, code @ abi.arg5
         let val @ abi.ret0, ok @ abi.ret1
         assert_distinct val, ok
@@ -275,7 +275,7 @@ dec_u64:
 
 // dec_osize(Dec*, default64) -> bytes (2, 4, 8)
 dec_osize:
-    do portable
+    do
         let dc @ abi.arg0, def64 @ abi.arg1, mbits @ abi.arg2, pfx @ abi.arg3, tmp @ abi.arg4
         let res @ abi.ret0
         mbits = mem64[dc + DC_BITS]
@@ -316,7 +316,7 @@ dec_osize:
 
 // dec_asize(Dec*) -> 16|32|64
 dec_asize:
-    do portable
+    do
         let dc @ abi.arg0, mbits @ abi.arg2, pfx @ abi.arg3
         let res @ abi.ret0
         mbits = mem64[dc + DC_BITS]
@@ -336,7 +336,7 @@ dec_asize:
 
 // out_disp_s(signed_disp) -> appends " + 0xN" or " - 0xN" if non-zero
 out_disp_s:
-    do portable
+    do
         let a0 @ abi.arg0, s_d @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_d = a0
@@ -360,7 +360,7 @@ out_disp_s:
 
 // decode_modrm_str(Dec*, rm_sz, show_sz, trail_imm) -> (ok, reg_idx, cstr_ptr) in (ret0, arg1, arg2)
 decode_modrm_str:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -766,7 +766,7 @@ decode_modrm_str:
 
 // fmt_pfx(pfx) -> emits lock/rep/repne prefix strings
 fmt_pfx:
-    do portable
+    do
         let a0 @ abi.arg0, t0 @ abi.t0, s_p @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_p = a0
@@ -792,7 +792,7 @@ fmt_pfx:
 
 // dec_imm_n(Dec*, bytes [1,2,4,8]) -> (u64, ok)
 dec_imm_n:
-    do portable
+    do
         let sz @ abi.arg1
         if sz == 1 then
             tail_invoke dec_u8
@@ -808,7 +808,7 @@ dec_imm_n:
 
 // emit_moffs_mem(pfx, addr) -> emits [seg:0xADDR]
 emit_moffs_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
         let s_p @ abi.s0, s_addr @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -836,7 +836,7 @@ emit_moffs_mem:
     end
 
 disasm_evex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1072,7 +1072,7 @@ disasm_evex:
     end
 
 disasm_vex:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1661,7 +1661,7 @@ disasm_vex:
     end
 
 disasm_0f:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4334,7 +4334,7 @@ disasm_0f:
     end
 
 disasm_1byte_lo:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5407,7 +5407,7 @@ disasm_1byte_lo:
     end
 
 disasm_1byte_hi:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -7010,7 +7010,7 @@ disasm_1byte_hi:
 // ---- Disassemble One Instruction ----
 // disasm_one(code, len, pc, bits) -> consumed_bytes (appends to ST_OUT_BUF)
 disasm_one:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
@@ -7398,7 +7398,7 @@ disasm_one:
 
 // ---- disasm_buffer(code, len) ----
 disasm_buffer:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_code @ abi.s0, s_len @ abi.s1, s_org @ abi.s2, s_src @ abi.s3, s_off @ abi.s4

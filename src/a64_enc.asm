@@ -326,7 +326,7 @@ align 4
 
 // parse_reg(arg0=name) -> ret0=cls (0 if not reg), ret1=num
 parse_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let chr @ abi.arg2, dg @ abi.arg3, ptr @ abi.arg4, max_n @ abi.arg5
         let cls @ abi.t0, val @ abi.t1
@@ -477,7 +477,7 @@ parse_reg:
 align 4
 // is_reg(arg0=name) -> ret0=1/0
 is_reg:
-    do portable
+    do
         let r0 @ abi.ret0
         frame save abi.lr, align 16
             invoke parse_reg
@@ -492,7 +492,7 @@ is_reg:
 
 // parse_cond(arg0=s) -> ret0=0..15 or -1
 parse_cond:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -542,7 +542,7 @@ align 8
 align 4
 // parse_mod(arg0=s) -> ret0=AMOD_*
 parse_mod:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -588,7 +588,7 @@ align 8
 align 4
 // parse_u_dec(arg0=p, arg1=max_val) -> ret0=val or -1, ret1=end_ptr (1-2 decimal digits, no leading zero if >0)
 parse_u_dec:
-    do portable
+    do
         let p @ abi.arg0, max_v @ abi.arg1
         let dg0 @ abi.arg2, dg1 @ abi.arg3, mul10 @ abi.arg4
         let val @ abi.t0, ptr @ abi.t1
@@ -627,7 +627,7 @@ parse_u_dec:
 align 4
 // match_prefix_ci(arg0=s, arg1=prefix_lower) -> ret0=ptr_after_prefix or 0
 match_prefix_ci:
-    do portable
+    do
         let s @ abi.arg0, pfx @ abi.arg1, c1 @ abi.arg2, c2 @ abi.arg3
         let r0 @ abi.ret0
         repeat
@@ -656,7 +656,7 @@ match_prefix_ci:
 align 4
 // parse_sysreg(arg0=s) -> ret0=ok(1/0), ret1=enc15
 parse_sysreg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2, tmp2 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
         let s @ abi.s0, tbl @ abi.s1, acc @ abi.s2, ptr @ abi.s3
@@ -1036,7 +1036,7 @@ a64_sys_tbl:
 align 4
 // parse_barrier(arg0=s) -> ret0=0..15 or -1
 parse_barrier:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1081,7 +1081,7 @@ align 8
 align 4
 // parse_prfop(arg0=name) -> ret0=0..31 or -1
 parse_prfop:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let name @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1140,7 +1140,7 @@ align 8
 align 4
 // parse_creg(arg0=name) -> ret0=0..15 (for c0..c15 / C0..C15) or -1
 parse_creg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, chr @ abi.arg2
         let r0 @ abi.ret0, r1 @ abi.ret1
         let name @ abi.s0
@@ -1180,7 +1180,7 @@ align 4
 // parse_lse_mnem(arg0=mnem) -> ret0=kind(0=none,1=cas,2=casp,3=ldop,4=stop,5=swp),
 //                              arg1=opc(0..7), arg2=A(0/1), arg3=R(0/1), arg4=sz(0=b,1=h,9=reg)
 parse_lse_mnem:
-    do portable
+    do
         let a0 @ abi.arg0
         let out_opc @ abi.arg1, out_a @ abi.arg2, out_r @ abi.arg3, out_sz @ abi.arg4
         let c1 @ abi.arg5, c2 @ abi.t0, ptr @ abi.t1
@@ -1316,7 +1316,7 @@ align 4
 // ---- Bitmask Immediate Encoder & Decoder ----
 // rotr_n(arg0=val, arg1=r, arg2=width) -> ret0
 rotr_n:
-    do portable
+    do
         let val @ abi.arg0, r @ abi.arg1, w @ abi.arg2
         let c @ abi.arg3, m @ abi.arg4, v @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -1377,7 +1377,7 @@ rotr_n:
 
 // encode_bitmask(arg0=val, arg1=reg_bits[32|64]) -> ret0=ok(1/0), arg1=N, arg2=immr, arg3=imms
 encode_bitmask:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let out_n @ abi.arg1, out_r @ abi.arg2, out_s @ abi.arg3
         let tmp @ abi.arg4, tmp2 @ abi.arg5
@@ -1541,7 +1541,7 @@ encode_bitmask:
 
 // decode_bitmask(arg0=N, arg1=immr, arg2=imms, arg3=reg_bits) -> ret0=ok(1/0), ret1=val
 decode_bitmask:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let tmp @ abi.arg4, tmp2 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1644,7 +1644,7 @@ decode_bitmask:
 
 // is_cond_mnem(arg0=mnem) -> ret0=1/0
 is_cond_mnem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let mnem @ abi.s0, tbl @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
@@ -1689,7 +1689,7 @@ align 8
 align 4
 // parse_mem(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=A64Op*) -> ret0=ok(1/0)
 parse_mem:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2033,7 +2033,7 @@ parse_mem:
 align 4
 // parse_insn(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file) -> ret0=A64Insn* (0 on err)
 parse_insn:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2675,7 +2675,7 @@ align 4
 
 // op_ptr(arg0=insn, arg1=idx) -> ret0=&insn->ops[idx]
 op_ptr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
         t0 = AO_SIZE
         a1 *= t0
@@ -2687,7 +2687,7 @@ op_ptr:
 
 // is_r64(arg0=cls) -> ret0=1/0
 is_r64:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == RCLS_X then
             r0 = 1
@@ -2703,7 +2703,7 @@ is_r64:
 
 // is_zr_gp(arg0=cls) -> ret0=1/0
 is_zr_gp:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == RCLS_X then
             r0 = 1
@@ -2719,7 +2719,7 @@ is_zr_gp:
 
 // is_sp_gp(arg0=cls) -> ret0=1/0
 is_sp_gp:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 == RCLS_SP then
             r0 = 1
@@ -2735,7 +2735,7 @@ is_sp_gp:
 
 // mod_to_shift(arg0=AMOD_*) -> ret0=0..3 or -1
 mod_to_shift:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 <s AMOD_LSL then
             r0 = -1
@@ -2752,7 +2752,7 @@ mod_to_shift:
 
 // mod_to_ext(arg0=AMOD_*) -> ret0=0..7 or -1
 mod_to_ext:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         if a0 <s AMOD_UXTB then
             r0 = -1
@@ -2769,7 +2769,7 @@ mod_to_ext:
 
 // enc_branch_rel(arg0=Expr*, arg1=imm_bits, arg2=file, arg3=line, arg4=r_type) -> ret0=scaled_i64, ret1=ok(1/0)
 enc_branch_rel:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2860,7 +2860,7 @@ enc_branch_rel:
 align 4
 // enc_mov_imm(arg0=sf, arg1=rd, arg2=val, arg3=file, arg4=line) -> ret0=word, ret1=ok(1/0)
 enc_mov_imm:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2991,7 +2991,7 @@ enc_mov_imm:
 align 4
 // enc_add_sub(arg0=insn, arg1=is_sub, arg2=set_flags, arg3=is_cmp) -> ret0=word, ret1=ok
 enc_add_sub:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3566,7 +3566,7 @@ align 4
 // enc_sys_misc(arg0=insn) -> ret0=status, ret1=word
 // Handles: zero-op, barriers, bti/psb/tsb, hint/clrex/udf/exceptions, mrs/msr, sysop, sys/sysl
 enc_sys_misc:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4199,7 +4199,7 @@ align 4
 // enc_branch_adr(arg0=insn) -> ret0=status, ret1=word
 // Handles: b, bl, b.cond, setf8/16, br/blr/ret, 1-op PAuth, cbz/cbnz, tbz/tbnz, adr/adrp
 enc_branch_adr:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -4683,7 +4683,7 @@ align 4
 // enc_mov(arg0=insn) -> ret0=status, ret1=word
 // Handles: mov, movz, movn, movk, mvn
 enc_mov:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5143,7 +5143,7 @@ align 4
 // enc_addsub_logic(arg0=insn) -> ret0=status, ret1=word
 // Handles: add/adds/sub/subs/cmp/cmn/neg/negs/ngc/ngcs/adc/adcs/sbc/sbcs, logical (and/bic/orr/orn/eor/eon/ands/bics/tst)
 enc_addsub_logic:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -5821,7 +5821,7 @@ align 4
 // Handles: shifts (lsl/lsr/asr/ror/lslv/lsrv/asrv/rorv), div/mul/mneg/mulh/mull/madd/msub/maddl,
 //          crc32, pacga, bfc, rmif, extr, 1-src (rbit/rev*/clz/cls/sxt*/uxt*/pauth2), bitfield
 enc_shift_dp:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -7134,7 +7134,7 @@ align 4
 // enc_cond_sel(arg0=insn) -> ret0=status, ret1=word
 // Handles: cset/csetm/cinc/cinv/cneg/csel/csinc/csinv/csneg/ccmp/ccmn
 enc_cond_sel:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -7497,7 +7497,7 @@ align 4
 // enc_ldst_pair_excl(arg0=insn) -> ret0=status, ret1=word
 // Handles: ldp/stp/ldpsw/ldnp/stnp, casp, stxp/stlxp, ldxp/ldaxp, stxr*/stlxr*, LSE 3-op (cas/ldop/swp)
 enc_ldst_pair_excl:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -8267,7 +8267,7 @@ align 4
 // enc_ldst_single(arg0=insn) -> ret0=status, ret1=word
 // Handles: prfm/prfum, ldr/ldrsw literal, 2-op excl/acq/rel/ldapr/ldraa/ldrab/lse2-stop, single ldr/str
 enc_ldst_single:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, tmp @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -9291,7 +9291,7 @@ align 4
 // ---- Main AArch64 Statement Encoder ----
 // encode_stmt(arg0=Stmt*)
 encode_stmt:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1

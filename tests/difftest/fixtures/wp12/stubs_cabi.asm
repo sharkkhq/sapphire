@@ -5,7 +5,7 @@ align 4
 // abi_resolve_role(a0=role) -> (r0=kind, a1=rnum, a2=0, a3=0)
 // Supports lr (x30 on a64, 4=no-op on x64), s0 (x19 / rbx=3), s5 (x24 / r15=15), fs0 (kind=2, 8)
 abi_resolve_role:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0
         let s_nm @ abi.s0
@@ -78,7 +78,7 @@ abi_resolve_role:
 
 // Mock pin: "state" pinned to r15 (15) on x86-64 (ST_ABI == 1), unmapped on a64 if ST_ABI==0
 pin_find:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         frame save abi.lr, align 16
             addr.near @a1, _ca_state
@@ -93,7 +93,7 @@ pin_find:
     end
 
 pin_find_by_reg:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         if a0 == 1 then
             if a1 == 15 then
@@ -106,7 +106,7 @@ pin_find_by_reg:
     end
 
 pin_active_reg:
-    do portable
+    do
         let r0 @ abi.ret0, t0 @ abi.t0
         t0 = mem64[state + kyogre.ST_ABI]
         if t0 == 1 then
@@ -119,7 +119,7 @@ pin_active_reg:
 
 err_pin_reserved:
 err_pin_reserved_for:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         frame save abi.lr, align 16
             addr.near @a2, _ca_m_pres
@@ -130,7 +130,7 @@ err_pin_reserved_for:
 
 err_pin_unmapped:
 err_pin_unmapped_for:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         frame save abi.lr, align 16
             addr.near @a2, _ca_m_punm
@@ -140,7 +140,7 @@ err_pin_unmapped_for:
     end
 
 abi_resolve_role_for:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, s_saved @ abi.s0
         frame save abi.lr, abi.s0, align 16
             s_saved = mem64[state + kyogre.ST_ABI]

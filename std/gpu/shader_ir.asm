@@ -441,7 +441,7 @@ region text, align=4
 
 // shir_init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z, 7th=num_bufs) -> ret0=1 ok / 0 invalid
 shir_init:
-    do portable
+    do
         let ir @ abi.arg0, ops_buf @ abi.arg1, cap @ abi.arg2
         let lx @ abi.arg3, ly @ abi.arg4, lz @ abi.arg5
         let num_bufs @ abi.t0, zero_v @ abi.t1, res @ abi.ret0
@@ -481,7 +481,7 @@ shir_init:
 
 // shir_emit(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1, arg5=imm32) -> ret0=1 ok / 0 overflow
 shir_emit:
-    do portable
+    do
         let ir @ abi.arg0, op_v @ abi.arg1, dst_v @ abi.arg2
         let src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
         let cnt @ abi.t0, tmp @ abi.t1, res @ abi.ret0
@@ -508,7 +508,7 @@ shir_emit:
 
 // shir_mov_imm(arg0=ir, arg1=dst_vreg, arg2=imm32) -> ret0=1 ok / 0 fail
 shir_mov_imm:
-    do portable
+    do
         let dst_v @ abi.arg1, imm_in @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -526,7 +526,7 @@ shir_mov_imm:
 
 // shir_mov_reg(arg0=ir, arg1=dst_vreg, arg2=src_vreg) -> ret0=1 ok / 0 fail
 shir_mov_reg:
-    do portable
+    do
         let dst_v @ abi.arg1, src_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -548,7 +548,7 @@ shir_mov_reg:
 
 // shir_mov_uniform(arg0=ir, arg1=dst_vreg, arg2=uniform_slot) -> ret0=1 ok / 0 fail
 shir_mov_uniform:
-    do portable
+    do
         let dst_v @ abi.arg1, slot_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -570,7 +570,7 @@ shir_mov_uniform:
 
 // shir_mov_sys(arg0=ir, arg1=dst_vreg, arg2=sys_id) -> ret0=1 ok / 0 fail
 shir_mov_sys:
-    do portable
+    do
         let dst_v @ abi.arg1, sys_v @ abi.arg2
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -592,7 +592,7 @@ shir_mov_sys:
 
 // shir_binop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
 shir_binop:
-    do portable
+    do
         let dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
         if dst_v:32 >=u VREG_MAX then
@@ -613,7 +613,7 @@ shir_binop:
 
 // shir_immop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=imm32) -> ret0=1 ok / 0 fail
 shir_immop:
-    do portable
+    do
         let dst_v @ abi.arg2, src0_v @ abi.arg3, imm_in @ abi.arg4
         let src1_arg @ abi.arg4, imm_arg @ abi.arg5, res @ abi.ret0
         if dst_v:32 >=u VREG_MAX then
@@ -631,7 +631,7 @@ shir_immop:
 
 // shir_store_u32(arg0=ir, arg1=buf_id, arg2=byte_off_vreg, arg3=val_vreg) -> ret0=1 ok / 0 fail
 shir_store_u32:
-    do portable
+    do
         let ir @ abi.arg0, buf_v @ abi.arg1, off_v @ abi.arg2, val_v @ abi.arg3
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let nb @ abi.t0, res @ abi.ret0
@@ -659,7 +659,7 @@ shir_store_u32:
 
 // shir_load_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=byte_off_vreg) -> ret0=1 ok / 0 fail
 shir_load_u32:
-    do portable
+    do
         let ir @ abi.arg0, dst_v @ abi.arg1, buf_v @ abi.arg2, off_v @ abi.arg3
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let nb @ abi.t0, res @ abi.ret0
@@ -687,7 +687,7 @@ shir_load_u32:
 
 // shir_end(arg0=ir) -> ret0=1 ok / 0 overflow
 shir_end:
-    do portable
+    do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_END
         dst_arg:32 = 0
@@ -699,7 +699,7 @@ shir_end:
 
 // shir_unop(arg0=ir, arg1=op(FNEG..F32_TO_S32 or FSIN..FFRACT), arg2=dst, arg3=src0) -> ret0=1 ok / 0 fail
 shir_unop:
-    do portable
+    do
         let op_v @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3
         let src1_arg @ abi.arg4, imm_arg @ abi.arg5, res @ abi.ret0
         if op_v:32 <u SH_OP_FNEG then
@@ -731,7 +731,7 @@ shir_unop:
 
 // shir_fma(arg0=ir, arg1=dst, arg2=src0, arg3=src1, arg4=src2) -> ret0=1 ok / 0 fail
 shir_fma:
-    do portable
+    do
         let dst_v @ abi.arg1, src0_v @ abi.arg2, src1_v @ abi.arg3, src2_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -761,7 +761,7 @@ shir_fma:
 
 // shir_if(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
 shir_if:
-    do portable
+    do
         let cmptype_v @ abi.arg1, cmp_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, imm_arg @ abi.arg5, res @ abi.ret0
         if cmptype_v:32 >=u SH_CMPTYPE_COUNT then
@@ -790,7 +790,7 @@ shir_if:
 
 // shir_else(arg0=ir) -> ret0=1 ok / 0 fail
 shir_else:
-    do portable
+    do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_ELSE
         dst_arg:32 = 0
@@ -802,7 +802,7 @@ shir_else:
 
 // shir_endif(arg0=ir) -> ret0=1 ok / 0 fail
 shir_endif:
-    do portable
+    do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_ENDIF
         dst_arg:32 = 0
@@ -814,7 +814,7 @@ shir_endif:
 
 // shir_while_begin(arg0=ir) -> ret0=1 ok / 0 fail
 shir_while_begin:
-    do portable
+    do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_WHILE_BEGIN
         dst_arg:32 = 0
@@ -826,7 +826,7 @@ shir_while_begin:
 
 // shir_while_cond(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
 shir_while_cond:
-    do portable
+    do
         let cmptype_v @ abi.arg1, cmp_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, imm_arg @ abi.arg5, res @ abi.ret0
         if cmptype_v:32 >=u SH_CMPTYPE_COUNT then
@@ -855,7 +855,7 @@ shir_while_cond:
 
 // shir_while_end(arg0=ir) -> ret0=1 ok / 0 fail
 shir_while_end:
-    do portable
+    do
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         op_arg:32 = SH_OP_WHILE_END
         dst_arg:32 = 0
@@ -867,7 +867,7 @@ shir_while_end:
 
 // shir_bary_f(arg0=ir, arg1=dst_vreg, arg2=vpc_slot, arg3=is_last) -> ret0=1 ok / 0 fail
 shir_bary_f:
-    do portable
+    do
         let dst_v @ abi.arg1, slot_v @ abi.arg2, is_last @ abi.arg3
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -890,7 +890,7 @@ shir_bary_f:
 
 // shir_set_stage(arg0=ir, arg1=stage(0..2)) -> ret0=1 ok / 0 fail
 shir_set_stage:
-    do portable
+    do
         let ir @ abi.arg0, stage_v @ abi.arg1, nb @ abi.arg2, tmp @ abi.t0, res @ abi.ret0
         if ir == 0 then
             res = 0
@@ -912,7 +912,7 @@ shir_set_stage:
 
 // shir_sample_tex2d(arg0=ir, arg1=dst_base(0..124), arg2=u_vreg, arg3=v_vreg, arg4=tex_idx(0..3)) -> ret0=1 ok / 0 fail
 shir_sample_tex2d:
-    do portable
+    do
         let dst_v @ abi.arg1, u_v @ abi.arg2, v_v @ abi.arg3, tex_v @ abi.arg4
         let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
         let res @ abi.ret0
@@ -942,7 +942,7 @@ shir_sample_tex2d:
 
 // shir_prov_push(arg0=ShaderProvSink*_or_0, arg1=byte_off, arg2=byte_len, arg3=ir_op_idx, arg4=flags)
 shir_prov_push:
-    do portable
+    do
         let sink @ abi.arg0, byte_off @ abi.arg1, byte_len @ abi.arg2, ir_op_idx @ abi.arg3, flg_v @ abi.arg4
         let rec_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
         if sink == 0 then
@@ -971,7 +971,7 @@ shir_prov_push:
 
 // shir_reg_push(arg0=ShaderProvSink*_or_0, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
 shir_reg_push:
-    do portable
+    do
         let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
         let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
         if sink == 0 then

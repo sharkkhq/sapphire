@@ -337,7 +337,7 @@ region text, align=4
 
 // Internal helper: spv_w(arg0=SpvCtx*, arg1=word)
 spv_w:
-    do portable
+    do
         let ctx @ abi.arg0, w @ abi.arg1
         let err @ abi.arg2, cnt @ abi.arg3, cap @ abi.arg4, buf @ abi.arg5
         err:32 = mem32[ctx + SpvCtx.err]
@@ -360,7 +360,7 @@ spv_w:
 
 // Internal helper: spv_hdr(arg0=SpvCtx*, arg1=opcode, arg2=word_count)
 spv_hdr:
-    do portable
+    do
         let ctx @ abi.arg0, op @ abi.arg1, wc @ abi.arg2
         let prov @ abi.arg3, cnt @ abi.arg4, recs @ abi.arg5, tmp @ abi.t0
         tmp:32 = mem32[ctx + SpvCtx.err]
@@ -396,7 +396,7 @@ spv_hdr:
 
 // spv_reg_push(arg0=ShaderProvSink*, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
 spv_reg_push:
-    do portable
+    do
         let sink @ abi.arg0, s_off @ abi.arg1, e_off @ abi.arg2, meta @ abi.arg3, hw @ abi.arg4
         let regs @ abi.arg5, cnt @ abi.t0, cap @ abi.t1
         if sink == 0 then
@@ -425,7 +425,7 @@ spv_reg_push:
 
 // Internal helper: spv_new_id(arg0=SpvCtx*) -> ret0=id
 spv_new_id:
-    do portable
+    do
         let ctx @ abi.arg0, cur @ abi.arg1, nxt @ abi.arg2, res @ abi.ret0
         cur:32 = mem32[ctx + SpvCtx.next_id]
         nxt:32 = cur:32
@@ -437,7 +437,7 @@ spv_new_id:
 
 // Internal helper: spv_intern_const(arg0=SpvCtx*, arg1=val) -> ret0=ssa_id (or 0 on overflow)
 spv_intern_const:
-    do portable
+    do
         let ctx @ abi.arg0, val @ abi.arg1
         let cvals @ abi.arg2, cnt @ abi.arg3, idx @ abi.arg4, tmp @ abi.arg5
         let res @ abi.ret0
@@ -486,7 +486,7 @@ spv_intern_const:
 
 // Internal helper: spv_load_vreg(arg0=SpvCtx*, arg1=vreg_idx) -> ret0=ssa_u32_id
 spv_load_vreg:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
             let ctx @ abi.s0, ptr_id @ abi.s1, res_id @ abi.s2
@@ -515,7 +515,7 @@ spv_load_vreg:
 
 // Internal helper: spv_store_vreg(arg0=SpvCtx*, arg1=vreg_idx, arg2=val_u32_id)
 spv_store_vreg:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
             let ctx @ abi.s0, ptr_id @ abi.s1, val_id @ abi.s2
@@ -539,7 +539,7 @@ spv_store_vreg:
 
 // Internal helper: spv_bitcast(arg0=SpvCtx*, arg1=dst_type_id, arg2=src_id) -> ret0=res_id
 spv_bitcast:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
             let ctx @ abi.s0, dst_ty @ abi.s1, src_id @ abi.s2, res_id @ abi.s3
@@ -568,7 +568,7 @@ spv_bitcast:
 
 // Internal helper: spv_emit_binop(arg0=SpvCtx*, arg1=opcode, arg2=type_id, arg3=a_id, arg4=b_id) -> ret0=res_id
 spv_emit_binop:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(res_id: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
             let res @ abi.ret0
@@ -603,7 +603,7 @@ spv_emit_binop:
 
 // Internal helper: spv_emit_glsl1(arg0=SpvCtx*, arg1=glsl_op, arg2=a_f32_id) -> ret0=res_f32_id
 spv_emit_glsl1:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
             let ctx @ abi.s0, gop @ abi.s1, aid @ abi.s2, res_id @ abi.s3
@@ -638,7 +638,7 @@ spv_emit_glsl1:
 
 // Internal helper: spv_emit_glsl2(arg0=SpvCtx*, arg1=glsl_op, arg2=a_f32, arg3=b_f32) -> ret0=res_f32_id
 spv_emit_glsl2:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, res @ abi.ret0
             let ctx @ abi.s0, gop @ abi.s1, aid @ abi.s2, bid @ abi.s3, res_id @ abi.s4
@@ -677,7 +677,7 @@ spv_emit_glsl2:
 
 // Internal helper: spv_emit_cmp(arg0=SpvCtx*, arg1=s0_vreg, arg2=s1_vreg, arg3=imm32(cmp | cmptype<<8)) -> ret0=bool_id (or 0 invalid)
 spv_emit_cmp:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
             let tbl @ abi.t0, res @ abi.ret0
@@ -751,7 +751,7 @@ align 4
 // Internal helper: spv_pack_store_vec4(arg0=SpvCtx*, arg1=vreg_base, arg2=dst_ptr_id)
 // Loads v[base..base+3], bitcasts each u32 -> f32, constructs vec4, and emits OpStore dst_ptr_id.
 spv_pack_store_vec4:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fids: u32[4]), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, res @ abi.ret0
             let ctx @ abi.s0, vbase @ abi.s1, dst_ptr @ abi.s2, idx @ abi.s3, vec4_id @ abi.s4
@@ -814,7 +814,7 @@ spv_pack_store_vec4:
 align 4
 // Internal helper: spv_pass0(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs) -> ret0=1 ok / 0 fail
 spv_pass0:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op_cnt: u64, num_bufs: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, op @ abi.arg2, dst @ abi.arg3, src0 @ abi.arg4, src1 @ abi.arg5
             let imm @ abi.t0, tmp @ abi.t1, res @ abi.ret0
@@ -1434,7 +1434,7 @@ align 4
 // Internal helper: spv_emit_preamble(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs)
 // Emits SPIR-V 1.0 header, capabilities, entry point, execution mode, decorations, types, constants, and globals.
 spv_emit_preamble:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir_ptr: u64), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
             let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
@@ -2753,7 +2753,7 @@ spv_emit_preamble:
 align 4
 // spirv_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
 spirv_lower_shader_ir:
-    do portable
+    do
         let prov_arg @ abi.arg4
         prov_arg = 0
         tail_invoke spirv_lower_shader_ir_prov
@@ -2761,7 +2761,7 @@ spirv_lower_shader_ir:
 
 // spirv_lower_shader_ir_prov(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0) -> ret0=1/0
 spirv_lower_shader_ir_prov:
-    do portable
+    do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH], ir_ptr: u64, art_ptr: u64, ops_cnt: u64, num_bufs: u32, src1: u32, imm: u32, t0: u32, t1: u32, t2: u32, t3: u32, t4: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0

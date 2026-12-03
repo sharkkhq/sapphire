@@ -54,7 +54,7 @@ end
 
 align 4
 stmt_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_STMTS]
         stride = kyogre.SN_SIZE
@@ -64,7 +64,7 @@ stmt_ptr:
         ret
     end
 sym_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_SYMS]
         stride = kyogre.SM_SIZE
@@ -74,7 +74,7 @@ sym_ptr:
         ret
     end
 reg_ptr:
-    do portable
+    do
         let idx @ abi.arg0, res @ abi.ret0, base @ abi.arg1, stride @ abi.arg2
         base = mem64[state + kyogre.ST_REGIONS]
         stride = kyogre.RG_SIZE
@@ -84,25 +84,25 @@ reg_ptr:
         ret
     end
 find_mod_by_name:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 find_ordinary_sym:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 find_local_sym:
-    do portable
+    do
         let r0 @ abi.ret0
         r0 = -1
         ret
     end
 resolve_alias_sym:
-    do portable
+    do
         let a0 @ abi.arg0, r0 @ abi.ret0
         r0 := a0
         ret

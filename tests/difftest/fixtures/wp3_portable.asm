@@ -29,7 +29,7 @@ align 4
 // Helper: eval_wrap(arg0=Expr*, arg1=out_buf[72]) -> ret0=ok
 // Stores [lo, hi, flags, ok, err_count, ev_rsym, ev_rreg, ev_radd, ev_rop] into out_buf
 eval_wrap:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r_lo @ abi.ret0, r_hi @ abi.arg1, r_fl @ abi.arg2, r_ok @ abi.arg3
         let t0 @ abi.t0
@@ -62,7 +62,7 @@ eval_wrap:
 //   +40: ev_rsym, +48: ev_rreg, +56: ev_radd, +64: ev_rop,
 //   +72: pos_after_parse, +80: parse_ok (0/1)
 lex_parse_eval:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r_lo @ abi.ret0, r_hi @ abi.arg1, r_fl @ abi.arg2, r_ok @ abi.arg3
         let ret1 @ abi.ret1
@@ -144,7 +144,7 @@ align 4
 // Helper: test_make_nodes(arg0=out_buf[256]) -> ret0=1
 // Exercises make_node, make_int, make_priv_sym, make_unary and copies all 4 Expr structs (64B each) to out_buf
 test_make_nodes:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1

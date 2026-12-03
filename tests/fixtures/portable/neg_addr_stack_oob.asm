@@ -1,6 +1,6 @@
 // Negative: addr_stack offset at/past end of frame locals
 fn:
-    do portable
+    do
         let p @ abi.ret0
         frame locals(buf: u8[16]), align 16
             addr_stack @p, frame.buf + 16

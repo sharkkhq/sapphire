@@ -32,7 +32,7 @@ end
 align 4
 // tok_ptr(arg0=toks, arg1=idx) -> ret0=&toks[idx]
 tok_ptr:
-    do portable
+    do
         let toks @ abi.arg0, idx @ abi.arg1, off @ abi.arg2, res @ abi.ret0
         off = kyogre.TK_SIZE
         off *= idx
@@ -43,7 +43,7 @@ tok_ptr:
 
 // hex_val(arg0=ch) -> ret0=0..15 or -1
 hex_val:
-    do portable
+    do
         let chr @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
         if chr:32 >=u 256 then
             res = -1
@@ -58,7 +58,7 @@ hex_val:
 
 // parse_escape(arg0=src, arg1=len, arg2=pos_ptr, arg3=file, arg4=line) -> ret0=byte, ret1=ok(1/0)
 parse_escape:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.arg5, t1 @ abi.t0, t2 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -174,7 +174,7 @@ parse_escape:
 align 4
 // lex_source(arg0=filename, arg1=src, arg2=src_len) -> ret0=toks_ptr, ret1=ntoks
 lex_source:
-    do portable
+    do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1

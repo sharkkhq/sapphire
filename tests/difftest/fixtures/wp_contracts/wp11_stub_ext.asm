@@ -14,6 +14,6 @@ contract parse_do_block
     stack_net 0
 end
 parse_do_block:
-    do portable
+    do
         ret
     end

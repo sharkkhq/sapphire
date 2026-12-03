@@ -1,6 +1,6 @@
 // Negative: malformed @alias:16 width in native arm (only @name and @name:32 allowed)
 bad_at_w:
-    do portable
+    do
         let v @ abi.arg0
         if_arch aarch64
             rev @v:16, @v:16
