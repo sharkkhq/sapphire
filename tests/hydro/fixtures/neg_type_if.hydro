@@ -1,0 +1,7 @@
+-- Negative fixture: non-bool condition in if
+function bad_if(): u64
+    if 42 then
+        return 1
+    end
+    return 0
+end

@@ -1,0 +1,2 @@
+-- Negative fixture: failing const assert
+const assert(false)

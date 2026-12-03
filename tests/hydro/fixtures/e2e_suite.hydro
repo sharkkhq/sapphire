@@ -1,0 +1,87 @@
+-- tests/hydro/fixtures/e2e_suite.hydro
+-- End-to-end Phase 1 Hydro suite: const, struct, const assert, recursion,
+-- pointers, &x, for ..<, while, break, continue, if/elseif/else, bitwise, casts.
+
+const EXPECTED_FIB: u64 = 55
+const EXPECTED_EXIT: u64 = 42
+
+struct Point
+    x: u64
+    y: u64
+end
+
+const assert(sizeof(Point) == 16)
+const assert(alignof(Point) == 8)
+const assert(offsetof(Point, x) == 0)
+const assert(offsetof(Point, y) == 8)
+
+function fib(n: u64): u64
+    if n <= 1 then
+        return n
+    end
+    return fib(n - 1) + fib(n - 2)
+end
+
+function add_point(p: *Point, dx: u64, dy: u64)
+    p.x += dx
+    p.y += dy
+end
+
+function loop_test(n: u64): u64
+    local acc: u64 = 0
+    for i in 0 ..< n do
+        if i == 2 then
+            continue
+        end
+        acc += i
+    end
+    local k: u64 = 0
+    while k < 10 do
+        if k == 4 then
+            break
+        end
+        acc += k
+        k += 1
+    end
+    return acc
+end
+
+function bitwise_test(a: u32, b: u32): u32
+    local x: u32 = (a & b) | (a ^ b)
+    local y: u32 = (x >> 2) << 1
+    return y
+end
+
+export "c" function hydro_main(): u64
+    local f: u64 = fib(10)
+    if f ~= EXPECTED_FIB then
+        return 1
+    end
+
+    local pt: Point
+    pt.x = 3
+    pt.y = 7
+    add_point(&pt, 4, 6)
+    if pt.x + pt.y ~= 20 then
+        return 2
+    end
+
+    local lsum: u64 = loop_test(6)
+    if lsum ~= 19 then
+        return 3
+    end
+
+    local bw: u32 = bitwise_test(0x0f, 0x33)
+    if (bw as u64) ~= 30 then
+        return 4
+    end
+
+    local flag: bool = (5 > 3) and (not (2 == 4))
+    if flag then
+        return EXPECTED_EXIT
+    elseif false then
+        return 99
+    else
+        return 5
+    end
+end
