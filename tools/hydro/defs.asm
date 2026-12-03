@@ -1,0 +1,375 @@
+// tools/hydro/defs.asm — Frozen data structures, constants, and module contracts (0 bytes emitted)
+// Pure portable Kyogre assembly definitions shared across all Hydro compiler modules.
+
+// ---- Memory & Table Capacities ----
+ARENA_SIZE      = 64 * 1024 * 1024      // 64 MiB lazy-paged virtual bump arena
+OUT_CAP         = 4 * 1024 * 1024       // 4 MiB output .asm text buffer
+MAX_TOKS        = 131072                // 128K tokens (x 64B = 8 MiB)
+MAX_NODES       = 65536                 // 64K AST nodes (x 64B = 4 MiB)
+MAX_TYPES       = 4096                  // 4K type descriptors (x 32B = 128 KiB)
+MAX_SYMS        = 16384                 // 16K symbols (x 64B = 1 MiB)
+MAX_PARSE_DEPTH = 128
+
+// ---- Command Modes ----
+CMD_COMPILE     = 0
+CMD_LEX         = 1
+CMD_PARSE       = 2
+CMD_CHECK       = 3
+
+// ---- Target ABI Modes (for emitted .asm metadata / const if target.abi) ----
+ABI_PORTABLE    = 0
+ABI_AAPCS64     = 1
+ABI_SYSV_X64    = 2
+
+// ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
+struct State, layout=c
+    arena_cur:   u64
+    arena_end:   u64
+    src_path:    u64
+    src_ptr:     u64
+    src_len:     u64
+    out_path:    u64
+    out_buf:     u64
+    out_len:     u64
+    out_cap:     u64
+    toks:        u64
+    tok_cnt:     u64
+    tok_cap:     u64
+    tok_pos:     u64
+    nodes:       u64
+    node_cnt:    u64
+    node_cap:    u64
+    types:       u64
+    type_cnt:    u64
+    type_cap:    u64
+    syms:        u64
+    sym_cnt:     u64
+    sym_cap:     u64
+    root_node:   u64
+    err_cnt:     u64
+    next_lbl:    u64
+    target_abi:  u64
+    cmd_mode:    u64
+    parse_depth: u64
+    cur_fn_node: u64
+    cur_scope:   u64
+    loop_depth:  u64
+    cur_ret_lbl: u64
+    cur_brk_lbl: u64
+    cur_cnt_lbl: u64
+end
+
+// ---- Token (64 bytes, power-of-two: idx << 6) ----
+struct Token, layout=c
+    kind:        u32    // TK_*
+    sub:         u32    // KW_* when kind == TK_KW, else 0
+    line:        u32    // 1-based line number
+    col:         u32    // 1-based column number
+    len:         u32    // byte length of slice
+    flags:       u32    // TFLG_*
+    ptr:         u64    // pointer into source buffer (or raw payload start)
+    val:         u64    // parsed integer/char value for TK_INT
+    _pad0:       u64
+    _pad1:       u64
+    _pad2:       u64
+end
+assert Token.SIZE == 64
+
+TFLG_NEWLINE    = 1     // token was preceded by a newline
+TFLG_OVERFLOW   = 2     // integer literal overflowed u64
+
+// ---- Token Kinds ----
+TK_EOF          = 0
+TK_IDENT        = 1
+TK_KW           = 2
+TK_INT          = 3
+TK_STR          = 4
+TK_RAW          = 5     // [=[ ... ]=] raw payload
+TK_LPAREN       = 6     // (
+TK_RPAREN       = 7     // )
+TK_LBRACK       = 8     // [
+TK_RBRACK       = 9     // ]
+TK_LBRACE       = 10    // {
+TK_RBRACE       = 11    // }
+TK_COMMA        = 12    // ,
+TK_SEMI         = 13    // ;
+TK_COLON        = 14    // :
+TK_DOT          = 15    // .
+TK_DOT_STAR     = 16    // .*
+TK_DOT_DOT      = 17    // ..
+TK_DOT_DOT_LT   = 18    // ..<
+TK_AT           = 19    // @
+TK_PLUS         = 20    // +
+TK_MINUS        = 21    // -
+TK_STAR         = 22    // *
+TK_SLASH        = 23    // /
+TK_PERCENT      = 24    // %
+TK_AMP          = 25    // &
+TK_PIPE         = 26    // |
+TK_CARET        = 27    // ^
+TK_TILDE        = 28    // ~
+TK_SHL          = 29    // <<
+TK_SHR          = 30    // >>
+TK_EQ           = 31    // =
+TK_EQEQ         = 32    // ==
+TK_NEQ          = 33    // ~=
+TK_LT           = 34    // <
+TK_LE           = 35    // <=
+TK_GT           = 36    // >
+TK_GE           = 37    // >=
+TK_PLUS_EQ      = 38    // +=
+TK_MINUS_EQ     = 39    // -=
+TK_STAR_EQ      = 40    // *=
+TK_AMP_EQ       = 41    // &=
+TK_PIPE_EQ      = 42    // |=
+TK_CARET_EQ     = 43    // ^=
+TK_SHL_EQ       = 44    // <<=
+TK_SHR_EQ       = 45    // >>=
+TK_INVALID      = 46
+
+// ---- All 34 Reserved Keywords (docs/hydro-language.md §2) ----
+KW_NONE         = 0
+KW_AND          = 1
+KW_AS           = 2
+KW_ASM          = 3
+KW_BREAK        = 4
+KW_CONST        = 5
+KW_CONTINUE     = 6
+KW_DO           = 7
+KW_ELSE         = 8
+KW_ELSEIF       = 9
+KW_EMIT         = 10
+KW_END          = 11
+KW_ENUM         = 12
+KW_EXPORT       = 13
+KW_EXTERN       = 14
+KW_FALSE        = 15
+KW_FOR          = 16
+KW_FUNCTION     = 17
+KW_IF           = 18
+KW_IMPORT       = 19
+KW_IN           = 20
+KW_LOCAL        = 21
+KW_MATCH        = 22
+KW_NIL          = 23
+KW_NOT          = 24
+KW_OR           = 25
+KW_PIN          = 26
+KW_REGION       = 27
+KW_RETURN       = 28
+KW_SHADER       = 29
+KW_STRUCT       = 30
+KW_THEN         = 31
+KW_TRUE         = 32
+KW_WHEN         = 33
+KW_WHILE        = 34
+
+// ---- AST Node (64 bytes, power-of-two: idx << 6; node ID 0 = none) ----
+struct AstNode, layout=c
+    kind:        u32    // NK_*
+    op:          u32    // OP_* / TK_* / sub-kind
+    flags:       u32    // NFLG_*
+    line:        u32    // source line
+    type_id:     u32    // resolved TypeDesc index (filled by sema)
+    a:           u32    // primary child / sym_id / head of list
+    b:           u32    // secondary child / ret type / else branch / step
+    c:           u32    // third child / body / ret2 type / hi bound
+    d:           u32    // fourth child / extra / sym_id
+    next:        u32    // next sibling in linked list (0 = end)
+    ptr:         u64    // identifier / string / raw payload pointer
+    len:         u64    // identifier / string / raw payload byte length
+    val:         u64    // integer constant / auxiliary value
+end
+assert AstNode.SIZE == 64
+
+// ---- AST Node Flags ----
+NFLG_EXPORT_C   = 1     // export "c" function
+NFLG_EXTERN_C   = 2     // extern "c" function
+NFLG_EXTERN_ASM = 4     // extern "asm" function
+NFLG_CONST_PTR  = 8     // *const T type node
+NFLG_HAS_CALLS  = 16    // function contains at least one call
+NFLG_ADDR_TAKEN = 32    // local variable had its address taken (&x)
+NFLG_HAS_RET2   = 64    // function returns 2 values (T1, T2)
+NFLG_HAS_INIT   = 128   // local declaration has an initializer
+
+// ---- AST Node Kinds ----
+NK_NONE         = 0
+NK_MODULE       = 1     // a = first top-level decl (linked via .next)
+NK_CONST_DECL   = 2     // ptr/len = name, a = type_node (0=inferred), b = init_expr, d = sym_id
+NK_STRUCT_DECL  = 3     // ptr/len = name, a = first NK_FIELD_DECL, d = sym_id
+NK_FIELD_DECL   = 4     // ptr/len = name, a = type_node, val = computed byte offset
+NK_FUNC_DECL    = 5     // ptr/len = name, a = first NK_PARAM, b = ret1_type_node, c = body_block (or 0 for extern), d = sym_id, op = ret2_type_node
+NK_PARAM        = 6     // ptr/len = name, a = type_node, d = sym_id, val = param index 0..5
+NK_CONST_ASSERT = 7     // a = const bool expr
+NK_RAW_ASM      = 8     // ptr/len = raw [=[...]=] payload
+
+// Type AST nodes
+NK_TY_NAME      = 16    // ptr/len = type name ("u64", "bool", "Arena", ...)
+NK_TY_PTR       = 17    // a = pointee type node, flags & NFLG_CONST_PTR
+NK_TY_ARRAY     = 18    // a = elem type node, b = length const expr
+
+// Statement AST nodes
+NK_BLOCK        = 32    // a = first stmt (linked via .next)
+NK_LOCAL        = 33    // ptr/len = name, a = type_node (0=inferred), b = init_expr (0=uninit), d = sym_id
+NK_ASSIGN       = 34    // op = TK_EQ or compound (TK_PLUS_EQ..), a = lhs expr, b = rhs expr
+NK_IF           = 35    // a = cond expr, b = then NK_BLOCK, c = else NK_BLOCK or nested NK_IF (0=none)
+NK_WHILE        = 36    // a = cond expr, b = body NK_BLOCK
+NK_FOR_RANGE    = 37    // ptr/len = loop var name, a = lo expr, b = hi expr, c = body NK_BLOCK, d = loop var sym_id
+NK_BREAK        = 38
+NK_CONTINUE     = 39
+NK_RETURN       = 40    // a = expr1 (0=void), b = expr2 (0=single)
+NK_EXPR_STMT    = 41    // a = expr
+
+// Expression AST nodes
+NK_INT_LIT      = 48    // val = u64 value
+NK_BOOL_LIT     = 49    // val = 0 or 1
+NK_NIL_LIT      = 50
+NK_STR_LIT      = 51    // ptr/len = string literal slice (without quotes)
+NK_IDENT        = 52    // ptr/len = name, d = resolved sym_id (filled by sema)
+NK_UNARY        = 53    // op = OP_NEG / OP_BITNOT / OP_NOT / OP_ADDR / OP_DEREF, a = operand
+NK_BINARY       = 54    // op = OP_*, a = lhs, b = rhs
+NK_CAST         = 55    // a = expr, b = target type_node
+NK_FIELD        = 56    // a = base expr, ptr/len = field name, val = byte offset (filled by sema)
+NK_INDEX        = 57    // a = base expr, b = index expr
+NK_CALL         = 58    // a = callee expr (NK_IDENT), b = first arg expr (linked via .next), c = arg_count, d = callee sym_id
+NK_SIZEOF       = 59    // a = type_node, val = computed size (filled by sema)
+NK_ALIGNOF      = 60    // a = type_node, val = computed align (filled by sema)
+NK_OFFSETOF     = 61    // a = struct type_node, ptr/len = field name, val = computed offset (filled by sema)
+
+// ---- Operator Constants (for NK_UNARY / NK_BINARY) ----
+OP_NONE         = 0
+OP_NEG          = 1     // unary -
+OP_BITNOT       = 2     // unary ~
+OP_NOT          = 3     // unary not
+OP_ADDR         = 4     // unary &
+OP_DEREF        = 5     // postfix .*
+OP_ADD          = 10    // +
+OP_SUB          = 11    // -
+OP_MUL          = 12    // *
+OP_BITAND       = 13    // &
+OP_BITOR        = 14    // |
+OP_BITXOR       = 15    // ^
+OP_SHL          = 16    // <<
+OP_SHR          = 17    // >>
+OP_EQ           = 18    // ==
+OP_NEQ          = 19    // ~=
+OP_LT           = 20    // <
+OP_LE           = 21    // <=
+OP_GT           = 22    // >
+OP_GE           = 23    // >=
+OP_AND          = 24    // and
+OP_OR           = 25    // or
+
+// ---- Type Descriptor (32 bytes, power-of-two: idx << 5) ----
+struct TypeDesc, layout=c
+    kind:        u32    // TY_*
+    size:        u32    // sizeof(T) in bytes
+    align:       u32    // alignof(T) in bytes
+    elem:        u32    // pointee / array elem type_id, or first field sym_id for struct
+    count:       u32    // array length or struct field count
+    sym_id:      u32    // owning struct sym_id (for TY_STRUCT)
+    name_ptr:    u64    // struct name ptr (or 0)
+end
+assert TypeDesc.SIZE == 32
+
+TY_VOID         = 0
+TY_BOOL         = 1
+TY_UINT         = 2     // u8, u16, u32, u64, usize (width = size)
+TY_INT          = 3     // i8, i16, i32, i64, isize (width = size)
+TY_FLOAT        = 4     // f32, f64
+TY_PTR          = 5     // *T
+TY_CONST_PTR    = 6     // *const T
+TY_ARRAY        = 7     // [N]T
+TY_STRUCT       = 8     // struct S
+TY_UNTYPED_INT  = 9     // untyped integer literal
+TY_NIL          = 10    // untyped nil pointer
+
+// Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
+TY_ID_VOID        = 0
+TY_ID_BOOL        = 1
+TY_ID_U8          = 2
+TY_ID_U16         = 3
+TY_ID_U32         = 4
+TY_ID_U64         = 5
+TY_ID_I8          = 6
+TY_ID_I16         = 7
+TY_ID_I32         = 8
+TY_ID_I64         = 9
+TY_ID_USIZE       = 10
+TY_ID_ISIZE       = 11
+TY_ID_F32         = 12
+TY_ID_F64         = 13
+TY_ID_UNTYPED_INT = 14
+TY_ID_NIL         = 15
+TY_FIRST_USER     = 16
+
+// ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
+struct Sym, layout=c
+    kind:         u32   // SYMK_*
+    type_id:      u32   // primary TypeDesc ID (for func: return 1 type)
+    ret2_type_id: u32   // for func: return 2 type (0 = single/void)
+    scope:        u32   // lexical scope depth (0 = module global)
+    flags:        u32   // SFLG_*
+    slot:         u32   // param idx (0..5), frame local slot idx, or struct field offset
+    node_id:      u32   // defining AstNode ID
+    next_field:   u32   // for struct fields: next field Sym ID (0 = end)
+    name_ptr:     u64   // identifier slice pointer
+    name_len:     u64   // identifier byte length
+    val:          u64   // const value (for SYMK_CONST) or param count (for SYMK_FUNC)
+    aux:          u64   // local slot count (for SYMK_FUNC) or field type size
+end
+assert Sym.SIZE == 64
+
+SYMK_NONE       = 0
+SYMK_CONST      = 1
+SYMK_STRUCT     = 2
+SYMK_FIELD      = 3
+SYMK_FUNC       = 4
+SYMK_PARAM      = 5
+SYMK_LOCAL      = 6
+
+SFLG_EXPORT_C   = 1
+SFLG_EXTERN_C   = 2
+SFLG_EXTERN_ASM = 4
+SFLG_INIT       = 8     // definite-initialization bit for locals
+SFLG_READONLY   = 16    // read-only loop induction variable (for i in lo ..< hi)
+SFLG_ADDR_TAKEN = 32    // local had &x taken
+SFLG_HAS_CALLS  = 64    // function makes calls
+
+// ---- Cross-Module Function Interfaces ----
+// All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.
+//
+// sys.asm:
+//   sys.exit(code: abi.arg0)                                           [noreturn]
+//   sys.alloc(bytes: abi.arg0) -> ptr: abi.ret0
+//   sys.write_fd(fd: abi.arg0, buf: abi.arg1, len: abi.arg2)
+//   sys.write_cstr(fd: abi.arg0, cstr: abi.arg1)
+//   sys.read_file(path: abi.arg0) -> (ptr: abi.ret0, len: abi.ret1)    [ptr=0 on err]
+//   sys.write_file(path: abi.arg0, buf: abi.arg1, len: abi.arg2) -> ok: abi.ret0
+//   sys.strlen(cstr: abi.arg0) -> len: abi.ret0
+//   sys.streq_slice(p1: abi.arg0, l1: abi.arg1, p2: abi.arg2, l2: abi.arg3) -> eq: abi.ret0
+//   sys.streq_cstr(p1: abi.arg0, l1: abi.arg1, cstr: abi.arg2) -> eq: abi.ret0
+//   sys.diag_err(line: abi.arg0, msg_cstr: abi.arg1)
+//   sys.out_bytes(buf: abi.arg0, len: abi.arg1)
+//   sys.out_cstr(cstr: abi.arg0)
+//   sys.out_ch(ch: abi.arg0)
+//   sys.out_u64(val: abi.arg0)
+//   sys.out_i64(val: abi.arg0)
+//   sys.out_nl()
+//
+// lexer.asm:
+//   lexer.lex_all() -> ok: abi.ret0                                    [1=ok, 0=err]
+//   lexer.dump_tokens()
+//
+// parser.asm:
+//   parser.parse_module() -> root_node: abi.ret0                       [0=err]
+//   parser.dump_ast(node_id: abi.arg0, indent: abi.arg1)
+//
+// sema.asm:
+//   sema.check_module(root_node: abi.arg0) -> ok: abi.ret0             [1=ok, 0=err]
+//
+// emit.asm:
+//   emit.emit_module(root_node: abi.arg0) -> ok: abi.ret0              [1=ok, 0=err]
+//
+// main.asm:
+//   main.host_main(argc: abi.arg0, argv: abi.arg1) -> exit_code: abi.ret0

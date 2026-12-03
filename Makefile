@@ -151,9 +151,14 @@ install-desktop:
 	@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database ~/.local/share/applications || true
 
 clean:
-	rm -f defogger kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
+	rm -f defogger hydro kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
 	$(MAKE) -C bootstrap clean
 
 # Defogger — pure-assembly debugger (tools/defogger). Built with the self-hosted assembler from src/.
 include tools/defogger/build.mk
 $(DEFOGGER_BIN) test-defogger advise-defogger: kyogre
+
+# Hydro — pure-assembly Hydro language compiler (tools/hydro). Portable across aapcs64 & sysv_x64.
+HYDRO_BIN ?= hydro
+include tools/hydro/build.mk
+$(HYDRO_BIN) test-hydro advise-hydro: kyogre

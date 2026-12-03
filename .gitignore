@@ -10,6 +10,8 @@
 /kyogre_fuzz
 /defogger
 /build/defogger/
+/hydro
+/build/hydro/
 /aquarium
 /.cache/
 *.o
