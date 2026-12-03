@@ -10,7 +10,7 @@ end
 contract hex_val
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  flags
+    clobbers  abi.arg1, flags
     stack_max 0
     stack_net 0
 end
@@ -61,29 +61,15 @@ tok_ptr:
 // hex_val(arg0=ch) -> ret0=0..15 or -1
 hex_val:
     do portable
-        let chr @ abi.arg0, res @ abi.ret0
-        if_abi sysv_x64
-            mov @res:32, @chr:32
-        end
-        if res:32 <s '0' then
+        let chr @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+        if chr:32 >=u 256 then
             res = -1
             ret
         end
-        if res:32 <=s '9' then
-            res:32 -= '0'
-            ret
-        end
-        res:32 |= 32
-        if res:32 <s 'a' then
-            res = -1
-            ret
-        end
-        if res:32 >s 'f' then
-            res = -1
-            ret
-        end
-        res:32 -= 'a'
-        res:32 += 10
+        res:32 = chr:32
+        addr.near @tbl, _lex_hexval
+        res = mem8[tbl + res]
+        res = sext8(res)
         ret
     end
 
@@ -209,8 +195,8 @@ lex_source:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
-        let src @ abi.s0, slen @ abi.s1, pos @ abi.s2, toks @ abi.s3, ntoks @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_file: u64, sp_line: u64, sp_prev_end: u64, sp_prev_kind: u64, sp_esc_pos: u64, sp_t0: u64, sp_t1: u64), align 16
+        let src @ abi.s0, slen @ abi.s1, pos @ abi.s2, cur_tok @ abi.s3, ntoks @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_file: u64, sp_line: u64, sp_prev_end: u64, sp_prev_kind: u64, sp_esc_pos: u64, sp_t0: u64, sp_t1: u64, sp_toks: u64), align 16
             mem64[stack + frame.sp_file] = a0
             src = a1
             slen = a2
@@ -221,7 +207,8 @@ lex_source:
             a1 = kyogre.TK_SIZE
             a0 *= a1
             invoke sys.alloc
-            toks = r0
+            mem64[stack + frame.sp_toks] = r0
+            cur_tok = r0
             ntoks = 0
             pos = 0
             t0 = 1
@@ -231,52 +218,63 @@ lex_source:
             mem64[stack + frame.sp_prev_kind] = t0
 
         .loop:
-            if pos >=s slen then
-                goto .eof
+            addr.near @t1, _lex_ctype
+            while pos <s slen do
+                a0 = mem8[src + pos]
+                a1 = mem8[t1 + a0]
+                a2:32 = a1:32
+                a2:32 &= 48
+                if a2:32 == 0 then
+                    goto .dispatch
+                end
+                pos += 1
             end
-            a0 = mem8[src + pos]
+            goto .eof
 
-            // Whitespace (space, tab, cr, vt, ff)
-            if a0:32 == ' ' then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 9 then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 13 then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 11 then
-                pos += 1
-                goto .loop
-            end
-            if a0:32 == 12 then
-                pos += 1
-                goto .loop
+        .dispatch:
+            // Identifier (most frequent)
+            a2:32 = a1:32
+            a2:32 &= 1
+            if a2:32 ~= 0 then
+                goto .do_ident
             end
 
             // Newline
             if a0:32 == 10 then
-                a4 = kyogre.TK_SIZE
-                a4 *= ntoks
-                a4 += toks
                 t0 = kyogre.TOK_NEWLINE
-                mem64[a4 + kyogre.TK_KIND] = t0
+                mem64[cur_tok + kyogre.TK_KIND] = t0
                 t1 = mem64[stack + frame.sp_line]
-                mem64[a4 + kyogre.TK_LINE] = t1
+                mem64[cur_tok + kyogre.TK_LINE] = t1
                 t0 = 0
-                mem64[a4 + kyogre.TK_TEXT] = t0
-                mem64[a4 + kyogre.TK_LO] = t0
-                mem64[a4 + kyogre.TK_HI] = t0
+                mem64[cur_tok + kyogre.TK_TEXT] = t0
+                mem64[cur_tok + kyogre.TK_LO] = t0
+                mem64[cur_tok + kyogre.TK_HI] = t0
+                cur_tok += kyogre.TK_SIZE
                 ntoks += 1
                 mem64[stack + frame.sp_prev_kind] = t0
                 pos += 1
                 t1 += 1
                 mem64[stack + frame.sp_line] = t1
                 goto .loop
+            end
+
+            // Comma (high-frequency single-char punctuation)
+            if a0:32 == ',' then
+                a0 = kyogre.TOK_COMMA
+                pos += 1
+                goto .emit_tok_simple
+            end
+
+            // Number
+            a2:32 = a1:32
+            a2:32 &= 4
+            if a2:32 ~= 0 then
+                goto .do_number
+            end
+
+            // Dot: standalone '.' if tightly after IDENT or next char isn't ident_start, else '.local'
+            if a0:32 == '.' then
+                goto .do_dot
             end
 
             // Comments: // or /*
@@ -296,16 +294,6 @@ lex_source:
                 goto .bad_char
             end
 
-            // Bare semicolon is a syntax error
-            if a0:32 == ';' then
-                a0 = mem64[stack + frame.sp_file]
-                a1 = mem64[stack + frame.sp_line]
-                addr.near @a2, .m_semi
-                invoke sys.diag_err
-                pos += 1
-                goto .loop
-            end
-
             // String literal
             if a0:32 == '"' then
                 goto .do_string
@@ -316,24 +304,14 @@ lex_source:
                 goto .do_char
             end
 
-            // Number
-            if a0:32 >=s '0' then
-                if a0:32 <=s '9' then
-                    goto .do_number
-                end
-            end
-
-            // Identifier
-            t0:32 = a0:32
-            invoke sys.is_ident_start
-            if r0 ~= 0 then
-                goto .do_ident
-            end
-            a0:32 = t0:32
-
-            // Dot: standalone '.' if tightly after IDENT or next char isn't ident_start, else '.local'
-            if a0:32 == '.' then
-                goto .do_dot
+            // Bare semicolon is a syntax error
+            if a0:32 == ';' then
+                a0 = mem64[stack + frame.sp_file]
+                a1 = mem64[stack + frame.sp_line]
+                addr.near @a2, .m_semi
+                invoke sys.diag_err
+                pos += 1
+                goto .loop
             end
 
             // Multi-char operators: <<=, <<, <=, <, >>=, >>, >=, >, >>>=, ==, ~=, +=, -=, *=, &=, |=
@@ -550,17 +528,15 @@ lex_source:
             end
             // Skip leading spaces/tabs/cr after //
             t1 = t0
+            addr.near @a3, _lex_ctype
             while t1 <s pos do
                 a1 = mem8[src + t1]
-                if a1:32 == ' ' then
-                    t1 += 1
-                elseif a1:32 == 9 then
-                    t1 += 1
-                elseif a1:32 == 13 then
-                    t1 += 1
-                else
+                a2 = mem8[a3 + a1]
+                a2:32 &= 16
+                if a2:32 == 0 then
                     break
                 end
+                t1 += 1
             end
             if t1 >=s pos then
                 goto .loop
@@ -796,39 +772,44 @@ lex_source:
         // ---- Number Literal (128-bit), Float Literal, or Vector Suffix (v0.16b) ----
         .do_number:
             // 1. Check AArch64 vector arrangement suffix tightly after '.' (e.g. v0.16b, v1.4s)
+            // Note: a0 = src[pos], t1 = &_lex_ctype
             t0 = mem64[stack + frame.sp_prev_kind]
             if t0 == 2 then
-                t1 = mem64[stack + frame.sp_prev_end]
-                if t1 == pos then
+                a2 = mem64[stack + frame.sp_prev_end]
+                if a2 == pos then
                     t0 = pos
+                    t0 += 1
                     while t0 <s slen do
-                        a0 = mem8[src + t0]
-                        if a0:32 <s '0' then
-                            break
-                        end
-                        if a0:32 >s '9' then
+                        a2 = mem8[src + t0]
+                        a3 = mem8[t1 + a2]
+                        a3:32 &= 4
+                        if a3:32 == 0 then
                             break
                         end
                         t0 += 1
                     end
                     if t0 <s slen then
-                        a0 = mem8[src + t0]
-                        invoke sys.is_ident_start
-                        if r0 ~= 0 then
+                        a2 = mem8[src + t0]
+                        a3 = mem8[t1 + a2]
+                        a3:32 &= 1
+                        if a3:32 ~= 0 then
                             // Lex entire arrangement suffix (e.g. "16b") as TOK_IDENT
-                            t0 = pos
+                            a4 = pos
+                            pos = t0
+                            pos += 1
                             while pos <s slen do
-                                a0 = mem8[src + pos]
-                                invoke sys.is_ident_char
-                                if r0 == 0 then
+                                a2 = mem8[src + pos]
+                                a3 = mem8[t1 + a2]
+                                a3:32 &= 2
+                                if a3:32 == 0 then
                                     break
                                 end
                                 pos += 1
                             end
                             a0 = src
-                            a0 += t0
+                            a0 += a4
                             a1 = pos
-                            a1 -= t0
+                            a1 -= a4
                             invoke sys.strndup
                             a1 = r0
                             a0 = kyogre.TOK_IDENT
@@ -840,215 +821,7 @@ lex_source:
                 end
             end
 
-            // 2. Check hex float literal: 0x... with '.' (not '..') or 'p'/'P'
-            a0 = mem8[src + pos]
-            if a0:32 == '0' then
-                a1 = pos
-                a1 += 1
-                if a1 <s slen then
-                    a2 = mem8[src + a1]
-                    a2:32 |= 32
-                    if a2:32 == 'x' then
-                        a4 = pos
-                        a4 += 2             // k
-                        a5 = 0              // has_dot
-                        t0 = 0              // has_p
-                        while a4 <s slen do
-                            a0 = mem8[src + a4]
-                            invoke hex_val
-                            if r0 <s 0 then
-                                break
-                            end
-                            a4 += 1
-                        end
-                        if a4 <s slen then
-                            a0 = mem8[src + a4]
-                            if a0:32 == '.' then
-                                a1 = a4
-                                a1 += 1
-                                t1 = 1
-                                if a1 <s slen then
-                                    a2 = mem8[src + a1]
-                                    if a2:32 == '.' then
-                                        t1 = 0
-                                    end
-                                end
-                                if t1 ~= 0 then
-                                    a5 = 1
-                                    a4 += 1
-                                    while a4 <s slen do
-                                        a0 = mem8[src + a4]
-                                        invoke hex_val
-                                        if r0 <s 0 then
-                                            break
-                                        end
-                                        a4 += 1
-                                    end
-                                end
-                            end
-                        end
-                        if a4 <s slen then
-                            a0 = mem8[src + a4]
-                            a0:32 |= 32
-                            if a0:32 == 'p' then
-                                t0 = 1
-                                a4 += 1
-                                if a4 <s slen then
-                                    a0 = mem8[src + a4]
-                                    if a0:32 == '+' then
-                                        a4 += 1
-                                    elseif a0:32 == '-' then
-                                        a4 += 1
-                                    end
-                                    while a4 <s slen do
-                                        a0 = mem8[src + a4]
-                                        if a0:32 <s '0' then
-                                            break
-                                        end
-                                        if a0:32 >s '9' then
-                                            break
-                                        end
-                                        a4 += 1
-                                    end
-                                end
-                            end
-                        end
-                        a5 |= t0
-                        if a5 == 0 then
-                            goto .num_int_start
-                        end
-                        mem64[stack + frame.sp_t0] = a4
-                        mem64[stack + frame.sp_t1] = t0
-                        a0 = src
-                        a0 += pos
-                        a1 = a4
-                        a1 -= pos
-                        invoke sys.strndup
-                        pos = mem64[stack + frame.sp_t0]
-                        t0 = mem64[stack + frame.sp_t1]
-                        if t0 == 0 then
-                            goto .hf_bad
-                        end
-                        mem64[stack + frame.sp_t0] = r0
-                        a0 := r0
-                        a1 = 0              // f64
-                        invoke ieee.parse_float_bits
-                        if r1 == 0 then
-                            goto .hf_bad
-                        end
-                        a2 = r0             // TK_LO = f64_bits
-                        a1 = mem64[stack + frame.sp_t0]
-                        a0 = kyogre.TOK_FLOAT
-                        a3 = 0
-                        goto .emit_tok
-                    end
-                    if a2:32 == 'b' then
-                        goto .num_int_start
-                    end
-                end
-            end
-
-            // 3. Check decimal float literal
-            a4 = pos                // k
-            a5 = 0                  // is_flt
-            while a4 <s slen do
-                a0 = mem8[src + a4]
-                if a0:32 <s '0' then
-                    break
-                end
-                if a0:32 >s '9' then
-                    break
-                end
-                a4 += 1
-            end
-            if a4 <s slen then
-                a0 = mem8[src + a4]
-                if a0:32 == '.' then
-                    a1 = a4
-                    a1 += 1
-                    if a1 <s slen then
-                        a2 = mem8[src + a1]
-                        if a2:32 >=s '0' then
-                            if a2:32 <=s '9' then
-                                a5 = 1
-                                a4 += 1
-                                while a4 <s slen do
-                                    a0 = mem8[src + a4]
-                                    if a0:32 <s '0' then
-                                        break
-                                    end
-                                    if a0:32 >s '9' then
-                                        break
-                                    end
-                                    a4 += 1
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-            if a4 <s slen then
-                a0 = mem8[src + a4]
-                a0:32 |= 32
-                if a0:32 == 'e' then
-                    t0 = a4
-                    t0 += 1         // ek
-                    if t0 <s slen then
-                        a0 = mem8[src + t0]
-                        if a0:32 == '+' then
-                            t0 += 1
-                        elseif a0:32 == '-' then
-                            t0 += 1
-                        end
-                        if t0 <s slen then
-                            a0 = mem8[src + t0]
-                            if a0:32 >=s '0' then
-                                if a0:32 <=s '9' then
-                                    a5 = 1
-                                    a4 = t0
-                                    while a4 <s slen do
-                                        a0 = mem8[src + a4]
-                                        if a0:32 <s '0' then
-                                            break
-                                        end
-                                        if a0:32 >s '9' then
-                                            break
-                                        end
-                                        a4 += 1
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-            if a5 ~= 0 then
-                mem64[stack + frame.sp_t0] = a4
-                a0 = src
-                a0 += pos
-                a1 = a4
-                a1 -= pos
-                invoke sys.strndup
-                pos = mem64[stack + frame.sp_t0]
-                mem64[stack + frame.sp_t0] = r0
-                a0 := r0
-                a1 = 0              // f64
-                invoke ieee.parse_float_bits
-                if r1 == 0 then
-                    goto .hf_bad
-                end
-                a2 = r0             // TK_LO = f64_bits
-                a1 = mem64[stack + frame.sp_t0]
-                a0 = kyogre.TOK_FLOAT
-                a3 = 0
-                goto .emit_tok
-            end
-
-        .num_int_start:
-            a4 = 0                  // lo
-            a5 = 0                  // hi
-            t0 = 0                  // bad flag
-            a0 = mem8[src + pos]
+            // 2. Check 0x (hex int or hex float) and 0b (binary int)
             if a0:32 == '0' then
                 a1 = pos
                 a1 += 1
@@ -1065,88 +838,312 @@ lex_source:
             end
 
         .num_dec:
-            while pos <s slen do
-                a0 = mem8[src + pos]
+            a4 = 0                  // lo
+            a5 = 0                  // hi
+            a3 = 10
+            t1 = pos                // k
+            while t1 <s slen do
+                a0 = mem8[src + t1]
                 a1:32 = a0:32
-                invoke sys.is_ident_char
-                if r0 == 0 then
+                a1:32 -= '0'
+                if a1:32 >=u 10 then
                     break
                 end
-                if a1:32 <s '0' then
-                    t0 = 1
-                elseif a1:32 >s '9' then
-                    t0 = 1
-                else
-                    a1:32 -= '0'
-                    // (a4, a5) = (a4, a5) * 10 + a1
-                    if_arch aarch64
-                        mov @a3, 10
-                        umulh @a2, @a4, @a3
-                        mul @a4, @a4, @a3
-                        madd @a5, @a5, @a3, @a2
-                        adds @a4, @a4, @a1
-                        adc @a5, @a5, xzr
-                    elseif_arch x86
-                        mov @a3, 10
-                        imul @a5, @a3
-                        mov rax, @a4
-                        mul @a3
-                        add rax, @a1
-                        adc rdx, 0
-                        mov @a4, rax
-                        add @a5, rdx
-                    end
-                end
-                pos += 1
-            end
-            goto .num_emit
-
-        .num_hex:
-            pos += 2
-            t1 = 0                  // digit count
-            while pos <s slen do
-                a0 = mem8[src + pos]
-                a1:32 = a0:32
-                invoke sys.is_ident_char
-                if r0 == 0 then
-                    break
-                end
-                a0:32 = a1:32
-                invoke hex_val
-                if r0 <s 0 then
-                    t0 = 1
-                else
-                    a2 = a4
-                    a2 >>= 60
-                    a5 <<= 4
-                    a5 |= a2
-                    a4 <<= 4
-                    a4 |= r0
+                // (a4, a5) = (a4, a5) * 10 + a1
+                if_arch aarch64
+                    umulh @a2, @a4, @a3
+                    mul @a4, @a4, @a3
+                    madd @a5, @a5, @a3, @a2
+                    adds @a4, @a4, @a1
+                    adc @a5, @a5, xzr
+                elseif_arch x86
+                    imul @a5, @a3
+                    mov rax, @a4
+                    mul @a3
+                    add rax, @a1
+                    adc rdx, 0
+                    mov @a4, rax
+                    add @a5, rdx
                 end
                 t1 += 1
-                pos += 1
             end
-            if t1 == 0 then
-                t0 = 1
-            end
-            goto .num_emit
-
-        .num_bin:
-            pos += 2
-            t1 = 0
-            while pos <s slen do
-                a0 = mem8[src + pos]
+            if t1 <s slen then
+                if a0:32 == '.' then
+                    a1 = t1
+                    a1 += 1
+                    if a1 <s slen then
+                        a2 = mem8[src + a1]
+                        a2:32 -= '0'
+                        if a2:32 <u 10 then
+                            a4 = t1
+                            goto .dec_float_dot
+                        end
+                    end
+                    pos = t1
+                    goto .num_emit_ok
+                end
                 a1:32 = a0:32
-                invoke sys.is_ident_char
-                if r0 == 0 then
+                a1:32 |= 32
+                if a1:32 == 'e' then
+                    t0 = t1
+                    t0 += 1         // ek
+                    if t0 <s slen then
+                        a2 = mem8[src + t0]
+                        if a2:32 == '+' then
+                            t0 += 1
+                        elseif a2:32 == '-' then
+                            t0 += 1
+                        end
+                        if t0 <s slen then
+                            a2 = mem8[src + t0]
+                            a2:32 -= '0'
+                            if a2:32 <u 10 then
+                                a4 = t0
+                                goto .dec_float_exp
+                            end
+                        end
+                    end
+                end
+                addr.near @a3, _lex_ctype
+                a1 = mem8[a3 + a0]
+                a1:32 &= 2
+                if a1:32 ~= 0 then
+                    pos = t1
+                    pos += 1
+                    while pos <s slen do
+                        a0 = mem8[src + pos]
+                        a1 = mem8[a3 + a0]
+                        a1:32 &= 2
+                        if a1:32 == 0 then
+                            break
+                        end
+                        pos += 1
+                    end
+                    goto .num_emit_bad
+                end
+            end
+            pos = t1
+            goto .num_emit_ok
+
+        .dec_float_dot:
+            a4 += 1
+            while a4 <s slen do
+                a0 = mem8[src + a4]
+                a0:32 -= '0'
+                if a0:32 >=u 10 then
                     break
                 end
-                if a1:32 == '0' then
-                    goto .num_bin_ok
+                a4 += 1
+            end
+            if a4 <s slen then
+                a0 = mem8[src + a4]
+                a0:32 |= 32
+                if a0:32 == 'e' then
+                    t0 = a4
+                    t0 += 1
+                    if t0 <s slen then
+                        a0 = mem8[src + t0]
+                        if a0:32 == '+' then
+                            t0 += 1
+                        elseif a0:32 == '-' then
+                            t0 += 1
+                        end
+                        if t0 <s slen then
+                            a0 = mem8[src + t0]
+                            a0:32 -= '0'
+                            if a0:32 <u 10 then
+                                a4 = t0
+                                goto .dec_float_exp
+                            end
+                        end
+                    end
                 end
-                if a1:32 == '1' then
-                .num_bin_ok:
-                    a1:32 -= '0'
+            end
+            goto .dec_float_parse
+
+        .dec_float_exp:
+            while a4 <s slen do
+                a0 = mem8[src + a4]
+                a0:32 -= '0'
+                if a0:32 >=u 10 then
+                    break
+                end
+                a4 += 1
+            end
+
+        .dec_float_parse:
+            mem64[stack + frame.sp_t0] = a4
+            a0 = src
+            a0 += pos
+            a1 = a4
+            a1 -= pos
+            invoke sys.strndup
+            pos = mem64[stack + frame.sp_t0]
+            mem64[stack + frame.sp_t0] = r0
+            a0 := r0
+            a1 = 0                  // f64
+            invoke ieee.parse_float_bits
+            if r1 == 0 then
+                goto .hf_bad
+            end
+            a2 = r0                 // TK_LO = f64_bits
+            a1 = mem64[stack + frame.sp_t0]
+            a0 = kyogre.TOK_FLOAT
+            a3 = 0
+            goto .emit_tok
+
+        .num_hex:
+            a4 = 0                  // lo
+            a5 = 0                  // hi
+            t1 = pos
+            t1 += 2                 // k = pos + 2
+            addr.near @a3, _lex_hexval
+            while t1 <s slen do
+                a0 = mem8[src + t1]
+                a1 = mem8[a3 + a0]
+                if a1:32 >=u 16 then
+                    break
+                end
+                a2 = a4
+                a2 >>= 60
+                a5 <<= 4
+                a5 |= a2
+                a4 <<= 4
+                a4 |= a1
+                t1 += 1
+            end
+            if t1 <s slen then
+                if a0:32 == '.' then
+                    a1 = t1
+                    a1 += 1
+                    a2 = 1
+                    if a1 <s slen then
+                        a3 = mem8[src + a1]
+                        if a3:32 == '.' then
+                            a2 = 0
+                        end
+                    end
+                    if a2 ~= 0 then
+                        a4 = t1
+                        goto .hex_float_dot
+                    end
+                end
+                a1:32 = a0:32
+                a1:32 |= 32
+                if a1:32 == 'p' then
+                    a4 = t1
+                    goto .hex_float_p
+                end
+                addr.near @a3, _lex_ctype
+                a1 = mem8[a3 + a0]
+                a1:32 &= 2
+                if a1:32 ~= 0 then
+                    pos = t1
+                    pos += 1
+                    while pos <s slen do
+                        a0 = mem8[src + pos]
+                        a1 = mem8[a3 + a0]
+                        a1:32 &= 2
+                        if a1:32 == 0 then
+                            break
+                        end
+                        pos += 1
+                    end
+                    goto .num_emit_bad
+                end
+            end
+            a1 = pos
+            a1 += 2
+            pos = t1
+            if t1 == a1 then
+                goto .num_emit_bad
+            end
+            goto .num_emit_ok
+
+        .hex_float_dot:
+            a4 += 1
+            addr.near @a3, _lex_hexval
+            while a4 <s slen do
+                a0 = mem8[src + a4]
+                a1 = mem8[a3 + a0]
+                if a1:32 >=u 16 then
+                    break
+                end
+                a4 += 1
+            end
+            t0 = 0                  // has_p
+            if a4 <s slen then
+                a0 = mem8[src + a4]
+                a0:32 |= 32
+                if a0:32 == 'p' then
+                    goto .hex_float_p
+                end
+            end
+            goto .hex_float_finish
+
+        .hex_float_p:
+            t0 = 1                  // has_p
+            a4 += 1
+            if a4 <s slen then
+                a0 = mem8[src + a4]
+                if a0:32 == '+' then
+                    a4 += 1
+                elseif a0:32 == '-' then
+                    a4 += 1
+                end
+                while a4 <s slen do
+                    a0 = mem8[src + a4]
+                    a0:32 -= '0'
+                    if a0:32 >=u 10 then
+                        break
+                    end
+                    a4 += 1
+                end
+            end
+
+        .hex_float_finish:
+            mem64[stack + frame.sp_t0] = a4
+            mem64[stack + frame.sp_t1] = t0
+            a0 = src
+            a0 += pos
+            a1 = a4
+            a1 -= pos
+            invoke sys.strndup
+            pos = mem64[stack + frame.sp_t0]
+            t0 = mem64[stack + frame.sp_t1]
+            if t0 == 0 then
+                goto .hf_bad
+            end
+            mem64[stack + frame.sp_t0] = r0
+            a0 := r0
+            a1 = 0                  // f64
+            invoke ieee.parse_float_bits
+            if r1 == 0 then
+                goto .hf_bad
+            end
+            a2 = r0                 // TK_LO = f64_bits
+            a1 = mem64[stack + frame.sp_t0]
+            a0 = kyogre.TOK_FLOAT
+            a3 = 0
+            goto .emit_tok
+
+        .num_bin:
+            a4 = 0                  // lo
+            a5 = 0                  // hi
+            t0 = 0                  // bad flag
+            pos += 2
+            t1 = 0
+            addr.near @a3, _lex_ctype
+            while pos <s slen do
+                a0 = mem8[src + pos]
+                a1 = mem8[a3 + a0]
+                a1:32 &= 2
+                if a1:32 == 0 then
+                    break
+                end
+                a1:32 = a0:32
+                a1:32 -= '0'
+                if a1:32 <=u 1 then
                     a2 = a4
                     a2 >>= 63
                     a5 <<= 1
@@ -1160,22 +1157,25 @@ lex_source:
                 pos += 1
             end
             if t1 == 0 then
-                t0 = 1
+                goto .num_emit_bad
+            end
+            if t0 ~= 0 then
+                goto .num_emit_bad
             end
 
-        .num_emit:
-            if t0 ~= 0 then
-                a0 = mem64[stack + frame.sp_file]
-                a1 = mem64[stack + frame.sp_line]
-                addr.near @a2, .m_badnum
-                invoke sys.diag_err
-                goto .loop
-            end
+        .num_emit_ok:
             a0 = kyogre.TOK_INT
             a1 = 0
             a2 = a4
             a3 = a5
             goto .emit_tok
+
+        .num_emit_bad:
+            a0 = mem64[stack + frame.sp_file]
+            a1 = mem64[stack + frame.sp_line]
+            addr.near @a2, .m_badnum
+            invoke sys.diag_err
+            goto .loop
 
         .hf_bad:
             a0 = mem64[stack + frame.sp_file]
@@ -1189,10 +1189,12 @@ lex_source:
         // ---- Identifier ----
         .do_ident:
             t0 = pos
+            pos += 1
             while pos <s slen do
                 a0 = mem8[src + pos]
-                invoke sys.is_ident_char
-                if r0 == 0 then
+                a1 = mem8[t1 + a0]
+                a1:32 &= 2
+                if a1:32 == 0 then
                     break
                 end
                 pos += 1
@@ -1212,8 +1214,8 @@ lex_source:
         .do_dot:
             t0 = mem64[stack + frame.sp_prev_kind]
             if t0 == 1 then
-                t1 = mem64[stack + frame.sp_prev_end]
-                if t1 == pos then
+                a2 = mem64[stack + frame.sp_prev_end]
+                if a2 == pos then
                     goto .standalone_dot
                 end
             end
@@ -1223,16 +1225,18 @@ lex_source:
                 goto .standalone_dot
             end
             a0 = mem8[src + a1]
-            invoke sys.is_ident_start
-            if r0 == 0 then
+            a2 = mem8[t1 + a0]
+            a2:32 &= 1
+            if a2:32 == 0 then
                 goto .standalone_dot
             end
             t0 = pos
-            pos += 1
+            pos += 2
             while pos <s slen do
                 a0 = mem8[src + pos]
-                invoke sys.is_ident_char
-                if r0 == 0 then
+                a1 = mem8[t1 + a0]
+                a1:32 &= 2
+                if a1:32 == 0 then
                     break
                 end
                 pos += 1
@@ -1249,17 +1253,15 @@ lex_source:
             goto .emit_tok
 
         .standalone_dot:
-            a4 = kyogre.TK_SIZE
-            a4 *= ntoks
-            a4 += toks
             t0 = kyogre.TOK_DOT
-            mem64[a4 + kyogre.TK_KIND] = t0
+            mem64[cur_tok + kyogre.TK_KIND] = t0
             t0 = mem64[stack + frame.sp_line]
-            mem64[a4 + kyogre.TK_LINE] = t0
+            mem64[cur_tok + kyogre.TK_LINE] = t0
             t0 = 0
-            mem64[a4 + kyogre.TK_TEXT] = t0
-            mem64[a4 + kyogre.TK_LO] = t0
-            mem64[a4 + kyogre.TK_HI] = t0
+            mem64[cur_tok + kyogre.TK_TEXT] = t0
+            mem64[cur_tok + kyogre.TK_LO] = t0
+            mem64[cur_tok + kyogre.TK_HI] = t0
+            cur_tok += kyogre.TK_SIZE
             ntoks += 1
             pos += 1
             mem64[stack + frame.sp_prev_end] = pos
@@ -1273,30 +1275,26 @@ lex_source:
             a2 = 0
             a3 = 0
         .emit_tok:
-            a4 = kyogre.TK_SIZE
-            a4 *= ntoks
-            a4 += toks
-            mem64[a4 + kyogre.TK_KIND] = a0
+            mem64[cur_tok + kyogre.TK_KIND] = a0
             t0 = mem64[stack + frame.sp_line]
-            mem64[a4 + kyogre.TK_LINE] = t0
-            mem64[a4 + kyogre.TK_TEXT] = a1
-            mem64[a4 + kyogre.TK_LO] = a2
-            mem64[a4 + kyogre.TK_HI] = a3
+            mem64[cur_tok + kyogre.TK_LINE] = t0
+            mem64[cur_tok + kyogre.TK_TEXT] = a1
+            mem64[cur_tok + kyogre.TK_LO] = a2
+            mem64[cur_tok + kyogre.TK_HI] = a3
+            cur_tok += kyogre.TK_SIZE
             ntoks += 1
             t0 = 0
             mem64[stack + frame.sp_prev_kind] = t0
             goto .loop
 
         .emit_tok_ident:
-            a4 = kyogre.TK_SIZE
-            a4 *= ntoks
-            a4 += toks
-            mem64[a4 + kyogre.TK_KIND] = a0
+            mem64[cur_tok + kyogre.TK_KIND] = a0
             t0 = mem64[stack + frame.sp_line]
-            mem64[a4 + kyogre.TK_LINE] = t0
-            mem64[a4 + kyogre.TK_TEXT] = a1
-            mem64[a4 + kyogre.TK_LO] = a2
-            mem64[a4 + kyogre.TK_HI] = a3
+            mem64[cur_tok + kyogre.TK_LINE] = t0
+            mem64[cur_tok + kyogre.TK_TEXT] = a1
+            mem64[cur_tok + kyogre.TK_LO] = a2
+            mem64[cur_tok + kyogre.TK_HI] = a3
+            cur_tok += kyogre.TK_SIZE
             ntoks += 1
             mem64[stack + frame.sp_prev_end] = pos
             t0 = 1
@@ -1304,19 +1302,17 @@ lex_source:
             goto .loop
 
         .eof:
-            a4 = kyogre.TK_SIZE
-            a4 *= ntoks
-            a4 += toks
             t0 = kyogre.TOK_EOF
-            mem64[a4 + kyogre.TK_KIND] = t0
+            mem64[cur_tok + kyogre.TK_KIND] = t0
             t0 = mem64[stack + frame.sp_line]
-            mem64[a4 + kyogre.TK_LINE] = t0
+            mem64[cur_tok + kyogre.TK_LINE] = t0
             t0 = 0
-            mem64[a4 + kyogre.TK_TEXT] = t0
-            mem64[a4 + kyogre.TK_LO] = t0
-            mem64[a4 + kyogre.TK_HI] = t0
+            mem64[cur_tok + kyogre.TK_TEXT] = t0
+            mem64[cur_tok + kyogre.TK_LO] = t0
+            mem64[cur_tok + kyogre.TK_HI] = t0
+            cur_tok += kyogre.TK_SIZE
             ntoks += 1
-            r0 = toks
+            r0 = mem64[stack + frame.sp_toks]
             r1 = ntoks
         end
         ret
@@ -1330,3 +1326,48 @@ lex_source:
 .m_empty_ch:   byte "empty character literal", 0
 .m_bad_ch:     byte "character literal must denote exactly one byte", 0
 .m_badnum:     byte "invalid numeric literal", 0
+
+align 16
+// Character-class LUT (256 bytes):
+//   bit 0 (0x01): ident_start  (A-Z, a-z, _)
+//   bit 1 (0x02): ident_char   (A-Z, a-z, 0-9, _)
+//   bit 2 (0x04): dec_digit    (0-9)
+//   bit 3 (0x08): hex_digit    (0-9, A-F, a-f)
+//   bit 4 (0x10): ws_horiz     (' ', '\t', '\r')
+//   bit 5 (0x20): ws_other     ('\v', '\f')
+_lex_ctype:
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x20,0x20,0x10,0x00,0x00 // 0x00..0x0f
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0x10..0x1f
+    byte 0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0x20..0x2f
+    byte 0x0e,0x0e,0x0e,0x0e,0x0e,0x0e,0x0e,0x0e,0x0e,0x0e,0x00,0x00,0x00,0x00,0x00,0x00 // 0x30..0x3f ('0'..'9')
+    byte 0x00,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03 // 0x40..0x4f ('A'..'O')
+    byte 0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x00,0x00,0x00,0x00,0x03 // 0x50..0x5f ('P'..'Z', '_')
+    byte 0x00,0x0b,0x0b,0x0b,0x0b,0x0b,0x0b,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03 // 0x60..0x6f ('a'..'o')
+    byte 0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x00,0x00,0x00,0x00,0x00 // 0x70..0x7f ('p'..'z')
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0x80..0x8f
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0x90..0x9f
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0xa0..0xaf
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0xb0..0xbf
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0xc0..0xcf
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0xd0..0xdf
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0xe0..0xef
+    byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 // 0xf0..0xff
+
+// Hex digit value LUT (256 bytes): 0..15 for hex digits, 0xff otherwise
+_lex_hexval:
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x00..0x0f
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x10..0x1f
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x20..0x2f
+    byte 0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0xff,0xff,0xff,0xff,0xff,0xff // 0x30..0x3f ('0'..'9')
+    byte 0xff,0x0a,0x0b,0x0c,0x0d,0x0e,0x0f,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x40..0x4f ('A'..'F')
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x50..0x5f
+    byte 0xff,0x0a,0x0b,0x0c,0x0d,0x0e,0x0f,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x60..0x6f ('a'..'f')
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x70..0x7f
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x80..0x8f
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0x90..0x9f
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0xa0..0xaf
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0xb0..0xbf
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0xc0..0xcf
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0xd0..0xdf
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0xe0..0xef
+    byte 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff // 0xf0..0xff
