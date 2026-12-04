@@ -42,6 +42,20 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract ct_eq
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x1..x5, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract secure_zero
+        inputs    x0, x1
+        outputs   none
+        clobbers  x0, x1
+        stack_max 0
+        stack_net 0
+    end
 elseif_arch x86_64
     contract copy
         inputs    rdi, rsi, rdx
@@ -75,6 +89,20 @@ elseif_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract ct_eq
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract secure_zero
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rdi, rsi, flags
         stack_max 0
         stack_net 0
     end
@@ -227,6 +255,52 @@ if_arch aarch64
         ret
     .no:
         mov x0, 0
+        ret
+
+    // ct_eq — constant-time byte equality of [a, a+len) and [b, b+len)
+    //   Convention : Single value (x0)
+    //   Inputs     : x0=a, x1=b, x2=len
+    //   Outputs    : x0=1 if equal, 0 otherwise
+    //   Clobbers   : x0..x5, flags
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : reads [a, a+len), [b, b+len) (linear, no early exit)
+    //   Preconds   : valid pointers when len > 0
+    //   Calls      : none (leaf)
+    ct_eq:
+        mov w5, 0
+    .lp:
+        cbz x2, .done
+        ldrb w3, [x0], 1
+        ldrb w4, [x1], 1
+        eor w3, w3, w4
+        orr w5, w5, w3
+        sub x2, x2, 1
+        b .lp
+    .done:
+        mov w3, 0
+        mov w4, 0
+        cmp w5, 0
+        cset x0, eq
+        mov w5, 0
+        cmp w0, 0
+        ret
+
+    // secure_zero — guaranteed byte-wise zero-fill of [dst, dst+len)
+    //   Convention : Void (none)
+    //   Inputs     : x0=dst, x1=len
+    //   Outputs    : none
+    //   Clobbers   : x0, x1
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : writes [dst, dst+len)
+    //   Preconds   : valid dst when len > 0
+    //   Calls      : none (leaf)
+    secure_zero:
+    .lp:
+        cbz x1, .done
+        strb wzr, [x0], 1
+        sub x1, x1, 1
+        b .lp
+    .done:
         ret
 
 elseif_arch x86_64
@@ -415,6 +489,56 @@ elseif_arch x86_64
         ret
     .no:
         xor eax, eax
+        ret
+
+    // ct_eq — constant-time byte equality of [a, a+len) and [b, b+len)
+    //   Convention : Single value (rax)
+    //   Inputs     : rdi=a, rsi=b, rdx=len
+    //   Outputs    : rax=1 if equal, 0 otherwise
+    //   Clobbers   : rax, rcx, rdx, rsi, rdi, r8, flags
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : reads [a, a+len), [b, b+len) (linear, no early exit)
+    //   Preconds   : valid pointers when len > 0
+    //   Calls      : none (leaf)
+    ct_eq:
+        xor r8d, r8d
+    .lp:
+        test rdx, rdx
+        jz .done
+        movzx eax, byte [rdi]
+        movzx ecx, byte [rsi]
+        xor eax, ecx
+        or r8d, eax
+        add rdi, 1
+        add rsi, 1
+        sub rdx, 1
+        jmp .lp
+    .done:
+        xor ecx, ecx
+        xor eax, eax
+        test r8d, r8d
+        sete al
+        xor r8d, r8d
+        ret
+
+    // secure_zero — guaranteed byte-wise zero-fill of [dst, dst+len)
+    //   Convention : Void (none)
+    //   Inputs     : rdi=dst, rsi=len
+    //   Outputs    : none
+    //   Clobbers   : rdi, rsi, flags
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : writes [dst, dst+len)
+    //   Preconds   : valid dst when len > 0
+    //   Calls      : none (leaf)
+    secure_zero:
+    .lp:
+        test rsi, rsi
+        jz .done
+        mov byte [rdi], 0
+        add rdi, 1
+        sub rsi, 1
+        jmp .lp
+    .done:
         ret
 else
     assert 0

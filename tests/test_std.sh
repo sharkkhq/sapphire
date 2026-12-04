@@ -71,13 +71,13 @@ for arch in aarch64 x86; do
     fi
     ct_out=$(./bootstrap/kyogre advise --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
-    if [ "$proven_cnt" -ne 37 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: expected all 37 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 39 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 39 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
         echo "$ct_out"
         exit 1
     fi
 done
-echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 37/37 contracts PROVEN on both aarch64 & x86-64!"
+echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 39/39 contracts PROVEN on both aarch64 & x86-64!"
 
 echo "=== 3. Native AArch64 Executable Runtime Test (Layers 0, 1, 2) ==="
 cat > "$TMP/std_runtime.asm" <<'EOF'
@@ -1363,4 +1363,422 @@ if [ "$HOST_ARCH" = "x86_64" ]; then
     X64_CC="${CC:-$(command -v gcc || command -v clang)}"
     $X64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_x64_sh.o" -o "$TMP/algo_test_x64"
     "$TMP/algo_test_x64"
+fi
+
+echo "=== 7. Constant-Time std/mem.asm (ct_eq & secure_zero Dual-Arch Runtime Verification) ==="
+cat > "$TMP/mem_ct_elf.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+    fill 8, 0
+    word elf.ET_EXEC
+    if_arch aarch64
+        word elf.EM_AARCH64
+    else
+        word elf.EM_X86_64
+    end
+    dword elf.EV_CURRENT
+    qword _start
+    qword phdr - ehdr
+    qword 0
+    dword 0
+    word elf.Elf64Ehdr.SIZE
+    word elf.Elf64Phdr.SIZE
+    word 1
+    word 0, 0, 0
+assert $ - ehdr == elf.Elf64Ehdr.SIZE
+
+phdr:
+    dword elf.PT_LOAD
+    dword elf.PF_R | elf.PF_X
+    qword 0
+    qword ehdr
+    qword ehdr
+    qword file_end - ehdr
+    qword file_end - ehdr
+    qword 0x1000
+assert $ - phdr == elf.Elf64Phdr.SIZE
+
+align 16
+fail_exit:
+    do
+        tail_invoke linux.exit
+    end
+
+_start:
+    do
+        let base @ abi.s0, buf_a @ abi.s1, buf_b @ abi.s2, i @ abi.s3, p @ abi.s4
+        let t @ abi.t0, v @ abi.t1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, rv @ abi.ret0
+
+        // Allocate 4 KiB RW scratch via linux.mmap_anon
+        a0 = 4096
+        a1 = sys.PROT_READ | sys.PROT_WRITE
+        invoke linux.mmap_anon
+        if rv <=s 0 then
+            a0 = 1
+            invoke fail_exit
+        end
+        base = rv
+        buf_a = base
+        buf_a += 3                // intentionally misaligned
+        buf_b = base
+        buf_b += 259              // intentionally misaligned
+
+        // 1. ct_eq(NULL, NULL, 0) == 1 (must not dereference NULL)
+        a0 = 0
+        a1 = 0
+        a2 = 0
+        invoke mem.ct_eq
+        if rv ~= 1 then
+            a0 = 2
+            invoke fail_exit
+        end
+
+        // 2. secure_zero(NULL, 0) must not fault
+        a0 = 0
+        a1 = 0
+        invoke mem.secure_zero
+
+        // 3. Fill buf_a and buf_b with identical 65-byte pattern including high-bit bytes (0x80..0xff)
+        i = 0
+        while i <u 65 do
+            t = i
+            t += i
+            t += i
+            t += 0x80
+            p = buf_a
+            p += i
+            mem8[p] = t
+            p = buf_b
+            p += i
+            mem8[p] = t
+            i += 1
+        end
+
+        // Identical buffers -> 1
+        a0 = buf_a
+        a1 = buf_b
+        a2 = 65
+        invoke mem.ct_eq
+        if rv ~= 1 then
+            a0 = 3
+            invoke fail_exit
+        end
+
+        // Identical pointer a == b -> 1
+        a0 = buf_a
+        a1 = buf_a
+        a2 = 65
+        invoke mem.ct_eq
+        if rv ~= 1 then
+            a0 = 4
+            invoke fail_exit
+        end
+
+        // 4. Single-bit diff at first byte (index 0) -> 0
+        t = mem8[buf_b]
+        v = 1
+        t ~= v
+        mem8[buf_b] = t
+        a0 = buf_a
+        a1 = buf_b
+        a2 = 65
+        invoke mem.ct_eq
+        if rv ~= 0 then
+            a0 = 5
+            invoke fail_exit
+        end
+        // Restore index 0
+        t = mem8[buf_b]
+        v = 1
+        t ~= v
+        mem8[buf_b] = t
+
+        // 5. Single-bit diff at last byte (index 64, bit 7) -> 0
+        p = buf_b
+        p += 64
+        t = mem8[p]
+        v = 0x80
+        t ~= v
+        mem8[p] = t
+        a0 = buf_a
+        a1 = buf_b
+        a2 = 65
+        invoke mem.ct_eq
+        if rv ~= 0 then
+            a0 = 6
+            invoke fail_exit
+        end
+        p = buf_b
+        p += 64
+        t = mem8[p]
+        v = 0x80
+        t ~= v
+        mem8[p] = t
+
+        // 6. Two identical byte differences (catches broken XOR-cancellation instead of OR-accumulate) -> 0
+        p = buf_b
+        p += 7
+        t = mem8[p]
+        v = 0x55
+        t ~= v
+        mem8[p] = t
+        p = buf_b
+        p += 31
+        t = mem8[p]
+        v = 0x55
+        t ~= v
+        mem8[p] = t
+        a0 = buf_a
+        a1 = buf_b
+        a2 = 65
+        invoke mem.ct_eq
+        if rv ~= 0 then
+            a0 = 7
+            invoke fail_exit
+        end
+
+        // Differing buffers with len == 0 -> still 1
+        a0 = buf_a
+        a1 = buf_b
+        a2 = 0
+        invoke mem.ct_eq
+        if rv ~= 1 then
+            a0 = 8
+            invoke fail_exit
+        end
+
+        // 7. secure_zero with leading & trailing canaries across misaligned lengths (19, 65)
+        p = buf_a
+        p -= 1
+        v = 0xA5
+        mem8[p] = v
+        p = buf_a
+        p += 19
+        v = 0x5A
+        mem8[p] = v
+        a0 = buf_a
+        a1 = 19
+        invoke mem.secure_zero
+        p = buf_a
+        p -= 1
+        t = mem8[p]
+        if t ~= 0xA5 then
+            a0 = 9
+            invoke fail_exit
+        end
+        p = buf_a
+        p += 19
+        t = mem8[p]
+        if t ~= 0x5A then
+            a0 = 10
+            invoke fail_exit
+        end
+        i = 0
+        while i <u 19 do
+            p = buf_a
+            p += i
+            t = mem8[p]
+            if t ~= 0 then
+                a0 = 11
+                invoke fail_exit
+            end
+            i += 1
+        end
+
+        // secure_zero length 65 with canaries
+        p = buf_b
+        p -= 1
+        v = 0xA5
+        mem8[p] = v
+        p = buf_b
+        p += 65
+        v = 0x5A
+        mem8[p] = v
+        a0 = buf_b
+        a1 = 65
+        invoke mem.secure_zero
+        p = buf_b
+        p -= 1
+        t = mem8[p]
+        if t ~= 0xA5 then
+            a0 = 12
+            invoke fail_exit
+        end
+        p = buf_b
+        p += 65
+        t = mem8[p]
+        if t ~= 0x5A then
+            a0 = 13
+            invoke fail_exit
+        end
+        i = 0
+        while i <u 65 do
+            p = buf_b
+            p += i
+            t = mem8[p]
+            if t ~= 0 then
+                a0 = 14
+                invoke fail_exit
+            end
+            i += 1
+        end
+
+        a0 = 0
+        invoke linux.exit
+    end
+
+align 16
+emit mem.text
+emit linux.text
+file_end:
+EOF
+
+if [ "$A64_CAN_RUN" = "1" ]; then
+    ./kyogre build --target aapcs64 "$TMP/mem_ct_elf.asm" -o "$TMP/mem_ct_a64"
+    chmod +x "$TMP/mem_ct_a64"
+    run_a64 "$TMP/mem_ct_a64"
+    echo "PASS [aapcs64]: mem.ct_eq & mem.secure_zero freestanding runtime verified!"
+fi
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    ./kyogre build --target sysv_x64 "$TMP/mem_ct_elf.asm" -o "$TMP/mem_ct_x64"
+    chmod +x "$TMP/mem_ct_x64"
+    "$TMP/mem_ct_x64"
+    echo "PASS [sysv_x64]: mem.ct_eq & mem.secure_zero freestanding runtime verified!"
+elif command -v qemu-x86_64 >/dev/null 2>&1; then
+    ./kyogre build --target sysv_x64 "$TMP/mem_ct_elf.asm" -o "$TMP/mem_ct_x64"
+    chmod +x "$TMP/mem_ct_x64"
+    qemu-x86_64 "$TMP/mem_ct_x64"
+    echo "PASS [sysv_x64 via qemu-x86_64]: mem.ct_eq & mem.secure_zero freestanding runtime verified!"
+fi
+
+cat > "$TMP/mem_ct_wrap.asm" <<'EOF'
+import "std/mem.asm" as mem
+
+if_arch x86
+    bits 64
+end
+
+export k_ct_eq
+export k_secure_zero
+
+region text, alloc, exec, align=16
+if_arch aarch64
+    align 4
+    k_ct_eq:       b mem.ct_eq
+    k_secure_zero: b mem.secure_zero
+elseif_arch x86_64
+    k_ct_eq:       jmp mem.ct_eq
+    k_secure_zero: jmp mem.secure_zero
+end
+emit mem.text
+end
+EOF
+
+cat > "$TMP/mem_ct_test.c" <<'EOF'
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+extern uint64_t k_ct_eq(const void *a, const void *b, size_t len);
+extern void     k_secure_zero(void *dst, size_t len);
+
+int main(void) {
+    uint8_t a[96], b[96];
+
+    /* len == 0 edge cases */
+    assert(k_ct_eq(NULL, NULL, 0) == 1);
+    assert(k_ct_eq(a, NULL, 0) == 1);
+    assert(k_ct_eq(NULL, b, 0) == 1);
+    k_secure_zero(NULL, 0);
+
+    for (size_t off_a = 0; off_a < 4; off_a++) {
+        for (size_t off_b = 0; off_b < 4; off_b++) {
+            for (size_t len = 0; len <= 65; len++) {
+                for (size_t i = 0; i < len; i++) {
+                    uint8_t v = (uint8_t)((i * 37u + 0x81u) & 0xffu);
+                    a[off_a + i] = v;
+                    b[off_b + i] = v;
+                }
+                assert(k_ct_eq(a + off_a, b + off_b, len) == 1);
+                assert(k_ct_eq(a + off_a, a + off_a, len) == 1);
+                if (len > 0) {
+                    size_t pos[3] = {0, len / 2, len - 1};
+                    for (int p = 0; p < 3; p++) {
+                        for (unsigned bit = 0; bit < 8; bit++) {
+                            b[off_b + pos[p]] ^= (uint8_t)(1u << bit);
+                            uint64_t r = k_ct_eq(a + off_a, b + off_b, len);
+                            assert(r == 0);
+                            b[off_b + pos[p]] ^= (uint8_t)(1u << bit);
+                        }
+                    }
+                    if (len >= 2) {
+                        /* Two identical mismatches must NOT cancel */
+                        b[off_b + 0] ^= 0xA5u;
+                        b[off_b + len - 1] ^= 0xA5u;
+                        assert(k_ct_eq(a + off_a, b + off_b, len) == 0);
+                        b[off_b + 0] ^= 0xA5u;
+                        b[off_b + len - 1] ^= 0xA5u;
+                    }
+                }
+            }
+        }
+    }
+
+    /* High-bit signedness checks */
+    uint8_t x0[2] = {0x00, 0x7f}, x1[2] = {0x80, 0xff};
+    assert(k_ct_eq(x0, x1, 1) == 0);
+    assert(k_ct_eq(x0 + 1, x1 + 1, 1) == 0);
+    assert(k_ct_eq(x0, x1, 0) == 1);
+
+    /* secure_zero with canaries across lengths 0..65 & misalignments */
+    for (size_t off = 1; off <= 7; off++) {
+        for (size_t len = 0; len <= 65; len++) {
+            memset(a, 0xEE, sizeof(a));
+            a[off - 1] = 0xA5;
+            a[off + len] = 0x5A;
+            k_secure_zero(a + off, len);
+            volatile uint8_t *va = a;
+            assert(va[off - 1] == 0xA5);
+            assert(va[off + len] == 0x5A);
+            for (size_t i = 0; i < len; i++) {
+                assert(va[off + i] == 0);
+            }
+        }
+    }
+
+    printf("PASS: std/mem.asm ct_eq & secure_zero exhaustive C-linked suite verified!\n");
+    return 0;
+}
+EOF
+
+if [ "$A64_CAN_RUN" = "1" ]; then
+    ./kyogre build --target aarch64 --emit obj "$TMP/mem_ct_wrap.asm" -o "$TMP/mem_ct_a64_sh.o"
+    ./bootstrap/kyogre build --target aarch64 --emit obj "$TMP/mem_ct_wrap.asm" -o "$TMP/mem_ct_a64_c17.o"
+    cmp "$TMP/mem_ct_a64_c17.o" "$TMP/mem_ct_a64_sh.o"
+    $A64_CC -O2 "$TMP/mem_ct_test.c" "$TMP/mem_ct_a64_sh.o" -o "$TMP/mem_ct_test_a64"
+    run_a64 "$TMP/mem_ct_test_a64"
+fi
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    ./kyogre build --target x86 --emit obj "$TMP/mem_ct_wrap.asm" -o "$TMP/mem_ct_x64_sh.o"
+    ./bootstrap/kyogre build --target x86 --emit obj "$TMP/mem_ct_wrap.asm" -o "$TMP/mem_ct_x64_c17.o"
+    cmp "$TMP/mem_ct_x64_c17.o" "$TMP/mem_ct_x64_sh.o"
+    X64_CC="${CC:-$(command -v gcc || command -v clang)}"
+    $X64_CC -O2 "$TMP/mem_ct_test.c" "$TMP/mem_ct_x64_sh.o" -o "$TMP/mem_ct_test_x64"
+    "$TMP/mem_ct_test_x64"
 fi
