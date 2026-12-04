@@ -786,7 +786,7 @@ rdna_lower_shader_ir_gen:
 // rdna_lower_shader_ir_prov(arg0=ShaderIr*, arg1=u32* out_buf, arg2=out_cap_dwords, arg3=ShaderArtifact* out_art, arg4=gen, arg5=ShaderProvSink*_or_0) -> ret0=1/0
 rdna_lower_shader_ir_prov:
     do
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, tmp0: u32, tmp1: u32, tmp2: u32), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, ir_ptr: u64, art_ptr: u64, op_cnt: u64, stage: u32, vs_params: u32, max_vreg: u32, num_bufs: u32, cf_depth: u32, max_cf_depth: u32, saw_end: u32, mrt_cfg: u32, tmp0: u32, tmp1: u32, tmp2: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
             let t0 @ abi.t0, t1 @ abi.t1, res0 @ abi.ret0, res1 @ abi.ret1
             let out_p @ abi.s0, ops_p @ abi.s1, scr0 @ abi.s2, op_idx @ abi.s3, sv0 @ abi.s4
@@ -848,6 +848,7 @@ rdna_lower_shader_ir_prov:
             mem64[out_p + RdnaOut.count] = t0
             mem64[out_p + RdnaOut.cap] = a2
             mem64[stack + frame.lds_bytes] = t0
+            mem32[stack + frame.mrt_cfg] = t0:32
 
             // Pre-scan: find max referenced virtual register (0..95) to select tightest VGPR tier
             scr0:32 = 0
@@ -883,6 +884,64 @@ rdna_lower_shader_ir_prov:
                 goto .ps_nx
             end
             if a2:32 == shir.SH_OP_WHILE_END then
+                goto .ps_nx
+            end
+            if a2:32 == shir.SH_OP_FS_OUT then
+                t0:32 = mem32[stack + frame.stage]
+                if t0:32 ~= shir.SH_STAGE_FRAGMENT then
+                    goto .fail
+                end
+                if a3:32 >=u shir.SH_MRT_MAX then
+                    goto .fail
+                end
+                if a4:32 >=u shir.SH_MRT_FMT_COUNT then
+                    goto .fail
+                end
+                t0:32 = 1
+                if a3:32 == 1 then
+                    t0:32 = 2
+                elseif a3:32 == 2 then
+                    t0:32 = 4
+                elseif a3:32 == 3 then
+                    t0:32 = 8
+                end
+                t1:32 = mem32[stack + frame.mrt_cfg]
+                a5:32 = t1:32
+                a5:32 &= t0:32
+                if a5:32 ~= 0 then
+                    goto .fail          // duplicate MRT slot!
+                end
+                t1:32 |= t0:32
+                // Pack format nibble at bit (8 + 4*mrt_idx)
+                a5:32 = a4:32
+                a5:32 <<= 8
+                if a3:32 == 1 then
+                    a5:32 <<= 4
+                elseif a3:32 == 2 then
+                    a5:32 <<= 8
+                elseif a3:32 == 3 then
+                    a5:32 <<= 12
+                end
+                t1:32 |= a5:32
+                mem32[stack + frame.mrt_cfg] = t1:32
+                t0:32 = a3:32
+                t0:32 <<= 2
+                if a4:32 ~= shir.SH_MRT_FMT_R32U then
+                    t0:32 += 3
+                end
+                if t0:32 >u scr0:32 then
+                    scr0:32 = t0:32
+                end
+                goto .ps_nx
+            end
+            if a2:32 == shir.SH_OP_VS_EXPORT_PRIM_ID then
+                t0:32 = mem32[stack + frame.stage]
+                if t0:32 ~= shir.SH_STAGE_VERTEX then
+                    goto .fail
+                end
+                t1:32 = mem32[stack + frame.mrt_cfg]
+                t1:32 |= 0x01000000
+                mem32[stack + frame.mrt_cfg] = t1:32
                 goto .ps_nx
             end
             if a2:32 == shir.SH_OP_STORE_U32 then
@@ -985,6 +1044,20 @@ rdna_lower_shader_ir_prov:
             end
             if a2:32 == shir.SH_OP_FMAAK then
                 goto .ps_chk_s1
+            end
+            if a2:32 == shir.SH_OP_ATOMIC_ADD_F32 then
+                goto .ps_chk_s1
+            end
+            if a2:32 == shir.SH_OP_ATOMIC_CAS_U32 then
+                if a5:32 >u scr0:32 then
+                    scr0:32 = a5:32
+                end
+                t0:32 = mem32[a1 + shir.ShaderIrOp.imm32]
+                t0:32 &= 0xff
+                if t0:32 >u scr0:32 then
+                    scr0:32 = t0:32
+                end
+                goto .ps_nx
             end
             if a2:32 ~= shir.SH_OP_ATOMIC_ADD_U32 then
                 goto .ps_nx
@@ -1118,6 +1191,18 @@ rdna_lower_shader_ir_prov:
                                 end
                             end
                         end
+                        t0:32 = mem32[stack + frame.mrt_cfg]
+                        t0:32 &= 0x01000000
+                        if t0:32 ~= 0 then
+                            // RDNA2 legacy VS: export HW prim_id (v2) to param3.x for PS flat attr3.x!
+                            a0 = out_p
+                            movi @a1:32, 0xf8000231
+                            movi @a2:32, 0x00000002
+                            invoke rdna_push2
+                            if res0 == 0 then
+                                goto .fail
+                            end
+                        end
                     end
                     a0 = out_p
                     movi @a1:32, 0xf80008cf
@@ -1139,24 +1224,164 @@ rdna_lower_shader_ir_prov:
                         if res0 == 0 then
                             goto .fail
                         end
-                        a0 = out_p
-                        movi @a1:32, 0x5e080b04
-                        movi @a2:32, 0x5e0a0f06
-                        invoke rdna_push_pair
-                        if res0 == 0 then
-                            goto .fail
-                        end
-                        t1 = mem64[out_p + RdnaOut.gen]
-                        if t1:32 == RDNA_GEN_3 then
-                            movi @a1:32, 0xf8000803
+                        a5:32 = mem32[stack + frame.mrt_cfg]
+                        a5:32 &= 0xf
+                        if a5:32 == 0 then
+                            // Default single MRT0 RGBA_F16 (100% byte-identical legacy path)
+                            a0 = out_p
+                            movi @a1:32, 0x5e080b04
+                            movi @a2:32, 0x5e0a0f06
+                            invoke rdna_push_pair
+                            if res0 == 0 then
+                                goto .fail
+                            end
+                            t1 = mem64[out_p + RdnaOut.gen]
+                            if t1:32 == RDNA_GEN_3 then
+                                movi @a1:32, 0xf8000803
+                            else
+                                movi @a1:32, 0xf8001c0f
+                            end
+                            movi @a2:32, 0x00000504
+                            a0 = out_p
+                            invoke rdna_push2
+                            if res0 == 0 then
+                                goto .fail
+                            end
                         else
-                            movi @a1:32, 0xf8001c0f
-                        end
-                        movi @a2:32, 0x00000504
-                        a0 = out_p
-                        invoke rdna_push2
-                        if res0 == 0 then
-                            goto .fail
+                            // Explicit MRT0..MRT3 export loop (DONE set ONLY on highest active MRT!)
+                            t0:32 = 0
+                            t1:32 = a5:32
+                            t1:32 &= 2
+                            if t1:32 ~= 0 then
+                                t0:32 = 1
+                            end
+                            t1:32 = a5:32
+                            t1:32 &= 4
+                            if t1:32 ~= 0 then
+                                t0:32 = 2
+                            end
+                            t1:32 = a5:32
+                            t1:32 &= 8
+                            if t1:32 ~= 0 then
+                                t0:32 = 3
+                            end
+                            mem32[stack + frame.tmp0] = t0:32       // last_mrt (0..3)
+                            sv0:32 = 0                              // m = 0..3
+                            while sv0:32 <u shir.SH_MRT_MAX do
+                                t0:32 = mem32[stack + frame.mrt_cfg]
+                                t1:32 = 1
+                                if sv0:32 == 1 then
+                                    t1:32 = 2
+                                elseif sv0:32 == 2 then
+                                    t1:32 = 4
+                                elseif sv0:32 == 3 then
+                                    t1:32 = 8
+                                end
+                                t1:32 &= t0:32
+                                if t1:32 ~= 0 then
+                                    // Extract fmt nibble from mrt_cfg >> (8 + 4*m)
+                                    a3:32 = t0:32
+                                    a3:32 >>= 8
+                                    if sv0:32 == 1 then
+                                        a3:32 >>= 4
+                                    elseif sv0:32 == 2 then
+                                        a3:32 >>= 8
+                                    elseif sv0:32 == 3 then
+                                        a3:32 >>= 12
+                                    end
+                                    a3:32 &= 0xf                    // fmt (0=RGBA_F16, 1=R32U, 2=RGBA32F)
+                                    mem32[stack + frame.tmp1] = a3:32
+                                    a4:32 = sv0:32
+                                    a4:32 <<= 2
+                                    a4:32 += RDNA_V0_BASE           // vbase = 4 + 4*m
+                                    mem32[stack + frame.tmp2] = a4:32
+
+                                    if a3:32 == shir.SH_MRT_FMT_RGBA_F16 then
+                                        // Pack v[vbase],v[vbase+1] -> v[vbase] and v[vbase+2],v[vbase+3] -> v[vbase+1]
+                                        movi @a1:32, 0x5e000100
+                                        t0:32 = a4:32
+                                        t0:32 <<= 17
+                                        a1:32 |= t0:32
+                                        t0:32 = a4:32
+                                        t0:32 += 1
+                                        t0:32 <<= 9
+                                        a1:32 |= t0:32
+                                        a1:32 |= a4:32
+                                        movi @a2:32, 0x5e000100
+                                        t0:32 = a4:32
+                                        t0:32 += 1
+                                        t0:32 <<= 17
+                                        a2:32 |= t0:32
+                                        t0:32 = a4:32
+                                        t0:32 += 3
+                                        t0:32 <<= 9
+                                        a2:32 |= t0:32
+                                        t0:32 = a4:32
+                                        t0:32 += 2
+                                        a2:32 |= t0:32
+                                        a0 = out_p
+                                        invoke rdna_push_pair
+                                        if res0 == 0 then
+                                            goto .fail
+                                        end
+                                        a4:32 = mem32[stack + frame.tmp2]
+                                        t1 = mem64[out_p + RdnaOut.gen]
+                                        if t1:32 == RDNA_GEN_3 then
+                                            movi @a1:32, 0xf8000003
+                                        else
+                                            movi @a1:32, 0xf800140f
+                                        end
+                                        t0:32 = a4:32
+                                        t0:32 += 1
+                                        t0:32 <<= 8
+                                        a2:32 = a4:32
+                                        a2:32 |= t0:32
+                                    elseif a3:32 == shir.SH_MRT_FMT_R32U then
+                                        // Raw 32-bit integer single-channel export (NO f16 packing!)
+                                        t1 = mem64[out_p + RdnaOut.gen]
+                                        if t1:32 == RDNA_GEN_3 then
+                                            movi @a1:32, 0xf8000001
+                                        else
+                                            movi @a1:32, 0xf8001001
+                                        end
+                                        a2:32 = a4:32
+                                    else
+                                        // Raw 4x32-bit RGBA32F export
+                                        t1 = mem64[out_p + RdnaOut.gen]
+                                        if t1:32 == RDNA_GEN_3 then
+                                            movi @a1:32, 0xf800000f
+                                        else
+                                            movi @a1:32, 0xf800100f
+                                        end
+                                        a2:32 = a4:32
+                                        t0:32 = a4:32
+                                        t0:32 += 1
+                                        t0:32 <<= 8
+                                        a2:32 |= t0:32
+                                        t0:32 = a4:32
+                                        t0:32 += 2
+                                        t0:32 <<= 16
+                                        a2:32 |= t0:32
+                                        t0:32 = a4:32
+                                        t0:32 += 3
+                                        t0:32 <<= 24
+                                        a2:32 |= t0:32
+                                    end
+                                    t0:32 = sv0:32
+                                    t0:32 <<= 4
+                                    a1:32 |= t0:32                  // TARGET = mrt0..mrt3
+                                    t0:32 = mem32[stack + frame.tmp0]
+                                    if sv0:32 == t0:32 then
+                                        a1:32 |= 0x800              // DONE bit ONLY on final MRT!
+                                    end
+                                    a0 = out_p
+                                    invoke rdna_push2
+                                    if res0 == 0 then
+                                        goto .fail
+                                    end
+                                end
+                                sv0:32 += 1
+                            end
                         end
                     else
                         t1 = mem64[out_p + RdnaOut.gen]
@@ -1360,6 +1585,34 @@ rdna_lower_shader_ir_prov:
                         goto .fail
                     end
                     goto .emit_wait_vm0
+                end
+                if t0:32 == shir.SH_STAGE_FRAGMENT then
+                    if a2:32 ~= shir.SH_SYS_PRIM_ID then
+                        goto .fail
+                    end
+                    t1 = mem64[out_p + RdnaOut.gen]
+                    if t1:32 == RDNA_GEN_3 then
+                        // gfx1100: lds_param_load vDst, attr3.x wait_vdst:0 + s_waitcnt expcnt(0)
+                        movi @a1:32, 0xce000c00
+                        a1:32 |= sv0:32
+                        movi @a2:32, 0xbf89fff0
+                        a0 = out_p
+                        invoke rdna_push_pair
+                        if res0 == 0 then
+                            goto .fail
+                        end
+                    else
+                        // gfx1030: v_interp_mov_f32_e32 vDst, p0, attr3.x
+                        sv0:32 <<= 18
+                        movi @a1:32, 0xc8020c02
+                        a1:32 |= sv0:32
+                        a0 = out_p
+                        invoke rdna_push
+                        if res0 == 0 then
+                            goto .fail
+                        end
+                    end
+                    goto .op_nx
                 end
                 if t0:32 ~= 0 then
                     goto .fail
@@ -2148,6 +2401,259 @@ rdna_lower_shader_ir_prov:
                 goto .emit_wait_vm0
             end
 
+            // ---- SH_OP_FS_OUT (70) / SH_OP_VS_EXPORT_PRIM_ID (73) — declarative (handled in prescan & SH_OP_END) ----
+            if a0:32 == shir.SH_OP_FS_OUT then
+                goto .op_nx
+            end
+            if a0:32 == shir.SH_OP_VS_EXPORT_PRIM_ID then
+                goto .op_nx
+            end
+
+            // ---- SH_OP_ATOMIC_CAS_U32 (72): dst = cmpswap(buf[(imm>>8)&0xff][src0], exp=src1, des=imm&0xff) ----
+            if a0:32 == shir.SH_OP_ATOMIC_CAS_U32 then
+                t0:32 = a4:32
+                t0:32 &= 0xff                       // desired vreg
+                t1:32 = a4:32
+                t1:32 >>= 8
+                t1:32 &= 0xff                       // buf_id
+                if a1:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                if a2:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                if a3:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                if t0:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                a5:32 = mem32[stack + frame.num_bufs]
+                if t1:32 >=u a5:32 then
+                    goto .fail
+                end
+                sv0:32 = a1:32
+                sv0:32 += RDNA_V0_BASE              // vDst
+                t0:32 += RDNA_V0_BASE
+                mem32[stack + frame.tmp0] = t0:32   // vDesired
+                a3:32 += RDNA_V0_BASE
+                mem32[stack + frame.tmp1] = a3:32   // vExpected
+                a0 = out_p
+                a1:32 = t1:32                       // buf_id
+                a2:32 += RDNA_V0_BASE               // vOff
+                a3:32 = scr0:32
+                invoke rdna_emit_buf_addr
+                if res0 == 0 then
+                    goto .fail
+                end
+                // AMD global_atomic_cmpswap data pair order: v[scr0+2] = desired, v[scr0+3] = expected!
+                a0:32 = RDNA_VOP1_MOV_B32
+                a1:32 = scr0:32
+                a1:32 += 2
+                a2:32 = mem32[stack + frame.tmp0]
+                a2:32 |= 0x100
+                invoke rdna_enc_vop1
+                mem32[stack + frame.tmp2] = res0:32
+                a0:32 = RDNA_VOP1_MOV_B32
+                a1:32 = scr0:32
+                a1:32 += 3
+                a2:32 = mem32[stack + frame.tmp1]
+                a2:32 |= 0x100
+                invoke rdna_enc_vop1
+                a2:32 = res0:32
+                a1:32 = mem32[stack + frame.tmp2]
+                a0 = out_p
+                invoke rdna_push_pair
+                if res0 == 0 then
+                    goto .fail
+                end
+                t1 = mem64[out_p + RdnaOut.gen]
+                if t1:32 == RDNA_GEN_3 then
+                    movi @a1:32, 0xdcd24000
+                    movi @a2:32, 0x007c0000
+                else
+                    movi @a1:32, 0xdcc58000
+                    movi @a2:32, 0x007d0000
+                end
+                sv0:32 <<= 24
+                t0:32 = scr0:32
+                t0:32 += 2
+                t0:32 <<= 8
+                a2:32 |= sv0:32
+                a2:32 |= t0:32
+                a2:32 |= scr0:32
+                a0 = out_p
+                invoke rdna_push2
+                if res0 == 0 then
+                    goto .fail
+                end
+                goto .emit_wait_vm0
+            end
+
+            // ---- SH_OP_ATOMIC_ADD_F32 (71): RDNA3 native global_atomic_add_f32; RDNA2 Wave32 CAS loop ----
+            if a0:32 == shir.SH_OP_ATOMIC_ADD_F32 then
+                t1:32 = mem32[stack + frame.num_bufs]
+                if a1:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                if a2:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                if a3:32 >=u shir.VREG_MAX then
+                    goto .fail
+                end
+                if a4:32 >=u t1:32 then
+                    goto .fail
+                end
+                sv0:32 = a1:32
+                sv0:32 += RDNA_V0_BASE              // vDst
+                a3:32 += RDNA_V0_BASE
+                mem32[stack + frame.tmp0] = a3:32   // vVal
+                a0 = out_p
+                a1:32 = a4:32
+                a2:32 += RDNA_V0_BASE
+                a3:32 = scr0:32
+                invoke rdna_emit_buf_addr
+                if res0 == 0 then
+                    goto .fail
+                end
+                t1 = mem64[out_p + RdnaOut.gen]
+                if t1:32 == RDNA_GEN_3 then
+                    // Native GFX11 global_atomic_add_f32 vDst, v[scr0:scr0+1], vVal, off glc!
+                    movi @a1:32, 0xdd5a4000
+                    movi @a2:32, 0x007c0000
+                    sv0:32 <<= 24
+                    t0:32 = mem32[stack + frame.tmp0]
+                    t0:32 <<= 8
+                    a2:32 |= sv0:32
+                    a2:32 |= t0:32
+                    a2:32 |= scr0:32
+                    a0 = out_p
+                    invoke rdna_push2
+                    if res0 == 0 then
+                        goto .fail
+                    end
+                    goto .emit_wait_vm0
+                end
+                // RDNA2 (gfx1030): Wave32 CAS loop preserving outer EXEC in s19, safe for vDst==vVal!
+                // 1. global_load_dword v[scr0+3], v[scr0:scr0+1], off + s_waitcnt vmcnt(0)
+                movi @a1:32, 0xdc308000
+                movi @a2:32, 0x007d0000
+                t0:32 = scr0:32
+                t0:32 += 3
+                t0:32 <<= 24
+                a2:32 |= t0:32
+                a2:32 |= scr0:32
+                a0 = out_p
+                invoke rdna_push2
+                if res0 == 0 then
+                    goto .fail
+                end
+                // s_waitcnt vmcnt(0) + s_mov_b32 s19, exec_lo
+                movi @a1:32, RDNA_S_WAITCNT_VM0
+                movi @a2:32, 0xbe93037e
+                a0 = out_p
+                invoke rdna_push_pair
+                if res0 == 0 then
+                    goto .fail
+                end
+                // cas_hdr = out_p.count
+                t0 = mem64[out_p + RdnaOut.count]
+                mem32[stack + frame.tmp1] = t0:32
+                // 2. v_add_f32_e32 v[scr0+2], v[scr0+3], vVal
+                a0:32 = RDNA_VOP2_ADD_F32
+                a1:32 = scr0:32
+                a1:32 += 2
+                a2:32 = scr0:32
+                a2:32 += 3
+                a2:32 |= 0x100
+                a3:32 = mem32[stack + frame.tmp0]
+                invoke rdna_enc_vop2
+                a1:32 = res0:32
+                a0 = out_p
+                invoke rdna_push
+                if res0 == 0 then
+                    goto .fail
+                end
+                // 3. global_atomic_cmpswap v[scr0+2], v[scr0:scr0+1], v[scr0+2:scr0+3], off glc
+                movi @a1:32, 0xdcc58000
+                movi @a2:32, 0x007d0000
+                t0:32 = scr0:32
+                t0:32 += 2
+                t1:32 = t0:32
+                t1:32 <<= 24
+                t0:32 <<= 8
+                a2:32 |= t1:32
+                a2:32 |= t0:32
+                a2:32 |= scr0:32
+                a0 = out_p
+                invoke rdna_push2
+                if res0 == 0 then
+                    goto .fail
+                end
+                // 4. s_waitcnt vmcnt(0) + v_cmp_eq_u32_e32 vcc_lo, v[scr0+2], v[scr0+3]
+                movi @a1:32, RDNA_S_WAITCNT_VM0
+                movi @a2:32, 0x7d840100
+                t0:32 = scr0:32
+                t0:32 += 3
+                t0:32 <<= 9
+                a2:32 |= t0:32
+                t0:32 = scr0:32
+                t0:32 += 2
+                a2:32 |= t0:32
+                a0 = out_p
+                invoke rdna_push_pair
+                if res0 == 0 then
+                    goto .fail
+                end
+                // 5. v_mov_b32 v[scr0+3], v[scr0+2] + s_andn2_b32 exec_lo, exec_lo, vcc_lo
+                a0:32 = RDNA_VOP1_MOV_B32
+                a1:32 = scr0:32
+                a1:32 += 3
+                a2:32 = scr0:32
+                a2:32 += 2
+                a2:32 |= 0x100
+                invoke rdna_enc_vop1
+                a1:32 = res0:32
+                movi @a2:32, 0x8a7e6a7e
+                a0 = out_p
+                invoke rdna_push_pair
+                if res0 == 0 then
+                    goto .fail
+                end
+                // 6. s_cbranch_execnz cas_hdr
+                t0 = mem64[out_p + RdnaOut.count]
+                mem32[stack + frame.tmp2] = t0:32
+                movi @a1:32, 0xbf890000
+                a0 = out_p
+                invoke rdna_push
+                if res0 == 0 then
+                    goto .fail
+                end
+                a0 = out_p
+                a1:32 = mem32[stack + frame.tmp2]
+                a2:32 = mem32[stack + frame.tmp1]
+                invoke rdna_patch_branch
+                if res0 == 0 then
+                    goto .fail
+                end
+                // 7. s_mov_b32 exec_lo, s19 + v_mov_b32 vDst, v[scr0+3]
+                a0:32 = RDNA_VOP1_MOV_B32
+                a1:32 = sv0:32
+                a2:32 = scr0:32
+                a2:32 += 3
+                a2:32 |= 0x100
+                invoke rdna_enc_vop1
+                a2:32 = res0:32
+                movi @a1:32, 0xbefe0313
+                a0 = out_p
+                invoke rdna_push_pair
+                if res0 == 0 then
+                    goto .fail
+                end
+                goto .op_nx
+            end
+
             // ---- SH_OP_LOAD_SHARED_U32 ----
             if a0:32 == shir.SH_OP_LOAD_SHARED_U32 then
                 if a1:32 >=u shir.VREG_MAX then
@@ -2608,11 +3114,15 @@ rdna_lower_shader_ir_prov:
                 goto .op_nx
             end
 
-            // ---- SH_OP_SAMPLE_TEX2D (46) ----
+            // ---- SH_OP_SAMPLE_TEX2D (46) — FS (implicit LOD), VS & CS (explicit LOD 0 via image_sample_lz) ----
             if a0:32 == shir.SH_OP_SAMPLE_TEX2D then
                 t1:32 = mem32[stack + frame.stage]
                 if t1:32 == 0 then
-                    goto .fail
+                    // Compute stage uses buf3 slot (s[6:7]) for texture descriptor table -> max 3 storage bufs
+                    t0:32 = mem32[stack + frame.num_bufs]
+                    if t0:32 >u 3 then
+                        goto .fail
+                    end
                 end
                 if a1:32 >=u shir.VREG_MAX - 3 then
                     goto .fail
@@ -2631,40 +3141,71 @@ rdna_lower_shader_ir_prov:
                 t0:32 = a4:32
                 t0:32 <<= 4
                 sv0:32 += t0:32
-                t0:32 = 0
-                if t1:32 == shir.SH_STAGE_VERTEX then
-                    t0:32 = 3
-                end
-                mem32[stack + frame.tmp0] = t0:32
-                movi @a1:32, 0xf40c0200
-                a1:32 |= t0:32
-                t1 = mem64[out_p + RdnaOut.gen]
-                if t1:32 == RDNA_GEN_3 then
-                    movi @a2:32, 0xf8000000
+                if t1:32 == 0 then
+                    // Compute: load T# -> s[56:63], S# -> s[64:67] from s[6:7] (avoids u0..7 / wg_id / CF stack!)
+                    movi @a1:32, 0xf40c0e03
+                    t1 = mem64[out_p + RdnaOut.gen]
+                    if t1:32 == RDNA_GEN_3 then
+                        movi @a2:32, 0xf8000000
+                    else
+                        movi @a2:32, 0xfa000000
+                    end
+                    a2:32 |= sv0:32
+                    a0 = out_p
+                    invoke rdna_push2
+                    if res0 == 0 then
+                        goto .fail
+                    end
+                    sv0:32 += 32
+                    movi @a1:32, 0xf4081003
+                    t1 = mem64[out_p + RdnaOut.gen]
+                    if t1:32 == RDNA_GEN_3 then
+                        movi @a2:32, 0xf8000000
+                    else
+                        movi @a2:32, 0xfa000000
+                    end
+                    a2:32 |= sv0:32
+                    a0 = out_p
+                    invoke rdna_push2
+                    if res0 == 0 then
+                        goto .fail
+                    end
                 else
-                    movi @a2:32, 0xfa000000
-                end
-                a2:32 |= sv0:32
-                a0 = out_p
-                invoke rdna_push2
-                if res0 == 0 then
-                    goto .fail
-                end
-                sv0:32 += 32
-                t0:32 = mem32[stack + frame.tmp0]
-                movi @a1:32, 0xf4080400
-                a1:32 |= t0:32
-                t1 = mem64[out_p + RdnaOut.gen]
-                if t1:32 == RDNA_GEN_3 then
-                    movi @a2:32, 0xf8000000
-                else
-                    movi @a2:32, 0xfa000000
-                end
-                a2:32 |= sv0:32
-                a0 = out_p
-                invoke rdna_push2
-                if res0 == 0 then
-                    goto .fail
+                    t0:32 = 0
+                    if t1:32 == shir.SH_STAGE_VERTEX then
+                        t0:32 = 3
+                    end
+                    mem32[stack + frame.tmp0] = t0:32
+                    movi @a1:32, 0xf40c0200
+                    a1:32 |= t0:32
+                    t1 = mem64[out_p + RdnaOut.gen]
+                    if t1:32 == RDNA_GEN_3 then
+                        movi @a2:32, 0xf8000000
+                    else
+                        movi @a2:32, 0xfa000000
+                    end
+                    a2:32 |= sv0:32
+                    a0 = out_p
+                    invoke rdna_push2
+                    if res0 == 0 then
+                        goto .fail
+                    end
+                    sv0:32 += 32
+                    t0:32 = mem32[stack + frame.tmp0]
+                    movi @a1:32, 0xf4080400
+                    a1:32 |= t0:32
+                    t1 = mem64[out_p + RdnaOut.gen]
+                    if t1:32 == RDNA_GEN_3 then
+                        movi @a2:32, 0xf8000000
+                    else
+                        movi @a2:32, 0xfa000000
+                    end
+                    a2:32 |= sv0:32
+                    a0 = out_p
+                    invoke rdna_push2
+                    if res0 == 0 then
+                        goto .fail
+                    end
                 end
                 t1 = mem64[out_p + RdnaOut.gen]
                 if t1:32 == RDNA_GEN_3 then
@@ -2709,19 +3250,27 @@ rdna_lower_shader_ir_prov:
                 t1 = mem64[out_p + RdnaOut.gen]
                 a3:32 = mem32[stack + frame.stage]
                 if t1:32 == RDNA_GEN_3 then
-                    if a3:32 == shir.SH_STAGE_VERTEX then
+                    if a3:32 ~= shir.SH_STAGE_FRAGMENT then
                         movi @a1:32, 0xf07c0f04
                     else
                         movi @a1:32, 0xf06c0f04
                     end
-                    movi @a2:32, 0x10020000
+                    if a3:32 == 0 then
+                        movi @a2:32, 0x400e0000     // srsrc=s[56:63], ssamp=s[64:67]
+                    else
+                        movi @a2:32, 0x10020000
+                    end
                 else
-                    if a3:32 == shir.SH_STAGE_VERTEX then
+                    if a3:32 ~= shir.SH_STAGE_FRAGMENT then
                         movi @a1:32, 0xf09c0f08
                     else
                         movi @a1:32, 0xf0800f08
                     end
-                    movi @a2:32, 0x00820000
+                    if a3:32 == 0 then
+                        movi @a2:32, 0x020e0000     // srsrc=s[56:63], ssamp=s[64:67]
+                    else
+                        movi @a2:32, 0x00820000
+                    end
                 end
                 a2:32 |= t0:32
                 a2:32 |= scr0:32
@@ -2952,6 +3501,20 @@ rdna_lower_shader_ir_prov:
             t0:32 = RDNA_SGPR_UNIF0
             mem32[ops_p + shir.ShaderArtifact.user_cbase] = t0:32
             t0:32 = mem32[stack + frame.max_cf_depth]
+            t1:32 = mem32[stack + frame.stage]
+            if t1:32 == shir.SH_STAGE_FRAGMENT then
+                a0:32 = mem32[stack + frame.mrt_cfg]
+                a1:32 = a0:32
+                a1:32 &= 0xf
+                if a1:32 ~= 0 then
+                    a1:32 <<= 8
+                    t0:32 |= a1:32          // flags[11:8]  = active MRT mask (1..15)
+                    a0:32 >>= 8
+                    a0:32 &= 0xffff
+                    a0:32 <<= 12
+                    t0:32 |= a0:32          // flags[27:12] = 4x4-bit MRT formats
+                end
+            end
             mem32[ops_p + shir.ShaderArtifact.flags] = t0:32
 
             // Emit register allocation records if prov sink is active
