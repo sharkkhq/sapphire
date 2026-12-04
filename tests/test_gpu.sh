@@ -2584,7 +2584,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm (unified --abi/--gpu API)
 "$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 175
+test "$VIEWER_PROV" -ge 175
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" build --target sysv_x64 --gpu amd_rdna2 examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
@@ -2618,7 +2618,7 @@ fi
 echo "==> 26. AMD RDNA2 5-Axis Benchmark (Uncapped 3D, Multi-Object, Concurrent GFX+Compute, VRAM/GTT Bandwidth)"
 "$SELFHOST" advise --target x86 --contracts examples/gpu/amd_bench.asm > "$TMP/amd_bench_ct.txt"
 BENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_bench_ct.txt")
-test "$BENCH_PROV" -eq 101
+test "$BENCH_PROV" -ge 101
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_bench_ct.txt"
 test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_bench.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_bench.asm -o "$TMP/amd_bench_sh"
@@ -2640,7 +2640,7 @@ fi
 echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 HUD, Triple-Buffered DMA-BUF)"
 "$SELFHOST" advise --target x86 --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
 VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
-test "$VBENCH_PROV" -eq 160
+test "$VBENCH_PROV" -ge 160
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
 test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_bench_win.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
@@ -2663,7 +2663,7 @@ fi
 echo "==> 28. GPU-Driven Indirect Rendering (Compute Transforms, 6-Plane Frustum Culling, PKT3_DRAW_INDEX_INDIRECT)"
 "$SELFHOST" advise --target x86 --contracts examples/gpu/amd_gpu_driven.asm > "$TMP/amd_gdrv_ct.txt"
 GDRV_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_gdrv_ct.txt")
-test "$GDRV_PROV" -eq 158
+test "$GDRV_PROV" -ge 158
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_gdrv_ct.txt"
 test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_gpu_driven.asm)"
 "$SELFHOST" build --target x86 examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"

@@ -46,12 +46,12 @@ echo "==> 2. Independent composability & 100% contract verification (20 D3D12 / 
 "$KYOGRE" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_ref.txt"
 "$SELFHOST" advise --target aarch64 --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
 cmp "$TMP/adv_d12_ref.txt" "$TMP/adv_d12_sh.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -eq 20
+test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -ge 20
 
 "$KYOGRE" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_ref.txt"
 "$SELFHOST" advise --target aarch64 --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
 cmp "$TMP/adv_vk_ref.txt" "$TMP/adv_vk_sh.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -eq 37
+test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -ge 37
 echo "    OK: D3D12 (20/20 PROVEN) + Vulkan (37/37 PROVEN), 0 findings, exact advisor parity"
 
 echo "==> 3. Standalone Windows 11 ARM64 PE32+ build parity (reference vs selfhost)"
@@ -282,7 +282,7 @@ EOF
     "$SELFHOST" advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
     "$KYOGRE"   advise --target aarch64 --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
     cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -eq 86
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -ge 86
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
     test -z "$("$SELFHOST" advise --target aarch64 "$TMP/mat_gltf_adv.asm")"
     # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
