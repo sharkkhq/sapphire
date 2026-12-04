@@ -245,11 +245,16 @@ TFD_CLOEXEC     = 0x80000
 SFD_NONBLOCK    = 0x800
 SFD_CLOEXEC     = 0x80000
 
-CLONE_VM        = 0x00000100
-CLONE_FS        = 0x00000200
-CLONE_FILES     = 0x00000400
-CLONE_SIGHAND   = 0x00000800
-CLONE_THREAD    = 0x00010000
+CLONE_VM             = 0x00000100
+CLONE_FS             = 0x00000200
+CLONE_FILES          = 0x00000400
+CLONE_SIGHAND        = 0x00000800
+CLONE_THREAD         = 0x00010000
+CLONE_SYSVSEM        = 0x00040000
+CLONE_SETTLS         = 0x00080000
+CLONE_PARENT_SETTID  = 0x00100000
+CLONE_CHILD_CLEARTID = 0x00200000
+CLONE_CHILD_SETTID   = 0x01000000
 
 // ---- Linux Timespec (16 bytes) ----
 struct Timespec
@@ -492,6 +497,7 @@ if_arch aarch64
     SYS_RT_SIGPROCMASK    = 135
     SYS_GETPID            = 172
     SYS_GETPPID       = 173
+    SYS_GETTID        = 178
     SYS_SOCKET        = 198
     SYS_BIND          = 200
     SYS_LISTEN        = 201
@@ -558,6 +564,7 @@ elseif_arch x86
     SYS_GETCWD        = 79
     SYS_CHDIR         = 80
     SYS_GETPPID       = 110
+    SYS_GETTID        = 186
     SYS_FUTEX             = 202
     SYS_SCHED_GETAFFINITY = 204
     SYS_GETDENTS64        = 217
