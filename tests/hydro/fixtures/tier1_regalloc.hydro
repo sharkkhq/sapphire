@@ -1,0 +1,198 @@
+// Tier-1 Callee-Saved Register Promotion (abi.s0..abi.s4) test suite
+
+region text
+
+// (g) Frameless leaf: 0 params, 0 locals -> must remain frameless (stack peak=0)
+function frameless_magic(): u64
+    return 42
+end
+
+// (a) Hot loop accumulator (4 scalar slots: n, stride, acc, i -> all 4 promoted to abi.s0..abi.s3, ZERO frame.l!)
+function hot_loop_sum(n: u64, stride: u64): u64
+    local acc: u64 = 0
+    local i: u64 = 0
+    while i < n do
+        acc += i * stride
+        i += 1
+    end
+    return acc
+end
+
+// (a2) Nested loop (5 scalar slots: rows, cols, acc, r, c -> all 5 promoted to abi.s0..abi.s4!)
+function nested_loop_sum(rows: u64, cols: u64): u64
+    local acc: u64 = 0
+    local r: u64 = 0
+    while r < rows do
+        local c: u64 = 0
+        while c < cols do
+            acc += r + c
+            c += 1
+        end
+        r += 1
+    end
+    return acc
+end
+
+// Helper that itself uses 5 callee-saved registers (stress-tests abi.s0..abi.s4 save/restore!)
+function clobber_s_regs(x: u64, y: u64): u64
+    local a: u64 = x + 1
+    local b: u64 = y + 2
+    local c: u64 = 0
+    local i: u64 = 0
+    while i < 4 do
+        c += a + b + i
+        a += 1
+        b += 2
+        i += 1
+    end
+    return c
+end
+
+// (b) Call-crossing locals preserved across helper & recursive calls
+function fib_rec(n: u64): u64
+    if n <= 1 then
+        return n
+    end
+    local a: u64 = fib_rec(n - 1)
+    local b: u64 = fib_rec(n - 2)
+    return a + b
+end
+
+function call_crossing_sum(n: u64, base: u64): u64
+    local acc: u64 = base
+    local i: u64 = 0
+    while i < n do
+        local v: u64 = clobber_s_regs(i, base)
+        acc += v
+        i += 1
+    end
+    return acc
+end
+
+// (c) Mix of address-taken `&cell` (must stay on stack) + promoted hot loop locals
+function bump_ptr(p: *u64, delta: u64)
+    p.* += delta
+end
+
+function mix_addr_and_reg(n: u64): u64
+    local cell: u64 = 10
+    local acc: u64 = 0
+    local i: u64 = 0
+    while i < n do
+        acc += i + 1
+        bump_ptr(&cell, 2)
+        i += 1
+    end
+    return cell + acc
+end
+
+// (d) 6-parameter function (top 5 promoted to abi.s0..abi.s4, 6th stays stack-homed)
+function sum6_weighted(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64): u64
+    local acc: u64 = 0
+    local i: u64 = 0
+    while i < 3 do
+        acc += a + b + c
+        i += 1
+    end
+    return acc + d * 2 + e * 3 + f * 5
+end
+
+// (e) 2-value destructuring directly into promoted locals
+function make_pair(x: u64, y: u64): (u64, u64)
+    return x + y, x * y
+end
+
+function test_destructure(x: u64, y: u64): u64
+    local s, p = make_pair(x, y)
+    local acc: u64 = 0
+    local i: u64 = 0
+    while i < 3 do
+        acc += s + p
+        s += 1
+        p += 2
+        i += 1
+    end
+    return acc + s + p
+end
+
+// (f) Sub-word u8 / i16 promoted locals (wrapping & sign-extension preserved!)
+function subword_wrap(x: u8, y: i16): i64
+    local u: u8 = x
+    local s: i16 = y
+    local i: u64 = 0
+    while i < 5 do
+        u += 60
+        s -= 10
+        i += 1
+    end
+    // u = (x + 300) mod 256; s = y - 50 (sign-extended i16)
+    return (u as i64) + (s as i64)
+end
+
+function tier1_main(): u64
+    // (g) Frameless leaf
+    if frameless_magic() ~= 42 then
+        return 1
+    end
+
+    // (a) Hot loop sum: sum_{i=0..9} i * 3 = 45 * 3 = 135
+    if hot_loop_sum(10, 3) ~= 135 then
+        return 2
+    end
+
+    // (a2) Nested loop: rows=4, cols=5 -> sum_{r=0..3, c=0..4} (r + c) = 4*10 + 5*6 = 70
+    if nested_loop_sum(4, 5) ~= 70 then
+        return 3
+    end
+
+    // (b) Recursive fib(10) = 55
+    if fib_rec(10) ~= 55 then
+        return 4
+    end
+
+    // (b2) Call-crossing sum:
+    // clobber_s_regs(x, y):
+    //   i=0: a=x+1, b=y+2 -> c += x+y+3
+    //   i=1: a=x+2, b=y+4 -> c += x+y+7
+    //   i=2: a=x+3, b=y+6 -> c += x+y+11
+    //   i=3: a=x+4, b=y+8 -> c += x+y+15
+    //   total = 4*(x+y) + 36
+    // call_crossing_sum(3, 5): base=5 + (4*5+36) + (4*6+36) + (4*7+36) = 5 + 56 + 60 + 64 = 185
+    if call_crossing_sum(3, 5) ~= 185 then
+        return 5
+    end
+
+    // (c) Mix addr-taken & reg: n=5 -> cell = 10 + 5*2 = 20, acc = 1+2+3+4+5 = 15 -> 35
+    if mix_addr_and_reg(5) ~= 35 then
+        return 6
+    end
+
+    // (d) 6-param function: a=1,b=2,c=3,d=4,e=5,f=6
+    // acc = 3*(1+2+3) = 18; + 4*2 + 5*3 + 6*5 = 18 + 8 + 15 + 30 = 71
+    if sum6_weighted(1, 2, 3, 4, 5, 6) ~= 71 then
+        return 7
+    end
+
+    // (e) 2-value destructuring: x=4, y=5 -> s=9, p=20
+    // i=0: acc=29, s=10, p=22
+    // i=1: acc=61, s=11, p=24
+    // i=2: acc=96, s=12, p=26
+    // return 96 + 12 + 26 = 134
+    if test_destructure(4, 5) ~= 134 then
+        return 8
+    end
+
+    // (f) Sub-word wrap: x=200 -> (200+300)&255 = 244; y=20 -> 20-50 = -30; sum = 214
+    if subword_wrap(200, 20) ~= 214 then
+        return 9
+    end
+
+    // (f2) Sub-word negative i16: x=10 -> (10+300)&255 = 54; y=-100 -> -150; sum = -96
+    if subword_wrap(10, -100) ~= -96 then
+        return 10
+    end
+
+    return 42
+end
+
+end

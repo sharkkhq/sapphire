@@ -63,6 +63,8 @@ struct State, layout=c
     sym_ht:          u64
     scope_starts:    u64
     ty_const_u8_ptr: u64
+    slot_reg_tbl:    u64
+    slot_cap:        u64
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
