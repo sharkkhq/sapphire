@@ -137,6 +137,147 @@ end
 if_arch x86_64
 bits 64
 
+if_abi win64_x64
+
+contract find_flag_value
+    inputs    rcx, rdx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract has_flag
+    inputs    rcx, rdx
+    outputs   rax
+    clobbers  rcx, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+region text, align=16
+
+// Win64 x64: find_flag_value(rcx=cmdline_cstr, rdx=flag_cstr, r8=out_buf, r9=out_cap) -> rax=out_buf or 0
+// Preserves rdi and rsi (Win64 non-volatile)!
+find_flag_value:
+    cmp r9, 2
+    jb .ffv_none
+.ffv_scan:
+    movzx eax, byte [rcx]
+    test eax, eax
+    jz .ffv_none
+    xor r10d, r10d
+.ffv_cmp:
+    movzx r11d, byte [rdx + r10]
+    test r11d, r11d
+    jz .ffv_hit
+    movzx eax, byte [rcx + r10]
+    cmp r11d, eax
+    jne .ffv_nx
+    add r10, 1
+    jmp .ffv_cmp
+.ffv_nx:
+    add rcx, 1
+    jmp .ffv_scan
+.ffv_hit:
+    add rcx, r10
+    movzx eax, byte [rcx]
+    cmp eax, ' '
+    je .ffv_ws
+    cmp eax, 9
+    je .ffv_ws
+    cmp eax, '='
+    jne .ffv_scan
+    add rcx, 1
+.ffv_ws:
+    movzx eax, byte [rcx]
+    test eax, eax
+    jz .ffv_none
+    cmp eax, ' '
+    je .ffv_skip_ws
+    cmp eax, 9
+    jne .ffv_copy
+.ffv_skip_ws:
+    add rcx, 1
+    jmp .ffv_ws
+.ffv_copy:
+    mov r10, r8                 // dst cursor
+    lea r11, [r9 - 1]           // max payload bytes (reserve 1 for NUL)
+    cmp eax, '"'
+    jne .ffv_uq
+    add rcx, 1
+.ffv_q:
+    movzx eax, byte [rcx]
+    add rcx, 1
+    test eax, eax
+    jz .ffv_done
+    cmp eax, '"'
+    je .ffv_done
+    test r11, r11
+    jz .ffv_done
+    mov [r10], al
+    add r10, 1
+    sub r11, 1
+    jmp .ffv_q
+.ffv_uq:
+    movzx eax, byte [rcx]
+    add rcx, 1
+    test eax, eax
+    jz .ffv_done
+    cmp eax, ' '
+    jle .ffv_done
+    test r11, r11
+    jz .ffv_done
+    mov [r10], al
+    add r10, 1
+    sub r11, 1
+    jmp .ffv_uq
+.ffv_done:
+    mov byte [r10], 0
+    cmp r10, r8
+    je .ffv_none
+    mov rax, r8
+    ret
+.ffv_none:
+    xor eax, eax
+    ret
+
+// Win64 x64: has_flag(rcx=cmdline_cstr, rdx=flag_cstr) -> rax=1 if found as whole token, else 0
+has_flag:
+.hf_scan:
+    movzx eax, byte [rcx]
+    test eax, eax
+    jz .hf_no
+    xor r8d, r8d
+.hf_cmp:
+    movzx r9d, byte [rdx + r8]
+    test r9d, r9d
+    jz .hf_end
+    movzx r10d, byte [rcx + r8]
+    cmp r9d, r10d
+    jne .hf_nx
+    add r8, 1
+    jmp .hf_cmp
+.hf_end:
+    movzx r10d, byte [rcx + r8]
+    test r10d, r10d
+    jz .hf_yes
+    cmp r10d, ' '
+    jle .hf_yes
+.hf_nx:
+    add rcx, 1
+    jmp .hf_scan
+.hf_yes:
+    mov eax, 1
+    ret
+.hf_no:
+    xor eax, eax
+    ret
+
+end
+
+else
+
 contract find_flag_value
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
@@ -270,6 +411,8 @@ has_flag:
 .hf_no:
     xor eax, eax
     ret
+
+end
 
 end
 
