@@ -1,15 +1,16 @@
-// Kyogre Standard Library — Layer 1: Freestanding 5x7 ASCII Bitmap Font & HUD Renderer (x86-64)
+// Kyogre Standard Library — Layer 1: Freestanding 5x7 ASCII Bitmap Font & HUD Renderer (x86-64 & AArch64)
 // Zero OS, libc, or graphics-API dependencies. Emits 0 bytes on import.
 // Draws crisp 1x or 2x scaled ASCII HUD text, decimal numbers, fixed-point 1-decimal values,
 // and solid rectangles directly into any linear XRGB8888 / ARGB8888 framebuffer.
-
-if_arch x86_64
 
 // Pack (color_xrgb, scale) into a single 64-bit register:
 //   low 32 bits  = 0xFFRRGGBB color
 //   high 32 bits = pixel scale (0 or 1 -> 1x [6px advance], 2 -> 2x [12px advance])
 FONT5X7_SCALE_1X = 0x0000000100000000
 FONT5X7_SCALE_2X = 0x0000000200000000
+
+if_arch x86_64
+bits 64
 
 contract font5x7_fill_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
@@ -67,11 +68,71 @@ contract font5x7_draw_titlebar
     stack_net 0
 end
 
+elseif_arch aarch64
+
+contract font5x7_fill_rect
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   none
+    clobbers  x6..x12, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract font5x7_draw_char
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x4, x6..x15, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract font5x7_draw_str
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x15, x30, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract font5x7_draw_u64
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x15, x30, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract font5x7_draw_fixed1
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x15, x30, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract font5x7_draw_close_btn
+    inputs    x0, x1, x2
+    outputs   none
+    clobbers  x0..x12, x30, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract font5x7_draw_titlebar
+    inputs    x0, x1, x2, x3
+    outputs   none
+    clobbers  x0..x15, x30, flags
+    stack_max 112
+    stack_net 0
+end
+
+end
+
 region text, align=16
 
 // Full 5x7 uppercase ASCII glyph bitmap table for chars 0x20 (' ') .. 0x5F ('_')
 // 64 glyphs x 7 rows (MSB bit 4 = leftmost pixel, bit 0 = rightmost pixel).
-align 16
+align 4
 font5x7_table:
     byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00   // 0x20 ' '
     byte 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04   // 0x21 '!'
@@ -137,6 +198,8 @@ font5x7_table:
     byte 0x0e, 0x02, 0x02, 0x02, 0x02, 0x02, 0x0e   // 0x5D ']'
     byte 0x04, 0x0a, 0x11, 0x00, 0x00, 0x00, 0x00   // 0x5E '^'
     byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f   // 0x5F '_'
+
+if_arch x86_64
 
 // font5x7_fill_rect(rdi=u32* fb, esi=stride_px, edx=(x | (y<<16)), ecx=(w | (h<<16)), r8d=color, r9d=max_w)
 // Clamps x+w <= max_w safely.
@@ -516,6 +579,362 @@ font5x7_draw_titlebar:
         call font5x7_draw_close_btn
     .tb_done:
     end
+    ret
+
+elseif_arch aarch64
+
+// font5x7_fill_rect(x0=u32* fb, w1=stride_px, w2=(x | (y<<16)), w3=(w | (h<<16)), w4=color, w5=max_w)
+// Clamps x+w <= max_w safely.
+align 4
+font5x7_fill_rect:
+    and w6, w2, 0xffff              // x
+    lsr w7, w2, 16                  // y
+    and w8, w3, 0xffff              // w
+    lsr w9, w3, 16                  // h
+    cmp w6, w5
+    b.hs .fr_done
+    add w10, w6, w8
+    cmp w10, w5
+    b.ls .fr_w_ok
+    sub w8, w5, w6
+.fr_w_ok:
+    cbz w8, .fr_done
+    cbz w9, .fr_done
+.fr_ry:
+    umull x10, w7, w1
+    add x10, x10, x6
+    add x11, x0, x10, lsl 2
+    mov w12, w8
+.fr_rx:
+    str w4, [x11], 4
+    subs w12, w12, 1
+    b.ne .fr_rx
+    add w7, w7, 1
+    subs w9, w9, 1
+    b.ne .fr_ry
+.fr_done:
+    ret
+
+// font5x7_draw_char(x0=u32* fb, w1=stride_px, w2=x, w3=y, w4=ascii, x5=color|(scale<<32)) -> w0=next_x
+align 4
+font5x7_draw_char:
+    lsr x7, x5, 32                  // scale: 0 or 1 -> 1x, >=2 -> 2x
+    cmp w7, 2
+    b.lo .dc_sc1
+    mov w7, 2
+    b .dc_sc_ok
+.dc_sc1:
+    mov w7, 1
+.dc_sc_ok:
+    // Fold lowercase 'a'..'z' -> 'A'..'Z'
+    cmp w4, 'a'
+    b.lo .dc_chk_rng
+    cmp w4, 'z'
+    b.hi .dc_chk_rng
+    sub w4, w4, 32
+.dc_chk_rng:
+    sub w4, w4, 0x20
+    cmp w4, 64
+    b.lo .dc_idx_ok
+    mov w4, 0                       // unknown -> space
+.dc_idx_ok:
+    adr x6, font5x7_table
+    mov w8, 7
+    umaddl x6, w4, w8, x6           // glyph ptr = font5x7_table + idx*7
+    mov x8, 0                       // row = 0..6
+.dc_ry:
+    ldrb w9, [x6, x8]
+    cbz w9, .dc_nx_y
+    mov w10, 0                      // col = 0..4
+.dc_rx:
+    mov w11, 4
+    sub w11, w11, w10
+    lsr w12, w9, w11
+    tbz w12, 0, .dc_nx_x
+    cmp w7, 2
+    b.eq .dc_draw_2x
+    // 1x pixel
+    add w12, w3, w8
+    add w13, w2, w10
+    umull x14, w12, w1
+    add x14, x14, w13, uxtw
+    str w5, [x0, x14, lsl 2]
+    b .dc_nx_x
+.dc_draw_2x:
+    add w12, w3, w8, lsl 1
+    add w13, w2, w10, lsl 1
+    umull x14, w12, w1
+    add x14, x14, w13, uxtw
+    add x15, x0, x14, lsl 2
+    str w5, [x15, 0]
+    str w5, [x15, 4]
+    mov w14, w1
+    add x15, x15, x14, lsl 2
+    str w5, [x15, 0]
+    str w5, [x15, 4]
+.dc_nx_x:
+    add w10, w10, 1
+    cmp w10, 5
+    b.lo .dc_rx
+.dc_nx_y:
+    add w8, w8, 1
+    cmp w8, 7
+    b.lo .dc_ry
+
+    // next_x = x + 6 * scale
+    mov w6, 6
+    madd w0, w7, w6, w2
+    ret
+
+// font5x7_draw_str(x0=fb, w1=stride_px, w2=x, w3=y, x4=cstr, x5=color|(scale<<32)) -> w0=next_x
+// Stops cleanly if x + 12 >= stride_px.
+align 4
+font5x7_draw_str:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0                     // fb
+    mov w20, w1                     // stride_px
+    mov w21, w2                     // cur_x
+    mov w22, w3                     // y
+    mov x23, x4                     // cstr
+    mov x24, x5                     // color_scale
+.ds_lp:
+    ldrb w4, [x23]
+    cbz w4, .ds_done
+    add w6, w21, 12
+    cmp w6, w20
+    b.hs .ds_done
+    mov x0, x19
+    mov w1, w20
+    mov w2, w21
+    mov w3, w22
+    mov x5, x24
+    bl font5x7_draw_char
+    mov w21, w0
+    add x23, x23, 1
+    b .ds_lp
+.ds_done:
+    mov w0, w21
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// font5x7_draw_u64(x0=fb, w1=stride_px, w2=x, w3=y, x4=val, x5=color|(scale<<32)) -> w0=next_x
+align 4
+font5x7_draw_u64:
+    stp x29, x30, [sp, -48]!
+    add x6, sp, 47
+    strb wzr, [x6]
+    mov x7, x4
+    mov x8, 10
+    cbnz x7, .du_lp
+    mov w9, '0'
+    strb w9, [x6, -1]!
+    b .du_draw
+.du_lp:
+    udiv x9, x7, x8
+    msub x10, x9, x8, x7
+    add w10, w10, '0'
+    strb w10, [x6, -1]!
+    mov x7, x9
+    cbnz x7, .du_lp
+.du_draw:
+    mov x4, x6
+    bl font5x7_draw_str
+    ldp x29, x30, [sp], 48
+    ret
+
+// font5x7_draw_fixed1(x0=fb, w1=stride_px, w2=x, w3=y, x4=tenths, x5=color|(scale<<32)) -> w0=next_x
+// Formats tenths as "<whole>.<frac>" (e.g. 2569 -> "256.9")
+align 4
+font5x7_draw_fixed1:
+    stp x29, x30, [sp, -48]!
+    add x6, sp, 47
+    strb wzr, [x6]
+    mov x8, 10
+    udiv x7, x4, x8
+    msub x10, x7, x8, x4
+    add w10, w10, '0'
+    strb w10, [x6, -1]!
+    mov w10, '.'
+    strb w10, [x6, -1]!
+    cbnz x7, .df_lp
+    mov w10, '0'
+    strb w10, [x6, -1]!
+    b .df_draw
+.df_lp:
+    udiv x9, x7, x8
+    msub x10, x9, x8, x7
+    add w10, w10, '0'
+    strb w10, [x6, -1]!
+    mov x7, x9
+    cbnz x7, .df_lp
+.df_draw:
+    mov x4, x6
+    bl font5x7_draw_str
+    ldp x29, x30, [sp], 48
+    ret
+
+// font5x7_draw_close_btn(x0=u32* fb, w1=stride_px, w2=vis_w)
+// Draws the standard crimson [X] close button at [vis_w-30 .. vis_w-6, 4 .. 28)
+align 4
+font5x7_draw_close_btn:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    cmp w2, 40
+    b.lo .cb_done
+    mov x19, x0                     // fb
+    mov w20, w1                     // stride_px
+    mov w21, w2                     // vis_w
+
+    // 24x24 crimson button fill at (vis_w - 30, 4)
+    sub w22, w21, 30
+    mov x0, x19
+    mov w1, w20
+    movz w2, 4, lsl 16
+    orr w2, w2, w22
+    mov w3, (24 << 16) | 24
+    movz w4, 0x2232
+    movk w4, 0xff7a, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    // Crisp 1px highlight top edge on button
+    mov x0, x19
+    mov w1, w20
+    movz w2, 4, lsl 16
+    orr w2, w2, w22
+    movz w3, 24
+    movk w3, 1, lsl 16
+    movz w4, 0x3c52
+    movk w4, 0xffb8, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    // Crisp 10x10 bold white X centered at (vis_w - 23, 11)
+    sub w22, w21, 23
+    mov w6, 0
+    movz w7, 0xf7ff
+    movk w7, 0xfff4, lsl 16
+.cb_x_lp:
+    add w8, w6, 11
+    umull x9, w8, w20
+    add w10, w22, w6
+    add x11, x9, w10, uxtw
+    add x12, x19, x11, lsl 2
+    str w7, [x12, 0]
+    str w7, [x12, 4]
+    mov w10, 9
+    sub w10, w10, w6
+    add w10, w10, w22
+    add x11, x9, w10, uxtw
+    add x12, x19, x11, lsl 2
+    str w7, [x12, 0]
+    str w7, [x12, 4]
+    add w6, w6, 1
+    cmp w6, 10
+    b.lo .cb_x_lp
+.cb_done:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// font5x7_draw_titlebar(x0=u32* fb, w1=stride_px, w2=vis_w, x3=title_cstr)
+// Renders a sleek 32px dark titlebar chrome (1px highlight, 1px divider, two accent dots,
+// 2x scaled uppercase ASCII title, and crimson [X] close button).
+align 4
+font5x7_draw_titlebar:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    cbz x0, .tb_done
+    cmp w2, 40
+    b.lo .tb_done
+    mov x19, x0                     // fb
+    mov w20, w1                     // stride_px
+    mov w21, w2                     // vis_w
+    mov x22, x3                     // title_cstr
+
+    // Background [0..vis_w, 0..32)
+    mov x0, x19
+    mov w1, w20
+    mov w2, 0
+    movz w3, 32, lsl 16
+    orr w3, w3, w21
+    movz w4, 0x2130
+    movk w4, 0xff1b, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    // Top 1px highlight (y=0) & bottom 1px divider (y=31)
+    mov x0, x19
+    mov w1, w20
+    mov w2, 0
+    movz w3, 1, lsl 16
+    orr w3, w3, w21
+    movz w4, 0x354c
+    movk w4, 0xff2c, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    mov x0, x19
+    mov w1, w20
+    movz w2, 31, lsl 16
+    movz w3, 1, lsl 16
+    orr w3, w3, w21
+    movz w4, 0x3c56
+    movk w4, 0xff31, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    // Two 8x8 accent dots at (14, 12) and (26, 12)
+    mov x0, x19
+    mov w1, w20
+    movz w2, 14
+    movk w2, 12, lsl 16
+    mov w3, (8 << 16) | 8
+    movz w4, 0xd0e8
+    movk w4, 0xff46, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    mov x0, x19
+    mov w1, w20
+    movz w2, 26
+    movk w2, 12, lsl 16
+    mov w3, (8 << 16) | 8
+    movz w4, 0x7b42
+    movk w4, 0xffe0, lsl 16
+    mov w5, w21
+    bl font5x7_fill_rect
+
+    // Title string at (46, 9), 2x scale
+    cbz x22, .tb_btn
+    mov x0, x19
+    mov w1, w20
+    mov w2, 46
+    mov w3, 9
+    mov x4, x22
+    movz x5, 0xeefc
+    movk x5, 0xffe8, lsl 16
+    movk x5, 0x0002, lsl 32
+    bl font5x7_draw_str
+
+.tb_btn:
+    mov x0, x19
+    mov w1, w20
+    mov w2, w21
+    bl font5x7_draw_close_btn
+.tb_done:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
     ret
 
 end
