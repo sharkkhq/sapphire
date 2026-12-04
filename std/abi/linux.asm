@@ -20,6 +20,31 @@ O_NONBLOCK = 0x800
 O_CLOEXEC = 0x80000
 O_WRCREAT = O_WRONLY | O_CREAT | O_TRUNC
 
+if_arch aarch64
+    O_DIRECTORY = 0x4000
+    O_NOFOLLOW  = 0x8000
+elseif_arch x86
+    O_DIRECTORY = 0x10000
+    O_NOFOLLOW  = 0x20000
+else
+    assert 0
+end
+
+// ---- fcntl Commands & Flags ----
+F_GETFD    = 1
+F_SETFD    = 2
+FD_CLOEXEC = 1
+
+// ---- Dirent d_type Constants (LinuxDirent64.d_type) ----
+DT_UNKNOWN = 0
+DT_FIFO    = 1
+DT_CHR     = 2
+DT_DIR     = 4
+DT_BLK     = 6
+DT_REG     = 8
+DT_LNK     = 10
+DT_SOCK    = 12
+
 // ---- lseek Whence ----
 SEEK_SET = 0
 SEEK_CUR = 1
@@ -67,13 +92,15 @@ ENOTDIR = 20
 EISDIR  = 21
 EINVAL  = 22
 EMFILE  = 24
-ENOTTY  = 25
-ENOSPC  = 28
-ESPIPE  = 29
-EROFS   = 30
-EPIPE   = 32
-ERANGE  = 34
-ENOSYS  = 38
+ENOTTY       = 25
+EFBIG        = 27
+ENOSPC       = 28
+ESPIPE       = 29
+EROFS        = 30
+EPIPE        = 32
+ERANGE       = 34
+ENAMETOOLONG = 36
+ENOSYS       = 38
 ELOOP   = 40
 EWOULDBLOCK = EAGAIN
 
