@@ -42,6 +42,7 @@ import "std/abi/linux.asm" as sys
 import "std/atomic.asm" as atom
 import "std/os/sync_linux.asm" as sync
 import "std/os/linux_proc.asm" as proc
+import "std/os/epoll_linux.asm" as ep
 
 if_arch x86
     bits 64
@@ -54,6 +55,7 @@ ehdr:
 emit atom.text
 emit sync.text
 emit proc.text
+emit ep.text
 
 contract sys_exit
     inputs    abi.arg0
@@ -75,7 +77,7 @@ contract _start
     inputs    none
     outputs   none
     clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
-    stack_max 256
+    stack_max 512
     noreturn
 end
 
@@ -96,11 +98,11 @@ fail_code:
 
 _start:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0, ok @ abi.ret1
         let fd0 @ abi.s0, fd1 @ abi.s1, pid @ abi.s2, tmp @ abi.s3
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ts: u8[32], wstat: u64, val64: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ts: u8[32], wstat: u64, val64: u64, mask: u64, oldmask: u64, zmask: u64, ssi: sys.SignalfdSiginfo, ev: ep.EvResult), align 16
 
             // ==== A. 32-bit Atomics ====
             // store_rel(42) + load_acq() == 42
@@ -569,6 +571,247 @@ _start:
             if tmp:32 ~= 17 then
                 a0 = 45
                 invoke fail_code
+            end
+
+            // ==== J. rt_sigprocmask + signalfd4 + epoll_linux + SignalfdSiginfo ====
+            // Block SIGUSR1 (bit = 1 << (10 - 1) = 0x200)
+            movi @tmp, 0x200
+            mem64[stack + frame.mask] = tmp
+            tmp = 0
+            mem64[stack + frame.oldmask] = tmp
+            mem64[stack + frame.zmask] = tmp
+
+            a0 = sys.SIG_BLOCK
+            addr_stack @a1, frame.mask
+            addr_stack @a2, frame.oldmask
+            a3 = sys.SIGSET_SIZE
+            invoke proc.rt_sigprocmask
+            if res ~= 0 then
+                a0 = 46
+                invoke fail_code
+            end
+
+            // Create non-blocking close-on-exec signalfd for SIGUSR1
+            a0 = -1
+            addr_stack @a1, frame.mask
+            a2 = sys.SIGSET_SIZE
+            movi @a3, sys.SFD_NONBLOCK | sys.SFD_CLOEXEC
+            invoke proc.signalfd4
+            if res <s 0 then
+                a0 = 47
+                invoke fail_code
+            end
+            fd0 = res
+
+            // Empty non-blocking read must return -EAGAIN
+            a0 = fd0
+            addr_stack @a1, frame.ssi
+            a2 = sys.SignalfdSiginfo.SIZE
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            movi @tmp, -sys.EAGAIN
+            if res ~= tmp then
+                a0 = 48
+                invoke fail_code
+            end
+
+            // Wire signalfd into epoll
+            movi @a0, sys.EPOLL_CLOEXEC
+            invoke ep.epoll_create
+            if res <s 0 then
+                a0 = 49
+                invoke fail_code
+            end
+            fd1 = res
+
+            a0 = fd1
+            a1 = sys.EPOLL_CTL_ADD
+            a2 = fd0
+            a3 = sys.EPOLLIN
+            movi @a4, 0x5160
+            invoke ep.epoll_ctl
+            if res ~= 0 then
+                a0 = 50
+                invoke fail_code
+            end
+
+            // Send SIGUSR1 to self
+            if_arch x86
+                sys_trap sys.SYS_GETPID
+            elseif_arch aarch64
+                sys_trap sys.SYS_GETPID
+            end
+            pid = res
+
+            a0 = pid
+            a1 = sys.SIGUSR1
+            invoke proc.kill_proc
+            if res ~= 0 then
+                a0 = 51
+                invoke fail_code
+            end
+
+            // epoll_wait must wake immediately with tag 0x5160
+            a0 = fd1
+            addr_stack @a1, frame.ev
+            a2 = 1
+            a3 = 1000
+            invoke ep.epoll_wait
+            if res ~= 1 then
+                a0 = 52
+                invoke fail_code
+            end
+            tmp = mem64[stack + frame.ev + ep.EvResult.data]
+            movi @a0, 0x5160
+            if tmp ~= a0 then
+                a0 = 53
+                invoke fail_code
+            end
+
+            // Read SignalfdSiginfo and check ssi_signo == SIGUSR1 & ssi_pid == pid
+            a0 = fd0
+            addr_stack @a1, frame.ssi
+            a2 = sys.SignalfdSiginfo.SIZE
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            if res ~= sys.SignalfdSiginfo.SIZE then
+                a0 = 54
+                invoke fail_code
+            end
+            tmp = mem32[stack + frame.ssi + sys.SignalfdSiginfo.ssi_signo]
+            if tmp:32 ~= sys.SIGUSR1 then
+                a0 = 55
+                invoke fail_code
+            end
+            tmp = mem32[stack + frame.ssi + sys.SignalfdSiginfo.ssi_pid]
+            if tmp:32 ~= pid:32 then
+                a0 = 56
+                invoke fail_code
+            end
+
+            // Update existing signalfd to empty mask; send SIGUSR1; read must return -EAGAIN
+            a0 = fd0
+            addr_stack @a1, frame.zmask
+            a2 = sys.SIGSET_SIZE
+            a3 = 0
+            invoke proc.signalfd4
+            if res ~= fd0 then
+                a0 = 57
+                invoke fail_code
+            end
+
+            a0 = pid
+            a1 = sys.SIGUSR1
+            invoke proc.kill_proc
+            if res ~= 0 then
+                a0 = 58
+                invoke fail_code
+            end
+
+            a0 = fd0
+            addr_stack @a1, frame.ssi
+            a2 = sys.SignalfdSiginfo.SIZE
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            movi @tmp, -sys.EAGAIN
+            if res ~= tmp then
+                a0 = 59
+                invoke fail_code
+            end
+
+            // Restore SIGUSR1 mask on existing signalfd; pending signal must now drain without re-sending
+            a0 = fd0
+            addr_stack @a1, frame.mask
+            a2 = sys.SIGSET_SIZE
+            a3 = 0
+            invoke proc.signalfd4
+            if res ~= fd0 then
+                a0 = 60
+                invoke fail_code
+            end
+
+            a0 = fd0
+            addr_stack @a1, frame.ssi
+            a2 = sys.SignalfdSiginfo.SIZE
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            if res ~= sys.SignalfdSiginfo.SIZE then
+                a0 = 61
+                invoke fail_code
+            end
+            tmp = mem32[stack + frame.ssi + sys.SignalfdSiginfo.ssi_signo]
+            if tmp:32 ~= sys.SIGUSR1 then
+                a0 = 62
+                invoke fail_code
+            end
+
+            // Error paths: rt_sigprocmask bad sigsetsize -> -EINVAL; signalfd4 bad fd -> -EBADF
+            a0 = sys.SIG_BLOCK
+            addr_stack @a1, frame.mask
+            a2 = 0
+            a3 = 4
+            invoke proc.rt_sigprocmask
+            movi @tmp, -sys.EINVAL
+            if res ~= tmp then
+                a0 = 63
+                invoke fail_code
+            end
+
+            a0 = -2
+            addr_stack @a1, frame.mask
+            a2 = sys.SIGSET_SIZE
+            a3 = 0
+            invoke proc.signalfd4
+            movi @tmp, -sys.EBADF
+            if res ~= tmp then
+                a0 = 64
+                invoke fail_code
+            end
+
+            // Restore original signal mask and verify oldset writeback had SIGUSR1 bit set
+            tmp = 0
+            mem64[stack + frame.mask] = tmp
+            a0 = sys.SIG_SETMASK
+            addr_stack @a1, frame.oldmask
+            addr_stack @a2, frame.mask
+            a3 = sys.SIGSET_SIZE
+            invoke proc.rt_sigprocmask
+            if res ~= 0 then
+                a0 = 65
+                invoke fail_code
+            end
+            tmp = mem64[stack + frame.mask]
+            movi @a0, 0x200
+            tmp &= a0
+            if tmp == 0 then
+                a0 = 66
+                invoke fail_code
+            end
+
+            // Close epoll & signalfd
+            a0 = fd1
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+            a0 = fd0
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
             end
 
             // All checks passed!

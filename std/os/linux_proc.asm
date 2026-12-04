@@ -100,6 +100,24 @@ contract timerfd_settime
     stack_net 0
 end
 
+// hydro: function rt_sigprocmask(how: i32, set: *const u64, oldset: *u64, sigsetsize: usize): i64
+contract rt_sigprocmask
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function signalfd4(fd: i32, mask: *const u64, sigsetsize: usize, flags: i32): i32
+contract signalfd4
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
 region text
 
 align 4
@@ -223,6 +241,32 @@ timerfd_settime:
             sys_trap sys.SYS_TIMERFD_SETTIME
         elseif_arch aarch64
             sys_trap sys.SYS_TIMERFD_SETTIME
+        end
+        ret
+    end
+
+// rt_sigprocmask(arg0=how, arg1=set, arg2=oldset, arg3=sigsetsize) -> ret0=0 or -errno
+// Note: set and/or oldset may be NULL; sigsetsize is sys.SIGSET_SIZE (8) on 64-bit Linux.
+rt_sigprocmask:
+    do
+        if_arch x86
+            mov r10, rcx
+            sys_trap sys.SYS_RT_SIGPROCMASK
+        elseif_arch aarch64
+            sys_trap sys.SYS_RT_SIGPROCMASK
+        end
+        ret
+    end
+
+// signalfd4(arg0=fd, arg1=mask, arg2=sigsetsize, arg3=flags) -> ret0=fd or -errno
+// Pass fd=-1 to create a new signalfd, or an existing signalfd to update its mask.
+signalfd4:
+    do
+        if_arch x86
+            mov r10, rcx
+            sys_trap sys.SYS_SIGNALFD4
+        elseif_arch aarch64
+            sys_trap sys.SYS_SIGNALFD4
         end
         ret
     end

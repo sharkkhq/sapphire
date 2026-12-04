@@ -138,6 +138,11 @@ SIGTERM         = 15
 SIGCHLD         = 17
 WNOHANG         = 1
 
+SIG_BLOCK       = 0
+SIG_UNBLOCK     = 1
+SIG_SETMASK     = 2
+SIGSET_SIZE     = 8
+
 FUTEX_WAIT          = 0
 FUTEX_WAKE          = 1
 FUTEX_PRIVATE_FLAG  = 128
@@ -148,6 +153,8 @@ EFD_NONBLOCK    = 0x800
 EFD_CLOEXEC     = 0x80000
 TFD_NONBLOCK    = 0x800
 TFD_CLOEXEC     = 0x80000
+SFD_NONBLOCK    = 0x800
+SFD_CLOEXEC     = 0x80000
 
 CLONE_VM        = 0x00000100
 CLONE_FS        = 0x00000200
@@ -318,6 +325,40 @@ else
     assert 0
 end
 
+// ---- Linux struct signalfd_siginfo (128 bytes, arch-neutral) ----
+struct SignalfdSiginfo, layout=c
+    ssi_signo:     u32          // +0
+    ssi_errno:     i32          // +4
+    ssi_code:      i32          // +8
+    ssi_pid:       u32          // +12
+    ssi_uid:       u32          // +16
+    ssi_fd:        i32          // +20
+    ssi_tid:       u32          // +24
+    ssi_band:      u32          // +28
+    ssi_overrun:   u32          // +32
+    ssi_trapno:    u32          // +36
+    ssi_status:    i32          // +40
+    ssi_int:       i32          // +44
+    ssi_ptr:       u64          // +48
+    ssi_utime:     u64          // +56
+    ssi_stime:     u64          // +64
+    ssi_addr:      u64          // +72
+    ssi_addr_lsb:  u16          // +80
+    _pad2:         u16          // +82
+    ssi_syscall:   i32          // +84
+    ssi_call_addr: u64          // +88
+    ssi_arch:      u32          // +96
+    _pad:          u8[28]       // +100
+end
+assert SignalfdSiginfo.SIZE == 128
+assert SignalfdSiginfo.ALIGN == 8
+assert SignalfdSiginfo.ssi_signo == 0
+assert SignalfdSiginfo.ssi_pid == 12
+assert SignalfdSiginfo.ssi_ptr == 48
+assert SignalfdSiginfo.ssi_syscall == 84
+assert SignalfdSiginfo.ssi_call_addr == 88
+assert SignalfdSiginfo._pad == 100
+
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
     SYS_GETCWD        = 17
@@ -343,6 +384,7 @@ if_arch aarch64
     SYS_PREAD64       = 67
     SYS_PWRITE64      = 68
     SYS_PPOLL         = 73
+    SYS_SIGNALFD4     = 74
     SYS_READLINKAT    = 78
     SYS_FSTAT         = 80
     SYS_FSYNC         = 82
@@ -356,8 +398,9 @@ if_arch aarch64
     SYS_CLOCK_GETTIME     = 113
     SYS_SCHED_GETAFFINITY = 123
     SYS_KILL              = 129
-    SYS_RT_SIGACTION  = 134
-    SYS_GETPID        = 172
+    SYS_RT_SIGACTION      = 134
+    SYS_RT_SIGPROCMASK    = 135
+    SYS_GETPID            = 172
     SYS_GETPPID       = 173
     SYS_SOCKET        = 198
     SYS_BIND          = 200
@@ -393,8 +436,9 @@ elseif_arch x86
     SYS_MPROTECT      = 10
     SYS_MUNMAP        = 11
     SYS_BRK           = 12
-    SYS_RT_SIGACTION  = 13
-    SYS_IOCTL         = 16
+    SYS_RT_SIGACTION   = 13
+    SYS_RT_SIGPROCMASK = 14
+    SYS_IOCTL          = 16
     SYS_PREAD64       = 17
     SYS_PWRITE64      = 18
     SYS_MREMAP        = 25
@@ -437,6 +481,7 @@ elseif_arch x86
     SYS_TIMERFD_CREATE = 283
     SYS_TIMERFD_SETTIME = 286
     SYS_ACCEPT4       = 288
+    SYS_SIGNALFD4     = 289
     SYS_EVENTFD2      = 290
     SYS_EPOLL_CREATE1 = 291
     SYS_DUP3          = 292
