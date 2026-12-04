@@ -127,6 +127,46 @@ test_trs_s:    f32 2.0, 0.5, -1.5
 test_pt3:      f32 1.2, -0.7, 2.4
 test_vec3:     f32 0.6, 0.8, 0.0
 
+// Part 2 Math3D test fixtures
+test_v3_a:     f32 1.5, -2.0, 3.0
+test_v3_b:     f32 -4.0, 0.5, 2.5
+test_v3_nrm:   f32 3.0, -4.0, 12.0
+test_v3_huge:  f32 1.0e38, 1.0e38, 0.0
+test_v3_tiny:  dword 0x00000047, 0x00000000, 0x00000000 // ~1e-43f subnormal
+test_v3_zero:  f32 0.0, 0.0, 0.0
+test_q_i:      f32 1.0, 0.0, 0.0, 0.0
+test_q_j:      f32 0.0, 1.0, 0.0, 0.0
+test_q_a:      f32 0.1, -0.3, 0.5, 0.8
+test_q_b:      f32 -0.4, 0.2, -0.1, 0.9
+test_q_neg_a:  f32 -0.1, 0.3, -0.5, -0.8
+test_q_near_a: f32 0.0, 0.0, 0.0, 1.0
+test_q_near_b: f32 0.01, 0.0, 0.0, 0.99995
+test_q_zero:   f32 0.0, 0.0, 0.0, 0.0
+test_ax_x:     f32 2.0, 0.0, 0.0
+test_ax_y:     f32 0.0, 3.0, 0.0
+test_f_pi2:    f32 1.57079632679
+test_f_t0:     f32 0.0
+test_f_t25:    f32 0.25
+test_f_t50:    f32 0.5
+test_f_t100:   f32 1.0
+// Non-affine 4x4 with negative determinant (column-major)
+test_m4_inv_src:
+    f32 -2.0,  1.0, -0.5, -0.3
+    f32  0.7,  1.5, -2.0,  0.2
+    f32 -1.2,  0.4,  3.0, -0.5
+    f32  1.0, -2.5,  0.8,  1.7
+// Singular 4x4 (col2 = col0 + col1)
+test_m4_sing:
+    f32  1.0,  2.0,  3.0,  4.0
+    f32  5.0,  6.0,  7.0,  8.0
+    f32  6.0,  8.0, 10.0, 12.0
+    f32  9.0, 10.0, 11.0, 12.0
+test_m4_sentinel:
+    f32 42.0, -7.0, 13.5, 99.0
+    f32 1.25, 2.5, 3.75, 4.0
+    f32 -9.0, 8.0, -7.0, 6.0
+    f32 0.5, -0.5, 0.25, -0.25
+
 // Emit both library text regions
 emit img.text
 emit m3d.text
@@ -354,6 +394,189 @@ if_arch aarch64
     adr x1, out_norm3
     adr x2, test_vec3
     bl m3d.mat3_transform_vec3
+
+    // ---- Part 2 Math3D tests (AArch64) ----
+    // 1. vec3_dot
+    adr x0, test_v3_a
+    adr x1, test_v3_b
+    bl m3d.vec3_dot
+    adr x2, out_v3_dot
+    str s0, [x2]
+
+    // 2. vec3_cross & aliasing (dst == a)
+    adr x0, out_v3_cross
+    adr x1, test_v3_a
+    adr x2, test_v3_b
+    bl m3d.vec3_cross
+    // copy test_v3_a -> out_v3_cross_alias, then cross(dst, dst, b)
+    adr x0, out_v3_cross_alias
+    adr x1, test_v3_a
+    ldr s0, [x1, 0]
+    ldr s1, [x1, 4]
+    ldr s2, [x1, 8]
+    str s0, [x0, 0]
+    str s1, [x0, 4]
+    str s2, [x0, 8]
+    mov x1, x0
+    adr x2, test_v3_b
+    bl m3d.vec3_cross
+
+    // 3. vec3_normalize (normal, alias, huge 1e38, tiny subnormal, zero)
+    adr x0, out_v3_nrm
+    adr x1, test_v3_nrm
+    bl m3d.vec3_normalize
+    adr x0, out_v3_nrm_alias
+    adr x1, test_v3_nrm
+    ldr s0, [x1, 0]
+    ldr s1, [x1, 4]
+    ldr s2, [x1, 8]
+    str s0, [x0, 0]
+    str s1, [x0, 4]
+    str s2, [x0, 8]
+    mov x1, x0
+    bl m3d.vec3_normalize
+    adr x0, out_v3_nrm_huge
+    adr x1, test_v3_huge
+    bl m3d.vec3_normalize
+    adr x0, out_v3_nrm_tiny
+    adr x1, test_v3_tiny
+    bl m3d.vec3_normalize
+    adr x0, out_v3_nrm_zero
+    adr x1, test_v3_zero
+    bl m3d.vec3_normalize
+
+    // 4. quat_mul: i*j=k, j*i=-k, aliasing dst==a
+    adr x0, out_q_ij
+    adr x1, test_q_i
+    adr x2, test_q_j
+    bl m3d.quat_mul
+    adr x0, out_q_ji
+    adr x1, test_q_j
+    adr x2, test_q_i
+    bl m3d.quat_mul
+    adr x0, out_q_mul_alias
+    adr x1, test_q_a
+    ldr q0, [x1]
+    str q0, [x0]
+    mov x1, x0
+    adr x2, test_q_b
+    bl m3d.quat_mul
+
+    // 5. quat_from_axis_angle: X +90, Y +90, zero axis
+    adr x0, out_q_ax_x
+    adr x1, test_ax_x
+    adr x2, test_f_pi2
+    ldr s0, [x2]
+    bl m3d.quat_from_axis_angle
+    adr x0, out_q_ax_y
+    adr x1, test_ax_y
+    adr x2, test_f_pi2
+    ldr s0, [x2]
+    bl m3d.quat_from_axis_angle
+    adr x0, out_q_ax_zero
+    adr x1, test_v3_zero
+    adr x2, test_f_pi2
+    ldr s0, [x2]
+    bl m3d.quat_from_axis_angle
+
+    // 6. quat_to_mat4: X +90, Y +90, zero quat, plus reference rot_x/rot_y +90
+    adr x0, out_q2m_x
+    adr x1, out_q_ax_x
+    bl m3d.quat_to_mat4
+    adr x0, out_q2m_y
+    adr x1, out_q_ax_y
+    bl m3d.quat_to_mat4
+    adr x0, out_q2m_zero
+    adr x1, test_q_zero
+    bl m3d.quat_to_mat4
+    adr x0, out_ref_rotx90
+    adr x1, test_f_pi2
+    ldr s0, [x1]
+    bl m3d.mat4_rot_x
+    adr x0, out_ref_roty90
+    adr x1, test_f_pi2
+    ldr s0, [x1]
+    bl m3d.mat4_rot_y
+
+    // 7. quat_slerp: t=0, 0.25, 0.5 (aliased dst==a), 1.0, antipodal, near-parallel
+    adr x0, out_slerp_0
+    adr x1, test_q_a
+    adr x2, test_q_b
+    adr x3, test_f_t0
+    ldr s0, [x3]
+    bl m3d.quat_slerp
+    adr x0, out_slerp_25
+    adr x1, test_q_a
+    adr x2, test_q_b
+    adr x3, test_f_t25
+    ldr s0, [x3]
+    bl m3d.quat_slerp
+    adr x0, out_slerp_50
+    adr x1, test_q_a
+    ldr q0, [x1]
+    str q0, [x0]
+    mov x1, x0
+    adr x2, test_q_b
+    adr x3, test_f_t50
+    ldr s0, [x3]
+    bl m3d.quat_slerp
+    adr x0, out_slerp_100
+    adr x1, test_q_a
+    adr x2, test_q_b
+    adr x3, test_f_t100
+    ldr s0, [x3]
+    bl m3d.quat_slerp
+    adr x0, out_slerp_anti
+    adr x1, test_q_a
+    adr x2, test_q_neg_a
+    adr x3, test_f_t50
+    ldr s0, [x3]
+    bl m3d.quat_slerp
+    adr x0, out_slerp_near
+    adr x1, test_q_near_a
+    adr x2, test_q_near_b
+    adr x3, test_f_t50
+    ldr s0, [x3]
+    bl m3d.quat_slerp
+
+    // 8. mat4_inverse: non-affine neg-det, aliased dst==src, singular (sentinel untouched)
+    adr x0, out_m4_inv
+    adr x1, test_m4_inv_src
+    bl m3d.mat4_inverse
+    adr x2, out_m4_inv_flags
+    str x0, [x2, 0]
+
+    // Aliasing dst == src
+    adr x0, out_m4_inv_alias
+    adr x1, test_m4_inv_src
+    ldr q0, [x1, 0]
+    ldr q1, [x1, 16]
+    ldr q2, [x1, 32]
+    ldr q3, [x1, 48]
+    str q0, [x0, 0]
+    str q1, [x0, 16]
+    str q2, [x0, 32]
+    str q3, [x0, 48]
+    mov x1, x0
+    bl m3d.mat4_inverse
+    adr x2, out_m4_inv_flags
+    str x0, [x2, 8]
+
+    // Singular: pre-fill sentinel into out_m4_sing_dst, verify untouched
+    adr x0, out_m4_sing_dst
+    adr x1, test_m4_sentinel
+    ldr q0, [x1, 0]
+    ldr q1, [x1, 16]
+    ldr q2, [x1, 32]
+    ldr q3, [x1, 48]
+    str q0, [x0, 0]
+    str q1, [x0, 16]
+    str q2, [x0, 32]
+    str q3, [x0, 48]
+    adr x1, test_m4_sing
+    bl m3d.mat4_inverse
+    adr x2, out_m4_inv_flags
+    str x0, [x2, 16]
 
     // Dump entire [out_hdr .. dump_end) to stdout (fd=1) in a write_all loop
     adr x19, out_hdr
@@ -587,6 +810,172 @@ elseif_arch x86
     lea rdx, [rel test_vec3]
     call m3d.mat3_transform_vec3
 
+    // ---- Part 2 Math3D tests (SysV x86-64) ----
+    // 1. vec3_dot
+    lea rdi, [rel test_v3_a]
+    lea rsi, [rel test_v3_b]
+    call m3d.vec3_dot
+    movss [rel out_v3_dot], xmm0
+
+    // 2. vec3_cross & aliasing (dst == a)
+    lea rdi, [rel out_v3_cross]
+    lea rsi, [rel test_v3_a]
+    lea rdx, [rel test_v3_b]
+    call m3d.vec3_cross
+    lea rdi, [rel out_v3_cross_alias]
+    lea rsi, [rel test_v3_a]
+    movss xmm0, [rsi + 0]
+    movss xmm1, [rsi + 4]
+    movss xmm2, [rsi + 8]
+    movss [rdi + 0], xmm0
+    movss [rdi + 4], xmm1
+    movss [rdi + 8], xmm2
+    mov rsi, rdi
+    lea rdx, [rel test_v3_b]
+    call m3d.vec3_cross
+
+    // 3. vec3_normalize (normal, alias, huge 1e38, tiny subnormal, zero)
+    lea rdi, [rel out_v3_nrm]
+    lea rsi, [rel test_v3_nrm]
+    call m3d.vec3_normalize
+    lea rdi, [rel out_v3_nrm_alias]
+    lea rsi, [rel test_v3_nrm]
+    movss xmm0, [rsi + 0]
+    movss xmm1, [rsi + 4]
+    movss xmm2, [rsi + 8]
+    movss [rdi + 0], xmm0
+    movss [rdi + 4], xmm1
+    movss [rdi + 8], xmm2
+    mov rsi, rdi
+    call m3d.vec3_normalize
+    lea rdi, [rel out_v3_nrm_huge]
+    lea rsi, [rel test_v3_huge]
+    call m3d.vec3_normalize
+    lea rdi, [rel out_v3_nrm_tiny]
+    lea rsi, [rel test_v3_tiny]
+    call m3d.vec3_normalize
+    lea rdi, [rel out_v3_nrm_zero]
+    lea rsi, [rel test_v3_zero]
+    call m3d.vec3_normalize
+
+    // 4. quat_mul: i*j=k, j*i=-k, aliasing dst==a
+    lea rdi, [rel out_q_ij]
+    lea rsi, [rel test_q_i]
+    lea rdx, [rel test_q_j]
+    call m3d.quat_mul
+    lea rdi, [rel out_q_ji]
+    lea rsi, [rel test_q_j]
+    lea rdx, [rel test_q_i]
+    call m3d.quat_mul
+    lea rdi, [rel out_q_mul_alias]
+    lea rsi, [rel test_q_a]
+    movups xmm0, [rsi]
+    movups [rdi], xmm0
+    mov rsi, rdi
+    lea rdx, [rel test_q_b]
+    call m3d.quat_mul
+
+    // 5. quat_from_axis_angle: X +90, Y +90, zero axis
+    lea rdi, [rel out_q_ax_x]
+    lea rsi, [rel test_ax_x]
+    movss xmm0, [rel test_f_pi2]
+    call m3d.quat_from_axis_angle
+    lea rdi, [rel out_q_ax_y]
+    lea rsi, [rel test_ax_y]
+    movss xmm0, [rel test_f_pi2]
+    call m3d.quat_from_axis_angle
+    lea rdi, [rel out_q_ax_zero]
+    lea rsi, [rel test_v3_zero]
+    movss xmm0, [rel test_f_pi2]
+    call m3d.quat_from_axis_angle
+
+    // 6. quat_to_mat4: X +90, Y +90, zero quat, plus reference rot_x/rot_y +90
+    lea rdi, [rel out_q2m_x]
+    lea rsi, [rel out_q_ax_x]
+    call m3d.quat_to_mat4
+    lea rdi, [rel out_q2m_y]
+    lea rsi, [rel out_q_ax_y]
+    call m3d.quat_to_mat4
+    lea rdi, [rel out_q2m_zero]
+    lea rsi, [rel test_q_zero]
+    call m3d.quat_to_mat4
+    lea rdi, [rel out_ref_rotx90]
+    movss xmm0, [rel test_f_pi2]
+    call m3d.mat4_rot_x
+    lea rdi, [rel out_ref_roty90]
+    movss xmm0, [rel test_f_pi2]
+    call m3d.mat4_rot_y
+
+    // 7. quat_slerp: t=0, 0.25, 0.5 (aliased dst==a), 1.0, antipodal, near-parallel
+    lea rdi, [rel out_slerp_0]
+    lea rsi, [rel test_q_a]
+    lea rdx, [rel test_q_b]
+    movss xmm0, [rel test_f_t0]
+    call m3d.quat_slerp
+    lea rdi, [rel out_slerp_25]
+    lea rsi, [rel test_q_a]
+    lea rdx, [rel test_q_b]
+    movss xmm0, [rel test_f_t25]
+    call m3d.quat_slerp
+    lea rdi, [rel out_slerp_50]
+    lea rsi, [rel test_q_a]
+    movups xmm0, [rsi]
+    movups [rdi], xmm0
+    mov rsi, rdi
+    lea rdx, [rel test_q_b]
+    movss xmm0, [rel test_f_t50]
+    call m3d.quat_slerp
+    lea rdi, [rel out_slerp_100]
+    lea rsi, [rel test_q_a]
+    lea rdx, [rel test_q_b]
+    movss xmm0, [rel test_f_t100]
+    call m3d.quat_slerp
+    lea rdi, [rel out_slerp_anti]
+    lea rsi, [rel test_q_a]
+    lea rdx, [rel test_q_neg_a]
+    movss xmm0, [rel test_f_t50]
+    call m3d.quat_slerp
+    lea rdi, [rel out_slerp_near]
+    lea rsi, [rel test_q_near_a]
+    lea rdx, [rel test_q_near_b]
+    movss xmm0, [rel test_f_t50]
+    call m3d.quat_slerp
+
+    // 8. mat4_inverse: non-affine neg-det, aliased dst==src, singular (sentinel untouched)
+    lea rdi, [rel out_m4_inv]
+    lea rsi, [rel test_m4_inv_src]
+    call m3d.mat4_inverse
+    lea r14, [rel out_m4_inv_flags]
+    mov [r14 + 0], rax
+
+    lea rdi, [rel out_m4_inv_alias]
+    lea rsi, [rel test_m4_inv_src]
+    movups xmm0, [rsi + 0]
+    movups xmm1, [rsi + 16]
+    movups xmm2, [rsi + 32]
+    movups xmm3, [rsi + 48]
+    movups [rdi + 0], xmm0
+    movups [rdi + 16], xmm1
+    movups [rdi + 32], xmm2
+    movups [rdi + 48], xmm3
+    mov rsi, rdi
+    call m3d.mat4_inverse
+    mov [r14 + 8], rax
+
+    lea rdi, [rel out_m4_sing_dst]
+    lea rsi, [rel test_m4_sentinel]
+    movups xmm0, [rsi + 0]
+    movups xmm1, [rsi + 16]
+    movups xmm2, [rsi + 32]
+    movups xmm3, [rsi + 48]
+    movups [rdi + 0], xmm0
+    movups [rdi + 16], xmm1
+    movups [rdi + 32], xmm2
+    movups [rdi + 48], xmm3
+    lea rsi, [rel test_m4_sing]
+    call m3d.mat4_inverse
+    mov [r14 + 16], rax
+
     // Dump [out_hdr .. dump_end) to stdout (fd=1)
     lea r12, [rel out_hdr]
     lea r13, [rel dump_end]
@@ -656,6 +1045,37 @@ region bss, address=text_end
     out_norm3:      reserve f32[9]
     out_pt3:        reserve f32[3]
     out_vec3:       reserve f32[3]
+    // Part 2 Math3D outputs:
+    out_v3_dot:         reserve f32[1]
+    out_v3_cross:       reserve f32[3]
+    out_v3_cross_alias: reserve f32[3]
+    out_v3_nrm:         reserve f32[3]
+    out_v3_nrm_alias:   reserve f32[3]
+    out_v3_nrm_huge:    reserve f32[3]
+    out_v3_nrm_tiny:    reserve f32[3]
+    out_v3_nrm_zero:    reserve f32[3]
+    out_v3_pad:         reserve f32[1]
+    out_q_ij:           reserve f32[4]
+    out_q_ji:           reserve f32[4]
+    out_q_mul_alias:    reserve f32[4]
+    out_q_ax_x:         reserve f32[4]
+    out_q_ax_y:         reserve f32[4]
+    out_q_ax_zero:      reserve f32[4]
+    out_q2m_x:          reserve f32[16]
+    out_q2m_y:          reserve f32[16]
+    out_q2m_zero:       reserve f32[16]
+    out_ref_rotx90:     reserve f32[16]
+    out_ref_roty90:     reserve f32[16]
+    out_slerp_0:        reserve f32[4]
+    out_slerp_25:       reserve f32[4]
+    out_slerp_50:       reserve f32[4]
+    out_slerp_100:      reserve f32[4]
+    out_slerp_anti:     reserve f32[4]
+    out_slerp_near:     reserve f32[4]
+    out_m4_inv:         reserve f32[16]
+    out_m4_inv_alias:   reserve f32[16]
+    out_m4_sing_dst:    reserve f32[16]
+    out_m4_inv_flags:   reserve u64[3]
     dump_end:
     mem_end:
 end
@@ -663,9 +1083,9 @@ EOF
 
 "$KYOGRE" check --target sysv_x64,aapcs64 --contracts "$TMP/dual_gfx.asm" > "$TMP/contracts.txt"
 cat "$TMP/contracts.txt"
-grep -q "21 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
-grep -q "19 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
-echo "    OK: sysv_x64 (21/21 PROVEN, 0 findings) & aapcs64 (19/19 PROVEN, 0 findings)"
+grep -q "29 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
+grep -q "27 proven, 0 violated, 0 unproven, 0 findings" "$TMP/contracts.txt"
+echo "    OK: sysv_x64 (29/29 PROVEN, 0 findings) & aapcs64 (27/27 PROVEN, 0 findings)"
 
 # ----------------------------------------------------------------------------
 # 3. Build & execute freestanding W^X ELF64 binaries on aapcs64 + sysv_x64
@@ -780,8 +1200,146 @@ for nm, cnt in names:
     if err > worst:
         worst = err
 
+# 5. Part 2 Math3D routines — dual-arch parity AND exact mathematical verification!
+def approx_eq(got, exp, tol, label):
+    assert len(got) == len(exp), f"{label}: len mismatch"
+    for i, (g, e) in enumerate(zip(got, exp)):
+        assert abs(g - e) <= tol, f"{label}[{i}]: got {g}, expected {e} (diff={abs(g-e):.2e} > {tol})"
+
+def norm4(q):
+    n = math.sqrt(sum(c*c for c in q))
+    return tuple(c / n for c in q)
+
+def ref_slerp(qa, qb, t):
+    a = norm4(qa)
+    b = norm4(qb)
+    d = sum(x*y for x, y in zip(a, b))
+    if d < 0.0:
+        b = tuple(-y for y in b)
+        d = -d
+    d = min(1.0, max(0.0, d))
+    if d > 0.9995:
+        r = tuple(x + t*(y - x) for x, y in zip(a, b))
+        return norm4(r)
+    th = math.acos(d)
+    s = math.sin(th)
+    w0 = math.sin((1.0 - t) * th) / s
+    w1 = math.sin(t * th) / s
+    return tuple(w0*x + w1*y for x, y in zip(a, b))
+
+def mmul4(A, B):
+    # column-major flat 16 floats
+    out = [0.0] * 16
+    for c in range(4):
+        for r in range(4):
+            out[c*4 + r] = sum(A[k*4 + r] * B[c*4 + k] for k in range(4))
+    return out
+
+# 1. vec3_dot
+v3_dot_a, v3_dot_x, e = check_floats("vec3_dot", 1); worst = max(worst, e)
+approx_eq(v3_dot_a, [0.5], 1e-6, "vec3_dot")
+
+# 2. vec3_cross & aliasing
+v3_cr_a, _, e = check_floats("vec3_cross", 3); worst = max(worst, e)
+v3_cra_a, _, e = check_floats("vec3_cross_alias", 3); worst = max(worst, e)
+# (1.5,-2,3) x (-4,0.5,2.5) = (-2*2.5 - 3*0.5, 3*(-4) - 1.5*2.5, 1.5*0.5 - (-2)*(-4)) = (-6.5, -15.75, -7.25)
+approx_eq(v3_cr_a, [-6.5, -15.75, -7.25], 1e-5, "vec3_cross")
+approx_eq(v3_cra_a, [-6.5, -15.75, -7.25], 1e-5, "vec3_cross_alias")
+
+# 3. vec3_normalize (normal, alias, huge 1e38, tiny subnormal, zero)
+v3_n_a, _, e = check_floats("vec3_normalize", 3); worst = max(worst, e)
+v3_na_a, _, e = check_floats("vec3_normalize_alias", 3); worst = max(worst, e)
+v3_nh_a, _, e = check_floats("vec3_normalize_huge", 3); worst = max(worst, e)
+v3_nt_a, _, e = check_floats("vec3_normalize_tiny", 3); worst = max(worst, e)
+v3_nz_a, _, e = check_floats("vec3_normalize_zero", 3); worst = max(worst, e)
+approx_eq(v3_n_a, [3.0/13.0, -4.0/13.0, 12.0/13.0], 1e-6, "vec3_normalize")
+approx_eq(v3_na_a, [3.0/13.0, -4.0/13.0, 12.0/13.0], 1e-6, "vec3_normalize_alias")
+s2 = math.sqrt(0.5)
+approx_eq(v3_nh_a, [s2, s2, 0.0], 1e-6, "vec3_normalize_huge")
+approx_eq(v3_nt_a, [1.0, 0.0, 0.0], 1e-6, "vec3_normalize_tiny")
+approx_eq(v3_nz_a, [0.0, 0.0, 0.0], 0.0, "vec3_normalize_zero")
+take(4) # out_v3_pad
+
+# 4. quat_mul: i*j=k, j*i=-k, aliasing dst==a
+q_ij_a, _, e = check_floats("quat_mul(i,j)", 4); worst = max(worst, e)
+q_ji_a, _, e = check_floats("quat_mul(j,i)", 4); worst = max(worst, e)
+q_ma_a, _, e = check_floats("quat_mul_alias", 4); worst = max(worst, e)
+approx_eq(q_ij_a, [0.0, 0.0, 1.0, 0.0], 1e-6, "i*j=k")
+approx_eq(q_ji_a, [0.0, 0.0, -1.0, 0.0], 1e-6, "j*i=-k")
+qa = (0.1, -0.3, 0.5, 0.8); qb = (-0.4, 0.2, -0.1, 0.9)
+exp_qab = (
+    qa[3]*qb[0] + qa[0]*qb[3] + qa[1]*qb[2] - qa[2]*qb[1],
+    qa[3]*qb[1] - qa[0]*qb[2] + qa[1]*qb[3] + qa[2]*qb[0],
+    qa[3]*qb[2] + qa[0]*qb[1] - qa[1]*qb[0] + qa[2]*qb[3],
+    qa[3]*qb[3] - qa[0]*qb[0] - qa[1]*qb[1] - qa[2]*qb[2],
+)
+approx_eq(q_ma_a, exp_qab, 1e-6, "quat_mul_alias")
+
+# 5. quat_from_axis_angle
+q_axx_a, _, e = check_floats("quat_from_axis_angle(X)", 4); worst = max(worst, e)
+q_axy_a, _, e = check_floats("quat_from_axis_angle(Y)", 4); worst = max(worst, e)
+q_ax0_a, _, e = check_floats("quat_from_axis_angle(0)", 4); worst = max(worst, e)
+approx_eq(q_axx_a, [s2, 0.0, 0.0, s2], 1e-5, "quat_from_axis_angle(X,+90)")
+approx_eq(q_axy_a, [0.0, s2, 0.0, s2], 1e-5, "quat_from_axis_angle(Y,+90)")
+approx_eq(q_ax0_a, [0.0, 0.0, 0.0, 1.0], 0.0, "quat_from_axis_angle(0)")
+
+# 6. quat_to_mat4 vs mat4_rot_x / mat4_rot_y (+90° X carries +Y->+Z; +90° Y carries +Z->+X)
+q2m_x_a, _, e = check_floats("quat_to_mat4(X)", 16); worst = max(worst, e)
+q2m_y_a, _, e = check_floats("quat_to_mat4(Y)", 16); worst = max(worst, e)
+q2m_0_a, _, e = check_floats("quat_to_mat4(0)", 16); worst = max(worst, e)
+ref_rx90, _, e = check_floats("ref_rot_x90", 16); worst = max(worst, e)
+ref_ry90, _, e = check_floats("ref_rot_y90", 16); worst = max(worst, e)
+approx_eq(q2m_x_a, ref_rx90, 1e-5, "quat_to_mat4(X,+90) vs mat4_rot_x")
+approx_eq(q2m_y_a, ref_ry90, 1e-5, "quat_to_mat4(Y,+90) vs mat4_rot_y")
+# Verify col1 of +90X is (0,0,1,0) (+Y -> +Z) and col2 of +90Y is (1,0,0,0) (+Z -> +X)
+approx_eq(q2m_x_a[4:8], [0.0, 0.0, 1.0, 0.0], 1e-5, "+90X: +Y -> +Z")
+approx_eq(q2m_y_a[8:12], [1.0, 0.0, 0.0, 0.0], 1e-5, "+90Y: +Z -> +X")
+ident16 = [1.0 if (i % 5 == 0) else 0.0 for i in range(16)]
+approx_eq(q2m_0_a, ident16, 1e-6, "quat_to_mat4(0) == I")
+
+# 7. quat_slerp
+sl0_a, _, e = check_floats("quat_slerp(0.0)", 4); worst = max(worst, e)
+sl25_a, _, e = check_floats("quat_slerp(0.25)", 4); worst = max(worst, e)
+sl50_a, _, e = check_floats("quat_slerp(0.5,alias)", 4); worst = max(worst, e)
+sl100_a, _, e = check_floats("quat_slerp(1.0)", 4); worst = max(worst, e)
+sl_anti_a, _, e = check_floats("quat_slerp(antipodal)", 4); worst = max(worst, e)
+sl_near_a, _, e = check_floats("quat_slerp(near)", 4); worst = max(worst, e)
+approx_eq(sl0_a, ref_slerp(qa, qb, 0.0), 1e-5, "slerp(0.0)")
+approx_eq(sl25_a, ref_slerp(qa, qb, 0.25), 1e-5, "slerp(0.25)")
+approx_eq(sl50_a, ref_slerp(qa, qb, 0.5), 1e-5, "slerp(0.5,alias)")
+approx_eq(sl100_a, ref_slerp(qa, qb, 1.0), 1e-5, "slerp(1.0)")
+# Antipodal: dot(q, -q) = -1 -> negated to +q -> result is unit norm4(qa)
+approx_eq(sl_anti_a, norm4(qa), 1e-5, "slerp(q,-q,0.5)")
+approx_eq(sl_near_a, ref_slerp((0.0,0.0,0.0,1.0), (0.01,0.0,0.0,0.99995), 0.5), 1e-5, "slerp(near)")
+
+# 8. mat4_inverse: non-affine neg-det, aliasing dst==src, singular (sentinel untouched)
+m4i_a, _, e = check_floats("mat4_inverse", 16); worst = max(worst, e)
+m4ia_a, _, e = check_floats("mat4_inverse_alias", 16); worst = max(worst, e)
+m4s_a, m4s_x = take(64)
+assert m4s_a == m4s_x, "singular sentinel mismatch between arches!"
+fl_a, fl_x = take(24)
+assert fl_a == fl_x, "mat4_inverse return flags mismatch between arches!"
+ok_inv, ok_alias, ok_sing = struct.unpack("<3Q", fl_a)
+assert (ok_inv, ok_alias, ok_sing) == (1, 1, 0), f"bad mat4_inverse flags: {(ok_inv, ok_alias, ok_sing)}"
+src_m = [
+    -2.0,  1.0, -0.5, -0.3,
+     0.7,  1.5, -2.0,  0.2,
+    -1.2,  0.4,  3.0, -0.5,
+     1.0, -2.5,  0.8,  1.7,
+]
+approx_eq(mmul4(src_m, m4i_a), ident16, 1e-5, "M * inv(M) == I")
+approx_eq(mmul4(m4i_a, src_m), ident16, 1e-5, "inv(M) * M == I")
+approx_eq(m4ia_a, m4i_a, 1e-6, "mat4_inverse alias == non-alias")
+sentinel = [
+    42.0, -7.0, 13.5, 99.0,
+    1.25, 2.5, 3.75, 4.0,
+    -9.0, 8.0, -7.0, 6.0,
+    0.5, -0.5, 0.25, -0.25,
+]
+assert struct.unpack("<16f", m4s_a) == tuple(sentinel), "singular mat4_inverse modified dst!"
+
 assert off == len(a64), f"unconsumed bytes: {off} vs {len(a64)}"
-print(f"    OK: all 14 math3d routines match between aapcs64 & sysv_x64 (max abs diff = {worst:.2e} <= 1e-5)")
+print(f"    OK: all 22 math3d routines match between aapcs64 & sysv_x64 (max abs diff = {worst:.2e} <= 1e-5)")
 PY
 
 # ----------------------------------------------------------------------------

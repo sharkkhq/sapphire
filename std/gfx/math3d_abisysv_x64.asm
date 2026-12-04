@@ -21,6 +21,14 @@ struct Vec4
 end
 assert Vec4.SIZE == 16
 
+struct Quat
+    x: f32
+    y: f32
+    z: f32
+    w: f32
+end
+assert Quat.SIZE == 16
+
 struct Mat4
     c0:  u64
     c0b: u64
@@ -179,6 +187,78 @@ contract mat3_transform_vec3
     stack_net 0
 end
 
+// hydro: function vec3_dot(a: *const Vec3, b: *const Vec3): f32
+contract vec3_dot
+    inputs    rdi, rsi
+    outputs   xmm0
+    clobbers  xmm1, xmm2
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function vec3_cross(dst: *Vec3, a: *const Vec3, b: *const Vec3)
+contract vec3_cross
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  xmm0..xmm9
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function vec3_normalize(dst: *Vec3, a: *const Vec3)
+contract vec3_normalize
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  xmm0..xmm5, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function quat_mul(dst: *Quat, a: *const Quat, b: *const Quat)
+contract quat_mul
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  xmm0..xmm12
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function quat_from_axis_angle(dst: *Quat, axis: *const Vec3, angle_rad: f32)
+contract quat_from_axis_angle
+    inputs    rdi, rsi, xmm0
+    outputs   none
+    clobbers  rax, xmm0..xmm9, flags
+    stack_max 32
+    stack_net 0
+end
+
+// hydro: function quat_to_mat4(dst: *Mat4, q: *const Quat)
+contract quat_to_mat4
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  xmm0..xmm12, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function quat_slerp(dst: *Quat, a: *const Quat, b: *const Quat, t: f32)
+contract quat_slerp
+    inputs    rdi, rsi, rdx, xmm0
+    outputs   none
+    clobbers  rax, xmm0..xmm15, flags
+    stack_max 112
+    stack_net 0
+end
+
+// hydro: function mat4_inverse(dst: *Mat4, src: *const Mat4): u64
+contract mat4_inverse
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, xmm0..xmm7, flags
+    stack_max 256
+    stack_net 0
+end
+
 region text, align=16
 
 align 16
@@ -198,6 +278,20 @@ m3d_s3:        f32 -0.16666667
 m3d_s5:        f32 0.008333333
 m3d_s7:        f32 -0.0001984127
 m3d_s9:        f32 0.0000027557319
+align 16
+m3d_f64_abs_mask:  qword 0x7fffffffffffffff, 0
+m3d_f64_sign_mask: qword 0x8000000000000000, 0
+m3d_f64_inf:       qword 0x7ff0000000000000
+m3d_f64_one:       f64 1.0
+m3d_f64_eps:       f64 1.0e-12
+m3d_f64_nlerp:     f64 0.9995
+m3d_f64_tan_pi8:   f64 0.41421356237309505
+m3d_f64_pi4:       f64 0.7853981633974483
+m3d_f64_atan1:     f64 0.999999981872537
+m3d_f64_atan3:     f64 -0.333327969361604
+m3d_f64_atan5:     f64 0.19974404819644706
+m3d_f64_atan7:     f64 -0.1385147877030709
+m3d_f64_atan9:     f64 0.07984963964422238
 
 // sin_f32(xmm0=angle_rad) -> xmm0=sin(angle)
 // Range-reduced 9th-order Taylor polynomial (< 4e-6 accuracy across all reals).
@@ -1091,6 +1185,1010 @@ mat3_transform_vec3:
     movss [rdi + 0], xmm3
     movss [rdi + 4], xmm4
     movss [rdi + 8], xmm5
+    ret
+
+// vec3_dot(rdi=a, rsi=b) -> xmm0 = dot(a, b)
+align 16
+vec3_dot:
+    movss xmm0, [rdi + 0]
+    mulss xmm0, [rsi + 0]
+    movss xmm1, [rdi + 4]
+    mulss xmm1, [rsi + 4]
+    addss xmm0, xmm1
+    movss xmm2, [rdi + 8]
+    mulss xmm2, [rsi + 8]
+    addss xmm0, xmm2
+    ret
+
+// vec3_cross(rdi=dst, rsi=a, rdx=b) — right-handed cross(a, b), aliasing-safe
+align 16
+vec3_cross:
+    movss xmm0, [rsi + 0]           // ax
+    movss xmm1, [rsi + 4]           // ay
+    movss xmm2, [rsi + 8]           // az
+    movss xmm3, [rdx + 0]           // bx
+    movss xmm4, [rdx + 4]           // by
+    movss xmm5, [rdx + 8]           // bz
+
+    movss xmm6, xmm1
+    mulss xmm6, xmm5
+    movss xmm9, xmm2
+    mulss xmm9, xmm4
+    subss xmm6, xmm9                // ay*bz - az*by
+
+    movss xmm7, xmm2
+    mulss xmm7, xmm3
+    movss xmm9, xmm0
+    mulss xmm9, xmm5
+    subss xmm7, xmm9                // az*bx - ax*bz
+
+    movss xmm8, xmm0
+    mulss xmm8, xmm4
+    movss xmm9, xmm1
+    mulss xmm9, xmm3
+    subss xmm8, xmm9                // ax*by - ay*bx
+
+    movss [rdi + 0], xmm6
+    movss [rdi + 4], xmm7
+    movss [rdi + 8], xmm8
+    ret
+
+// vec3_normalize(rdi=dst, rsi=a) — f64-widened safe normalization, aliasing-safe
+align 16
+vec3_normalize:
+    cvtss2sd xmm0, [rsi + 0]
+    cvtss2sd xmm1, [rsi + 4]
+    cvtss2sd xmm2, [rsi + 8]
+    movsd xmm3, xmm0
+    mulsd xmm3, xmm0
+    movsd xmm4, xmm1
+    mulsd xmm4, xmm1
+    addsd xmm3, xmm4
+    movsd xmm4, xmm2
+    mulsd xmm4, xmm2
+    addsd xmm3, xmm4
+    xorpd xmm4, xmm4
+    ucomisd xmm3, xmm4
+    jbe .v3n_zero
+    ucomisd xmm3, [rel m3d_f64_inf]
+    jae .v3n_zero
+    sqrtsd xmm3, xmm3
+    movsd xmm5, [rel m3d_f64_one]
+    divsd xmm5, xmm3
+    mulsd xmm0, xmm5
+    mulsd xmm1, xmm5
+    mulsd xmm2, xmm5
+    cvtsd2ss xmm0, xmm0
+    cvtsd2ss xmm1, xmm1
+    cvtsd2ss xmm2, xmm2
+    movss [rdi + 0], xmm0
+    movss [rdi + 4], xmm1
+    movss [rdi + 8], xmm2
+    ret
+.v3n_zero:
+    xorps xmm0, xmm0
+    movss [rdi + 0], xmm0
+    movss [rdi + 4], xmm0
+    movss [rdi + 8], xmm0
+    ret
+
+// quat_mul(rdi=dst, rsi=a, rdx=b) — Hamilton product (xyzw), aliasing-safe
+align 16
+quat_mul:
+    movss xmm0, [rsi + 0]           // ax
+    movss xmm1, [rsi + 4]           // ay
+    movss xmm2, [rsi + 8]           // az
+    movss xmm3, [rsi + 12]          // aw
+    movss xmm4, [rdx + 0]           // bx
+    movss xmm5, [rdx + 4]           // by
+    movss xmm6, [rdx + 8]           // bz
+    movss xmm7, [rdx + 12]          // bw
+
+    // rx = aw*bx + ax*bw + ay*bz - az*by
+    movss xmm8, xmm3
+    mulss xmm8, xmm4
+    movss xmm12, xmm0
+    mulss xmm12, xmm7
+    addss xmm8, xmm12
+    movss xmm12, xmm1
+    mulss xmm12, xmm6
+    addss xmm8, xmm12
+    movss xmm12, xmm2
+    mulss xmm12, xmm5
+    subss xmm8, xmm12
+
+    // ry = aw*by - ax*bz + ay*bw + az*bx
+    movss xmm9, xmm3
+    mulss xmm9, xmm5
+    movss xmm12, xmm0
+    mulss xmm12, xmm6
+    subss xmm9, xmm12
+    movss xmm12, xmm1
+    mulss xmm12, xmm7
+    addss xmm9, xmm12
+    movss xmm12, xmm2
+    mulss xmm12, xmm4
+    addss xmm9, xmm12
+
+    // rz = aw*bz + ax*by - ay*bx + az*bw
+    movss xmm10, xmm3
+    mulss xmm10, xmm6
+    movss xmm12, xmm0
+    mulss xmm12, xmm5
+    addss xmm10, xmm12
+    movss xmm12, xmm1
+    mulss xmm12, xmm4
+    subss xmm10, xmm12
+    movss xmm12, xmm2
+    mulss xmm12, xmm7
+    addss xmm10, xmm12
+
+    // rw = aw*bw - ax*bx - ay*by - az*bz
+    movss xmm11, xmm3
+    mulss xmm11, xmm7
+    movss xmm12, xmm0
+    mulss xmm12, xmm4
+    subss xmm11, xmm12
+    movss xmm12, xmm1
+    mulss xmm12, xmm5
+    subss xmm11, xmm12
+    movss xmm12, xmm2
+    mulss xmm12, xmm6
+    subss xmm11, xmm12
+
+    movss [rdi + 0], xmm8
+    movss [rdi + 4], xmm9
+    movss [rdi + 8], xmm10
+    movss [rdi + 12], xmm11
+    ret
+
+// quat_from_axis_angle(rdi=dst, rsi=axis, xmm0=angle_rad) — aliasing-safe
+align 16
+quat_from_axis_angle:
+    cvtss2sd xmm1, [rsi + 0]
+    cvtss2sd xmm2, [rsi + 4]
+    cvtss2sd xmm3, [rsi + 8]
+    movsd xmm4, xmm1
+    mulsd xmm4, xmm1
+    movsd xmm5, xmm2
+    mulsd xmm5, xmm2
+    addsd xmm4, xmm5
+    movsd xmm5, xmm3
+    mulsd xmm5, xmm3
+    addsd xmm4, xmm5
+    xorpd xmm5, xmm5
+    ucomisd xmm4, xmm5
+    jbe .qfaa_ident
+    ucomisd xmm4, [rel m3d_f64_inf]
+    jae .qfaa_ident
+    sqrtsd xmm4, xmm4
+    movsd xmm5, [rel m3d_f64_one]
+    divsd xmm5, xmm4
+    mulsd xmm1, xmm5
+    mulsd xmm2, xmm5
+    mulsd xmm3, xmm5
+    cvtsd2ss xmm7, xmm1             // ux (preserved by sincos_f32)
+    cvtsd2ss xmm8, xmm2             // uy
+    cvtsd2ss xmm9, xmm3             // uz
+
+    frame align 16
+        mulss xmm0, [rel m3d_half]
+        call sincos_f32             // xmm0 = sin, xmm1 = cos; rdi, xmm7..xmm9 preserved
+        mulss xmm7, xmm0
+        mulss xmm8, xmm0
+        mulss xmm9, xmm0
+        movss [rdi + 0], xmm7
+        movss [rdi + 4], xmm8
+        movss [rdi + 8], xmm9
+        movss [rdi + 12], xmm1
+    end
+    ret
+.qfaa_ident:
+    xorps xmm0, xmm0
+    movss xmm1, [rel m3d_one]
+    movss [rdi + 0], xmm0
+    movss [rdi + 4], xmm0
+    movss [rdi + 8], xmm0
+    movss [rdi + 12], xmm1
+    ret
+
+// quat_to_mat4(rdi=dst, rsi=q) — right-handed column-major 4x4, aliasing-safe
+align 16
+quat_to_mat4:
+    cvtss2sd xmm0, [rsi + 0]        // qx
+    cvtss2sd xmm1, [rsi + 4]        // qy
+    cvtss2sd xmm2, [rsi + 8]        // qz
+    cvtss2sd xmm3, [rsi + 12]       // qw
+    movsd xmm4, xmm0
+    mulsd xmm4, xmm0
+    movsd xmm5, xmm1
+    mulsd xmm5, xmm1
+    addsd xmm4, xmm5
+    movsd xmm5, xmm2
+    mulsd xmm5, xmm2
+    addsd xmm4, xmm5
+    movsd xmm5, xmm3
+    mulsd xmm5, xmm3
+    addsd xmm4, xmm5
+
+    ucomisd xmm4, [rel m3d_f64_eps]
+    jbe .q2m_ident
+    ucomisd xmm4, [rel m3d_f64_inf]
+    jae .q2m_ident
+    sqrtsd xmm4, xmm4
+    movsd xmm5, [rel m3d_f64_one]
+    divsd xmm5, xmm4
+    mulsd xmm0, xmm5
+    mulsd xmm1, xmm5
+    mulsd xmm2, xmm5
+    mulsd xmm3, xmm5
+    cvtsd2ss xmm0, xmm0
+    cvtsd2ss xmm1, xmm1
+    cvtsd2ss xmm2, xmm2
+    cvtsd2ss xmm3, xmm3
+    jmp .q2m_build
+.q2m_ident:
+    xorps xmm0, xmm0
+    xorps xmm1, xmm1
+    xorps xmm2, xmm2
+    movss xmm3, [rel m3d_one]
+.q2m_build:
+    xorps xmm8, xmm8                // 0.0f
+    movss xmm9, [rel m3d_one]       // 1.0f
+    movss xmm10, [rel m3d_two]      // 2.0f
+    movss xmm4, xmm0
+    mulss xmm4, xmm10               // 2x
+    movss xmm5, xmm1
+    mulss xmm5, xmm10               // 2y
+    movss xmm6, xmm2
+    mulss xmm6, xmm10               // 2z
+
+    // Col 0
+    movss xmm7, xmm1
+    mulss xmm7, xmm5
+    movss xmm11, xmm2
+    mulss xmm11, xmm6
+    addss xmm7, xmm11
+    movss xmm12, xmm9
+    subss xmm12, xmm7
+    movss [rdi + 0], xmm12
+
+    movss xmm7, xmm0
+    mulss xmm7, xmm5
+    movss xmm11, xmm3
+    mulss xmm11, xmm6
+    addss xmm7, xmm11
+    movss [rdi + 4], xmm7
+
+    movss xmm7, xmm0
+    mulss xmm7, xmm6
+    movss xmm11, xmm3
+    mulss xmm11, xmm5
+    subss xmm7, xmm11
+    movss [rdi + 8], xmm7
+    movss [rdi + 12], xmm8
+
+    // Col 1
+    movss xmm7, xmm0
+    mulss xmm7, xmm5
+    movss xmm11, xmm3
+    mulss xmm11, xmm6
+    subss xmm7, xmm11
+    movss [rdi + 16], xmm7
+
+    movss xmm7, xmm0
+    mulss xmm7, xmm4
+    movss xmm11, xmm2
+    mulss xmm11, xmm6
+    addss xmm7, xmm11
+    movss xmm12, xmm9
+    subss xmm12, xmm7
+    movss [rdi + 20], xmm12
+
+    movss xmm7, xmm1
+    mulss xmm7, xmm6
+    movss xmm11, xmm3
+    mulss xmm11, xmm4
+    addss xmm7, xmm11
+    movss [rdi + 24], xmm7
+    movss [rdi + 28], xmm8
+
+    // Col 2
+    movss xmm7, xmm0
+    mulss xmm7, xmm6
+    movss xmm11, xmm3
+    mulss xmm11, xmm5
+    addss xmm7, xmm11
+    movss [rdi + 32], xmm7
+
+    movss xmm7, xmm1
+    mulss xmm7, xmm6
+    movss xmm11, xmm3
+    mulss xmm11, xmm4
+    subss xmm7, xmm11
+    movss [rdi + 36], xmm7
+
+    movss xmm7, xmm0
+    mulss xmm7, xmm4
+    movss xmm11, xmm1
+    mulss xmm11, xmm5
+    addss xmm7, xmm11
+    movss xmm12, xmm9
+    subss xmm12, xmm7
+    movss [rdi + 40], xmm12
+    movss [rdi + 44], xmm8
+
+    // Col 3
+    movss [rdi + 48], xmm8
+    movss [rdi + 52], xmm8
+    movss [rdi + 56], xmm8
+    movss [rdi + 60], xmm9
+    ret
+
+// quat_slerp(rdi=dst, rsi=a, rdx=b, xmm0=t) — shortest-arc SLERP with NLERP fallback, aliasing-safe
+align 16
+quat_slerp:
+    frame locals(qa: f64[4], qb: f64[4]) align 16
+        cvtss2sd xmm7, xmm0         // t (preserved across sincos_f32)
+        // Load a into xmm0..xmm3 and b into xmm11..xmm14 before any writes
+        cvtss2sd xmm0, [rsi + 0]
+        cvtss2sd xmm1, [rsi + 4]
+        cvtss2sd xmm2, [rsi + 8]
+        cvtss2sd xmm3, [rsi + 12]
+        cvtss2sd xmm11, [rdx + 0]
+        cvtss2sd xmm12, [rdx + 4]
+        cvtss2sd xmm13, [rdx + 8]
+        cvtss2sd xmm14, [rdx + 12]
+
+        // Normalize a
+        movsd xmm4, xmm0
+        mulsd xmm4, xmm0
+        movsd xmm5, xmm1
+        mulsd xmm5, xmm1
+        addsd xmm4, xmm5
+        movsd xmm5, xmm2
+        mulsd xmm5, xmm2
+        addsd xmm4, xmm5
+        movsd xmm5, xmm3
+        mulsd xmm5, xmm3
+        addsd xmm4, xmm5
+        ucomisd xmm4, [rel m3d_f64_eps]
+        jbe .qs_a_id
+        ucomisd xmm4, [rel m3d_f64_inf]
+        jae .qs_a_id
+        sqrtsd xmm4, xmm4
+        movsd xmm5, [rel m3d_f64_one]
+        divsd xmm5, xmm4
+        mulsd xmm0, xmm5
+        mulsd xmm1, xmm5
+        mulsd xmm2, xmm5
+        mulsd xmm3, xmm5
+        jmp .qs_norm_b
+    .qs_a_id:
+        xorpd xmm0, xmm0
+        xorpd xmm1, xmm1
+        xorpd xmm2, xmm2
+        movsd xmm3, [rel m3d_f64_one]
+
+    .qs_norm_b:
+        // Normalize b
+        movsd xmm4, xmm11
+        mulsd xmm4, xmm11
+        movsd xmm5, xmm12
+        mulsd xmm5, xmm12
+        addsd xmm4, xmm5
+        movsd xmm5, xmm13
+        mulsd xmm5, xmm13
+        addsd xmm4, xmm5
+        movsd xmm5, xmm14
+        mulsd xmm5, xmm14
+        addsd xmm4, xmm5
+        ucomisd xmm4, [rel m3d_f64_eps]
+        jbe .qs_b_id
+        ucomisd xmm4, [rel m3d_f64_inf]
+        jae .qs_b_id
+        sqrtsd xmm4, xmm4
+        movsd xmm5, [rel m3d_f64_one]
+        divsd xmm5, xmm4
+        mulsd xmm11, xmm5
+        mulsd xmm12, xmm5
+        mulsd xmm13, xmm5
+        mulsd xmm14, xmm5
+        jmp .qs_dot
+    .qs_b_id:
+        xorpd xmm11, xmm11
+        xorpd xmm12, xmm12
+        xorpd xmm13, xmm13
+        movsd xmm14, [rel m3d_f64_one]
+
+    .qs_dot:
+        // d = dot(a, b) in xmm4
+        movsd xmm4, xmm0
+        mulsd xmm4, xmm11
+        movsd xmm5, xmm1
+        mulsd xmm5, xmm12
+        addsd xmm4, xmm5
+        movsd xmm5, xmm2
+        mulsd xmm5, xmm13
+        addsd xmm4, xmm5
+        movsd xmm5, xmm3
+        mulsd xmm5, xmm14
+        addsd xmm4, xmm5
+
+        xorpd xmm5, xmm5
+        ucomisd xmm4, xmm5
+        jae .qs_pos_d
+        xorpd xmm4, [rel m3d_f64_sign_mask]
+        xorpd xmm11, [rel m3d_f64_sign_mask]
+        xorpd xmm12, [rel m3d_f64_sign_mask]
+        xorpd xmm13, [rel m3d_f64_sign_mask]
+        xorpd xmm14, [rel m3d_f64_sign_mask]
+    .qs_pos_d:
+        // Clamp d <= 1.0
+        movsd xmm15, [rel m3d_f64_one]
+        ucomisd xmm4, xmm15
+        jbe .qs_clamped
+        movsd xmm4, xmm15
+    .qs_clamped:
+        ucomisd xmm4, [rel m3d_f64_nlerp]
+        ja .qs_nlerp
+
+        // Spill normalized a and b to frame locals before calling sincos_f32
+        movsd [rsp + frame.qa + 0], xmm0
+        movsd [rsp + frame.qa + 8], xmm1
+        movsd [rsp + frame.qa + 16], xmm2
+        movsd [rsp + frame.qa + 24], xmm3
+        movsd [rsp + frame.qb + 0], xmm11
+        movsd [rsp + frame.qb + 8], xmm12
+        movsd [rsp + frame.qb + 16], xmm13
+        movsd [rsp + frame.qb + 24], xmm14
+
+        // u = sqrt((1 - d) / (1 + d)) in xmm2
+        movsd xmm2, xmm15
+        subsd xmm2, xmm4
+        movsd xmm3, xmm15
+        addsd xmm3, xmm4
+        divsd xmm2, xmm3
+        sqrtsd xmm2, xmm2
+
+        // inv_sin = 1.0 / sqrt(1 - d*d) in xmm9
+        movsd xmm3, xmm4
+        mulsd xmm3, xmm4
+        movsd xmm9, xmm15
+        subsd xmm9, xmm3
+        sqrtsd xmm9, xmm9
+        movsd xmm3, xmm15
+        divsd xmm3, xmm9
+        movsd xmm9, xmm3
+
+        // atan(u): if u > tan(pi/8), v = (u-1)/(u+1), offset = pi/4
+        xorpd xmm5, xmm5            // offset = 0.0
+        ucomisd xmm2, [rel m3d_f64_tan_pi8]
+        jbe .qs_atan_poly
+        movsd xmm3, xmm2
+        subsd xmm3, xmm15
+        movsd xmm6, xmm2
+        addsd xmm6, xmm15
+        divsd xmm3, xmm6
+        movsd xmm2, xmm3
+        movsd xmm5, [rel m3d_f64_pi4]
+    .qs_atan_poly:
+        movsd xmm3, xmm2
+        mulsd xmm3, xmm2            // v^2
+        movsd xmm6, [rel m3d_f64_atan9]
+        mulsd xmm6, xmm3
+        addsd xmm6, [rel m3d_f64_atan7]
+        mulsd xmm6, xmm3
+        addsd xmm6, [rel m3d_f64_atan5]
+        mulsd xmm6, xmm3
+        addsd xmm6, [rel m3d_f64_atan3]
+        mulsd xmm6, xmm3
+        addsd xmm6, [rel m3d_f64_atan1]
+        mulsd xmm6, xmm2
+        addsd xmm6, xmm5            // atan(u)
+        movsd xmm8, xmm6
+        addsd xmm8, xmm6            // theta = 2 * atan(u) in xmm8
+
+        // w0 = sin((1 - t) * theta) * inv_sin -> xmm10
+        movsd xmm0, xmm15
+        subsd xmm0, xmm7
+        mulsd xmm0, xmm8
+        cvtsd2ss xmm0, xmm0
+        call sincos_f32
+        cvtss2sd xmm10, xmm0
+        mulsd xmm10, xmm9
+
+        // w1 = sin(t * theta) * inv_sin -> xmm11
+        movsd xmm0, xmm7
+        mulsd xmm0, xmm8
+        cvtsd2ss xmm0, xmm0
+        call sincos_f32
+        cvtss2sd xmm11, xmm0
+        mulsd xmm11, xmm9
+
+        // dst = w0*a + w1*b
+        movsd xmm0, [rsp + frame.qa + 0]
+        mulsd xmm0, xmm10
+        movsd xmm1, [rsp + frame.qb + 0]
+        mulsd xmm1, xmm11
+        addsd xmm0, xmm1
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 0], xmm0
+
+        movsd xmm0, [rsp + frame.qa + 8]
+        mulsd xmm0, xmm10
+        movsd xmm1, [rsp + frame.qb + 8]
+        mulsd xmm1, xmm11
+        addsd xmm0, xmm1
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 4], xmm0
+
+        movsd xmm0, [rsp + frame.qa + 16]
+        mulsd xmm0, xmm10
+        movsd xmm1, [rsp + frame.qb + 16]
+        mulsd xmm1, xmm11
+        addsd xmm0, xmm1
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 8], xmm0
+
+        movsd xmm0, [rsp + frame.qa + 24]
+        mulsd xmm0, xmm10
+        movsd xmm1, [rsp + frame.qb + 24]
+        mulsd xmm1, xmm11
+        addsd xmm0, xmm1
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 12], xmm0
+        jmp .qs_done
+
+    .qs_nlerp:
+        // r = normalize(a + t * (b - a))
+        subsd xmm11, xmm0
+        mulsd xmm11, xmm7
+        addsd xmm0, xmm11
+        subsd xmm12, xmm1
+        mulsd xmm12, xmm7
+        addsd xmm1, xmm12
+        subsd xmm13, xmm2
+        mulsd xmm13, xmm7
+        addsd xmm2, xmm13
+        subsd xmm14, xmm3
+        mulsd xmm14, xmm7
+        addsd xmm3, xmm14
+
+        movsd xmm4, xmm0
+        mulsd xmm4, xmm0
+        movsd xmm5, xmm1
+        mulsd xmm5, xmm1
+        addsd xmm4, xmm5
+        movsd xmm5, xmm2
+        mulsd xmm5, xmm2
+        addsd xmm4, xmm5
+        movsd xmm5, xmm3
+        mulsd xmm5, xmm3
+        addsd xmm4, xmm5
+        ucomisd xmm4, [rel m3d_f64_eps]
+        jbe .qs_nlerp_id
+        sqrtsd xmm4, xmm4
+        movsd xmm5, xmm15
+        divsd xmm5, xmm4
+        mulsd xmm0, xmm5
+        mulsd xmm1, xmm5
+        mulsd xmm2, xmm5
+        mulsd xmm3, xmm5
+        jmp .qs_nlerp_st
+    .qs_nlerp_id:
+        xorpd xmm0, xmm0
+        xorpd xmm1, xmm1
+        xorpd xmm2, xmm2
+        movsd xmm3, xmm15
+    .qs_nlerp_st:
+        cvtsd2ss xmm0, xmm0
+        cvtsd2ss xmm1, xmm1
+        cvtsd2ss xmm2, xmm2
+        cvtsd2ss xmm3, xmm3
+        movss [rdi + 0], xmm0
+        movss [rdi + 4], xmm1
+        movss [rdi + 8], xmm2
+        movss [rdi + 12], xmm3
+    .qs_done:
+    end
+    ret
+
+// mat4_inverse(rdi=dst, rsi=src) -> rax (1 if invertible, 0 if singular/non-finite; dst untouched on 0)
+// Exact f64 2x2 sub-determinant expansion, aliasing-safe (dst == src).
+align 16
+mat4_inverse:
+    frame locals(m: f64[16], s: f64[6], c: f64[6]) align 16
+        xor ecx, ecx
+    .mi_load:
+        cvtss2sd xmm0, [rsi + rcx * 4]
+        movsd [rsp + frame.m + rcx * 8], xmm0
+        inc rcx
+        cmp rcx, 16
+        jb .mi_load
+
+        // s0..s5
+        movsd xmm0, [rsp + frame.m + 0]     // m00
+        movsd xmm1, [rsp + frame.m + 8]     // m10
+        movsd xmm2, [rsp + frame.m + 32]    // m01
+        movsd xmm3, [rsp + frame.m + 40]    // m11
+        movsd xmm4, [rsp + frame.m + 64]    // m02
+        movsd xmm5, [rsp + frame.m + 72]    // m12
+        movsd xmm6, [rsp + frame.m + 96]    // m03
+        movsd xmm7, [rsp + frame.m + 104]   // m13
+
+        // s0 = m00*m11 - m10*m01
+        movsd xmm0, [rsp + frame.m + 0]
+        mulsd xmm0, xmm3
+        movsd xmm1, [rsp + frame.m + 8]
+        mulsd xmm1, xmm2
+        subsd xmm0, xmm1
+        movsd [rsp + frame.s + 0], xmm0
+
+        // s1 = m00*m12 - m10*m02
+        movsd xmm0, [rsp + frame.m + 0]
+        mulsd xmm0, xmm5
+        movsd xmm1, [rsp + frame.m + 8]
+        mulsd xmm1, xmm4
+        subsd xmm0, xmm1
+        movsd [rsp + frame.s + 8], xmm0
+
+        // s2 = m00*m13 - m10*m03
+        movsd xmm0, [rsp + frame.m + 0]
+        mulsd xmm0, xmm7
+        movsd xmm1, [rsp + frame.m + 8]
+        mulsd xmm1, xmm6
+        subsd xmm0, xmm1
+        movsd [rsp + frame.s + 16], xmm0
+
+        // s3 = m01*m12 - m11*m02
+        movsd xmm0, xmm2
+        mulsd xmm0, xmm5
+        movsd xmm1, xmm3
+        mulsd xmm1, xmm4
+        subsd xmm0, xmm1
+        movsd [rsp + frame.s + 24], xmm0
+
+        // s4 = m01*m13 - m11*m03
+        movsd xmm0, xmm2
+        mulsd xmm0, xmm7
+        movsd xmm1, xmm3
+        mulsd xmm1, xmm6
+        subsd xmm0, xmm1
+        movsd [rsp + frame.s + 32], xmm0
+
+        // s5 = m02*m13 - m12*m03
+        movsd xmm0, xmm4
+        mulsd xmm0, xmm7
+        movsd xmm1, xmm5
+        mulsd xmm1, xmm6
+        subsd xmm0, xmm1
+        movsd [rsp + frame.s + 40], xmm0
+
+        // c0..c5
+        movsd xmm2, [rsp + frame.m + 48]    // m21
+        movsd xmm3, [rsp + frame.m + 56]    // m31
+        movsd xmm4, [rsp + frame.m + 80]    // m22
+        movsd xmm5, [rsp + frame.m + 88]    // m32
+        movsd xmm6, [rsp + frame.m + 112]   // m23
+        movsd xmm7, [rsp + frame.m + 120]   // m33
+
+        // c0 = m20*m31 - m30*m21
+        movsd xmm0, [rsp + frame.m + 16]
+        mulsd xmm0, xmm3
+        movsd xmm1, [rsp + frame.m + 24]
+        mulsd xmm1, xmm2
+        subsd xmm0, xmm1
+        movsd [rsp + frame.c + 0], xmm0
+
+        // c1 = m20*m32 - m30*m22
+        movsd xmm0, [rsp + frame.m + 16]
+        mulsd xmm0, xmm5
+        movsd xmm1, [rsp + frame.m + 24]
+        mulsd xmm1, xmm4
+        subsd xmm0, xmm1
+        movsd [rsp + frame.c + 8], xmm0
+
+        // c2 = m20*m33 - m30*m23
+        movsd xmm0, [rsp + frame.m + 16]
+        mulsd xmm0, xmm7
+        movsd xmm1, [rsp + frame.m + 24]
+        mulsd xmm1, xmm6
+        subsd xmm0, xmm1
+        movsd [rsp + frame.c + 16], xmm0
+
+        // c3 = m21*m32 - m31*m22
+        movsd xmm0, xmm2
+        mulsd xmm0, xmm5
+        movsd xmm1, xmm3
+        mulsd xmm1, xmm4
+        subsd xmm0, xmm1
+        movsd [rsp + frame.c + 24], xmm0
+
+        // c4 = m21*m33 - m31*m23
+        movsd xmm0, xmm2
+        mulsd xmm0, xmm7
+        movsd xmm1, xmm3
+        mulsd xmm1, xmm6
+        subsd xmm0, xmm1
+        movsd [rsp + frame.c + 32], xmm0
+
+        // c5 = m22*m33 - m32*m23
+        movsd xmm0, xmm4
+        mulsd xmm0, xmm7
+        movsd xmm1, xmm5
+        mulsd xmm1, xmm6
+        subsd xmm0, xmm1
+        movsd [rsp + frame.c + 40], xmm0
+
+        // det = s0*c5 - s1*c4 + s2*c3 + s3*c2 - s4*c1 + s5*c0
+        movsd xmm0, [rsp + frame.s + 0]
+        mulsd xmm0, [rsp + frame.c + 40]
+        movsd xmm1, [rsp + frame.s + 8]
+        mulsd xmm1, [rsp + frame.c + 32]
+        subsd xmm0, xmm1
+        movsd xmm1, [rsp + frame.s + 16]
+        mulsd xmm1, [rsp + frame.c + 24]
+        addsd xmm0, xmm1
+        movsd xmm1, [rsp + frame.s + 24]
+        mulsd xmm1, [rsp + frame.c + 16]
+        addsd xmm0, xmm1
+        movsd xmm1, [rsp + frame.s + 32]
+        mulsd xmm1, [rsp + frame.c + 8]
+        subsd xmm0, xmm1
+        movsd xmm1, [rsp + frame.s + 40]
+        mulsd xmm1, [rsp + frame.c + 0]
+        addsd xmm0, xmm1
+
+        movsd xmm1, xmm0
+        andpd xmm1, [rel m3d_f64_abs_mask]
+        ucomisd xmm1, [rel m3d_f64_eps]
+        jb .mi_sing
+        jp .mi_sing
+        ucomisd xmm1, [rel m3d_f64_inf]
+        jae .mi_sing
+
+        movsd xmm7, [rel m3d_f64_one]
+        divsd xmm7, xmm0            // xmm7 = inv_det
+
+        // Col 0 of inv (m10..m13, c0..c5)
+        movsd xmm2, [rsp + frame.m + 8]     // m10
+        movsd xmm3, [rsp + frame.m + 40]    // m11
+        movsd xmm4, [rsp + frame.m + 72]    // m12
+        movsd xmm5, [rsp + frame.m + 104]   // m13
+
+        // [0] = (m11*c5 - m12*c4 + m13*c3) * inv_det
+        movsd xmm0, xmm3
+        mulsd xmm0, [rsp + frame.c + 40]
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.c + 32]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.c + 24]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 0], xmm0
+
+        // [4] = (m12*c2 - m10*c5 - m13*c1) * inv_det
+        movsd xmm0, xmm4
+        mulsd xmm0, [rsp + frame.c + 16]
+        movsd xmm1, xmm2
+        mulsd xmm1, [rsp + frame.c + 40]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.c + 8]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 4], xmm0
+
+        // [8] = (m10*c4 - m11*c2 + m13*c0) * inv_det
+        movsd xmm0, xmm2
+        mulsd xmm0, [rsp + frame.c + 32]
+        movsd xmm1, xmm3
+        mulsd xmm1, [rsp + frame.c + 16]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.c + 0]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 8], xmm0
+
+        // [12] = (m11*c1 - m10*c3 - m12*c0) * inv_det
+        movsd xmm0, xmm3
+        mulsd xmm0, [rsp + frame.c + 8]
+        movsd xmm1, xmm2
+        mulsd xmm1, [rsp + frame.c + 24]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.c + 0]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 12], xmm0
+
+        // Col 1 of inv (m00..m03, c0..c5)
+        movsd xmm2, [rsp + frame.m + 0]     // m00
+        movsd xmm3, [rsp + frame.m + 32]    // m01
+        movsd xmm4, [rsp + frame.m + 64]    // m02
+        movsd xmm5, [rsp + frame.m + 96]    // m03
+
+        // [16] = (m02*c4 - m01*c5 - m03*c3) * inv_det
+        movsd xmm0, xmm4
+        mulsd xmm0, [rsp + frame.c + 32]
+        movsd xmm1, xmm3
+        mulsd xmm1, [rsp + frame.c + 40]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.c + 24]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 16], xmm0
+
+        // [20] = (m00*c5 - m02*c2 + m03*c1) * inv_det
+        movsd xmm0, xmm2
+        mulsd xmm0, [rsp + frame.c + 40]
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.c + 16]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.c + 8]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 20], xmm0
+
+        // [24] = (m01*c2 - m00*c4 - m03*c0) * inv_det
+        movsd xmm0, xmm3
+        mulsd xmm0, [rsp + frame.c + 16]
+        movsd xmm1, xmm2
+        mulsd xmm1, [rsp + frame.c + 32]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.c + 0]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 24], xmm0
+
+        // [28] = (m00*c3 - m01*c1 + m02*c0) * inv_det
+        movsd xmm0, xmm2
+        mulsd xmm0, [rsp + frame.c + 24]
+        movsd xmm1, xmm3
+        mulsd xmm1, [rsp + frame.c + 8]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.c + 0]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 28], xmm0
+
+        // Col 2 of inv (m30..m33, s0..s5)
+        movsd xmm2, [rsp + frame.m + 24]    // m30
+        movsd xmm3, [rsp + frame.m + 56]    // m31
+        movsd xmm4, [rsp + frame.m + 88]    // m32
+        movsd xmm5, [rsp + frame.m + 120]   // m33
+
+        // [32] = (m31*s5 - m32*s4 + m33*s3) * inv_det
+        movsd xmm0, xmm3
+        mulsd xmm0, [rsp + frame.s + 40]
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.s + 32]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.s + 24]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 32], xmm0
+
+        // [36] = (m32*s2 - m30*s5 - m33*s1) * inv_det
+        movsd xmm0, xmm4
+        mulsd xmm0, [rsp + frame.s + 16]
+        movsd xmm1, xmm2
+        mulsd xmm1, [rsp + frame.s + 40]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.s + 8]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 36], xmm0
+
+        // [40] = (m30*s4 - m31*s2 + m33*s0) * inv_det
+        movsd xmm0, xmm2
+        mulsd xmm0, [rsp + frame.s + 32]
+        movsd xmm1, xmm3
+        mulsd xmm1, [rsp + frame.s + 16]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.s + 0]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 40], xmm0
+
+        // [44] = (m31*s1 - m30*s3 - m32*s0) * inv_det
+        movsd xmm0, xmm3
+        mulsd xmm0, [rsp + frame.s + 8]
+        movsd xmm1, xmm2
+        mulsd xmm1, [rsp + frame.s + 24]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.s + 0]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 44], xmm0
+
+        // Col 3 of inv (m20..m23, s0..s5)
+        movsd xmm2, [rsp + frame.m + 16]    // m20
+        movsd xmm3, [rsp + frame.m + 48]    // m21
+        movsd xmm4, [rsp + frame.m + 80]    // m22
+        movsd xmm5, [rsp + frame.m + 112]   // m23
+
+        // [48] = (m22*s4 - m21*s5 - m23*s3) * inv_det
+        movsd xmm0, xmm4
+        mulsd xmm0, [rsp + frame.s + 32]
+        movsd xmm1, xmm3
+        mulsd xmm1, [rsp + frame.s + 40]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.s + 24]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 48], xmm0
+
+        // [52] = (m20*s5 - m22*s2 + m23*s1) * inv_det
+        movsd xmm0, xmm2
+        mulsd xmm0, [rsp + frame.s + 40]
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.s + 16]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.s + 8]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 52], xmm0
+
+        // [56] = (m21*s2 - m20*s4 - m23*s0) * inv_det
+        movsd xmm0, xmm3
+        mulsd xmm0, [rsp + frame.s + 16]
+        movsd xmm1, xmm2
+        mulsd xmm1, [rsp + frame.s + 32]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm5
+        mulsd xmm1, [rsp + frame.s + 0]
+        subsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 56], xmm0
+
+        // [60] = (m20*s3 - m21*s1 + m22*s0) * inv_det
+        movsd xmm0, xmm2
+        mulsd xmm0, [rsp + frame.s + 24]
+        movsd xmm1, xmm3
+        mulsd xmm1, [rsp + frame.s + 8]
+        subsd xmm0, xmm1
+        movsd xmm1, xmm4
+        mulsd xmm1, [rsp + frame.s + 0]
+        addsd xmm0, xmm1
+        mulsd xmm0, xmm7
+        cvtsd2ss xmm0, xmm0
+        movss [rdi + 60], xmm0
+
+        mov eax, 1
+        jmp .mi_done
+    .mi_sing:
+        xor eax, eax
+    .mi_done:
+    end
     ret
 
 end

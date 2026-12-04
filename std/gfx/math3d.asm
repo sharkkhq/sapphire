@@ -20,6 +20,14 @@ struct Vec4
 end
 assert Vec4.SIZE == 16
 
+struct Quat
+    x: f32
+    y: f32
+    z: f32
+    w: f32
+end
+assert Quat.SIZE == 16
+
 struct Mat4
     c0: u64
     c0b: u64
@@ -146,6 +154,70 @@ contract mat3_transform_vec3
     stack_net 0
 end
 
+contract vec3_dot
+    inputs x0, x1
+    outputs v0
+    clobbers v1..v3
+    stack_max 0
+    stack_net 0
+end
+
+contract vec3_cross
+    inputs x0, x1, x2
+    outputs none
+    clobbers v0..v7, v16
+    stack_max 0
+    stack_net 0
+end
+
+contract vec3_normalize
+    inputs x0, x1
+    outputs none
+    clobbers x2, v0..v5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract quat_mul
+    inputs x0, x1, x2
+    outputs none
+    clobbers v0..v7, v16..v19
+    stack_max 0
+    stack_net 0
+end
+
+contract quat_from_axis_angle
+    inputs x0, x1, v0
+    outputs none
+    clobbers x0, x2, x30, v0..v7, v16..v19, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract quat_to_mat4
+    inputs x0, x1
+    outputs none
+    clobbers x2, v0..v7, v16..v18, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract quat_slerp
+    inputs x0, x1, x2, v0
+    outputs none
+    clobbers x0, x3, x30, v0..v7, v16..v27, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract mat4_inverse
+    inputs x0, x1
+    outputs x0
+    clobbers x2, x3, x4, v0..v7, flags
+    stack_max 224
+    stack_net 0
+end
+
 region text, requires=asimd, align=16
 
 // ---- Constants (PC-relative inside text region for PIC / PE64 / ELF64) ----
@@ -164,6 +236,19 @@ m3d_consts:
     f32 1.0                     // [40] 1.0
     f32 0.5                     // [44] 0.5
     f64 3.14159265358979323846  // [48] f64 pi (high-precision range reduction)
+
+align 8
+m3d_consts_ext:
+    qword 0x7ff0000000000000    // [0]  f64 +Inf
+    f64 1.0e-12                 // [8]  eps (1e-12)
+    f64 0.9995                  // [16] slerp nlerp threshold
+    f64 0.41421356237309505     // [24] tan(pi/8) = sqrt(2) - 1
+    f64 0.7853981633974483      // [32] pi / 4
+    f64 0.999999981872537       // [40] atan minimax c1
+    f64 -0.333327969361604      // [48] atan minimax c3
+    f64 0.19974404819644706     // [56] atan minimax c5
+    f64 -0.1385147877030709     // [64] atan minimax c7
+    f64 0.07984963964422238     // [72] atan minimax c9
 
 // sincos_f32(s0 = angle_rad) -> s0 = sin(angle), s1 = cos(angle)
 // Range reduction by f64 pi: k = round_to_nearest(x / pi), r = x - k * pi in [-pi/2, pi/2].
@@ -779,6 +864,816 @@ mat3_transform_vec3:
     str s3, [x0, 0]
     str s4, [x0, 4]
     str s5, [x0, 8]
+    ret
+
+// vec3_dot(x0=a, x1=b) -> s0 = dot(a, b)
+align 4
+vec3_dot:
+    ldr s0, [x0, 0]
+    ldr s1, [x1, 0]
+    ldr s2, [x0, 4]
+    ldr s3, [x1, 4]
+    fmul s0, s0, s1
+    fmadd s0, s2, s3, s0
+    ldr s2, [x0, 8]
+    ldr s3, [x1, 8]
+    fmadd s0, s2, s3, s0
+    ret
+
+// vec3_cross(x0=dst, x1=a, x2=b) — right-handed cross(a, b), aliasing-safe
+align 4
+vec3_cross:
+    ldr s0, [x1, 0]                     // ax
+    ldr s1, [x1, 4]                     // ay
+    ldr s2, [x1, 8]                     // az
+    ldr s3, [x2, 0]                     // bx
+    ldr s4, [x2, 4]                     // by
+    ldr s5, [x2, 8]                     // bz
+    fmul s6, s1, s5
+    fmsub s6, s2, s4, s6                // ay*bz - az*by
+    fmul s7, s2, s3
+    fmsub s7, s0, s5, s7                // az*bx - ax*bz
+    fmul s16, s0, s4
+    fmsub s16, s1, s3, s16              // ax*by - ay*bx
+    str s6, [x0, 0]
+    str s7, [x0, 4]
+    str s16, [x0, 8]
+    ret
+
+// vec3_normalize(x0=dst, x1=a) — f64-widened safe normalization, aliasing-safe
+align 4
+vec3_normalize:
+    ldr s0, [x1, 0]
+    ldr s1, [x1, 4]
+    ldr s2, [x1, 8]
+    fcvt d0, s0
+    fcvt d1, s1
+    fcvt d2, s2
+    fmul d3, d0, d0
+    fmadd d3, d1, d1, d3
+    fmadd d3, d2, d2, d3
+    fcmp d3, #0.0
+    b.le .v3n_zero
+    adr x2, m3d_consts_ext
+    ldr d4, [x2, 0]                     // +Inf
+    fcmp d3, d4
+    b.pl .v3n_zero
+    fsqrt d3, d3
+    fmov d5, #1.0
+    fdiv d3, d5, d3
+    fmul d0, d0, d3
+    fmul d1, d1, d3
+    fmul d2, d2, d3
+    fcvt s0, d0
+    fcvt s1, d1
+    fcvt s2, d2
+    str s0, [x0, 0]
+    str s1, [x0, 4]
+    str s2, [x0, 8]
+    ret
+.v3n_zero:
+    fmov s0, wzr
+    str s0, [x0, 0]
+    str s0, [x0, 4]
+    str s0, [x0, 8]
+    ret
+
+// quat_mul(x0=dst, x1=a, x2=b) — Hamilton product (xyzw), aliasing-safe
+align 4
+quat_mul:
+    ldr s0, [x1, 0]                     // ax
+    ldr s1, [x1, 4]                     // ay
+    ldr s2, [x1, 8]                     // az
+    ldr s3, [x1, 12]                    // aw
+    ldr s4, [x2, 0]                     // bx
+    ldr s5, [x2, 4]                     // by
+    ldr s6, [x2, 8]                     // bz
+    ldr s7, [x2, 12]                    // bw
+
+    // rx = aw*bx + ax*bw + ay*bz - az*by
+    fmul s16, s3, s4
+    fmadd s16, s0, s7, s16
+    fmadd s16, s1, s6, s16
+    fmsub s16, s2, s5, s16
+
+    // ry = aw*by - ax*bz + ay*bw + az*bx
+    fmul s17, s3, s5
+    fmsub s17, s0, s6, s17
+    fmadd s17, s1, s7, s17
+    fmadd s17, s2, s4, s17
+
+    // rz = aw*bz + ax*by - ay*bx + az*bw
+    fmul s18, s3, s6
+    fmadd s18, s0, s5, s18
+    fmsub s18, s1, s4, s18
+    fmadd s18, s2, s7, s18
+
+    // rw = aw*bw - ax*bx - ay*by - az*bz
+    fmul s19, s3, s7
+    fmsub s19, s0, s4, s19
+    fmsub s19, s1, s5, s19
+    fmsub s19, s2, s6, s19
+
+    str s16, [x0, 0]
+    str s17, [x0, 4]
+    str s18, [x0, 8]
+    str s19, [x0, 12]
+    ret
+
+// quat_from_axis_angle(x0=dst, x1=axis, s0=angle_rad) — aliasing-safe
+align 4
+quat_from_axis_angle:
+    fmov s19, s0                        // save angle_rad
+    ldr s1, [x1, 0]
+    ldr s2, [x1, 4]
+    ldr s3, [x1, 8]
+    fcvt d1, s1
+    fcvt d2, s2
+    fcvt d3, s3
+    fmul d4, d1, d1
+    fmadd d4, d2, d2, d4
+    fmadd d4, d3, d3, d4
+    fcmp d4, #0.0
+    b.le .qfaa_ident
+    adr x2, m3d_consts_ext
+    ldr d5, [x2, 0]                     // +Inf
+    fcmp d4, d5
+    b.pl .qfaa_ident
+    fsqrt d4, d4
+    fmov d5, #1.0
+    fdiv d4, d5, d4
+    fmul d1, d1, d4
+    fmul d2, d2, d4
+    fmul d3, d3, d4
+    fcvt s16, d1                        // ux
+    fcvt s17, d2                        // uy
+    fcvt s18, d3                        // uz
+
+    stp x29, x30, [sp, -32]!
+    str x0, [sp, 16]
+    fmov s1, #0.5
+    fmul s0, s19, s1                    // 0.5 * angle_rad
+    bl sincos_f32                       // s0 = sin, s1 = cos; s16..s18 preserved
+    ldr x0, [sp, 16]
+    fmul s16, s16, s0
+    fmul s17, s17, s0
+    fmul s18, s18, s0
+    str s16, [x0, 0]
+    str s17, [x0, 4]
+    str s18, [x0, 8]
+    str s1, [x0, 12]
+    ldp x29, x30, [sp], 32
+    ret
+.qfaa_ident:
+    fmov s0, wzr
+    fmov s1, #1.0
+    str s0, [x0, 0]
+    str s0, [x0, 4]
+    str s0, [x0, 8]
+    str s1, [x0, 12]
+    ret
+
+// quat_to_mat4(x0=dst, x1=q) — right-handed column-major 4x4, aliasing-safe
+align 4
+quat_to_mat4:
+    ldr s0, [x1, 0]                     // qx
+    ldr s1, [x1, 4]                     // qy
+    ldr s2, [x1, 8]                     // qz
+    ldr s3, [x1, 12]                    // qw
+    fcvt d0, s0
+    fcvt d1, s1
+    fcvt d2, s2
+    fcvt d3, s3
+    fmul d4, d0, d0
+    fmadd d4, d1, d1, d4
+    fmadd d4, d2, d2, d4
+    fmadd d4, d3, d3, d4
+    adr x2, m3d_consts_ext
+    ldr d5, [x2, 8]                     // 1e-12
+    fcmp d4, d5
+    b.le .q2m_ident
+    ldr d5, [x2, 0]                     // +Inf
+    fcmp d4, d5
+    b.pl .q2m_ident
+    fsqrt d4, d4
+    fmov d5, #1.0
+    fdiv d4, d5, d4
+    fmul d0, d0, d4
+    fmul d1, d1, d4
+    fmul d2, d2, d4
+    fmul d3, d3, d4
+    fcvt s0, d0
+    fcvt s1, d1
+    fcvt s2, d2
+    fcvt s3, d3
+    b .q2m_build
+.q2m_ident:
+    fmov s0, wzr
+    fmov s1, wzr
+    fmov s2, wzr
+    fmov s3, #1.0
+.q2m_build:
+    fmov s16, wzr                       // 0.0f
+    fmov s17, #1.0                      // 1.0f
+    fmov s18, #2.0                      // 2.0f
+    fmul s4, s0, s18                    // 2x
+    fmul s5, s1, s18                    // 2y
+    fmul s6, s2, s18                    // 2z
+
+    // Col 0
+    fmul s7, s1, s5
+    fmadd s7, s2, s6, s7
+    fsub s7, s17, s7
+    str s7, [x0, 0]
+    fmul s7, s0, s5
+    fmadd s7, s3, s6, s7
+    str s7, [x0, 4]
+    fmul s7, s0, s6
+    fmsub s7, s3, s5, s7
+    str s7, [x0, 8]
+    str s16, [x0, 12]
+
+    // Col 1
+    fmul s7, s0, s5
+    fmsub s7, s3, s6, s7
+    str s7, [x0, 16]
+    fmul s7, s0, s4
+    fmadd s7, s2, s6, s7
+    fsub s7, s17, s7
+    str s7, [x0, 20]
+    fmul s7, s1, s6
+    fmadd s7, s3, s4, s7
+    str s7, [x0, 24]
+    str s16, [x0, 28]
+
+    // Col 2
+    fmul s7, s0, s6
+    fmadd s7, s3, s5, s7
+    str s7, [x0, 32]
+    fmul s7, s1, s6
+    fmsub s7, s3, s4, s7
+    str s7, [x0, 36]
+    fmul s7, s0, s4
+    fmadd s7, s1, s5, s7
+    fsub s7, s17, s7
+    str s7, [x0, 40]
+    str s16, [x0, 44]
+
+    // Col 3
+    str s16, [x0, 48]
+    str s16, [x0, 52]
+    str s16, [x0, 56]
+    str s17, [x0, 60]
+    ret
+
+// quat_slerp(x0=dst, x1=a, x2=b, s0=t) — shortest-arc SLERP with NLERP fallback, aliasing-safe
+align 4
+quat_slerp:
+    // Load all inputs before any writes
+    fcvt d24, s0                        // t
+    ldr s1, [x1, 0]
+    ldr s2, [x1, 4]
+    ldr s3, [x1, 8]
+    ldr s4, [x1, 12]
+    fcvt d16, s1                        // ax
+    fcvt d17, s2                        // ay
+    fcvt d18, s3                        // az
+    fcvt d19, s4                        // aw
+    ldr s1, [x2, 0]
+    ldr s2, [x2, 4]
+    ldr s3, [x2, 8]
+    ldr s4, [x2, 12]
+    fcvt d20, s1                        // bx
+    fcvt d21, s2                        // by
+    fcvt d22, s3                        // bz
+    fcvt d23, s4                        // bw
+
+    adr x3, m3d_consts_ext
+    ldr d5, [x3, 8]                     // 1e-12
+    ldr d6, [x3, 0]                     // +Inf
+    fmov d1, #1.0
+
+    // Normalize a (d16..d19)
+    fmul d0, d16, d16
+    fmadd d0, d17, d17, d0
+    fmadd d0, d18, d18, d0
+    fmadd d0, d19, d19, d0
+    fcmp d0, d5
+    b.le .qs_a_id
+    fcmp d0, d6
+    b.pl .qs_a_id
+    fsqrt d0, d0
+    fdiv d0, d1, d0
+    fmul d16, d16, d0
+    fmul d17, d17, d0
+    fmul d18, d18, d0
+    fmul d19, d19, d0
+    b .qs_norm_b
+.qs_a_id:
+    fmov d16, xzr
+    fmov d17, xzr
+    fmov d18, xzr
+    fmov d19, d1
+
+.qs_norm_b:
+    // Normalize b (d20..d23)
+    fmul d0, d20, d20
+    fmadd d0, d21, d21, d0
+    fmadd d0, d22, d22, d0
+    fmadd d0, d23, d23, d0
+    fcmp d0, d5
+    b.le .qs_b_id
+    fcmp d0, d6
+    b.pl .qs_b_id
+    fsqrt d0, d0
+    fdiv d0, d1, d0
+    fmul d20, d20, d0
+    fmul d21, d21, d0
+    fmul d22, d22, d0
+    fmul d23, d23, d0
+    b .qs_dot
+.qs_b_id:
+    fmov d20, xzr
+    fmov d21, xzr
+    fmov d22, xzr
+    fmov d23, d1
+
+.qs_dot:
+    // d = dot(a, b)
+    fmul d0, d16, d20
+    fmadd d0, d17, d21, d0
+    fmadd d0, d18, d22, d0
+    fmadd d0, d19, d23, d0
+    fcmp d0, #0.0
+    b.ge .qs_pos_d
+    fneg d0, d0
+    fneg d20, d20
+    fneg d21, d21
+    fneg d22, d22
+    fneg d23, d23
+.qs_pos_d:
+    // Clamp d <= 1.0
+    fcmp d0, d1
+    b.le .qs_clamped
+    fmov d0, d1
+.qs_clamped:
+    ldr d2, [x3, 16]                    // 0.9995
+    fcmp d0, d2
+    b.gt .qs_nlerp
+
+    // u = sqrt((1 - d) / (1 + d)) in d2
+    fsub d2, d1, d0
+    fadd d3, d1, d0
+    fdiv d2, d2, d3
+    fsqrt d2, d2
+
+    // inv_sin = 1.0 / sqrt(1 - d*d) in d26
+    fmsub d3, d0, d0, d1
+    fsqrt d3, d3
+    fdiv d26, d1, d3
+
+    // atan(u): if u > tan(pi/8), v = (u-1)/(u+1), offset = pi/4
+    ldr d4, [x3, 24]                    // tan(pi/8)
+    fmov d5, xzr                        // offset = 0.0
+    fcmp d2, d4
+    b.le .qs_atan_poly
+    fsub d6, d2, d1
+    fadd d7, d2, d1
+    fdiv d2, d6, d7
+    ldr d5, [x3, 32]                    // pi / 4
+.qs_atan_poly:
+    fmul d3, d2, d2                     // v^2
+    ldr d4, [x3, 72]                    // c9
+    ldr d6, [x3, 64]                    // c7
+    fmadd d4, d4, d3, d6
+    ldr d6, [x3, 56]                    // c5
+    fmadd d4, d4, d3, d6
+    ldr d6, [x3, 48]                    // c3
+    fmadd d4, d4, d3, d6
+    ldr d6, [x3, 40]                    // c1
+    fmadd d4, d4, d3, d6
+    fmadd d4, d2, d4, d5                // atan(u)
+    fadd d25, d4, d4                    // theta = 2 * atan(u)
+
+    stp x29, x30, [sp, -32]!
+    str x0, [sp, 16]
+
+    // w0 = sin((1 - t) * theta) * inv_sin
+    fmov d1, #1.0
+    fsub d0, d1, d24
+    fmul d0, d0, d25
+    fcvt s0, d0
+    bl sincos_f32
+    fcvt d27, s0
+    fmul d27, d27, d26
+
+    // w1 = sin(t * theta) * inv_sin
+    fmul d0, d24, d25
+    fcvt s0, d0
+    bl sincos_f32
+    fcvt d0, s0
+    fmul d0, d0, d26
+
+    ldr x0, [sp, 16]
+    fmul d16, d16, d27
+    fmadd d16, d20, d0, d16
+    fcvt s16, d16
+    str s16, [x0, 0]
+
+    fmul d17, d17, d27
+    fmadd d17, d21, d0, d17
+    fcvt s17, d17
+    str s17, [x0, 4]
+
+    fmul d18, d18, d27
+    fmadd d18, d22, d0, d18
+    fcvt s18, d18
+    str s18, [x0, 8]
+
+    fmul d19, d19, d27
+    fmadd d19, d23, d0, d19
+    fcvt s19, d19
+    str s19, [x0, 12]
+
+    ldp x29, x30, [sp], 32
+    ret
+
+.qs_nlerp:
+    // r = normalize(a + t * (b - a))
+    fsub d20, d20, d16
+    fmadd d16, d24, d20, d16
+    fsub d21, d21, d17
+    fmadd d17, d24, d21, d17
+    fsub d22, d22, d18
+    fmadd d18, d24, d22, d18
+    fsub d23, d23, d19
+    fmadd d19, d24, d23, d19
+
+    fmul d0, d16, d16
+    fmadd d0, d17, d17, d0
+    fmadd d0, d18, d18, d0
+    fmadd d0, d19, d19, d0
+    fcmp d0, d5
+    b.le .qs_nlerp_id
+    fsqrt d0, d0
+    fdiv d0, d1, d0
+    fmul d16, d16, d0
+    fmul d17, d17, d0
+    fmul d18, d18, d0
+    fmul d19, d19, d0
+    b .qs_nlerp_st
+.qs_nlerp_id:
+    fmov d16, xzr
+    fmov d17, xzr
+    fmov d18, xzr
+    fmov d19, d1
+.qs_nlerp_st:
+    fcvt s16, d16
+    fcvt s17, d17
+    fcvt s18, d18
+    fcvt s19, d19
+    str s16, [x0, 0]
+    str s17, [x0, 4]
+    str s18, [x0, 8]
+    str s19, [x0, 12]
+    ret
+
+// mat4_inverse(x0=dst, x1=src) -> x0 (1 if invertible, 0 if singular/non-finite; dst untouched on 0)
+// Exact f64 2x2 sub-determinant expansion, aliasing-safe (dst == src).
+align 4
+mat4_inverse:
+    sub sp, sp, 224
+    // Widen all 16 f32 entries of src to f64 at [sp + 0..120]
+    mov x2, 0
+    mov x3, sp
+    mov x4, x1
+.mi_load:
+    ldr s0, [x4], 4
+    fcvt d0, s0
+    str d0, [x3], 8
+    add x2, x2, 1
+    cmp x2, 16
+    b.lo .mi_load
+
+    // s0..s5 at [sp + 128..168]
+    ldr d0, [sp, 0]                     // m00
+    ldr d1, [sp, 8]                     // m10
+    ldr d2, [sp, 32]                    // m01
+    ldr d3, [sp, 40]                    // m11
+    ldr d5, [sp, 72]                    // m12
+    ldr d7, [sp, 104]                   // m13
+
+    // s0 = m00*m11 - m10*m01 -> [sp, 128]
+    fmul d4, d0, d3
+    fmsub d4, d1, d2, d4
+    str d4, [sp, 128]
+
+    // s1 = m00*m12 - m10*m02 -> [sp, 136]
+    ldr d4, [sp, 64]                    // m02
+    fmul d6, d0, d5
+    fmsub d6, d1, d4, d6
+    str d6, [sp, 136]
+
+    // s2 = m00*m13 - m10*m03 -> [sp, 144]
+    ldr d6, [sp, 96]                    // m03
+    fmul d0, d0, d7
+    fmsub d0, d1, d6, d0
+    str d0, [sp, 144]
+
+    // s3 = m01*m12 - m11*m02 -> [sp, 152]
+    fmul d0, d2, d5
+    fmsub d0, d3, d4, d0
+    str d0, [sp, 152]
+
+    // s4 = m01*m13 - m11*m03 -> [sp, 160]
+    fmul d0, d2, d7
+    fmsub d0, d3, d6, d0
+    str d0, [sp, 160]
+
+    // s5 = m02*m13 - m12*m03 -> [sp, 168]
+    fmul d0, d4, d7
+    fmsub d0, d5, d6, d0
+    str d0, [sp, 168]
+
+    // c0..c5 at [sp + 176..216]
+    ldr d0, [sp, 16]                    // m20
+    ldr d1, [sp, 24]                    // m30
+    ldr d2, [sp, 48]                    // m21
+    ldr d3, [sp, 56]                    // m31
+    ldr d5, [sp, 88]                    // m32
+    ldr d7, [sp, 120]                   // m33
+
+    // c0 = m20*m31 - m30*m21 -> [sp, 176]
+    fmul d4, d0, d3
+    fmsub d4, d1, d2, d4
+    str d4, [sp, 176]
+
+    // c1 = m20*m32 - m30*m22 -> [sp, 184]
+    ldr d4, [sp, 80]                    // m22
+    fmul d6, d0, d5
+    fmsub d6, d1, d4, d6
+    str d6, [sp, 184]
+
+    // c2 = m20*m33 - m30*m23 -> [sp, 192]
+    ldr d6, [sp, 112]                   // m23
+    fmul d0, d0, d7
+    fmsub d0, d1, d6, d0
+    str d0, [sp, 192]
+
+    // c3 = m21*m32 - m31*m22 -> [sp, 200]
+    fmul d0, d2, d5
+    fmsub d0, d3, d4, d0
+    str d0, [sp, 200]
+
+    // c4 = m21*m33 - m31*m23 -> [sp, 208]
+    fmul d0, d2, d7
+    fmsub d0, d3, d6, d0
+    str d0, [sp, 208]
+
+    // c5 = m22*m33 - m32*m23 -> [sp, 216]
+    fmul d0, d4, d7
+    fmsub d0, d5, d6, d0
+    str d0, [sp, 216]
+
+    // det = s0*c5 - s1*c4 + s2*c3 + s3*c2 - s4*c1 + s5*c0
+    ldr d1, [sp, 128]                   // s0
+    ldr d2, [sp, 216]                   // c5
+    fmul d0, d1, d2
+    ldr d1, [sp, 136]                   // s1
+    ldr d2, [sp, 208]                   // c4
+    fmsub d0, d1, d2, d0
+    ldr d1, [sp, 144]                   // s2
+    ldr d2, [sp, 200]                   // c3
+    fmadd d0, d1, d2, d0
+    ldr d1, [sp, 152]                   // s3
+    ldr d2, [sp, 192]                   // c2
+    fmadd d0, d1, d2, d0
+    ldr d1, [sp, 160]                   // s4
+    ldr d2, [sp, 184]                   // c1
+    fmsub d0, d1, d2, d0
+    ldr d1, [sp, 168]                   // s5
+    ldr d2, [sp, 176]                   // c0
+    fmadd d0, d1, d2, d0
+
+    fabs d1, d0
+    adr x2, m3d_consts_ext
+    ldr d2, [x2, 8]                     // 1e-12
+    fcmp d1, d2
+    b.lt .mi_sing
+    ldr d2, [x2, 0]                     // +Inf
+    fcmp d1, d2
+    b.pl .mi_sing
+
+    fmov d1, #1.0
+    fdiv d7, d1, d0                     // d7 = inv_det
+
+    // Col 0 of inv (uses m10..m13 and c0..c5)
+    ldr d1, [sp, 8]                     // m10
+    ldr d2, [sp, 40]                    // m11
+    ldr d3, [sp, 72]                    // m12
+    ldr d4, [sp, 104]                   // m13
+
+    // [0] = (m11*c5 - m12*c4 + m13*c3) * inv_det
+    ldr d5, [sp, 216]                   // c5
+    fmul d0, d2, d5
+    ldr d5, [sp, 208]                   // c4
+    fmsub d0, d3, d5, d0
+    ldr d5, [sp, 200]                   // c3
+    fmadd d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 0]
+
+    // [4] = (m12*c2 - m10*c5 - m13*c1) * inv_det
+    ldr d5, [sp, 192]                   // c2
+    fmul d0, d3, d5
+    ldr d5, [sp, 216]                   // c5
+    fmsub d0, d1, d5, d0
+    ldr d5, [sp, 184]                   // c1
+    fmsub d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 4]
+
+    // [8] = (m10*c4 - m11*c2 + m13*c0) * inv_det
+    ldr d5, [sp, 208]                   // c4
+    fmul d0, d1, d5
+    ldr d5, [sp, 192]                   // c2
+    fmsub d0, d2, d5, d0
+    ldr d5, [sp, 176]                   // c0
+    fmadd d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 8]
+
+    // [12] = (m11*c1 - m10*c3 - m12*c0) * inv_det
+    ldr d5, [sp, 184]                   // c1
+    fmul d0, d2, d5
+    ldr d5, [sp, 200]                   // c3
+    fmsub d0, d1, d5, d0
+    ldr d5, [sp, 176]                   // c0
+    fmsub d0, d3, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 12]
+
+    // Col 1 of inv (uses m00..m03 and c0..c5)
+    ldr d1, [sp, 0]                     // m00
+    ldr d2, [sp, 32]                    // m01
+    ldr d3, [sp, 64]                    // m02
+    ldr d4, [sp, 96]                    // m03
+
+    // [16] = (m02*c4 - m01*c5 - m03*c3) * inv_det
+    ldr d5, [sp, 208]                   // c4
+    fmul d0, d3, d5
+    ldr d5, [sp, 216]                   // c5
+    fmsub d0, d2, d5, d0
+    ldr d5, [sp, 200]                   // c3
+    fmsub d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 16]
+
+    // [20] = (m00*c5 - m02*c2 + m03*c1) * inv_det
+    ldr d5, [sp, 216]                   // c5
+    fmul d0, d1, d5
+    ldr d5, [sp, 192]                   // c2
+    fmsub d0, d3, d5, d0
+    ldr d5, [sp, 184]                   // c1
+    fmadd d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 20]
+
+    // [24] = (m01*c2 - m00*c4 - m03*c0) * inv_det
+    ldr d5, [sp, 192]                   // c2
+    fmul d0, d2, d5
+    ldr d5, [sp, 208]                   // c4
+    fmsub d0, d1, d5, d0
+    ldr d5, [sp, 176]                   // c0
+    fmsub d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 24]
+
+    // [28] = (m00*c3 - m01*c1 + m02*c0) * inv_det
+    ldr d5, [sp, 200]                   // c3
+    fmul d0, d1, d5
+    ldr d5, [sp, 184]                   // c1
+    fmsub d0, d2, d5, d0
+    ldr d5, [sp, 176]                   // c0
+    fmadd d0, d3, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 28]
+
+    // Col 2 of inv (uses m30..m33 and s0..s5)
+    ldr d1, [sp, 24]                    // m30
+    ldr d2, [sp, 56]                    // m31
+    ldr d3, [sp, 88]                    // m32
+    ldr d4, [sp, 120]                   // m33
+
+    // [32] = (m31*s5 - m32*s4 + m33*s3) * inv_det
+    ldr d5, [sp, 168]                   // s5
+    fmul d0, d2, d5
+    ldr d5, [sp, 160]                   // s4
+    fmsub d0, d3, d5, d0
+    ldr d5, [sp, 152]                   // s3
+    fmadd d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 32]
+
+    // [36] = (m32*s2 - m30*s5 - m33*s1) * inv_det
+    ldr d5, [sp, 144]                   // s2
+    fmul d0, d3, d5
+    ldr d5, [sp, 168]                   // s5
+    fmsub d0, d1, d5, d0
+    ldr d5, [sp, 136]                   // s1
+    fmsub d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 36]
+
+    // [40] = (m30*s4 - m31*s2 + m33*s0) * inv_det
+    ldr d5, [sp, 160]                   // s4
+    fmul d0, d1, d5
+    ldr d5, [sp, 144]                   // s2
+    fmsub d0, d2, d5, d0
+    ldr d5, [sp, 128]                   // s0
+    fmadd d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 40]
+
+    // [44] = (m31*s1 - m30*s3 - m32*s0) * inv_det
+    ldr d5, [sp, 136]                   // s1
+    fmul d0, d2, d5
+    ldr d5, [sp, 152]                   // s3
+    fmsub d0, d1, d5, d0
+    ldr d5, [sp, 128]                   // s0
+    fmsub d0, d3, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 44]
+
+    // Col 3 of inv (uses m20..m23 and s0..s5)
+    ldr d1, [sp, 16]                    // m20
+    ldr d2, [sp, 48]                    // m21
+    ldr d3, [sp, 80]                    // m22
+    ldr d4, [sp, 112]                   // m23
+
+    // [48] = (m22*s4 - m21*s5 - m23*s3) * inv_det
+    ldr d5, [sp, 160]                   // s4
+    fmul d0, d3, d5
+    ldr d5, [sp, 168]                   // s5
+    fmsub d0, d2, d5, d0
+    ldr d5, [sp, 152]                   // s3
+    fmsub d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 48]
+
+    // [52] = (m20*s5 - m22*s2 + m23*s1) * inv_det
+    ldr d5, [sp, 168]                   // s5
+    fmul d0, d1, d5
+    ldr d5, [sp, 144]                   // s2
+    fmsub d0, d3, d5, d0
+    ldr d5, [sp, 136]                   // s1
+    fmadd d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 52]
+
+    // [56] = (m21*s2 - m20*s4 - m23*s0) * inv_det
+    ldr d5, [sp, 144]                   // s2
+    fmul d0, d2, d5
+    ldr d5, [sp, 160]                   // s4
+    fmsub d0, d1, d5, d0
+    ldr d5, [sp, 128]                   // s0
+    fmsub d0, d4, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 56]
+
+    // [60] = (m20*s3 - m21*s1 + m22*s0) * inv_det
+    ldr d5, [sp, 152]                   // s3
+    fmul d0, d1, d5
+    ldr d5, [sp, 136]                   // s1
+    fmsub d0, d2, d5, d0
+    ldr d5, [sp, 128]                   // s0
+    fmadd d0, d3, d5, d0
+    fmul d0, d0, d7
+    fcvt s0, d0
+    str s0, [x0, 60]
+
+    add sp, sp, 224
+    mov x0, 1
+    ret
+
+.mi_sing:
+    add sp, sp, 224
+    mov x0, 0
     ret
 end
 
