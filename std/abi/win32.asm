@@ -484,3 +484,132 @@ end
 assert SockAddrIn.SIZE == 16
 assert SockAddrIn.sin_port == 2
 assert SockAddrIn.sin_addr == 4
+
+// ---- Win32 Desktop CSD, DWM Backdrop Blur & GDI DIB Constants (#24) ----
+SW_MAXIMIZE    = 3
+SW_MINIMIZE    = 6
+SW_RESTORE     = 9
+
+WM_ACTIVATE      = 0x0006
+WM_SETCURSOR     = 0x0020
+WM_NCCALCSIZE    = 0x0083
+WM_NCHITTEST     = 0x0084
+WM_NCLBUTTONDOWN = 0x00A1
+WM_SYSCOMMAND    = 0x0112
+WM_MBUTTONDOWN   = 0x0207
+WM_MBUTTONUP     = 0x0208
+WM_MOUSEHWHEEL   = 0x020E
+
+// Hit-test return codes (WM_NCHITTEST)
+HTCLIENT      = 1
+HTCAPTION     = 2
+HTLEFT        = 10
+HTRIGHT       = 11
+HTTOP         = 12
+HTTOPLEFT     = 13
+HTTOPRIGHT    = 14
+HTBOTTOM      = 15
+HTBOTTOMLEFT  = 16
+HTBOTTOMRIGHT = 17
+
+// System commands (WM_SYSCOMMAND)
+SC_SIZE       = 0xF000
+SC_MOVE       = 0xF010
+SC_MINIMIZE   = 0xF020
+SC_MAXIMIZE   = 0xF030
+SC_RESTORE    = 0xF120
+
+// Resize edge suffixes for SC_SIZE | WMSZ_*
+WMSZ_LEFT        = 1
+WMSZ_RIGHT       = 2
+WMSZ_TOP         = 3
+WMSZ_TOPLEFT     = 4
+WMSZ_TOPRIGHT    = 5
+WMSZ_BOTTOM      = 6
+WMSZ_BOTTOMLEFT  = 7
+WMSZ_BOTTOMRIGHT = 8
+
+// Standard Win32 cursor resource IDs (MAKEINTRESOURCEA)
+IDC_IBEAM     = 32513
+IDC_SIZENWSE  = 32642
+IDC_SIZENESW  = 32643
+IDC_SIZEWE    = 32644
+IDC_SIZENS    = 32645
+IDC_HAND      = 32649
+
+// System metrics for maximized CSD frame insets
+SM_CXFRAME        = 32
+SM_CYFRAME        = 33
+SM_CXPADDEDBORDER = 92
+
+// DWM Window Attributes & Backdrop Types (dwmapi.dll, Windows 10/11)
+DWMWA_USE_IMMERSIVE_DARK_MODE  = 20
+DWMWA_WINDOW_CORNER_PREFERENCE = 33
+DWMWA_SYSTEMBACKDROP_TYPE      = 38
+
+DWMWCP_DEFAULT    = 0
+DWMWCP_DONOTROUND = 1
+DWMWCP_ROUND      = 2
+DWMWCP_ROUNDSMALL = 3
+
+DWMSBT_AUTO            = 0
+DWMSBT_NONE            = 1
+DWMSBT_MAINWINDOW      = 2      // Mica
+DWMSBT_TRANSIENTWINDOW = 3      // Acrylic
+DWMSBT_TABBEDWINDOW    = 4      // Tabbed Mica
+
+// GDI DIB constants
+BI_RGB         = 0
+DIB_RGB_COLORS = 0
+
+struct Margins, layout=c
+    cx_left_width:    i32
+    cx_right_width:   i32
+    cy_top_height:    i32
+    cy_bottom_height: i32
+end
+assert Margins.SIZE == 16
+
+struct BitmapInfoHeader, layout=c
+    bi_size:          u32       // +0  40
+    bi_width:         i32       // +4
+    bi_height:        i32       // +8  negative = top-down scanlines
+    bi_planes:        u16       // +12 1
+    bi_bit_count:     u16       // +14 32
+    bi_compression:   u32       // +16 BI_RGB (0)
+    bi_size_image:    u32       // +20
+    bi_x_pels:        i32       // +24
+    bi_y_pels:        i32       // +28
+    bi_clr_used:      u32       // +32
+    bi_clr_important: u32       // +36
+end
+assert BitmapInfoHeader.SIZE == 40
+assert BitmapInfoHeader.bi_width == 4
+assert BitmapInfoHeader.bi_height == 8
+assert BitmapInfoHeader.bi_bit_count == 14
+
+// Optional caller/runtime-resolved Win32 DWM/GDI/USER32-ext function table (128 bytes, 16 slots).
+// Keeps existing std/os/win32_window.asm USER32-only IDT/IAT 100% untouched while enabling
+// DWM CSD, Mica/Acrylic backdrop blur, cursor shapes, interactive move/resize, and DIB present.
+struct Win32CsdProcs, layout=c
+    dwm_set_window_attr:     u64    // +0   HRESULT (*)(HWND, DWORD, const void*, DWORD) [nullable]
+    dwm_extend_frame:        u64    // +8   HRESULT (*)(HWND, const MARGINS*) [nullable]
+    release_capture:         u64    // +16  BOOL (*)(void)
+    send_message_a:          u64    // +24  LRESULT (*)(HWND, UINT, WPARAM, LPARAM)
+    show_window:             u64    // +32  BOOL (*)(HWND, int)
+    is_zoomed:               u64    // +40  BOOL (*)(HWND)
+    load_cursor_a:           u64    // +48  HCURSOR (*)(HINSTANCE, LPCSTR)
+    set_cursor:              u64    // +56  HCURSOR (*)(HCURSOR)
+    set_window_text_a:       u64    // +64  BOOL (*)(HWND, LPCSTR)
+    get_dc:                  u64    // +72  HDC (*)(HWND)
+    release_dc:              u64    // +80  int (*)(HWND, HDC)
+    set_di_bits_to_device:   u64    // +88  int (*)(HDC, xD,yD,w,h,xS,yS,scan,lines,bits,bmi,use)
+    create_window_ex_a:      u64    // +96  HWND (*)(...) [optional when using win32_csd open]
+    destroy_window:          u64    // +104 BOOL (*)(HWND)
+    peek_message_a:          u64    // +112 BOOL (*)(MSG*, HWND, UINT, UINT, UINT)
+    translate_dispatch_msg:  u64    // +120 void (*)(MSG*) or DispatchMessageA
+end
+assert Win32CsdProcs.SIZE == 128
+assert Win32CsdProcs.dwm_set_window_attr == 0
+assert Win32CsdProcs.set_di_bits_to_device == 88
+assert Win32CsdProcs.peek_message_a == 112
