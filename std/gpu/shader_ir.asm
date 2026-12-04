@@ -60,7 +60,16 @@ SH_SYS_IN_UV_Z     = 19
 SH_SYS_IN_UV_W     = 20
 // GPU-driven instanced/indirect rendering: hardware VS instance_id (v3 on RDNA2/3)
 SH_SYS_INSTANCE_ID = 21
-SH_SYS_COUNT       = 22
+// Fragment shader primitive ID (BuiltIn PrimitiveId in SPIR-V, flat attr3.x on RDNA2/3, r0.z on Adreno A7xx)
+SH_SYS_PRIM_ID     = 22
+SH_SYS_COUNT       = 23
+
+// ---- Fragment Multi-MRT Output Formats (for SH_OP_FS_OUT) ----
+SH_MRT_MAX         = 4
+SH_MRT_FMT_RGBA_F16 = 0     // default: 4-comp packed FP16/RGBA8 (v[m*4..m*4+3])
+SH_MRT_FMT_R32U    = 1      // raw 1-comp u32 integer target (v[m*4], no f16 pack)
+SH_MRT_FMT_RGBA32F = 2      // raw 4-comp f32 target (v[m*4..m*4+3], no f16 pack)
+SH_MRT_FMT_COUNT   = 3
 
 // ---- Portable Compute IR Opcodes ----
 SH_OP_END         = 0     // terminate shader invocation
@@ -139,6 +148,11 @@ SH_OP_FMAAK            = 66 // dst = f32(src0) * f32(src1) + f32(imm32) (1-insn 
 SH_OP_FNMA             = 67 // dst = f32(imm32) - f32(src0) * f32(src1) (1-insn v_fma_f32 -a,b,c on RDNA 2/3!)
 SH_OP_FSIN_TURN        = 68 // dst = sin(2*pi * f32(src0)) (1-insn native v_sin_f32 on RDNA 2/3!)
 SH_OP_FCOS_TURN        = 69 // dst = cos(2*pi * f32(src0)) (1-insn native v_cos_f32 on RDNA 2/3!)
+// Deferred / visibility-buffer / path-tracer extensions (#13)
+SH_OP_FS_OUT           = 70 // declare FS MRT output: dst=mrt_idx(0..3), src0=SH_MRT_FMT_*(0..2)
+SH_OP_ATOMIC_ADD_F32   = 71 // dst = atomic_add_f32(buf[imm32][byte_off=src0], val_f32=src1)
+SH_OP_ATOMIC_CAS_U32   = 72 // dst = atomic_cas_u32(buf[(imm32>>8)&0xff][byte_off=src0], expected=src1, desired=imm32&0xff)
+SH_OP_VS_EXPORT_PRIM_ID = 73 // VS declarative: export HW prim_id to PS flat slot (RDNA2 legacy VS bridge; no-op elsewhere)
 
 SH_MAX_SHARED_BYTES = 32768
 
@@ -427,6 +441,38 @@ end
 
 contract shir_sample_tex2d
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_fs_out
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_atomic_add_f32
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_atomic_cas_u32
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_vs_export_prim_id
+    inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
@@ -937,6 +983,116 @@ shir_sample_tex2d:
         src0_arg:32 = u_v:32
         dst_arg:32 = dst_v:32
         op_arg:32 = SH_OP_SAMPLE_TEX2D
+        tail_invoke shir_emit
+    end
+
+// shir_fs_out(arg0=ir, arg1=mrt_idx(0..3), arg2=fmt(0..2)) -> ret0=1 ok / 0 fail
+shir_fs_out:
+    do
+        let mrt_v @ abi.arg1, fmt_v @ abi.arg2
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if mrt_v:32 >=u SH_MRT_MAX then
+            res = 0
+            ret
+        end
+        if fmt_v:32 >=u SH_MRT_FMT_COUNT then
+            res = 0
+            ret
+        end
+        src0_arg:32 = fmt_v:32
+        dst_arg:32 = mrt_v:32
+        op_arg:32 = SH_OP_FS_OUT
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
+
+// shir_atomic_add_f32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=off_vreg, arg4=val_vreg) -> ret0=1 ok / 0 fail
+shir_atomic_add_f32:
+    do
+        let ir @ abi.arg0, dst_v @ abi.arg1, bid @ abi.arg2, off_v @ abi.arg3, val_v @ abi.arg4
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let nb @ abi.t0, res @ abi.ret0
+        if ir == 0 then
+            res = 0
+            ret
+        end
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if off_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if val_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        nb:32 = mem32[ir + ShaderIr.num_bufs]
+        nb:32 &= 0xff
+        if bid:32 >=u nb:32 then
+            res = 0
+            ret
+        end
+        imm_arg:32 = bid:32
+        src1_arg:32 = val_v:32
+        src0_arg:32 = off_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_ATOMIC_ADD_F32
+        tail_invoke shir_emit
+    end
+
+// shir_atomic_cas_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=off_vreg, arg4=expected_vreg, arg5=desired_vreg) -> ret0=1 ok / 0 fail
+shir_atomic_cas_u32:
+    do
+        let ir @ abi.arg0, dst_v @ abi.arg1, bid @ abi.arg2, off_v @ abi.arg3, exp_v @ abi.arg4, des_v @ abi.arg5
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let nb @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+        if ir == 0 then
+            res = 0
+            ret
+        end
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if off_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if exp_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if des_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        nb:32 = mem32[ir + ShaderIr.num_bufs]
+        nb:32 &= 0xff
+        if bid:32 >=u nb:32 then
+            res = 0
+            ret
+        end
+        tmp:32 = bid:32
+        tmp:32 <<= 8
+        imm_arg:32 |= tmp:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_ATOMIC_CAS_U32
+        tail_invoke shir_emit
+    end
+
+// shir_vs_export_prim_id(arg0=ir) -> ret0=1 ok / 0 fail
+shir_vs_export_prim_id:
+    do
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        op_arg:32 = SH_OP_VS_EXPORT_PRIM_ID
+        dst_arg:32 = 0
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        imm_arg:32 = 0
         tail_invoke shir_emit
     end
 
