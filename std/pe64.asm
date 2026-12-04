@@ -120,16 +120,15 @@ pe_parse:
             buf = a0
             flen = a1
             out = a2
-            rv = 0
 
             if buf == 0 then
-                goto .pp_done
+                goto .pp_fail
             end
             if out == 0 then
-                goto .pp_done
+                goto .pp_fail
             end
             if flen <u 64 then
-                goto .pp_done
+                goto .pp_fail
             end
 
             // Zero PeInfo (96 bytes = 12 qwords)
@@ -144,18 +143,18 @@ pe_parse:
             t0 = mem16[buf]
             t1 = pe.IMAGE_DOS_SIGNATURE
             if t0 ~= t1 then
-                goto .pp_done
+                goto .pp_fail
             end
 
             // Read & bounds-check e_lfanew (need 4B sig + 20B COFF = 24B)
             t0 = mem32[buf + pe.ImageDosHeader.e_lfanew]
             if t0 <u 64 then
-                goto .pp_done
+                goto .pp_fail
             end
             t1 = flen
             t1 -= 24
             if t0 >u t1 then
-                goto .pp_done
+                goto .pp_fail
             end
             mem32[out + PeInfo.e_lfanew] = t0
 
@@ -165,7 +164,7 @@ pe_parse:
             t1 = mem32[a0]
             a1 = pe.IMAGE_NT_SIGNATURE
             if t1 ~= a1 then
-                goto .pp_done
+                goto .pp_fail
             end
 
             // COFF FileHeader at a0 + 4
@@ -181,17 +180,17 @@ pe_parse:
 
             // OptionalHeader64 starts at opt = e_lfanew + 24; need at least 112B (fixed PE32+ fields)
             if opt_sz <u 112 then
-                goto .pp_done
+                goto .pp_fail
             end
             opt = t0
             opt += 24
             if opt >u flen then
-                goto .pp_done
+                goto .pp_fail
             end
             t1 = flen
             t1 -= opt
             if opt_sz >u t1 then
-                goto .pp_done
+                goto .pp_fail
             end
 
             // Section table offset = opt + opt_sz; bounds-check num_sections * 40
@@ -204,12 +203,12 @@ pe_parse:
             t0 <<= 3
             t1 += t0
             if a3 >u flen then
-                goto .pp_done
+                goto .pp_fail
             end
             a0 = flen
             a0 -= a3
             if t1 >u a0 then
-                goto .pp_done
+                goto .pp_fail
             end
             mem32[out + PeInfo.sect_table_off] = a3
 
@@ -219,17 +218,17 @@ pe_parse:
             t0 = mem16[a0 + pe.ImageOptionalHeader64.magic]
             t1 = pe.IMAGE_NT_OPTIONAL_PE32P
             if t0 ~= t1 then
-                goto .pp_done
+                goto .pp_fail
             end
 
             // Alignments must be non-zero
             t0 = mem32[a0 + pe.ImageOptionalHeader64.section_alignment]
             t1 = mem32[a0 + pe.ImageOptionalHeader64.file_alignment]
             if t0 == 0 then
-                goto .pp_done
+                goto .pp_fail
             end
             if t1 == 0 then
-                goto .pp_done
+                goto .pp_fail
             end
             mem32[out + PeInfo.section_align] = t0
             mem32[out + PeInfo.file_align] = t1
@@ -298,6 +297,9 @@ pe_parse:
             end
 
             rv = 1
+            goto .pp_done
+        .pp_fail:
+            rv = 0
         .pp_done:
         end
     end
@@ -321,13 +323,12 @@ pe_rva_to_off:
             rva = a3
             t0 = 0xFFFFFFFF
             rva &= t0
-            rv = -1
 
             if buf == 0 then
-                goto .pr_done
+                goto .pr_fail
             end
             if info == 0 then
-                goto .pr_done
+                goto .pr_fail
             end
 
             // Headers map 1:1 when rva < size_of_headers && rva < len
@@ -368,6 +369,8 @@ pe_rva_to_off:
                 sh += pe.ImageSectionHeader.SIZE
                 cnt -= 1
             end
+        .pr_fail:
+            rv = -1
         .pr_done:
         end
     end
@@ -386,16 +389,15 @@ pe_find_section:
             buf = a0
             info = a2
             target = a3
-            rv = -1
 
             if buf == 0 then
-                goto .pfs_done
+                goto .pfs_fail
             end
             if info == 0 then
-                goto .pfs_done
+                goto .pfs_fail
             end
             if target == 0 then
-                goto .pfs_done
+                goto .pfs_fail
             end
 
             cnt = mem16[info + PeInfo.num_sections]
@@ -434,6 +436,8 @@ pe_find_section:
                 sh += pe.ImageSectionHeader.SIZE
                 idx += 1
             end
+        .pfs_fail:
+            rv = -1
         .pfs_done:
         end
     end

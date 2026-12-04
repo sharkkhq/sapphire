@@ -67,3 +67,44 @@ run_a64() {
         "$@"
     fi
 }
+
+# Lazy WSL2 Windows interop detector (called by Win32/PE suites).
+# Sets WIN64_X64_CAN_RUN (1 on x86_64 or Windows 11 ARM64 Prism) and
+# WIN64_A64_CAN_RUN (1 on ARM64 Windows WSL2), plus WIN64_TEMP_UNIX.
+WIN64_X64_CAN_RUN=0
+WIN64_A64_CAN_RUN=0
+WIN64_TEMP_UNIX=""
+
+win64_detect() {
+    WIN64_X64_CAN_RUN=0
+    WIN64_A64_CAN_RUN=0
+    WIN64_TEMP_UNIX=""
+    if [ -r /proc/version ] && grep -qi microsoft /proc/version 2>/dev/null; then
+        if [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -e /proc/sys/fs/binfmt_misc/WSLInterop-late ]; then
+            if command -v wslpath >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
+                local wtmp
+                wtmp="$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r\n' || true)"
+                if [ -n "$wtmp" ]; then
+                    WIN64_TEMP_UNIX="$(wslpath -u "$wtmp" 2>/dev/null || true)"
+                fi
+                if [ -z "$WIN64_TEMP_UNIX" ] || [ ! -d "$WIN64_TEMP_UNIX" ]; then
+                    if [ -d /mnt/c/Users/Public ]; then
+                        WIN64_TEMP_UNIX="/mnt/c/Users/Public"
+                    fi
+                fi
+                if [ -n "$WIN64_TEMP_UNIX" ] && [ -d "$WIN64_TEMP_UNIX" ]; then
+                    WIN64_X64_CAN_RUN=1
+                    if [ "$HOST_ARCH" = "aarch64" ]; then
+                        WIN64_A64_CAN_RUN=1
+                    fi
+                fi
+            fi
+        fi
+    fi
+}
+
+win64_mktemp_dir() {
+    local pfx="${1:-kyogre_win}"
+    local base="${WIN64_TEMP_UNIX:-/tmp/opencode}"
+    mktemp -d "${base}/${pfx}.XXXXXX"
+}
