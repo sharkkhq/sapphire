@@ -13,11 +13,14 @@ import "../gfx/spirv.asm" as spv
 import "shader_ir.asm" as shir
 
 // Additional SPIR-V 1.0 constants (complementing std/gfx/spirv.asm)
+SPV_CAP_GEOMETRY         = 2
 SPV_MODE_LOCAL_SIZE      = 17
 SPV_DEC_BUFFER_BLOCK     = 3
 SPV_DEC_ARRAY_STRIDE     = 6
+SPV_DEC_FLAT             = 14
 SPV_DEC_BINDING          = 33
 SPV_DEC_DESC_SET         = 34
+SPV_BUILTIN_PRIMITIVE_ID = 7
 SPV_BUILTIN_WG_ID        = 26
 SPV_BUILTIN_LOCAL_ID     = 27
 SPV_BUILTIN_GLOBAL_ID    = 28
@@ -64,6 +67,8 @@ OP_BITWISE_AND           = 199
 OP_DPDX                  = 207
 OP_DPDY                  = 208
 OP_CONTROL_BARRIER       = 224
+OP_ATOMIC_LOAD           = 227
+OP_ATOMIC_CMP_XCHG       = 230
 OP_ATOMIC_IADD           = 234
 OP_LOOP_MERGE            = 246
 OP_SELECTION_MERGE       = 247
@@ -140,7 +145,12 @@ ID_V_OUT2      = 52                 // VS Output Location 2
 ID_V_VAR0      = 53                 // FS Input Location 0
 ID_V_VAR1      = 54                 // FS Input Location 1
 ID_V_VAR2      = 55                 // FS Input Location 2
-ID_V_TEX0      = 56                 // FS UniformConstant Sampler2D Set 0 Binding 0..3 (56..59)
+ID_V_TEX0      = 56                 // UniformConstant Sampler2D Set 0 Binding 4..7 (56..59)
+// FS-only reused IDs (VS-only IDs 39,40,46,47 are never emitted in FS -> preserves ID_CONST_BASE=60!)
+ID_PTR_IN_U32  = 39                 // FS OpTypePointer Input %u32 (for BuiltIn PrimitiveId)
+ID_PTR_OUT_U32 = 40                 // FS OpTypePointer Output %u32 (for R32U MRTs)
+ID_V_PRIM_ID   = 46                 // FS Input BuiltIn PrimitiveId u32
+ID_V_OUT3      = 47                 // FS Output Location 3 (MRT3)
 ID_CONST_BASE  = 60
 
 SPV_MAX_CONSTS = 256
@@ -184,8 +194,10 @@ struct SpvCtx
     prov:       u64                 // optional shir.ShaderProvSink* (0 if none)
     cur_op:     u32                 // current ShaderIrOp index or SHPROV_NONE
     cur_flags:  u32                 // current SHPROV_FLG_*
+    mrt_cfg:    u32                 // bits[3:0]=FS MRT mask, [23:8]=4x4b fmts, bit24=prim_id, bit25=f32_atom
+    cas_tmp_id: u32                 // function-scope u32 temp OpVariable ID for SH_OP_ATOMIC_ADD_F32
 end
-assert SpvCtx.SIZE == 120
+assert SpvCtx.SIZE == 128
 
 // ============================================================================
 // Machine-Checkable Contracts & Portable Implementation
@@ -846,8 +858,25 @@ spv_pass0:
             if op:32 == 0 then
                 goto .p0_end
             end
-            if op:32 >u shir.SH_OP_FCOS_TURN then
+            if op:32 >u shir.SH_OP_VS_EXPORT_PRIM_ID then
                 goto .p0_fail
+            end
+
+            if op:32 == shir.SH_OP_FS_OUT then
+                goto .p0_fs_out
+            end
+            if op:32 == shir.SH_OP_VS_EXPORT_PRIM_ID then
+                tmp:32 = mem32[ctx + SpvCtx.stage]
+                if tmp:32 ~= shir.SH_STAGE_VERTEX then
+                    goto .p0_fail
+                end
+                goto .p0_nx
+            end
+            if op:32 == shir.SH_OP_ATOMIC_ADD_F32 then
+                goto .p0_atom_f32
+            end
+            if op:32 == shir.SH_OP_ATOMIC_CAS_U32 then
+                goto .p0_atom_cas
             end
 
             if op:32 == shir.SH_OP_STORE_U32 then
@@ -1156,13 +1185,22 @@ spv_pass0:
                 end
                 goto .p0_nx
             end
+            if tmp:32 == shir.SH_STAGE_FRAGMENT then
+                if src0:32 ~= shir.SH_SYS_PRIM_ID then
+                    goto .p0_fail
+                end
+                tmp:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                tmp:32 |= 0x01000000
+                mem32[ctx + SpvCtx.mrt_cfg] = tmp:32
+                goto .p0_nx
+            end
             if tmp:32 ~= shir.SH_STAGE_VERTEX then
                 goto .p0_fail
             end
             if src0:32 <u shir.SH_SYS_IN_POS_X then
                 goto .p0_fail
             end
-            if src0:32 >=u shir.SH_SYS_COUNT then
+            if src0:32 >=u shir.SH_SYS_INSTANCE_ID then
                 goto .p0_fail
             end
             a0:32 = src0:32
@@ -1350,11 +1388,102 @@ spv_pass0:
             end
             goto .p0_nx
 
-        .p0_tex2d:
+        .p0_fs_out:
             tmp:32 = mem32[ctx + SpvCtx.stage]
-            if tmp:32 == 0 then
+            if tmp:32 ~= shir.SH_STAGE_FRAGMENT then
                 goto .p0_fail
             end
+            if dst:32 >=u shir.SH_MRT_MAX then
+                goto .p0_fail
+            end
+            if src0:32 >=u shir.SH_MRT_FMT_COUNT then
+                goto .p0_fail
+            end
+            a0:32 = 1
+            if dst:32 == 1 then
+                a0:32 = 2
+            elseif dst:32 == 2 then
+                a0:32 = 4
+            elseif dst:32 == 3 then
+                a0:32 = 8
+            end
+            a1:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            tmp:32 = a1:32
+            tmp:32 &= a0:32
+            if tmp:32 ~= 0 then
+                goto .p0_fail
+            end
+            a1:32 |= a0:32
+            tmp:32 = src0:32
+            tmp:32 <<= 8
+            if dst:32 == 1 then
+                tmp:32 <<= 4
+            elseif dst:32 == 2 then
+                tmp:32 <<= 8
+            elseif dst:32 == 3 then
+                tmp:32 <<= 12
+            end
+            a1:32 |= tmp:32
+            mem32[ctx + SpvCtx.mrt_cfg] = a1:32
+            a0:32 = dst:32
+            a0:32 <<= 2
+            if src0:32 ~= shir.SH_MRT_FMT_R32U then
+                a0:32 += 3
+            end
+            if a0:32 >u max_vreg:32 then
+                max_vreg:32 = a0:32
+            end
+            goto .p0_nx
+
+        .p0_atom_f32:
+            tmp:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            tmp:32 |= 0x02000000
+            mem32[ctx + SpvCtx.mrt_cfg] = tmp:32
+            goto .p0_atom
+
+        .p0_atom_cas:
+            a0:32 = imm:32
+            a0:32 &= 0xff                       // desired vreg
+            a1:32 = imm:32
+            a1:32 >>= 8
+            a1:32 &= 0xff                       // buf_id
+            if dst:32 >=u shir.VREG_MAX then
+                goto .p0_fail
+            end
+            if src0:32 >=u shir.VREG_MAX then
+                goto .p0_fail
+            end
+            if src1:32 >=u shir.VREG_MAX then
+                goto .p0_fail
+            end
+            if a0:32 >=u shir.VREG_MAX then
+                goto .p0_fail
+            end
+            tmp:32 = mem32[stack + frame.num_bufs]
+            if a1:32 >=u tmp:32 then
+                goto .p0_fail
+            end
+            if dst:32 >u max_vreg:32 then
+                max_vreg:32 = dst:32
+            end
+            if src0:32 >u max_vreg:32 then
+                max_vreg:32 = src0:32
+            end
+            if src1:32 >u max_vreg:32 then
+                max_vreg:32 = src1:32
+            end
+            if a0:32 >u max_vreg:32 then
+                max_vreg:32 = a0:32
+            end
+            a0 = ctx
+            a1:32 = 1
+            invoke spv_intern_const
+            if res:32 == 0 then
+                goto .p0_fail
+            end
+            goto .p0_nx
+
+        .p0_tex2d:
             if dst:32 >=u shir.VREG_MAX - 3 then
                 goto .p0_fail
             end
@@ -1461,7 +1590,7 @@ spv_emit_preamble:
             a1:32 = 0
             invoke spv_w
 
-            // ---- 2. OpCapability Shader ----
+            // ---- 2. OpCapability Shader (+ Geometry if FS uses prim_id) ----
             a0 = ctx
             a1:32 = spv.OP_CAPABILITY
             a2:32 = 2
@@ -1469,6 +1598,17 @@ spv_emit_preamble:
             a0 = ctx
             a1:32 = spv.SPV_CAP_SHADER
             invoke spv_w
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0x01000000
+            if t0:32 ~= 0 then
+                a0 = ctx
+                a1:32 = spv.OP_CAPABILITY
+                a2:32 = 2
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = SPV_CAP_GEOMETRY
+                invoke spv_w
+            end
 
             // ---- 3. %1 = OpExtInstImport "GLSL.std.450" (6 words) ----
             a0 = ctx
@@ -1627,10 +1767,32 @@ spv_emit_preamble:
                 goto .dec_stage
             end
 
-            // Fragment: interface vars = 1 (OUT0) + gfx_in (VAR0..N-1)
+            // Fragment: interface vars = active MRTs + gfx_in (VAR0..N-1) + optional PRIM_ID
             pv1:32 = mem32[ctx + SpvCtx.gfx_in]
             a2:32 = pv1:32
-            a2:32 += 6
+            a2:32 += 5
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t1:32 = t0:32
+            t1:32 &= 0xf
+            if t1:32 == 0 then
+                a2:32 += 1                      // legacy MRT0
+            else
+                pv2:32 = 0
+                while pv2:32 <u shir.SH_MRT_MAX do
+                    a0:32 = t1:32
+                    a0:32 &= 1
+                    if a0:32 ~= 0 then
+                        a2:32 += 1
+                    end
+                    t1:32 >>= 1
+                    pv2:32 += 1
+                end
+            end
+            t1:32 = t0:32
+            t1:32 &= 0x01000000
+            if t1:32 ~= 0 then
+                a2:32 += 1                      // ID_V_PRIM_ID
+            end
             a0 = ctx
             a1:32 = spv.OP_ENTRY_POINT
             invoke spv_hdr
@@ -1646,9 +1808,38 @@ spv_emit_preamble:
             a0 = ctx
             a1:32 = 0
             invoke spv_w
-            a0 = ctx
-            a1:32 = ID_V_OUT0
-            invoke spv_w
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0xf
+            if t0:32 == 0 then
+                a0 = ctx
+                a1:32 = ID_V_OUT0
+                invoke spv_w
+            else
+                pv2:32 = 0
+                while pv2:32 <u shir.SH_MRT_MAX do
+                    t1:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                    t0:32 = 1
+                    if pv2:32 == 1 then
+                        t0:32 = 2
+                    elseif pv2:32 == 2 then
+                        t0:32 = 4
+                    elseif pv2:32 == 3 then
+                        t0:32 = 8
+                    end
+                    t1:32 &= t0:32
+                    if t1:32 ~= 0 then
+                        a0 = ctx
+                        if pv2:32 == 3 then
+                            a1:32 = ID_V_OUT3
+                        else
+                            a1:32 = pv2:32
+                            a1:32 += ID_V_OUT0
+                        end
+                        invoke spv_w
+                    end
+                    pv2:32 += 1
+                end
+            end
             pv2:32 = 0
             while pv2:32 <u pv1:32 do
                 a0 = ctx
@@ -1656,6 +1847,13 @@ spv_emit_preamble:
                 a1:32 += ID_V_VAR0
                 invoke spv_w
                 pv2:32 += 1
+            end
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0x01000000
+            if t0:32 ~= 0 then
+                a0 = ctx
+                a1:32 = ID_V_PRIM_ID
+                invoke spv_w
             end
             a0 = ctx
             a1:32 = spv.OP_EXECUTION_MODE
@@ -1713,7 +1911,7 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = SPV_BUILTIN_GLOBAL_ID
                 invoke spv_w
-                goto .dec_ssbo
+                goto .dec_ftex
             end
 
             if pv0:32 == shir.SH_STAGE_VERTEX then
@@ -1789,20 +1987,59 @@ spv_emit_preamble:
                 goto .dec_ftex
             end
 
-            // Fragment decorations
-            a0 = ctx
-            a1:32 = spv.OP_DECORATE
-            a2:32 = 4
-            invoke spv_hdr
-            a0 = ctx
-            a1:32 = ID_V_OUT0
-            invoke spv_w
-            a0 = ctx
-            a1:32 = spv.SPV_DEC_LOCATION
-            invoke spv_w
-            a0 = ctx
-            a1:32 = 0
-            invoke spv_w
+            // Fragment decorations (active MRT Locations + VAR0..N-1 + optional BuiltIn PrimitiveId + Flat)
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0xf
+            if t0:32 == 0 then
+                a0 = ctx
+                a1:32 = spv.OP_DECORATE
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_V_OUT0
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.SPV_DEC_LOCATION
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 0
+                invoke spv_w
+            else
+                pv2:32 = 0
+                while pv2:32 <u shir.SH_MRT_MAX do
+                    t1:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                    t0:32 = 1
+                    if pv2:32 == 1 then
+                        t0:32 = 2
+                    elseif pv2:32 == 2 then
+                        t0:32 = 4
+                    elseif pv2:32 == 3 then
+                        t0:32 = 8
+                    end
+                    t1:32 &= t0:32
+                    if t1:32 ~= 0 then
+                        a0 = ctx
+                        a1:32 = spv.OP_DECORATE
+                        a2:32 = 4
+                        invoke spv_hdr
+                        a0 = ctx
+                        if pv2:32 == 3 then
+                            a1:32 = ID_V_OUT3
+                        else
+                            a1:32 = pv2:32
+                            a1:32 += ID_V_OUT0
+                        end
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = spv.SPV_DEC_LOCATION
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = pv2:32
+                        invoke spv_w
+                    end
+                    pv2:32 += 1
+                end
+            end
             pv1:32 = mem32[ctx + SpvCtx.gfx_in]
             pv2:32 = 0
             while pv2:32 <u pv1:32 do
@@ -1821,6 +2058,33 @@ spv_emit_preamble:
                 a1:32 = pv2:32
                 invoke spv_w
                 pv2:32 += 1
+            end
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0x01000000
+            if t0:32 ~= 0 then
+                a0 = ctx
+                a1:32 = spv.OP_DECORATE
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_V_PRIM_ID
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.SPV_DEC_BUILTIN
+                invoke spv_w
+                a0 = ctx
+                a1:32 = SPV_BUILTIN_PRIMITIVE_ID
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.OP_DECORATE
+                a2:32 = 3
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_V_PRIM_ID
+                invoke spv_w
+                a0 = ctx
+                a1:32 = SPV_DEC_FLAT
+                invoke spv_w
             end
 
         .dec_ftex:
@@ -2282,9 +2546,13 @@ spv_emit_preamble:
                 invoke spv_w
             end
 
-            // Emit graphics types (vec4, vec2, gl_PerVertex, pointers, sampler2D) when stage != 0
+            // Emit graphics / texture types (vec4, vec2, gl_PerVertex, pointers, sampler2D)
             pv0:32 = mem32[ctx + SpvCtx.stage]
-            if pv0:32 ~= 0 then
+            t0:32 = mem32[ctx + SpvCtx.tex_mask]
+            t0:32 &= 0xf
+            t1:32 = pv0:32
+            t1:32 |= t0:32
+            if t1:32 ~= 0 then
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_VECTOR
                 a2:32 = 4
@@ -2298,7 +2566,8 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = 4
                 invoke spv_w
-
+            end
+            if pv0:32 ~= 0 then
                 a0 = ctx
                 a1:32 = spv.OP_TYPE_POINTER
                 a2:32 = 4
@@ -2352,96 +2621,153 @@ spv_emit_preamble:
                     a0 = ctx
                     a1:32 = ID_T_GL_PERV
                     invoke spv_w
-                end
-
-                t0:32 = mem32[ctx + SpvCtx.tex_mask]
-                t0:32 &= 0xf
-                if t0:32 ~= 0 then
-                    a0 = ctx
-                    a1:32 = spv.OP_TYPE_VECTOR
-                    a2:32 = 4
-                    invoke spv_hdr
-                    a0 = ctx
-                    a1:32 = ID_T_FVEC2
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = ID_T_F32
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 2
-                    invoke spv_w
-
-                    a0 = ctx
-                    a1:32 = OP_TYPE_IMAGE
-                    a2:32 = 9
-                    invoke spv_hdr
-                    a0 = ctx
-                    a1:32 = ID_T_IMG2D
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = ID_T_F32
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 1
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 0
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 0
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 0
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 1
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = 0
-                    invoke spv_w
-
-                    a0 = ctx
-                    a1:32 = OP_TYPE_SAMPLED_IMAGE
-                    a2:32 = 3
-                    invoke spv_hdr
-                    a0 = ctx
-                    a1:32 = ID_T_SAMPIMG
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = ID_T_IMG2D
-                    invoke spv_w
-
-                    a0 = ctx
-                    a1:32 = spv.OP_TYPE_POINTER
-                    a2:32 = 4
-                    invoke spv_hdr
-                    a0 = ctx
-                    a1:32 = ID_PTR_UC_SIMG
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = spv.SPV_SC_UNIFORM_CONSTANT
-                    invoke spv_w
-                    a0 = ctx
-                    a1:32 = ID_T_SAMPIMG
-                    invoke spv_w
+                else
+                    // Fragment optional u32 Input (PrimitiveId) & Output (R32U MRT) pointer types
+                    t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                    t1:32 = t0:32
+                    t1:32 &= 0x01000000
+                    if t1:32 ~= 0 then
+                        a0 = ctx
+                        a1:32 = spv.OP_TYPE_POINTER
+                        a2:32 = 4
+                        invoke spv_hdr
+                        a0 = ctx
+                        a1:32 = ID_PTR_IN_U32
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = spv.SPV_SC_INPUT
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = ID_T_U32
+                        invoke spv_w
+                    end
+                    // Check if any active MRT uses SH_MRT_FMT_R32U (1)
+                    pv1:32 = 0
+                    pv2:32 = 0
+                    while pv2:32 <u shir.SH_MRT_MAX do
+                        t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                        t1:32 = 1
+                        if pv2:32 == 1 then
+                            t1:32 = 2
+                        elseif pv2:32 == 2 then
+                            t1:32 = 4
+                        elseif pv2:32 == 3 then
+                            t1:32 = 8
+                        end
+                        t1:32 &= t0:32
+                        if t1:32 ~= 0 then
+                            t0:32 >>= 8
+                            if pv2:32 == 1 then
+                                t0:32 >>= 4
+                            elseif pv2:32 == 2 then
+                                t0:32 >>= 8
+                            elseif pv2:32 == 3 then
+                                t0:32 >>= 12
+                            end
+                            t0:32 &= 0xf
+                            if t0:32 == shir.SH_MRT_FMT_R32U then
+                                pv1:32 = 1
+                            end
+                        end
+                        pv2:32 += 1
+                    end
+                    if pv1:32 ~= 0 then
+                        a0 = ctx
+                        a1:32 = spv.OP_TYPE_POINTER
+                        a2:32 = 4
+                        invoke spv_hdr
+                        a0 = ctx
+                        a1:32 = ID_PTR_OUT_U32
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = spv.SPV_SC_OUTPUT
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = ID_T_U32
+                        invoke spv_w
+                    end
                 end
             end
 
-            // If f16 ops are used and ID_T_FVEC2 was not already emitted by VS/FS textures, emit %vec2 now!
+            t0:32 = mem32[ctx + SpvCtx.tex_mask]
+            t0:32 &= 0xf
+            if t0:32 ~= 0 then
+                a0 = ctx
+                a1:32 = spv.OP_TYPE_VECTOR
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_T_FVEC2
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_T_F32
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 2
+                invoke spv_w
+
+                a0 = ctx
+                a1:32 = OP_TYPE_IMAGE
+                a2:32 = 9
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_T_IMG2D
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_T_F32
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 1
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 0
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 0
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 0
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 1
+                invoke spv_w
+                a0 = ctx
+                a1:32 = 0
+                invoke spv_w
+
+                a0 = ctx
+                a1:32 = OP_TYPE_SAMPLED_IMAGE
+                a2:32 = 3
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_T_SAMPIMG
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_T_IMG2D
+                invoke spv_w
+
+                a0 = ctx
+                a1:32 = spv.OP_TYPE_POINTER
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_PTR_UC_SIMG
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.SPV_SC_UNIFORM_CONSTANT
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_T_SAMPIMG
+                invoke spv_w
+            end
+
+            // If f16 ops are used and ID_T_FVEC2 was not already emitted by textures, emit %vec2 now!
             t0:32 = mem32[ctx + SpvCtx.tex_mask]
             t1:32 = t0:32
             t1:32 &= 0x10000
             if t1:32 ~= 0 then
-                a0:32 = mem32[ctx + SpvCtx.stage]
                 t0:32 &= 0xf
-                t1:32 = 0
-                if a0:32 == 0 then
-                    t1:32 = 1
-                end
                 if t0:32 == 0 then
-                    t1:32 = 1
-                end
-                if t1:32 ~= 0 then
                     a0 = ctx
                     a1:32 = spv.OP_TYPE_VECTOR
                     a2:32 = 4
@@ -2587,7 +2913,7 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = spv.SPV_SC_INPUT
                 invoke spv_w
-                goto .gv_pc
+                goto .gv_ftex
             end
 
             if pv0:32 == shir.SH_STAGE_VERTEX then
@@ -2650,20 +2976,72 @@ spv_emit_preamble:
                 goto .gv_ftex
             end
 
-            // Fragment globals
-            a0 = ctx
-            a1:32 = spv.OP_VARIABLE
-            a2:32 = 4
-            invoke spv_hdr
-            a0 = ctx
-            a1:32 = ID_PTR_OUT_FV4
-            invoke spv_w
-            a0 = ctx
-            a1:32 = ID_V_OUT0
-            invoke spv_w
-            a0 = ctx
-            a1:32 = spv.SPV_SC_OUTPUT
-            invoke spv_w
+            // Fragment globals (active MRT outputs + VAR0..N-1 + optional PrimitiveId)
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0xf
+            if t0:32 == 0 then
+                a0 = ctx
+                a1:32 = spv.OP_VARIABLE
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_PTR_OUT_FV4
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_V_OUT0
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.SPV_SC_OUTPUT
+                invoke spv_w
+            else
+                pv2:32 = 0
+                while pv2:32 <u shir.SH_MRT_MAX do
+                    t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                    t1:32 = 1
+                    if pv2:32 == 1 then
+                        t1:32 = 2
+                    elseif pv2:32 == 2 then
+                        t1:32 = 4
+                    elseif pv2:32 == 3 then
+                        t1:32 = 8
+                    end
+                    t1:32 &= t0:32
+                    if t1:32 ~= 0 then
+                        t0:32 >>= 8
+                        if pv2:32 == 1 then
+                            t0:32 >>= 4
+                        elseif pv2:32 == 2 then
+                            t0:32 >>= 8
+                        elseif pv2:32 == 3 then
+                            t0:32 >>= 12
+                        end
+                        t0:32 &= 0xf
+                        pv1:32 = ID_PTR_OUT_FV4
+                        if t0:32 == shir.SH_MRT_FMT_R32U then
+                            pv1:32 = ID_PTR_OUT_U32
+                        end
+                        a0 = ctx
+                        a1:32 = spv.OP_VARIABLE
+                        a2:32 = 4
+                        invoke spv_hdr
+                        a0 = ctx
+                        a1:32 = pv1:32
+                        invoke spv_w
+                        a0 = ctx
+                        if pv2:32 == 3 then
+                            a1:32 = ID_V_OUT3
+                        else
+                            a1:32 = pv2:32
+                            a1:32 += ID_V_OUT0
+                        end
+                        invoke spv_w
+                        a0 = ctx
+                        a1:32 = spv.SPV_SC_OUTPUT
+                        invoke spv_w
+                    end
+                    pv2:32 += 1
+                end
+            end
             pv1:32 = mem32[ctx + SpvCtx.gfx_in]
             pv2:32 = 0
             while pv2:32 <u pv1:32 do
@@ -2682,6 +3060,23 @@ spv_emit_preamble:
                 a1:32 = spv.SPV_SC_INPUT
                 invoke spv_w
                 pv2:32 += 1
+            end
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0x01000000
+            if t0:32 ~= 0 then
+                a0 = ctx
+                a1:32 = spv.OP_VARIABLE
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_PTR_IN_U32
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_V_PRIM_ID
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.SPV_SC_INPUT
+                invoke spv_w
             end
 
         .gv_ftex:
@@ -2862,6 +3257,8 @@ spirv_lower_shader_ir_prov:
             mem32[ctx + SpvCtx.gfx_in] = t0:32
             mem32[ctx + SpvCtx.gfx_out] = t0:32
             mem32[ctx + SpvCtx.tex_mask] = t0:32
+            mem32[ctx + SpvCtx.mrt_cfg] = t0:32
+            mem32[ctx + SpvCtx.cas_tmp_id] = t0:32
 
             a0 = ctx
             a1 = mem64[stack + frame.ir_ptr]
@@ -2958,6 +3355,27 @@ spirv_lower_shader_ir_prov:
                 a1:32 = spv.SPV_SC_FUNCTION
                 invoke spv_w
                 op_idx:32 += 1
+            end
+            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+            t0:32 &= 0x02000000
+            if t0:32 ~= 0 then
+                // Allocate 1 extra function-scope u32 variable for SH_OP_ATOMIC_ADD_F32 CAS loop
+                a0 = ctx
+                invoke spv_new_id
+                mem32[ctx + SpvCtx.cas_tmp_id] = res:32
+                a0 = ctx
+                a1:32 = spv.OP_VARIABLE
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_PTR_FN_U32
+                invoke spv_w
+                a0 = ctx
+                a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
+                invoke spv_w
+                a0 = ctx
+                a1:32 = spv.SPV_SC_FUNCTION
+                invoke spv_w
             end
 
             op_idx:32 = 0
@@ -3114,6 +3532,18 @@ spirv_lower_shader_ir_prov:
             end
             if a1:32 == shir.SH_OP_FCOS_TURN then
                 goto .op_fcos_turn
+            end
+            if a1:32 == shir.SH_OP_FS_OUT then
+                goto .op_nx
+            end
+            if a1:32 == shir.SH_OP_VS_EXPORT_PRIM_ID then
+                goto .op_nx
+            end
+            if a1:32 == shir.SH_OP_ATOMIC_ADD_F32 then
+                goto .op_atom_f32
+            end
+            if a1:32 == shir.SH_OP_ATOMIC_CAS_U32 then
+                goto .op_atom_cas
             end
 
             if a1:32 == shir.SH_OP_MOV_IMM then
@@ -3287,6 +3717,29 @@ spirv_lower_shader_ir_prov:
             goto .op_nx
 
         .op_mov_sys:
+            if src0:32 == shir.SH_SYS_PRIM_ID then
+                a0 = ctx
+                invoke spv_new_id
+                mem32[stack + frame.t0] = res:32
+                a0 = ctx
+                a1:32 = spv.OP_LOAD
+                a2:32 = 4
+                invoke spv_hdr
+                a0 = ctx
+                a1:32 = ID_T_U32
+                invoke spv_w
+                a0 = ctx
+                a1:32 = mem32[stack + frame.t0]
+                invoke spv_w
+                a0 = ctx
+                a1:32 = ID_V_PRIM_ID
+                invoke spv_w
+                a0 = ctx
+                a1:32 = dst:32
+                a2:32 = mem32[stack + frame.t0]
+                invoke spv_store_vreg
+                goto .op_nx
+            end
             if src0:32 >=u shir.SH_SYS_IN_POS_X then
                 t0:32 = src0:32
                 t0:32 -= shir.SH_SYS_IN_POS_X
@@ -4056,7 +4509,7 @@ spirv_lower_shader_ir_prov:
             invoke spv_w
 
             t0:32 = mem32[ctx + SpvCtx.stage]
-            if t0:32 == shir.SH_STAGE_VERTEX then
+            if t0:32 ~= shir.SH_STAGE_FRAGMENT then
                 a0 = ctx
                 a1:32 = ID_T_F32
                 a2:32 = ID_C_0
@@ -5350,6 +5803,375 @@ spirv_lower_shader_ir_prov:
             invoke spv_store_vreg
             goto .op_nx
 
+        .op_atom_cas:
+            // SH_OP_ATOMIC_CAS_U32: dst = OpAtomicCompareExchange(buf[(imm>>8)&0xff][src0>>2], dev, 0, 0, desired=imm&0xff, expected=src1)
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_load_vreg
+            a3:32 = res:32
+            a0 = ctx
+            a1:32 = OP_SHIFT_RIGHT_LOGICAL
+            a2:32 = ID_T_U32
+            a4:32 = ID_C_2
+            invoke spv_emit_binop
+            mem32[stack + frame.t0] = res:32        // word_idx
+            a0 = ctx
+            a1:32 = mem32[stack + frame.src1]
+            invoke spv_load_vreg
+            mem32[stack + frame.t1] = res:32        // expected_id
+            a0 = ctx
+            a1:32 = mem32[stack + frame.imm]
+            a1:32 &= 0xff
+            invoke spv_load_vreg
+            mem32[stack + frame.t4] = res:32        // desired_id
+            a0 = ctx
+            a1:32 = 1
+            invoke spv_intern_const
+            mem32[stack + frame.t2] = res:32        // scope_dev_id
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.t3] = res:32        // ptr_id
+            a0 = ctx
+            a1:32 = spv.OP_ACCESS_CHAIN
+            a2:32 = 6
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_PTR_UNI_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t3]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.imm]
+            a1:32 >>= 8
+            a1:32 &= 0xff
+            a1:32 += ID_V_BUF0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t0]
+            invoke spv_w
+            a0 = ctx
+            invoke spv_new_id
+            src0:32 = res:32                        // old_val_id
+            a0 = ctx
+            a1:32 = OP_ATOMIC_CMP_XCHG
+            a2:32 = 9
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_T_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t3]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t2]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t4]         // Value (desired) FIRST!
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t1]         // Comparator (expected) SECOND!
+            invoke spv_w
+            a0 = ctx
+            a1:32 = dst:32
+            a2:32 = src0:32
+            invoke spv_store_vreg
+            goto .op_nx
+
+        .op_atom_f32:
+            // SH_OP_ATOMIC_ADD_F32: structured OpLoopMerge CAS loop using OpAtomicCompareExchange (100% Vulkan 1.0 core!)
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_load_vreg
+            a3:32 = res:32
+            a0 = ctx
+            a1:32 = OP_SHIFT_RIGHT_LOGICAL
+            a2:32 = ID_T_U32
+            a4:32 = ID_C_2
+            invoke spv_emit_binop
+            mem32[stack + frame.t3] = res:32        // word_idx (temp)
+            a0 = ctx
+            a1:32 = mem32[stack + frame.src1]
+            invoke spv_load_vreg
+            a2:32 = res:32
+            a0 = ctx
+            a1:32 = ID_T_F32
+            invoke spv_bitcast
+            mem32[stack + frame.t1] = res:32        // fval_id
+            a0 = ctx
+            a1:32 = 1
+            invoke spv_intern_const
+            mem32[stack + frame.t2] = res:32        // scope_dev_id
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.t0] = res:32        // ptr_id
+            a0 = ctx
+            a1:32 = spv.OP_ACCESS_CHAIN
+            a2:32 = 6
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_PTR_UNI_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t0]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.imm]
+            a1:32 += ID_V_BUF0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t3]
+            invoke spv_w
+
+            // Initial OpAtomicLoad -> store into cas_tmp_id
+            a0 = ctx
+            invoke spv_new_id
+            src0:32 = res:32
+            a0 = ctx
+            a1:32 = OP_ATOMIC_LOAD
+            a2:32 = 6
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_T_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t0]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t2]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = spv.OP_STORE
+            a2:32 = 3
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_w
+
+            // Allocate structured loop labels: t3=L_hdr, t4=L_body, src1=L_cont, imm=L_exit
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.t3] = res:32
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.t4] = res:32
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.src1] = res:32
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.imm] = res:32
+
+            // OpBranch L_hdr
+            a0 = ctx
+            a1:32 = OP_BRANCH
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t3]
+            invoke spv_w
+
+            // L_hdr: OpLoopMerge L_exit L_cont None; OpBranch L_body
+            a0 = ctx
+            a1:32 = spv.OP_LABEL
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t3]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = OP_LOOP_MERGE
+            a2:32 = 4
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.imm]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.src1]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = 0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = OP_BRANCH
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t4]
+            invoke spv_w
+
+            // L_body: exp = OpLoad cas_tmp; des = bitcast(bitcast(exp) + fval); old = CAS(ptr, des, exp);
+            //         OpStore cas_tmp old; ok = (old == exp); OpBranchConditional ok L_exit L_cont
+            a0 = ctx
+            a1:32 = spv.OP_LABEL
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t4]
+            invoke spv_w
+            a0 = ctx
+            invoke spv_new_id
+            src0:32 = res:32                        // exp_id
+            a0 = ctx
+            a1:32 = spv.OP_LOAD
+            a2:32 = 4
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_T_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_T_F32
+            a2:32 = src0:32
+            invoke spv_bitcast
+            a3:32 = res:32                          // fexp_id
+            a0 = ctx
+            a1:32 = spv.OP_FADD
+            a2:32 = ID_T_F32
+            a4:32 = mem32[stack + frame.t1]         // fval_id
+            invoke spv_emit_binop
+            a2:32 = res:32                          // fsum_id
+            a0 = ctx
+            a1:32 = ID_T_U32
+            invoke spv_bitcast
+            mem32[stack + frame.t4] = res:32        // des_id
+            a0 = ctx
+            invoke spv_new_id
+            mem32[stack + frame.t1] = res:32        // old_id
+            a0 = ctx
+            a1:32 = OP_ATOMIC_CMP_XCHG
+            a2:32 = 9
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_T_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t1]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t0]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t2]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = ID_C_0
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t4]         // Value (desired)
+            invoke spv_w
+            a0 = ctx
+            a1:32 = src0:32                         // Comparator (expected)
+            invoke spv_w
+            a0 = ctx
+            a1:32 = spv.OP_STORE
+            a2:32 = 3
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t1]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = OP_IEQUAL
+            a2:32 = ID_T_BOOL
+            a3:32 = mem32[stack + frame.t1]
+            a4:32 = src0:32
+            invoke spv_emit_binop
+            src0:32 = res:32                        // ok_id
+            a0 = ctx
+            a1:32 = OP_BRANCH_CONDITIONAL
+            a2:32 = 4
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.imm]        // L_exit
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[stack + frame.src1]       // L_cont
+            invoke spv_w
+
+            // L_cont: OpBranch L_hdr
+            a0 = ctx
+            a1:32 = spv.OP_LABEL
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.src1]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = OP_BRANCH
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.t3]
+            invoke spv_w
+
+            // L_exit: final = OpLoad cas_tmp; store into dst
+            a0 = ctx
+            a1:32 = spv.OP_LABEL
+            a2:32 = 2
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = mem32[stack + frame.imm]
+            invoke spv_w
+            a0 = ctx
+            invoke spv_new_id
+            src0:32 = res:32
+            a0 = ctx
+            a1:32 = spv.OP_LOAD
+            a2:32 = 4
+            invoke spv_hdr
+            a0 = ctx
+            a1:32 = ID_T_U32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = src0:32
+            invoke spv_w
+            a0 = ctx
+            a1:32 = mem32[ctx + SpvCtx.cas_tmp_id]
+            invoke spv_w
+            a0 = ctx
+            a1:32 = dst:32
+            a2:32 = src0:32
+            invoke spv_store_vreg
+            goto .op_nx
+
 
         .op_nx:
             op_idx += 1
@@ -5400,10 +6222,68 @@ spirv_lower_shader_ir_prov:
                 end
             else
                 if op_idx:32 == shir.SH_STAGE_FRAGMENT then
-                    a0 = ctx
-                    a1:32 = 0
-                    a2:32 = ID_V_OUT0
-                    invoke spv_pack_store_vec4
+                    t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                    t0:32 &= 0xf
+                    if t0:32 == 0 then
+                        a0 = ctx
+                        a1:32 = 0
+                        a2:32 = ID_V_OUT0
+                        invoke spv_pack_store_vec4
+                    else
+                        src0:32 = 0
+                        while src0:32 <u shir.SH_MRT_MAX do
+                            t0:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                            t1:32 = 1
+                            if src0:32 == 1 then
+                                t1:32 = 2
+                            elseif src0:32 == 2 then
+                                t1:32 = 4
+                            elseif src0:32 == 3 then
+                                t1:32 = 8
+                            end
+                            t1:32 &= t0:32
+                            if t1:32 ~= 0 then
+                                t0:32 >>= 8
+                                if src0:32 == 1 then
+                                    t0:32 >>= 4
+                                elseif src0:32 == 2 then
+                                    t0:32 >>= 8
+                                elseif src0:32 == 3 then
+                                    t0:32 >>= 12
+                                end
+                                t0:32 &= 0xf
+                                dst:32 = ID_V_OUT3
+                                if src0:32 <u 3 then
+                                    dst:32 = src0:32
+                                    dst:32 += ID_V_OUT0
+                                end
+                                if t0:32 == shir.SH_MRT_FMT_R32U then
+                                    a0 = ctx
+                                    a1:32 = src0:32
+                                    a1:32 <<= 2
+                                    invoke spv_load_vreg
+                                    mem32[stack + frame.t0] = res:32
+                                    a0 = ctx
+                                    a1:32 = spv.OP_STORE
+                                    a2:32 = 3
+                                    invoke spv_hdr
+                                    a0 = ctx
+                                    a1:32 = dst:32
+                                    invoke spv_w
+                                    a0 = ctx
+                                    a1:32 = mem32[stack + frame.t0]
+                                    invoke spv_w
+                                else
+                                    a0 = ctx
+                                    a1:32 = src0:32
+                                    a1:32 <<= 2
+                                    a2:32 = dst:32
+                                    invoke spv_pack_store_vec4
+                                end
+                            end
+                            src0:32 += 1
+                        end
+                    end
                 end
             end
 
@@ -5437,6 +6317,21 @@ spirv_lower_shader_ir_prov:
             mem32[a1 + shir.ShaderArtifact.const_vec4s] = t0:32
             mem32[a1 + shir.ShaderArtifact.buf_cbase] = t0:32
             mem32[a1 + shir.ShaderArtifact.user_cbase] = t0:32
+            t0:32 = 0
+            a2:32 = mem32[ctx + SpvCtx.stage]
+            if a2:32 == shir.SH_STAGE_FRAGMENT then
+                a2:32 = mem32[ctx + SpvCtx.mrt_cfg]
+                t1:32 = a2:32
+                t1:32 &= 0xf
+                if t1:32 ~= 0 then
+                    t1:32 <<= 8
+                    t0:32 |= t1:32
+                    a2:32 >>= 8
+                    a2:32 &= 0xffff
+                    a2:32 <<= 12
+                    t0:32 |= a2:32
+                end
+            end
             mem32[a1 + shir.ShaderArtifact.flags] = t0:32
 
             // Emit SPIR-V vreg -> OpVariable SSA ID allocation records if prov sink active
