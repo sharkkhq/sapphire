@@ -123,6 +123,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-deflate-gemm", "bash tests/test_std_deflate_gemm.sh", 2.0),
         Suite("test-std-deflate-stream", "bash tests/test_std_deflate_stream.sh", 2.0),
         Suite("test-std-zstd", "bash tests/test_std_zstd.sh", 2.5),
+        Suite("test-std-window", "bash tests/test_std_window.sh", 2.5),
         Suite("test-std-x509", "bash tests/test_std_x509.sh", 3.0),
         Suite("test-std-tls13-record", "bash tests/test_std_tls13_record.sh", 2.0),
         Suite("test-std-tls13-https", "bash tests/test_std_tls13_https.sh", 6.0),
