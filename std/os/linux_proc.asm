@@ -118,6 +118,33 @@ contract signalfd4
     stack_net 0
 end
 
+// hydro: function setsid(): i32
+contract setsid
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function dup2(oldfd: i32, newfd: i32): i32
+contract dup2
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function rt_sigaction(sig: i32, act: *const sys.KernelSigAction, oldact: *sys.KernelSigAction, sigsetsize: usize): i64
+contract rt_sigaction
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
 // hydro: function spawn_capture(exe_path: *const u8, argv: **const u8, envp: **const u8, out_buf: *u8, cap: usize, out_wstatus: *i32): isize
 contract spawn_capture
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
@@ -276,6 +303,63 @@ signalfd4:
             sys_trap sys.SYS_SIGNALFD4
         elseif_arch aarch64
             sys_trap sys.SYS_SIGNALFD4
+        end
+        ret
+    end
+
+// setsid() -> ret0=sid (>0) or -errno
+setsid:
+    do
+        if_arch x86
+            sys_trap sys.SYS_SETSID
+        elseif_arch aarch64
+            sys_trap sys.SYS_SETSID
+        end
+        ret
+    end
+
+// dup2(arg0=oldfd, arg1=newfd) -> ret0=newfd or -errno
+// Portable across AArch64 (no SYS_DUP2) and x86-64:
+//   - when oldfd == newfd (32-bit): validates oldfd via fcntl(oldfd, F_GETFD, 0) -> oldfd or -EBADF.
+//   - otherwise: SYS_DUP3(oldfd, newfd, 0).
+dup2:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res @ abi.ret0
+
+        if a0:32 == a1:32 then
+            a3:32 := a0:32
+            a1 = sys.F_GETFD
+            a2 = 0
+            if_arch x86
+                sys_trap sys.SYS_FCNTL
+            elseif_arch aarch64
+                sys_trap sys.SYS_FCNTL
+            end
+            if res >=s 0 then
+                res = a3
+            end
+            ret
+        end
+
+        a2 = 0
+        if_arch x86
+            sys_trap sys.SYS_DUP3
+        elseif_arch aarch64
+            sys_trap sys.SYS_DUP3
+        end
+        ret
+    end
+
+// rt_sigaction(arg0=sig, arg1=act, arg2=oldact, arg3=sigsetsize) -> ret0=0 or -errno
+// sigsetsize must be sys.SIGSET_SIZE (8) on 64-bit Linux.
+rt_sigaction:
+    do
+        if_arch x86
+            mov r10, rcx
+            sys_trap sys.SYS_RT_SIGACTION
+        elseif_arch aarch64
+            sys_trap sys.SYS_RT_SIGACTION
         end
         ret
     end
