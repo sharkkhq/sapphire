@@ -54,6 +54,35 @@ ZSTD_DEC_OFF_FSE_NORM      = 10016          // u16[64]   = 128B (0xFFFF = -1)
 ZSTD_DEC_OFF_FSE_NEXT      = 10144          // u16[64]   = 128B
 ZSTD_DEC_OFF_LIT_BUF       = 16384          // u8[131072] = 128 KiB
 
+// ---- Encoder Scratch Offsets (within ZSTD_COMPRESS_SCRATCH_SZ = 163840) ----
+
+ZSTD_ENC_OFF_FSE_LL        = 256            // u32[64]    = 256B predefined LL decoder table (log=6)
+ZSTD_ENC_OFF_FSE_ML        = 512            // u32[64]    = 256B predefined ML decoder table (log=6)
+ZSTD_ENC_OFF_FSE_OF        = 768            // u32[32]    = 128B predefined OF decoder table (log=5)
+ZSTD_ENC_OFF_FSE_NEXT      = 896            // u16[64]    = 128B temp for _zstd_fse_build
+ZSTD_ENC_OFF_HASH          = 2048           // u32[4096]  = 16384B 4-byte match hash table
+ZSTD_ENC_OFF_LIT_BUF       = 18432          // u8[65536]  = 65536B block literals buffer
+ZSTD_ENC_OFF_SEQ_BUF       = 83968          // u64[8192]  = 65536B block sequences buffer
+ZSTD_ENC_MAX_BLK           = 65535
+ZSTD_ENC_MAX_SEQS          = 8192
+ZSTD_ENC_HASH_SIZE         = 4096
+
+// Encoder bitstream writer state (at offset 0 of encoder scratch, 40 bytes)
+struct ZstdEncState, layout=c
+    bw_cur:  u64                // +0  current output byte ptr
+    bw_end:  u64                // +8  output budget limit
+    bw_acc:  u64                // +16 LSB-first bit accumulator
+    bw_bits: u64                // +24 number of valid bits in bw_acc (0..63)
+    bw_err:  u64                // +32 1 if bw_cur exceeded bw_end
+end
+
+assert ZstdEncState.SIZE    == 40
+assert ZstdEncState.bw_cur  == 0
+assert ZstdEncState.bw_end  == 8
+assert ZstdEncState.bw_acc  == 16
+assert ZstdEncState.bw_bits == 24
+assert ZstdEncState.bw_err  == 32
+
 // ---- Decoder State Header (at offset 0 of decoder scratch, 144 bytes) ----
 
 struct ZstdDecState, layout=c
@@ -222,6 +251,56 @@ contract zstd_decompress
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 704
+    stack_net 0
+end
+
+// Encoder internal helper contracts
+contract _zstd_bw_put
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract _zstd_fse_enc_init
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _zstd_fse_enc_step
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract _zstd_ll_code
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _zstd_ml_code
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function zstd_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
+contract zstd_compress
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 448
     stack_net 0
 end
 
@@ -3256,6 +3335,957 @@ zstd_decompress:
                 r0 -= t0
                 r1 = ZSTD_OK
             end
+        end
+        ret
+    end
+
+// ============================================================================
+// RFC 8878 Zstandard Encoder (RLE + Greedy LZ77 + Predefined-FSE + Raw Fallback)
+// ============================================================================
+
+// _zstd_bw_put(arg0=enc_state, arg1=val, arg2=nbits:0..32)
+// Appends low `nbits` of `val` LSB-first into forward byte buffer; flushes complete bytes.
+_zstd_bw_put:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let st_s @ abi.s0, nb_s @ abi.s1
+
+        if a2 == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            st_s = a0
+            nb_s = a2
+
+            // Shift val left by current bw_bits and OR into bw_acc
+            a0 = a1
+            a1 = mem64[st_s + ZstdEncState.bw_bits]
+            invoke _zstd_shl
+            t0 = mem64[st_s + ZstdEncState.bw_acc]
+            t0 |= res
+            t1 = mem64[st_s + ZstdEncState.bw_bits]
+            t1 += nb_s
+
+            // Flush complete bytes while bw_bits >= 8
+            a0 = mem64[st_s + ZstdEncState.bw_cur]
+            a1 = mem64[st_s + ZstdEncState.bw_end]
+            while t1 >=u 8 do
+                if a0 <u a1 then
+                    mem8[a0] = t0
+                    a0 += 1
+                else
+                    a2 = 1
+                    mem64[st_s + ZstdEncState.bw_err] = a2
+                end
+                t0 >>= 8
+                t1 -= 8
+            end
+            mem64[st_s + ZstdEncState.bw_cur]  = a0
+            mem64[st_s + ZstdEncState.bw_acc]  = t0
+            mem64[st_s + ZstdEncState.bw_bits] = t1
+        end
+        ret
+    end
+
+// _zstd_fse_enc_init(arg0=dec_tbl, arg1=tbl_sz, arg2=sym) -> ret0=initial_state
+_zstd_fse_enc_init:
+    do
+        let tbl @ abi.arg0, tsz @ abi.arg1, sym @ abi.arg2
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        t0 = 0
+        while t0 <u tsz do
+            t1 = t0
+            t1 <<= 2
+            t1:32 = mem32[tbl + t1]
+            t1 &= 0xff
+            if t1 == sym then
+                res = t0
+                ret
+            end
+            t0 += 1
+        end
+        res = 0
+        ret
+    end
+
+// _zstd_fse_enc_step(arg0=dec_tbl, arg1=tbl_sz, arg2=sym, arg3=next_state, arg4=enc_state) -> ret0=prev_state
+// Inverts the predefined FSE decoder table: finds row u with sym and base <= next_state < base + (1<<nb),
+// emits (next_state - base) in nb bits, and returns u.
+_zstd_fse_enc_step:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let tbl_s @ abi.s0, tsz_s @ abi.s1, sym_s @ abi.s2, nxt_s @ abi.s3, bw_s @ abi.s4, u_s @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(nb_v: u64, base_v: u64), align 16
+            tbl_s = a0
+            tsz_s = a1
+            sym_s = a2
+            nxt_s = a3
+            bw_s  = a4
+            u_s   = 0
+            res   = 0
+
+            while u_s <u tsz_s do
+                t0 = u_s
+                t0 <<= 2
+                a4:32 = mem32[tbl_s + t0]
+                t1 = a4
+                t1 &= 0xff
+                if t1 == sym_s then
+                    t0 = a4
+                    t0 >>= 8
+                    t0 &= 0xff              // nb_bits
+                    t1 = a4
+                    t1 >>= 16               // baseline
+                    if nxt_s >=u t1 then
+                        mem64[stack + frame.nb_v]   = t0
+                        mem64[stack + frame.base_v] = t1
+                        a0 = 1
+                        a1 = t0
+                        invoke _zstd_shl    // 1 << nb_bits
+                        t1 = mem64[stack + frame.base_v]
+                        res += t1           // base + (1 << nb_bits)
+                        if nxt_s <u res then
+                            // Match! Emit (nxt_s - base_v) in nb_v bits and return u_s
+                            a0 = bw_s
+                            a1 = nxt_s
+                            a1 -= t1
+                            a2 = mem64[stack + frame.nb_v]
+                            invoke _zstd_bw_put
+                            res = u_s
+                            break
+                        end
+                    end
+                end
+                u_s += 1
+            end
+        end
+        ret
+    end
+
+// _zstd_ll_code(arg0=ll:0..65535) -> ret0=code (0..35)
+_zstd_ll_code:
+    do
+        let ll @ abi.arg0, tbl @ abi.arg1
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        if ll <u 16 then
+            res := ll
+            ret
+        end
+        addr.near @tbl, _zstd_ll_base
+        t0 = 35
+        while t0 >=u 16 do
+            t1 = t0
+            t1 <<= 2
+            t1:32 = mem32[tbl + t1]
+            if ll >=u t1 then
+                res = t0
+                ret
+            end
+            t0 -= 1
+        end
+        res = 0
+        ret
+    end
+
+// _zstd_ml_code(arg0=ml:3..65535) -> ret0=code (0..52)
+_zstd_ml_code:
+    do
+        let ml @ abi.arg0, tbl @ abi.arg1
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        if ml <u 35 then
+            res := ml
+            res -= 3
+            ret
+        end
+        addr.near @tbl, _zstd_ml_base
+        t0 = 52
+        while t0 >=u 32 do
+            t1 = t0
+            t1 <<= 2
+            t1:32 = mem32[tbl + t1]
+            if ml >=u t1 then
+                res = t0
+                ret
+            end
+            t0 -= 1
+        end
+        res = 0
+        ret
+    end
+
+// zstd_compress(arg0=src, arg1=src_len, arg2=dst, arg3=dst_cap, arg4=scratch) -> (ret0=written, ret1=err)
+// Emits 100% RFC 8878 compliant Zstandard frames with XXH64 checksum using RLE blocks,
+// greedy LZ77 + Predefined-FSE Compressed blocks, and automatic Raw block fallback.
+zstd_compress:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let src_s @ abi.s0, slen_s @ abi.s1, dcur_s @ abi.s2, dend_s @ abi.s3, sc_s @ abi.s4, pos_s @ abi.s5
+
+        if a4 == 0 then
+            r0 = 0
+            movi @r1, ZSTD_ERR_INVALID
+            ret
+        end
+        if a2 == 0 then
+            r0 = 0
+            movi @r1, ZSTD_ERR_INVALID
+            ret
+        end
+        if a1 ~= 0 then
+            if a0 == 0 then
+                r0 = 0
+                movi @r1, ZSTD_ERR_INVALID
+                ret
+            end
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dbase: u64, blk_pos: u64, blk_len: u64, last_f: u64, lit_cnt: u64, seq_cnt: u64, ip_v: u64, anch_v: u64, blk_end: u64, m_pos: u64, m_len: u64, st_ll: u64, st_of: u64, st_ml: u64, seq_i: u64, ll_v: u64, ml_v: u64, of_v: u64, ll_c: u64, ml_c: u64, of_c: u64, comp_ok: u64), align 16
+            src_s  = a0
+            slen_s = a1
+            dcur_s = a2
+            dend_s = a2
+            dend_s += a3
+            sc_s   = a4
+            mem64[stack + frame.dbase] = a2
+
+            // Build predefined FSE decoder tables once in encoder scratch (for row-inversion encoding!)
+            addr.near @a0, _zstd_ll_default_norm
+            a1 = 35
+            a2 = 6
+            movi @a3, ZSTD_ENC_OFF_FSE_LL
+            a3 += sc_s
+            movi @a4, ZSTD_ENC_OFF_FSE_NEXT
+            a4 += sc_s
+            invoke _zstd_fse_build
+
+            addr.near @a0, _zstd_ml_default_norm
+            a1 = 52
+            a2 = 6
+            movi @a3, ZSTD_ENC_OFF_FSE_ML
+            a3 += sc_s
+            movi @a4, ZSTD_ENC_OFF_FSE_NEXT
+            a4 += sc_s
+            invoke _zstd_fse_build
+
+            addr.near @a0, _zstd_of_default_norm
+            a1 = 28
+            a2 = 5
+            movi @a3, ZSTD_ENC_OFF_FSE_OF
+            a3 += sc_s
+            movi @a4, ZSTD_ENC_OFF_FSE_NEXT
+            a4 += sc_s
+            invoke _zstd_fse_build
+
+            // Zero 4096-entry u32 hash table
+            movi @a0, ZSTD_ENC_OFF_HASH
+            a0 += sc_s
+            t0 = 0
+            t1 = 0
+            movi @a1, ZSTD_ENC_HASH_SIZE * 4
+            while t0 <u a1 do
+                mem64[a0 + t0] = t1
+                t0 += 8
+            end
+
+            // ---- Emit Frame Header (Magic + FHD + [Window_Descriptor] + FCS) ----
+            t0 = dend_s
+            t0 -= dcur_s
+            if t0 <u 18 then
+                // Check exact minimum frame header size (6B for <=255, 7B for <=65791, 9B for <=8MiB, 14B for >8MiB)
+                if t0 <u 6 then
+                    r0 = 0
+                    movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                    goto .zc_done
+                end
+            end
+
+            movi @t0, ZSTD_MAGIC
+            mem32[dcur_s] = t0:32
+            dcur_s += 4
+
+            movi @t0, ZSTD_MAX_WINDOW_SZ
+            if slen_s <=u t0 then
+                // Single_Segment = 1, Content_Checksum = 1
+                if slen_s <=u 255 then
+                    t0 = 0x24
+                    mem8[dcur_s] = t0
+                    mem8[dcur_s + 1] = slen_s
+                    dcur_s += 2
+                else
+                    movi @t1, 65791
+                    if slen_s <=u t1 then
+                        t0 = dend_s
+                        t0 -= dcur_s
+                        if t0 <u 3 then
+                            r0 = 0
+                            movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                            goto .zc_done
+                        end
+                        t0 = 0x64
+                        mem8[dcur_s] = t0
+                        t1 = slen_s
+                        t1 -= 256
+                        mem16[dcur_s + 1] = t1
+                        dcur_s += 3
+                    else
+                        t0 = dend_s
+                        t0 -= dcur_s
+                        if t0 <u 5 then
+                            r0 = 0
+                            movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                            goto .zc_done
+                        end
+                        t0 = 0xa4
+                        mem8[dcur_s] = t0
+                        mem32[dcur_s + 1] = slen_s:32
+                        dcur_s += 5
+                    end
+                end
+            else
+                // > 8 MiB: non-single-segment with explicit 8 MiB Window_Descriptor (0x68) + 8-byte FCS + checksum
+                t0 = dend_s
+                t0 -= dcur_s
+                if t0 <u 10 then
+                    r0 = 0
+                    movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                    goto .zc_done
+                end
+                t0 = 0xc4                   // FCS_Flag=3 (8B), Single_Segment=0, Checksum=1
+                mem8[dcur_s] = t0
+                t0 = 0x68                   // window_log = 10 + 13 = 23 -> 8 MiB
+                mem8[dcur_s + 1] = t0
+                mem64[dcur_s + 2] = slen_s
+                dcur_s += 10
+            end
+
+            // ---- Empty Input: emit single 0-length final Raw block ----
+            if slen_s == 0 then
+                t0 = dend_s
+                t0 -= dcur_s
+                if t0 <u 7 then
+                    r0 = 0
+                    movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                    goto .zc_done
+                end
+                t0 = 1                      // Last_Block=1, Block_Type=0 (Raw), Block_Size=0
+                mem8[dcur_s + 0] = t0
+                t0 = 0
+                mem8[dcur_s + 1] = t0
+                mem8[dcur_s + 2] = t0
+                dcur_s += 3
+                goto .zc_checksum
+            end
+
+            // ---- Block Loop (chunks <= ZSTD_ENC_MAX_BLK = 65535 bytes) ----
+            pos_s = 0
+            while pos_s <u slen_s do
+                a2 = slen_s
+                a2 -= pos_s
+                movi @t0, ZSTD_ENC_MAX_BLK
+                if a2 >u t0 then
+                    a2 = t0
+                end
+                mem64[stack + frame.blk_pos] = pos_s
+                mem64[stack + frame.blk_len] = a2
+
+                t0 = pos_s
+                t0 += a2
+                if t0 == slen_s then
+                    t1 = 1
+                else
+                    t1 = 0
+                end
+                mem64[stack + frame.last_f] = t1
+
+                // 1. Check if entire block is a single repeated byte -> 4-byte RLE block!
+                a3 = mem8[src_s + pos_s]
+                t0 = 1
+                while t0 <u a2 do
+                    a4 = pos_s
+                    a4 += t0
+                    t1 = mem8[src_s + a4]
+                    if t1 ~= a3 then
+                        break
+                    end
+                    t0 += 1
+                end
+                if t0 == a2 then
+                    if a2 >=u 2 then
+                        t0 = dend_s
+                        t0 -= dcur_s
+                        if t0 <u 4 then
+                            r0 = 0
+                            movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                            goto .zc_done
+                        end
+                        // Header = (blk_len << 3) | (1 << 1) | last_f
+                        t1 = a2
+                        t1 <<= 3
+                        t1 |= 2
+                        t0 = mem64[stack + frame.last_f]
+                        t1 |= t0
+                        mem8[dcur_s + 0] = t1
+                        t1 >>= 8
+                        mem8[dcur_s + 1] = t1
+                        t1 >>= 8
+                        mem8[dcur_s + 2] = t1
+                        mem8[dcur_s + 3] = a3
+                        dcur_s += 4
+                        pos_s += a2
+                        continue
+                    end
+                end
+
+                // 2. Greedy 4-byte hash LZ77 over [pos_s, pos_s + blk_len)
+                t0 = 0
+                mem64[stack + frame.lit_cnt] = t0
+                mem64[stack + frame.seq_cnt] = t0
+                mem64[stack + frame.anch_v]  = pos_s
+                mem64[stack + frame.ip_v]    = pos_s
+                t0 = pos_s
+                t0 += a2
+                mem64[stack + frame.blk_end] = t0
+
+                // Match limit = blk_end - 4
+                if a2 >=u 8 then
+                    a5 = t0
+                    a5 -= 4                     // match_limit
+                    while pos_s <=u a5 do
+                        t0 = mem64[stack + frame.seq_cnt]
+                        movi @t1, ZSTD_ENC_MAX_SEQS
+                        if t0 >=u t1 then
+                            break
+                        end
+
+                        // Hash 4 bytes at src_s + pos_s -> 12-bit index
+                        a0:32 = mem32[src_s + pos_s]
+                        movi @t0, 2654435761
+                        a1 = a0
+                        a1 *= t0
+                        a1 >>= 20
+                        a1 &= 0xfff             // hash slot 0..4095
+
+                        movi @a2, ZSTD_ENC_OFF_HASH
+                        a2 += sc_s
+                        t0 = a1
+                        t0 <<= 2
+                        a3:32 = mem32[a2 + t0]  // cand_pos_plus_1
+                        t1 = pos_s
+                        t1 += 1
+                        mem32[a2 + t0] = t1:32
+
+                        // Validate candidate: non-zero, dist in [1..ZSTD_MAX_WINDOW_SZ], 4 bytes match!
+                        a4 = 0                  // found_match flag
+                        if a3 ~= 0 then
+                            a3 -= 1
+                            if a3 <u pos_s then
+                                t0 = pos_s
+                                t0 -= a3
+                                movi @t1, ZSTD_MAX_WINDOW_SZ
+                                if t0 <=u t1 then
+                                    t1:32 = mem32[src_s + a3]
+                                    if t1 == a0 then
+                                        a4 = 1
+                                    end
+                                end
+                            end
+                        end
+
+                        if a4 == 0 then
+                            pos_s += 1
+                            continue
+                        end
+
+                        // Extend match forward up to blk_end
+                        mem64[stack + frame.m_pos] = a3
+                        a2 = 4
+                        a4 = mem64[stack + frame.blk_end]
+                        a4 -= pos_s             // max possible match length
+                        while a2 <u a4 do
+                            t0 = a3
+                            t0 += a2
+                            t0 = mem8[src_s + t0]
+                            t1 = pos_s
+                            t1 += a2
+                            t1 = mem8[src_s + t1]
+                            if t0 ~= t1 then
+                                break
+                            end
+                            a2 += 1
+                        end
+                        mem64[stack + frame.m_len] = a2
+
+                        // Copy literals [anch_v .. pos_s) into lit_buf
+                        a0 = mem64[stack + frame.anch_v]
+                        a1 = pos_s
+                        a1 -= a0                // lit_len
+                        movi @a4, ZSTD_ENC_OFF_LIT_BUF
+                        a4 += sc_s
+                        t0 = mem64[stack + frame.lit_cnt]
+                        a4 += t0
+                        t1 = 0
+                        while t1 <u a1 do
+                            a3 = a0
+                            a3 += t1
+                            a3 = mem8[src_s + a3]
+                            mem8[a4 + t1] = a3
+                            t1 += 1
+                        end
+                        t0 += a1
+                        mem64[stack + frame.lit_cnt] = t0
+
+                        // Record sequence: lit_len:u16 | (match_len:u16 << 16) | ((dist + 3):u32 << 32)
+                        a3 = pos_s
+                        t0 = mem64[stack + frame.m_pos]
+                        a3 -= t0
+                        a3 += 3                 // raw_off = dist + 3 (explicit, no repeat-offset dependency!)
+                        a3 <<= 32
+                        a2 = mem64[stack + frame.m_len]
+                        a2 <<= 16
+                        a3 |= a2
+                        a3 |= a1                // lit_len
+                        movi @a4, ZSTD_ENC_OFF_SEQ_BUF
+                        a4 += sc_s
+                        t0 = mem64[stack + frame.seq_cnt]
+                        t1 = t0
+                        t1 <<= 3
+                        mem64[a4 + t1] = a3
+                        t0 += 1
+                        mem64[stack + frame.seq_cnt] = t0
+
+                        // Advance pos_s += match_len and set anch_v = pos_s
+                        a2 = mem64[stack + frame.m_len]
+                        pos_s += a2
+                        mem64[stack + frame.anch_v] = pos_s
+                    end
+                end
+
+                // Copy trailing literals [anch_v .. blk_end) into lit_buf
+                a0 = mem64[stack + frame.anch_v]
+                a1 = mem64[stack + frame.blk_end]
+                a1 -= a0
+                if a1 ~= 0 then
+                    movi @a4, ZSTD_ENC_OFF_LIT_BUF
+                    a4 += sc_s
+                    t0 = mem64[stack + frame.lit_cnt]
+                    a4 += t0
+                    t1 = 0
+                    while t1 <u a1 do
+                        a3 = a0
+                        a3 += t1
+                        a3 = mem8[src_s + a3]
+                        mem8[a4 + t1] = a3
+                        t1 += 1
+                    end
+                    t0 += a1
+                    mem64[stack + frame.lit_cnt] = t0
+                end
+
+                // 3. Try emitting Compressed block if seq_cnt > 0; fallback to Raw if not smaller!
+                t0 = 0
+                mem64[stack + frame.comp_ok] = t0
+                a2 = mem64[stack + frame.seq_cnt]
+                if a2 ~= 0 then
+                    // Trial budget = min(dend_s, dcur_s + 3 + blk_len - 1) so compressed MUST beat Raw!
+                    a3 = dcur_s
+                    a3 += 3
+                    t0 = mem64[stack + frame.blk_len]
+                    a3 += t0
+                    a3 -= 1
+                    if a3 >u dend_s then
+                        a3 = dend_s
+                    end
+                    a4 = dcur_s
+                    a4 += 3                 // payload start after 3-byte block header
+                    if a4 <u a3 then
+                        // Init bitstream writer struct with trial budget
+                        mem64[sc_s + ZstdEncState.bw_cur]  = a4
+                        mem64[sc_s + ZstdEncState.bw_end]  = a3
+                        t0 = 0
+                        mem64[sc_s + ZstdEncState.bw_acc]  = t0
+                        mem64[sc_s + ZstdEncState.bw_bits] = t0
+                        mem64[sc_s + ZstdEncState.bw_err]  = t0
+
+                        // 3a. Emit Raw Literals Section (header 1/2/3B + lit_cnt bytes)
+                        a0 = mem64[stack + frame.lit_cnt]
+                        if a0 <u 32 then
+                            t0 = a0
+                            t0 <<= 3            // type=0 (Raw), size_fmt=0
+                            mem8[a4] = t0
+                            a4 += 1
+                        else
+                            movi @t1, 4096
+                            if a0 <u t1 then
+                                t0 = a3
+                                t0 -= a4
+                                if t0 <u 2 then
+                                    t1 = 1
+                                    mem64[sc_s + ZstdEncState.bw_err] = t1
+                                else
+                                    t0 = a0
+                                    t0 <<= 4
+                                    t0 |= 0x04      // type=0, size_fmt=1 (2B)
+                                    mem8[a4 + 0] = t0
+                                    t0 >>= 8
+                                    mem8[a4 + 1] = t0
+                                    a4 += 2
+                                end
+                            else
+                                t0 = a3
+                                t0 -= a4
+                                if t0 <u 3 then
+                                    t1 = 1
+                                    mem64[sc_s + ZstdEncState.bw_err] = t1
+                                else
+                                    t0 = a0
+                                    t0 <<= 4
+                                    t0 |= 0x0c      // type=0, size_fmt=3 (3B)
+                                    mem8[a4 + 0] = t0
+                                    t0 >>= 8
+                                    mem8[a4 + 1] = t0
+                                    t0 >>= 8
+                                    mem8[a4 + 2] = t0
+                                    a4 += 3
+                                end
+                            end
+                        end
+
+                        t0 = mem64[sc_s + ZstdEncState.bw_err]
+                        if t0 == 0 then
+                            t1 = a3
+                            t1 -= a4
+                            if a0 >u t1 then
+                                t1 = 1
+                                mem64[sc_s + ZstdEncState.bw_err] = t1
+                            else
+                                movi @a5, ZSTD_ENC_OFF_LIT_BUF
+                                a5 += sc_s
+                                t0 = 0
+                                while t0 <u a0 do
+                                    t1 = mem8[a5 + t0]
+                                    mem8[a4 + t0] = t1
+                                    t0 += 1
+                                end
+                                a4 += a0
+                            end
+                        end
+
+                        // 3b. Emit Sequences Header (Number_of_Sequences + Compression_Modes = 0x00)
+                        t0 = mem64[sc_s + ZstdEncState.bw_err]
+                        if t0 == 0 then
+                            a0 = mem64[stack + frame.seq_cnt]
+                            t1 = a3
+                            t1 -= a4
+                            if t1 <u 4 then
+                                t1 = 1
+                                mem64[sc_s + ZstdEncState.bw_err] = t1
+                            else
+                                if a0 <u 128 then
+                                    mem8[a4] = a0
+                                    a4 += 1
+                                else
+                                    t0 = a0
+                                    t0 >>= 8
+                                    t0 += 128
+                                    mem8[a4 + 0] = t0
+                                    mem8[a4 + 1] = a0
+                                    a4 += 2
+                                end
+                                t0 = 0          // Compression_Modes = 0x00 (all Predefined FSE!)
+                                mem8[a4] = t0
+                                a4 += 1
+                                mem64[sc_s + ZstdEncState.bw_cur] = a4
+                            end
+                        end
+
+                        // 3c. Reverse-encode sequences N-1 .. 0 using Predefined-FSE row inversion!
+                        t0 = mem64[sc_s + ZstdEncState.bw_err]
+                        if t0 == 0 then
+                            a0 = mem64[stack + frame.seq_cnt]
+                            a0 -= 1
+                            mem64[stack + frame.seq_i] = a0
+
+                            while a0 >=s 0 do
+                                // Unpack seq_buf[seq_i]
+                                movi @a4, ZSTD_ENC_OFF_SEQ_BUF
+                                a4 += sc_s
+                                t0 = a0
+                                t0 <<= 3
+                                a5 = mem64[a4 + t0]
+                                t0 = a5
+                                t0 &= 0xffff
+                                mem64[stack + frame.ll_v] = t0
+                                t0 = a5
+                                t0 >>= 16
+                                t0 &= 0xffff
+                                mem64[stack + frame.ml_v] = t0
+                                t0 = a5
+                                t0 >>= 32
+                                mem64[stack + frame.of_v] = t0
+
+                                // Compute codes: ll_c, ml_c, of_c
+                                a0 = mem64[stack + frame.ll_v]
+                                invoke _zstd_ll_code
+                                mem64[stack + frame.ll_c] = r0
+
+                                a0 = mem64[stack + frame.ml_v]
+                                invoke _zstd_ml_code
+                                mem64[stack + frame.ml_c] = r0
+
+                                a0 = mem64[stack + frame.of_v]
+                                invoke _zstd_highbit32
+                                mem64[stack + frame.of_c] = r0
+
+                                // Last sequence (seq_i == seq_cnt - 1): init FSE states (0 bits)
+                                // Earlier sequences: emit inverse transitions in order OF, ML, LL!
+                                t0 = mem64[stack + frame.seq_i]
+                                t1 = mem64[stack + frame.seq_cnt]
+                                t1 -= 1
+                                if t0 == t1 then
+                                    movi @a0, ZSTD_ENC_OFF_FSE_LL
+                                    a0 += sc_s
+                                    a1 = 64
+                                    a2 = mem64[stack + frame.ll_c]
+                                    invoke _zstd_fse_enc_init
+                                    mem64[stack + frame.st_ll] = r0
+
+                                    movi @a0, ZSTD_ENC_OFF_FSE_OF
+                                    a0 += sc_s
+                                    a1 = 32
+                                    a2 = mem64[stack + frame.of_c]
+                                    invoke _zstd_fse_enc_init
+                                    mem64[stack + frame.st_of] = r0
+
+                                    movi @a0, ZSTD_ENC_OFF_FSE_ML
+                                    a0 += sc_s
+                                    a1 = 64
+                                    a2 = mem64[stack + frame.ml_c]
+                                    invoke _zstd_fse_enc_init
+                                    mem64[stack + frame.st_ml] = r0
+                                else
+                                    // Transition OF
+                                    movi @a0, ZSTD_ENC_OFF_FSE_OF
+                                    a0 += sc_s
+                                    a1 = 32
+                                    a2 = mem64[stack + frame.of_c]
+                                    a3 = mem64[stack + frame.st_of]
+                                    a4 = sc_s
+                                    invoke _zstd_fse_enc_step
+                                    mem64[stack + frame.st_of] = r0
+
+                                    // Transition ML
+                                    movi @a0, ZSTD_ENC_OFF_FSE_ML
+                                    a0 += sc_s
+                                    a1 = 64
+                                    a2 = mem64[stack + frame.ml_c]
+                                    a3 = mem64[stack + frame.st_ml]
+                                    a4 = sc_s
+                                    invoke _zstd_fse_enc_step
+                                    mem64[stack + frame.st_ml] = r0
+
+                                    // Transition LL
+                                    movi @a0, ZSTD_ENC_OFF_FSE_LL
+                                    a0 += sc_s
+                                    a1 = 64
+                                    a2 = mem64[stack + frame.ll_c]
+                                    a3 = mem64[stack + frame.st_ll]
+                                    a4 = sc_s
+                                    invoke _zstd_fse_enc_step
+                                    mem64[stack + frame.st_ll] = r0
+                                end
+
+                                // Emit extra bits in exact reverse-of-decode order: LL, ML, OF!
+                                // 1. LL extra
+                                a4 = mem64[stack + frame.ll_c]
+                                addr.near @a5, _zstd_ll_bits
+                                a2 = mem8[a5 + a4]
+                                if a2 ~= 0 then
+                                    a4 <<= 2
+                                    addr.near @a5, _zstd_ll_base
+                                    t0:32 = mem32[a5 + a4]
+                                    a1 = mem64[stack + frame.ll_v]
+                                    a1 -= t0
+                                    a0 = sc_s
+                                    invoke _zstd_bw_put
+                                end
+
+                                // 2. ML extra
+                                a4 = mem64[stack + frame.ml_c]
+                                addr.near @a5, _zstd_ml_bits
+                                a2 = mem8[a5 + a4]
+                                if a2 ~= 0 then
+                                    a4 <<= 2
+                                    addr.near @a5, _zstd_ml_base
+                                    t0:32 = mem32[a5 + a4]
+                                    a1 = mem64[stack + frame.ml_v]
+                                    a1 -= t0
+                                    a0 = sc_s
+                                    invoke _zstd_bw_put
+                                end
+
+                                // 3. OF extra: low `of_c` bits of `of_v`
+                                a2 = mem64[stack + frame.of_c]
+                                if a2 ~= 0 then
+                                    a0 = 1
+                                    a1 = a2
+                                    invoke _zstd_shl
+                                    r0 -= 1
+                                    a1 = mem64[stack + frame.of_v]
+                                    a1 &= r0
+                                    a2 = mem64[stack + frame.of_c]
+                                    a0 = sc_s
+                                    invoke _zstd_bw_put
+                                end
+
+                                t0 = mem64[sc_s + ZstdEncState.bw_err]
+                                if t0 ~= 0 then
+                                    break
+                                end
+
+                                a0 = mem64[stack + frame.seq_i]
+                                a0 -= 1
+                                mem64[stack + frame.seq_i] = a0
+                            end
+
+                            // Flush initial decoder states in reverse-of-decode order: ML (6b), OF (5b), LL (6b), then sentinel '1' (1b)!
+                            t0 = mem64[sc_s + ZstdEncState.bw_err]
+                            if t0 == 0 then
+                                a0 = sc_s
+                                a1 = mem64[stack + frame.st_ml]
+                                a2 = 6
+                                invoke _zstd_bw_put
+
+                                a0 = sc_s
+                                a1 = mem64[stack + frame.st_of]
+                                a2 = 5
+                                invoke _zstd_bw_put
+
+                                a0 = sc_s
+                                a1 = mem64[stack + frame.st_ll]
+                                a2 = 6
+                                invoke _zstd_bw_put
+
+                                a0 = sc_s
+                                a1 = 1
+                                a2 = 1
+                                invoke _zstd_bw_put
+
+                                // Pad remaining partial byte (if bw_bits > 0)
+                                t1 = mem64[sc_s + ZstdEncState.bw_bits]
+                                if t1 ~= 0 then
+                                    a4 = mem64[sc_s + ZstdEncState.bw_cur]
+                                    a5 = mem64[sc_s + ZstdEncState.bw_end]
+                                    if a4 <u a5 then
+                                        t0 = mem64[sc_s + ZstdEncState.bw_acc]
+                                        mem8[a4] = t0
+                                        a4 += 1
+                                        mem64[sc_s + ZstdEncState.bw_cur] = a4
+                                    else
+                                        t0 = 1
+                                        mem64[sc_s + ZstdEncState.bw_err] = t0
+                                    end
+                                end
+                            end
+
+                            // Commit Compressed block if no overflow!
+                            t0 = mem64[sc_s + ZstdEncState.bw_err]
+                            if t0 == 0 then
+                                a4 = mem64[sc_s + ZstdEncState.bw_cur]
+                                t1 = a4
+                                t1 -= dcur_s
+                                t1 -= 3         // compressed payload size
+                                t1 <<= 3
+                                t1 |= 4         // Block_Type = 2 (Compressed)
+                                t0 = mem64[stack + frame.last_f]
+                                t1 |= t0
+                                mem8[dcur_s + 0] = t1
+                                t1 >>= 8
+                                mem8[dcur_s + 1] = t1
+                                t1 >>= 8
+                                mem8[dcur_s + 2] = t1
+                                dcur_s = a4
+                                t0 = 1
+                                mem64[stack + frame.comp_ok] = t0
+                            end
+                        end
+                    end
+                end
+
+                // 4. Raw block fallback if Compressed wasn't smaller
+                t0 = mem64[stack + frame.comp_ok]
+                if t0 == 0 then
+                    a2 = mem64[stack + frame.blk_len]
+                    t0 = dend_s
+                    t0 -= dcur_s
+                    t1 = a2
+                    t1 += 3
+                    if t1 >u t0 then
+                        r0 = 0
+                        movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                        goto .zc_done
+                    end
+                    t1 = a2
+                    t1 <<= 3                // Block_Type = 0 (Raw)
+                    t0 = mem64[stack + frame.last_f]
+                    t1 |= t0
+                    mem8[dcur_s + 0] = t1
+                    t1 >>= 8
+                    mem8[dcur_s + 1] = t1
+                    t1 >>= 8
+                    mem8[dcur_s + 2] = t1
+                    dcur_s += 3
+
+                    a3 = mem64[stack + frame.blk_pos]
+                    t0 = 0
+                    while t0 <u a2 do
+                        a4 = a3
+                        a4 += t0
+                        t1 = mem8[src_s + a4]
+                        mem8[dcur_s + t0] = t1
+                        t0 += 1
+                    end
+                    dcur_s += a2
+                end
+
+                pos_s = mem64[stack + frame.blk_pos]
+                t0 = mem64[stack + frame.blk_len]
+                pos_s += t0
+            end
+
+        .zc_checksum:
+            // Append 4-byte LE XXH64(seed=0) Content_Checksum
+            t0 = dend_s
+            t0 -= dcur_s
+            if t0 <u 4 then
+                r0 = 0
+                movi @r1, ZSTD_ERR_DST_TOO_SMALL
+                goto .zc_done
+            end
+            a0 = src_s
+            a1 = slen_s
+            invoke _zstd_xxh64
+            mem32[dcur_s] = r0:32
+            dcur_s += 4
+
+            r0 = dcur_s
+            t0 = mem64[stack + frame.dbase]
+            r0 -= t0
+            r1 = ZSTD_OK
+        .zc_done:
         end
         ret
     end
