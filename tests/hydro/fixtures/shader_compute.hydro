@@ -1,0 +1,75 @@
+// tests/hydro/fixtures/shader_compute.hydro — Hydro First-Class GPU Compute Shaders
+// Exercises: shader compute, local=(lx,ly,lz), max_vregs, shared, uniform, readonly/writeonly buffer,
+// global_id/local_id/wg_id, u32/i32/f32 ALU, as casts, if/else, while, barrier(),
+// shared CPU/GPU helper inlining, and `lbl: emit <shader> as gpu.target` inside `region`.
+
+// Shared CPU/GPU value-only helper function (inlined into shader vreg stream!)
+region host
+function xor_pixel(x: u32, y: u32): u32
+    local r: u32 = x & 0xff
+    local g: u32 = (y & 0xff) << 8
+    local b: u32 = ((x ^ y) & 0xff) << 16
+    return r | g | b | 0xff000000
+end
+end
+
+// 1. u32 XOR/gradient compute shader with helper inlining, uniform, writeonly buffer, if/else
+shader compute xor_rgba, local=(8, 8, 1), max_vregs=24
+    uniform width: u32 @ 0
+    uniform height: u32 @ 1
+    buffer writeonly dst: [u32] @ 0
+
+    local gx: u32 = global_id.x
+    local gy: u32 = global_id.y
+    if gx < width then
+        if gy < height then
+            local idx: u32 = gy * width + gx
+            local px: u32 = xor_pixel(gx, gy)
+            dst[idx] = px
+        end
+    end
+end
+
+// 2. f32 vector-add/scale compute shader with readonly/writeonly buffers, while, if/else,
+//    as casts, unary fneg, shared=256, barrier(), and max_vregs=24
+shader compute vec_scale, local=(64, 1, 1), max_vregs=24, shared=256
+    uniform count: u32 @ 0
+    uniform scale: f32 @ 1
+    uniform iters: u32 @ 2
+    buffer readonly src_a: [f32] @ 0
+    buffer readonly src_b: [f32] @ 1
+    buffer writeonly out_buf: [f32] @ 2
+
+    local tid: u32 = global_id.x
+    local lid: u32 = local_id.x
+    if tid < count then
+        local a: f32 = src_a[tid]
+        local b: f32 = src_b[tid]
+        local acc: f32 = (a + b) * scale
+
+        // Counted while loop accumulating scaled steps
+        local i: u32 = 0
+        while i < iters do
+            local step: f32 = (i as f32) * 0.25
+            acc = acc + step
+            i += 1
+        end
+
+        // Negate negative-indexed odd local threads as an f32 branch/fneg test
+        local zero: f32 = 0.0
+        if acc < zero then
+            acc = -acc
+        else
+            local bonus: f32 = (lid as f32) * 0.5
+            acc = acc + bonus
+        end
+
+        barrier()
+        out_buf[tid] = acc
+    end
+end
+
+region shaders
+    sh_xor:  emit xor_rgba as gpu.target
+    sh_fadd: emit vec_scale as gpu.target
+end

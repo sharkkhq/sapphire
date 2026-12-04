@@ -4667,6 +4667,31 @@ p1a_list:
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
                 end
+            elseif s_kind == defs.NK_SHADER_DECL then
+                a0 = mem64[s_np + defs.AstNode.ptr]
+                a1 = mem64[s_np + defs.AstNode.len]
+                a2 = 0
+                invoke lookup_sym_in_scope
+                if r0 ~= 0 then
+                    a0:32 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, m_dup_top
+                    invoke sys.diag_err
+                else
+                    a0 = defs.SYMK_SHADER
+                    a1 = 0
+                    a2 = mem64[s_np + defs.AstNode.ptr]
+                    a3 = mem64[s_np + defs.AstNode.len]
+                    a4:32 = mem32[s_np + defs.AstNode.line]
+                    invoke alloc_sym
+                    if r0 ~= 0 then
+                        mem32[s_np + defs.AstNode.d] = r0:32
+                        a0 := r0
+                        invoke sym_ptr
+                        t0 = defs.TY_ID_VOID
+                        mem32[r0 + defs.Sym.type_id] = t0:32
+                        mem32[r0 + defs.Sym.node_id] = s_cur:32
+                    end
+                end
             end
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
@@ -5106,6 +5131,12 @@ p1c_list:
                         mem32[s_np + defs.AstNode.d] = s_tmp:32
                     end
                 end
+            elseif s_kind == defs.NK_SHADER_DECL then
+                a0 := s_cur
+                invoke sh.check_shader_header
+            elseif s_kind == defs.NK_SHADER_EMIT then
+                a0 := s_cur
+                invoke sh.check_shader_emit
             elseif s_kind == defs.NK_CONST_DECL then
                 s_tmp = 0
                 a0:32 = mem32[s_np + defs.AstNode.a]
@@ -5250,6 +5281,12 @@ p2_list:
                     a0:32 = mem32[s_np + defs.AstNode.c]
                     invoke p2_list
                 end
+                s_cur:32 = mem32[s_np + defs.AstNode.next]
+                goto .loop
+            end
+            if s_kind == defs.NK_SHADER_DECL then
+                a0 := s_cur
+                invoke sh.check_shader_body
                 s_cur:32 = mem32[s_np + defs.AstNode.next]
                 goto .loop
             end

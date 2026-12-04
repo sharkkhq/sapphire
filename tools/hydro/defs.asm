@@ -219,11 +219,22 @@ NK_EMIT_DECL    = 10    // ptr/len = alias name, a = region NK_IDENT node, d = m
 NK_REGION_DECL  = 11    // ptr/len = region name, a = first child decl (linked via .next)
 NK_ENUM_DECL    = 12    // ptr/len = name, a = underlying_ty_node, b = first NK_ENUM_VARIANT, d = sym_id
 NK_ENUM_VARIANT = 13    // ptr/len = name, a = opt init_expr (0=auto), val = computed value, d = sym_id
+NK_SHADER_DECL  = 14    // ptr/len = name, a = first NK_SHADER_BIND, b = body NK_BLOCK, c = NK_SHADER_META, d = sym_id, val = num_locals
+NK_SHADER_BIND  = 15    // ptr/len = name, op = SHB_*, flags = SHB_READONLY|WRITEONLY, a = elem ty_node, b = slot expr, val = slot, d = sym_id
 
 // Type AST nodes
 NK_TY_NAME      = 16    // ptr/len = type name ("u64", "bool", "Arena", ...)
 NK_TY_PTR       = 17    // a = pointee type node, flags & NFLG_CONST_PTR
 NK_TY_ARRAY     = 18    // a = elem type node, b = length const expr
+NK_SHADER_META  = 19    // a = lx, b = ly, c = lz, d = max_vregs, op = shared_bytes, flags = SHM_*
+NK_SHADER_EMIT  = 20    // ptr/len = opt label, a = shader NK_IDENT, b = target NK_IDENT, d = shader sym_id, op = 1 if gpu.target
+
+SHB_UNIFORM     = 1
+SHB_BUFFER      = 2
+SHB_READONLY    = 1
+SHB_WRITEONLY   = 2
+SHM_HAS_MAX_VREGS = 1
+SHM_HAS_SHARED    = 2
 
 // Statement AST nodes
 NK_BLOCK        = 32    // a = first stmt (linked via .next)
@@ -363,6 +374,9 @@ SYMK_IMPORT_FUNC = 8    // imported .asm function (slot = mod sym_id, node_id = 
 SYMK_ENUM        = 9    // enum declaration (type_id = enum tid, val = head of SYMK_METHOD list)
 SYMK_ENUM_VAR    = 10   // enum variant (type_id = enum tid, val = int value, next_field = next variant)
 SYMK_METHOD      = 11   // method on struct/enum (slot = owner type sym_id, next_field = next method)
+SYMK_SHADER      = 12   // GPU shader declaration (node_id = NK_SHADER_DECL)
+SYMK_SH_UNIFORM  = 13   // shader uniform binding (type_id = u32|i32|f32, slot = 0..63)
+SYMK_SH_BUFFER   = 14   // shader buffer binding (type_id = elem u32|i32|f32, slot = 0..3, flags = SHB_READONLY|WRITEONLY)
 
 SFLG_EXPORT_C   = 1
 SFLG_EXTERN_C   = 2

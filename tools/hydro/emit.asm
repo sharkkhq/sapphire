@@ -4532,6 +4532,9 @@ emit_region_p1:
                 elseif kind == defs.NK_STRUCT_DECL then
                     a0 := s_cur
                     invoke emit_struct
+                elseif kind == defs.NK_SHADER_DECL then
+                    a0 := s_cur
+                    invoke sh.emit_shader
                 elseif kind == defs.NK_FUNC_DECL then
                     body = mem32[s_np + defs.AstNode.c]
                     if body ~= 0 then
@@ -4587,6 +4590,9 @@ emit_region_p2:
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
                     invoke emit_emit_decl
+                elseif kind == defs.NK_SHADER_EMIT then
+                    a0 := s_cur
+                    invoke sh.emit_shader_emit
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then
@@ -4738,6 +4744,12 @@ emit_top_list:
                 elseif kind == defs.NK_EMIT_DECL then
                     a0 := s_cur
                     invoke emit_emit_decl
+                elseif kind == defs.NK_SHADER_DECL then
+                    a0 := s_cur
+                    invoke sh.emit_shader
+                elseif kind == defs.NK_SHADER_EMIT then
+                    a0 := s_cur
+                    invoke sh.emit_shader_emit
                 elseif kind == defs.NK_REGION_DECL then
                     a0 := s_cur
                     invoke emit_region

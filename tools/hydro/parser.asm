@@ -174,6 +174,18 @@ contract parse_func_decl
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract parse_shader_decl
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+contract parse_shader_emit_tail
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract parse_top_decl
     inputs    state
     outputs   abi.ret0
@@ -205,6 +217,15 @@ s_alignof:    byte "alignof", 0
 s_offsetof:   byte "offsetof", 0
 s_abi_c:      byte "c", 0
 s_abi_asm:    byte "asm", 0
+s_compute:    byte "compute", 0
+s_max_vregs:  byte "max_vregs", 0
+s_shared:     byte "shared", 0
+s_uniform:    byte "uniform", 0
+s_buffer:     byte "buffer", 0
+s_readonly:   byte "readonly", 0
+s_writeonly:  byte "writeonly", 0
+s_gpu:        byte "gpu", 0
+s_target:     byte "target", 0
 
 m_node_oom:   byte "AST node pool exhausted", 0
 m_depth:      byte "maximum parse recursion depth exceeded", 0
@@ -214,6 +235,13 @@ m_exp_expr:   byte "expected expression", 0
 m_exp_lparen: byte "expected '('", 0
 m_exp_rparen: byte "expected ')'", 0
 m_exp_rbrack: byte "expected ']'", 0
+m_exp_lbrack: byte "expected '['", 0
+m_exp_at:     byte "expected '@'", 0
+m_exp_compute: byte "expected 'compute' after 'shader'", 0
+m_exp_sh_loc: byte "shader compute requires local=(lx, ly, lz) clause", 0
+m_bad_sh_hdr: byte "unknown shader header clause", 0
+m_exp_emit:   byte "expected 'emit' after label ':'", 0
+m_exp_target: byte "expected 'target' after 'gpu.'", 0
 m_exp_rbrace: byte "expected '}'", 0
 m_exp_zero:   byte "expected '0' after '..'", 0
 m_exp_colon:  byte "expected ':'", 0
@@ -248,6 +276,10 @@ k_emit:       byte "EMIT_DECL", 0
 k_region:     byte "REGION_DECL", 0
 k_enum:       byte "ENUM_DECL", 0
 k_enum_var:   byte "ENUM_VARIANT", 0
+k_shader:     byte "SHADER_DECL", 0
+k_sh_bind:    byte "SHADER_BIND", 0
+k_sh_meta:    byte "SHADER_META", 0
+k_sh_emit:    byte "SHADER_EMIT", 0
 k_ty_name:    byte "TY_NAME", 0
 k_ty_ptr:     byte "TY_PTR", 0
 k_ty_arr:     byte "TY_ARRAY", 0
@@ -2653,10 +2685,512 @@ parse_func_decl:
         ret
     end
 
+// parse_shader_decl(line: arg0) -> node_id: ret0
+// Parses: shader compute <name>, local=(lx, ly, lz) [, max_vregs=N] [, shared=B]
+//           (uniform <name>: T @ slot | buffer [readonly|writeonly] <name>: [T] @ slot)*
+//           <stmts>
+//         end
+parse_shader_decl:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_line @ abi.s0, s_meta @ abi.s1, s_bhead @ abi.s2, s_btail @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, bptr: u64, blen: u64, bkind: u64, bflg: u64, bty: u64, bslot: u64, bline: u64, body: u64), align 16
+            s_line := a0
+            invoke enter_depth
+            if r0 == 0 then
+                goto .ret
+            end
+            invoke advance                      // consume 'shader'
+
+            // Expect contextual 'compute'
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_compute
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    invoke advance
+                    goto .got_stage
+                end
+            end
+            a0 := s_line
+            addr.near @a1, m_exp_compute
+            invoke sys.diag_err
+        .got_stage:
+
+            // Expect shader <name>
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                t1 = mem64[t0 + defs.Token.ptr]
+                mem64[stack + frame.nptr] = t1
+                t1:32 = mem32[t0 + defs.Token.len]
+                mem64[stack + frame.nlen] = t1
+                invoke advance
+            else
+                a0 := s_line
+                addr.near @a1, m_exp_ident
+                invoke sys.diag_err
+                t0 = 0
+                mem64[stack + frame.nptr] = t0
+                mem64[stack + frame.nlen] = t0
+            end
+
+            // Allocate NK_SHADER_META
+            a0 = defs.NK_SHADER_META
+            a1 := s_line
+            invoke alloc_node
+            s_meta := r0
+
+            // Parse comma-separated header clauses: local=(lx,ly,lz), max_vregs=N, shared=B
+        .hdr_loop:
+            invoke peek_kind
+            if r0 ~= defs.TK_COMMA then
+                goto .hdr_done
+            end
+            invoke advance                      // consume ','
+
+            // Check 'local' (reserved keyword KW_LOCAL!)
+            invoke peek_kw
+            if r0 == defs.KW_LOCAL then
+                invoke advance
+                a0 = defs.TK_EQ
+                addr.near @a1, m_exp_eq
+                invoke expect
+                a0 = defs.TK_LPAREN
+                addr.near @a1, m_exp_lparen
+                invoke expect
+                a0 = 1
+                invoke parse_expr
+                s_tmp := r0
+                if s_meta ~= 0 then
+                    a0 := s_meta
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_tmp:32
+                end
+                a0 = defs.TK_COMMA
+                addr.near @a1, m_exp_comma
+                invoke expect
+                a0 = 1
+                invoke parse_expr
+                s_tmp := r0
+                if s_meta ~= 0 then
+                    a0 := s_meta
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.b] = s_tmp:32
+                end
+                a0 = defs.TK_COMMA
+                addr.near @a1, m_exp_comma
+                invoke expect
+                a0 = 1
+                invoke parse_expr
+                s_tmp := r0
+                if s_meta ~= 0 then
+                    a0 := s_meta
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.c] = s_tmp:32
+                end
+                a0 = defs.TK_RPAREN
+                addr.near @a1, m_exp_rparen
+                invoke expect
+                goto .hdr_loop
+            end
+
+            // Check contextual identifiers: max_vregs / shared
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_max_vregs
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    invoke advance
+                    a0 = defs.TK_EQ
+                    addr.near @a1, m_exp_eq
+                    invoke expect
+                    a0 = 1
+                    invoke parse_expr
+                    s_tmp := r0
+                    if s_meta ~= 0 then
+                        a0 := s_meta
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.d] = s_tmp:32
+                        t0:32 = mem32[r0 + defs.AstNode.flags]
+                        t0 |= defs.SHM_HAS_MAX_VREGS
+                        mem32[r0 + defs.AstNode.flags] = t0:32
+                    end
+                    goto .hdr_loop
+                end
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_shared
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    invoke advance
+                    a0 = defs.TK_EQ
+                    addr.near @a1, m_exp_eq
+                    invoke expect
+                    a0 = 1
+                    invoke parse_expr
+                    s_tmp := r0
+                    if s_meta ~= 0 then
+                        a0 := s_meta
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.op] = s_tmp:32
+                        t0:32 = mem32[r0 + defs.AstNode.flags]
+                        t0 |= defs.SHM_HAS_SHARED
+                        mem32[r0 + defs.AstNode.flags] = t0:32
+                    end
+                    goto .hdr_loop
+                end
+            end
+            a0 := s_line
+            addr.near @a1, m_bad_sh_hdr
+            invoke sys.diag_err
+            invoke advance
+            goto .hdr_loop
+
+        .hdr_done:
+            if s_meta ~= 0 then
+                a0 := s_meta
+                invoke node_ptr
+                t0:32 = mem32[r0 + defs.AstNode.a]
+                if t0 == 0 then
+                    a0 := s_line
+                    addr.near @a1, m_exp_sh_loc
+                    invoke sys.diag_err
+                end
+            end
+
+            // Parse contextual binding clauses: uniform / buffer
+            s_bhead = 0
+            s_btail = 0
+        .bind_loop:
+            invoke skip_semis
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 ~= defs.TK_IDENT then
+                goto .bind_done
+            end
+            t1:32 = mem32[t0 + defs.Token.line]
+            mem64[stack + frame.bline] = t1
+
+            // Check 'uniform'
+            a0 = mem64[t0 + defs.Token.ptr]
+            a1:32 = mem32[t0 + defs.Token.len]
+            addr.near @a2, s_uniform
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                invoke advance
+                t0 = defs.SHB_UNIFORM
+                mem64[stack + frame.bkind] = t0
+                t0 = 0
+                mem64[stack + frame.bflg] = t0
+
+                // <name>
+                invoke cur_tok
+                t0 := r0
+                t1:32 = mem32[t0 + defs.Token.kind]
+                if t1 == defs.TK_IDENT then
+                    t1 = mem64[t0 + defs.Token.ptr]
+                    mem64[stack + frame.bptr] = t1
+                    t1:32 = mem32[t0 + defs.Token.len]
+                    mem64[stack + frame.blen] = t1
+                    invoke advance
+                else
+                    a0 = mem64[stack + frame.bline]
+                    addr.near @a1, m_exp_ident
+                    invoke sys.diag_err
+                    t0 = 0
+                    mem64[stack + frame.bptr] = t0
+                    mem64[stack + frame.blen] = t0
+                end
+                a0 = defs.TK_COLON
+                addr.near @a1, m_exp_colon
+                invoke expect
+                invoke parse_type
+                mem64[stack + frame.bty] = r0
+                a0 = defs.TK_AT
+                addr.near @a1, m_exp_at
+                invoke expect
+                a0 = 1
+                invoke parse_expr
+                mem64[stack + frame.bslot] = r0
+                goto .bind_emit
+            end
+
+            // Check 'buffer'
+            invoke cur_tok
+            t0 := r0
+            a0 = mem64[t0 + defs.Token.ptr]
+            a1:32 = mem32[t0 + defs.Token.len]
+            addr.near @a2, s_buffer
+            invoke sys.streq_cstr
+            if r0 == 0 then
+                goto .bind_done
+            end
+            invoke advance
+            t0 = defs.SHB_BUFFER
+            mem64[stack + frame.bkind] = t0
+            t0 = 0
+            mem64[stack + frame.bflg] = t0
+
+            // Optional readonly | writeonly
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_readonly
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = defs.SHB_READONLY
+                    mem64[stack + frame.bflg] = t0
+                    invoke advance
+                else
+                    invoke cur_tok
+                    t0 := r0
+                    a0 = mem64[t0 + defs.Token.ptr]
+                    a1:32 = mem32[t0 + defs.Token.len]
+                    addr.near @a2, s_writeonly
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 = defs.SHB_WRITEONLY
+                        mem64[stack + frame.bflg] = t0
+                        invoke advance
+                    end
+                end
+            end
+
+            // <name>
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                t1 = mem64[t0 + defs.Token.ptr]
+                mem64[stack + frame.bptr] = t1
+                t1:32 = mem32[t0 + defs.Token.len]
+                mem64[stack + frame.blen] = t1
+                invoke advance
+            else
+                a0 = mem64[stack + frame.bline]
+                addr.near @a1, m_exp_ident
+                invoke sys.diag_err
+                t0 = 0
+                mem64[stack + frame.bptr] = t0
+                mem64[stack + frame.blen] = t0
+            end
+            a0 = defs.TK_COLON
+            addr.near @a1, m_exp_colon
+            invoke expect
+            a0 = defs.TK_LBRACK
+            addr.near @a1, m_exp_lbrack
+            invoke expect
+            invoke parse_type
+            mem64[stack + frame.bty] = r0
+            a0 = defs.TK_RBRACK
+            addr.near @a1, m_exp_rbrack
+            invoke expect
+            a0 = defs.TK_AT
+            addr.near @a1, m_exp_at
+            invoke expect
+            a0 = 1
+            invoke parse_expr
+            mem64[stack + frame.bslot] = r0
+
+        .bind_emit:
+            a0 = defs.NK_SHADER_BIND
+            a1 = mem64[stack + frame.bline]
+            invoke alloc_node
+            s_tmp := r0
+            if s_tmp ~= 0 then
+                a0 := s_tmp
+                invoke node_ptr
+                t0 = mem64[stack + frame.bkind]
+                mem32[r0 + defs.AstNode.op] = t0:32
+                t0 = mem64[stack + frame.bflg]
+                mem32[r0 + defs.AstNode.flags] = t0:32
+                t0 = mem64[stack + frame.bty]
+                mem32[r0 + defs.AstNode.a] = t0:32
+                t0 = mem64[stack + frame.bslot]
+                mem32[r0 + defs.AstNode.b] = t0:32
+                t0 = mem64[stack + frame.bptr]
+                mem64[r0 + defs.AstNode.ptr] = t0
+                t0 = mem64[stack + frame.blen]
+                mem64[r0 + defs.AstNode.len] = t0
+                if s_bhead == 0 then
+                    s_bhead := s_tmp
+                    s_btail := s_tmp
+                else
+                    a0 := s_btail
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.next] = s_tmp:32
+                    s_btail := s_tmp
+                end
+            end
+            goto .bind_loop
+
+        .bind_done:
+            invoke parse_block
+            mem64[stack + frame.body] = r0
+            a0 = defs.KW_END
+            addr.near @a1, m_exp_end
+            invoke expect_kw
+
+            a0 = defs.NK_SHADER_DECL
+            a1 := s_line
+            invoke alloc_node
+            s_tmp := r0
+            if s_tmp ~= 0 then
+                a0 := s_tmp
+                invoke node_ptr
+                mem32[r0 + defs.AstNode.a] = s_bhead:32
+                t0 = mem64[stack + frame.body]
+                mem32[r0 + defs.AstNode.b] = t0:32
+                mem32[r0 + defs.AstNode.c] = s_meta:32
+                t0 = mem64[stack + frame.nptr]
+                mem64[r0 + defs.AstNode.ptr] = t0
+                t0 = mem64[stack + frame.nlen]
+                mem64[r0 + defs.AstNode.len] = t0
+            end
+            invoke leave_depth
+            r0 := s_tmp
+        .ret:
+        end
+        ret
+    end
+
+// parse_shader_emit_tail(line: arg0, lbl_ptr: arg1, lbl_len: arg2, sh_ptr: arg3, sh_len: arg4) -> node_id: ret0
+// Called right after consuming 'as' in `[lbl:] emit <shader_name> as <target>`
+parse_shader_emit_tail:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_line @ abi.s0, s_sh @ abi.s1, s_tgt @ abi.s2, s_op @ abi.s3, s_nid @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(lptr: u64, llen: u64, sptr: u64, slen: u64, tptr: u64, tlen: u64), align 16
+            s_line := a0
+            mem64[stack + frame.lptr] = a1
+            mem64[stack + frame.llen] = a2
+            mem64[stack + frame.sptr] = a3
+            mem64[stack + frame.slen] = a4
+
+            // Parse target: <ident> or gpu.target
+            s_op = 0
+            s_tgt = 0
+            invoke cur_tok
+            t0 := r0
+            t1:32 = mem32[t0 + defs.Token.kind]
+            if t1 == defs.TK_IDENT then
+                t1 = mem64[t0 + defs.Token.ptr]
+                mem64[stack + frame.tptr] = t1
+                t1:32 = mem32[t0 + defs.Token.len]
+                mem64[stack + frame.tlen] = t1
+                invoke advance
+            else
+                a0 := s_line
+                addr.near @a1, m_exp_ident
+                invoke sys.diag_err
+                t0 = 0
+                mem64[stack + frame.tptr] = t0
+                mem64[stack + frame.tlen] = t0
+            end
+
+            invoke peek_kind
+            if r0 == defs.TK_DOT then
+                invoke advance
+                a0 = mem64[stack + frame.tptr]
+                a1 = mem64[stack + frame.tlen]
+                addr.near @a2, s_gpu
+                invoke sys.streq_cstr
+                if r0 == 0 then
+                    a0 := s_line
+                    addr.near @a1, m_exp_target
+                    invoke sys.diag_err
+                end
+                invoke cur_tok
+                t0 := r0
+                t1:32 = mem32[t0 + defs.Token.kind]
+                if t1 == defs.TK_IDENT then
+                    a0 = mem64[t0 + defs.Token.ptr]
+                    a1:32 = mem32[t0 + defs.Token.len]
+                    addr.near @a2, s_target
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        invoke advance
+                        s_op = 1
+                        goto .got_tgt
+                    end
+                end
+                a0 := s_line
+                addr.near @a1, m_exp_target
+                invoke sys.diag_err
+                goto .got_tgt
+            end
+
+            // Single-ident target
+            a0 = defs.NK_IDENT
+            a1 := s_line
+            invoke alloc_node
+            s_tgt := r0
+            if s_tgt ~= 0 then
+                a0 := s_tgt
+                invoke node_ptr
+                t0 = mem64[stack + frame.tptr]
+                mem64[r0 + defs.AstNode.ptr] = t0
+                t0 = mem64[stack + frame.tlen]
+                mem64[r0 + defs.AstNode.len] = t0
+            end
+
+        .got_tgt:
+            // Shader name ident node
+            a0 = defs.NK_IDENT
+            a1 := s_line
+            invoke alloc_node
+            s_sh := r0
+            if s_sh ~= 0 then
+                a0 := s_sh
+                invoke node_ptr
+                t0 = mem64[stack + frame.sptr]
+                mem64[r0 + defs.AstNode.ptr] = t0
+                t0 = mem64[stack + frame.slen]
+                mem64[r0 + defs.AstNode.len] = t0
+            end
+
+            a0 = defs.NK_SHADER_EMIT
+            a1 := s_line
+            invoke alloc_node
+            s_nid := r0
+            if s_nid ~= 0 then
+                a0 := s_nid
+                invoke node_ptr
+                mem32[r0 + defs.AstNode.a] = s_sh:32
+                mem32[r0 + defs.AstNode.b] = s_tgt:32
+                mem32[r0 + defs.AstNode.op] = s_op:32
+                t0 = mem64[stack + frame.lptr]
+                mem64[r0 + defs.AstNode.ptr] = t0
+                t0 = mem64[stack + frame.llen]
+                mem64[r0 + defs.AstNode.len] = t0
+            end
+            r0 := s_nid
+        end
+        ret
+    end
+
 // parse_top_decl() -> decl_id: ret0
 parse_top_decl:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_line @ abi.s0, s_a @ abi.s1, s_b @ abi.s2, s_c @ abi.s3, s_nid @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ptr: u64, len: u64, fptr: u64, flen: u64, fline: u64, fty: u64), align 16
@@ -3126,7 +3660,7 @@ parse_top_decl:
                 goto .ret
             end
 
-            // emit alias.region
+            // emit alias.region  |  emit shader_name as target
             if r0 == defs.KW_EMIT then
                 invoke advance
                 invoke cur_tok
@@ -3145,6 +3679,17 @@ parse_top_decl:
                     t0 = 0
                     mem64[stack + frame.ptr] = t0
                     mem64[stack + frame.len] = t0
+                end
+                invoke peek_kw
+                if r0 == defs.KW_AS then
+                    invoke advance
+                    a0 := s_line
+                    a1 = 0
+                    a2 = 0
+                    a3 = mem64[stack + frame.ptr]
+                    a4 = mem64[stack + frame.len]
+                    invoke parse_shader_emit_tail
+                    goto .ret
                 end
                 a0 = defs.TK_DOT
                 addr.near @a1, m_exp_dot
@@ -3304,6 +3849,67 @@ parse_top_decl:
                 goto .ret
             end
 
+            // shader compute <name>, local=(lx, ly, lz) ... end
+            if r0 == defs.KW_SHADER then
+                a0 := s_line
+                invoke parse_shader_decl
+                goto .ret
+            end
+
+            // <lbl>: emit <shader_name> as <target>
+            invoke peek_kind
+            if r0 == defs.TK_IDENT then
+                t0 = mem64[state + defs.State.tok_pos]
+                t0 += 1
+                t1 = mem64[state + defs.State.tok_cnt]
+                if t0 <u t1 then
+                    t0 <<= 6
+                    t1 = mem64[state + defs.State.toks]
+                    t0 += t1
+                    t1:32 = mem32[t0 + defs.Token.kind]
+                    if t1 == defs.TK_COLON then
+                        invoke cur_tok
+                        t0 := r0
+                        t1 = mem64[t0 + defs.Token.ptr]
+                        mem64[stack + frame.ptr] = t1
+                        t1:32 = mem32[t0 + defs.Token.len]
+                        mem64[stack + frame.len] = t1
+                        invoke advance                  // consume label
+                        invoke advance                  // consume ':'
+                        a0 = defs.KW_EMIT
+                        addr.near @a1, m_exp_emit
+                        invoke expect_kw
+                        invoke cur_tok
+                        t0 := r0
+                        t1:32 = mem32[t0 + defs.Token.kind]
+                        if t1 == defs.TK_IDENT then
+                            t1 = mem64[t0 + defs.Token.ptr]
+                            mem64[stack + frame.fptr] = t1
+                            t1:32 = mem32[t0 + defs.Token.len]
+                            mem64[stack + frame.flen] = t1
+                            invoke advance
+                        else
+                            a0 := s_line
+                            addr.near @a1, m_exp_ident
+                            invoke sys.diag_err
+                            t0 = 0
+                            mem64[stack + frame.fptr] = t0
+                            mem64[stack + frame.flen] = t0
+                        end
+                        a0 = defs.KW_AS
+                        addr.near @a1, m_exp_as
+                        invoke expect_kw
+                        a0 := s_line
+                        a1 = mem64[stack + frame.ptr]
+                        a2 = mem64[stack + frame.len]
+                        a3 = mem64[stack + frame.fptr]
+                        a4 = mem64[stack + frame.flen]
+                        invoke parse_shader_emit_tail
+                        goto .ret
+                    end
+                end
+            end
+
             a0 := s_line
             addr.near @a1, m_bad_top
             invoke sys.diag_err
@@ -3458,6 +4064,22 @@ kind_name:
         end
         if a0 == defs.NK_ENUM_VARIANT then
             addr.near @r0, k_enum_var
+            ret
+        end
+        if a0 == defs.NK_SHADER_DECL then
+            addr.near @r0, k_shader
+            ret
+        end
+        if a0 == defs.NK_SHADER_BIND then
+            addr.near @r0, k_sh_bind
+            ret
+        end
+        if a0 == defs.NK_SHADER_META then
+            addr.near @r0, k_sh_meta
+            ret
+        end
+        if a0 == defs.NK_SHADER_EMIT then
+            addr.near @r0, k_sh_emit
             ret
         end
         if a0 == defs.NK_TY_NAME then
