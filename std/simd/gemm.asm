@@ -7,8 +7,12 @@ if_arch x86
     bits 64
 end
 
+// hydro: function sgemm_nn(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
+// hydro: function sgemm_acc(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
+// hydro: function sgemv(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)
+// hydro: function q8_gemv(m: usize, n: usize, a_i8: *const i8, scales_f32: *const f32, x_f32: *const f32, y_f32: *f32)
+
 if_arch aarch64
-    // hydro: function sgemm_nn(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
     contract sgemm_nn
         inputs    x0, x1, x2, x3, x4, x5
         clobbers  x0, x3, x5, x6, x9..x12, v0..v2, flags
@@ -16,7 +20,6 @@ if_arch aarch64
         stack_net 0
     end
 
-    // hydro: function sgemm_acc(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
     contract sgemm_acc
         inputs    x0, x1, x2, x3, x4, x5
         clobbers  x0, x3, x5, x6, x9..x12, v0..v2, flags
@@ -24,7 +27,6 @@ if_arch aarch64
         stack_net 0
     end
 
-    // hydro: function sgemv(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)
     contract sgemv
         inputs    x0, x1, x2, x3, x4
         clobbers  x0, x2, x4, x9..x10, v0..v2, flags
@@ -32,7 +34,6 @@ if_arch aarch64
         stack_net 0
     end
 
-    // hydro: function q8_gemv(m: usize, n: usize, a_i8: *const i8, scales_f32: *const f32, x_f32: *const f32, y_f32: *f32)
     contract q8_gemv
         inputs    x0, x1, x2, x3, x4, x5
         clobbers  x0, x2, x3, x5, x9..x11, v0..v3, flags
@@ -40,7 +41,6 @@ if_arch aarch64
         stack_net 0
     end
 elseif_arch x86_64
-    // hydro: function sgemm_nn(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
     contract sgemm_nn
         inputs    rdi, rsi, rdx, rcx, r8, r9
         clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
@@ -48,7 +48,6 @@ elseif_arch x86_64
         stack_net 0
     end
 
-    // hydro: function sgemm_acc(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
     contract sgemm_acc
         inputs    rdi, rsi, rdx, rcx, r8, r9
         clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
@@ -56,7 +55,6 @@ elseif_arch x86_64
         stack_net 0
     end
 
-    // hydro: function sgemv(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)
     contract sgemv
         inputs    rdi, rsi, rdx, rcx, r8
         clobbers  rdi, rdx, r8, r10, r11, xmm0..xmm2, flags
@@ -64,7 +62,6 @@ elseif_arch x86_64
         stack_net 0
     end
 
-    // hydro: function q8_gemv(m: usize, n: usize, a_i8: *const i8, scales_f32: *const f32, x_f32: *const f32, y_f32: *f32)
     contract q8_gemv
         inputs    rdi, rsi, rdx, rcx, r8, r9
         clobbers  rax, rdi, rdx, rcx, r9, r10, r11, xmm0..xmm2, flags
