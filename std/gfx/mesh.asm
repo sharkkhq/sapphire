@@ -279,8 +279,7 @@ mesh_sin_f32:
     adr x8, mesh_a64_consts
     ldr s1, [x8, 0]             // inv_2pi
     fmul s1, s0, s1
-    fcvtns w9, s1
-    scvtf s1, w9
+    frintn s1, s1
     ldr s2, [x8, 4]             // 2pi
     fmul s1, s1, s2
     fsub s0, s0, s1
