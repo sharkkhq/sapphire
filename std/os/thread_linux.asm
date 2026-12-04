@@ -27,6 +27,17 @@ end
 
 CLONE_THREAD_FLAGS = sys.CLONE_VM | sys.CLONE_FS | sys.CLONE_FILES | sys.CLONE_SIGHAND | sys.CLONE_THREAD | sys.CLONE_SYSVSEM | sys.CLONE_PARENT_SETTID | sys.CLONE_CHILD_CLEARTID
 
+// RwLock packed 64-bit state bitmasks
+RW_WLOCKED      = 0x8000000000000000
+RW_RWAITING     = 0x4000000000000000
+RW_WWAIT_ONE    = 0x0000000100000000
+RW_WWAIT_MSK    = 0x3fffffff00000000
+RW_READERS_MSK  = 0x00000000ffffffff
+RW_READ_BLOCK   = 0xbfffffff00000000    // WLOCKED | WWAIT_MSK (writer-preferring)
+RW_WRITE_BLOCK  = 0x80000000ffffffff    // WLOCKED | READERS_MSK
+RW_CLR_WLOCK    = 0x7fffffffffffffff    // ~RW_WLOCKED
+RW_CLR_WLOCK_RW = 0x3fffffffffffffff    // ~(RW_WLOCKED | RW_RWAITING)
+
 // ---- Synchronization Structs (caller-owned) ----
 
 // Futex sequence-counter condition variable (8 bytes, 4-byte aligned)
@@ -48,6 +59,19 @@ assert Barrier.SIZE    == 16
 assert Barrier.target  == 0
 assert Barrier.arrived == 4
 assert Barrier.epoch   == 8
+
+// Writer-preferring futex RwLock with packed 64-bit state and separate w_seq/r_seq futexes (16 bytes, align 8)
+// Non-recursive: acquiring rlock twice on the same thread may deadlock if a writer arrives in between.
+struct RwLock, layout=c
+    state: u64              // +0 bit63=WLOCKED, bit62=RWAITING, bits32..61=WWAITERS, bits0..31=READERS
+    w_seq: u32              // +8 futex word for waiting writers
+    r_seq: u32              // +12 futex word for waiting readers
+end
+assert RwLock.SIZE  == 16
+assert RwLock.ALIGN == 8
+assert RwLock.state == 0
+assert RwLock.w_seq == 8
+assert RwLock.r_seq == 12
 
 // ---- Callback Contract ----
 
@@ -167,6 +191,69 @@ contract barrier_wait
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 64
+    stack_net 0
+end
+
+// hydro: function rwlock_init(rw: *RwLock)
+contract rwlock_init
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function rwlock_try_rlock(rw: *RwLock): bool
+contract rwlock_try_rlock
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
+// hydro: function rwlock_rlock(rw: *RwLock)
+contract rwlock_rlock
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function rwlock_runlock(rw: *RwLock)
+contract rwlock_runlock
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 32
+    stack_net 0
+end
+
+// hydro: function rwlock_try_wlock(rw: *RwLock): bool
+contract rwlock_try_wlock
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
+// hydro: function rwlock_wlock(rw: *RwLock)
+contract rwlock_wlock
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function rwlock_wunlock(rw: *RwLock)
+contract rwlock_wunlock
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 48
     stack_net 0
 end
 
@@ -306,8 +393,9 @@ thread_join:
                 end
 
                 // Raw non-private FUTEX_WAIT(ctid_ptr, observed_tid, NULL)
-                a0 = ctid_s
+                // Assign a2 = res BEFORE a0 = ctid_s (res aliases a0 on aapcs64!)
                 a2 = res
+                a0 = ctid_s
                 a1 = sys.FUTEX_WAIT
                 if_arch x86
                     xor r10d, r10d
@@ -518,6 +606,364 @@ barrier_wait:
                     invoke sync.futex_wait
                 end
                 res = 0
+            end
+        end
+        ret
+    end
+
+// ---- RwLock (Writer-Preferring, Separate Reader/Writer Futexes) ----
+
+// rwlock_init(arg0=rw)
+rwlock_init:
+    do
+        let rw @ abi.arg0
+        let t0 @ abi.t0
+
+        if rw ~= 0 then
+            t0 = 0
+            mem64[rw + 0] = t0
+            mem64[rw + 8] = t0
+        end
+        ret
+    end
+
+// rwlock_try_rlock(arg0=rw) -> ret0=1 if acquired, 0 otherwise
+rwlock_try_rlock:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let rw_s @ abi.s0
+
+        if a0 == 0 then
+            res = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, align 16
+            rw_s = a0
+            res = 0
+            while rw_s ~= 0 do
+                a0 = rw_s
+                invoke atom.atomic_load_acq_u64
+
+                movi @t0, RW_READ_BLOCK
+                t1 = res
+                t1 &= t0
+                if t1 ~= 0 then
+                    res = 0
+                    break
+                end
+
+                movi @t0, RW_READERS_MSK
+                t1 = res
+                t1 &= t0
+                if t1 == t0 then
+                    res = 0
+                    break
+                end
+
+                a1 = res
+                a2 = res
+                a2 += 1
+                a0 = rw_s
+                invoke atom.atomic_cas_u64
+                if ok:32 ~= 0 then
+                    res = 1
+                    break
+                end
+            end
+        end
+        ret
+    end
+
+// rwlock_rlock(arg0=rw)
+rwlock_rlock:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let rw_s @ abi.s0, rseq_s @ abi.s1
+
+        if a0 == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            rw_s = a0
+            while rw_s ~= 0 do
+                // MUST sample r_seq BEFORE loading state to prevent lost wakeup vs wunlock!
+                a0 = rw_s
+                a0 += RwLock.r_seq
+                invoke atom.atomic_load_acq_u32
+                rseq_s = res
+
+                a0 = rw_s
+                invoke atom.atomic_load_acq_u64
+
+                movi @t0, RW_READ_BLOCK
+                t1 = res
+                t1 &= t0
+                if t1 == 0 then
+                    movi @t0, RW_READERS_MSK
+                    t1 = res
+                    t1 &= t0
+                    if t1 ~= t0 then
+                        a1 = res
+                        a2 = res
+                        a2 += 1
+                        a0 = rw_s
+                        invoke atom.atomic_cas_u64
+                        if ok:32 ~= 0 then
+                            break
+                        end
+                    end
+                else
+                    // Ensure RW_RWAITING bit is published before sleeping on r_seq
+                    movi @t0, RW_RWAITING
+                    t1 = res
+                    t1 &= t0
+                    if t1 == 0 then
+                        a1 = res
+                        a2 = res
+                        a2 |= t0
+                        a0 = rw_s
+                        invoke atom.atomic_cas_u64
+                        if ok:32 == 0 then
+                            // State changed; re-check before sleeping
+                        else
+                            a0 = rw_s
+                            a0 += RwLock.r_seq
+                            a1 = rseq_s
+                            invoke sync.futex_wait
+                        end
+                    else
+                        a0 = rw_s
+                        a0 += RwLock.r_seq
+                        a1 = rseq_s
+                        invoke sync.futex_wait
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// rwlock_runlock(arg0=rw)
+rwlock_runlock:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let rw_s @ abi.s0
+
+        if a0 == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, align 16
+            rw_s = a0
+            a1 = 1
+            invoke atom.atomic_fetch_sub_u64
+
+            // If we were the last reader (old readers == 1) and writers are waiting, wake one writer
+            movi @t0, RW_READERS_MSK
+            t1 = res
+            t1 &= t0
+            if t1 == 1 then
+                movi @t0, RW_WWAIT_MSK
+                t1 = res
+                t1 &= t0
+                if t1 ~= 0 then
+                    a0 = rw_s
+                    a0 += RwLock.w_seq
+                    a1 = 1
+                    invoke atom.atomic_fetch_add_u32
+
+                    a0 = rw_s
+                    a0 += RwLock.w_seq
+                    a1 = 1
+                    invoke sync.futex_wake
+                end
+            end
+        end
+        ret
+    end
+
+// rwlock_try_wlock(arg0=rw) -> ret0=1 if acquired, 0 otherwise
+rwlock_try_wlock:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let rw_s @ abi.s0
+
+        if a0 == 0 then
+            res = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, align 16
+            rw_s = a0
+            res = 0
+            while rw_s ~= 0 do
+                a0 = rw_s
+                invoke atom.atomic_load_acq_u64
+
+                movi @t0, RW_WRITE_BLOCK
+                t1 = res
+                t1 &= t0
+                if t1 ~= 0 then
+                    res = 0
+                    break
+                end
+
+                movi @t0, RW_WLOCKED
+                a1 = res
+                a2 = res
+                a2 |= t0
+                a0 = rw_s
+                invoke atom.atomic_cas_u64
+                if ok:32 ~= 0 then
+                    res = 1
+                    break
+                end
+            end
+        end
+        ret
+    end
+
+// rwlock_wlock(arg0=rw)
+rwlock_wlock:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let rw_s @ abi.s0, wseq_s @ abi.s1
+
+        if a0 == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            rw_s = a0
+
+            // Fast path: uncontended 0 -> RW_WLOCKED
+            a1 = 0
+            movi @a2, RW_WLOCKED
+            invoke atom.atomic_cas_u64
+            if ok:32 == 0 then
+                // Slow path: register once in WWAITERS (blocks new readers -> prevents writer starvation)
+                a0 = rw_s
+                movi @a1, RW_WWAIT_ONE
+                invoke atom.atomic_fetch_add_u64
+
+                while rw_s ~= 0 do
+                    // MUST sample w_seq BEFORE loading state to prevent lost wakeup!
+                    a0 = rw_s
+                    a0 += RwLock.w_seq
+                    invoke atom.atomic_load_acq_u32
+                    wseq_s = res
+
+                    a0 = rw_s
+                    invoke atom.atomic_load_acq_u64
+
+                    movi @t0, RW_WRITE_BLOCK
+                    t1 = res
+                    t1 &= t0
+                    if t1 == 0 then
+                        // Atomically decrement WWAITERS and set WLOCKED
+                        a1 = res
+                        movi @t0, RW_WWAIT_ONE
+                        a2 = res
+                        a2 -= t0
+                        movi @t0, RW_WLOCKED
+                        a2 |= t0
+                        a0 = rw_s
+                        invoke atom.atomic_cas_u64
+                        if ok:32 ~= 0 then
+                            break
+                        end
+                    else
+                        a0 = rw_s
+                        a0 += RwLock.w_seq
+                        a1 = wseq_s
+                        invoke sync.futex_wait
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// rwlock_wunlock(arg0=rw)
+rwlock_wunlock:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0, ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let rw_s @ abi.s0, old_s @ abi.s1
+
+        if a0 == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            rw_s = a0
+            while rw_s ~= 0 do
+                a0 = rw_s
+                invoke atom.atomic_load_acq_u64
+                old_s = res
+
+                movi @t0, RW_WWAIT_MSK
+                t1 = old_s
+                t1 &= t0
+                if t1 ~= 0 then
+                    // Waiting writer exists: clear WLOCKED ONLY (preserve RWAITING & WWAITERS!)
+                    a0 = rw_s
+                    a1 = old_s
+                    movi @t0, RW_CLR_WLOCK
+                    a2 = old_s
+                    a2 &= t0
+                    invoke atom.atomic_cas_u64
+                    if ok:32 ~= 0 then
+                        a0 = rw_s
+                        a0 += RwLock.w_seq
+                        a1 = 1
+                        invoke atom.atomic_fetch_add_u32
+
+                        a0 = rw_s
+                        a0 += RwLock.w_seq
+                        a1 = 1
+                        invoke sync.futex_wake
+                        break
+                    end
+                else
+                    // No waiting writers: clear WLOCKED and RWAITING; wake all readers if RWAITING was set
+                    a0 = rw_s
+                    a1 = old_s
+                    movi @t0, RW_CLR_WLOCK_RW
+                    a2 = old_s
+                    a2 &= t0
+                    invoke atom.atomic_cas_u64
+                    if ok:32 ~= 0 then
+                        movi @t0, RW_RWAITING
+                        t1 = old_s
+                        t1 &= t0
+                        if t1 ~= 0 then
+                            a0 = rw_s
+                            a0 += RwLock.r_seq
+                            a1 = 1
+                            invoke atom.atomic_fetch_add_u32
+
+                            a0 = rw_s
+                            a0 += RwLock.r_seq
+                            movi @a1, 0x7fffffff
+                            invoke sync.futex_wake
+                        end
+                        break
+                    end
+                end
             end
         end
         ret
