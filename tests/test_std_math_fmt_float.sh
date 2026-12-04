@@ -25,8 +25,8 @@ done
 
 HYDRO_MF64=$(grep -cE '^\s*// hydro: function ' std/math_f64.asm)
 HYDRO_FF=$(grep -cE '^\s*// hydro: function ' std/fmt_float.asm)
-if [ "$HYDRO_MF64" -ne 5 ] || [ "$HYDRO_FF" -ne 3 ]; then
-    echo "FAIL: unexpected hydro signature counts (math_f64=$HYDRO_MF64 expected 5, fmt_float=$HYDRO_FF expected 3)"
+if [ "$HYDRO_MF64" -ne 5 ] || [ "$HYDRO_FF" -ne 5 ]; then
+    echo "FAIL: unexpected hydro signature counts (math_f64=$HYDRO_MF64 expected 5, fmt_float=$HYDRO_FF expected 5)"
     exit 1
 fi
 
@@ -44,7 +44,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (0 OS imports, 0 syscalls, 0 globals, hydro tags: math_f64=5, fmt_float=3)"
+echo "PASS: Layer 1 freestanding check passed (0 OS imports, 0 syscalls, 0 globals, hydro tags: math_f64=5, fmt_float=5)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'
@@ -72,12 +72,12 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 31 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 39 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi
 done
-echo "PASS: 31/31 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings)"
+echo "PASS: 39/39 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings)"
 
 echo "=== 3. Freestanding W^X ELF64 Runtime Verification: std/math_f64.asm ==="
 python3 - "$TMP" <<'PYEOF'
