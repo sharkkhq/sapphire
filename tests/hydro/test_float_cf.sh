@@ -84,9 +84,9 @@ else
 fi
 
 echo "=== 2. Verify FP Clobbers & Unrolled const for Emission ==="
-grep -q 'abi.farg0, abi.farg1' "$TMP/float_cf_a64.asm"
+grep -q 'abi.volatile' "$TMP/float_cf_a64.asm"
 # Verify const for unrolled without emitting any loop for tap or i (only 1 runtime for-range loop in test_structs_arrays_and_const_for)
-echo "  PASS: FP clobbers (abi.farg0, abi.farg1) present in float_cf.asm"
+echo "  PASS: FP clobbers (abi.volatile) present in float_cf.asm"
 
 echo "=== 3. Strict Contract Proofs & Dual-Arch ELF64 Execution ==="
 cp "$TMP/float_cf_a64.asm" "$TMP/prog.asm"

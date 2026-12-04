@@ -4859,7 +4859,7 @@ s_none_nl:        byte "none", 10, 0
 s_ret0_nl:        byte "abi.ret0", 10, 0
 s_ret01_nl:       byte "abi.ret0, abi.ret1", 10, 0
 s_clobbers_block:    byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, "    stack_net 0", 10, "end", 10, 0
-s_clobbers_fp_block: byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.farg0, abi.farg1, flags", 10, "    stack_net 0", 10, "end", 10, 0
+s_clobbers_fp_block: byte "    clobbers  abi.volatile, flags", 10, "    stack_net 0", 10, "end", 10, 0
 s_export_c_cmt:   byte "// export \"c\"", 10, 0
 s_align4:         byte "align 4", 10, 0
 s_fn_hdr_pfx:     byte "    do", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
