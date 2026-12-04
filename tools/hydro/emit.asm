@@ -5659,7 +5659,7 @@ s_abi_arg:        byte "abi.arg", 0
 s_none_nl:        byte "none", 10, 0
 s_ret0_nl:        byte "abi.ret0", 10, 0
 s_ret01_nl:       byte "abi.ret0, abi.ret1", 10, 0
-s_clobbers_block:    byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, "    stack_net 0", 10, "end", 10, 0
+s_clobbers_block:    byte "    clobbers  abi.volatile_gp, flags", 10, "    stack_net 0", 10, "end", 10, 0
 s_clobbers_fp_block: byte "    clobbers  abi.volatile, flags", 10, "    stack_net 0", 10, "end", 10, 0
 s_export_c_cmt:   byte "// export \"c\"", 10, 0
 s_align4:         byte "align 4", 10, 0

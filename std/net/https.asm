@@ -27,7 +27,7 @@ contract https_recv_exact
     stack_net 0
 end
 
-// hydro: function https_handshake_fd(conn: *tls.Tls13Conn, fd: i32, buf: *u8, buf_cap: usize): bool
+// hydro: function https_handshake_fd(conn: *Tls13Conn, fd: i32, buf: *u8, buf_cap: usize): bool
 contract https_handshake_fd
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
@@ -36,7 +36,7 @@ contract https_handshake_fd
     stack_net 0
 end
 
-// hydro: function https_send_fd(conn: *tls.Tls13Conn, fd: i32, data: *const u8, len: usize, rec_buf: *u8, rec_cap: usize): isize
+// hydro: function https_send_fd(conn: *Tls13Conn, fd: i32, data: *const u8, len: usize, rec_buf: *u8, rec_cap: usize): isize
 contract https_send_fd
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
@@ -45,7 +45,7 @@ contract https_send_fd
     stack_net 0
 end
 
-// hydro: function https_recv_fd(conn: *tls.Tls13Conn, fd: i32, out: *u8, out_cap: usize, rec_buf: *u8, rec_cap: usize): isize
+// hydro: function https_recv_fd(conn: *Tls13Conn, fd: i32, out: *u8, out_cap: usize, rec_buf: *u8, rec_cap: usize): isize
 contract https_recv_fd
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
@@ -54,7 +54,7 @@ contract https_recv_fd
     stack_net 0
 end
 
-// hydro: function https_close_fd(conn: *tls.Tls13Conn, fd: i32, rec_buf: *u8, rec_cap: usize)
+// hydro: function https_close_fd(conn: *Tls13Conn, fd: i32, rec_buf: *u8, rec_cap: usize)
 contract https_close_fd
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
