@@ -3963,3 +3963,312 @@ json_s_null:  byte "null"
 
 end
 end
+
+// ============================================================================
+// Portable Dual-Arch Float Writer Region (`text_fmt`)
+// Dependencies: Layer 1 (std/fmt_float.asm) — pure integer, zero FP/SIMD regs
+// Guarded by `if_abi none / else` so legacy raw `--target aarch64` / `--target x86`
+// callers without `std/fmt_float.asm` remain 100% unaffected.
+// ============================================================================
+
+if_abi none
+else
+
+import "fmt_float.asm" as ff
+
+// hydro: function json_w_f64_bits(w: *JsonWriter, bits: u64): bool
+contract json_w_f64_bits
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 320
+    stack_net 0
+end
+
+// hydro: function json_w_f32_bits(w: *JsonWriter, bits: u32): bool
+contract json_w_f32_bits
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 320
+    stack_net 0
+end
+
+contract _json_w_commit_scratch
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _json_trim_float_buf
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+region text_fmt, align=16
+
+// _json_w_commit_scratch(arg0=w, arg1=src, arg2=n) -> ret0=1 ok / 0 fail
+// Atomic overflow-safe append directly into JsonWriter (no call to arch-specific json_w_raw).
+_json_w_commit_scratch:
+    do
+        let w @ abi.arg0, src @ abi.arg1, n @ abi.arg2
+        let dst @ abi.arg3
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        if w == 0 then
+            res = 0
+            ret
+        end
+        t0:32 = mem32[w + JsonWriter.err]
+        if t0 ~= 0 then
+            res = 0
+            ret
+        end
+        t0 = mem64[w + JsonWriter.len]
+        t1 = mem64[w + JsonWriter.cap]
+        if t0 >u t1 then
+            t0 = 1
+            mem32[w + JsonWriter.err] = t0:32
+            res = 0
+            ret
+        end
+        t1 -= t0
+        if n >u t1 then
+            t0 = 1
+            mem32[w + JsonWriter.err] = t0:32
+            res = 0
+            ret
+        end
+        if n == 0 then
+            res = 1
+            ret
+        end
+        dst = mem64[w + JsonWriter.buf]
+        if dst == 0 then
+            t0 = 1
+            mem32[w + JsonWriter.err] = t0:32
+            res = 0
+            ret
+        end
+        dst += t0
+        t0 += n
+        mem64[w + JsonWriter.len] = t0
+
+        t0 = 0
+        while t0 <u n do
+            t1 = mem8[src + t0]
+            mem8[dst + t0] = t1
+            t0 += 1
+        end
+        res = 1
+        ret
+    end
+
+// _json_trim_float_buf(arg0=buf, arg1=len) -> ret0=new_len
+// Strips redundant trailing fractional '0's (and '.' if all fractional digits were '0'),
+// preserving any scientific exponent suffix ('e' / 'E').
+_json_trim_float_buf:
+    do
+        let buf @ abi.arg0, len @ abi.arg1
+        let dot @ abi.arg2, exp @ abi.arg3, p @ abi.arg4
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        // Find '.' and 'e'
+        dot = len
+        exp = len
+        t0 = 0
+        while t0 <u len do
+            t1 = mem8[buf + t0]
+            if t1 == '.' then
+                dot = t0
+            elseif t1 == 'e' then
+                exp = t0
+                break
+            elseif t1 == 'E' then
+                exp = t0
+                break
+            end
+            t0 += 1
+        end
+
+        if dot == len then
+            res = len
+            ret
+        end
+
+        // Walk backwards from exp over trailing '0's
+        p = exp
+        while p >u dot do
+            t0 = p
+            t0 -= 1
+            t1 = mem8[buf + t0]
+            if t1 ~= '0' then
+                break
+            end
+            p = t0
+        end
+        // If only '.' remains at p-1, strip '.' as well
+        if p >u 0 then
+            t0 = p
+            t0 -= 1
+            t1 = mem8[buf + t0]
+            if t1 == '.' then
+                p = t0
+            end
+        end
+
+        // Shift exponent suffix [exp..len) down to p if any bytes were trimmed
+        if p <u exp then
+            t0 = exp
+            while t0 <u len do
+                t1 = mem8[buf + t0]
+                mem8[buf + p] = t1
+                p += 1
+                t0 += 1
+            end
+            res = p
+            ret
+        end
+
+        res = len
+        ret
+    end
+
+// json_w_f64_bits(arg0=JsonWriter*, arg1=f64_bits) -> ret0=1 ok / 0 fail
+// Emits RFC 8259 "null" for NaN / ±Inf; finite values formatted via std/fmt_float.asm (prec=15, trimmed).
+json_w_f64_bits:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let w_s @ abi.s0, bits_s @ abi.s1
+
+        if a0 == 0 then
+            r0 = 0
+            ret
+        end
+        t0:32 = mem32[a0 + JsonWriter.err]
+        if t0 ~= 0 then
+            r0 = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, locals(scratch: u8[48]), align 16
+            w_s    = a0
+            bits_s = a1
+
+            // Check exponent == 0x7ff (NaN or ±Inf) -> emit RFC 8259 "null"
+            t0 = bits_s
+            t0 >>= 52
+            t0 &= 0x7ff
+            if t0 == 0x7ff then
+                addr_stack @a1, frame.scratch
+                t0 = 'n'
+                mem8[a1 + 0] = t0
+                t0 = 'u'
+                mem8[a1 + 1] = t0
+                t0 = 'l'
+                mem8[a1 + 2] = t0
+                mem8[a1 + 3] = t0
+                a0 = w_s
+                a2 = 4
+                invoke _json_w_commit_scratch
+            else
+                a0 = bits_s
+                addr_stack @a1, frame.scratch
+                a2 = 48
+                a3 = 15
+                invoke ff.fmt_f64_bits
+                if r1 == 0 then
+                    t0 = 1
+                    mem32[w_s + JsonWriter.err] = t0:32
+                    r0 = 0
+                else
+                    addr_stack @a0, frame.scratch
+                    a1 = r0
+                    invoke _json_trim_float_buf
+                    a2 = r0
+                    a0 = w_s
+                    addr_stack @a1, frame.scratch
+                    invoke _json_w_commit_scratch
+                end
+            end
+        end
+        ret
+    end
+
+// json_w_f32_bits(arg0=JsonWriter*, arg1=f32_bits) -> ret0=1 ok / 0 fail
+// Emits RFC 8259 "null" for NaN / ±Inf; finite values formatted via std/fmt_float.asm (prec=7, trimmed).
+json_w_f32_bits:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let w_s @ abi.s0, bits_s @ abi.s1
+
+        if a0 == 0 then
+            r0 = 0
+            ret
+        end
+        t0:32 = mem32[a0 + JsonWriter.err]
+        if t0 ~= 0 then
+            r0 = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, locals(scratch: u8[48]), align 16
+            w_s = a0
+            // Zero-extend f32_bits to 32 bits so garbage in upper 32 bits is ignored
+            a1:32 := a1:32
+            bits_s = a1
+
+            // Check exponent == 0xff (NaN or ±Inf) -> emit RFC 8259 "null"
+            t0 = bits_s
+            t0 >>= 23
+            t0 &= 0xff
+            if t0 == 0xff then
+                addr_stack @a1, frame.scratch
+                t0 = 'n'
+                mem8[a1 + 0] = t0
+                t0 = 'u'
+                mem8[a1 + 1] = t0
+                t0 = 'l'
+                mem8[a1 + 2] = t0
+                mem8[a1 + 3] = t0
+                a0 = w_s
+                a2 = 4
+                invoke _json_w_commit_scratch
+            else
+                a0 = bits_s
+                addr_stack @a1, frame.scratch
+                a2 = 48
+                a3 = 7
+                invoke ff.fmt_f32_bits
+                if r1 == 0 then
+                    t0 = 1
+                    mem32[w_s + JsonWriter.err] = t0:32
+                    r0 = 0
+                else
+                    addr_stack @a0, frame.scratch
+                    a1 = r0
+                    invoke _json_trim_float_buf
+                    a2 = r0
+                    a0 = w_s
+                    addr_stack @a1, frame.scratch
+                    invoke _json_w_commit_scratch
+                end
+            end
+        end
+        ret
+    end
+
+end
+
+end
