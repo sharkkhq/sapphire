@@ -61,6 +61,7 @@ EACCES  = 13
 EFAULT  = 14
 EBUSY   = 16
 EEXIST  = 17
+EXDEV   = 18
 ENODEV  = 19
 ENOTDIR = 20
 EISDIR  = 21
@@ -73,6 +74,67 @@ EROFS   = 30
 EPIPE   = 32
 ERANGE  = 34
 ENOSYS  = 38
+ELOOP   = 40
+EWOULDBLOCK = EAGAIN
+
+// ---- openat2 Resolve Flags & Struct OpenHow ----
+RESOLVE_NO_XDEV       = 0x01
+RESOLVE_NO_MAGICLINKS = 0x02
+RESOLVE_NO_SYMLINKS   = 0x04
+RESOLVE_BENEATH       = 0x08
+RESOLVE_IN_ROOT       = 0x10
+RESOLVE_CACHED        = 0x20
+
+struct OpenHow, layout=c
+    flags:   u64                // +0  (O_* flags)
+    mode:    u64                // +8  (must be 0 unless O_CREAT | O_TMPFILE)
+    resolve: u64                // +16 (RESOLVE_* bitmask)
+end
+assert OpenHow.SIZE == 24
+assert OpenHow.ALIGN == 8
+assert OpenHow.flags == 0
+assert OpenHow.mode == 8
+assert OpenHow.resolve == 16
+
+// ---- flock Operations ----
+LOCK_SH = 1
+LOCK_EX = 2
+LOCK_NB = 4
+LOCK_UN = 8
+
+// ---- Linux ELF Auxiliary Vector Tags (AT_*) & Elf64Auxv ----
+AT_NULL          = 0
+AT_IGNORE        = 1
+AT_EXECFD        = 2
+AT_PHDR          = 3
+AT_PHENT         = 4
+AT_PHNUM         = 5
+AT_PAGESZ        = 6
+AT_BASE          = 7
+AT_FLAGS         = 8
+AT_ENTRY         = 9
+AT_NOTELF        = 10
+AT_UID           = 11
+AT_EUID          = 12
+AT_GID           = 13
+AT_EGID          = 14
+AT_PLATFORM      = 15
+AT_HWCAP         = 16
+AT_CLKTCK        = 17
+AT_SECURE        = 23
+AT_BASE_PLATFORM = 24
+AT_RANDOM        = 25
+AT_HWCAP2        = 26
+AT_EXECFN        = 31
+
+struct Elf64Auxv, layout=c
+    a_type: u64                 // +0
+    a_val:  u64                 // +8
+end
+assert Elf64Auxv.SIZE == 16
+assert Elf64Auxv.ALIGN == 8
+assert Elf64Auxv.a_type == 0
+assert Elf64Auxv.a_val == 8
 
 // ---- Linux Generic ioctl (_IOC) Bitfield Constants ----
 IOC_NRBITS    = 8
@@ -369,6 +431,7 @@ if_arch aarch64
     SYS_DUP3          = 24
     SYS_FCNTL         = 25
     SYS_IOCTL         = 29
+    SYS_FLOCK         = 32
     SYS_MKDIRAT       = 34
     SYS_UNLINKAT      = 35
     SYS_FTRUNCATE     = 46
@@ -425,6 +488,7 @@ if_arch aarch64
     SYS_GETRANDOM     = 278
     SYS_MEMFD_CREATE  = 279
     SYS_STATX         = 291
+    SYS_OPENAT2       = 437
 elseif_arch x86
     SYS_READ          = 0
     SYS_WRITE         = 1
@@ -460,6 +524,7 @@ elseif_arch x86
     SYS_WAIT4         = 61
     SYS_KILL          = 62
     SYS_FCNTL         = 72
+    SYS_FLOCK         = 73
     SYS_FSYNC         = 74
     SYS_FDATASYNC     = 75
     SYS_FTRUNCATE     = 77
@@ -490,6 +555,7 @@ elseif_arch x86
     SYS_GETRANDOM     = 318
     SYS_MEMFD_CREATE  = 319
     SYS_STATX         = 332
+    SYS_OPENAT2       = 437
 else
     assert 0
 end

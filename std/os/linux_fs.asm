@@ -141,6 +141,33 @@ contract readlinkat
     stack_net 0
 end
 
+// hydro: function openat2(dirfd: i32, path: *const u8, how: *const OpenHow, size: usize): i32
+contract openat2
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function flock(fd: i32, op: i32): i32
+contract flock
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function auxv_get(envp: **const u8, tag: u64): (u64, u64)
+contract auxv_get
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
 // hydro: function file_exists(path: *const u8): u64
 contract file_exists
     inputs    abi.arg0
@@ -315,6 +342,60 @@ readlinkat:
         elseif_arch aarch64
             sys_trap sys.SYS_READLINKAT
         end
+        ret
+    end
+
+// openat2(arg0=dirfd, arg1=path, arg2=how, arg3=size) -> ret0=fd or -errno
+openat2:
+    do
+        if_arch x86
+            mov r10, rcx
+            sys_trap sys.SYS_OPENAT2
+        elseif_arch aarch64
+            sys_trap sys.SYS_OPENAT2
+        end
+        ret
+    end
+
+// flock(arg0=fd, arg1=op) -> ret0=0 or -errno
+flock:
+    do
+        if_arch x86
+            sys_trap sys.SYS_FLOCK
+        elseif_arch aarch64
+            sys_trap sys.SYS_FLOCK
+        end
+        ret
+    end
+
+// auxv_get(arg0=envp, arg1=tag) -> (ret0=val, ret1=ok)
+// Walks past NULL-terminated Linux startup envp into ELF64 auxiliary vector.
+// Returns (a_val, 1) on match (even when a_val == 0); returns (0, 0) if absent,
+// envp == NULL, or tag == AT_NULL.
+auxv_get:
+    do
+        let cur @ abi.arg0, tag @ abi.arg1, entry @ abi.t0
+        let val @ abi.ret0, ok @ abi.ret1
+        if cur ~= 0 then
+            if tag ~= sys.AT_NULL then
+                repeat
+                    entry = mem64[cur]
+                    cur += 8
+                until entry == 0
+                entry = mem64[cur + sys.Elf64Auxv.a_type]
+                while entry ~= sys.AT_NULL do
+                    if entry == tag then
+                        val = mem64[cur + sys.Elf64Auxv.a_val]
+                        ok = 1
+                        ret
+                    end
+                    cur += sys.Elf64Auxv.SIZE
+                    entry = mem64[cur + sys.Elf64Auxv.a_type]
+                end
+            end
+        end
+        val = 0
+        ok = 0
         ret
     end
 

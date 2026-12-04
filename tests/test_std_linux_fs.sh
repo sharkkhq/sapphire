@@ -145,10 +145,23 @@ mem_eq:
 _start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-        let res @ abi.ret0
+        let res @ abi.ret0, ok @ abi.ret1
         let fd @ abi.s0, nread @ abi.s1, off @ abi.s2, rec @ abi.s3, found @ abi.s4
+        let real_envp @ abi.s5
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        // Capture Linux startup stack pointer BEFORE frame save modifies sp
+        if_arch x86
+            mov @real_envp, rsp
+        elseif_arch aarch64
+            mov @real_envp, sp
+        end
+        // Compute real_envp = init_sp + (argc + 2) * 8
+        a0 = mem64[real_envp]
+        a0 += 2
+        a0 <<= 3
+        real_envp += a0
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(how: sys.OpenHow), align 16
             // 1. mkdirat(AT_FDCWD, "tdir", 0755)
             a0 = sys.AT_FDCWD
             addr.near @a1, s_dir
@@ -657,6 +670,309 @@ _start:
                 invoke fail_code
             end
 
+            // 19. openat2 (RESOLVE_BENEATH, RESOLVE_NO_SYMLINKS, RESOLVE_NO_MAGICLINKS, short size -> -EINVAL)
+            // Pre-created directory layout in CWD: oa2/sub/{ok.txt, sym.txt -> ok.txt}, oa2/outside.txt
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_oa2_sub
+            a2 = sys.O_RDONLY
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                a0 = 53
+                invoke fail_code
+            end
+            fd = res
+
+            // 19a. openat2(dirfd, "ok.txt", RESOLVE_BENEATH) -> fd >= 0
+            a0 = sys.O_RDONLY
+            mem64[stack + frame.how + sys.OpenHow.flags] = a0
+            a0 = 0
+            mem64[stack + frame.how + sys.OpenHow.mode] = a0
+            a0 = sys.RESOLVE_BENEATH
+            mem64[stack + frame.how + sys.OpenHow.resolve] = a0
+
+            a0 = fd
+            addr.near @a1, s_oa2_ok
+            addr_stack @a2, frame.how
+            a3 = sys.OpenHow.SIZE
+            invoke lfs.openat2
+            if res <s 0 then
+                a0 = 54
+                invoke fail_code
+            end
+            off = res
+            a0 = off
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            // 19b. openat2(dirfd, "../outside.txt", RESOLVE_BENEATH) -> -EXDEV
+            a0 = fd
+            addr.near @a1, s_oa2_esc
+            addr_stack @a2, frame.how
+            a3 = sys.OpenHow.SIZE
+            invoke lfs.openat2
+            movi @a1, -sys.EXDEV
+            if res ~= a1 then
+                a0 = 55
+                invoke fail_code
+            end
+
+            // 19c. openat2(dirfd, "sym.txt", RESOLVE_NO_SYMLINKS) -> -ELOOP
+            a0 = sys.RESOLVE_NO_SYMLINKS
+            mem64[stack + frame.how + sys.OpenHow.resolve] = a0
+            a0 = fd
+            addr.near @a1, s_oa2_sym
+            addr_stack @a2, frame.how
+            a3 = sys.OpenHow.SIZE
+            invoke lfs.openat2
+            movi @a1, -sys.ELOOP
+            if res ~= a1 then
+                a0 = 56
+                invoke fail_code
+            end
+
+            // 19d. openat2(AT_FDCWD, "/proc/self/exe", RESOLVE_NO_MAGICLINKS) -> -ELOOP
+            a0 = sys.RESOLVE_NO_MAGICLINKS
+            mem64[stack + frame.how + sys.OpenHow.resolve] = a0
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_proc_exe
+            addr_stack @a2, frame.how
+            a3 = sys.OpenHow.SIZE
+            invoke lfs.openat2
+            movi @a1, -sys.ELOOP
+            if res ~= a1 then
+                a0 = 57
+                invoke fail_code
+            end
+
+            // 19e. openat2 with short size (8 < 24) -> -EINVAL
+            a0 = fd
+            addr.near @a1, s_oa2_ok
+            addr_stack @a2, frame.how
+            a3 = 8
+            invoke lfs.openat2
+            movi @a1, -sys.EINVAL
+            if res ~= a1 then
+                a0 = 58
+                invoke fail_code
+            end
+
+            // Close oa2/sub dirfd
+            a0 = fd
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            // 20. flock: two independent open file descriptions on oa2/sub/ok.txt
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_oa2_ok_full
+            a2 = sys.O_RDONLY
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                a0 = 59
+                invoke fail_code
+            end
+            fd = res
+
+            a0 = sys.AT_FDCWD
+            addr.near @a1, s_oa2_ok_full
+            a2 = sys.O_RDONLY
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                a0 = 60
+                invoke fail_code
+            end
+            off = res
+
+            // Exclusive lock on fd1 succeeds
+            a0 = fd
+            a1 = sys.LOCK_EX | sys.LOCK_NB
+            invoke lfs.flock
+            if res ~= 0 then
+                a0 = 61
+                invoke fail_code
+            end
+
+            // Contending non-blocking EX and SH locks on fd2 fail with -EWOULDBLOCK
+            a0 = off
+            a1 = sys.LOCK_EX | sys.LOCK_NB
+            invoke lfs.flock
+            movi @a1, -sys.EWOULDBLOCK
+            if res ~= a1 then
+                a0 = 62
+                invoke fail_code
+            end
+
+            a0 = off
+            a1 = sys.LOCK_SH | sys.LOCK_NB
+            invoke lfs.flock
+            movi @a1, -sys.EWOULDBLOCK
+            if res ~= a1 then
+                a0 = 63
+                invoke fail_code
+            end
+
+            // Unlock fd1, then both acquire LOCK_SH concurrently
+            a0 = fd
+            a1 = sys.LOCK_UN
+            invoke lfs.flock
+            if res ~= 0 then
+                a0 = 64
+                invoke fail_code
+            end
+
+            a0 = fd
+            a1 = sys.LOCK_SH | sys.LOCK_NB
+            invoke lfs.flock
+            if res ~= 0 then
+                a0 = 65
+                invoke fail_code
+            end
+
+            a0 = off
+            a1 = sys.LOCK_SH | sys.LOCK_NB
+            invoke lfs.flock
+            if res ~= 0 then
+                a0 = 66
+                invoke fail_code
+            end
+
+            // Unlock both + bad fd -> -EBADF
+            a0 = fd
+            a1 = sys.LOCK_UN
+            invoke lfs.flock
+            a0 = off
+            a1 = sys.LOCK_UN
+            invoke lfs.flock
+
+            a0 = -1
+            a1 = sys.LOCK_EX | sys.LOCK_NB
+            invoke lfs.flock
+            movi @a1, -sys.EBADF
+            if res ~= a1 then
+                a0 = 67
+                invoke fail_code
+            end
+
+            a0 = fd
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+            a0 = off
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            // 21. auxv_get: real Linux startup envp AT_PAGESZ + synthetic edge cases
+            a0 = real_envp
+            a1 = sys.AT_PAGESZ
+            invoke lfs.auxv_get
+            if ok ~= 1 then
+                a0 = 68
+                invoke fail_code
+            end
+            movi @a0, 4096
+            if res <u a0 then
+                a0 = 69
+                invoke fail_code
+            end
+            // Power-of-two page size check: (pagesz & (pagesz - 1)) == 0
+            a1 = res
+            a1 -= 1
+            a1 &= res
+            if a1 ~= 0 then
+                a0 = 70
+                invoke fail_code
+            end
+
+            // Synthetic: NULL envp -> (0, 0)
+            a0 = 0
+            a1 = sys.AT_PAGESZ
+            invoke lfs.auxv_get
+            if ok ~= 0 then
+                a0 = 71
+                invoke fail_code
+            end
+            if res ~= 0 then
+                a0 = 72
+                invoke fail_code
+            end
+
+            // Synthetic: AT_NULL request -> (0, 0)
+            addr.near @a0, synth_env_auxv
+            a1 = sys.AT_NULL
+            invoke lfs.auxv_get
+            if ok ~= 0 then
+                a0 = 73
+                invoke fail_code
+            end
+
+            // Synthetic: present tag with value 0 (AT_SECURE = 0) -> (0, 1)
+            addr.near @a0, synth_env_auxv
+            a1 = sys.AT_SECURE
+            invoke lfs.auxv_get
+            if ok ~= 1 then
+                a0 = 74
+                invoke fail_code
+            end
+            if res ~= 0 then
+                a0 = 75
+                invoke fail_code
+            end
+
+            // Synthetic: 64 KiB page size after empty envp -> (65536, 1)
+            addr.near @a0, synth_empty_env_auxv
+            a1 = sys.AT_PAGESZ
+            invoke lfs.auxv_get
+            if ok ~= 1 then
+                a0 = 76
+                invoke fail_code
+            end
+            movi @a0, 65536
+            if res ~= a0 then
+                a0 = 77
+                invoke fail_code
+            end
+
+            // Synthetic: decoy tag after AT_NULL must NOT be found -> (0, 0)
+            addr.near @a0, synth_empty_env_auxv
+            a1 = sys.AT_CLKTCK
+            invoke lfs.auxv_get
+            if ok ~= 0 then
+                a0 = 78
+                invoke fail_code
+            end
+            if res ~= 0 then
+                a0 = 79
+                invoke fail_code
+            end
+
             // All checks passed!
             a0 = 0
             invoke sys_exit
@@ -695,12 +1011,27 @@ s_key_foo:      byte "FOO", 0
 s_val_real:     byte "real_val", 0
 s_key_bar:      byte "BAR", 0
 s_key_missing:  byte "NOPE", 0
+s_oa2_sub:      byte "oa2/sub", 0
+s_oa2_ok:       byte "ok.txt", 0
+s_oa2_ok_full:  byte "oa2/sub/ok.txt", 0
+s_oa2_esc:      byte "../outside.txt", 0
+s_oa2_sym:      byte "sym.txt", 0
 
 align 8
 test_argv:
     qword s_arg0, s_flag_v, s_arg_outdir, s_flag_out, s_val_abin, s_arg_mode, s_dashdash, s_flag_after, s_arg_after_kv, 0
 test_envp:
     qword s_env0, s_env1, s_env2, 0
+synth_env_auxv:
+    qword s_env0, 0
+    qword sys.AT_SECURE, 0
+    qword sys.AT_PAGESZ, 16384
+    qword sys.AT_NULL, 0
+synth_empty_env_auxv:
+    qword 0
+    qword sys.AT_PAGESZ, 65536
+    qword sys.AT_NULL, 0
+    qword sys.AT_CLKTCK, 100
 
 align 0x1000
 text_end:
@@ -726,8 +1057,8 @@ if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     exit 1
 fi
 PROVEN_CNT=$(printf '%s\n' "$CHECK_OUT" | grep -c '^\[PROVEN' || true)
-if [ "$PROVEN_CNT" -lt 40 ]; then
-    echo "FAIL: expected >= 40 PROVEN entries across both targets (got $PROVEN_CNT)"
+if [ "$PROVEN_CNT" -lt 46 ]; then
+    echo "FAIL: expected >= 46 PROVEN entries across both targets (got $PROVEN_CNT)"
     exit 1
 fi
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
@@ -738,13 +1069,20 @@ echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
+setup_oa2_dir() {
+    mkdir -p "$1/oa2/sub"
+    printf 'ok' > "$1/oa2/sub/ok.txt"
+    printf 'escape' > "$1/oa2/outside.txt"
+    ln -sf ok.txt "$1/oa2/sub/sym.txt"
+}
+
 echo "=== 5. Execute Natively (aapcs64) ==="
-mkdir -p "$TMP/run_a64"
+setup_oa2_dir "$TMP/run_a64"
 (cd "$TMP/run_a64" && "$TMP/test_a64")
 echo "PASS: Native aapcs64 execution succeeded (exit 0)."
 
 echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="
-mkdir -p "$TMP/run_x64"
+setup_oa2_dir "$TMP/run_x64"
 (cd "$TMP/run_x64" && "$QEMU_X64" "$TMP/test_x64")
 echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
 
