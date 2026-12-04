@@ -33,6 +33,91 @@ contract lex_all
     inputs    state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 2048
+    stack_net 0
+end
+
+BI_WORDS = 32
+BI_BYTES = 256
+
+contract bi_zero
+    inputs    abi.arg0
+    clobbers  abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_is_zero
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_bitlen
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_cmp
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_sub
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_shl1
+    inputs    abi.arg0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_shl
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract bi_mul10_add
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract bi_mul_pow10
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract pack_ratio
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract parse_dec_float
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 1024
     stack_net 0
 end
@@ -475,7 +560,7 @@ lex_all:
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let src @ abi.s0, slen @ abi.s1, pos @ abi.s2, line @ abi.s3, lstart @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saw_nl: u64, sp_pos: u64, sp_line: u64, sp_col: u64, sp_k: u64, sp_pstart: u64, sp_val: u64, tok_ovf: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saw_nl: u64, sp_pos: u64, sp_line: u64, sp_col: u64, sp_k: u64, sp_pstart: u64, sp_val: u64, sp_val2: u64, tok_ovf: u64), align 16
 
             src = mem64[state + defs.State.src_ptr]
             slen = mem64[state + defs.State.src_len]
@@ -486,6 +571,7 @@ lex_all:
             t0 = 0
             mem64[state + defs.State.tok_cnt] = t0
             mem64[stack + frame.saw_nl] = t0
+            mem64[stack + frame.sp_val2] = t0
             mem64[stack + frame.tok_ovf] = t0
 
         .loop:
@@ -684,6 +770,10 @@ lex_all:
                     elseif a0:32 == '*' then
                         pos += 2
                         a0 = defs.TK_STAR_EQ
+                        goto .emit_punct
+                    elseif a0:32 == '/' then
+                        pos += 2
+                        a0 = defs.TK_SLASH_EQ
                         goto .emit_punct
                     elseif a0:32 == '&' then
                         pos += 2
@@ -983,7 +1073,141 @@ lex_all:
                     break
                 end
             end
+            // Check for decimal float literal: '.' followed by ASCII digit '0'..'9', or exponent 'e'/'E'
+            if pos <u slen then
+                a0 = mem8[src + pos]
+                if a0:32 == '.' then
+                    t0 := pos
+                    t0 += 1
+                    if t0 <u slen then
+                        t1 = mem8[src + t0]
+                        if t1:32 >=s '0' then
+                            if t1:32 <=s '9' then
+                                goto .do_float
+                            end
+                        end
+                    end
+                else
+                    t0 := a0
+                    t0:32 |= 32
+                    if t0:32 == 'e' then
+                        goto .do_float
+                    end
+                end
+            end
             goto .num_finish
+
+        .do_float:
+            // Scan optional fractional part '.' [0-9_]+
+            if pos <u slen then
+                a0 = mem8[src + pos]
+                if a0:32 == '.' then
+                    pos += 1
+                    while pos <u slen do
+                        a0 = mem8[src + pos]
+                        if a0:32 == '_' then
+                            pos += 1
+                        elseif a0:32 >=s '0' then
+                            if a0:32 <=s '9' then
+                                pos += 1
+                            else
+                                break
+                            end
+                        else
+                            break
+                        end
+                    end
+                end
+            end
+            // Scan optional exponent ('e'|'E') ['+'|'-'] [0-9_]+
+            a4 = 0              // error flag
+            if pos <u slen then
+                a0 = mem8[src + pos]
+                t0 := a0
+                t0:32 |= 32
+                if t0:32 == 'e' then
+                    pos += 1
+                    if pos <u slen then
+                        a0 = mem8[src + pos]
+                        if a0:32 == '+' then
+                            pos += 1
+                        elseif a0:32 == '-' then
+                            pos += 1
+                        end
+                    end
+                    a3 = 0      // exp digit count
+                    while pos <u slen do
+                        a0 = mem8[src + pos]
+                        if a0:32 == '_' then
+                            pos += 1
+                        elseif a0:32 >=s '0' then
+                            if a0:32 <=s '9' then
+                                a3 += 1
+                                pos += 1
+                            else
+                                break
+                            end
+                        else
+                            break
+                        end
+                    end
+                    if a3 == 0 then
+                        a4 = 1
+                    end
+                end
+            end
+            // Check for trailing ident/digit characters
+            if pos <u slen then
+                addr.near @a5, .ch_class_lut
+                a0 = mem8[src + pos]
+                t0 = mem8[a5 + a0]
+                if t0:32 ~= 0 then
+                    a4 = 1
+                    pos += 1
+                    while pos <u slen do
+                        a0 = mem8[src + pos]
+                        t0 = mem8[a5 + a0]
+                        if t0:32 == 0 then
+                            break
+                        end
+                        pos += 1
+                    end
+                end
+            end
+            if a4 ~= 0 then
+                a0 = mem64[stack + frame.sp_line]
+                addr.near @a1, .m_bad_flt
+                invoke sys.diag_err
+                goto .loop
+            end
+            // Convert slice [sp_pos .. pos) to exact IEEE-754 f64 and f32 bits
+            t0 = mem64[stack + frame.sp_pos]
+            a0 := src
+            a0 += t0
+            a1 := pos
+            a1 -= t0
+            a2 = 0
+            invoke parse_dec_float
+            mem64[stack + frame.sp_val] = r0
+            t0 = mem64[stack + frame.sp_pos]
+            a0 := src
+            a0 += t0
+            a1 := pos
+            a1 -= t0
+            a2 = 1
+            invoke parse_dec_float
+            mem64[stack + frame.sp_val2] = r0
+
+            t0 = mem64[stack + frame.sp_pos]
+            a2 := src
+            a2 += t0
+            a3 := pos
+            a3 -= t0
+            a4 = mem64[stack + frame.sp_val]
+            a5 = 0
+            a0 = defs.TK_FLOAT
+            a1 = 0
+            goto .emit_tok
 
         .num_hex:
             addr.near @a5, .hex_val_lut
@@ -1260,8 +1484,10 @@ lex_all:
             mem32[t1 + defs.Token.flags] = a5
             mem64[t1 + defs.Token.ptr] = a2
             mem64[t1 + defs.Token.val] = a4
-            t0 = 0
+            t0 = mem64[stack + frame.sp_val2]
             mem64[t1 + defs.Token._pad0] = t0
+            t0 = 0
+            mem64[stack + frame.sp_val2] = t0
             mem64[t1 + defs.Token._pad1] = t0
             mem64[t1 + defs.Token._pad2] = t0
 
@@ -1317,6 +1543,7 @@ lex_all:
 .m_unterm_bc:  byte "unterminated block comment", 0
 .m_unterm_raw: byte "unterminated raw block", 0
 .m_bad_num:    byte "invalid integer literal", 0
+.m_bad_flt:    byte "invalid float literal", 0
 .m_empty_ch:   byte "empty char literal", 0
 .m_unterm_ch:  byte "unterminated char literal", 0
 .m_unterm_str: byte "unterminated string literal", 0
@@ -1428,6 +1655,8 @@ align 4
     dword .k_44 - .k_names_base
     dword .k_45 - .k_names_base
     dword .k_46 - .k_names_base
+    dword .k_47 - .k_names_base
+    dword .k_48 - .k_names_base
 
 .k_names_base:
 .k_00: byte "EOF", 0
@@ -1476,7 +1705,9 @@ align 4
 .k_43: byte "CARET_EQ", 0
 .k_44: byte "SHL_EQ", 0
 .k_45: byte "SHR_EQ", 0
-.k_46: byte "INVALID", 0
+.k_46: byte "FLOAT", 0
+.k_47: byte "SLASH_EQ", 0
+.k_48: byte "INVALID", 0
 
 align 4
 // lexer.dump_tokens() — dumps 0 .. state.tok_cnt - 1 into OutBuf via sys.out_*
@@ -1541,6 +1772,568 @@ dump_tokens:
                 invoke sys.out_nl
                 idx += 1
             end
+        end
+        ret
+    end
+
+// ---- Pure Portable Exact Decimal -> IEEE-754 f64/f32 Converter ----
+
+align 4
+bi_zero:
+    do
+        let ptr @ abi.arg0, off @ abi.arg1, z @ abi.arg2
+        off = 0
+        z = 0
+        repeat
+            mem64[ptr + off] = z
+            off += 8
+        until off >=s BI_BYTES
+        ret
+    end
+
+align 4
+bi_is_zero:
+    do
+        let ptr @ abi.arg0, off @ abi.arg1, w @ abi.arg2, res @ abi.ret0
+        off = 0
+        repeat
+            w = mem64[ptr + off]
+            if w ~= 0 then
+                res = 0
+                ret
+            end
+            off += 8
+        until off >=s BI_BYTES
+        res = 1
+        ret
+    end
+
+align 4
+bi_bitlen:
+    do
+        let ptr @ abi.arg0, idx @ abi.arg1, w @ abi.arg2
+        let nbits @ abi.arg3, res @ abi.ret0
+        idx = BI_WORDS - 1
+        while idx >=s 0 do
+            w = mem64[ptr + idx * 8]
+            if w ~= 0 then
+                nbits = 0
+                while w ~= 0 do
+                    w >>= 1
+                    nbits += 1
+                end
+                idx <<= 6
+                idx += nbits
+                res := idx
+                ret
+            end
+            idx -= 1
+        end
+        res = 0
+        ret
+    end
+
+align 4
+bi_cmp:
+    do
+        let pa @ abi.arg0, pb @ abi.arg1, idx @ abi.arg2
+        let wa @ abi.arg3, wb @ abi.arg4, res @ abi.ret0
+        idx = BI_WORDS - 1
+        while idx >=s 0 do
+            wa = mem64[pa + idx * 8]
+            wb = mem64[pb + idx * 8]
+            if wa <u wb then
+                res = -1
+                ret
+            end
+            if wa >u wb then
+                res = 1
+                ret
+            end
+            idx -= 1
+        end
+        res = 0
+        ret
+    end
+
+align 4
+bi_sub:
+    do
+        let pa @ abi.arg0, pb @ abi.arg1, off @ abi.arg2
+        let wa @ abi.arg3, wb @ abi.arg4, borrow @ abi.arg5, nb @ abi.t0
+        off = 0
+        borrow = 0
+        repeat
+            wa = mem64[pa + off]
+            wb = mem64[pb + off]
+            nb = 0
+            if wa <u wb then
+                nb = 1
+            end
+            wa -= wb
+            if wa <u borrow then
+                nb = 1
+            end
+            wa -= borrow
+            borrow := nb
+            mem64[pa + off] = wa
+            off += 8
+        until off >=s BI_BYTES
+        ret
+    end
+
+align 4
+bi_shl1:
+    do
+        let ptr @ abi.arg0, off @ abi.arg1, carry @ abi.arg2
+        let w @ abi.arg3, nc @ abi.arg4
+        off = 0
+        carry = 0
+        repeat
+            w = mem64[ptr + off]
+            nc := w
+            nc >>= 63
+            w <<= 1
+            w |= carry
+            mem64[ptr + off] = w
+            carry := nc
+            off += 8
+        until off >=s BI_BYTES
+        ret
+    end
+
+align 4
+bi_shl:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let wshift @ abi.arg2, idx @ abi.arg3, src_i @ abi.arg4, w @ abi.arg5
+        let s_ptr @ abi.s0, s_rem @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ptr := a0
+            if a1 == 0 then
+                goto .done
+            end
+            wshift := a1
+            wshift >>= 6
+            s_rem := a1
+            s_rem &= 63
+            if wshift ~= 0 then
+                idx = BI_WORDS - 1
+                while idx >=s wshift do
+                    src_i := idx
+                    src_i -= wshift
+                    w = mem64[s_ptr + src_i * 8]
+                    mem64[s_ptr + idx * 8] = w
+                    idx -= 1
+                end
+                w = 0
+                while idx >=s 0 do
+                    mem64[s_ptr + idx * 8] = w
+                    idx -= 1
+                end
+            end
+            while s_rem ~= 0 do
+                a0 := s_ptr
+                invoke bi_shl1
+                s_rem -= 1
+            end
+        .done:
+        end
+        ret
+    end
+
+align 4
+bi_mul10_add:
+    do
+        let ptr @ abi.arg0, carry @ abi.arg1, off @ abi.arg2
+        let w @ abi.arg3, lo @ abi.arg4, hi @ abi.arg5
+        let ten @ abi.t0, cmid @ abi.t1
+        off = 0
+        ten = 10
+        repeat
+            w = mem64[ptr + off]
+            lo:32 := w:32
+            hi := w
+            hi >>= 32
+            lo *= ten
+            lo += carry
+            cmid := lo
+            cmid >>= 32
+            lo:32 := lo:32
+            hi *= ten
+            hi += cmid
+            carry := hi
+            carry >>= 32
+            hi <<= 32
+            lo |= hi
+            mem64[ptr + off] = lo
+            off += 8
+        until off >=s BI_BYTES
+        ret
+    end
+
+align 4
+bi_mul_pow10:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let s_ptr @ abi.s0, s_k @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ptr := a0
+            s_k := a1
+            while s_k >s 0 do
+                a0 := s_ptr
+                a1 = 0
+                invoke bi_mul10_add
+                s_k -= 1
+            end
+        end
+        ret
+    end
+
+align 4
+pack_ratio:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.arg5, t1 @ abi.t0, t2 @ abi.t1
+        let res @ abi.ret0
+        let pn @ abi.s0, pd @ abi.s1, q @ abi.s2, cnt @ abi.s3, exp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_f32: u64), align 16
+            pn := a0
+            pd := a1
+            exp := a2
+            mem64[stack + frame.sp_f32] = a3
+
+            a0 := pn
+            invoke bi_bitlen
+            if res == 0 then
+                goto .pr_zero
+            end
+            q := res
+            a0 := pd
+            invoke bi_bitlen
+            cnt := res
+
+            t0 := q
+            t0 -= cnt
+            exp += t0
+
+            if q <s cnt then
+                a0 := pn
+                a1 := cnt
+                a1 -= q
+                invoke bi_shl
+            elseif q >s cnt then
+                a0 := pd
+                a1 := q
+                a1 -= cnt
+                invoke bi_shl
+            end
+
+            a0 := pn
+            a1 := pd
+            invoke bi_cmp
+            if res <s 0 then
+                a0 := pn
+                invoke bi_shl1
+                exp -= 1
+            end
+
+            t0 = mem64[stack + frame.sp_f32]
+            if t0 ~= 0 then
+                t1 = 24
+                t2 = 127
+                cnt = -126
+            else
+                t1 = 53
+                t2 = 1023
+                cnt = -1022
+            end
+
+            if exp >s t2 then
+                goto .pr_inf
+            end
+            if exp <s cnt then
+                cnt -= exp
+                if cnt >s t1 then
+                    goto .pr_zero
+                end
+                t1 -= cnt
+                cnt := t1
+                exp = 0
+            else
+                exp += t2
+                cnt := t1
+            end
+
+            q = 0
+            while cnt ~= 0 do
+                q <<= 1
+                a0 := pn
+                a1 := pd
+                invoke bi_cmp
+                if res >=s 0 then
+                    a0 := pn
+                    a1 := pd
+                    invoke bi_sub
+                    q |= 1
+                end
+                a0 := pn
+                invoke bi_shl1
+                cnt -= 1
+            end
+
+            // Round-to-nearest-even
+            cnt = 0
+            a0 := pn
+            a1 := pd
+            invoke bi_cmp
+            if res >=s 0 then
+                a0 := pn
+                a1 := pd
+                invoke bi_sub
+                cnt = 1
+            end
+            if cnt ~= 0 then
+                a0 := pn
+                invoke bi_is_zero
+                t0 := q
+                t0 &= 1
+                if res == 0 then
+                    goto .pr_rup
+                end
+                if t0 ~= 0 then
+                .pr_rup:
+                    q += 1
+                    t0 = mem64[stack + frame.sp_f32]
+                    if exp == 0 then
+                        t1 = 1
+                        if t0 ~= 0 then
+                            t1 <<= 23
+                        else
+                            t1 <<= 52
+                        end
+                        if q == t1 then
+                            exp = 1
+                            q = 0
+                        end
+                    else
+                        t1 = 1
+                        if t0 ~= 0 then
+                            t1 <<= 24
+                            t2 = 255
+                        else
+                            t1 <<= 53
+                            t2 = 2047
+                        end
+                        if q == t1 then
+                            q >>= 1
+                            exp += 1
+                            if exp >=s t2 then
+                                goto .pr_inf
+                            end
+                        end
+                    end
+                end
+            end
+
+            t0 = mem64[stack + frame.sp_f32]
+            if t0 ~= 0 then
+                q &= 0x7fffff
+                exp <<= 23
+            else
+                t1 = 1
+                t1 <<= 52
+                t1 -= 1
+                q &= t1
+                exp <<= 52
+            end
+            exp |= q
+            res := exp
+            goto .pr_done
+
+        .pr_zero:
+            res = 0
+            goto .pr_done
+        .pr_inf:
+            t0 = mem64[stack + frame.sp_f32]
+            if t0 ~= 0 then
+                res = 0x7f80
+                res <<= 16
+            else
+                res = 0x7ff0
+                res <<= 48
+            end
+        .pr_done:
+        end
+        ret
+    end
+
+align 4
+// parse_dec_float(arg0=ptr, arg1=len, arg2=is_f32) -> ret0=ieee_bits
+parse_dec_float:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let ptr @ abi.s0, endp @ abi.s1, pn @ abi.s2, pd @ abi.s3, exp_v @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_n: u8[256], buf_d: u8[256], sp_f32: u64, sp_dot: u64, sp_sig: u64), align 16
+            ptr := a0
+            endp := a0
+            endp += a1
+            mem64[stack + frame.sp_f32] = a2
+
+            addr_stack @pn, frame.buf_n
+            addr_stack @pd, frame.buf_d
+            a0 := pn
+            invoke bi_zero
+            a0 := pd
+            invoke bi_zero
+            t0 = 1
+            mem64[pd] = t0
+
+            exp_v = 0
+            t0 = 0
+            mem64[stack + frame.sp_dot] = t0
+            mem64[stack + frame.sp_sig] = t0
+
+        .pd_lp:
+            if ptr >=u endp then
+                goto .pd_scale
+            end
+            a2 = mem8[ptr]
+            if a2:32 == '_' then
+                ptr += 1
+                goto .pd_lp
+            end
+            if a2:32 == '.' then
+                t0 = 1
+                mem64[stack + frame.sp_dot] = t0
+                ptr += 1
+                goto .pd_lp
+            end
+            if a2:32 <s '0' then
+                goto .pd_exp
+            end
+            if a2:32 >s '9' then
+                goto .pd_exp
+            end
+            a2:32 -= '0'
+            ptr += 1
+            t1 = mem64[stack + frame.sp_sig]
+            if t1 == 0 then
+                if a2:32 == 0 then
+                    t0 = mem64[stack + frame.sp_dot]
+                    if t0 ~= 0 then
+                        exp_v -= 1
+                    end
+                    goto .pd_lp
+                end
+            end
+            if t1 >=s 200 then
+                if a2:32 ~= 0 then
+                    t0 = mem64[pn]
+                    t0 |= 1
+                    mem64[pn] = t0
+                end
+                t0 = mem64[stack + frame.sp_dot]
+                if t0 == 0 then
+                    exp_v += 1
+                end
+                goto .pd_lp
+            end
+            a0 := pn
+            a1 := a2
+            invoke bi_mul10_add
+            t1 = mem64[stack + frame.sp_sig]
+            t1 += 1
+            mem64[stack + frame.sp_sig] = t1
+            t0 = mem64[stack + frame.sp_dot]
+            if t0 ~= 0 then
+                exp_v -= 1
+            end
+            goto .pd_lp
+
+        .pd_exp:
+            if ptr <u endp then
+                a2 = mem8[ptr]
+                a2:32 |= 32
+                if a2:32 == 'e' then
+                    ptr += 1
+                    a3 = 0          // esign
+                    if ptr <u endp then
+                        a2 = mem8[ptr]
+                        if a2:32 == '-' then
+                            a3 = 1
+                            ptr += 1
+                        elseif a2:32 == '+' then
+                            ptr += 1
+                        end
+                    end
+                    t0 = 0          // eval
+                    while ptr <u endp do
+                        a2 = mem8[ptr]
+                        if a2:32 == '_' then
+                            ptr += 1
+                        elseif a2:32 >=s '0' then
+                            if a2:32 <=s '9' then
+                                a2:32 -= '0'
+                                if t0 <s 4000 then
+                                    t1 = 10
+                                    t0 *= t1
+                                    t0 += a2
+                                end
+                                ptr += 1
+                            else
+                                break
+                            end
+                        else
+                            break
+                        end
+                    end
+                    if a3 ~= 0 then
+                        t0 = -t0
+                    end
+                    exp_v += t0
+                end
+            end
+
+        .pd_scale:
+            t0 = mem64[stack + frame.sp_sig]
+            if t0 == 0 then
+                r0 = 0
+                goto .pd_done
+            end
+            if exp_v >s 340 then
+                t0 = mem64[stack + frame.sp_f32]
+                if t0 ~= 0 then
+                    r0 = 0x7f80
+                    r0 <<= 16
+                else
+                    r0 = 0x7ff0
+                    r0 <<= 48
+                end
+                goto .pd_done
+            end
+            t0 = -340
+            if exp_v <s t0 then
+                r0 = 0
+                goto .pd_done
+            end
+            if exp_v >s 0 then
+                a0 := pn
+                a1 := exp_v
+                invoke bi_mul_pow10
+            elseif exp_v <s 0 then
+                a0 := pd
+                a1 := exp_v
+                a1 = -a1
+                invoke bi_mul_pow10
+            end
+            a0 := pn
+            a1 := pd
+            a2 = 0
+            a3 = mem64[stack + frame.sp_f32]
+            invoke pack_ratio
+        .pd_done:
         end
         ret
     end

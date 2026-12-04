@@ -44,6 +44,35 @@ contract is_int_type
     stack_net 0
 end
 
+contract is_float_type
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mark_mod_uses_fp
+    inputs    state
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract clone_ast
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract clone_ast_list
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract is_ptr_type
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -289,6 +318,7 @@ m_rec_noty:     byte "struct literal requires known struct type", 0
 m_dup_rec_fld:  byte "duplicate field in struct literal", 0
 m_rec_missing:  byte "missing field in struct literal (use '..0' to zero-initialize)", 0
 m_rec_redund:   byte "redundant '..0' when all struct fields are initialized", 0
+m_cfor_bound:   byte "const for iteration count exceeds maximum of 256", 0
 
 align 4
 
@@ -436,6 +466,11 @@ init_types:
             a2 = 8
             a3 = 8
             invoke set_prim_type
+            a0 = defs.TY_ID_UNTYPED_FLOAT
+            a1 = defs.TY_UNTYPED_FLOAT
+            a2 = 8
+            a3 = 8
+            invoke set_prim_type
             t0 = defs.TY_FIRST_USER
             mem64[state + defs.State.type_cnt] = t0
             t0 = mem64[state + defs.State.sym_cnt]
@@ -480,6 +515,239 @@ is_int_type:
             ret
         end
         r0 = 0
+        ret
+    end
+
+// is_float_type(tid: arg0) -> bool: ret0
+is_float_type:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        if a0 == 0 then
+            r0 = 0
+            ret
+        end
+        t0 := a0
+        t0 <<= 5
+        t1 = mem64[state + defs.State.types]
+        t0 += t1
+        t1:32 = mem32[t0 + defs.TypeDesc.kind]
+        if t1 == defs.TY_FLOAT then
+            r0 = 1
+            ret
+        end
+        r0 = 0
+        ret
+    end
+
+// mark_mod_uses_fp(): sets NFLG_USES_FP on root NK_MODULE node
+mark_mod_uses_fp:
+    do
+        let t0 @ abi.t0, t1 @ abi.t1
+        t0 = mem64[state + defs.State.root_node]
+        if t0 ~= 0 then
+            t0 <<= 6
+            t1 = mem64[state + defs.State.nodes]
+            t0 += t1
+            t1:32 = mem32[t0 + defs.AstNode.flags]
+            t1 |= defs.NFLG_USES_FP
+            mem32[t0 + defs.AstNode.flags] = t1:32
+        end
+        ret
+    end
+
+// clone_ast_list(head_id: arg0) -> new_head_id: ret0
+clone_ast_list:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let s_cur @ abi.s0, s_head @ abi.s1, s_tail @ abi.s2, s_nid @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_cur := a0
+            s_head = 0
+            s_tail = 0
+        .lp:
+            if s_cur == 0 then
+                r0 := s_head
+                goto .ret
+            end
+            a0 := s_cur
+            invoke clone_ast
+            s_nid := r0
+            if s_nid ~= 0 then
+                if s_head == 0 then
+                    s_head := s_nid
+                    s_tail := s_nid
+                else
+                    a0 := s_tail
+                    invoke node_ptr
+                    mem32[r0 + defs.AstNode.next] = s_nid:32
+                    s_tail := s_nid
+                end
+            end
+            a0 := s_cur
+            invoke node_ptr
+            s_cur:32 = mem32[r0 + defs.AstNode.next]
+            goto .lp
+        .ret:
+        end
+        ret
+    end
+
+// clone_ast(node_id: arg0) -> new_id: ret0 (deep-clones an unchecked AST subtree)
+clone_ast:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_src @ abi.s0, s_dst @ abi.s1, s_nid @ abi.s2, s_kind @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            if a0 == 0 then
+                r0 = 0
+                goto .ret
+            end
+            invoke node_ptr
+            s_src := r0
+            s_kind:32 = mem32[s_src + defs.AstNode.kind]
+            a0 := s_kind
+            a1:32 = mem32[s_src + defs.AstNode.line]
+            invoke parser.alloc_node
+            s_nid := r0
+            if s_nid == 0 then
+                r0 = 0
+                goto .ret
+            end
+            a0 := s_nid
+            invoke node_ptr
+            s_dst := r0
+            // Copy all 64 bytes, then clear next/type_id/d
+            t0 = mem64[s_src + 0]
+            mem64[s_dst + 0] = t0
+            t0 = mem64[s_src + 8]
+            mem64[s_dst + 8] = t0
+            t0 = mem64[s_src + 16]
+            mem64[s_dst + 16] = t0
+            t0 = mem64[s_src + 24]
+            mem64[s_dst + 24] = t0
+            t0 = mem64[s_src + 32]
+            mem64[s_dst + 32] = t0
+            t0 = mem64[s_src + 40]
+            mem64[s_dst + 40] = t0
+            t0 = mem64[s_src + 48]
+            mem64[s_dst + 48] = t0
+            t0 = mem64[s_src + 56]
+            mem64[s_dst + 56] = t0
+            t0 = 0
+            mem32[s_dst + defs.AstNode.next] = t0:32
+            mem32[s_dst + defs.AstNode.type_id] = t0:32
+            mem32[s_dst + defs.AstNode.d] = t0:32
+
+            // Leaf nodes (no child node IDs in a/b/c)
+            if s_kind == defs.NK_FLOAT_LIT then
+                goto .done
+            end
+            if s_kind == defs.NK_INT_LIT then
+                goto .done
+            end
+            if s_kind == defs.NK_BOOL_LIT then
+                goto .done
+            end
+            if s_kind == defs.NK_NIL_LIT then
+                goto .done
+            end
+            if s_kind == defs.NK_STR_LIT then
+                goto .done
+            end
+            if s_kind == defs.NK_IDENT then
+                goto .done
+            end
+            if s_kind == defs.NK_ENUM_DOT then
+                goto .done
+            end
+            if s_kind == defs.NK_BREAK then
+                goto .done
+            end
+            if s_kind == defs.NK_CONTINUE then
+                goto .done
+            end
+            if s_kind == defs.NK_RAW_ASM then
+                goto .done
+            end
+            if s_kind == defs.NK_TY_NAME then
+                goto .done
+            end
+
+            // List-bearing nodes
+            if s_kind == defs.NK_BLOCK then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                invoke clone_ast_list
+                mem32[s_dst + defs.AstNode.a] = r0:32
+                goto .done
+            end
+            if s_kind == defs.NK_RECORD_LIT then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                invoke clone_ast_list
+                mem32[s_dst + defs.AstNode.a] = r0:32
+                goto .done
+            end
+            if s_kind == defs.NK_CALL then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.a] = r0:32
+                a0:32 = mem32[s_src + defs.AstNode.b]
+                invoke clone_ast_list
+                mem32[s_dst + defs.AstNode.b] = r0:32
+                goto .done
+            end
+            if s_kind == defs.NK_METHOD_CALL then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.a] = r0:32
+                a0:32 = mem32[s_src + defs.AstNode.b]
+                invoke clone_ast_list
+                mem32[s_dst + defs.AstNode.b] = r0:32
+                goto .done
+            end
+            if s_kind == defs.NK_MATCH then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.a] = r0:32
+                a0:32 = mem32[s_src + defs.AstNode.b]
+                invoke clone_ast_list
+                mem32[s_dst + defs.AstNode.b] = r0:32
+                a0:32 = mem32[s_src + defs.AstNode.c]
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.c] = r0:32
+                goto .done
+            end
+            if s_kind == defs.NK_WHEN_ARM then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                invoke clone_ast_list
+                mem32[s_dst + defs.AstNode.a] = r0:32
+                a0:32 = mem32[s_src + defs.AstNode.b]
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.b] = r0:32
+                goto .done
+            end
+
+            // Generic nodes with child IDs in a, b, c
+            a0:32 = mem32[s_src + defs.AstNode.a]
+            if a0 ~= 0 then
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.a] = r0:32
+            end
+            a0:32 = mem32[s_src + defs.AstNode.b]
+            if a0 ~= 0 then
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.b] = r0:32
+            end
+            a0:32 = mem32[s_src + defs.AstNode.c]
+            if a0 ~= 0 then
+                invoke clone_ast
+                mem32[s_dst + defs.AstNode.c] = r0:32
+            end
+        .done:
+            r0 := s_nid
+        .ret:
+        end
         ret
     end
 
@@ -563,6 +831,11 @@ types_compatible:
             if s_src == defs.TY_ID_UNTYPED_INT then
                 a0 := s_dst
                 invoke is_int_type
+                goto .ret
+            end
+            if s_src == defs.TY_ID_UNTYPED_FLOAT then
+                a0 := s_dst
+                invoke is_float_type
                 goto .ret
             end
             if s_src == defs.TY_ID_NIL then
@@ -1795,6 +2068,21 @@ check_expr:
                 goto .store
             end
 
+            // Float literal
+            if s_kind == defs.NK_FLOAT_LIT then
+                invoke mark_mod_uses_fp
+                if s_hint ~= 0 then
+                    a0 := s_hint
+                    invoke is_float_type
+                    if r0 ~= 0 then
+                        s_res := s_hint
+                        goto .store
+                    end
+                end
+                s_res = defs.TY_ID_UNTYPED_FLOAT
+                goto .store
+            end
+
             // Bool literal
             if s_kind == defs.NK_BOOL_LIT then
                 s_res = defs.TY_ID_BOOL
@@ -2136,10 +2424,28 @@ check_expr:
                 invoke check_expr
                 s_res := r0
                 if s_res ~= 0 then
-                    if s_res ~= defs.TY_ID_UNTYPED_INT then
+                    if s_res == defs.TY_ID_UNTYPED_FLOAT then
+                        t0 = mem64[stack + frame.tmp1]
+                        if t0 ~= defs.OP_NEG then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_bad_unary
+                            invoke sys.diag_err
+                        else
+                            invoke mark_mod_uses_fp
+                        end
+                    elseif s_res ~= defs.TY_ID_UNTYPED_INT then
                         a0 := s_res
                         invoke is_int_type
                         if r0 == 0 then
+                            t0 = mem64[stack + frame.tmp1]
+                            if t0 == defs.OP_NEG then
+                                a0 := s_res
+                                invoke is_float_type
+                                if r0 ~= 0 then
+                                    invoke mark_mod_uses_fp
+                                    goto .store
+                                end
+                            end
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_unary
                             invoke sys.diag_err
@@ -2211,6 +2517,8 @@ check_expr:
                             a1 = mem64[stack + frame.lt]
                             if a1 == defs.TY_ID_UNTYPED_INT then
                                 a1 = 0
+                            elseif a1 == defs.TY_ID_UNTYPED_FLOAT then
+                                a1 = 0
                             elseif a1 == defs.TY_ID_NIL then
                                 a1 = 0
                             end
@@ -2238,6 +2546,32 @@ check_expr:
                             else
                                 a0 := t1
                                 invoke is_int_type
+                                if r0 ~= 0 then
+                                    t1 = mem64[stack + frame.rt]
+                                    mem64[stack + frame.lt] = t1
+                                    a0:32 = mem32[s_np + defs.AstNode.a]
+                                    invoke node_ptr
+                                    t1 = mem64[stack + frame.rt]
+                                    mem32[r0 + defs.AstNode.type_id] = t1:32
+                                end
+                            end
+                        elseif t0 == defs.TY_ID_UNTYPED_FLOAT then
+                            if t1 == defs.TY_ID_UNTYPED_FLOAT then
+                                t0 = defs.TY_ID_F64
+                                t1 = defs.TY_ID_F64
+                                mem64[stack + frame.lt] = t0
+                                mem64[stack + frame.rt] = t1
+                                a0:32 = mem32[s_np + defs.AstNode.a]
+                                invoke node_ptr
+                                t0 = defs.TY_ID_F64
+                                mem32[r0 + defs.AstNode.type_id] = t0:32
+                                a0:32 = mem32[s_np + defs.AstNode.b]
+                                invoke node_ptr
+                                t0 = defs.TY_ID_F64
+                                mem32[r0 + defs.AstNode.type_id] = t0:32
+                            else
+                                a0 := t1
+                                invoke is_float_type
                                 if r0 ~= 0 then
                                     t1 = mem64[stack + frame.rt]
                                     mem64[stack + frame.lt] = t1
@@ -2275,16 +2609,26 @@ check_expr:
                             end
                         end
 
-                        // Ordered comparisons require integer types
+                        a0 = mem64[stack + frame.lt]
+                        invoke is_float_type
+                        if r0 ~= 0 then
+                            invoke mark_mod_uses_fp
+                        end
+
+                        // Ordered comparisons require integer or float types
                         t0 = mem64[stack + frame.tmp1]
                         if t0 >=u defs.OP_LT then
                             a0 = mem64[stack + frame.lt]
                             if a0 ~= 0 then
                                 invoke is_int_type
                                 if r0 == 0 then
-                                    a0 = mem64[stack + frame.line]
-                                    addr.near @a1, m_bad_binary
-                                    invoke sys.diag_err
+                                    a0 = mem64[stack + frame.lt]
+                                    invoke is_float_type
+                                    if r0 == 0 then
+                                        a0 = mem64[stack + frame.line]
+                                        addr.near @a1, m_bad_binary
+                                        invoke sys.diag_err
+                                    end
                                 end
                             end
                         end
@@ -2303,6 +2647,8 @@ check_expr:
                 if a1 == 0 then
                     a1 := s_hint
                 elseif a1 == defs.TY_ID_UNTYPED_INT then
+                    a1 := s_hint
+                elseif a1 == defs.TY_ID_UNTYPED_FLOAT then
                     a1 := s_hint
                 end
                 a0:32 = mem32[s_np + defs.AstNode.b]
@@ -2324,12 +2670,52 @@ check_expr:
                             mem32[r0 + defs.AstNode.type_id] = t1:32
                         end
                     end
+                elseif t0 == defs.TY_ID_UNTYPED_FLOAT then
+                    if t1 == defs.TY_ID_UNTYPED_FLOAT then
+                        t0 = defs.TY_ID_F64
+                        mem64[stack + frame.lt] = t0
+                        mem64[stack + frame.rt] = t0
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        invoke node_ptr
+                        t0 = defs.TY_ID_F64
+                        mem32[r0 + defs.AstNode.type_id] = t0:32
+                        a0:32 = mem32[s_np + defs.AstNode.b]
+                        invoke node_ptr
+                        t0 = defs.TY_ID_F64
+                        mem32[r0 + defs.AstNode.type_id] = t0:32
+                    else
+                        a0 := t1
+                        invoke is_float_type
+                        if r0 ~= 0 then
+                            t1 = mem64[stack + frame.rt]
+                            mem64[stack + frame.lt] = t1
+                            a0:32 = mem32[s_np + defs.AstNode.a]
+                            invoke node_ptr
+                            t1 = mem64[stack + frame.rt]
+                            mem32[r0 + defs.AstNode.type_id] = t1:32
+                        end
+                    end
                 end
+                t1 = mem64[stack + frame.rt]
                 if t1 == defs.TY_ID_UNTYPED_INT then
                     t0 = mem64[stack + frame.lt]
                     if t0 ~= defs.TY_ID_UNTYPED_INT then
                         a0 := t0
                         invoke is_int_type
+                        if r0 ~= 0 then
+                            t0 = mem64[stack + frame.lt]
+                            mem64[stack + frame.rt] = t0
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            invoke node_ptr
+                            t0 = mem64[stack + frame.lt]
+                            mem32[r0 + defs.AstNode.type_id] = t0:32
+                        end
+                    end
+                elseif t1 == defs.TY_ID_UNTYPED_FLOAT then
+                    t0 = mem64[stack + frame.lt]
+                    if t0 ~= defs.TY_ID_UNTYPED_FLOAT then
+                        a0 := t0
+                        invoke is_float_type
                         if r0 ~= 0 then
                             t0 = mem64[stack + frame.lt]
                             mem64[stack + frame.rt] = t0
@@ -2349,13 +2735,43 @@ check_expr:
                             a0 = mem64[stack + frame.line]
                             addr.near @a1, m_bad_binary
                             invoke sys.diag_err
-                        elseif s_res ~= defs.TY_ID_UNTYPED_INT then
-                            a0 := s_res
-                            invoke is_int_type
-                            if r0 == 0 then
-                                a0 = mem64[stack + frame.line]
-                                addr.near @a1, m_bad_binary
-                                invoke sys.diag_err
+                        else
+                            t0 = mem64[stack + frame.tmp1]
+                            if t0 == defs.OP_DIV then
+                                a0 := s_res
+                                invoke is_float_type
+                                if r0 == 0 then
+                                    a0 = mem64[stack + frame.line]
+                                    addr.near @a1, m_bad_binary
+                                    invoke sys.diag_err
+                                else
+                                    invoke mark_mod_uses_fp
+                                end
+                            elseif s_res ~= defs.TY_ID_UNTYPED_INT then
+                                a0 := s_res
+                                invoke is_int_type
+                                if r0 == 0 then
+                                    a0 := s_res
+                                    invoke is_float_type
+                                    if r0 ~= 0 then
+                                        t0 = mem64[stack + frame.tmp1]
+                                        if t0 == defs.OP_ADD then
+                                            invoke mark_mod_uses_fp
+                                        elseif t0 == defs.OP_SUB then
+                                            invoke mark_mod_uses_fp
+                                        elseif t0 == defs.OP_MUL then
+                                            invoke mark_mod_uses_fp
+                                        else
+                                            a0 = mem64[stack + frame.line]
+                                            addr.near @a1, m_bad_binary
+                                            invoke sys.diag_err
+                                        end
+                                    else
+                                        a0 = mem64[stack + frame.line]
+                                        addr.near @a1, m_bad_binary
+                                        invoke sys.diag_err
+                                    end
+                                end
                             end
                         end
                     end
@@ -2374,6 +2790,38 @@ check_expr:
                 mem64[stack + frame.lt] = r0
                 if s_res ~= 0 then
                     if r0 ~= 0 then
+                        // Concrete type for untyped literals in casts
+                        if r0 == defs.TY_ID_UNTYPED_FLOAT then
+                            t0 = defs.TY_ID_F64
+                            mem64[stack + frame.lt] = t0
+                            a0:32 = mem32[s_np + defs.AstNode.a]
+                            invoke node_ptr
+                            t0 = defs.TY_ID_F64
+                            mem32[r0 + defs.AstNode.type_id] = t0:32
+                        elseif r0 == defs.TY_ID_UNTYPED_INT then
+                            a0 := s_res
+                            invoke is_float_type
+                            if r0 ~= 0 then
+                                t0 = defs.TY_ID_I64
+                                mem64[stack + frame.lt] = t0
+                                a0:32 = mem32[s_np + defs.AstNode.a]
+                                invoke node_ptr
+                                t0 = defs.TY_ID_I64
+                                mem32[r0 + defs.AstNode.type_id] = t0:32
+                            end
+                        end
+                        // Mark module uses FP if either source or target is float
+                        a0 := s_res
+                        invoke is_float_type
+                        if r0 ~= 0 then
+                            invoke mark_mod_uses_fp
+                        else
+                            a0 = mem64[stack + frame.lt]
+                            invoke is_float_type
+                            if r0 ~= 0 then
+                                invoke mark_mod_uses_fp
+                            end
+                        end
                         // Reject casts involving structs/arrays/void
                         a0 := s_res
                         invoke is_scalar_type
@@ -3035,6 +3483,12 @@ check_stmt:
                             invoke node_ptr
                             t0 = defs.TY_ID_U64
                             mem32[r0 + defs.AstNode.type_id] = t0:32
+                        elseif r0 == defs.TY_ID_UNTYPED_FLOAT then
+                            s_tid = defs.TY_ID_F64
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            invoke node_ptr
+                            t0 = defs.TY_ID_F64
+                            mem32[r0 + defs.AstNode.type_id] = t0:32
                         elseif r0 == defs.TY_ID_NIL then
                             a0 := s_line
                             addr.near @a1, m_nil_noty
@@ -3425,12 +3879,41 @@ check_stmt:
                 t0 = mem64[stack + frame.tmp1]
                 if t0 ~= defs.TK_EQ then
                     if s_tid ~= 0 then
-                        a0 := s_tid
-                        invoke is_int_type
-                        if r0 == 0 then
-                            a0 := s_line
-                            addr.near @a1, m_bad_binary
-                            invoke sys.diag_err
+                        if t0 == defs.TK_SLASH_EQ then
+                            a0 := s_tid
+                            invoke is_float_type
+                            if r0 == 0 then
+                                a0 := s_line
+                                addr.near @a1, m_bad_binary
+                                invoke sys.diag_err
+                            else
+                                invoke mark_mod_uses_fp
+                            end
+                        else
+                            a0 := s_tid
+                            invoke is_int_type
+                            if r0 == 0 then
+                                a0 := s_tid
+                                invoke is_float_type
+                                if r0 ~= 0 then
+                                    t0 = mem64[stack + frame.tmp1]
+                                    if t0 == defs.TK_PLUS_EQ then
+                                        invoke mark_mod_uses_fp
+                                    elseif t0 == defs.TK_MINUS_EQ then
+                                        invoke mark_mod_uses_fp
+                                    elseif t0 == defs.TK_STAR_EQ then
+                                        invoke mark_mod_uses_fp
+                                    else
+                                        a0 := s_line
+                                        addr.near @a1, m_bad_binary
+                                        invoke sys.diag_err
+                                    end
+                                else
+                                    a0 := s_line
+                                    addr.near @a1, m_bad_binary
+                                    invoke sys.diag_err
+                                end
+                            end
                         end
                     end
                 end
@@ -3848,6 +4331,88 @@ check_stmt:
                     end
                 end
                 goto .ret
+            end
+
+            // const for <ident> in <lo> ..< <hi> do block end
+            if s_kind == defs.NK_CONST_FOR then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke eval_const_expr
+                if r1 == 0 then
+                    goto .ret
+                end
+                mem64[stack + frame.tmp1] = r0          // cur = lo
+                a0:32 = mem32[s_np + defs.AstNode.b]
+                invoke eval_const_expr
+                if r1 == 0 then
+                    goto .ret
+                end
+                mem64[stack + frame.tmp2] = r0          // hi
+
+                t0 = mem64[stack + frame.tmp1]          // lo
+                t1 = mem64[stack + frame.tmp2]          // hi
+                if t0 >=s t1 then
+                    t0 = 0
+                    mem32[s_np + defs.AstNode.d] = t0:32
+                    goto .ret
+                end
+                t1 -= t0
+                if t1 >u 256 then
+                    a0 := s_line
+                    addr.near @a1, m_cfor_bound
+                    invoke sys.diag_err
+                    goto .ret
+                end
+
+                t0 = 0
+                mem64[stack + frame.tmp3] = t0          // unrolled head
+                mem64[stack + frame.tmp4] = t0          // unrolled tail
+            .cfor_lp:
+                t0 = mem64[stack + frame.tmp1]          // cur
+                t1 = mem64[stack + frame.tmp2]          // hi
+                if t0 >=s t1 then
+                    t0 = mem64[stack + frame.tmp3]
+                    mem32[s_np + defs.AstNode.d] = t0:32
+                    goto .ret
+                end
+                invoke open_scope
+                a0 = defs.SYMK_CONST
+                a1 = mem64[state + defs.State.cur_scope]
+                a2 = mem64[s_np + defs.AstNode.ptr]
+                a3 = mem64[s_np + defs.AstNode.len]
+                a4 := s_line
+                invoke alloc_sym
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sym_ptr
+                    t0 = defs.TY_ID_UNTYPED_INT
+                    mem32[r0 + defs.Sym.type_id] = t0:32
+                    t0 = mem64[stack + frame.tmp1]
+                    mem64[r0 + defs.Sym.val] = t0
+                    t0 = defs.SFLG_INIT | defs.SFLG_READONLY
+                    mem32[r0 + defs.Sym.flags] = t0:32
+                end
+                a0:32 = mem32[s_np + defs.AstNode.c]
+                invoke clone_ast
+                s_tid := r0                             // cloned NK_BLOCK
+                if s_tid ~= 0 then
+                    t0 = mem64[stack + frame.tmp3]
+                    if t0 == 0 then
+                        mem64[stack + frame.tmp3] = s_tid
+                        mem64[stack + frame.tmp4] = s_tid
+                    else
+                        a0 = mem64[stack + frame.tmp4]
+                        invoke node_ptr
+                        mem32[r0 + defs.AstNode.next] = s_tid:32
+                        mem64[stack + frame.tmp4] = s_tid
+                    end
+                    a0 := s_tid
+                    invoke check_block
+                end
+                invoke close_scope
+                t0 = mem64[stack + frame.tmp1]
+                t0 += 1
+                mem64[stack + frame.tmp1] = t0
+                goto .cfor_lp
             end
 
             // const assert(expr)

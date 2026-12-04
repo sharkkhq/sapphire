@@ -131,7 +131,9 @@ TK_PIPE_EQ      = 42    // |=
 TK_CARET_EQ     = 43    // ^=
 TK_SHL_EQ       = 44    // <<=
 TK_SHR_EQ       = 45    // >>=
-TK_INVALID      = 46
+TK_FLOAT        = 46    // decimal float literal (val = f64 bits, _pad0 = f32 bits)
+TK_SLASH_EQ     = 47    // /=
+TK_INVALID      = 48
 
 // ---- All 34 Reserved Keywords (docs/hydro-language.md §2) ----
 KW_NONE         = 0
@@ -200,6 +202,7 @@ NFLG_HAS_INIT     = 128   // local declaration has an initializer
 NFLG_ZERO_REST    = 256   // record literal ends with ..0
 NFLG_METHOD       = 512   // method declaration: function Type.method(...)
 NFLG_TOP_CONST_IF = 1024  // top-level const if (b/c are decl lists)
+NFLG_USES_FP      = 2048  // module uses CPU FP ops (emit abi.farg0, abi.farg1 in clobbers)
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -237,6 +240,7 @@ NK_LOCAL2       = 42    // ptr/len = name1, a = ty1_node, b = init_expr (NK_CALL
 NK_MATCH        = 43    // a = selector expr, b = first NK_WHEN_ARM, c = else NK_BLOCK (0=none)
 NK_WHEN_ARM     = 44    // a = first label expr, b = body NK_BLOCK
 NK_CONST_IF     = 45    // a = cond expr, b = then block/decls, c = else block/NK_CONST_IF/decls, val = taken (0/1/2)
+NK_CONST_FOR    = 46    // ptr/len = var name, a = lo expr, b = hi expr, c = template body, d = unrolled NK_BLOCK list head
 
 // Expression AST nodes
 NK_INT_LIT      = 48    // val = u64 value
@@ -257,6 +261,7 @@ NK_ENUM_DOT     = 62    // ptr/len = variant name, d = variant sym_id, val = var
 NK_METHOD_CALL  = 63    // a = recv expr, b = first arg expr, c = arg_count, ptr/len = method name, d = method sym_id
 NK_RECORD_LIT   = 64    // a = first NK_RECORD_FIELD, flags & NFLG_ZERO_REST
 NK_RECORD_FIELD = 65    // ptr/len = field name, a = val expr, d = field sym_id, val = byte offset
+NK_FLOAT_LIT    = 66    // ptr/len = source slice, val = f64 IEEE-754 bits, a = f32 IEEE-754 bits
 
 // ---- Operator Constants (for NK_UNARY / NK_BINARY) ----
 OP_NONE         = 0
@@ -281,6 +286,7 @@ OP_GT           = 22    // >
 OP_GE           = 23    // >=
 OP_AND          = 24    // and
 OP_OR           = 25    // or
+OP_DIV          = 26    // /
 
 // ---- Type Descriptor (32 bytes, power-of-two: idx << 5) ----
 struct TypeDesc, layout=c
@@ -306,6 +312,7 @@ TY_STRUCT       = 8     // struct S
 TY_UNTYPED_INT  = 9     // untyped integer literal
 TY_NIL          = 10    // untyped nil pointer
 TY_ENUM         = 11    // enum E: IntType (count = underlying int type_id, elem = first SYMK_ENUM_VAR)
+TY_UNTYPED_FLOAT = 12   // untyped float literal
 
 // Pre-populated primitive TypeDesc IDs (initialized by sema.init_types)
 TY_ID_VOID        = 0
@@ -324,7 +331,8 @@ TY_ID_F32         = 12
 TY_ID_F64         = 13
 TY_ID_UNTYPED_INT = 14
 TY_ID_NIL         = 15
-TY_FIRST_USER     = 16
+TY_ID_UNTYPED_FLOAT = 16
+TY_FIRST_USER     = 17
 
 // ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
 struct Sym, layout=c

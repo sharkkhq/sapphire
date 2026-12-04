@@ -1,0 +1,228 @@
+// tests/hydro/fixtures/float_cf.hydro — CPU f32/f64 arithmetic + bounded const for E2E fixture
+
+struct Vec2
+    x: f32
+    y: f32
+    w: f64
+end
+
+const assert(sizeof(Vec2) == 16)
+const assert(offsetof(Vec2, x) == 0)
+const assert(offsetof(Vec2, y) == 4)
+const assert(offsetof(Vec2, w) == 8)
+
+function f32_fma_like(a: f32, b: f32, c: f32): f32
+    return a * b + c
+end
+
+function f64_div_sub(a: f64, b: f64, c: f64): f64
+    return (a / b) - c
+end
+
+function pair_scale(x: f64, y: f32): (f64, f32)
+    return x * 2.0, -y
+end
+
+function test_f32_arith(): u64
+    // Contextual f32 coercion, +, -, *, /, unary -
+    local a: f32 = 3.5
+    local b: f32 = 1.5
+    local sum: f32 = a + b          // 5.0
+    local diff: f32 = a - b         // 2.0
+    local prod: f32 = sum * diff    // 10.0
+    local quot: f32 = prod / 4.0    // 2.5
+    local neg: f32 = -quot          // -2.5
+
+    if sum ~= 5.0 then return 1 end
+    if diff ~= 2.0 then return 2 end
+    if prod ~= 10.0 then return 3 end
+    if quot ~= 2.5 then return 4 end
+    if neg ~= -2.5 then return 5 end
+
+    // Comparisons: ==, ~=, <, <=, >, >=
+    local lt_ok: bool = neg < quot
+    local le_ok: bool = quot <= 2.5
+    local gt_ok: bool = prod > sum
+    local ge_ok: bool = sum >= 5.0
+    if not lt_ok then return 6 end
+    if not le_ok then return 7 end
+    if not gt_ok then return 8 end
+    if not ge_ok then return 9 end
+    if quot < 2.5 then return 10 end
+    if quot > 2.5 then return 11 end
+
+    // Compound assignments on f32 local
+    local x: f32 = 4.0
+    x += 2.0        // 6.0
+    x -= 1.0        // 5.0
+    x *= 3.0        // 15.0
+    x /= 2.0        // 7.5
+    if x ~= 7.5 then return 12 end
+
+    // Helper call
+    local h: f32 = f32_fma_like(2.0, 3.0, 1.5)  // 7.5
+    if h ~= x then return 13 end
+
+    return 0
+end
+
+function test_f64_arith(): u64
+    // Unannotated float literals default to f64; scientific & underscore literals
+    local a = 1_000.25
+    local b = 2e2                   // 200.0
+    local c = 1.0e-2                // 0.01
+    local d = 0.5
+
+    local r1 = (a - 0.25) / b       // 1000.0 / 200.0 = 5.0
+    if r1 ~= 5.0 then return 20 end
+
+    local r2 = c * 100.0            // 1.0
+    if r2 < 0.999 or r2 > 1.001 then return 21 end
+
+    local r3 = -d                   // -0.5
+    if r3 >= 0.0 then return 22 end
+    if r3 ~= -0.5 then return 23 end
+
+    // Compound assignments on f64 local
+    local acc = 10.0
+    acc += 5.0      // 15.0
+    acc -= 3.0      // 12.0
+    acc *= 2.0      // 24.0
+    acc /= 6.0      // 4.0
+    if acc ~= 4.0 then return 24 end
+
+    // Helper calls (single and 2-value return)
+    local q = f64_div_sub(21.0, 3.0, 2.0)   // 5.0
+    if q ~= 5.0 then return 25 end
+
+    local p1, p2 = pair_scale(3.25, 4.5)
+    if p1 ~= 6.5 then return 26 end
+    if p2 ~= -4.5 then return 27 end
+
+    return 0
+end
+
+function test_casts(): u64
+    // f32 <-> f64
+    local f: f32 = 12.5
+    local d: f64 = f as f64
+    if d ~= 12.5 then return 30 end
+    local f2: f32 = (d + 0.25) as f32
+    if f2 ~= 12.75 then return 31 end
+
+    // float <-> signed ints (i32, i64, isize)
+    local n32: i32 = -17
+    local fn32: f32 = n32 as f32
+    if fn32 ~= -17.0 then return 32 end
+    local back_i32: i32 = (fn32 - 0.75) as i32      // truncates toward zero -> -17
+    if back_i32 ~= -17 then return 33 end
+
+    local n64: i64 = -123456
+    local dn64: f64 = n64 as f64
+    if dn64 ~= -123456.0 then return 34 end
+    local back_i64: i64 = (dn64 + 0.5) as i64       // -123455.5 -> -123455
+    if back_i64 ~= -123455 then return 35 end
+
+    local nsz: isize = -42
+    local dnsz: f64 = nsz as f64
+    local back_isz: isize = dnsz as isize
+    if back_isz ~= -42 then return 36 end
+
+    // float <-> unsigned ints (u32, u64, usize)
+    local u32v: u32 = 250
+    local fu32: f32 = u32v as f32
+    if fu32 ~= 250.0 then return 37 end
+    local back_u32: u32 = (fu32 + 0.9) as u32
+    if back_u32 ~= 250 then return 38 end
+
+    local u64v: u64 = 1_000_000
+    local du64: f64 = u64v as f64
+    local back_u64: u64 = du64 as u64
+    if back_u64 ~= 1_000_000 then return 39 end
+
+    local uszv: usize = 77
+    local fusz: f32 = uszv as f32
+    local back_usz: usize = fusz as usize
+    if back_usz ~= 77 then return 40 end
+
+    // Large u64 (> 2^63) -> f64 -> u64 round-trip (exact power of 2 + offset)
+    local big: u64 = 1
+    big <<= 63
+    big += 4096
+    local dbig: f64 = big as f64
+    local back_big: u64 = dbig as u64
+    if back_big ~= big then return 41 end
+
+    return 0
+end
+
+function test_structs_arrays_and_const_for(): u64
+    // Struct with f32 and f64 fields + compound assign on memory lvalues
+    local v: Vec2 = { x = 1.5, y = 2.5, w = 10.0 }
+    v.x += 0.5      // 2.0
+    v.y *= 2.0      // 5.0
+    v.w /= 4.0      // 2.5
+    if v.x ~= 2.0 then return 50 end
+    if v.y ~= 5.0 then return 51 end
+    if v.w ~= 2.5 then return 52 end
+
+    // Float arrays + bounded const for unrolling (zero loop branches)
+    local weights: [4]f64
+    local vals: [4]f64
+    weights[0] = 1.0
+    weights[1] = 2.0
+    weights[2] = 3.0
+    weights[3] = 4.0
+    vals[0] = 0.5
+    vals[1] = 1.5
+    vals[2] = 2.5
+    vals[3] = 3.5
+
+    // Dot product: 1*0.5 + 2*1.5 + 3*2.5 + 4*3.5 = 0.5 + 3.0 + 7.5 + 14.0 = 25.0
+    local dot = 0.0
+    const for tap in 0 ..< 4 do
+        dot += weights[tap] * vals[tap]
+    end
+    if dot ~= 25.0 then return 53 end
+
+    // const if nested inside const for
+    local acc: u64 = 0
+    const for i in 0 ..< 5 do
+        const if i == 2 then
+            acc += 100
+        else
+            acc += i
+        end
+    end
+    // 0 + 1 + 100 + 3 + 4 = 108
+    if acc ~= 108 then return 54 end
+
+    // Empty const for (lo == hi -> 0 iterations)
+    const for k in 3 ..< 3 do
+        acc += 999
+    end
+    if acc ~= 108 then return 55 end
+
+    // Verify tight `0..<n` integer range loop STILL lexes & runs cleanly (not confused with float '.')
+    local n: u64 = 6
+    local rsum: u64 = 0
+    for j in 0..<n do
+        rsum += j
+    end
+    // 0 + 1 + 2 + 3 + 4 + 5 = 15
+    if rsum ~= 15 then return 56 end
+
+    return 0
+end
+
+export "c" function float_cf_main(): u64
+    local r: u64 = test_f32_arith()
+    if r ~= 0 then return r end
+    r = test_f64_arith()
+    if r ~= 0 then return r end
+    r = test_casts()
+    if r ~= 0 then return r end
+    r = test_structs_arrays_and_const_for()
+    if r ~= 0 then return r end
+    return 42
+end
