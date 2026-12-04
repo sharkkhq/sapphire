@@ -60,9 +60,9 @@ struct MaterialPbr
 end
 assert MaterialPbr.SIZE == 64
 
-if_arch aarch64
-
 import "../parse.asm" as prs
+
+if_arch aarch64
 
 // ============================================================================
 // Machine-Checkable Contracts
@@ -1138,6 +1138,1252 @@ mat_shade_lit:
     str s17, [x5, 4]
     str s18, [x5, 8]
     str s19, [x5, 12]
+    ret
+
+end
+
+elseif_arch x86_64
+bits 64
+
+// ============================================================================
+// Machine-Checkable Contracts (x86-64 SysV AMD64)
+// ============================================================================
+
+contract mat_init_default
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mat_init_gltf_default
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mat_is_finite_range
+    inputs    xmm0, xmm1, xmm2
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mat_validate
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, xmm0..xmm2, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract mat_pack_kmat
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract mat_parse_kmat
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract mat_parse_text
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract mat_shade_lit
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   none
+    clobbers  rax, r10, xmm0..xmm15, flags
+    stack_max 16
+    stack_net 0
+end
+
+// ============================================================================
+// Implementation (Freestanding x86-64, SSE2)
+// ============================================================================
+
+region text, requires=sse2, align=16
+
+align 16
+mat_f32_consts:
+    f32 0.0             // [0]
+    f32 1.0             // [4]
+    f32 0.5             // [8]
+    f32 1.5             // [12]
+    f32 5.0             // [16]
+    f32 1000000.0       // [20] max finite emissive bound
+    f32 0.04            // [24] min GGX roughness
+    f32 0.318309886     // [28] exact 1 / pi
+    f32 0.14            // [32] hemisphere ambient term
+    f32 1e-6            // [36] linear NdotV epsilon
+    f32 2.8             // [40] directional key light radiance
+    f32 1e-20           // [44] squared vector length epsilon
+    f32 0.96            // [48] 1 - 0.04
+    f32 0.25            // [52] 0.25
+    f32 0.125           // [56] 1 / 8
+
+align 16
+mat_sign_mask:
+    dword 0x80000000, 0, 0, 0
+
+// Text `.kmat` keyword strings (NUL-terminated)
+k_base_color:   byte "base_color", 0
+k_emissive:     byte "emissive", 0
+k_metallic:     byte "metallic", 0
+k_roughness:    byte "roughness", 0
+k_ao:           byte "ao", 0
+k_alpha_mode:   byte "alpha_mode", 0
+k_alpha_cutoff: byte "alpha_cutoff", 0
+k_ior:          byte "ior", 0
+k_double_sided: byte "double_sided", 0
+k_unlit:        byte "unlit", 0
+k_base_tex:     byte "base_color_tex", 0
+k_mr_tex:       byte "mr_tex", 0
+k_normal_tex:   byte "normal_tex", 0
+v_opaque:       byte "opaque", 0
+v_mask:         byte "mask", 0
+v_blend:        byte "blend", 0
+v_true:         byte "true", 0
+v_false:        byte "false", 0
+v_none:         byte "none", 0
+
+align 16
+// mat_init_default(rdi=MaterialPbr*)
+// Friendly PBR default: white dielectric (metallic=0.0, roughness=0.5, ao=1.0, ior=1.5).
+mat_init_default:
+    test rdi, rdi
+    jz .ret
+    mov eax, 0x3f800000                     // 1.0f
+    mov dword [rdi + MaterialPbr.base_r], eax
+    mov dword [rdi + MaterialPbr.base_g], eax
+    mov dword [rdi + MaterialPbr.base_b], eax
+    mov dword [rdi + MaterialPbr.base_a], eax
+    xor ecx, ecx                            // 0.0f / 0
+    mov dword [rdi + MaterialPbr.emissive_r], ecx
+    mov dword [rdi + MaterialPbr.emissive_g], ecx
+    mov dword [rdi + MaterialPbr.emissive_b], ecx
+    mov dword [rdi + MaterialPbr.metallic], ecx
+    mov dword [rdi + MaterialPbr.roughness], 0x3f000000    // 0.5f
+    mov dword [rdi + MaterialPbr.ao_strength], eax         // 1.0f
+    mov dword [rdi + MaterialPbr.alpha_cutoff], 0x3f000000 // 0.5f
+    mov dword [rdi + MaterialPbr.ior], 0x3fc00000          // 1.5f
+    mov dword [rdi + MaterialPbr.flags], ecx
+    mov eax, MAT_TEX_NONE
+    mov dword [rdi + MaterialPbr.base_color_tex], eax
+    mov dword [rdi + MaterialPbr.mr_tex], eax
+    mov dword [rdi + MaterialPbr.normal_tex], eax
+.ret:
+    ret
+
+align 16
+// mat_init_gltf_default(rdi=MaterialPbr*)
+// Exact glTF 2.0 spec default (metallicFactor=1.0, roughnessFactor=1.0, baseColor=(1,1,1,1)).
+mat_init_gltf_default:
+    test rdi, rdi
+    jz .ret
+    mov eax, 0x3f800000                     // 1.0f
+    mov dword [rdi + MaterialPbr.base_r], eax
+    mov dword [rdi + MaterialPbr.base_g], eax
+    mov dword [rdi + MaterialPbr.base_b], eax
+    mov dword [rdi + MaterialPbr.base_a], eax
+    xor ecx, ecx                            // 0.0f / 0
+    mov dword [rdi + MaterialPbr.emissive_r], ecx
+    mov dword [rdi + MaterialPbr.emissive_g], ecx
+    mov dword [rdi + MaterialPbr.emissive_b], ecx
+    mov dword [rdi + MaterialPbr.metallic], eax            // 1.0f
+    mov dword [rdi + MaterialPbr.roughness], eax           // 1.0f
+    mov dword [rdi + MaterialPbr.ao_strength], eax         // 1.0f
+    mov dword [rdi + MaterialPbr.alpha_cutoff], 0x3f000000 // 0.5f
+    mov dword [rdi + MaterialPbr.ior], 0x3fc00000          // 1.5f
+    mov dword [rdi + MaterialPbr.flags], ecx
+    mov eax, MAT_TEX_NONE
+    mov dword [rdi + MaterialPbr.base_color_tex], eax
+    mov dword [rdi + MaterialPbr.mr_tex], eax
+    mov dword [rdi + MaterialPbr.normal_tex], eax
+.ret:
+    ret
+
+align 16
+// mat_is_finite_range(xmm0=val, xmm1=lo, xmm2=hi) -> rax=1 if finite and lo <= val <= hi, else 0
+// Explicitly checks IEEE-754 exponent bits to reject NaN and +/-Inf.
+mat_is_finite_range:
+    movd eax, xmm0
+    and eax, 0x7f800000
+    cmp eax, 0x7f800000
+    je .bad
+    ucomiss xmm0, xmm1
+    jp .bad
+    jb .bad
+    ucomiss xmm0, xmm2
+    jp .bad
+    ja .bad
+    mov eax, 1
+    ret
+.bad:
+    xor eax, eax
+    ret
+
+align 16
+// mat_validate(rdi=MaterialPbr*) -> rax=1 valid / 0 invalid
+mat_validate:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .bad
+        mov rbx, rdi
+
+        // base_color RGBA in [0.0, 1.0]
+        movss xmm1, dword [rel mat_f32_consts + 0]     // 0.0
+        movss xmm2, dword [rel mat_f32_consts + 4]     // 1.0
+        movss xmm0, dword [rbx + MaterialPbr.base_r]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.base_g]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.base_b]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.base_a]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+
+        // metallic, roughness, ao_strength, alpha_cutoff in [0.0, 1.0]
+        movss xmm0, dword [rbx + MaterialPbr.metallic]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.roughness]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.ao_strength]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.alpha_cutoff]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+
+        // emissive RGB in [0.0, 1e6] (allows HDR emissive factors)
+        movss xmm2, dword [rel mat_f32_consts + 20]    // 1e6
+        movss xmm0, dword [rbx + MaterialPbr.emissive_r]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.emissive_g]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+        movss xmm0, dword [rbx + MaterialPbr.emissive_b]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+
+        // ior in [1.0, 5.0]
+        movss xmm1, dword [rel mat_f32_consts + 4]     // 1.0
+        movss xmm2, dword [rel mat_f32_consts + 16]    // 5.0
+        movss xmm0, dword [rbx + MaterialPbr.ior]
+        call mat_is_finite_range
+        test eax, eax
+        jz .bad
+
+        // Flags: reserved bits clear, alpha_mode <= 2, HAS_*_TEX coherent with MAT_TEX_NONE
+        mov ecx, dword [rbx + MaterialPbr.flags]
+        test ecx, (~MAT_FLAGS_VALID_MASK) & 0xffffffff
+        jnz .bad
+        mov edx, ecx
+        shr edx, MAT_FLAG_ALPHA_SHIFT
+        and edx, 3
+        cmp edx, MAT_ALPHA_BLEND
+        ja .bad
+
+        // Coherence: HAS_BASE_TEX <-> (base_color_tex != MAT_TEX_NONE)
+        xor edx, edx
+        cmp dword [rbx + MaterialPbr.base_color_tex], -1
+        setne dl
+        mov esi, ecx
+        shr esi, 4
+        and esi, 1
+        cmp edx, esi
+        jne .bad
+
+        // Coherence: HAS_MR_TEX <-> (mr_tex != MAT_TEX_NONE)
+        xor edx, edx
+        cmp dword [rbx + MaterialPbr.mr_tex], -1
+        setne dl
+        mov esi, ecx
+        shr esi, 5
+        and esi, 1
+        cmp edx, esi
+        jne .bad
+
+        // Coherence: HAS_NORMAL_TEX <-> (normal_tex != MAT_TEX_NONE)
+        xor edx, edx
+        cmp dword [rbx + MaterialPbr.normal_tex], -1
+        setne dl
+        mov esi, ecx
+        shr esi, 6
+        and esi, 1
+        cmp edx, esi
+        jne .bad
+
+        mov eax, 1
+        jmp .done
+    .bad:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// mat_pack_kmat(rdi=dst, rsi=dst_cap, rdx=mats*, rcx=count) -> rax=bytes_written (0 on fail)
+mat_pack_kmat:
+    frame save rbx, r12, r13, r14, r15, align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        test rcx, rcx
+        jz .fail
+        cmp rcx, 0x00ffffff                 // cap count to prevent 64-bit overflow
+        ja .fail
+        mov rax, rcx
+        shl rax, 6                          // count * 64
+        add rax, KmatHeader.SIZE
+        cmp rax, rsi
+        ja .fail
+
+        mov r12, rdi                        // dst
+        mov r13, rdx                        // mats*
+        mov r14, rcx                        // count
+        mov r15, rax                        // total_bytes
+
+        // Validate every MaterialPbr before mutating dst
+        xor ebx, ebx
+    .val_lp:
+        cmp rbx, r14
+        jae .emit
+        mov rdi, rbx
+        shl rdi, 6
+        add rdi, r13
+        call mat_validate
+        test eax, eax
+        jz .fail
+        inc rbx
+        jmp .val_lp
+
+    .emit:
+        // Write 16-byte KmatHeader (alignment-safe u32/u16 stores)
+        mov dword [r12 + KmatHeader.magic], KMAT_MAGIC
+        mov word [r12 + KmatHeader.version], KMAT_VERSION
+        mov word [r12 + KmatHeader.flags], 0
+        mov dword [r12 + KmatHeader.count], r14d
+        mov dword [r12 + KmatHeader.reserved], 0
+
+        // Copy count * 16 dwords
+        lea rdi, [r12 + KmatHeader.SIZE]
+        mov rsi, r13
+        mov rcx, r14
+        shl rcx, 4                          // dwords = count * 16
+    .cpy_lp:
+        test rcx, rcx
+        jz .ok
+        mov eax, dword [rsi]
+        mov dword [rdi], eax
+        add rsi, 4
+        add rdi, 4
+        dec rcx
+        jmp .cpy_lp
+    .ok:
+        mov rax, r15
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// mat_parse_kmat(rdi=src, rsi=src_len, rdx=mats_out*, rcx=max_mats) -> rax=count (>=0) or -1 on fail
+mat_parse_kmat:
+    frame save rbx, r12, r13, r14, align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        cmp rsi, KmatHeader.SIZE
+        jb .fail
+
+        cmp dword [rdi + KmatHeader.magic], KMAT_MAGIC
+        jne .fail
+        cmp word [rdi + KmatHeader.version], KMAT_VERSION
+        jne .fail
+        cmp word [rdi + KmatHeader.flags], 0
+        jne .fail
+        cmp dword [rdi + KmatHeader.reserved], 0
+        jne .fail
+        mov r14d, dword [rdi + KmatHeader.count] // u32 zero-extended to r14
+        test r14, r14
+        jz .fail
+        cmp r14, rcx
+        ja .fail
+        mov rax, r14
+        shl rax, 6                          // (u64)count * 64
+        add rax, KmatHeader.SIZE
+        cmp rax, rsi
+        ja .fail
+
+        mov r12, rdi                        // src
+        mov r13, rdx                        // mats_out*
+
+        // Copy count * 16 dwords using alignment-safe 32-bit loads/stores
+        lea rsi, [r12 + KmatHeader.SIZE]
+        mov rdi, r13
+        mov rcx, r14
+        shl rcx, 4
+    .cpy_lp:
+        test rcx, rcx
+        jz .val_start
+        mov eax, dword [rsi]
+        mov dword [rdi], eax
+        add rsi, 4
+        add rdi, 4
+        dec rcx
+        jmp .cpy_lp
+
+    .val_start:
+        xor ebx, ebx
+    .val_lp:
+        cmp rbx, r14
+        jae .ok
+        mov rdi, rbx
+        shl rdi, 6
+        add rdi, r13
+        call mat_validate
+        test eax, eax
+        jz .fail
+        inc rbx
+        jmp .val_lp
+
+    .ok:
+        mov rax, r14
+        jmp .done
+    .fail:
+        mov rax, -1
+    .done:
+    end
+    ret
+
+align 16
+// mat_parse_text(rdi=src, rsi=src_len, rdx=MaterialPbr*) -> rax=1 ok / 0 fail
+// Parses human-readable `.kmat` key-value text starting from mat_init_default.
+mat_parse_text:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(tmp_off: u64, tmp_flag: u64), align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        mov rbx, rdi                        // cur
+        lea r12, [rdi + rsi]                // end
+        mov r13, rdx                        // MaterialPbr*
+
+        mov rdi, r13
+        call mat_init_default
+
+    .line_lp:
+        // Skip leading whitespace (space, tab, CR, LF)
+    .skip_ws:
+        cmp rbx, r12
+        jae .eof
+        movzx ecx, byte [rbx]
+        cmp ecx, ' '
+        je .ws_nx
+        cmp ecx, 9
+        je .ws_nx
+        cmp ecx, 13
+        je .ws_nx
+        cmp ecx, 10
+        je .ws_nx
+        jmp .line_start
+    .ws_nx:
+        inc rbx
+        jmp .skip_ws
+
+    .line_start:
+        // Skip `#` comment to EOL
+        cmp ecx, '#'
+        jne .parse_key
+    .skip_cmt:
+        cmp rbx, r12
+        jae .eof
+        movzx ecx, byte [rbx]
+        inc rbx
+        cmp ecx, 10
+        jne .skip_cmt
+        jmp .line_lp
+
+    .parse_key:
+        mov r14, rbx                        // key_start
+    .key_lp:
+        cmp rbx, r12
+        jae .key_end
+        movzx ecx, byte [rbx]
+        cmp ecx, 'a'
+        jb .chk_key_und
+        cmp ecx, 'z'
+        jbe .key_adv
+    .chk_key_und:
+        cmp ecx, '_'
+        je .key_adv
+        cmp ecx, '0'
+        jb .key_end
+        cmp ecx, '9'
+        jbe .key_adv
+        jmp .key_end
+    .key_adv:
+        inc rbx
+        jmp .key_lp
+    .key_end:
+        cmp r14, rbx
+        je .fail                            // empty key
+        mov r15, rbx                        // key_end
+
+        // Skip horizontal ws, require '='
+    .eq_ws:
+        cmp rbx, r12
+        jae .fail
+        movzx ecx, byte [rbx]
+        cmp ecx, ' '
+        je .eq_ws_nx
+        cmp ecx, 9
+        jne .chk_eq
+    .eq_ws_nx:
+        inc rbx
+        jmp .eq_ws
+    .chk_eq:
+        cmp ecx, '='
+        jne .fail
+        inc rbx
+
+        // Find end of logical line (rbp = line_end before '#' or '\r' or '\n')
+        mov rbp, rbx
+    .le_lp:
+        cmp rbp, r12
+        jae .le_found
+        movzx ecx, byte [rbp]
+        cmp ecx, 10
+        je .le_found
+        cmp ecx, 13
+        je .le_found
+        cmp ecx, '#'
+        je .le_found
+        inc rbp
+        jmp .le_lp
+    .le_found:
+        // Trim trailing horizontal ws from [rbx..rbp)
+    .tr_lp:
+        cmp rbp, rbx
+        jbe .tr_done
+        movzx ecx, byte [rbp - 1]
+        cmp ecx, ' '
+        je .tr_dec
+        cmp ecx, 9
+        jne .tr_done
+    .tr_dec:
+        dec rbp
+        jmp .tr_lp
+    .tr_done:
+        // Skip leading horizontal ws on value
+    .vl_lp:
+        cmp rbx, rbp
+        jae .fail                           // empty value
+        movzx ecx, byte [rbx]
+        cmp ecx, ' '
+        je .vl_inc
+        cmp ecx, 9
+        jne .dispatch_key
+    .vl_inc:
+        inc rbx
+        jmp .vl_lp
+
+    .dispatch_key:
+        // ---- base_color = r g b [a] ----
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_base_color]
+        call prs.tok_eq
+        test rax, rax
+        jz .k_emissive
+        mov rdi, rbx
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.base_r], xmm0
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.skip_hws_req
+        test rax, rax
+        jz .fail
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.base_g], xmm0
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.skip_hws_req
+        test rax, rax
+        jz .fail
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.base_b], xmm0
+        mov rbx, rax
+        cmp rbx, rbp
+        je .base_a_def
+        mov rdi, rbx
+        mov rsi, rbp
+        call prs.skip_hws_req
+        test rax, rax
+        jz .fail
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.base_a], xmm0
+        mov rbx, rax
+        jmp .expect_eol
+    .base_a_def:
+        mov dword [r13 + MaterialPbr.base_a], 0x3f800000
+        jmp .expect_eol
+
+        // ---- emissive = r g b ----
+    .k_emissive:
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_emissive]
+        call prs.tok_eq
+        test rax, rax
+        jz .k_metallic
+        mov rdi, rbx
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.emissive_r], xmm0
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.skip_hws_req
+        test rax, rax
+        jz .fail
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.emissive_g], xmm0
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.skip_hws_req
+        test rax, rax
+        jz .fail
+        mov rdi, rax
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + MaterialPbr.emissive_b], xmm0
+        mov rbx, rax
+        jmp .expect_eol
+
+        // ---- single scalar float keys ----
+    .k_metallic:
+        mov qword [rsp + frame.tmp_off], MaterialPbr.metallic
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_metallic]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_scalar_f32
+        mov qword [rsp + frame.tmp_off], MaterialPbr.roughness
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_roughness]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_scalar_f32
+        mov qword [rsp + frame.tmp_off], MaterialPbr.ao_strength
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_ao]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_scalar_f32
+        mov qword [rsp + frame.tmp_off], MaterialPbr.alpha_cutoff
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_alpha_cutoff]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_scalar_f32
+        mov qword [rsp + frame.tmp_off], MaterialPbr.ior
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_ior]
+        call prs.tok_eq
+        test rax, rax
+        jz .k_alpha_mode
+    .parse_scalar_f32:
+        mov rdi, rbx
+        mov rsi, rbp
+        call prs.scan_f32
+        test rax, rax
+        jz .fail
+        mov rcx, [rsp + frame.tmp_off]
+        movss dword [r13 + rcx], xmm0
+        mov rbx, rax
+        jmp .expect_eol
+
+        // ---- alpha_mode = opaque | mask | blend ----
+    .k_alpha_mode:
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_alpha_mode]
+        call prs.tok_eq
+        test rax, rax
+        jz .k_bools
+        mov qword [rsp + frame.tmp_off], MAT_ALPHA_OPAQUE
+        mov rdi, rbx
+        mov rsi, rbp
+        lea rdx, [rel v_opaque]
+        call prs.tok_eq
+        test rax, rax
+        jnz .set_alpha
+        mov qword [rsp + frame.tmp_off], MAT_ALPHA_MASK
+        mov rdi, rbx
+        mov rsi, rbp
+        lea rdx, [rel v_mask]
+        call prs.tok_eq
+        test rax, rax
+        jnz .set_alpha
+        mov qword [rsp + frame.tmp_off], MAT_ALPHA_BLEND
+        mov rdi, rbx
+        mov rsi, rbp
+        lea rdx, [rel v_blend]
+        call prs.tok_eq
+        test rax, rax
+        jz .fail
+    .set_alpha:
+        mov ecx, dword [r13 + MaterialPbr.flags]
+        and ecx, ~MAT_FLAG_ALPHA_MASK
+        mov edx, dword [rsp + frame.tmp_off]
+        shl edx, MAT_FLAG_ALPHA_SHIFT
+        or ecx, edx
+        mov dword [r13 + MaterialPbr.flags], ecx
+        mov rbx, rbp
+        jmp .expect_eol
+
+        // ---- boolean flags: double_sided, unlit ----
+    .k_bools:
+        mov qword [rsp + frame.tmp_off], MAT_FLAG_DOUBLE_SIDED
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_double_sided]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_bool
+        mov qword [rsp + frame.tmp_off], MAT_FLAG_UNLIT
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_unlit]
+        call prs.tok_eq
+        test rax, rax
+        jz .k_tex
+    .parse_bool:
+        mov rdi, rbx
+        mov rsi, rbp
+        lea rdx, [rel v_true]
+        call prs.tok_eq
+        test rax, rax
+        jnz .bool_true
+        mov rdi, rbx
+        mov rsi, rbp
+        lea rdx, [rel v_false]
+        call prs.tok_eq
+        test rax, rax
+        jz .fail
+        mov ecx, dword [r13 + MaterialPbr.flags]
+        mov edx, dword [rsp + frame.tmp_off]
+        not edx
+        and ecx, edx
+        mov dword [r13 + MaterialPbr.flags], ecx
+        mov rbx, rbp
+        jmp .expect_eol
+    .bool_true:
+        mov ecx, dword [r13 + MaterialPbr.flags]
+        or ecx, dword [rsp + frame.tmp_off]
+        mov dword [r13 + MaterialPbr.flags], ecx
+        mov rbx, rbp
+        jmp .expect_eol
+
+        // ---- texture indices: base_color_tex, mr_tex, normal_tex ----
+    .k_tex:
+        mov qword [rsp + frame.tmp_off], MaterialPbr.base_color_tex
+        mov qword [rsp + frame.tmp_flag], MAT_FLAG_HAS_BASE_TEX
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_base_tex]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_tex
+        mov qword [rsp + frame.tmp_off], MaterialPbr.mr_tex
+        mov qword [rsp + frame.tmp_flag], MAT_FLAG_HAS_MR_TEX
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_mr_tex]
+        call prs.tok_eq
+        test rax, rax
+        jnz .parse_tex
+        mov qword [rsp + frame.tmp_off], MaterialPbr.normal_tex
+        mov qword [rsp + frame.tmp_flag], MAT_FLAG_HAS_NORMAL_TEX
+        mov rdi, r14
+        mov rsi, r15
+        lea rdx, [rel k_normal_tex]
+        call prs.tok_eq
+        test rax, rax
+        jz .fail                            // reject unknown key!
+    .parse_tex:
+        mov rdi, rbx
+        mov rsi, rbp
+        lea rdx, [rel v_none]
+        call prs.tok_eq
+        test rax, rax
+        jz .tex_num
+        mov rcx, [rsp + frame.tmp_off]
+        mov dword [r13 + rcx], MAT_TEX_NONE
+        mov ecx, dword [r13 + MaterialPbr.flags]
+        mov edx, dword [rsp + frame.tmp_flag]
+        not edx
+        and ecx, edx
+        mov dword [r13 + MaterialPbr.flags], ecx
+        mov rbx, rbp
+        jmp .expect_eol
+    .tex_num:
+        mov rdi, rbx
+        mov rsi, rbp
+        call prs.scan_u32
+        test rax, rax
+        jz .fail
+        cmp edx, -1
+        je .fail                            // 0xffffffff reserved for MAT_TEX_NONE
+        mov rcx, [rsp + frame.tmp_off]
+        mov dword [r13 + rcx], edx
+        mov ecx, dword [r13 + MaterialPbr.flags]
+        or ecx, dword [rsp + frame.tmp_flag]
+        mov dword [r13 + MaterialPbr.flags], ecx
+        mov rbx, rax
+
+    .expect_eol:
+        cmp rbx, rbp
+        jne .fail                           // trailing garbage on value line
+        // Advance past comment/CR/LF to next line
+    .adv_eol:
+        cmp rbx, r12
+        jae .eof
+        movzx ecx, byte [rbx]
+        inc rbx
+        cmp ecx, 10
+        jne .adv_eol
+        jmp .line_lp
+
+    .eof:
+        mov rdi, r13
+        call mat_validate
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// mat_shade_lit(rdi=MaterialPbr*, rsi=nrm3*, rdx=view3*, rcx=light3*, r8=vcol4_or_null, r9=out_rgba4*)
+// Evaluates GGX microfacet NDF + Schlick Fresnel + metallic-roughness diffuse/specular + ambient + emissive.
+// Convention: nrm3 = outward surface normal, view3 = surface-to-eye, light3 = surface-to-light.
+// All vectors defensively normalized; roughness clamped to [0.04, 1.0]; double-sided flips backfacing N.
+// Output clamped to [0, 1] linear RGBA (NaN-safe). Zero powf/expf calls!
+mat_shade_lit:
+    sub rsp, 16
+
+    // Albedo = base_color * (vcol4 ? vcol4 : (1,1,1,1)) -> xmm12..xmm15
+    movss xmm12, dword [rdi + MaterialPbr.base_r]
+    movss xmm13, dword [rdi + MaterialPbr.base_g]
+    movss xmm14, dword [rdi + MaterialPbr.base_b]
+    movss xmm15, dword [rdi + MaterialPbr.base_a]
+    test r8, r8
+    jz .no_vcol
+    mulss xmm12, dword [r8 + 0]
+    mulss xmm13, dword [r8 + 4]
+    mulss xmm14, dword [r8 + 8]
+    mulss xmm15, dword [r8 + 12]
+.no_vcol:
+    // Unlit fast path: clamp(albedo.rgb + emissive.rgb, 0..1), alpha = clamp(albedo.a, 0..1)
+    mov r10d, dword [rdi + MaterialPbr.flags]
+    test r10d, MAT_FLAG_UNLIT
+    jz .lit_path
+    addss xmm12, dword [rdi + MaterialPbr.emissive_r]
+    addss xmm13, dword [rdi + MaterialPbr.emissive_g]
+    addss xmm14, dword [rdi + MaterialPbr.emissive_b]
+    jmp .clamp_store
+
+.lit_path:
+    // Spill albedo to [rsp+0..12] so xmm0..xmm15 are free for vector/BRDF math
+    movss dword [rsp + 0], xmm12
+    movss dword [rsp + 4], xmm13
+    movss dword [rsp + 8], xmm14
+    movss dword [rsp + 12], xmm15
+
+    // Load & normalize N (xmm0,xmm1,xmm2), V (xmm3,xmm4,xmm5), L (xmm6,xmm7,xmm8)
+    // Reject non-finite squared length (NaN/+Inf) as well as <= 1e-20
+    movss xmm0, dword [rsi + 0]
+    movss xmm1, dword [rsi + 4]
+    movss xmm2, dword [rsi + 8]
+    movss xmm9, xmm0
+    mulss xmm9, xmm0
+    movss xmm10, xmm1
+    mulss xmm10, xmm1
+    addss xmm9, xmm10
+    movss xmm10, xmm2
+    mulss xmm10, xmm2
+    addss xmm9, xmm10
+    movd eax, xmm9
+    and eax, 0x7f800000
+    cmp eax, 0x7f800000
+    je .n_def
+    ucomiss xmm9, dword [rel mat_f32_consts + 44]
+    ja .n_norm
+.n_def:
+    xorps xmm0, xmm0
+    movss xmm1, dword [rel mat_f32_consts + 4]
+    xorps xmm2, xmm2
+    jmp .load_v
+.n_norm:
+    sqrtss xmm9, xmm9
+    movss xmm10, dword [rel mat_f32_consts + 4]
+    divss xmm10, xmm9
+    mulss xmm0, xmm10
+    mulss xmm1, xmm10
+    mulss xmm2, xmm10
+
+.load_v:
+    movss xmm3, dword [rdx + 0]
+    movss xmm4, dword [rdx + 4]
+    movss xmm5, dword [rdx + 8]
+    movss xmm9, xmm3
+    mulss xmm9, xmm3
+    movss xmm10, xmm4
+    mulss xmm10, xmm4
+    addss xmm9, xmm10
+    movss xmm10, xmm5
+    mulss xmm10, xmm5
+    addss xmm9, xmm10
+    movd eax, xmm9
+    and eax, 0x7f800000
+    cmp eax, 0x7f800000
+    je .v_def
+    ucomiss xmm9, dword [rel mat_f32_consts + 44]
+    ja .v_norm
+.v_def:
+    xorps xmm3, xmm3
+    xorps xmm4, xmm4
+    movss xmm5, dword [rel mat_f32_consts + 4]
+    jmp .load_l
+.v_norm:
+    sqrtss xmm9, xmm9
+    movss xmm10, dword [rel mat_f32_consts + 4]
+    divss xmm10, xmm9
+    mulss xmm3, xmm10
+    mulss xmm4, xmm10
+    mulss xmm5, xmm10
+
+.load_l:
+    movss xmm6, dword [rcx + 0]
+    movss xmm7, dword [rcx + 4]
+    movss xmm8, dword [rcx + 8]
+    movss xmm9, xmm6
+    mulss xmm9, xmm6
+    movss xmm10, xmm7
+    mulss xmm10, xmm7
+    addss xmm9, xmm10
+    movss xmm10, xmm8
+    mulss xmm10, xmm8
+    addss xmm9, xmm10
+    movd eax, xmm9
+    and eax, 0x7f800000
+    cmp eax, 0x7f800000
+    je .l_def
+    ucomiss xmm9, dword [rel mat_f32_consts + 44]
+    ja .l_norm
+.l_def:
+    xorps xmm6, xmm6
+    movss xmm7, dword [rel mat_f32_consts + 4]
+    xorps xmm8, xmm8
+    jmp .check_ds
+.l_norm:
+    sqrtss xmm9, xmm9
+    movss xmm10, dword [rel mat_f32_consts + 4]
+    divss xmm10, xmm9
+    mulss xmm6, xmm10
+    mulss xmm7, xmm10
+    mulss xmm8, xmm10
+
+.check_ds:
+    // NdotV = dot(N, V); if DOUBLE_SIDED and NdotV < 0, flip N = -N
+    movss xmm9, xmm0
+    mulss xmm9, xmm3
+    movss xmm10, xmm1
+    mulss xmm10, xmm4
+    addss xmm9, xmm10
+    movss xmm10, xmm2
+    mulss xmm10, xmm5
+    addss xmm9, xmm10                       // xmm9 = NdotV
+    test r10d, MAT_FLAG_DOUBLE_SIDED
+    jz .ndv_clamp
+    ucomiss xmm9, dword [rel mat_f32_consts + 0]
+    jae .ndv_clamp
+    xorps xmm0, [rel mat_sign_mask]
+    xorps xmm1, [rel mat_sign_mask]
+    xorps xmm2, [rel mat_sign_mask]
+    xorps xmm9, [rel mat_sign_mask]
+.ndv_clamp:
+    maxss xmm9, dword [rel mat_f32_consts + 36] // xmm9 = max(NdotV, 1e-6)
+
+    // NdotL = max(dot(N, L), 0.0) -> xmm10
+    movss xmm10, xmm0
+    mulss xmm10, xmm6
+    movss xmm11, xmm1
+    mulss xmm11, xmm7
+    addss xmm10, xmm11
+    movss xmm11, xmm2
+    mulss xmm11, xmm8
+    addss xmm10, xmm11
+    maxss xmm10, dword [rel mat_f32_consts + 0] // xmm10 = NdotL
+
+    // Half vector H = normalize(V + L) -> overwrite L in (xmm6, xmm7, xmm8)
+    addss xmm6, xmm3
+    addss xmm7, xmm4
+    addss xmm8, xmm5
+    movss xmm11, xmm6
+    mulss xmm11, xmm6
+    movss xmm12, xmm7
+    mulss xmm12, xmm7
+    addss xmm11, xmm12
+    movss xmm12, xmm8
+    mulss xmm12, xmm8
+    addss xmm11, xmm12
+    ucomiss xmm11, dword [rel mat_f32_consts + 44]
+    ja .h_norm
+    movss xmm6, xmm0
+    movss xmm7, xmm1
+    movss xmm8, xmm2
+    jmp .brdf
+.h_norm:
+    sqrtss xmm11, xmm11
+    movss xmm12, dword [rel mat_f32_consts + 4]
+    divss xmm12, xmm11
+    mulss xmm6, xmm12
+    mulss xmm7, xmm12
+    mulss xmm8, xmm12
+
+.brdf:
+    // NdotH -> xmm11, VdotH -> xmm12
+    movss xmm11, xmm0
+    mulss xmm11, xmm6
+    movss xmm13, xmm1
+    mulss xmm13, xmm7
+    addss xmm11, xmm13
+    movss xmm13, xmm2
+    mulss xmm13, xmm8
+    addss xmm11, xmm13
+    maxss xmm11, dword [rel mat_f32_consts + 0] // xmm11 = NdotH
+
+    movss xmm12, xmm3
+    mulss xmm12, xmm6
+    movss xmm13, xmm4
+    mulss xmm13, xmm7
+    addss xmm12, xmm13
+    movss xmm13, xmm5
+    mulss xmm13, xmm8
+    addss xmm12, xmm13
+    maxss xmm12, dword [rel mat_f32_consts + 0] // xmm12 = VdotH
+
+    // Metallic (xmm0), roughness clamped >= 0.04 (xmm1), alpha = r*r (xmm2), a2 = alpha*alpha (xmm3)
+    movss xmm0, dword [rdi + MaterialPbr.metallic]
+    movss xmm1, dword [rdi + MaterialPbr.roughness]
+    maxss xmm1, dword [rel mat_f32_consts + 24] // 0.04
+    movss xmm2, xmm1
+    mulss xmm2, xmm1                            // alpha
+    movss xmm3, xmm2
+    mulss xmm3, xmm2                            // a2
+
+    // GGX NDF: D = a2 / (pi * ((NdotH^2)*(a2 - 1) + 1)^2) -> xmm5
+    movss xmm5, xmm11
+    mulss xmm5, xmm11                           // NdotH^2
+    movss xmm6, xmm3
+    subss xmm6, dword [rel mat_f32_consts + 4]  // a2 - 1
+    mulss xmm6, xmm5
+    addss xmm6, dword [rel mat_f32_consts + 4]  // denom = NdotH^2*(a2-1) + 1
+    mulss xmm6, xmm6                            // denom^2
+    movss xmm5, xmm3
+    mulss xmm5, dword [rel mat_f32_consts + 28] // a2 * (1 / pi)
+    divss xmm5, xmm6                            // xmm5 = D
+
+    // Smith-Schlick G approximation (k = (r+1)^2 / 8)
+    // G_vis = D * G / (4 * NdotV * NdotL) = D * 0.25 / max((NdotV*(1-k)+k)*(NdotL*(1-k)+k), 1e-6)
+    movss xmm6, xmm1
+    addss xmm6, dword [rel mat_f32_consts + 4]  // r + 1
+    mulss xmm6, xmm6
+    mulss xmm6, dword [rel mat_f32_consts + 56] // k = (r+1)^2 / 8
+    movss xmm7, dword [rel mat_f32_consts + 4]
+    subss xmm7, xmm6                            // 1 - k
+    movss xmm13, xmm9
+    mulss xmm13, xmm7
+    addss xmm13, xmm6                           // g_v = NdotV*(1-k) + k
+    movss xmm14, xmm10
+    mulss xmm14, xmm7
+    addss xmm14, xmm6                           // g_l = NdotL*(1-k) + k
+    mulss xmm13, xmm14
+    maxss xmm13, dword [rel mat_f32_consts + 36]
+    mulss xmm5, dword [rel mat_f32_consts + 52] // * 0.25
+    divss xmm5, xmm13                           // xmm5 = D * G / (4 * NdotV * NdotL)
+
+    // Schlick Fresnel power: fres = (1 - VdotH)^5 (3 muls!) -> xmm6
+    movss xmm6, dword [rel mat_f32_consts + 4]
+    subss xmm6, xmm12                           // u = 1 - VdotH
+    movss xmm7, xmm6
+    mulss xmm7, xmm6                            // u^2
+    mulss xmm7, xmm7                            // u^4
+    mulss xmm6, xmm7                            // u^5
+
+    // Dielectric F0 from MaterialPbr.ior: F0_d = ((ior - 1) / (ior + 1))^2
+    movss xmm4, dword [rdi + MaterialPbr.ior]
+    movss xmm8, xmm4
+    subss xmm8, dword [rel mat_f32_consts + 4]  // ior - 1
+    addss xmm4, dword [rel mat_f32_consts + 4]  // ior + 1
+    divss xmm8, xmm4
+    movss xmm4, xmm8
+    mulss xmm4, xmm8                            // xmm4 = F0_dielectric
+
+    // Reload albedo -> (xmm12, xmm13, xmm14, xmm15)
+    movss xmm12, dword [rsp + 0]
+    movss xmm13, dword [rsp + 4]
+    movss xmm14, dword [rsp + 8]
+    movss xmm15, dword [rsp + 12]
+
+    // F0 = mix(F0_dielectric, albedo.rgb, metallic) -> (xmm1, xmm2, xmm3)
+    movss xmm7, dword [rel mat_f32_consts + 4]
+    subss xmm7, xmm0                            // 1 - metallic
+    movss xmm8, xmm4
+    mulss xmm8, xmm7                            // F0_d * (1 - metallic)
+
+    movss xmm1, xmm12
+    mulss xmm1, xmm0
+    addss xmm1, xmm8                            // F0.r
+    movss xmm2, xmm13
+    mulss xmm2, xmm0
+    addss xmm2, xmm8                            // F0.g
+    movss xmm3, xmm14
+    mulss xmm3, xmm0
+    addss xmm3, xmm8                            // F0.b
+
+    // F = F0 + (1 - F0) * fres -> (xmm1, xmm2, xmm3)
+    movss xmm4, dword [rel mat_f32_consts + 4]
+    movss xmm8, xmm4
+    subss xmm8, xmm1
+    mulss xmm8, xmm6
+    addss xmm1, xmm8
+
+    movss xmm8, xmm4
+    subss xmm8, xmm2
+    mulss xmm8, xmm6
+    addss xmm2, xmm8
+
+    movss xmm8, xmm4
+    subss xmm8, xmm3
+    mulss xmm8, xmm6
+    addss xmm3, xmm8
+
+    // Diffuse weight: kd = (1 - metallic) * NdotL * (I / pi) + ambient * ao -> xmm8
+    movss xmm6, dword [rdi + MaterialPbr.ao_strength]
+    mulss xmm6, dword [rel mat_f32_consts + 32] // amb = 0.14 * ao
+    movss xmm8, xmm7                            // 1 - metallic
+    mulss xmm8, xmm10                           // * NdotL
+    mulss xmm8, dword [rel mat_f32_consts + 28] // * (1 / pi)
+    mulss xmm8, dword [rel mat_f32_consts + 40] // * I (2.8)
+    addss xmm8, xmm6                            // + ambient
+
+    // Specular scalar = xmm5 * NdotL * I -> xmm5
+    mulss xmm5, xmm10
+    mulss xmm5, dword [rel mat_f32_consts + 40]
+
+    // Final color = albedo * (diffuse+ambient) + F * spec + emissive -> (xmm12, xmm13, xmm14)
+    mulss xmm12, xmm8
+    mulss xmm1, xmm5
+    addss xmm12, xmm1
+    addss xmm12, dword [rdi + MaterialPbr.emissive_r]
+
+    mulss xmm13, xmm8
+    mulss xmm2, xmm5
+    addss xmm13, xmm2
+    addss xmm13, dword [rdi + MaterialPbr.emissive_g]
+
+    mulss xmm14, xmm8
+    mulss xmm3, xmm5
+    addss xmm14, xmm3
+    addss xmm14, dword [rdi + MaterialPbr.emissive_b]
+
+.clamp_store:
+    // NaN-safe clamp RGBA to [0.0, 1.0]: maxss x, 0.0 then minss x, 1.0 maps NaN -> 0.0
+    movss xmm0, dword [rel mat_f32_consts + 0]
+    movss xmm1, dword [rel mat_f32_consts + 4]
+    maxss xmm12, xmm0
+    minss xmm12, xmm1
+    maxss xmm13, xmm0
+    minss xmm13, xmm1
+    maxss xmm14, xmm0
+    minss xmm14, xmm1
+    maxss xmm15, xmm0
+    minss xmm15, xmm1
+    movss dword [r9 + 0], xmm12
+    movss dword [r9 + 4], xmm13
+    movss dword [r9 + 8], xmm14
+    movss dword [r9 + 12], xmm15
+    add rsp, 16
     ret
 
 end
