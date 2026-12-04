@@ -57,6 +57,32 @@ VT_FLAG_INTER_OVF = 4
 VT_MAX_PARAMS    = 16
 VT_OSC_CAP       = 256
 
+// ---- SGR Op Kinds (vt_sgr_next) ----
+
+VT_SGR_NONE      = 0
+VT_SGR_ATTR      = 1        // code = standard SGR code (0..107)
+VT_SGR_FG_256    = 2        // val = palette index (0..255)
+VT_SGR_BG_256    = 3        // val = palette index (0..255)
+VT_SGR_UL_256    = 4        // val = palette index (0..255)
+VT_SGR_FG_RGB    = 5        // val = 0x00RRGGBB
+VT_SGR_BG_RGB    = 6        // val = 0x00RRGGBB
+VT_SGR_UL_RGB    = 7        // val = 0x00RRGGBB
+VT_SGR_UL_STYLE  = 8        // val = underline style (0=off, 1=single, 2=double, 3=curly, 4=dotted, 5=dashed)
+VT_SGR_SKIP      = 9        // unrecognized/malformed color sequence cleanly skipped
+
+struct VtSgrOp, layout=c
+    kind: u32               // +0  VT_SGR_*
+    code: u32               // +4  raw SGR major parameter code
+    val:  u32               // +8  256-color index, 0x00RRGGBB, or underline style
+    _pad: u32               // +12
+end
+
+assert VtSgrOp.SIZE  == 16
+assert VtSgrOp.ALIGN == 4
+assert VtSgrOp.kind  == 0
+assert VtSgrOp.code  == 4
+assert VtSgrOp.val   == 8
+
 // ---- Caller-Owned Structs ----
 
 // Decoded event (64 bytes, align 8)
@@ -168,6 +194,24 @@ contract vt_next
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function vt_dec_special_cp(cp: u32): u32
+contract vt_dec_special_cp
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function vt_sgr_next(ev: *const VtEvent, cursor: u32, out: *VtSgrOp): (u32, bool)
+contract vt_sgr_next
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg1, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 64
     stack_net 0
 end
@@ -1042,5 +1086,374 @@ vt_next:
         end
         ret
     end
+
+// vt_dec_special_cp(arg0=cp:u32) -> ret0=unicode_cp:u32
+// Maps DEC Special Graphics (0x5F..0x7E) to exact Unicode codepoints; passes all other values through.
+vt_dec_special_cp:
+    do
+        let cp @ abi.arg0
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        t0:32 := cp:32
+        if t0 <u 0x5f then
+            res = t0
+            ret
+        end
+        if t0 >u 0x7e then
+            res = t0
+            ret
+        end
+        t0 -= 0x5f
+        t0 <<= 1
+        addr.near @t1, _vt_dec_special_tbl
+        res = mem16[t1 + t0]
+        ret
+    end
+
+// vt_sgr_next(arg0=ev, arg1=cursor, arg2=out) -> (ret0=next_cursor, ret1=ok)
+// Decodes the next SGR attribute/color operation from a VT_EV_CSI ('m') event.
+// Supports empty CSI m -> reset(0), ITU T.416 colon forms (38:2::R:G:B, 38:2:R:G:B, 38:5:N,
+// 48:..., 58:..., 4:0..4:5), and classic semicolon forms (38;2;R;G;B, 38;5;N, 48;...).
+vt_sgr_next:
+    do
+        let ev_in @ abi.arg0, cur_in @ abi.arg1, out_in @ abi.arg2
+        let j @ abi.arg3, sm @ abi.arg4, sub_cnt @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ev @ abi.s0, cur @ abi.s1, out @ abi.s2, npar @ abi.s3, code @ abi.s4, base_kind @ abi.s5
+
+        if ev_in == 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        if out_in == 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+
+        // Zero VtSgrOp
+        t0 = 0
+        mem64[out_in + 0] = t0
+        mem64[out_in + 8] = t0
+
+        // Must be VT_EV_CSI with final_byte == 'm' and no private prefix/intermediates
+        t0 = mem8[ev_in + VtEvent.kind]
+        if t0 ~= VT_EV_CSI then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        t0 = mem8[ev_in + VtEvent.final_byte]
+        if t0 ~= 'm' then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        t0 = mem8[ev_in + VtEvent.priv]
+        if t0 ~= 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        t0 = mem8[ev_in + VtEvent.inter_cnt]
+        if t0 ~= 0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+
+        t0 = mem8[ev_in + VtEvent.nparams]
+        cur_in:32 := cur_in:32
+        // Special case: CSI m (0 params) -> single SGR reset (0) at cursor == 0
+        if t0 == 0 then
+            if cur_in == 0 then
+                t1 = VT_SGR_ATTR
+                mem32[out_in + VtSgrOp.kind] = t1:32
+                t1 = 0
+                mem32[out_in + VtSgrOp.code] = t1:32
+                r0 = 1
+                r1 = 1
+                ret
+            end
+            r0 = 0
+            r1 = 0
+            ret
+        end
+        if cur_in >=u t0 then
+            r0 = 0
+            r1 = 0
+            ret
+        end
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            ev   = ev_in
+            cur  = cur_in
+            out  = out_in
+            npar = t0
+
+            // Load code = ev.params[cur]
+            t0 = cur
+            t0 <<= 1
+            t1 = ev
+            t1 += VtEvent.params
+            code = mem16[t1 + t0]
+            mem32[out + VtSgrOp.code] = code:32
+
+            // Shift sub_mask right by (cur + 1) without variable shift
+            sm:32 = mem32[ev + VtEvent.sub_mask]
+            j = 0
+            while j <=u cur do
+                sm >>= 1
+                j += 1
+            end
+
+            // Scan j = cur + 1 .. while bit 0 of sm is 1 (colon subparameters belonging to cur)
+            j = cur
+            j += 1
+            sub_cnt = 0
+            while j <u npar do
+                t0 = sm
+                t0 &= 1
+                if t0 == 0 then
+                    break
+                end
+                sm >>= 1
+                sub_cnt += 1
+                j += 1
+            end
+
+            // Check extended color codes: 38 (FG), 48 (BG), 58 (UL)
+            base_kind = 0
+            if code == 38 then
+                base_kind = 1       // FG
+            elseif code == 48 then
+                base_kind = 2       // BG
+            elseif code == 58 then
+                base_kind = 3       // UL
+            end
+
+            if base_kind ~= 0 then
+                if sub_cnt ~= 0 then
+                    // ---- ITU T.416 colon subparameter color form ----
+                    // params[cur + 1] is color mode: 5 (256-color) or 2 (RGB)
+                    t0 = cur
+                    t0 += 1
+                    t0 <<= 1
+                    t1 = ev
+                    t1 += VtEvent.params
+                    t0 = mem16[t1 + t0]
+
+                    if t0 == 5 then
+                        if sub_cnt >=u 2 then
+                            // 38:5:N -> palette index min(p[cur+2], 255)
+                            t0 = cur
+                            t0 += 2
+                            t0 <<= 1
+                            t0 = mem16[t1 + t0]
+                            if t0 >u 255 then
+                                t0 = 255
+                            end
+                            mem32[out + VtSgrOp.val] = t0:32
+                            t1 = base_kind
+                            t1 += 1                 // 2=FG_256, 3=BG_256, 4=UL_256
+                            mem32[out + VtSgrOp.kind] = t1:32
+                        else
+                            t1 = VT_SGR_SKIP
+                            mem32[out + VtSgrOp.kind] = t1:32
+                        end
+                    elseif t0 == 2 then
+                        if sub_cnt >=u 4 then
+                            // sub_cnt >= 5: canonical 38:2:cs:R:G:B (R at cur+3); sub_cnt == 4: legacy 38:2:R:G:B (R at cur+2)
+                            if sub_cnt >=u 5 then
+                                sm = cur
+                                sm += 3
+                            else
+                                sm = cur
+                                sm += 2
+                            end
+                            // Pack R, G, B (each clamped <= 255) into 0x00RRGGBB
+                            t0 = sm
+                            t0 <<= 1
+                            t0 = mem16[t1 + t0]
+                            if t0 >u 255 then
+                                t0 = 255
+                            end
+                            sub_cnt = t0
+                            sub_cnt <<= 16
+
+                            t0 = sm
+                            t0 += 1
+                            t0 <<= 1
+                            t0 = mem16[t1 + t0]
+                            if t0 >u 255 then
+                                t0 = 255
+                            end
+                            t0 <<= 8
+                            sub_cnt |= t0
+
+                            t0 = sm
+                            t0 += 2
+                            t0 <<= 1
+                            t0 = mem16[t1 + t0]
+                            if t0 >u 255 then
+                                t0 = 255
+                            end
+                            sub_cnt |= t0
+
+                            mem32[out + VtSgrOp.val] = sub_cnt:32
+                            t1 = base_kind
+                            t1 += 4                 // 5=FG_RGB, 6=BG_RGB, 7=UL_RGB
+                            mem32[out + VtSgrOp.kind] = t1:32
+                        else
+                            t1 = VT_SGR_SKIP
+                            mem32[out + VtSgrOp.kind] = t1:32
+                        end
+                    else
+                        t1 = VT_SGR_SKIP
+                        mem32[out + VtSgrOp.kind] = t1:32
+                    end
+                    // Always advance past whole colon group (j)
+                    r0 = j
+                    r1 = 1
+                else
+                    // ---- Classic semicolon color form (38;5;N or 38;2;R;G;B) ----
+                    // sm currently has bit 0 = sub_mask[cur+1], bit 1 = sub_mask[cur+2], ...
+                    t1 = ev
+                    t1 += VtEvent.params
+                    sub_cnt = 0                     // handled flag
+                    t0 = cur
+                    t0 += 2
+                    if t0 <u npar then
+                        // Check sub_mask[cur+1..cur+2] == 0
+                        t0 = sm
+                        t0 &= 3
+                        if t0 == 0 then
+                            t0 = cur
+                            t0 += 1
+                            t0 <<= 1
+                            t0 = mem16[t1 + t0]
+                            if t0 == 5 then
+                                t0 = cur
+                                t0 += 2
+                                t0 <<= 1
+                                t0 = mem16[t1 + t0]
+                                if t0 >u 255 then
+                                    t0 = 255
+                                end
+                                mem32[out + VtSgrOp.val] = t0:32
+                                t1 = base_kind
+                                t1 += 1
+                                mem32[out + VtSgrOp.kind] = t1:32
+                                j = cur
+                                j += 3
+                                sub_cnt = 1
+                            elseif t0 == 2 then
+                                t0 = cur
+                                t0 += 4
+                                if t0 <u npar then
+                                    // Check sub_mask[cur+1..cur+4] == 0
+                                    t0 = sm
+                                    t0 &= 0x0f
+                                    if t0 == 0 then
+                                        t0 = cur
+                                        t0 += 2
+                                        t0 <<= 1
+                                        t0 = mem16[t1 + t0]
+                                        if t0 >u 255 then
+                                            t0 = 255
+                                        end
+                                        sm = t0
+                                        sm <<= 16
+
+                                        t0 = cur
+                                        t0 += 3
+                                        t0 <<= 1
+                                        t0 = mem16[t1 + t0]
+                                        if t0 >u 255 then
+                                            t0 = 255
+                                        end
+                                        t0 <<= 8
+                                        sm |= t0
+
+                                        t0 = cur
+                                        t0 += 4
+                                        t0 <<= 1
+                                        t0 = mem16[t1 + t0]
+                                        if t0 >u 255 then
+                                            t0 = 255
+                                        end
+                                        sm |= t0
+
+                                        mem32[out + VtSgrOp.val] = sm:32
+                                        t1 = base_kind
+                                        t1 += 4
+                                        mem32[out + VtSgrOp.kind] = t1:32
+                                        j = cur
+                                        j += 5
+                                        sub_cnt = 1
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    if sub_cnt == 0 then
+                        t1 = VT_SGR_SKIP
+                        mem32[out + VtSgrOp.kind] = t1:32
+                        j = cur
+                        j += 1
+                    end
+                    r0 = j
+                    r1 = 1
+                end
+            elseif code == 4 then
+                if sub_cnt >=u 1 then
+                    // 4:style (e.g. 4:0 off, 4:3 curly, 4: empty -> 1 single)
+                    sm = mem16[ev + VtEvent.omit_mask]
+                    t0 = 0
+                    while t0 <=u cur do
+                        sm >>= 1
+                        t0 += 1
+                    end
+                    sm &= 1
+                    if sm ~= 0 then
+                        t0 = 1
+                    else
+                        t0 = cur
+                        t0 += 1
+                        t0 <<= 1
+                        t1 = ev
+                        t1 += VtEvent.params
+                        t0 = mem16[t1 + t0]
+                    end
+                    mem32[out + VtSgrOp.val] = t0:32
+                    t1 = VT_SGR_UL_STYLE
+                    mem32[out + VtSgrOp.kind] = t1:32
+                else
+                    t1 = VT_SGR_ATTR
+                    mem32[out + VtSgrOp.kind] = t1:32
+                end
+                r0 = j
+                r1 = 1
+            else
+                t1 = VT_SGR_ATTR
+                mem32[out + VtSgrOp.kind] = t1:32
+                r0 = j
+                r1 = 1
+            end
+        end
+        ret
+    end
+
+// DEC Special Graphics 0x5F..0x7E -> Unicode BMP codepoint table (32 * u16 = 64 bytes)
+align 2
+_vt_dec_special_tbl:
+    word 0x00a0, 0x25c6, 0x2592, 0x2409, 0x240c, 0x240d, 0x240a, 0x00b0
+    word 0x00b1, 0x2424, 0x240b, 0x2518, 0x2510, 0x250c, 0x2514, 0x253c
+    word 0x23ba, 0x23bb, 0x2500, 0x23bc, 0x23bd, 0x251c, 0x2524, 0x2534
+    word 0x252c, 0x2502, 0x2264, 0x2265, 0x03c0, 0x2260, 0x00a3, 0x00b7
+align 4
 
 end
