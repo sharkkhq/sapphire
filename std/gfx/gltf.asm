@@ -142,12 +142,12 @@ struct GltfAsset
 end
 assert GltfAsset.SIZE == 8368
 
-if_arch aarch64
-
 import "../parse.asm" as prs
 import "../json.asm" as json
 import "material.asm" as mat
 import "math3d.asm" as m3d
+
+if_arch aarch64
 
 // ============================================================================
 // Machine-Checkable Contracts
@@ -2555,4 +2555,2641 @@ gltf_bake_adreno_verts:
     ret
 
 end
+
+elseif_arch x86_64
+bits 64
+
+// ============================================================================
+// Machine-Checkable Contracts (x86-64 SysV AMD64)
+// ============================================================================
+
+contract gltf_parse_tex_index
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 320
+    stack_net 0
+end
+
+contract gltf_parse_buffer_views
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 384
+    stack_net 0
+end
+
+contract gltf_parse_accessors
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 384
+    stack_net 0
+end
+
+contract gltf_parse_pbr_block
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 448
+    stack_net 0
+end
+
+contract gltf_parse_materials
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 576
+    stack_net 0
+end
+
+contract gltf_parse_prim_attrs
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 384
+    stack_net 0
+end
+
+contract gltf_parse_meshes
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 544
+    stack_net 0
+end
+
+contract gltf_parse_nodes
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 448
+    stack_net 0
+end
+
+contract gltf_validate_asset
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract gltf_parse_json
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 704
+    stack_net 0
+end
+
+contract gltf_parse_glb
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract gltf_node_local_matrix
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract gltf_node_world_matrix
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract gltf_read_comp_f32
+    inputs    rdi, rsi, rdx
+    outputs   xmm0
+    clobbers  rax, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract gltf_extract_primitive
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract gltf_bake_adreno_verts
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+    stack_max 448
+    stack_net 0
+end
+
+// ============================================================================
+// Implementation (Freestanding x86-64 SysV AMD64, SSE2)
+// ============================================================================
+
+region text, requires=sse2, align=16
+
+align 8
+gltf_norm_consts:
+    f32 0.00392156862745098 // [0] 1.0 / 255.0
+    f32 1.52590218966964e-5 // [4] 1.0 / 65535.0
+
+// glTF JSON keys
+js_bufferViews:     byte "bufferViews", 0
+js_accessors:       byte "accessors", 0
+js_materials:       byte "materials", 0
+js_meshes:          byte "meshes", 0
+js_nodes:           byte "nodes", 0
+js_buffer:          byte "buffer", 0
+js_byteOffset:      byte "byteOffset", 0
+js_byteLength:      byte "byteLength", 0
+js_byteStride:      byte "byteStride", 0
+js_bufferView:      byte "bufferView", 0
+js_componentType:   byte "componentType", 0
+js_count:           byte "count", 0
+js_type:            byte "type", 0
+js_normalized:      byte "normalized", 0
+js_sparse:          byte "sparse", 0
+js_SCALAR:          byte "SCALAR", 0
+js_VEC2:            byte "VEC2", 0
+js_VEC3:            byte "VEC3", 0
+js_VEC4:            byte "VEC4", 0
+js_MAT4:            byte "MAT4", 0
+js_pbrMR:           byte "pbrMetallicRoughness", 0
+js_baseColorFactor: byte "baseColorFactor", 0
+js_metallicFactor:  byte "metallicFactor", 0
+js_roughnessFactor: byte "roughnessFactor", 0
+js_baseColorTex:    byte "baseColorTexture", 0
+js_mrTex:           byte "metallicRoughnessTexture", 0
+js_normalTex:       byte "normalTexture", 0
+js_emissiveFactor:  byte "emissiveFactor", 0
+js_alphaMode:       byte "alphaMode", 0
+js_alphaCutoff:     byte "alphaCutoff", 0
+js_doubleSided:     byte "doubleSided", 0
+js_extensions:      byte "extensions", 0
+js_unlit_ext:       byte "KHR_materials_unlit", 0
+js_OPAQUE:          byte "OPAQUE", 0
+js_MASK:            byte "MASK", 0
+js_BLEND:           byte "BLEND", 0
+js_index:           byte "index", 0
+js_primitives:      byte "primitives", 0
+js_attributes:      byte "attributes", 0
+js_POSITION:        byte "POSITION", 0
+js_NORMAL:          byte "NORMAL", 0
+js_TEXCOORD_0:      byte "TEXCOORD_0", 0
+js_COLOR_0:         byte "COLOR_0", 0
+js_indices:         byte "indices", 0
+js_material:        byte "material", 0
+js_mode:            byte "mode", 0
+js_mesh:            byte "mesh", 0
+js_children:        byte "children", 0
+js_translation:     byte "translation", 0
+js_rotation:        byte "rotation", 0
+js_scale:           byte "scale", 0
+js_matrix:          byte "matrix", 0
+
+align 16
+// gltf_parse_tex_index(rdi=cur, rsi=end) -> rax=next (0=fail), rdx=tex_idx
+// Parses glTF textureInfo object `{"index": N, ...}` strictly via std/json.asm.
+gltf_parse_tex_index:
+    frame save rbx, r12, r13, align 16
+        mov r12, rsi
+        mov r13d, GLTF_NONE
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        test rdx, rdx
+        jnz .fail                       // empty {} missing required "index"
+        mov rbx, rax
+    .lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_index]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        cmp edx, -1
+        je .fail
+        mov rbx, rax
+        mov r13d, edx
+        jmp .step
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .lp
+        cmp r13d, -1
+        je .fail
+        mov rax, rbx
+        mov edx, r13d
+        jmp .done
+    .fail:
+        xor eax, eax
+        xor edx, edx
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_buffer_views(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+gltf_parse_buffer_views:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
+        mov r12, rsi
+        mov r13, rdx
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .arr_lp:
+        mov r14d, dword [r13 + GltfAsset.num_views]
+        cmp r14d, GLTF_MAX_VIEWS
+        jae .fail
+        mov rax, r14
+        shl rax, 4
+        lea r15, [r13 + rax + GltfAsset.views]
+        mov qword [r15 + 0], 0
+        mov qword [r15 + 8], 0
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_done
+    .obj_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov qword [rsp + frame.ks], rdx
+        mov qword [rsp + frame.ke], rcx
+        mov qword [rsp + frame.kesc], r8
+
+        mov ebp, GltfBufferView.buffer
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_buffer]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfBufferView.byte_offset
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_byteOffset]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfBufferView.byte_length
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_byteLength]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfBufferView.byte_stride
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_byteStride]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+    .u32_f:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        mov dword [r15 + rbp], edx
+        mov rbx, rax
+        jmp .obj_step
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .obj_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_lp
+    .obj_done:
+        add r14d, 1
+        mov dword [r13 + GltfAsset.num_views], r14d
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .arr_lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_accessors(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+gltf_parse_accessors:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
+        mov r12, rsi
+        mov r13, rdx
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .arr_lp:
+        mov r14d, dword [r13 + GltfAsset.num_accessors]
+        cmp r14d, GLTF_MAX_ACCESSORS
+        jae .fail
+        imul rax, r14, GltfAccessor.SIZE
+        lea r15, [r13 + rax + GltfAsset.accessors]
+        mov dword [r15 + GltfAccessor.buffer_view], GLTF_NONE
+        mov dword [r15 + GltfAccessor.byte_offset], 0
+        mov dword [r15 + GltfAccessor.comp_type], 0
+        mov dword [r15 + GltfAccessor.count], 0
+        mov dword [r15 + GltfAccessor.elem_comps], 0
+        mov dword [r15 + GltfAccessor.normalized], 0
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_done
+    .obj_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov qword [rsp + frame.ks], rdx
+        mov qword [rsp + frame.ke], rcx
+        mov qword [rsp + frame.kesc], r8
+
+        // Reject unsupported sparse accessors explicitly
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_sparse]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .fail
+
+        mov ebp, GltfAccessor.buffer_view
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_bufferView]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfAccessor.byte_offset
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_byteOffset]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfAccessor.comp_type
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_componentType]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfAccessor.count
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_count]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_type]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_norm
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_scan_string
+        test rax, rax
+        jz .fail
+        lea r8, [rbx + 1]
+        mov qword [rsp + frame.ks], r8
+        mov qword [rsp + frame.ke], rdx
+        shr ecx, 1
+        and ecx, 1
+        mov qword [rsp + frame.kesc], rcx
+        mov rbx, rax
+
+        mov ebp, GLTF_TYPE_SCALAR
+        mov rdi, r8
+        mov rsi, rdx
+        mov rdx, rcx
+        lea rcx, [rel js_SCALAR]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .set_type
+
+        mov ebp, GLTF_TYPE_VEC2
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_VEC2]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .set_type
+
+        mov ebp, GLTF_TYPE_VEC3
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_VEC3]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .set_type
+
+        mov ebp, GLTF_TYPE_VEC4
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_VEC4]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .set_type
+
+        mov ebp, GLTF_TYPE_MAT4
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_MAT4]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .fail
+    .set_type:
+        mov dword [r15 + GltfAccessor.elem_comps], ebp
+        jmp .obj_step
+
+    .chk_norm:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_normalized]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_bool
+        test rax, rax
+        jz .fail
+        mov dword [r15 + GltfAccessor.normalized], edx
+        mov rbx, rax
+        jmp .obj_step
+
+    .u32_f:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        cmp edx, -1
+        je .fail
+        mov dword [r15 + rbp], edx
+        mov rbx, rax
+        jmp .obj_step
+
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .obj_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_lp
+    .obj_done:
+        add r14d, 1
+        mov dword [r13 + GltfAsset.num_accessors], r14d
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .arr_lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_pbr_block(rdi=cur, rsi=end, rdx=MaterialPbr*) -> rax=next (0=fail)
+gltf_parse_pbr_block:
+    frame save rbx, rbp, r12, r13, r14, r15, align 16
+        mov r12, rsi
+        mov r13, rdx
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov r14, rdx
+        mov r15, rcx
+        mov rbp, r8
+
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, rbp
+        lea rcx, [rel js_baseColorFactor]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_met
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [r13 + mat.MaterialPbr.base_r]
+        mov ecx, 4
+        mov r8d, 4
+        call json.json_read_f32_array
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .step
+    .chk_met:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, rbp
+        lea rcx, [rel js_metallicFactor]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_rgh
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + mat.MaterialPbr.metallic], xmm0
+        mov rbx, rax
+        jmp .step
+    .chk_rgh:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, rbp
+        lea rcx, [rel js_roughnessFactor]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_btex
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + mat.MaterialPbr.roughness], xmm0
+        mov rbx, rax
+        jmp .step
+    .chk_btex:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, rbp
+        lea rcx, [rel js_baseColorTex]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_mrtex
+        mov rdi, rbx
+        mov rsi, r12
+        call gltf_parse_tex_index
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov dword [r13 + mat.MaterialPbr.base_color_tex], edx
+        or dword [r13 + mat.MaterialPbr.flags], mat.MAT_FLAG_HAS_BASE_TEX
+        jmp .step
+    .chk_mrtex:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, rbp
+        lea rcx, [rel js_mrTex]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+        mov rdi, rbx
+        mov rsi, r12
+        call gltf_parse_tex_index
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov dword [r13 + mat.MaterialPbr.mr_tex], edx
+        or dword [r13 + mat.MaterialPbr.flags], mat.MAT_FLAG_HAS_MR_TEX
+        jmp .step
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_materials(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+gltf_parse_materials:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
+        mov r12, rsi
+        mov r13, rdx
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .arr_lp:
+        mov r14d, dword [r13 + GltfAsset.num_materials]
+        cmp r14d, GLTF_MAX_MATERIALS
+        jae .fail
+        mov rax, r14
+        shl rax, 6
+        lea r15, [r13 + rax + GltfAsset.materials]
+        mov rdi, r15
+        call mat.mat_init_gltf_default
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_done
+    .obj_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov qword [rsp + frame.ks], rdx
+        mov qword [rsp + frame.ke], rcx
+        mov qword [rsp + frame.kesc], r8
+
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_pbrMR]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_em
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r15
+        call gltf_parse_pbr_block
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .obj_step
+    .chk_em:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_emissiveFactor]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_nrm
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [r15 + mat.MaterialPbr.emissive_r]
+        mov ecx, 3
+        mov r8d, 3
+        call json.json_read_f32_array
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .obj_step
+    .chk_nrm:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_normalTex]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_am
+        mov rdi, rbx
+        mov rsi, r12
+        call gltf_parse_tex_index
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov dword [r15 + mat.MaterialPbr.normal_tex], edx
+        or dword [r15 + mat.MaterialPbr.flags], mat.MAT_FLAG_HAS_NORMAL_TEX
+        jmp .obj_step
+    .chk_am:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_alphaMode]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_ac
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_scan_string
+        test rax, rax
+        jz .fail
+        lea r8, [rbx + 1]
+        mov qword [rsp + frame.ks], r8
+        mov qword [rsp + frame.ke], rdx
+        shr ecx, 1
+        and ecx, 1
+        mov qword [rsp + frame.kesc], rcx
+        mov rbx, rax
+
+        mov ebp, mat.MAT_ALPHA_OPAQUE
+        mov rdi, r8
+        mov rsi, rdx
+        mov rdx, rcx
+        lea rcx, [rel js_OPAQUE]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .set_am
+
+        mov ebp, mat.MAT_ALPHA_MASK
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_MASK]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .set_am
+
+        mov ebp, mat.MAT_ALPHA_BLEND
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_BLEND]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .fail
+    .set_am:
+        mov eax, dword [r15 + mat.MaterialPbr.flags]
+        and eax, (0xffffffff ^ mat.MAT_FLAG_ALPHA_MASK)
+        shl ebp, mat.MAT_FLAG_ALPHA_SHIFT
+        or eax, ebp
+        mov dword [r15 + mat.MaterialPbr.flags], eax
+        jmp .obj_step
+    .chk_ac:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_alphaCutoff]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_ds
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_f32
+        test rax, rax
+        jz .fail
+        movss dword [r15 + mat.MaterialPbr.alpha_cutoff], xmm0
+        mov rbx, rax
+        jmp .obj_step
+    .chk_ds:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_doubleSided]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_ext
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_bool
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jz .obj_step
+        or dword [r15 + mat.MaterialPbr.flags], mat.MAT_FLAG_DOUBLE_SIDED
+        jmp .obj_step
+    .chk_ext:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_extensions]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_step
+    .ext_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_unlit_ext]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .ext_skip
+        or dword [r15 + mat.MaterialPbr.flags], mat.MAT_FLAG_UNLIT
+    .ext_skip:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ext_lp
+        jmp .obj_step
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .obj_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_lp
+    .obj_done:
+        mov rdi, r15
+        call mat.mat_validate
+        test rax, rax
+        jz .fail
+        add r14d, 1
+        mov dword [r13 + GltfAsset.num_materials], r14d
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .arr_lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_prim_attrs(rdi=cur, rsi=end, rdx=GltfPrimitive*) -> rax=next (0=fail)
+gltf_parse_prim_attrs:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(kesc: u64), align 16
+        mov r12, rsi
+        mov r13, rdx
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov r14, rdx
+        mov r15, rcx
+        mov qword [rsp + frame.kesc], r8
+
+        mov ebp, GltfPrimitive.attr_pos
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, r8
+        lea rcx, [rel js_POSITION]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfPrimitive.attr_nrm
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_NORMAL]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfPrimitive.attr_uv0
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_TEXCOORD_0]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .u32_f
+
+        mov ebp, GltfPrimitive.attr_col0
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_COLOR_0]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+    .u32_f:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        cmp edx, -1
+        je .fail
+        mov dword [r13 + rbp], edx
+        mov rbx, rax
+        jmp .step
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_meshes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+gltf_parse_meshes:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(mesh_idx: u64, prim_idx: u64, ks: u64, ke: u64, kesc: u64), align 16
+        mov r12, rsi
+        mov r13, rdx
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .mesh_lp:
+        mov eax, dword [r13 + GltfAsset.num_meshes]
+        cmp eax, GLTF_MAX_MESHES
+        jae .fail
+        mov qword [rsp + frame.mesh_idx], rax
+        lea r15, [r13 + rax * 8 + GltfAsset.meshes]
+        mov ecx, dword [r13 + GltfAsset.num_prims]
+        mov dword [r15 + GltfMesh.first_prim], ecx
+        mov dword [r15 + GltfMesh.prim_count], 0
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .mobj_done
+    .mobj_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_primitives]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .mskip_v
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .mobj_step
+    .prim_lp:
+        mov eax, dword [r13 + GltfAsset.num_prims]
+        cmp eax, GLTF_MAX_PRIMS
+        jae .fail
+        mov qword [rsp + frame.prim_idx], rax
+        shl rax, 5
+        lea r14, [r13 + rax + GltfAsset.prims]
+        mov dword [r14 + GltfPrimitive.attr_pos], GLTF_NONE
+        mov dword [r14 + GltfPrimitive.attr_nrm], GLTF_NONE
+        mov dword [r14 + GltfPrimitive.attr_uv0], GLTF_NONE
+        mov dword [r14 + GltfPrimitive.attr_col0], GLTF_NONE
+        mov dword [r14 + GltfPrimitive.indices], GLTF_NONE
+        mov dword [r14 + GltfPrimitive.material], GLTF_NONE
+        mov dword [r14 + GltfPrimitive.mode], GLTF_MODE_TRIANGLES
+        mov eax, dword [rsp + frame.mesh_idx]
+        mov dword [r14 + GltfPrimitive.mesh_idx], eax
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .pobj_done
+    .pobj_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov qword [rsp + frame.ks], rdx
+        mov qword [rsp + frame.ke], rcx
+        mov qword [rsp + frame.kesc], r8
+
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_attributes]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .p_chk
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r14
+        call gltf_parse_prim_attrs
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .pobj_step
+    .p_chk:
+        mov ebp, GltfPrimitive.indices
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_indices]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .p_u32
+
+        mov ebp, GltfPrimitive.material
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_material]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jnz .p_u32
+
+        mov ebp, GltfPrimitive.mode
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_mode]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .p_skip
+    .p_u32:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        cmp edx, -1
+        je .fail
+        mov dword [r14 + rbp], edx
+        mov rbx, rax
+        jmp .pobj_step
+    .p_skip:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .pobj_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .pobj_lp
+    .pobj_done:
+        mov eax, dword [rsp + frame.prim_idx]
+        add eax, 1
+        mov dword [r13 + GltfAsset.num_prims], eax
+        add dword [r15 + GltfMesh.prim_count], 1
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .prim_lp
+        jmp .mobj_step
+
+    .mskip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .mobj_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .mobj_lp
+    .mobj_done:
+        cmp dword [r15 + GltfMesh.prim_count], 0
+        je .fail                        // glTF 2.0 requires >= 1 primitive per mesh
+        mov eax, dword [rsp + frame.mesh_idx]
+        add eax, 1
+        mov dword [r13 + GltfAsset.num_meshes], eax
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .mesh_lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_nodes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+// Enforces mutual exclusion of `matrix` and TRS (`translation`/`rotation`/`scale`) per glTF 2.0 §5.22.
+gltf_parse_nodes:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
+        mov r12, rsi
+        mov r13, rdx
+
+        // Pre-initialize all GLTF_MAX_NODES slots (parent=-1, mesh=-1, T=0, R=(0,0,0,1), S=(1,1,1))
+        lea r8, [r13 + GltfAsset.nodes]
+        xor ecx, ecx
+    .init_n:
+        cmp ecx, GLTF_MAX_NODES
+        jae .init_done
+        mov rax, rcx
+        shl rax, 7
+        lea r9, [r8 + rax]
+        mov dword [r9 + GltfNode.mesh], -1
+        mov dword [r9 + GltfNode.parent], -1
+        mov dword [r9 + GltfNode.has_matrix], 0
+        mov dword [r9 + GltfNode.tx], 0
+        mov dword [r9 + GltfNode.ty], 0
+        mov dword [r9 + GltfNode.tz], 0
+        mov dword [r9 + GltfNode.rx], 0
+        mov dword [r9 + GltfNode.ry], 0
+        mov dword [r9 + GltfNode.rz], 0
+        mov dword [r9 + GltfNode.rw], 0x3f800000
+        mov dword [r9 + GltfNode.sx], 0x3f800000
+        mov dword [r9 + GltfNode.sy], 0x3f800000
+        mov dword [r9 + GltfNode.sz], 0x3f800000
+        add ecx, 1
+        jmp .init_n
+    .init_done:
+
+        mov rsi, r12
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ok
+    .arr_lp:
+        mov r14d, dword [r13 + GltfAsset.num_nodes]
+        cmp r14d, GLTF_MAX_NODES
+        jae .fail
+        mov rax, r14
+        shl rax, 7
+        lea r15, [r13 + rax + GltfAsset.nodes]
+        xor ebp, ebp                    // bit0=has_trs, bit1=has_matrix
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_done
+    .obj_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov qword [rsp + frame.ks], rdx
+        mov qword [rsp + frame.ke], rcx
+        mov qword [rsp + frame.kesc], r8
+
+        mov rdi, rdx
+        mov rsi, rcx
+        mov rdx, r8
+        lea rcx, [rel js_mesh]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_t
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        cmp edx, -1
+        je .fail
+        mov dword [r15 + GltfNode.mesh], edx
+        mov rbx, rax
+        jmp .obj_step
+    .chk_t:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_translation]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_r
+        or ebp, 1
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [r15 + GltfNode.tx]
+        mov ecx, 3
+        mov r8d, 3
+        call json.json_read_f32_array
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .obj_step
+    .chk_r:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_rotation]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_s
+        or ebp, 1
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [r15 + GltfNode.rx]
+        mov ecx, 4
+        mov r8d, 4
+        call json.json_read_f32_array
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .obj_step
+    .chk_s:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_scale]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_m
+        or ebp, 1
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [r15 + GltfNode.sx]
+        mov ecx, 3
+        mov r8d, 3
+        call json.json_read_f32_array
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .obj_step
+    .chk_m:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_matrix]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .chk_ch
+        or ebp, 2
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [r15 + GltfNode.matrix]
+        mov ecx, 16
+        mov r8d, 16
+        call json.json_read_f32_array
+        test rax, rax
+        jz .fail
+        mov dword [r15 + GltfNode.has_matrix], 1
+        mov rbx, rax
+        jmp .obj_step
+    .chk_ch:
+        mov rdi, qword [rsp + frame.ks]
+        mov rsi, qword [rsp + frame.ke]
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_children]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .skip_v
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_step
+    .ch_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_read_u32
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        cmp rdx, GLTF_MAX_NODES
+        jae .fail
+        shl rdx, 7
+        lea rcx, [r13 + rdx + GltfAsset.nodes]
+        cmp dword [rcx + GltfNode.parent], -1
+        jne .fail                       // reject multi-parent node
+        mov dword [rcx + GltfNode.parent], r14d
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .ch_lp
+        jmp .obj_step
+    .skip_v:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .obj_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .obj_lp
+    .obj_done:
+        cmp ebp, 3
+        je .fail                        // glTF 2.0 §5.22: node cannot specify both matrix and TRS
+        add r14d, 1
+        mov dword [r13 + GltfAsset.num_nodes], r14d
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .arr_lp
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_validate_asset(rdi=GltfAsset*) -> rax=1 valid / 0 invalid
+gltf_validate_asset:
+    mov rsi, qword [rdi + GltfAsset.bin_len]
+    mov rdx, qword [rdi + GltfAsset.bin_ptr]
+
+    // 1. Validate bufferViews[0..num_views-1]: buffer == 0, (u64)off + len <= bin_len
+    mov ecx, dword [rdi + GltfAsset.num_views]
+    lea r8, [rdi + GltfAsset.views]
+    xor r9d, r9d
+.bv_lp:
+    cmp r9d, ecx
+    jae .val_acc
+    mov rax, r9
+    shl rax, 4
+    lea r10, [r8 + rax]
+    cmp dword [r10 + GltfBufferView.buffer], 0
+    jne .bad
+    mov eax, dword [r10 + GltfBufferView.byte_offset]
+    mov r11d, dword [r10 + GltfBufferView.byte_length]
+    add rax, r11
+    cmp rax, rsi
+    ja .bad
+    test r11, r11
+    jz .bv_nx
+    test rdx, rdx
+    jz .bad
+.bv_nx:
+    add r9d, 1
+    jmp .bv_lp
+
+    // 2. Validate accessors[0..num_accessors-1]
+.val_acc:
+    xor r9d, r9d
+.ac_lp:
+    cmp r9d, dword [rdi + GltfAsset.num_accessors]
+    jae .val_prims
+    imul rax, r9, GltfAccessor.SIZE
+    lea r10, [rdi + rax + GltfAsset.accessors]
+    mov ecx, dword [r10 + GltfAccessor.buffer_view]
+    cmp ecx, dword [rdi + GltfAsset.num_views]
+    jae .bad
+
+    mov eax, dword [r10 + GltfAccessor.comp_type]
+    mov r11d, 1
+    cmp eax, GLTF_COMP_U8
+    je .cs_ok
+    mov r11d, 2
+    cmp eax, GLTF_COMP_U16
+    je .cs_ok
+    mov r11d, 4
+    cmp eax, GLTF_COMP_U32
+    je .cs_ok
+    cmp eax, GLTF_COMP_F32
+    jne .bad
+.cs_ok:
+    mov edx, dword [r10 + GltfAccessor.elem_comps]
+    test edx, edx
+    jz .bad
+    cmp dword [r10 + GltfAccessor.normalized], 0
+    je .norm_ok
+    cmp r11d, 4
+    je .bad
+.norm_ok:
+    imul rdx, r11                       // rdx = elem_size
+    shl rcx, 4
+    lea r8, [rdi + rcx + GltfAsset.views]
+    mov eax, dword [r8 + GltfBufferView.byte_offset]
+    or eax, dword [r10 + GltfAccessor.byte_offset]
+    lea rsi, [r11 - 1]
+    test rax, rsi
+    jnz .bad
+    mov esi, dword [r8 + GltfBufferView.byte_stride]
+    test esi, esi
+    jnz .chk_stride
+    mov rsi, rdx
+    jmp .stride_ok
+.chk_stride:
+    cmp rsi, 4
+    jb .bad
+    cmp rsi, 252
+    ja .bad
+    test rsi, 3
+    jnz .bad
+    cmp rsi, rdx
+    jb .bad
+.stride_ok:
+    mov eax, dword [r10 + GltfAccessor.count]
+    test eax, eax
+    jz .bad
+    sub rax, 1
+    imul rax, rsi
+    add rax, rdx
+    mov ecx, dword [r10 + GltfAccessor.byte_offset]
+    add rax, rcx
+    mov ecx, dword [r8 + GltfBufferView.byte_length]
+    cmp rax, rcx
+    ja .bad
+    add r9d, 1
+    jmp .ac_lp
+
+    // 3. Validate primitives[0..num_prims-1]
+.val_prims:
+    xor r9d, r9d
+.pr_lp:
+    cmp r9d, dword [rdi + GltfAsset.num_prims]
+    jae .val_nodes
+    mov rax, r9
+    shl rax, 5
+    lea r10, [rdi + rax + GltfAsset.prims]
+    cmp dword [r10 + GltfPrimitive.mode], GLTF_MODE_TRIANGLES
+    jne .bad
+
+    mov eax, dword [r10 + GltfPrimitive.attr_pos]
+    cmp eax, dword [rdi + GltfAsset.num_accessors]
+    jae .bad
+    imul rax, rax, GltfAccessor.SIZE
+    lea r8, [rdi + rax + GltfAsset.accessors]
+    cmp dword [r8 + GltfAccessor.comp_type], GLTF_COMP_F32
+    jne .bad
+    cmp dword [r8 + GltfAccessor.elem_comps], GLTF_TYPE_VEC3
+    jne .bad
+    mov r11d, dword [r8 + GltfAccessor.count]
+    test r11d, r11d
+    jz .bad
+
+    mov eax, dword [r10 + GltfPrimitive.attr_nrm]
+    cmp eax, -1
+    je .p_uv
+    cmp eax, dword [rdi + GltfAsset.num_accessors]
+    jae .bad
+    imul rax, rax, GltfAccessor.SIZE
+    lea r8, [rdi + rax + GltfAsset.accessors]
+    cmp dword [r8 + GltfAccessor.comp_type], GLTF_COMP_F32
+    jne .bad
+    cmp dword [r8 + GltfAccessor.elem_comps], GLTF_TYPE_VEC3
+    jne .bad
+    cmp dword [r8 + GltfAccessor.count], r11d
+    jne .bad
+
+.p_uv:
+    mov eax, dword [r10 + GltfPrimitive.attr_uv0]
+    cmp eax, -1
+    je .p_col
+    cmp eax, dword [rdi + GltfAsset.num_accessors]
+    jae .bad
+    imul rax, rax, GltfAccessor.SIZE
+    lea r8, [rdi + rax + GltfAsset.accessors]
+    cmp dword [r8 + GltfAccessor.elem_comps], GLTF_TYPE_VEC2
+    jne .bad
+    mov ecx, dword [r8 + GltfAccessor.comp_type]
+    cmp ecx, GLTF_COMP_U32
+    je .bad
+    cmp ecx, GLTF_COMP_F32
+    je .p_uv_cnt
+    cmp dword [r8 + GltfAccessor.normalized], 0
+    je .bad
+.p_uv_cnt:
+    cmp dword [r8 + GltfAccessor.count], r11d
+    jne .bad
+
+.p_col:
+    mov eax, dword [r10 + GltfPrimitive.attr_col0]
+    cmp eax, -1
+    je .p_idx
+    cmp eax, dword [rdi + GltfAsset.num_accessors]
+    jae .bad
+    imul rax, rax, GltfAccessor.SIZE
+    lea r8, [rdi + rax + GltfAsset.accessors]
+    mov ecx, dword [r8 + GltfAccessor.elem_comps]
+    cmp ecx, GLTF_TYPE_VEC3
+    je .p_col_t
+    cmp ecx, GLTF_TYPE_VEC4
+    jne .bad
+.p_col_t:
+    mov ecx, dword [r8 + GltfAccessor.comp_type]
+    cmp ecx, GLTF_COMP_U32
+    je .bad
+    cmp ecx, GLTF_COMP_F32
+    je .p_col_cnt
+    cmp dword [r8 + GltfAccessor.normalized], 0
+    je .bad
+.p_col_cnt:
+    cmp dword [r8 + GltfAccessor.count], r11d
+    jne .bad
+
+.p_idx:
+    mov eax, dword [r10 + GltfPrimitive.indices]
+    cmp eax, -1
+    jne .p_idx_has
+    mov eax, r11d
+    xor edx, edx
+    mov ecx, 3
+    div ecx
+    test edx, edx
+    jnz .bad
+    jmp .p_mat
+.p_idx_has:
+    cmp eax, dword [rdi + GltfAsset.num_accessors]
+    jae .bad
+    imul rax, rax, GltfAccessor.SIZE
+    lea r8, [rdi + rax + GltfAsset.accessors]
+    cmp dword [r8 + GltfAccessor.elem_comps], GLTF_TYPE_SCALAR
+    jne .bad
+    cmp dword [r8 + GltfAccessor.comp_type], GLTF_COMP_F32
+    je .bad
+    mov ecx, dword [r8 + GltfAccessor.buffer_view]
+    shl rcx, 4
+    cmp dword [rdi + rcx + GltfAsset.views + GltfBufferView.byte_stride], 0
+    jne .bad
+    mov eax, dword [r8 + GltfAccessor.count]
+    test eax, eax
+    jz .bad
+    xor edx, edx
+    mov ecx, 3
+    div ecx
+    test edx, edx
+    jnz .bad
+
+.p_mat:
+    mov eax, dword [r10 + GltfPrimitive.material]
+    cmp eax, -1
+    je .pr_nx
+    cmp eax, dword [rdi + GltfAsset.num_materials]
+    jae .bad
+.pr_nx:
+    add r9d, 1
+    jmp .pr_lp
+
+    // 4. Validate nodes[0..num_nodes-1] + OOB children[] in [num_nodes..GLTF_MAX_NODES-1]
+.val_nodes:
+    mov ecx, dword [rdi + GltfAsset.num_nodes]
+    mov esi, dword [rdi + GltfAsset.num_meshes]
+    lea r8, [rdi + GltfAsset.nodes]
+    xor r9d, r9d
+.nd_lp:
+    cmp r9d, ecx
+    jae .val_oob_children
+    mov rax, r9
+    shl rax, 7
+    mov eax, dword [r8 + rax + GltfNode.mesh]
+    cmp eax, -1
+    je .nd_par
+    cmp eax, esi
+    jae .bad
+.nd_par:
+    mov r11d, r9d
+    xor edx, edx
+.par_walk:
+    mov rax, r11
+    shl rax, 7
+    mov r11d, dword [r8 + rax + GltfNode.parent]
+    cmp r11d, -1
+    je .nd_nx
+    cmp r11d, ecx
+    jae .bad
+    add edx, 1
+    cmp edx, ecx
+    jae .bad
+    jmp .par_walk
+.nd_nx:
+    add r9d, 1
+    jmp .nd_lp
+
+.val_oob_children:
+    test ecx, ecx
+    jz .ok
+.oob_ch_lp:
+    cmp r9d, GLTF_MAX_NODES
+    jae .ok
+    mov rax, r9
+    shl rax, 7
+    cmp dword [r8 + rax + GltfNode.parent], -1
+    jne .bad
+    add r9d, 1
+    jmp .oob_ch_lp
+
+.ok:
+    mov eax, 1
+    ret
+.bad:
+    xor eax, eax
+    ret
+
+align 16
+// gltf_parse_json(rdi=json_ptr, rsi=json_len, rdx=bin_ptr, rcx=bin_len, r8=GltfAsset*) -> rax=1 ok / 0 fail
+gltf_parse_json:
+    frame save rbx, rbp, r12, r13, r14, r15, locals(kesc: u64), align 16
+        test rdi, rdi
+        jz .fail
+        test rsi, rsi
+        jz .fail
+        test r8, r8
+        jz .fail
+        lea r12, [rdi + rsi]
+        mov r13, r8
+
+        mov qword [r13 + GltfAsset.bin_ptr], rdx
+        mov qword [r13 + GltfAsset.bin_len], rcx
+        mov dword [r13 + GltfAsset.num_views], 0
+        mov dword [r13 + GltfAsset.num_accessors], 0
+        mov dword [r13 + GltfAsset.num_materials], 0
+        mov dword [r13 + GltfAsset.num_meshes], 0
+        mov dword [r13 + GltfAsset.num_prims], 0
+        mov dword [r13 + GltfAsset.num_nodes], 0
+        xor ebp, ebp                    // seen top-level section mask
+
+        mov rsi, r12
+        call json.json_obj_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .top_done
+    .top_lp:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_key
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov r14, rdx
+        mov r15, rcx
+        mov qword [rsp + frame.kesc], r8
+
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, r8
+        lea rcx, [rel js_bufferViews]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .k_acc
+        test ebp, 1
+        jnz .fail
+        or ebp, 1
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call gltf_parse_buffer_views
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .top_step
+    .k_acc:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_accessors]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .k_mat
+        test ebp, 2
+        jnz .fail
+        or ebp, 2
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call gltf_parse_accessors
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .top_step
+    .k_mat:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_materials]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .k_mesh
+        test ebp, 4
+        jnz .fail
+        or ebp, 4
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call gltf_parse_materials
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .top_step
+    .k_mesh:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_meshes]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .k_node
+        test ebp, 8
+        jnz .fail
+        or ebp, 8
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call gltf_parse_meshes
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .top_step
+    .k_node:
+        mov rdi, r14
+        mov rsi, r15
+        mov rdx, qword [rsp + frame.kesc]
+        lea rcx, [rel js_nodes]
+        call json.json_str_eq_cstr
+        test rax, rax
+        jz .k_skip
+        test ebp, 16
+        jnz .fail
+        or ebp, 16
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call gltf_parse_nodes
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .top_step
+    .k_skip:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_skip_value
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+    .top_step:
+        mov rdi, rbx
+        mov rsi, r12
+        call json.json_obj_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .top_lp
+    .top_done:
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        cmp rax, r12
+        jne .fail
+        mov rdi, r13
+        call gltf_validate_asset
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_parse_glb(rdi=glb_ptr, rsi=glb_len, rdx=GltfAsset*) -> rax=1 ok / 0 fail
+gltf_parse_glb:
+    frame save rbx, r12, r13, align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        cmp rsi, 20
+        jb .fail
+
+        cmp dword [rdi + 0], GLB_MAGIC
+        jne .fail
+        cmp dword [rdi + 4], GLB_VERSION
+        jne .fail
+        mov r8d, dword [rdi + 8]        // total_len
+        cmp r8, 20
+        jb .fail
+        cmp r8, rsi
+        jne .fail
+
+        mov r9d, dword [rdi + 12]       // json_len
+        cmp dword [rdi + 16], GLB_CHUNK_JSON
+        jne .fail
+        test r9, r9
+        jz .fail
+        test r9, 3
+        jnz .fail
+        lea r10, [r9 + 20]              // offset
+        cmp r10, r8
+        ja .fail
+
+        lea r11, [rdi + 20]             // json_ptr
+        xor ebx, ebx                    // bin_ptr
+        xor r12d, r12d                  // bin_len
+        mov r13d, 1                     // chunk_idx
+    .ck_lp:
+        cmp r10, r8
+        jae .parse_now
+        lea rcx, [r10 + 8]              // data_off
+        cmp rcx, r8
+        ja .fail
+        mov eax, dword [rdi + r10]      // chunk_len
+        test rax, 3
+        jnz .fail
+        lea rsi, [rcx + rax]            // next_off
+        cmp rsi, r8
+        ja .fail
+        cmp dword [rdi + r10 + 4], GLB_CHUNK_BIN
+        jne .ck_nx
+        cmp r13, 1
+        jne .fail
+        lea rbx, [rdi + rcx]
+        mov r12, rax
+    .ck_nx:
+        add r13, 1
+        mov r10, rsi
+        jmp .ck_lp
+
+    .parse_now:
+        mov r8, rdx                     // GltfAsset*
+        mov rdi, r11                    // json_ptr
+        mov rsi, r9                     // json_len
+        mov rdx, rbx                    // bin_ptr
+        mov rcx, r12                    // bin_len
+        call gltf_parse_json
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_node_local_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
+// Delegates TRS -> Mat4 directly to std/gfx/math3d.asm (`m3d.mat4_from_trs`).
+gltf_node_local_matrix:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        mov eax, dword [rdi + GltfAsset.num_nodes]
+        cmp rsi, rax
+        jae .fail
+        shl rsi, 7
+        lea rcx, [rdi + rsi + GltfAsset.nodes]
+        cmp dword [rcx + GltfNode.has_matrix], 0
+        je .trs
+        movups xmm0, oword [rcx + GltfNode.matrix + 0]
+        movups xmm1, oword [rcx + GltfNode.matrix + 16]
+        movups xmm2, oword [rcx + GltfNode.matrix + 32]
+        movups xmm3, oword [rcx + GltfNode.matrix + 48]
+        movups oword [rdx + 0], xmm0
+        movups oword [rdx + 16], xmm1
+        movups oword [rdx + 32], xmm2
+        movups oword [rdx + 48], xmm3
+        mov eax, 1
+        jmp .done
+    .trs:
+        mov rdi, rdx
+        lea rsi, [rcx + GltfNode.tx]
+        lea rdx, [rcx + GltfNode.rx]
+        lea rcx, [rcx + GltfNode.sx]
+        call m3d.mat4_from_trs
+        mov eax, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_node_world_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
+gltf_node_world_matrix:
+    frame save rbx, r12, r13, r14, locals(par_m: u8[64], tmp_m: u8[64]), align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+
+        call gltf_node_local_matrix
+        test rax, rax
+        jz .fail
+
+        xor r14d, r14d
+    .up_lp:
+        mov rax, r12
+        shl rax, 7
+        mov ecx, dword [rbx + rax + GltfAsset.nodes + GltfNode.parent]
+        cmp ecx, -1
+        je .ok
+        add r14d, 1
+        cmp r14d, GLTF_MAX_NODES
+        jae .fail
+        mov r12d, ecx
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [rsp + frame.par_m]
+        call gltf_node_local_matrix
+        test rax, rax
+        jz .fail
+        lea rdi, [rsp + frame.tmp_m]
+        lea rsi, [rsp + frame.par_m]
+        mov rdx, r13
+        call m3d.mat4_mul
+        movups xmm0, oword [rsp + frame.tmp_m + 0]
+        movups xmm1, oword [rsp + frame.tmp_m + 16]
+        movups xmm2, oword [rsp + frame.tmp_m + 32]
+        movups xmm3, oword [rsp + frame.tmp_m + 48]
+        movups oword [r13 + 0], xmm0
+        movups oword [r13 + 16], xmm1
+        movups oword [r13 + 32], xmm2
+        movups oword [r13 + 48], xmm3
+        jmp .up_lp
+    .ok:
+        mov eax, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_read_comp_f32(rdi=ptr, esi=comp_type, edx=normalized) -> xmm0=f32
+gltf_read_comp_f32:
+    cmp esi, GLTF_COMP_F32
+    jne .not_f32
+    movss xmm0, dword [rdi]
+    ret
+.not_f32:
+    cmp esi, GLTF_COMP_U8
+    jne .is_u16
+    movzx eax, byte [rdi]
+    cvtsi2ss xmm0, eax
+    test edx, edx
+    jz .r_done
+    mulss xmm0, dword [rel gltf_norm_consts + 0]
+.r_done:
+    ret
+.is_u16:
+    movzx eax, word [rdi]
+    cvtsi2ss xmm0, eax
+    test edx, edx
+    jz .r_done
+    mulss xmm0, dword [rel gltf_norm_consts + 4]
+    ret
+
+align 16
+// gltf_extract_primitive(rdi=GltfAsset*, rsi=prim_idx, rdx=GltfVertex* verts_out, rcx=max_verts,
+//                        r8=u32* idx_out, r9=max_idx, [rsp+8]=u32* out_nv_ni[2]) -> rax=1 ok / 0 fail
+gltf_extract_primitive:
+    mov r10, qword [rsp + 8]
+    frame save rbx, rbp, r12, r13, r14, r15, locals(idx_out: u64, max_idx: u64, out_nv_ni: u64, acc_ptr: u64, comp_type: u64, comp_size: u64, elem_comps: u64, stride: u64), align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        test r8, r8
+        jz .fail
+        test r10, r10
+        jz .fail
+        mov eax, dword [rdi + GltfAsset.num_prims]
+        cmp rsi, rax
+        jae .fail
+
+        mov rbx, rdi
+        shl rsi, 5
+        lea r12, [rdi + rsi + GltfAsset.prims]
+        mov r13, rdx
+        mov qword [rsp + frame.idx_out], r8
+        mov qword [rsp + frame.max_idx], r9
+        mov qword [rsp + frame.out_nv_ni], r10
+
+        mov eax, dword [r12 + GltfPrimitive.attr_pos]
+        imul rax, rax, GltfAccessor.SIZE
+        lea r14, [rbx + rax + GltfAsset.accessors]
+        mov r15d, dword [r14 + GltfAccessor.count]
+        test r15, r15
+        jz .fail
+        cmp r15, rcx
+        ja .fail
+
+        mov eax, dword [r14 + GltfAccessor.buffer_view]
+        shl rax, 4
+        lea r9, [rbx + rax + GltfAsset.views]
+        mov rbp, qword [rbx + GltfAsset.bin_ptr]
+        mov eax, dword [r9 + GltfBufferView.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.byte_offset]
+        add rbp, rax
+        mov r8d, dword [r9 + GltfBufferView.byte_stride]
+        test r8d, r8d
+        jnz .pos_s_ok
+        mov r8d, 12
+    .pos_s_ok:
+        mov r10, r13
+        xor ecx, ecx
+    .pos_lp:
+        cmp rcx, r15
+        jae .do_nrm
+        mov eax, dword [rbp + 0]
+        mov dword [r10 + GltfVertex.px], eax
+        mov eax, dword [rbp + 4]
+        mov dword [r10 + GltfVertex.py], eax
+        mov eax, dword [rbp + 8]
+        mov dword [r10 + GltfVertex.pz], eax
+        mov dword [r10 + GltfVertex.nx], 0
+        mov dword [r10 + GltfVertex.ny], 0x3f800000
+        mov dword [r10 + GltfVertex.nz], 0
+        mov dword [r10 + GltfVertex.u], 0
+        mov dword [r10 + GltfVertex.v], 0
+        mov dword [r10 + GltfVertex.cr], 0x3f800000
+        mov dword [r10 + GltfVertex.cg], 0x3f800000
+        mov dword [r10 + GltfVertex.cb], 0x3f800000
+        mov dword [r10 + GltfVertex.ca], 0x3f800000
+        add rbp, r8
+        add r10, GltfVertex.SIZE
+        add rcx, 1
+        jmp .pos_lp
+
+    .do_nrm:
+        mov eax, dword [r12 + GltfPrimitive.attr_nrm]
+        cmp eax, -1
+        je .do_uv0
+        imul rax, rax, GltfAccessor.SIZE
+        lea r14, [rbx + rax + GltfAsset.accessors]
+        mov eax, dword [r14 + GltfAccessor.buffer_view]
+        shl rax, 4
+        lea r9, [rbx + rax + GltfAsset.views]
+        mov rbp, qword [rbx + GltfAsset.bin_ptr]
+        mov eax, dword [r9 + GltfBufferView.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.byte_offset]
+        add rbp, rax
+        mov r8d, dword [r9 + GltfBufferView.byte_stride]
+        test r8d, r8d
+        jnz .nrm_s_ok
+        mov r8d, 12
+    .nrm_s_ok:
+        mov r10, r13
+        xor ecx, ecx
+    .nrm_lp:
+        cmp rcx, r15
+        jae .do_uv0
+        mov eax, dword [rbp + 0]
+        mov dword [r10 + GltfVertex.nx], eax
+        mov eax, dword [rbp + 4]
+        mov dword [r10 + GltfVertex.ny], eax
+        mov eax, dword [rbp + 8]
+        mov dword [r10 + GltfVertex.nz], eax
+        add rbp, r8
+        add r10, GltfVertex.SIZE
+        add rcx, 1
+        jmp .nrm_lp
+
+    .do_uv0:
+        mov eax, dword [r12 + GltfPrimitive.attr_uv0]
+        cmp eax, -1
+        je .do_col0
+        imul rax, rax, GltfAccessor.SIZE
+        lea r14, [rbx + rax + GltfAsset.accessors]
+        mov qword [rsp + frame.acc_ptr], r14
+        mov eax, dword [r14 + GltfAccessor.buffer_view]
+        shl rax, 4
+        lea r9, [rbx + rax + GltfAsset.views]
+        mov rbp, qword [rbx + GltfAsset.bin_ptr]
+        mov eax, dword [r9 + GltfBufferView.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.comp_type]
+        mov qword [rsp + frame.comp_type], rax
+        mov ecx, 4
+        cmp eax, GLTF_COMP_F32
+        je .uv_cs
+        mov ecx, 1
+        cmp eax, GLTF_COMP_U8
+        je .uv_cs
+        mov ecx, 2
+    .uv_cs:
+        mov qword [rsp + frame.comp_size], rcx
+        mov eax, dword [r9 + GltfBufferView.byte_stride]
+        test eax, eax
+        jnz .uv_s_ok
+        lea rax, [rcx * 2]
+    .uv_s_ok:
+        mov qword [rsp + frame.stride], rax
+        mov r10, r13
+        xor r8d, r8d
+    .uv_lp:
+        cmp r8, r15
+        jae .do_col0
+        mov rdi, rbp
+        mov esi, dword [rsp + frame.comp_type]
+        mov edx, dword [r14 + GltfAccessor.normalized]
+        call gltf_read_comp_f32
+        movss dword [r10 + GltfVertex.u], xmm0
+        mov rdi, rbp
+        add rdi, qword [rsp + frame.comp_size]
+        mov esi, dword [rsp + frame.comp_type]
+        mov edx, dword [r14 + GltfAccessor.normalized]
+        call gltf_read_comp_f32
+        movss dword [r10 + GltfVertex.v], xmm0
+        add rbp, qword [rsp + frame.stride]
+        add r10, GltfVertex.SIZE
+        add r8, 1
+        jmp .uv_lp
+
+    .do_col0:
+        mov eax, dword [r12 + GltfPrimitive.attr_col0]
+        cmp eax, -1
+        je .do_indices
+        imul rax, rax, GltfAccessor.SIZE
+        lea r14, [rbx + rax + GltfAsset.accessors]
+        mov qword [rsp + frame.acc_ptr], r14
+        mov eax, dword [r14 + GltfAccessor.buffer_view]
+        shl rax, 4
+        lea r9, [rbx + rax + GltfAsset.views]
+        mov rbp, qword [rbx + GltfAsset.bin_ptr]
+        mov eax, dword [r9 + GltfBufferView.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.comp_type]
+        mov qword [rsp + frame.comp_type], rax
+        mov ecx, 4
+        cmp eax, GLTF_COMP_F32
+        je .c_cs
+        mov ecx, 1
+        cmp eax, GLTF_COMP_U8
+        je .c_cs
+        mov ecx, 2
+    .c_cs:
+        mov qword [rsp + frame.comp_size], rcx
+        mov eax, dword [r14 + GltfAccessor.elem_comps]
+        mov qword [rsp + frame.elem_comps], rax
+        mov r8d, dword [r9 + GltfBufferView.byte_stride]
+        test r8d, r8d
+        jnz .c_s_ok
+        mov r8, rcx
+        imul r8, rax
+    .c_s_ok:
+        mov qword [rsp + frame.stride], r8
+        mov r10, r13
+        xor r8d, r8d
+    .c_lp:
+        cmp r8, r15
+        jae .do_indices
+        mov r11, qword [rsp + frame.comp_size]
+        mov rdi, rbp
+        mov esi, dword [rsp + frame.comp_type]
+        mov edx, dword [r14 + GltfAccessor.normalized]
+        call gltf_read_comp_f32
+        movss dword [r10 + GltfVertex.cr], xmm0
+        lea rdi, [rbp + r11]
+        mov esi, dword [rsp + frame.comp_type]
+        mov edx, dword [r14 + GltfAccessor.normalized]
+        call gltf_read_comp_f32
+        movss dword [r10 + GltfVertex.cg], xmm0
+        lea rdi, [rbp + r11 * 2]
+        mov esi, dword [rsp + frame.comp_type]
+        mov edx, dword [r14 + GltfAccessor.normalized]
+        call gltf_read_comp_f32
+        movss dword [r10 + GltfVertex.cb], xmm0
+        cmp dword [rsp + frame.elem_comps], 4
+        jne .c_nx
+        lea rdi, [rbp + r11 * 2]
+        add rdi, r11
+        mov esi, dword [rsp + frame.comp_type]
+        mov edx, dword [r14 + GltfAccessor.normalized]
+        call gltf_read_comp_f32
+        movss dword [r10 + GltfVertex.ca], xmm0
+    .c_nx:
+        add rbp, qword [rsp + frame.stride]
+        add r10, GltfVertex.SIZE
+        add r8, 1
+        jmp .c_lp
+
+    .do_indices:
+        mov eax, dword [r12 + GltfPrimitive.indices]
+        cmp eax, -1
+        je .seq_idx
+        imul rax, rax, GltfAccessor.SIZE
+        lea r14, [rbx + rax + GltfAsset.accessors]
+        mov eax, dword [r14 + GltfAccessor.count]
+        mov r11, rax                    // ni
+        cmp r11, qword [rsp + frame.max_idx]
+        ja .fail
+        mov eax, dword [r14 + GltfAccessor.buffer_view]
+        shl rax, 4
+        lea r9, [rbx + rax + GltfAsset.views]
+        mov rbp, qword [rbx + GltfAsset.bin_ptr]
+        mov eax, dword [r9 + GltfBufferView.byte_offset]
+        add rbp, rax
+        mov eax, dword [r14 + GltfAccessor.byte_offset]
+        add rbp, rax
+        mov r8d, dword [r14 + GltfAccessor.comp_type]
+        mov r10, qword [rsp + frame.idx_out]
+        xor ecx, ecx
+    .idx_lp:
+        cmp rcx, r11
+        jae .write_counts
+        cmp r8d, GLTF_COMP_U8
+        jne .idx_u16
+        movzx eax, byte [rbp]
+        add rbp, 1
+        cmp eax, 0xff
+        je .fail
+        jmp .idx_chk
+    .idx_u16:
+        cmp r8d, GLTF_COMP_U16
+        jne .idx_u32
+        movzx eax, word [rbp]
+        add rbp, 2
+        cmp eax, 0xffff
+        je .fail
+        jmp .idx_chk
+    .idx_u32:
+        mov eax, dword [rbp]
+        add rbp, 4
+        cmp eax, -1
+        je .fail
+    .idx_chk:
+        cmp rax, r15
+        jae .fail
+        mov dword [r10 + rcx * 4], eax
+        add rcx, 1
+        jmp .idx_lp
+
+    .seq_idx:
+        mov eax, r15d
+        xor edx, edx
+        mov ecx, 3
+        div ecx
+        test edx, edx
+        jnz .fail
+        cmp r15, qword [rsp + frame.max_idx]
+        ja .fail
+        mov r11, r15
+        mov r10, qword [rsp + frame.idx_out]
+        xor ecx, ecx
+    .seq_lp:
+        cmp rcx, r11
+        jae .write_counts
+        mov dword [r10 + rcx * 4], ecx
+        add rcx, 1
+        jmp .seq_lp
+
+    .write_counts:
+        mov rax, qword [rsp + frame.out_nv_ni]
+        mov dword [rax + 0], r15d
+        mov dword [rax + 4], r11d
+        mov eax, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 16
+// gltf_bake_adreno_verts(rdi=GltfVertex*, rsi=count, rdx=MaterialPbr* (or NULL), rcx=Mat4* model (or NULL),
+//                        r8=f32* cam_pos3, r9=f32* light_dir3, [rsp+8]=AdrenoVertex* out) -> rax=1 ok / 0 fail
+// Delegates 3x3 normal matrix, point/vector transforms to std/gfx/math3d.asm and GGX shading to std/gfx/material.asm.
+gltf_bake_adreno_verts:
+    mov r10, qword [rsp + 8]
+    frame save rbx, rbp, r12, r13, r14, r15, locals(out_ptr: u64, cur_vout: u64, def_mat: u8[64], nmat: u8[36], wnrm: u8[12], vdir: u8[12], ldir: u8[12], cpos: u8[12]), align 16
+        test rdi, rdi
+        jz .fail
+        test r8, r8
+        jz .fail
+        test r9, r9
+        jz .fail
+        test r10, r10
+        jz .fail
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        mov r14, rcx
+        mov qword [rsp + frame.out_ptr], r10
+
+        mov eax, dword [r8 + 0]
+        mov dword [rsp + frame.cpos + 0], eax
+        mov eax, dword [r8 + 4]
+        mov dword [rsp + frame.cpos + 4], eax
+        mov eax, dword [r8 + 8]
+        mov dword [rsp + frame.cpos + 8], eax
+        mov eax, dword [r9 + 0]
+        mov dword [rsp + frame.ldir + 0], eax
+        mov eax, dword [r9 + 4]
+        mov dword [rsp + frame.ldir + 4], eax
+        mov eax, dword [r9 + 8]
+        mov dword [rsp + frame.ldir + 8], eax
+
+        test r13, r13
+        jnz .mat_ok
+        lea r13, [rsp + frame.def_mat]
+        mov rdi, r13
+        call mat.mat_init_gltf_default
+    .mat_ok:
+        test r14, r14
+        jz .v_start
+        lea rdi, [rsp + frame.nmat]
+        mov rsi, r14
+        call m3d.mat3_normal_from_mat4
+
+    .v_start:
+        xor r15d, r15d
+    .v_lp:
+        cmp r15, r12
+        jae .ok
+        imul rax, r15, GltfVertex.SIZE
+        lea rbp, [rbx + rax]
+        mov rax, r15
+        shl rax, 5
+        add rax, qword [rsp + frame.out_ptr]
+        mov qword [rsp + frame.cur_vout], rax
+
+        // World position -> vout.px..pz, pw = 1.0f
+        test r14, r14
+        jz .pos_id
+        mov rdi, rax
+        mov rsi, r14
+        mov rdx, rbp
+        call m3d.mat4_transform_point3
+        jmp .pos_w
+    .pos_id:
+        mov ecx, dword [rbp + GltfVertex.px]
+        mov dword [rax + AdrenoVertex.px], ecx
+        mov ecx, dword [rbp + GltfVertex.py]
+        mov dword [rax + AdrenoVertex.py], ecx
+        mov ecx, dword [rbp + GltfVertex.pz]
+        mov dword [rax + AdrenoVertex.pz], ecx
+    .pos_w:
+        mov rax, qword [rsp + frame.cur_vout]
+        mov dword [rax + AdrenoVertex.pw], 0x3f800000
+
+        // V = cam_pos - world_pos -> [rsp + frame.vdir]
+        movss xmm0, dword [rsp + frame.cpos + 0]
+        subss xmm0, dword [rax + AdrenoVertex.px]
+        movss dword [rsp + frame.vdir + 0], xmm0
+        movss xmm1, dword [rsp + frame.cpos + 4]
+        subss xmm1, dword [rax + AdrenoVertex.py]
+        movss dword [rsp + frame.vdir + 4], xmm1
+        movss xmm2, dword [rsp + frame.cpos + 8]
+        subss xmm2, dword [rax + AdrenoVertex.pz]
+        movss dword [rsp + frame.vdir + 8], xmm2
+
+        // World normal -> [rsp + frame.wnrm]
+        test r14, r14
+        jz .nrm_id
+        lea rdi, [rsp + frame.wnrm]
+        lea rsi, [rsp + frame.nmat]
+        lea rdx, [rbp + GltfVertex.nx]
+        call m3d.mat3_transform_vec3
+        jmp .shade
+    .nrm_id:
+        mov ecx, dword [rbp + GltfVertex.nx]
+        mov dword [rsp + frame.wnrm + 0], ecx
+        mov ecx, dword [rbp + GltfVertex.ny]
+        mov dword [rsp + frame.wnrm + 4], ecx
+        mov ecx, dword [rbp + GltfVertex.nz]
+        mov dword [rsp + frame.wnrm + 8], ecx
+
+    .shade:
+        mov rdi, r13
+        lea rsi, [rsp + frame.wnrm]
+        lea rdx, [rsp + frame.vdir]
+        lea rcx, [rsp + frame.ldir]
+        lea r8, [rbp + GltfVertex.cr]
+        mov r9, qword [rsp + frame.cur_vout]
+        add r9, AdrenoVertex.cr
+        call mat.mat_shade_lit
+
+        add r15, 1
+        jmp .v_lp
+
+    .ok:
+        mov eax, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+end
+
 end
