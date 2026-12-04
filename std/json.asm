@@ -2738,6 +2738,54 @@ contract json_w_null
     stack_net 0
 end
 
+contract json_read_f32
+    inputs    rdi, rsi
+    outputs   rax, xmm0
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract json_read_f64
+    inputs    rdi, rsi
+    outputs   rax, xmm0
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract json_read_f32_array
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract json_as_f32
+    inputs    rdi, rsi
+    outputs   rax, xmm0
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract json_as_f64
+    inputs    rdi, rsi
+    outputs   rax, xmm0
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
+    stack_max 144
+    stack_net 0
+end
+
+contract json_as_f32_array
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
+    stack_max 224
+    stack_net 0
+end
+
 region text, align=16
 
 align 16
@@ -3769,10 +3817,10 @@ json_parse:
         jz .fail
         test r8, r8
         jz .fail
-        mov rax, 0xffffffff
+        mov eax, 0xffffffff
         cmp rsi, rax
         ja .fail                    // reject len > 4 GiB (u32 span offsets)
-        mov rax, 0x7fffffff
+        mov eax, 0x7fffffff
         cmp rcx, rax
         ja .fail                    // reject cap > INT32_MAX (i32 sibling/parent indices)
         mov [rsp + frame.doc], r8
@@ -4573,6 +4621,227 @@ json_s_minus: byte "-"
 json_s_true:  byte "true"
 json_s_false: byte "false"
 json_s_null:  byte "null"
+
+end
+
+// ============================================================================
+// Region `text_fp` — IEEE-754 Float Readers & DOM Extractors (x86-64 SSE2)
+// ============================================================================
+
+region text_fp, align=16
+
+// json_read_f32(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f32
+json_read_f32:
+    frame save rbx, r12, r13, align 16
+        mov r12, rsi                // end
+        call prs.skip_ws
+        mov rbx, rax                // num_start
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_number
+        test rax, rax
+        jz .fail
+        mov r13, rax                // num_end
+        mov rdi, rbx
+        mov rsi, r13
+        call prs.scan_f32
+        cmp rax, r13
+        jne .fail
+        jmp .done
+    .fail:
+        xor eax, eax
+        xorps xmm0, xmm0
+    .done:
+    end
+    ret
+
+// json_read_f64(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f64
+json_read_f64:
+    frame save rbx, r12, r13, align 16
+        mov r12, rsi                // end
+        call prs.skip_ws
+        mov rbx, rax                // num_start
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_number
+        test rax, rax
+        jz .fail
+        mov r13, rax                // num_end
+        mov rdi, rbx
+        mov rsi, r13
+        call prs.scan_f64
+        cmp rax, r13
+        jne .fail
+        jmp .done
+    .fail:
+        xor eax, eax
+        xorpd xmm0, xmm0
+    .done:
+    end
+    ret
+
+// json_read_f32_array(rdi=cur, rsi=end, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=next (0 on fail), rdx=cnt
+json_read_f32_array:
+    frame save rbx, r12, r13, r14, r15, locals(min_c: u64), align 16
+        cmp rcx, r8
+        ja .fail
+        mov [rsp + frame.min_c], rcx
+        mov rbx, rdi                // cur
+        mov r12, rsi                // end
+        mov r13, rdx                // dst_f32*
+        mov r14, r8                 // max_cnt
+        xor r15, r15                // cnt = 0
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json_arr_begin
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .check_min
+        test r13, r13
+        jz .fail                    // non-empty array requires non-NULL dst
+    .lp:
+        cmp r15, r14
+        jae .fail
+        mov rdi, rbx
+        mov rsi, r12
+        call json_read_f32
+        test rax, rax
+        jz .fail
+        movss dword [r13 + r15 * 4], xmm0
+        add r15, 1
+        mov rdi, rax
+        mov rsi, r12
+        call json_arr_step
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        test rdx, rdx
+        jnz .lp
+    .check_min:
+        cmp r15, [rsp + frame.min_c]
+        jb .fail
+        mov rax, rbx
+        mov rdx, r15
+        jmp .done
+    .fail:
+        xor eax, eax
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// json_as_f32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f32
+json_as_f32:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .fail
+        cmp esi, [rdi + JsonDoc.count]
+        jae .fail
+        mov r8, [rdi + JsonDoc.tokens]
+        mov eax, esi
+        imul rax, rax, JsonToken.SIZE
+        cmp byte [r8 + rax + JsonToken.kind], JSON_NUMBER
+        jne .fail
+        mov r9, [rdi + JsonDoc.src]
+        mov ecx, [r8 + rax + JsonToken.start]
+        mov r10d, [r8 + rax + JsonToken.end_off]
+        lea rdi, [r9 + rcx]
+        lea rbx, [r9 + r10]
+        mov rsi, rbx
+        call json_read_f32
+        cmp rax, rbx
+        jne .fail
+        mov eax, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+        xorps xmm0, xmm0
+    .done:
+    end
+    ret
+
+// json_as_f64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f64
+json_as_f64:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .fail
+        cmp esi, [rdi + JsonDoc.count]
+        jae .fail
+        mov r8, [rdi + JsonDoc.tokens]
+        mov eax, esi
+        imul rax, rax, JsonToken.SIZE
+        cmp byte [r8 + rax + JsonToken.kind], JSON_NUMBER
+        jne .fail
+        mov r9, [rdi + JsonDoc.src]
+        mov ecx, [r8 + rax + JsonToken.start]
+        mov r10d, [r8 + rax + JsonToken.end_off]
+        lea rdi, [r9 + rcx]
+        lea rbx, [r9 + r10]
+        mov rsi, rbx
+        call json_read_f64
+        cmp rax, rbx
+        jne .fail
+        mov eax, 1
+        jmp .done
+    .fail:
+        xor eax, eax
+        xorpd xmm0, xmm0
+    .done:
+    end
+    ret
+
+// json_as_f32_array(rdi=JsonDoc*, esi=arr_tok_idx, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=cnt (>=0) or -1
+json_as_f32_array:
+    frame save rbx, r12, r13, r14, r15, align 16
+        test rdi, rdi
+        jz .fail
+        test rdx, rdx
+        jz .fail
+        cmp rcx, r8
+        ja .fail
+        cmp esi, [rdi + JsonDoc.count]
+        jae .fail
+        mov r9, [rdi + JsonDoc.tokens]
+        mov eax, esi
+        imul rax, rax, JsonToken.SIZE
+        cmp byte [r9 + rax + JsonToken.kind], JSON_ARRAY
+        jne .fail
+        mov r15d, [r9 + rax + JsonToken.size] // zero-extended array size in r15
+        cmp r15, rcx
+        jb .fail
+        cmp r15, r8
+        ja .fail
+
+        mov rbx, rdi                // JsonDoc*
+        mov r12, rdx                // dst_f32*
+        xor r13, r13                // i = 0
+        lea r14d, [esi + 1]         // cur_elem = arr_idx + 1
+    .lp:
+        cmp r13, r15
+        jae .ok
+        mov rdi, rbx
+        mov esi, r14d
+        call json_as_f32
+        test eax, eax
+        jz .fail
+        movss dword [r12 + r13 * 4], xmm0
+        mov rdi, rbx
+        mov esi, r14d
+        call json_next
+        mov r14d, eax
+        add r13, 1
+        jmp .lp
+    .ok:
+        mov rax, r15
+        jmp .done
+    .fail:
+        mov rax, -1
+    .done:
+    end
+    ret
 
 end
 end
