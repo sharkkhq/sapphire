@@ -79,6 +79,34 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract mprotect
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract fstat
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract mremap
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x4, x8
+        stack_max 0
+        stack_net 0
+    end
+    contract sched_getaffinity
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
     contract getpid
         inputs    none
         outputs   x0
@@ -292,6 +320,34 @@ elseif_arch x86_64
     end
     contract munmap
         inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract mprotect
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract fstat
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract mremap
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, r8, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract sched_getaffinity
+        inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
@@ -618,6 +674,67 @@ if_arch aarch64
         svc 0
         ret
 
+    // mprotect — set memory protection on [addr, addr+len)
+    //   Convention : Raw Linux syscall (x0=0 or -errno)
+    //   Inputs     : x0=addr, x1=len, x2=prot
+    //   Outputs    : x0=0 or -errno
+    //   Clobbers   : x0, x8
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : modifies page table protections for [addr, addr+len)
+    //   Preconds   : addr page-aligned
+    //   Calls      : svc 0 (SYS_MPROTECT)
+    mprotect:
+        mov x8, sys.SYS_MPROTECT
+        svc 0
+        ret
+
+    // fstat — query file metadata into arch-specific sys.LinuxStat buffer
+    //   Convention : Raw Linux syscall (x0=0 or -errno)
+    //   Inputs     : x0=fd, x1=stat_buf (*sys.LinuxStat)
+    //   Outputs    : x0=0 or -errno
+    //   Clobbers   : x0, x8
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : writes [stat_buf, stat_buf + sys.LinuxStat.SIZE) on success
+    //   Preconds   : valid stat_buf
+    //   Calls      : svc 0 (SYS_FSTAT)
+    fstat:
+        mov x8, sys.SYS_FSTAT
+        svc 0
+        ret
+
+    // mremap — resize or move an existing virtual memory mapping (4-arg form)
+    //   Convention : Raw Linux syscall (x0=new_addr or -errno; MREMAP_FIXED rejected with -EINVAL)
+    //   Inputs     : x0=old_addr, x1=old_size, x2=new_size, x3=flags
+    //   Outputs    : x0=new mapped address or -errno
+    //   Clobbers   : x0, x4, x8
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : resizes/relocates virtual mapping
+    //   Preconds   : old_addr page-aligned; flags must not include MREMAP_FIXED
+    //   Calls      : svc 0 (SYS_MREMAP)
+    mremap:
+        tbnz x3, 1, .einval         // MREMAP_FIXED (bit 1) requires 5th arg new_address
+        mov x4, 0                   // zero optional 5th syscall arg
+        mov x8, sys.SYS_MREMAP
+        svc 0
+        ret
+    .einval:
+        mov x0, -sys.EINVAL
+        ret
+
+    // sched_getaffinity — read CPU affinity bitmask for pid (0 = calling thread)
+    //   Convention : Raw Linux syscall (x0=bytes copied > 0, or -errno)
+    //   Inputs     : x0=pid, x1=cpusetsize, x2=mask
+    //   Outputs    : x0=bytes written into mask or -errno
+    //   Clobbers   : x0, x8
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : writes [mask, mask+ret) on success
+    //   Preconds   : valid mask of at least cpusetsize bytes (multiple of 8)
+    //   Calls      : svc 0 (SYS_SCHED_GETAFFINITY)
+    sched_getaffinity:
+        mov x8, sys.SYS_SCHED_GETAFFINITY
+        svc 0
+        ret
+
     // getpid — return current process ID
     //   Convention : Raw Linux syscall (x0=pid)
     //   Inputs     : none
@@ -800,6 +917,69 @@ elseif_arch x86_64
     //   Calls      : syscall (SYS_MUNMAP)
     munmap:
         mov eax, sys.SYS_MUNMAP
+        syscall
+        ret
+
+    // mprotect — set memory protection on [addr, addr+len)
+    //   Convention : Raw Linux syscall (rax=0 or -errno)
+    //   Inputs     : rdi=addr, rsi=len, rdx=prot
+    //   Outputs    : rax=0 or -errno
+    //   Clobbers   : rax, rcx, r11
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : modifies page table protections for [addr, addr+len)
+    //   Preconds   : addr page-aligned
+    //   Calls      : syscall (SYS_MPROTECT)
+    mprotect:
+        mov eax, sys.SYS_MPROTECT
+        syscall
+        ret
+
+    // fstat — query file metadata into arch-specific sys.LinuxStat buffer
+    //   Convention : Raw Linux syscall (rax=0 or -errno)
+    //   Inputs     : rdi=fd, rsi=stat_buf (*sys.LinuxStat)
+    //   Outputs    : rax=0 or -errno
+    //   Clobbers   : rax, rcx, r11
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : writes [stat_buf, stat_buf + sys.LinuxStat.SIZE) on success
+    //   Preconds   : valid stat_buf
+    //   Calls      : syscall (SYS_FSTAT)
+    fstat:
+        mov eax, sys.SYS_FSTAT
+        syscall
+        ret
+
+    // mremap — resize or move an existing virtual memory mapping (4-arg form)
+    //   Convention : Raw Linux syscall (rax=new_addr or -errno; MREMAP_FIXED rejected with -EINVAL)
+    //   Inputs     : rdi=old_addr, rsi=old_size, rdx=new_size, rcx=flags
+    //   Outputs    : rax=new mapped address or -errno
+    //   Clobbers   : rax, rcx, r8, r10, r11, flags
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : resizes/relocates virtual mapping
+    //   Preconds   : old_addr page-aligned; flags must not include MREMAP_FIXED
+    //   Calls      : syscall (SYS_MREMAP)
+    mremap:
+        test ecx, sys.MREMAP_FIXED
+        jnz .einval
+        mov r10, rcx
+        xor r8d, r8d                // zero optional 5th syscall arg
+        mov eax, sys.SYS_MREMAP
+        syscall
+        ret
+    .einval:
+        mov rax, -sys.EINVAL
+        ret
+
+    // sched_getaffinity — read CPU affinity bitmask for pid (0 = calling thread)
+    //   Convention : Raw Linux syscall (rax=bytes copied > 0, or -errno)
+    //   Inputs     : rdi=pid, rsi=cpusetsize, rdx=mask
+    //   Outputs    : rax=bytes written into mask or -errno
+    //   Clobbers   : rax, rcx, r11
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : writes [mask, mask+ret) on success
+    //   Preconds   : valid mask of at least cpusetsize bytes (multiple of 8)
+    //   Calls      : syscall (SYS_SCHED_GETAFFINITY)
+    sched_getaffinity:
+        mov eax, sys.SYS_SCHED_GETAFFINITY
         syscall
         ret
 

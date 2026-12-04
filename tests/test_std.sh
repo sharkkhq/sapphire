@@ -71,13 +71,13 @@ for arch in aarch64 x86; do
     fi
     ct_out=$(./bootstrap/kyogre advise --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
-    if [ "$proven_cnt" -ne 39 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: expected all 39 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 43 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 43 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
         echo "$ct_out"
         exit 1
     fi
 done
-echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 39/39 contracts PROVEN on both aarch64 & x86-64!"
+echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 43/43 contracts PROVEN on both aarch64 & x86-64!"
 
 echo "=== 3. Native AArch64 Executable Runtime Test (Layers 0, 1, 2) ==="
 cat > "$TMP/std_runtime.asm" <<'EOF'
@@ -1781,4 +1781,396 @@ if [ "$HOST_ARCH" = "x86_64" ]; then
     X64_CC="${CC:-$(command -v gcc || command -v clang)}"
     $X64_CC -O2 "$TMP/mem_ct_test.c" "$TMP/mem_ct_x64_sh.o" -o "$TMP/mem_ct_test_x64"
     "$TMP/mem_ct_test_x64"
+fi
+
+echo "=== 8. std/os/linux.asm Syscall Wrappers (mprotect, fstat, mremap, sched_getaffinity Dual-Arch) ==="
+printf 'kyogre-fstat!' > "$TMP/fstat_fixture.bin"   # exactly 13 bytes
+cat > "$TMP/linux_ext_elf.asm" <<EOF
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+    fill 8, 0
+    word elf.ET_EXEC
+    if_arch aarch64
+        word elf.EM_AARCH64
+    else
+        word elf.EM_X86_64
+    end
+    dword elf.EV_CURRENT
+    qword _start
+    qword phdr - ehdr
+    qword 0
+    dword 0
+    word elf.Elf64Ehdr.SIZE
+    word elf.Elf64Phdr.SIZE
+    word 1
+    word 0, 0, 0
+assert \$ - ehdr == elf.Elf64Ehdr.SIZE
+
+phdr:
+    dword elf.PT_LOAD
+    dword elf.PF_R | elf.PF_X
+    qword 0
+    qword ehdr
+    qword ehdr
+    qword file_end - ehdr
+    qword file_end - ehdr
+    qword 0x1000
+assert \$ - phdr == elf.Elf64Phdr.SIZE
+
+s_fstat_path:
+    byte "$TMP/fstat_fixture.bin", 0
+
+align 16
+fail_exit:
+    do
+        tail_invoke linux.exit
+    end
+
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, rv @ abi.ret0
+        let pg0 @ abi.s0, pg1 @ abi.s1, scratch @ abi.s2, fd @ abi.s3, remapped @ abi.s4
+        let t @ abi.t0, v @ abi.t1
+
+        // Allocate 16 KiB scratch buffer for LinuxStat + affinity mask
+        a0 = 16384
+        a1 = sys.PROT_READ | sys.PROT_WRITE
+        invoke linux.mmap_anon
+        if rv <=s 0 then
+            a0 = 1
+            invoke fail_exit
+        end
+        scratch = rv
+
+        // ---- 1. mprotect: map 2 contiguous pages (8192 B), test RW -> RO -> RW + -EINVAL ----
+        a0 = 8192
+        a1 = sys.PROT_READ | sys.PROT_WRITE
+        invoke linux.mmap_anon
+        if rv <=s 0 then
+            a0 = 2
+            invoke fail_exit
+        end
+        pg0 = rv
+        pg1 = pg0
+        v = 4096
+        pg1 += v
+
+        // Write sentinel to page 0
+        v = 0x1234
+        mem64[pg0] = v
+        mem64[pg0 + 8] = v
+
+        // Switch page 0 to PROT_READ and read sentinel back
+        a0 = pg0
+        a1 = 4096
+        a2 = sys.PROT_READ
+        invoke linux.mprotect
+        if rv ~= 0 then
+            a0 = 3
+            invoke fail_exit
+        end
+        t = mem64[pg0]
+        v = 0x1234
+        if t ~= v then
+            a0 = 4
+            invoke fail_exit
+        end
+
+        // Restore page 0 to RW and overwrite sentinel
+        a0 = pg0
+        a1 = 4096
+        a2 = sys.PROT_READ | sys.PROT_WRITE
+        invoke linux.mprotect
+        if rv ~= 0 then
+            a0 = 5
+            invoke fail_exit
+        end
+        v = 0x5678
+        mem64[pg0] = v
+        t = mem64[pg0]
+        if t ~= v then
+            a0 = 6
+            invoke fail_exit
+        end
+
+        // Error path: unaligned addr -> -EINVAL
+        a0 = pg0
+        a0 += 1
+        a1 = 4096
+        a2 = sys.PROT_READ
+        invoke linux.mprotect
+        v = -sys.EINVAL
+        if rv ~= v then
+            a0 = 7
+            invoke fail_exit
+        end
+
+        // ---- 2. mremap: block in-place growth via PROT_NONE on pg1, force out-of-place move ----
+        a0 = pg1
+        a1 = 4096
+        a2 = sys.PROT_NONE
+        invoke linux.mprotect
+        if rv ~= 0 then
+            a0 = 8
+            invoke fail_exit
+        end
+
+        // Reject MREMAP_FIXED with -EINVAL
+        a0 = pg0
+        a1 = 4096
+        a2 = 8192
+        a3 = sys.MREMAP_MAYMOVE | sys.MREMAP_FIXED
+        invoke linux.mremap
+        v = -sys.EINVAL
+        if rv ~= v then
+            a0 = 9
+            invoke fail_exit
+        end
+
+        // Reject unaligned old_addr with -EINVAL
+        a0 = pg0
+        a0 += 1
+        a1 = 4096
+        a2 = 8192
+        a3 = sys.MREMAP_MAYMOVE
+        invoke linux.mremap
+        v = -sys.EINVAL
+        if rv ~= v then
+            a0 = 10
+            invoke fail_exit
+        end
+
+        // Grow pg0 (4096 -> 8192) with MREMAP_MAYMOVE; pg1 blocks in-place growth so it MUST relocate
+        a0 = pg0
+        a1 = 4096
+        a2 = 8192
+        a3 = sys.MREMAP_MAYMOVE
+        invoke linux.mremap
+        if rv <=s 0 then
+            a0 = 11
+            invoke fail_exit
+        end
+        if rv == pg0 then
+            a0 = 12
+            invoke fail_exit
+        end
+        remapped = rv
+
+        // Verify sentinel preserved in page 0 and new page 1 is zeroed + writable
+        t = mem64[remapped]
+        v = 0x5678
+        if t ~= v then
+            a0 = 13
+            invoke fail_exit
+        end
+        t = mem64[remapped + 4096]
+        if t ~= 0 then
+            a0 = 14
+            invoke fail_exit
+        end
+        v = 0x7777
+        mem64[remapped + 4096] = v
+        t = mem64[remapped + 4096]
+        if t ~= v then
+            a0 = 15
+            invoke fail_exit
+        end
+
+        // Shrink back 8192 -> 4096 with flags=0 and verify page 0 intact
+        a0 = remapped
+        a1 = 8192
+        a2 = 4096
+        a3 = 0
+        invoke linux.mremap
+        if rv <=s 0 then
+            a0 = 16
+            invoke fail_exit
+        end
+        remapped = rv
+        t = mem64[remapped]
+        v = 0x5678
+        if t ~= v then
+            a0 = 17
+            invoke fail_exit
+        end
+
+        // Cleanup remapped page and guard page
+        a0 = remapped
+        a1 = 4096
+        invoke linux.munmap
+        if rv ~= 0 then
+            a0 = 18
+            invoke fail_exit
+        end
+        a0 = pg1
+        a1 = 4096
+        invoke linux.munmap
+        if rv ~= 0 then
+            a0 = 19
+            invoke fail_exit
+        end
+
+        // ---- 3. fstat: open 13-byte fixture, verify LinuxStat.st_size, st_mode, canary, -EBADF, -EFAULT ----
+        a0 = sys.AT_FDCWD
+        addr.near @a1, s_fstat_path
+        a2 = sys.O_RDONLY
+        a3 = 0
+        invoke linux.openat
+        if rv <s 0 then
+            a0 = 20
+            invoke fail_exit
+        end
+        fd = rv
+
+        // Place canary right after sys.LinuxStat.SIZE
+        t = scratch
+        t += sys.LinuxStat.SIZE
+        v = 0xA5
+        mem8[t] = v
+
+        a0 = fd
+        a1 = scratch
+        invoke linux.fstat
+        if rv ~= 0 then
+            a0 = 21
+            invoke fail_exit
+        end
+
+        // Check canary untouched
+        t = scratch
+        t += sys.LinuxStat.SIZE
+        v = mem8[t]
+        if v ~= 0xA5 then
+            a0 = 22
+            invoke fail_exit
+        end
+
+        // Check st_size == 13
+        t = mem64[scratch + sys.LinuxStat.st_size]
+        if t ~= 13 then
+            a0 = 23
+            invoke fail_exit
+        end
+
+        // Check (st_mode & S_IFMT) == S_IFREG (validates arch-specific st_mode offset: +16 aarch64 vs +24 x86_64)
+        t = mem32[scratch + sys.LinuxStat.st_mode]
+        v = sys.S_IFMT
+        t &= v
+        v = sys.S_IFREG
+        if t ~= v then
+            a0 = 24
+            invoke fail_exit
+        end
+
+        // fstat(-1, scratch) -> -EBADF
+        a0 = -1
+        a1 = scratch
+        invoke linux.fstat
+        v = -sys.EBADF
+        if rv ~= v then
+            a0 = 25
+            invoke fail_exit
+        end
+
+        // fstat(fd, NULL) -> -EFAULT
+        a0 = fd
+        a1 = 0
+        invoke linux.fstat
+        v = -sys.EFAULT
+        if rv ~= v then
+            a0 = 26
+            invoke fail_exit
+        end
+
+        a0 = fd
+        invoke linux.close
+
+        // ---- 4. sched_getaffinity: verify bytes copied > 0, multiple of 8, non-zero mask, and -EINVAL ----
+        // Use scratch + 4096 as zeroed 4096-byte CPU mask buffer
+        pg0 = scratch
+        v = 4096
+        pg0 += v
+        a0 = 0
+        a1 = 4096
+        a2 = pg0
+        invoke linux.sched_getaffinity
+        if rv <=s 0 then
+            a0 = 27
+            invoke fail_exit
+        end
+        v = 4096
+        if rv >s v then
+            a0 = 28
+            invoke fail_exit
+        end
+        t = rv
+        v = 7
+        t &= v
+        if t ~= 0 then
+            a0 = 29
+            invoke fail_exit
+        end
+
+        // OR all returned qwords to ensure at least 1 CPU bit is set
+        pg1 = 0
+        t = 0
+        while t <u rv do
+            v = pg0
+            v += t
+            v = mem64[v]
+            pg1 |= v
+            t += 8
+        end
+        if pg1 == 0 then
+            a0 = 30
+            invoke fail_exit
+        end
+
+        // Error path: cpusetsize = 1 -> -EINVAL
+        a0 = 0
+        a1 = 1
+        a2 = pg0
+        invoke linux.sched_getaffinity
+        v = -sys.EINVAL
+        if rv ~= v then
+            a0 = 31
+            invoke fail_exit
+        end
+
+        a0 = 0
+        invoke linux.exit
+    end
+
+align 16
+emit linux.text
+file_end:
+EOF
+
+if [ "$A64_CAN_RUN" = "1" ]; then
+    ./kyogre build --target aapcs64 "$TMP/linux_ext_elf.asm" -o "$TMP/linux_ext_a64"
+    chmod +x "$TMP/linux_ext_a64"
+    run_a64 "$TMP/linux_ext_a64"
+    echo "PASS [aapcs64]: linux.{mprotect,fstat,mremap,sched_getaffinity} & LinuxStat runtime verified!"
+fi
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    ./kyogre build --target sysv_x64 "$TMP/linux_ext_elf.asm" -o "$TMP/linux_ext_x64"
+    chmod +x "$TMP/linux_ext_x64"
+    "$TMP/linux_ext_x64"
+    echo "PASS [sysv_x64]: linux.{mprotect,fstat,mremap,sched_getaffinity} & LinuxStat runtime verified!"
+elif command -v qemu-x86_64 >/dev/null 2>&1; then
+    ./kyogre build --target sysv_x64 "$TMP/linux_ext_elf.asm" -o "$TMP/linux_ext_x64"
+    chmod +x "$TMP/linux_ext_x64"
+    qemu-x86_64 "$TMP/linux_ext_x64"
+    echo "PASS [sysv_x64 via qemu-x86_64]: linux.{mprotect,fstat,mremap,sched_getaffinity} & LinuxStat runtime verified!"
 fi

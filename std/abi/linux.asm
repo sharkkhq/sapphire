@@ -36,6 +36,17 @@ MAP_PRIVATE   = 0x02
 MAP_FIXED     = 0x10
 MAP_ANONYMOUS = 0x20
 
+MREMAP_MAYMOVE   = 1
+MREMAP_FIXED     = 2
+MREMAP_DONTUNMAP = 4
+
+// ---- File Type Bits (st_mode & S_IFMT) ----
+S_IFMT  = 0xf000
+S_IFCHR = 0x2000
+S_IFDIR = 0x4000
+S_IFREG = 0x8000
+S_IFLNK = 0xa000
+
 // ---- Common POSIX / Linux Errno Values ----
 EPERM   = 1
 ENOENT  = 2
@@ -246,6 +257,67 @@ else
     assert 0
 end
 
+// ---- Linux struct stat (128B on aarch64 asm-generic; 144B on x86_64) ----
+if_arch aarch64
+    struct LinuxStat, layout=c
+        st_dev:        u64      // +0
+        st_ino:        u64      // +8
+        st_mode:       u32      // +16
+        st_nlink:      u32      // +20
+        st_uid:        u32      // +24
+        st_gid:        u32      // +28
+        st_rdev:       u64      // +32
+        _pad1:         u64      // +40
+        st_size:       i64      // +48
+        st_blksize:    i32      // +56
+        _pad2:         i32      // +60
+        st_blocks:     i64      // +64
+        st_atime:      i64      // +72
+        st_atime_nsec: u64      // +80
+        st_mtime:      i64      // +88
+        st_mtime_nsec: u64      // +96
+        st_ctime:      i64      // +104
+        st_ctime_nsec: u64      // +112
+        _unused0:      u32      // +120
+        _unused1:      u32      // +124
+    end
+    assert LinuxStat.SIZE == 128
+    assert LinuxStat.ALIGN == 8
+    assert LinuxStat.st_mode == 16
+    assert LinuxStat.st_nlink == 20
+    assert LinuxStat.st_size == 48
+    assert LinuxStat.st_blocks == 64
+elseif_arch x86
+    struct LinuxStat, layout=c
+        st_dev:        u64      // +0
+        st_ino:        u64      // +8
+        st_nlink:      u64      // +16
+        st_mode:       u32      // +24
+        st_uid:        u32      // +28
+        st_gid:        u32      // +32
+        _pad0:         u32      // +36
+        st_rdev:       u64      // +40
+        st_size:       i64      // +48
+        st_blksize:    i64      // +56
+        st_blocks:     i64      // +64
+        st_atime:      i64      // +72
+        st_atime_nsec: u64      // +80
+        st_mtime:      i64      // +88
+        st_mtime_nsec: u64      // +96
+        st_ctime:      i64      // +104
+        st_ctime_nsec: u64      // +112
+        _unused:       i64[3]   // +120
+    end
+    assert LinuxStat.SIZE == 144
+    assert LinuxStat.ALIGN == 8
+    assert LinuxStat.st_nlink == 16
+    assert LinuxStat.st_mode == 24
+    assert LinuxStat.st_size == 48
+    assert LinuxStat.st_blocks == 64
+else
+    assert 0
+end
+
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
     SYS_GETCWD        = 17
@@ -281,8 +353,9 @@ if_arch aarch64
     SYS_EXIT_GROUP    = 94
     SYS_FUTEX         = 98
     SYS_NANOSLEEP     = 101
-    SYS_CLOCK_GETTIME = 113
-    SYS_KILL          = 129
+    SYS_CLOCK_GETTIME     = 113
+    SYS_SCHED_GETAFFINITY = 123
+    SYS_KILL              = 129
     SYS_RT_SIGACTION  = 134
     SYS_GETPID        = 172
     SYS_GETPPID       = 173
@@ -298,6 +371,7 @@ if_arch aarch64
     SYS_RECVMSG       = 212
     SYS_BRK           = 214
     SYS_MUNMAP        = 215
+    SYS_MREMAP        = 216
     SYS_CLONE         = 220
     SYS_EXECVE        = 221
     SYS_MMAP          = 222
@@ -323,6 +397,7 @@ elseif_arch x86
     SYS_IOCTL         = 16
     SYS_PREAD64       = 17
     SYS_PWRITE64      = 18
+    SYS_MREMAP        = 25
     SYS_NANOSLEEP     = 35
     SYS_GETPID        = 39
     SYS_SOCKET        = 41
@@ -347,8 +422,9 @@ elseif_arch x86
     SYS_GETCWD        = 79
     SYS_CHDIR         = 80
     SYS_GETPPID       = 110
-    SYS_FUTEX         = 202
-    SYS_GETDENTS64    = 217
+    SYS_FUTEX             = 202
+    SYS_SCHED_GETAFFINITY = 204
+    SYS_GETDENTS64        = 217
     SYS_CLOCK_GETTIME = 228
     SYS_EXIT_GROUP    = 231
     SYS_EPOLL_CTL     = 233
