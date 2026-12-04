@@ -16,7 +16,7 @@ This document defines the **observable behavior, memory safety, ABI contracts, C
 
 ## 2. Scalar vs SIMD Separation & Reentrancy
 
-- Scalar Layer 1 modules (`std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/algo.asm`, `std/fmt.asm`, `std/crypto/*.asm`, `std/net/*.asm`, and `region text` of `std/parse.asm` / `std/json.asm`) use general-purpose integer registers only and never touch FP/SIMD state.
+- Scalar Layer 1 modules (`std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/math_f16.asm`, `std/arena.asm`, `std/algo.asm`, `std/fmt.asm`, `std/crypto/*.asm`, `std/net/*.asm`, and `region text` of `std/parse.asm` / `std/json.asm`) use general-purpose integer registers only and never touch FP/SIMD state.
 - **Qualification on interrupt safety**: Avoiding FP/SIMD registers is necessary in contexts where FP/SIMD units are disabled (`CPACR_EL1.FPEN=0` on AArch64, `CR0.TS=1` on x86-64), but integer-only routines are **not** inherently interrupt-safe. Interrupt/signal safety depends independently on:
   - **Stack usage**: documented per routine (`stack_max`, `stack_net`).
   - **Reentrancy**: all `std/` and `std/simd/` routines are stateless and reentrant (zero hidden global or thread-local state).
@@ -122,7 +122,30 @@ Fused multiply-add computes `round(a * b + c)` with a **single** rounding, where
 
 ---
 
-## 6. Architecture Verification Status
+## 6. Half-Precision Conversion Semantics (`std/simd/f16.asm`)
+
+`std/simd/f16.asm` provides freestanding SIMD slice conversions between IEEE-754 binary16 (`f16`, stored as `u16` bit patterns) and binary32 (`f32`) with explicit baseline feature regions (`region text, requires=asimd` on AArch64 using NEON `fcvtl`/`fcvtl2`/`fcvtn`/`fcvtn2` + scalar `fcvt`; `region text, requires=sse2` on x86-64 using baseline SSE2 4-wide vectorization + exact RNE scalar tail, requiring zero F16C/AVX extensions and zero `.rodata`). A pure GP-integer scalar/slice counterpart touching zero FP/SIMD registers is provided in `std/math_f16.asm`.
+
+### Routines
+- **`f16_to_f32(dst: *f32, src: *const u16, count: usize)`**: Widens `count` binary16 values to binary32.
+  - **Finite values (normals, subnormals, `±0.0`)**: Exact conversion (every binary16 value is exactly representable in binary32) with sign preserved.
+  - **`±Inf`**: Preserves sign (`0x7C00 -> 0x7F800000`, `0xFC00 -> 0xFF800000`).
+  - **`NaN` (sNaN and qNaN)**: Quietens to binary32 qNaN preserving sign and shifted payload: `sign32 | 0x7FC00000 | (mant16 << 13)`.
+- **`f32_to_f16(dst: *u16, src: *const f32, count: usize)`**: Narrows `count` binary32 values to binary16 using exact **IEEE-754 round-to-nearest-even (RNE)**.
+  - **Normal & subnormal range**: Exact IEEE-754 RNE, including gradual underflow across subnormals (`exp = 102..112`), tie-to-even at `±2^-25` (`0x33000000 -> ±0.0`, `0x33000001 -> ±0x0001`), subnormal-to-normal carry (`0x387FE000 -> 0x0400`), and normal-to-infinity overflow at `|x| >= 65520.0` (`0x477FF000 -> ±Inf`).
+  - **`±0.0` and underflow**: Preserves sign bit.
+  - **`±Inf`**: Preserves sign (`0x7F800000 -> 0x7C00`, `0xFF800000 -> 0xFC00`).
+  - **`NaN` (sNaN and qNaN)**: Quietens to binary16 qNaN preserving sign and top 10 payload bits: `sign16 | 0x7E00 | (mant32 >> 13)`.
+  - **Round-trip identity**: For all 65,536 `h in 0..65535`, `f32_to_f16(f16_to_f32(h)) == h` for non-NaNs and `h | 0x0200` for NaNs, bit-for-bit identical across `std/math_f16.asm`, AArch64 `asimd`, and x86-64 `sse2`.
+
+### Memory Safety, Bounds & Machine State
+- **Empty arrays (`count == 0`)**: Performs zero memory accesses (safe with `NULL` pointers) and returns immediately.
+- **Strict bounds & unaligned safety**: Must not read or write outside `[src, src + count * sizeof(elem_src))` or `[dst, dst + count * sizeof(elem_dst))` for any `count` or pointer alignment, including buffers flush against trailing `PROT_NONE` guard pages.
+- **Control state & stack**: `stack_max 0`, `stack_net 0`, zero mutable globals, zero `FPCR`/`MXCSR` modification. Verified by `tests/test_std_f16.sh`.
+
+---
+
+## 7. Architecture Verification Status
 
 | Architecture | Static / Oracle / Contracts / Object Link | Runtime Parity (Guard-Page, ABI, Edge Cases, Diff) |
 | :--- | :--- | :--- |
