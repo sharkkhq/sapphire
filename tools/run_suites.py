@@ -115,6 +115,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-f16", "bash tests/test_std_f16.sh", 2.0),
         Suite("test-std-net-web", "bash tests/test_std_net_web.sh", 1.5),
         Suite("test-std-gfx-dual", "bash tests/test_std_gfx_dual.sh", 2.5),
+        Suite("test-std-gfx-parity", "bash tests/test_std_gfx_parity.sh", 3.0),
         Suite("test-std-aes-gcm", "bash tests/test_std_aes_gcm.sh", 2.0),
         Suite("test-std-p256", "bash tests/test_std_p256.sh", 2.5),
         Suite("test-std-rsa-verify", "bash tests/test_std_rsa_verify.sh", 2.5),
