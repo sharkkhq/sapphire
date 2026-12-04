@@ -593,33 +593,35 @@ win_state:
     test rdi, rdi
     jz .z
     mov eax, [rdi + LinuxWindow.backend]
-    lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    jne .x11
-    jmp wayland.wl_state
-.x11:
+    jne .chk_x11
+    mov eax, [rdi + LinuxWindow.storage + wayland.WlWindow.win_state]
+    ret
+.chk_x11:
     cmp eax, LINUX_WIN_X11
     jne .z
-    jmp x11.x11_state
+    mov eax, [rdi + LinuxWindow.storage + x11.X11Window.win_state]
+    ret
 .z:
     xor eax, eax
     ret
 
 // win_has_blur(rdi=LinuxWindow*) -> rax=1 if blur supported, else 0
 win_has_blur:
+    xor eax, eax
     test rdi, rdi
     jz .z
-    mov eax, [rdi + LinuxWindow.backend]
-    lea rdi, [rdi + LinuxWindow.storage]
-    cmp eax, LINUX_WIN_WAYLAND
-    jne .x11
-    jmp wayland.wl_has_blur
-.x11:
-    cmp eax, LINUX_WIN_X11
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .chk_x11
+    cmp dword [rdi + LinuxWindow.storage + wayland.WlWindow.blur_mgr_id], 0
+    setne al
+    ret
+.chk_x11:
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_X11
     jne .z
-    jmp x11.x11_has_blur
+    cmp dword [rdi + LinuxWindow.storage + x11.X11Window.atom_kde_blur], 0
+    setne al
 .z:
-    xor eax, eax
     ret
 
 // win_op(rdi=LinuxWindow*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
@@ -1499,14 +1501,15 @@ align 4
 win_state:
     cbz x0, .z
     ldr w1, [x0, LinuxWindow.backend]
-    add x0, x0, LinuxWindow.storage
     cmp w1, LINUX_WIN_WAYLAND
-    b.ne .x11
-    b wayland.wl_state
-.x11:
+    b.ne .chk_x11
+    ldr w0, [x0, LinuxWindow.storage + wayland.WlWindow.win_state]
+    ret
+.chk_x11:
     cmp w1, LINUX_WIN_X11
     b.ne .z
-    b x11c.x11_state
+    ldr w0, [x0, LinuxWindow.storage + x11c.X11Window.win_state]
+    ret
 .z:
     mov x0, 0
     ret
@@ -1516,14 +1519,19 @@ align 4
 win_has_blur:
     cbz x0, .z
     ldr w2, [x0, LinuxWindow.backend]
-    add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.ne .x11
-    b wayland.wl_has_blur
-.x11:
+    b.ne .chk_x11
+    ldr w1, [x0, LinuxWindow.storage + wayland.WlWindow.blur_mgr_id]
+    cmp w1, 0
+    cset w0, ne
+    ret
+.chk_x11:
     cmp w2, LINUX_WIN_X11
     b.ne .z
-    b x11c.x11_has_blur
+    ldr w1, [x0, LinuxWindow.storage + x11c.X11Window.atom_kde_blur]
+    cmp w1, 0
+    cset w0, ne
+    ret
 .z:
     mov x0, 0
     ret
