@@ -1,0 +1,1521 @@
+// std/compress/deflate.asm — Layer 1: Freestanding RFC 1951 DEFLATE & RFC 1950 zlib Codec
+// Dependencies: none (genuinely freestanding, caller-owned 8 KiB scratch, zero global state)
+// Regions: rodata, text
+
+if_arch x86
+    bits 64
+end
+
+DEFLATE_SCRATCH_BYTES = 8192        // Caller-owned scratch (8-byte aligned)
+DEFLATE_HASH_BITS     = 11
+DEFLATE_HASH_SIZE     = 1 << DEFLATE_HASH_BITS
+
+// Inflate scratch layout (within caller-provided 8192-byte scratch)
+INF_ST_SRC_PTR  = 0
+INF_ST_SRC_END  = 8
+INF_ST_DST_BASE = 16
+INF_ST_DST_PTR  = 24
+INF_ST_DST_END  = 32
+INF_ST_BITBUF   = 40
+INF_ST_BITCNT   = 48
+INF_LENGTHS     = 64                // u8[320]
+INF_OFFS        = 384               // u16[16]
+INF_CL_HUFF     = 416               // count[16] (32B) + sym[19] (38B)
+INF_LIT_HUFF    = 512               // count[16] (32B) + sym[288] (576B)
+INF_DIST_HUFF   = 1152              // count[16] (32B) + sym[32] (64B)
+
+// Compressor bit-writer state layout (40 bytes on stack)
+CS_DST_PTR  = 0
+CS_DST_END  = 8
+CS_BITBUF   = 16
+CS_BITCNT   = 24
+CS_BITMASK  = 32
+
+// ---- Public Contracts ----
+
+// hydro: function adler32_update(adler: u32, src: *const u8, len: usize): u32
+contract adler32_update
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function crc32_ieee_update(crc: u32, src: *const u8, len: usize): u32
+contract crc32_ieee_update
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function deflate_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+contract deflate_decompress
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+// hydro: function zlib_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+contract zlib_decompress
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+// hydro: function deflate_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+contract deflate_compress
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
+// hydro: function zlib_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+contract zlib_compress
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 224
+    stack_net 0
+end
+
+// ---- Internal Helper Contracts ----
+
+contract _read_bits
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _huff_build
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract _huff_decode
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract _write_bits
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _write_bits_rev
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// ---- Read-Only Tables ----
+region rodata, align=16
+_crc32_nibble_tbl:
+    dword 0x00000000, 0x1db71064, 0x3b6e20c8, 0x26d930ac
+    dword 0x76dc4190, 0x6b6b51f4, 0x4db26158, 0x5005713c
+    dword 0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c
+    dword 0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c
+
+_len_base:
+    word 3, 4, 5, 6, 7, 8, 9, 10
+    word 11, 13, 15, 17, 19, 23, 27, 31
+    word 35, 43, 51, 59, 67, 83, 99, 115
+    word 131, 163, 195, 227, 258
+
+_len_extra:
+    byte 0, 0, 0, 0, 0, 0, 0, 0
+    byte 1, 1, 1, 1, 2, 2, 2, 2
+    byte 3, 3, 3, 3, 4, 4, 4, 4
+    byte 5, 5, 5, 5, 0
+
+align 2
+_dist_base:
+    word 1, 2, 3, 4, 5, 7, 9, 13
+    word 17, 25, 33, 49, 65, 97, 129, 193
+    word 257, 385, 513, 769, 1025, 1537, 2049, 3073
+    word 4097, 6145, 8193, 12289, 16385, 24577
+
+_dist_extra:
+    byte 0, 0, 0, 0, 1, 1, 2, 2
+    byte 3, 3, 4, 4, 5, 5, 6, 6
+    byte 7, 7, 8, 8, 9, 9, 10, 10
+    byte 11, 11, 12, 12, 13, 13
+
+_cl_order:
+    byte 16, 17, 18, 0, 8, 7, 9, 6
+    byte 10, 5, 11, 4, 12, 3, 13, 2
+    byte 14, 1, 15
+end
+
+// ---- Code ----
+region text, align=16
+
+// adler32_update(adler: u32, src: *const u8, len: usize) -> u32
+adler32_update:
+    do
+        let adler @ abi.arg0, src @ abi.arg1, len @ abi.arg2
+        let sum1 @ abi.arg3, sum2 @ abi.arg4
+        let mod_val @ abi.t0, ch_val @ abi.t1
+        let res @ abi.ret0
+
+        sum1:32 = adler:32
+        sum1:32 &= 0xffff
+        sum2:32 = adler:32
+        sum2:32 >>= 16
+        sum2:32 &= 0xffff
+        mod_val = 65521
+
+        if sum1 >=u mod_val then
+            sum1 -= mod_val
+        end
+        if sum2 >=u mod_val then
+            sum2 -= mod_val
+        end
+
+        while len ~= 0 do
+            ch_val = mem8[src]
+            sum1 += ch_val
+            if sum1 >=u mod_val then
+                sum1 -= mod_val
+            end
+            sum2 += sum1
+            if sum2 >=u mod_val then
+                sum2 -= mod_val
+            end
+            src += 1
+            len -= 1
+        end
+
+        res:32 = sum2:32
+        res:32 <<= 16
+        res:32 |= sum1:32
+        ret
+    end
+
+// crc32_ieee_update(crc: u32, src: *const u8, len: usize) -> u32
+crc32_ieee_update:
+    do
+        let crc @ abi.arg0, src @ abi.arg1, len @ abi.arg2
+        let tbl @ abi.arg3
+        let idx @ abi.t0, tmp @ abi.t1
+        let res @ abi.ret0
+
+        addr.near @tbl, _crc32_nibble_tbl
+        crc:32 = ~crc:32
+
+        while len ~= 0 do
+            tmp = mem8[src]
+            crc:32 ~= tmp:32
+            // Low nibble
+            idx:32 = crc:32
+            idx:32 &= 15
+            crc:32 >>= 4
+            tmp = mem32[tbl + idx * 4]
+            crc:32 ~= tmp:32
+            // High nibble
+            idx:32 = crc:32
+            idx:32 &= 15
+            crc:32 >>= 4
+            tmp = mem32[tbl + idx * 4]
+            crc:32 ~= tmp:32
+
+            src += 1
+            len -= 1
+        end
+
+        crc:32 = ~crc:32
+        res:32 := crc:32
+        ret
+    end
+
+// _read_bits(state: *u8, nbits: usize) -> (val: u64, ok: u64)
+_read_bits:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let val @ abi.arg2, mask @ abi.arg3, st @ abi.arg4, n @ abi.arg5
+        let bb @ abi.t0, bc @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        st = a0
+        n = a1
+        val = 0
+        mask = 1
+        bb = mem64[st + INF_ST_BITBUF]
+        bc = mem64[st + INF_ST_BITCNT]
+
+        while n ~= 0 do
+            if bc == 0 then
+                a0 = mem64[st + INF_ST_SRC_PTR]
+                a1 = mem64[st + INF_ST_SRC_END]
+                if a0 >=u a1 then
+                    r0 = 0
+                    r1 = 0
+                    ret
+                end
+                bb = mem8[a0]
+                a0 += 1
+                mem64[st + INF_ST_SRC_PTR] = a0
+                bc = 8
+            end
+            a0 = bb
+            a0 &= 1
+            if a0 ~= 0 then
+                val |= mask
+            end
+            bb >>= 1
+            bc -= 1
+            mask <<= 1
+            n -= 1
+        end
+
+        mem64[st + INF_ST_BITBUF] = bb
+        mem64[st + INF_ST_BITCNT] = bc
+        r0 = val
+        r1 = 1
+        ret
+    end
+
+// _huff_build(huff: *u8, lengths: *const u8, num_syms: usize, offs: *u8) -> ok (u64)
+_huff_build:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let s_huff @ abi.s0, s_lens @ abi.s1, s_nsym @ abi.s2, s_offs @ abi.s3
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3
+            s_huff = a0
+            s_lens = a1
+            s_nsym = a2
+            s_offs = a3
+
+            // Zero count[0..15] (16 * u16 = 32 bytes)
+            t0 = 0
+            mem64[s_huff + 0] = t0
+            mem64[s_huff + 8] = t0
+            mem64[s_huff + 16] = t0
+            mem64[s_huff + 24] = t0
+
+            // Count occurrences of each bit length
+            a4 = 0
+            while a4 <u s_nsym do
+                a5 = mem8[s_lens + a4]
+                if a5 >u 15 then
+                    r0 = 0
+                    goto .hb_done
+                end
+                t0 = mem16[s_huff + a5 * 2]
+                t0 += 1
+                mem16[s_huff + a5 * 2] = t0:32
+                a4 += 1
+            end
+
+            // Check for over-subscribed code
+            a4 = 1                      // left = 1
+            a5 = 1                      // len = 1..15
+            while a5 <=u 15 do
+                a4 <<= 1
+                t0 = mem16[s_huff + a5 * 2]
+                if t0 >u a4 then
+                    r0 = 0
+                    goto .hb_done
+                end
+                a4 -= t0
+                a5 += 1
+            end
+
+            // Compute offsets into symbol table for each length
+            t0 = 0
+            mem16[s_offs + 2] = t0:32   // offs[1] = 0
+            a5 = 1
+            while a5 <u 15 do
+                t0 = mem16[s_offs + a5 * 2]
+                t1 = mem16[s_huff + a5 * 2]
+                t0 += t1
+                a5 += 1
+                mem16[s_offs + a5 * 2] = t0:32
+            end
+
+            // Populate sorted symbol array at huff + 32
+            a3 = s_huff
+            a3 += 32                    // sym_base = huff + 32
+            a4 = 0                      // sym = 0..num_syms-1
+            while a4 <u s_nsym do
+                a5 = mem8[s_lens + a4]
+                if a5 ~= 0 then
+                    t0 = mem16[s_offs + a5 * 2]
+                    mem16[a3 + t0 * 2] = a4:32
+                    t0 += 1
+                    mem16[s_offs + a5 * 2] = t0:32
+                end
+                a4 += 1
+            end
+
+            r0 = 1
+        .hb_done:
+        end
+        ret
+    end
+
+// _huff_decode(state: *u8, huff: *const u8) -> (sym: u64, ok: u64)
+_huff_decode:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_st @ abi.s0, s_huff @ abi.s1, s_bb @ abi.s2, s_bc @ abi.s3
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3
+            s_st = a0
+            s_huff = a1
+            s_bb = mem64[s_st + INF_ST_BITBUF]
+            s_bc = mem64[s_st + INF_ST_BITCNT]
+
+            a2 = 0                      // code
+            a3 = 0                      // first
+            a4 = 0                      // index
+            a5 = 1                      // len = 1..15
+
+            while a5 <=u 15 do
+                if s_bc == 0 then
+                    t0 = mem64[s_st + INF_ST_SRC_PTR]
+                    t1 = mem64[s_st + INF_ST_SRC_END]
+                    if t0 >=u t1 then
+                        r0 = 0
+                        r1 = 0
+                        goto .hd_done
+                    end
+                    s_bb = mem8[t0]
+                    t0 += 1
+                    mem64[s_st + INF_ST_SRC_PTR] = t0
+                    s_bc = 8
+                end
+                t0 = s_bb
+                t0 &= 1
+                s_bb >>= 1
+                s_bc -= 1
+                a2 |= t0
+
+                t0 = mem16[s_huff + a5 * 2] // cnt = count[len]
+                // Check if code - first < cnt (unsigned: code >= first && code - first < cnt)
+                t1 = a2
+                t1 -= a3
+                if t1 <u t0 then
+                    // Found! sym = huff.sym[index + (code - first)]
+                    a4 += t1
+                    t0 = s_huff
+                    t0 += 32
+                    t1 = mem16[t0 + a4 * 2]
+                    mem64[s_st + INF_ST_BITBUF] = s_bb
+                    mem64[s_st + INF_ST_BITCNT] = s_bc
+                    r0 = t1
+                    r1 = 1
+                    goto .hd_done
+                end
+
+                a4 += t0                // index += cnt
+                a3 += t0                // first += cnt
+                a3 <<= 1
+                a2 <<= 1
+                a5 += 1
+            end
+
+            r0 = 0
+            r1 = 0
+        .hd_done:
+        end
+        ret
+    end
+
+// deflate_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
+deflate_decompress:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_st @ abi.s0, s_bfinal @ abi.s1, s_v0 @ abi.s2, s_v1 @ abi.s3, s_v2 @ abi.s4, s_v3 @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hlit: u64, hdist: u64), align 16
+            // Validate pointers
+            if a0 == 0 then
+                goto .inf_err
+            end
+            if a4 == 0 then
+                goto .inf_err
+            end
+            if a3 ~= 0 then
+                if a2 == 0 then
+                    goto .inf_err
+                end
+            end
+
+            // Check src_end / dst_end wraparound
+            t0 = a0
+            t0 += a1
+            if t0 <u a0 then
+                goto .inf_err
+            end
+            t1 = a2
+            t1 += a3
+            if t1 <u a2 then
+                goto .inf_err
+            end
+
+            s_st = a4
+            mem64[s_st + INF_ST_SRC_PTR] = a0
+            mem64[s_st + INF_ST_SRC_END] = t0
+            mem64[s_st + INF_ST_DST_BASE] = a2
+            mem64[s_st + INF_ST_DST_PTR] = a2
+            mem64[s_st + INF_ST_DST_END] = t1
+            t0 = 0
+            mem64[s_st + INF_ST_BITBUF] = t0
+            mem64[s_st + INF_ST_BITCNT] = t0
+
+        .inf_block_loop:
+            // Read BFINAL (1 bit)
+            a0 = s_st
+            a1 = 1
+            invoke _read_bits
+            if r1 == 0 then
+                goto .inf_err
+            end
+            s_bfinal = r0
+
+            // Read BTYPE (2 bits)
+            a0 = s_st
+            a1 = 2
+            invoke _read_bits
+            if r1 == 0 then
+                goto .inf_err
+            end
+
+            if r0 == 0 then
+                goto .inf_btype0
+            end
+            if r0 == 1 then
+                goto .inf_btype1
+            end
+            if r0 == 2 then
+                goto .inf_btype2
+            end
+            // BTYPE == 3 is invalid
+            goto .inf_err
+
+        // ---- BTYPE = 0: Uncompressed stored block ----
+        .inf_btype0:
+            // Discard remaining bits in current byte
+            t0 = 0
+            mem64[s_st + INF_ST_BITBUF] = t0
+            mem64[s_st + INF_ST_BITCNT] = t0
+
+            a0 = mem64[s_st + INF_ST_SRC_PTR]
+            a1 = mem64[s_st + INF_ST_SRC_END]
+            t0 = a1
+            t0 -= a0
+            if t0 <u 4 then
+                goto .inf_err
+            end
+            a2 = mem16[a0]              // LEN
+            a3 = mem16[a0 + 2]          // NLEN
+            a0 += 4
+            t0 = a2
+            t0 ~= a3
+            t1 = 0xffff
+            if t0 ~= t1 then
+                goto .inf_err
+            end
+
+            // Check src and dst bounds for LEN bytes
+            t0 = a1
+            t0 -= a0
+            if a2 >u t0 then
+                goto .inf_err
+            end
+            a4 = mem64[s_st + INF_ST_DST_PTR]
+            a5 = mem64[s_st + INF_ST_DST_END]
+            t0 = a5
+            t0 -= a4
+            if a2 >u t0 then
+                goto .inf_err
+            end
+
+            while a2 ~= 0 do
+                t0 = mem8[a0]
+                mem8[a4] = t0:32
+                a0 += 1
+                a4 += 1
+                a2 -= 1
+            end
+            mem64[s_st + INF_ST_SRC_PTR] = a0
+            mem64[s_st + INF_ST_DST_PTR] = a4
+            goto .inf_block_done
+
+        // ---- BTYPE = 1: Fixed Huffman ----
+        .inf_btype1:
+            a0 = s_st
+            a0 += INF_LENGTHS
+            a1 = 0
+            t0 = 8
+            while a1 <u 144 do
+                mem8[a0 + a1] = t0:32
+                a1 += 1
+            end
+            t0 = 9
+            while a1 <u 256 do
+                mem8[a0 + a1] = t0:32
+                a1 += 1
+            end
+            t0 = 7
+            while a1 <u 280 do
+                mem8[a0 + a1] = t0:32
+                a1 += 1
+            end
+            t0 = 8
+            while a1 <u 288 do
+                mem8[a0 + a1] = t0:32
+                a1 += 1
+            end
+
+            a0 = s_st
+            a0 += INF_LIT_HUFF
+            a1 = s_st
+            a1 += INF_LENGTHS
+            a2 = 288
+            a3 = s_st
+            a3 += INF_OFFS
+            invoke _huff_build
+            if r0 == 0 then
+                goto .inf_err
+            end
+
+            // Distance lengths: 32 entries of 5
+            a0 = s_st
+            a0 += INF_LENGTHS
+            a1 = 0
+            t0 = 5
+            while a1 <u 32 do
+                mem8[a0 + a1] = t0:32
+                a1 += 1
+            end
+
+            a0 = s_st
+            a0 += INF_DIST_HUFF
+            a1 = s_st
+            a1 += INF_LENGTHS
+            a2 = 32
+            a3 = s_st
+            a3 += INF_OFFS
+            invoke _huff_build
+            if r0 == 0 then
+                goto .inf_err
+            end
+            goto .inf_huff_loop
+
+        // ---- BTYPE = 2: Dynamic Huffman ----
+        .inf_btype2:
+            a0 = s_st
+            a1 = 5
+            invoke _read_bits
+            if r1 == 0 then
+                goto .inf_err
+            end
+            r0 += 257
+            if r0 >u 286 then
+                goto .inf_err
+            end
+            mem64[stack + frame.hlit] = r0
+
+            a0 = s_st
+            a1 = 5
+            invoke _read_bits
+            if r1 == 0 then
+                goto .inf_err
+            end
+            r0 += 1
+            if r0 >u 32 then
+                goto .inf_err
+            end
+            mem64[stack + frame.hdist] = r0
+
+            a0 = s_st
+            a1 = 4
+            invoke _read_bits
+            if r1 == 0 then
+                goto .inf_err
+            end
+            r0 += 4
+            s_v0 = r0                   // hclen (4..19)
+
+            // Zero lengths[0..18]
+            a0 = s_st
+            a0 += INF_LENGTHS
+            t0 = 0
+            a1 = 0
+            while a1 <u 19 do
+                mem8[a0 + a1] = t0:32
+                a1 += 1
+            end
+
+            // Read hclen 3-bit code lengths in RFC 1951 cl_order
+            s_v1 = 0                    // i = 0..hclen-1
+            while s_v1 <u s_v0 do
+                a0 = s_st
+                a1 = 3
+                invoke _read_bits
+                if r1 == 0 then
+                    goto .inf_err
+                end
+                addr.near @a2, _cl_order
+                t0 = mem8[a2 + s_v1]
+                a3 = s_st
+                a3 += INF_LENGTHS
+                mem8[a3 + t0] = r0:32
+                s_v1 += 1
+            end
+
+            // Build code-length Huffman tree
+            a0 = s_st
+            a0 += INF_CL_HUFF
+            a1 = s_st
+            a1 += INF_LENGTHS
+            a2 = 19
+            a3 = s_st
+            a3 += INF_OFFS
+            invoke _huff_build
+            if r0 == 0 then
+                goto .inf_err
+            end
+
+            // Decode hlit + hdist code lengths
+            s_v0 = mem64[stack + frame.hlit]
+            t0 = mem64[stack + frame.hdist]
+            s_v0 += t0                  // total = hlit + hdist
+            s_v1 = 0                    // idx = 0
+
+            while s_v1 <u s_v0 do
+                a0 = s_st
+                a1 = s_st
+                a1 += INF_CL_HUFF
+                invoke _huff_decode
+                if r1 == 0 then
+                    goto .inf_err
+                end
+                s_v2 = r0               // cl sym
+                if s_v2 <u 16 then
+                    a0 = s_st
+                    a0 += INF_LENGTHS
+                    mem8[a0 + s_v1] = s_v2:32
+                    s_v1 += 1
+                else
+                    if s_v2 == 16 then
+                        if s_v1 == 0 then
+                            goto .inf_err
+                        end
+                        a0 = s_st
+                        a0 += INF_LENGTHS
+                        t0 = s_v1
+                        t0 -= 1
+                        s_v3 = mem8[a0 + t0] // prev len
+                        a0 = s_st
+                        a1 = 2
+                        invoke _read_bits
+                        if r1 == 0 then
+                            goto .inf_err
+                        end
+                        r0 += 3
+                    else
+                        s_v3 = 0        // repeat 0
+                        if s_v2 == 17 then
+                            a0 = s_st
+                            a1 = 3
+                            invoke _read_bits
+                            if r1 == 0 then
+                                goto .inf_err
+                            end
+                            r0 += 3
+                        else
+                            // sym == 18
+                            a0 = s_st
+                            a1 = 7
+                            invoke _read_bits
+                            if r1 == 0 then
+                                goto .inf_err
+                            end
+                            r0 += 11
+                        end
+                    end
+                    // Repeat s_v3 r0 times
+                    t0 = s_v1
+                    t0 += r0
+                    if t0 >u s_v0 then
+                        goto .inf_err
+                    end
+                    a2 = s_st
+                    a2 += INF_LENGTHS
+                    while r0 ~= 0 do
+                        mem8[a2 + s_v1] = s_v3:32
+                        s_v1 += 1
+                        r0 -= 1
+                    end
+                end
+            end
+
+            // EOB symbol 256 must have non-zero code length
+            a0 = s_st
+            a0 += INF_LENGTHS
+            t0 = mem8[a0 + 256]
+            if t0 == 0 then
+                goto .inf_err
+            end
+
+            // Build lit/len Huffman tree
+            a0 = s_st
+            a0 += INF_LIT_HUFF
+            a1 = s_st
+            a1 += INF_LENGTHS
+            a2 = mem64[stack + frame.hlit]
+            a3 = s_st
+            a3 += INF_OFFS
+            invoke _huff_build
+            if r0 == 0 then
+                goto .inf_err
+            end
+
+            // Build dist Huffman tree
+            a0 = s_st
+            a0 += INF_DIST_HUFF
+            a1 = s_st
+            a1 += INF_LENGTHS
+            t0 = mem64[stack + frame.hlit]
+            a1 += t0
+            a2 = mem64[stack + frame.hdist]
+            a3 = s_st
+            a3 += INF_OFFS
+            invoke _huff_build
+            if r0 == 0 then
+                goto .inf_err
+            end
+
+        // ---- Huffman Symbol Decode Loop (shared by BTYPE=1 and BTYPE=2) ----
+        .inf_huff_loop:
+            a0 = s_st
+            a1 = s_st
+            a1 += INF_LIT_HUFF
+            invoke _huff_decode
+            if r1 == 0 then
+                goto .inf_err
+            end
+
+            if r0 <u 256 then
+                a2 = mem64[s_st + INF_ST_DST_PTR]
+                a3 = mem64[s_st + INF_ST_DST_END]
+                if a2 >=u a3 then
+                    goto .inf_err
+                end
+                mem8[a2] = r0:32
+                a2 += 1
+                mem64[s_st + INF_ST_DST_PTR] = a2
+                goto .inf_huff_loop
+            end
+
+            if r0 == 256 then
+                goto .inf_block_done
+            end
+
+            if r0 >u 285 then
+                goto .inf_err
+            end
+
+            // Decode match length
+            r0 -= 257
+            s_v0 = r0                   // lidx (0..28)
+            addr.near @a2, _len_base
+            s_v1 = mem16[a2 + s_v0 * 2] // mlen base
+            addr.near @a2, _len_extra
+            a1 = mem8[a2 + s_v0]        // extra bits
+            if a1 ~= 0 then
+                a0 = s_st
+                invoke _read_bits
+                if r1 == 0 then
+                    goto .inf_err
+                end
+                s_v1 += r0              // mlen
+            end
+
+            // Decode distance symbol
+            a0 = s_st
+            a1 = s_st
+            a1 += INF_DIST_HUFF
+            invoke _huff_decode
+            if r1 == 0 then
+                goto .inf_err
+            end
+            if r0 >u 29 then
+                goto .inf_err
+            end
+            s_v0 = r0                   // didx (0..29)
+            addr.near @a2, _dist_base
+            s_v2 = mem16[a2 + s_v0 * 2] // dist base
+            addr.near @a2, _dist_extra
+            a1 = mem8[a2 + s_v0]        // extra bits
+            if a1 ~= 0 then
+                a0 = s_st
+                invoke _read_bits
+                if r1 == 0 then
+                    goto .inf_err
+                end
+                s_v2 += r0              // dist
+            end
+
+            // Bounds check distance and output space
+            a0 = mem64[s_st + INF_ST_DST_PTR]
+            a1 = mem64[s_st + INF_ST_DST_BASE]
+            t0 = a0
+            t0 -= a1                    // written so far
+            if s_v2 == 0 then
+                goto .inf_err
+            end
+            if s_v2 >u t0 then
+                goto .inf_err
+            end
+            a2 = mem64[s_st + INF_ST_DST_END]
+            t0 = a2
+            t0 -= a0                    // remaining space
+            if s_v1 >u t0 then
+                goto .inf_err
+            end
+
+            // Overlapping-safe byte-by-byte LZ77 match copy
+            a3 = a0
+            a3 -= s_v2                  // src_m = dst_ptr - dist
+            while s_v1 ~= 0 do
+                t0 = mem8[a3]
+                mem8[a0] = t0:32
+                a3 += 1
+                a0 += 1
+                s_v1 -= 1
+            end
+            mem64[s_st + INF_ST_DST_PTR] = a0
+            goto .inf_huff_loop
+
+        .inf_block_done:
+            if s_bfinal == 0 then
+                goto .inf_block_loop
+            end
+
+            // Success! Return (dst_ptr - dst_base, 1)
+            t0 = mem64[s_st + INF_ST_DST_PTR]
+            t1 = mem64[s_st + INF_ST_DST_BASE]
+            t0 -= t1
+            r0 = t0
+            r1 = 1
+            goto .inf_done
+
+        .inf_err:
+            r0 = 0
+            r1 = 0
+        .inf_done:
+        end
+        ret
+    end
+
+// zlib_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
+zlib_decompress:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_src @ abi.s0, s_slen @ abi.s1, s_dst @ abi.s2, s_scr @ abi.s3, s_outlen @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            if a0 == 0 then
+                goto .zd_err
+            end
+            if a4 == 0 then
+                goto .zd_err
+            end
+            if a1 <u 6 then
+                goto .zd_err
+            end
+
+            s_src = a0
+            s_slen = a1
+            s_dst = a2
+            s_scr = a4
+
+            // Parse CMF and FLG
+            t0 = mem8[s_src]            // cmf
+            t1 = mem8[s_src + 1]        // flg
+
+            // Check CM == 8 and CINFO <= 7
+            a5 = t0
+            a5 &= 15
+            if a5 ~= 8 then
+                goto .zd_err
+            end
+            a5 = t0
+            a5 >>= 4
+            if a5 >u 7 then
+                goto .zd_err
+            end
+
+            // Reject FDICT (bit 5 of FLG)
+            a5 = t1
+            a5 &= 0x20
+            if a5 ~= 0 then
+                goto .zd_err
+            end
+
+            // Check (CMF * 256 + FLG) % 31 == 0
+            a5 = t0
+            a5 <<= 8
+            a5 |= t1
+            while a5 >=u 3968 do
+                a5 -= 3968
+            end
+            while a5 >=u 496 do
+                a5 -= 496
+            end
+            while a5 >=u 31 do
+                a5 -= 31
+            end
+            if a5 ~= 0 then
+                goto .zd_err
+            end
+
+            // Run deflate_decompress on [src + 2 .. src + src_len - 4)
+            a0 = s_src
+            a0 += 2
+            a1 = s_slen
+            a1 -= 6
+            a2 = s_dst
+            a4 = s_scr
+            invoke deflate_decompress
+            if r1 == 0 then
+                goto .zd_err
+            end
+            s_outlen = r0
+
+            // Read big-endian 4-byte Adler-32 at consumed src_ptr (stored in scratch + INF_ST_SRC_PTR)
+            a0 = mem64[s_scr + INF_ST_SRC_PTR]
+            t0 = mem8[a0]
+            t0:32 <<= 24
+            t1 = mem8[a0 + 1]
+            t1:32 <<= 16
+            t0:32 |= t1:32
+            t1 = mem8[a0 + 2]
+            t1:32 <<= 8
+            t0:32 |= t1:32
+            t1 = mem8[a0 + 3]
+            t0:32 |= t1:32
+            s_src = t0                  // expected Adler-32
+
+            // Compute actual Adler-32 of decompressed output
+            a0 = 1
+            a1 = s_dst
+            a2 = s_outlen
+            invoke adler32_update
+            if r0:32 ~= s_src:32 then
+                goto .zd_err
+            end
+
+            r0 = s_outlen
+            r1 = 1
+            goto .zd_done
+
+        .zd_err:
+            r0 = 0
+            r1 = 0
+        .zd_done:
+        end
+        ret
+    end
+
+// _write_bits(state: *u8, val: u64, nbits: usize) -> ok (u64)
+_write_bits:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let st @ abi.arg3, val @ abi.arg4, n @ abi.arg5
+        let bb @ abi.t0, bm @ abi.t1
+        let r0 @ abi.ret0
+
+        st = a0
+        val = a1
+        n = a2
+        bb = mem64[st + CS_BITBUF]
+        a2 = mem64[st + CS_BITCNT]
+        bm = mem64[st + CS_BITMASK]
+
+        while n ~= 0 do
+            a0 = val
+            a0 &= 1
+            if a0 ~= 0 then
+                bb |= bm
+            end
+            val >>= 1
+            bm <<= 1
+            a2 += 1
+            if a2 == 8 then
+                a0 = mem64[st + CS_DST_PTR]
+                a1 = mem64[st + CS_DST_END]
+                if a0 >=u a1 then
+                    r0 = 0
+                    ret
+                end
+                mem8[a0] = bb:32
+                a0 += 1
+                mem64[st + CS_DST_PTR] = a0
+                bb = 0
+                a2 = 0
+                bm = 1
+            end
+            n -= 1
+        end
+
+        mem64[st + CS_BITBUF] = bb
+        mem64[st + CS_BITCNT] = a2
+        mem64[st + CS_BITMASK] = bm
+        r0 = 1
+        ret
+    end
+
+// _write_bits_rev(state: *u8, code: u64, nbits: usize) -> ok (u64)
+_write_bits_rev:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let rev @ abi.arg3, cnt @ abi.arg4
+        let t0 @ abi.t0
+
+        rev = 0
+        cnt = a2
+        while cnt ~= 0 do
+            rev <<= 1
+            t0 = a1
+            t0 &= 1
+            rev |= t0
+            a1 >>= 1
+            cnt -= 1
+        end
+        a1 = rev
+        tail_invoke _write_bits
+    end
+
+// deflate_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
+deflate_compress:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_src @ abi.s0, s_slen @ abi.s1, s_ip @ abi.s2, s_scr @ abi.s3, s_mlen @ abi.s4, s_dist @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cs_dst_ptr: u64, cs_dst_end: u64, cs_bitbuf: u64, cs_bitcnt: u64, cs_bitmask: u64, dst_base: u64, hash_mul: u64), align 16
+            // Validate pointers
+            if a2 == 0 then
+                goto .dc_err
+            end
+            if a4 == 0 then
+                goto .dc_err
+            end
+            if a1 ~= 0 then
+                if a0 == 0 then
+                    goto .dc_err
+                end
+            end
+            // Reject src_len >= 4 GiB (u32 hash table positions)
+            t0 = a1
+            t0 >>= 32
+            if t0 ~= 0 then
+                goto .dc_err
+            end
+            // Check dst wraparound
+            t0 = a2
+            t0 += a3
+            if t0 <u a2 then
+                goto .dc_err
+            end
+
+            s_src = a0
+            s_slen = a1
+            s_scr = a4
+            mem64[stack + frame.dst_base] = a2
+            mem64[stack + frame.cs_dst_ptr] = a2
+            mem64[stack + frame.cs_dst_end] = t0
+            t0 = 0
+            mem64[stack + frame.cs_bitbuf] = t0
+            mem64[stack + frame.cs_bitcnt] = t0
+            t1 = 1
+            mem64[stack + frame.cs_bitmask] = t1
+
+            // Zero 8 KiB hash table (1024 qwords)
+            a0 = s_scr
+            a1 = 1024
+            while a1 ~= 0 do
+                mem64[a0] = t0
+                a0 += 8
+                a1 -= 1
+            end
+
+            // Build Knuth hash multiplier 0x9e3779b1
+            a5 = 0x9e37
+            a5:32 <<= 16
+            t0 = 0x79b1
+            a5:32 |= t0:32
+            mem64[stack + frame.hash_mul] = a5
+
+            // Emit block header: BFINAL=1, BTYPE=1 -> 3 bits = 0b011 = 3
+            addr_stack @a0, frame.cs_dst_ptr
+            a1 = 3
+            a2 = 3
+            invoke _write_bits
+            if r0 == 0 then
+                goto .dc_err
+            end
+
+            s_ip = 0
+        .dc_loop:
+            if s_ip >=u s_slen then
+                goto .dc_eob
+            end
+
+            // Check if at least 3 bytes remain for LZ77 match
+            t0 = s_slen
+            t0 -= s_ip
+            if t0 <u 3 then
+                goto .dc_emit_lit
+            end
+
+            // Hash 3 bytes at src[ip..ip+2]
+            a4 = s_src
+            a4 += s_ip
+            a0 = mem8[a4]
+            t0 = mem8[a4 + 1]
+            t0 <<= 8
+            a0 |= t0
+            t0 = mem8[a4 + 2]
+            t0 <<= 16
+            a0 |= t0
+            a1 = mem64[stack + frame.hash_mul]
+            a0:32 *= a1:32
+            a0:32 >>= 21                // 11-bit index (0..2047)
+
+            a2 = mem32[s_scr + a0 * 4]  // ref_plus1
+            t0 = s_ip
+            t0 += 1
+            mem32[s_scr + a0 * 4] = t0:32
+
+            if a2 == 0 then
+                goto .dc_emit_lit
+            end
+            a2 -= 1                     // ref
+            s_dist = s_ip
+            s_dist -= a2                // dist = ip - ref
+            t0 = 32768
+            if s_dist == 0 then
+                goto .dc_emit_lit
+            end
+            if s_dist >u t0 then
+                goto .dc_emit_lit
+            end
+
+            // Verify 3-byte match (a4 = s_src + s_ip, a5 = s_src + ref)
+            a5 = s_src
+            a5 += a2
+            t0 = mem8[a5]
+            t1 = mem8[a4]
+            if t0 ~= t1 then
+                goto .dc_emit_lit
+            end
+            t0 = mem8[a5 + 1]
+            t1 = mem8[a4 + 1]
+            if t0 ~= t1 then
+                goto .dc_emit_lit
+            end
+            t0 = mem8[a5 + 2]
+            t1 = mem8[a4 + 2]
+            if t0 ~= t1 then
+                goto .dc_emit_lit
+            end
+
+            // Extend match up to min(258, src_len - ip)
+            s_mlen = 3
+            a3 = s_slen
+            a3 -= s_ip
+            if a3 >u 258 then
+                a3 = 258
+            end
+            while s_mlen <u a3 do
+                a4 = a2
+                a4 += s_mlen
+                a5 = s_ip
+                a5 += s_mlen
+                t0 = mem8[s_src + a4]
+                t1 = mem8[s_src + a5]
+                if t0 ~= t1 then
+                    goto .dc_emit_match
+                end
+                s_mlen += 1
+            end
+
+        .dc_emit_match:
+            // Find length index lidx in _len_base[0..28]
+            addr.near @a4, _len_base
+            a3 = 0
+            while a3 <u 28 do
+                t0 = a3
+                t0 += 1
+                t1 = mem16[a4 + t0 * 2]
+                if s_mlen <u t1 then
+                    goto .dc_len_found
+                end
+                a3 += 1
+            end
+        .dc_len_found:
+            // a3 = lidx (0..28), sym = 257 + a3
+            a5 = a3                     // save lidx in a5? No, invoke clobbers a5! Save in s_ip temporarily? No, we need s_ip!
+            // Compute extra_val and extra_bits before emitting, or recompute?
+            // Emit length Huffman code first:
+            //   lidx 0..22 (sym 257..279): 7 bits, code = 1 + lidx
+            //   lidx 23..28 (sym 280..285): 8 bits, code = 0xC0 + (lidx - 23)
+            // Compute extra_val = s_mlen - _len_base[lidx] -> save lidx in s_mlen? We need s_mlen to advance s_ip!
+            // Advance s_ip right now! We don't need s_ip again until next iteration!
+            s_ip += s_mlen
+            t0 = mem16[a4 + a3 * 2]
+            s_mlen -= t0                // s_mlen now holds extra_val!
+            // Save lidx in a stack slot? We have hash_mul? No, don't clobber hash_mul.
+            // Wait: encode sym + extra_bits right here!
+            // Wait: if we emit sym first, we only need lidx for extra_bits!
+            // Pack (extra_bits << 16) | extra_val into s_mlen!
+            addr.near @a4, _len_extra
+            t0 = mem8[a4 + a3]          // extra_bits (0..5)
+            t0 <<= 16
+            s_mlen |= t0
+
+            if a3 <u 23 then
+                a1 = a3
+                a1 += 1                 // code = sym - 256 = lidx + 1
+                a2 = 7
+            else
+                a1 = a3
+                a1 -= 23
+                a1 += 0xc0
+                a2 = 8
+            end
+            addr_stack @a0, frame.cs_dst_ptr
+            invoke _write_bits_rev
+            if r0 == 0 then
+                goto .dc_err
+            end
+
+            // Emit length extra bits
+            a2 = s_mlen
+            a2 >>= 16
+            if a2 ~= 0 then
+                a1 = s_mlen
+                a1 &= 0xffff
+                addr_stack @a0, frame.cs_dst_ptr
+                invoke _write_bits
+                if r0 == 0 then
+                    goto .dc_err
+                end
+            end
+
+            // Find distance index didx in _dist_base[0..29]
+            addr.near @a4, _dist_base
+            a3 = 0
+            while a3 <u 29 do
+                t0 = a3
+                t0 += 1
+                t1 = mem16[a4 + t0 * 2]
+                if s_dist <u t1 then
+                    goto .dc_dist_found
+                end
+                a3 += 1
+            end
+        .dc_dist_found:
+            t0 = mem16[a4 + a3 * 2]
+            s_dist -= t0                // extra_val
+            addr.near @a4, _dist_extra
+            t0 = mem8[a4 + a3]          // extra_bits (0..13)
+            t0 <<= 16
+            s_dist |= t0
+
+            // Emit 5-bit fixed distance code (MSB-first)
+            addr_stack @a0, frame.cs_dst_ptr
+            a1 = a3
+            a2 = 5
+            invoke _write_bits_rev
+            if r0 == 0 then
+                goto .dc_err
+            end
+
+            // Emit distance extra bits
+            a2 = s_dist
+            a2 >>= 16
+            if a2 ~= 0 then
+                a1 = s_dist
+                a1 &= 0xffff
+                addr_stack @a0, frame.cs_dst_ptr
+                invoke _write_bits
+                if r0 == 0 then
+                    goto .dc_err
+                end
+            end
+            goto .dc_loop
+
+        .dc_emit_lit:
+            a1 = mem8[s_src + s_ip]
+            s_ip += 1
+            if a1 <u 144 then
+                a1 += 0x30
+                a2 = 8
+            else
+                a1 -= 144
+                a1 += 0x190
+                a2 = 9
+            end
+            addr_stack @a0, frame.cs_dst_ptr
+            invoke _write_bits_rev
+            if r0 == 0 then
+                goto .dc_err
+            end
+            goto .dc_loop
+
+        .dc_eob:
+            // Emit end-of-block symbol 256 (7 bits of 0)
+            addr_stack @a0, frame.cs_dst_ptr
+            a1 = 0
+            a2 = 7
+            invoke _write_bits
+            if r0 == 0 then
+                goto .dc_err
+            end
+
+            // Flush partial byte if bitcnt != 0
+            t0 = mem64[stack + frame.cs_bitcnt]
+            if t0 ~= 0 then
+                a0 = mem64[stack + frame.cs_dst_ptr]
+                a1 = mem64[stack + frame.cs_dst_end]
+                if a0 >=u a1 then
+                    goto .dc_err
+                end
+                t1 = mem64[stack + frame.cs_bitbuf]
+                mem8[a0] = t1:32
+                a0 += 1
+                mem64[stack + frame.cs_dst_ptr] = a0
+            end
+
+            t0 = mem64[stack + frame.cs_dst_ptr]
+            t1 = mem64[stack + frame.dst_base]
+            t0 -= t1
+            r0 = t0
+            r1 = 1
+            goto .dc_done
+
+        .dc_err:
+            r0 = 0
+            r1 = 0
+        .dc_done:
+        end
+        ret
+    end
+
+// zlib_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
+zlib_compress:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let t0 @ abi.t0
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_src @ abi.s0, s_slen @ abi.s1, s_dst @ abi.s2, s_clen @ abi.s3
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            if a2 == 0 then
+                goto .zc_err
+            end
+            if a4 == 0 then
+                goto .zc_err
+            end
+            if a3 <u 6 then
+                goto .zc_err
+            end
+            if a1 ~= 0 then
+                if a0 == 0 then
+                    goto .zc_err
+                end
+            end
+
+            s_src = a0
+            s_slen = a1
+            s_dst = a2
+
+            // Emit 2-byte zlib header: CMF=0x78, FLG=0x01
+            t0 = 0x78
+            mem8[s_dst] = t0:32
+            t0 = 0x01
+            mem8[s_dst + 1] = t0:32
+
+            // Compress payload into dst + 2, cap = dst_cap - 6
+            a2 += 2
+            a3 -= 6
+            invoke deflate_compress
+            if r1 == 0 then
+                goto .zc_err
+            end
+            s_clen = r0
+
+            // Compute Adler-32 of original input
+            a0 = 1
+            a1 = s_src
+            a2 = s_slen
+            invoke adler32_update
+
+            // Write big-endian 4-byte Adler-32 at dst + 2 + s_clen
+            a1 = s_dst
+            a1 += 2
+            a1 += s_clen
+            t0:32 = r0:32
+            t0:32 >>= 24
+            mem8[a1] = t0:32
+            t0:32 = r0:32
+            t0:32 >>= 16
+            mem8[a1 + 1] = t0:32
+            t0:32 = r0:32
+            t0:32 >>= 8
+            mem8[a1 + 2] = t0:32
+            mem8[a1 + 3] = r0:32
+
+            r0 = s_clen
+            r0 += 6
+            r1 = 1
+            goto .zc_done
+
+        .zc_err:
+            r0 = 0
+            r1 = 0
+        .zc_done:
+        end
+        ret
+    end
+
+end
