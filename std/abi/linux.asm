@@ -14,6 +14,7 @@ O_WRONLY  = 1
 O_RDWR    = 2
 O_CREAT   = 0x40
 O_EXCL    = 0x80
+O_NOCTTY  = 0x100
 O_TRUNC   = 0x200
 O_APPEND  = 0x400
 O_NONBLOCK = 0x800
@@ -31,9 +32,12 @@ else
 end
 
 // ---- fcntl Commands & Flags ----
-F_GETFD    = 1
-F_SETFD    = 2
-FD_CLOEXEC = 1
+F_GETFD         = 1
+F_SETFD         = 2
+F_GETFL         = 3
+F_SETFL         = 4
+F_DUPFD_CLOEXEC = 1030
+FD_CLOEXEC      = 1
 
 // ---- Dirent d_type Constants (LinuxDirent64.d_type) ----
 DT_UNKNOWN = 0
@@ -79,7 +83,9 @@ ESRCH   = 3
 EINTR   = 4
 EIO     = 5
 ENXIO   = 6
+E2BIG   = 7
 EBADF   = 9
+ECHILD  = 10
 EAGAIN  = 11
 ENOMEM  = 12
 EACCES  = 13
@@ -197,7 +203,8 @@ SO_REUSEPORT  = 15
 TCP_NODELAY   = 1
 SHUT_RDWR     = 2
 MSG_DONTWAIT  = 0x40
-MSG_NOSIGNAL  = 0x4000
+MSG_NOSIGNAL     = 0x4000
+MSG_CMSG_CLOEXEC = 0x40000000
 
 POLLIN        = 0x0001
 POLLOUT       = 0x0004
@@ -219,18 +226,68 @@ CLOCK_MONOTONIC = 1
 // ---- Process / Signal / Futex / Timerfd / Eventfd Constants ----
 SIGHUP          = 1
 SIGINT          = 2
+SIGQUIT         = 3
 SIGKILL         = 9
 SIGUSR1         = 10
 SIGUSR2         = 12
 SIGPIPE         = 13
 SIGTERM         = 15
 SIGCHLD         = 17
+SIGCONT         = 18
+SIGSTOP         = 19
+SIGTSTP         = 20
+SIGTTIN         = 21
+SIGTTOU         = 22
+SIGWINCH        = 28
 WNOHANG         = 1
+
+SIG_DFL         = 0
+SIG_IGN         = 1
+SA_NOCLDSTOP    = 1
+SA_RESTORER     = 0x04000000
+SA_RESTART      = 0x10000000
 
 SIG_BLOCK       = 0
 SIG_UNBLOCK     = 1
 SIG_SETMASK     = 2
 SIGSET_SIZE     = 8
+
+// ---- Terminal / PTY ioctl Numbers (identical on Linux x86-64 & AArch64) ----
+TIOCSCTTY       = 0x540E
+TIOCGWINSZ      = 0x5413
+TIOCSWINSZ      = 0x5414
+TIOCGPTN        = 0x80045430
+TIOCSPTLCK      = 0x40045431
+TIOCGPTPEER     = 0x5441
+
+// ---- Linux struct winsize (8 bytes, align 2) ----
+struct Winsize, layout=c
+    ws_row:    u16              // +0
+    ws_col:    u16              // +2
+    ws_xpixel: u16              // +4
+    ws_ypixel: u16              // +6
+end
+assert Winsize.SIZE      == 8
+assert Winsize.ALIGN     == 2
+assert Winsize.ws_row    == 0
+assert Winsize.ws_col    == 2
+assert Winsize.ws_xpixel == 4
+assert Winsize.ws_ypixel == 6
+
+// ---- Linux kernel struct sigaction (32 bytes, align 8; identical on x86-64 & AArch64) ----
+// Note: differs from glibc userspace struct sigaction. For SIG_DFL/SIG_IGN, sa_flags/restorer/mask = 0.
+struct KernelSigAction, layout=c
+    sa_handler:  u64            // +0  SIG_DFL (0), SIG_IGN (1), or handler fn ptr
+    sa_flags:    u64            // +8  SA_* flags
+    sa_restorer: u64            // +16 restorer trampoline (required for custom handlers on x86-64)
+    sa_mask:     u64            // +24 signal mask (SIGSET_SIZE = 8 bytes)
+end
+assert KernelSigAction.SIZE        == 32
+assert KernelSigAction.ALIGN       == 8
+assert KernelSigAction.sa_handler  == 0
+assert KernelSigAction.sa_flags    == 8
+assert KernelSigAction.sa_restorer == 16
+assert KernelSigAction.sa_mask     == 24
 
 FUTEX_WAIT          = 0
 FUTEX_WAKE          = 1
@@ -495,6 +552,7 @@ if_arch aarch64
     SYS_KILL              = 129
     SYS_RT_SIGACTION      = 134
     SYS_RT_SIGPROCMASK    = 135
+    SYS_SETSID            = 157
     SYS_GETPID            = 172
     SYS_GETPPID       = 173
     SYS_GETTID        = 178
@@ -564,6 +622,7 @@ elseif_arch x86
     SYS_GETCWD        = 79
     SYS_CHDIR         = 80
     SYS_GETPPID       = 110
+    SYS_SETSID        = 112
     SYS_GETTID        = 186
     SYS_FUTEX             = 202
     SYS_SCHED_GETAFFINITY = 204
