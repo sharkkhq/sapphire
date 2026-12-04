@@ -26,6 +26,8 @@ HTTP_METHOD_DELETE  = 4
 HTTP_METHOD_HEAD    = 5
 HTTP_METHOD_OPTIONS = 6
 
+HTTP_WS_UPGRADE_LEN = 129
+
 struct HttpRequest
     method_id:       u32        // +0
     keep_alive:      u32        // +4  (1 = HTTP/1.1 default or Connection: keep-alive, 0 = close)
@@ -127,6 +129,22 @@ if_arch x86_64
         stack_max 160
         stack_net 0
     end
+    // http_find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
+    contract http_find_header
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax, rdx
+        clobbers  rax, rdx, rsi, r8..r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    // http_build_ws_upgrade_response(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
+    contract http_build_ws_upgrade_response
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rax, rcx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
 elseif_arch aarch64
     contract _http_ieq_a
         inputs    x0, x1, x2
@@ -189,6 +207,22 @@ elseif_arch aarch64
         outputs   x0
         clobbers  x0..x15, flags
         stack_max 160
+        stack_net 0
+    end
+    // http_find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
+    contract http_find_header
+        inputs    x0, x1, x2, x3
+        outputs   x0, x1
+        clobbers  x0, x1, x4..x11, flags
+        stack_max 0
+        stack_net 0
+    end
+    // http_build_ws_upgrade_response(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
+    contract http_build_ws_upgrade_response
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x0, x3..x6, flags
+        stack_max 0
         stack_net 0
     end
 else
@@ -1074,6 +1108,200 @@ if_arch x86_64
         end
         ret
 
+    // http_find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
+    // Case-insensitive RFC 9112 header lookup over HTTP/1.1 request or response headers.
+    // Skips the start-line, enforces CRLF boundaries, rejects obs-fold/bare CR/LF/missing-colon lines
+    // encountered before a match, trims leading & trailing SP/HTAB from value, and returns (non-NULL, 0)
+    // for present empty headers vs (0, 0) on miss.
+    align 16
+    http_find_header:
+        test rdi, rdi
+        jz .miss
+        test rdx, rdx
+        jz .miss
+        test rcx, rcx
+        jz .miss
+        cmp rsi, 2
+        jb .miss
+        sub rsi, 1                  // rsi = limit = hdr_end - 1
+        xor r8d, r8d                // r8 = pos
+    .skip_start:
+        cmp r8, rsi
+        jae .miss
+        movzx eax, byte [rdi + r8]
+        cmp eax, 13
+        je .start_cr
+        cmp eax, 10
+        je .miss
+        add r8, 1
+        jmp .skip_start
+    .start_cr:
+        movzx eax, byte [rdi + r8 + 1]
+        cmp eax, 10
+        jne .miss
+        add r8, 2                   // past start-line CRLF
+    .hdr_loop:
+        cmp r8, rsi
+        jae .miss
+        movzx eax, byte [rdi + r8]
+        cmp eax, 13
+        je .maybe_end
+        cmp eax, 10
+        je .miss
+        cmp eax, 32
+        je .miss                    // reject obs-fold continuation line
+        cmp eax, 9
+        je .miss
+        mov r9, r8                  // r9 = line_start
+        mov r10, -1                 // r10 = colon_pos (-1 = unseen)
+    .scan_line:
+        cmp r8, rsi
+        jae .miss
+        movzx eax, byte [rdi + r8]
+        cmp eax, 13
+        je .line_cr
+        cmp eax, 10
+        je .miss
+        cmp eax, ':'
+        jne .scan_next
+        cmp r10, -1
+        jne .scan_next
+        mov r10, r8
+    .scan_next:
+        add r8, 1
+        jmp .scan_line
+    .maybe_end:
+        movzx eax, byte [rdi + r8 + 1]
+        cmp eax, 10
+        je .miss                    // reached blank line "\r\n"
+        jmp .miss                   // bare CR at line start -> invalid
+    .line_cr:
+        movzx eax, byte [rdi + r8 + 1]
+        cmp eax, 10
+        jne .miss
+        cmp r10, -1
+        je .miss                    // malformed header line without ':'
+        mov r11, r10
+        sub r11, r9                 // name len on this line
+        cmp r11, rcx
+        jne .next_line
+        xor r11d, r11d              // k = 0; r9 advances to colon_pos on full match
+    .cmp_lp:
+        cmp r11, rcx
+        jae .matched
+        movzx eax, byte [rdi + r9]
+        movzx r10d, byte [rdx + r11]
+        cmp eax, 'A'
+        jb .ca_ok
+        cmp eax, 'Z'
+        ja .ca_ok
+        add eax, 32
+    .ca_ok:
+        cmp r10d, 'A'
+        jb .cb_ok
+        cmp r10d, 'Z'
+        ja .cb_ok
+        add r10d, 32
+    .cb_ok:
+        cmp eax, r10d
+        jne .next_line
+        add r9, 1
+        add r11, 1
+        jmp .cmp_lp
+    .next_line:
+        add r8, 2                   // past line CRLF
+        jmp .hdr_loop
+    .matched:
+        // Reject if immediately following line is an obs-fold continuation (SP/HTAB)
+        lea r10, [r8 + 2]
+        cmp r10, rsi
+        ja .no_fold                 // next line start >= hdr_end
+        movzx eax, byte [rdi + r10]
+        cmp eax, 32
+        je .miss
+        cmp eax, 9
+        je .miss
+    .no_fold:
+        // r9 == colon_pos, r8 == eol
+        add r9, 1                   // val_start = colon_pos + 1
+    .trim_l:
+        cmp r9, r8
+        jae .trim_r
+        movzx eax, byte [rdi + r9]
+        cmp eax, 32
+        je .trim_l_adv
+        cmp eax, 9
+        jne .trim_r
+    .trim_l_adv:
+        add r9, 1
+        jmp .trim_l
+    .trim_r:
+        cmp r8, r9
+        jbe .ret_hit
+        lea r10, [r8 - 1]
+        movzx eax, byte [rdi + r10]
+        cmp eax, 32
+        je .trim_r_dec
+        cmp eax, 9
+        jne .ret_hit
+    .trim_r_dec:
+        mov r8, r10
+        jmp .trim_r
+    .ret_hit:
+        lea rax, [rdi + r9]
+        mov rdx, r8
+        sub rdx, r9
+        ret
+    .miss:
+        xor eax, eax
+        xor edx, edx
+        ret
+
+    // http_build_ws_upgrade_response(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
+    // Emits RFC 6455 §4.2.2 101 Switching Protocols response; validates pointers, cap >= 129,
+    // and rejects CR/LF/NUL in accept_key[0..28) before writing to dst.
+    align 16
+    http_build_ws_upgrade_response:
+        test rdi, rdi
+        jz .fail
+        test rsi, rsi
+        jz .fail
+        cmp rdx, HTTP_WS_UPGRADE_LEN
+        jb .fail
+        xor ecx, ecx
+    .chk:
+        movzx eax, byte [rdi + rcx]
+        test eax, eax
+        jz .fail
+        cmp eax, 13
+        je .fail
+        cmp eax, 10
+        je .fail
+        add rcx, 1
+        cmp rcx, 28
+        jb .chk
+        lea r8, [rel _s_ws_up_pre]
+        xor ecx, ecx
+    .cp1:
+        movzx eax, byte [r8 + rcx]
+        mov byte [rsi + rcx], al
+        add rcx, 1
+        cmp rcx, 97
+        jb .cp1
+        xor ecx, ecx
+    .cp2:
+        movzx eax, byte [rdi + rcx]
+        mov byte [rsi + rcx + 97], al
+        add rcx, 1
+        cmp rcx, 28
+        jb .cp2
+        mov dword [rsi + 125], 0x0a0d0a0d
+        mov eax, HTTP_WS_UPGRADE_LEN
+        ret
+    .fail:
+        mov rax, -1
+        ret
+
 elseif_arch aarch64
     align 4
     // _http_ieq_a(x0=a, x1=b, x2=len) -> x0=1 if case-insensitive equal else 0
@@ -1910,6 +2138,186 @@ elseif_arch aarch64
         .done:
         end
         ret
+
+    // http_find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
+    align 4
+    http_find_header:
+        cbz x0, .miss
+        cbz x2, .miss
+        cbz x3, .miss
+        cmp x1, 2
+        b.lo .miss
+        sub x1, x1, 1               // x1 = limit = hdr_end - 1
+        mov x4, 0                   // x4 = pos
+    .skip_start:
+        cmp x4, x1
+        b.hs .miss
+        ldrb w8, [x0, x4]
+        cmp w8, 13
+        b.eq .start_cr
+        cmp w8, 10
+        b.eq .miss
+        add x4, x4, 1
+        b .skip_start
+    .start_cr:
+        add x5, x4, 1
+        ldrb w8, [x0, x5]
+        cmp w8, 10
+        b.ne .miss
+        add x4, x4, 2               // past start-line CRLF
+    .hdr_loop:
+        cmp x4, x1
+        b.hs .miss
+        ldrb w8, [x0, x4]
+        cmp w8, 13
+        b.eq .miss                  // blank line "\r\n" or bare CR at line start
+        cmp w8, 10
+        b.eq .miss
+        cmp w8, 32
+        b.eq .miss                  // reject obs-fold continuation line
+        cmp w8, 9
+        b.eq .miss
+        mov x5, x4                  // x5 = line_start
+        mov x6, -1                  // x6 = colon_pos
+    .scan_line:
+        cmp x4, x1
+        b.hs .miss
+        ldrb w8, [x0, x4]
+        cmp w8, 13
+        b.eq .line_cr
+        cmp w8, 10
+        b.eq .miss
+        cmp w8, ':'
+        b.ne .scan_next
+        cmn x6, 1
+        b.ne .scan_next
+        mov x6, x4
+    .scan_next:
+        add x4, x4, 1
+        b .scan_line
+    .line_cr:
+        add x7, x4, 1
+        ldrb w8, [x0, x7]
+        cmp w8, 10
+        b.ne .miss
+        cmn x6, 1
+        b.eq .miss                  // malformed header line without ':'
+        sub x7, x6, x5              // name len on this line
+        cmp x7, x3
+        b.ne .next_line
+        mov x7, 0                   // k = 0
+    .cmp_lp:
+        cmp x7, x3
+        b.hs .matched
+        add x10, x5, x7
+        ldrb w8, [x0, x10]
+        ldrb w9, [x2, x7]
+        sub w11, w8, 65
+        cmp w11, 25
+        b.hi .ca_ok
+        add w8, w8, 32
+    .ca_ok:
+        sub w11, w9, 65
+        cmp w11, 25
+        b.hi .cb_ok
+        add w9, w9, 32
+    .cb_ok:
+        cmp w8, w9
+        b.ne .next_line
+        add x7, x7, 1
+        b .cmp_lp
+    .next_line:
+        add x4, x4, 2
+        b .hdr_loop
+    .matched:
+        // Reject if immediately following line is an obs-fold continuation (SP/HTAB)
+        add x7, x4, 2
+        cmp x7, x1
+        b.hi .no_fold
+        ldrb w8, [x0, x7]
+        cmp w8, 32
+        b.eq .miss
+        cmp w8, 9
+        b.eq .miss
+    .no_fold:
+        add x5, x6, 1               // val_start = colon_pos + 1; x4 = val_end (eol)
+    .trim_l:
+        cmp x5, x4
+        b.hs .trim_r
+        ldrb w8, [x0, x5]
+        cmp w8, 32
+        b.eq .trim_l_adv
+        cmp w8, 9
+        b.ne .trim_r
+    .trim_l_adv:
+        add x5, x5, 1
+        b .trim_l
+    .trim_r:
+        cmp x4, x5
+        b.ls .ret_hit
+        sub x7, x4, 1
+        ldrb w8, [x0, x7]
+        cmp w8, 32
+        b.eq .trim_r_dec
+        cmp w8, 9
+        b.ne .ret_hit
+    .trim_r_dec:
+        mov x4, x7
+        b .trim_r
+    .ret_hit:
+        add x0, x0, x5
+        sub x1, x4, x5
+        ret
+    .miss:
+        mov x0, 0
+        mov x1, 0
+        ret
+
+    // http_build_ws_upgrade_response(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
+    align 4
+    http_build_ws_upgrade_response:
+        cbz x0, .fail
+        cbz x1, .fail
+        cmp x2, HTTP_WS_UPGRADE_LEN
+        b.lo .fail
+        mov x3, 0
+    .chk:
+        ldrb w4, [x0, x3]
+        cbz w4, .fail
+        cmp w4, 13
+        b.eq .fail
+        cmp w4, 10
+        b.eq .fail
+        add x3, x3, 1
+        cmp x3, 28
+        b.lo .chk
+        adr x5, _s_ws_up_pre
+        mov x3, 0
+    .cp1:
+        ldrb w4, [x5, x3]
+        strb w4, [x1, x3]
+        add x3, x3, 1
+        cmp x3, 97
+        b.lo .cp1
+        add x6, x1, 97
+        mov x3, 0
+    .cp2:
+        ldrb w4, [x0, x3]
+        strb w4, [x6, x3]
+        add x3, x3, 1
+        cmp x3, 28
+        b.lo .cp2
+        mov w4, 13
+        strb w4, [x1, 125]
+        strb w4, [x1, 127]
+        mov w4, 10
+        strb w4, [x1, 126]
+        strb w4, [x1, 128]
+        mov x0, HTTP_WS_UPGRADE_LEN
+        ret
+    .fail:
+        mov x0, -1
+        ret
 else
     assert 0
 end
@@ -1934,4 +2342,10 @@ _s_sp:      byte " ", 0
 _s_rq_mid:  byte " HTTP/1.1", 13, 10, "Host: ", 0
 _s_rq_post: byte 13, 10, "Content-Type: application/json", 13, 10, "Content-Length: ", 0
 _s_rq_end:  byte 13, 10, "User-Agent: kcurl/1.0", 13, 10, "Connection: close", 13, 10, 13, 10, 0
+_s_ws_up_pre:
+    byte "HTTP/1.1 101 Switching Protocols", 13, 10
+    byte "Upgrade: websocket", 13, 10
+    byte "Connection: Upgrade", 13, 10
+    byte "Sec-WebSocket-Accept: "
+assert $ - _s_ws_up_pre == 97
 end

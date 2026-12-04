@@ -7,6 +7,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/net/url.asm" as url
+import "std/net/http.asm" as http
 import "std/net/http_chunked.asm" as chunked
 import "std/net/ws.asm" as ws
 EOF
@@ -21,19 +22,20 @@ for abi in aapcs64 sysv_x64; do
 done
 
 # Layer 1 freestanding check: no OS imports, no svc/syscall/sys_trap instructions
-if grep -rnE 'import[[:space:]]+"std/(os|abi/linux)' std/net/url.asm std/net/http_chunked.asm std/net/ws.asm; then
+if grep -rnE 'import[[:space:]]+"std/(os|abi/linux)' std/net/url.asm std/net/http.asm std/net/http_chunked.asm std/net/ws.asm; then
     echo "FAIL: Layer 1 module imports OS/Linux module"
     exit 1
 fi
-if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/url.asm std/net/http_chunked.asm std/net/ws.asm; then
+if grep -rnE '(^|[[:space:]])(svc|syscall|sys_trap)([[:space:]]|$)' std/net/url.asm std/net/http.asm std/net/http_chunked.asm std/net/ws.asm; then
     echo "FAIL: Layer 1 module contains svc/syscall/sys_trap"
     exit 1
 fi
-echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64, and all 3 modules are 100% Layer 1 freestanding."
+echo "PASS: Import-only emits 0 bytes on both aapcs64 and sysv_x64, and all 4 modules are 100% Layer 1 freestanding."
 
 echo "=== 2. Dual-Arch Contract Verification (./kyogre check --target sysv_x64,aapcs64 --contracts) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 import "std/net/url.asm" as url
+import "std/net/http.asm" as http
 import "std/net/http_chunked.asm" as chunked
 import "std/net/ws.asm" as ws
 import "std/enc/codec.asm" as codec
@@ -47,6 +49,7 @@ emit codec.rodata
 emit ws.rodata
 emit codec.text
 emit url.text
+emit http.text
 emit chunked.text
 emit ws.text
 EOF
@@ -55,8 +58,8 @@ check_out=$(./kyogre check --target sysv_x64,aapcs64 --contracts "$TMP/check_all
 echo "$check_out"
 proven_x64=$(printf '%s\n' "$check_out" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
 proven_a64=$(printf '%s\n' "$check_out" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
-if [ "$proven_x64" -ne 18 ] || [ "$proven_a64" -ne 18 ]; then
-    echo "FAIL: expected 18 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
+if [ "$proven_x64" -ne 29 ] || [ "$proven_a64" -ne 29 ]; then
+    echo "FAIL: expected 29 PROVEN contracts on both targets (got sysv_x64=$proven_x64, aapcs64=$proven_a64)"
     exit 1
 fi
 if printf '%s\n' "$check_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
@@ -67,7 +70,7 @@ if [ "$(printf '%s\n' "$check_out" | grep -c '0 violated, 0 unproven, 0 findings
     echo "FAIL: expected '0 violated, 0 unproven, 0 findings' on BOTH targets"
     exit 1
 fi
-echo "PASS: 18/18 contracts PROVEN with 0 violations, 0 unproven, 0 findings on BOTH targets!"
+echo "PASS: 29/29 contracts PROVEN with 0 violations, 0 unproven, 0 findings on BOTH targets!"
 
 echo "=== 3. Freestanding W^X ELF64 Dual-Arch Runtime Test Suite ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
@@ -75,6 +78,7 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
 import "std/enc/codec.asm" as codec
 import "std/net/url.asm" as url
+import "std/net/http.asm" as http
 import "std/net/http_chunked.asm" as chunked
 import "std/net/ws.asm" as ws
 
@@ -176,8 +180,67 @@ s_ws_bad_frag_ctl: byte 0x09, 0x00
 s_ws_bad_big_ctl:  byte 0x89, 0x7E, 0x00, 0x7E
 s_ws_bad_msb64:    byte 0x82, 0x7F, 0x80, 0, 0, 0, 0, 0, 0, 0
 
+// ---- HTTP + WebSocket Upgrade Handshake Vectors ----
+s_http_ws_req:
+    byte "GET /chat HTTP/1.1", 13, 10
+    byte "Host: example.com:8080", 13, 10
+    byte "Upgrade: websocket", 13, 10
+    byte "Connection: Upgrade", 13, 10
+    byte "sec-websocket-key:  ", 9, "dGhlIHNhbXBsZSBub25jZQ==", 9, "  ", 13, 10
+    byte "X-Empty:  ", 9, 13, 10
+    byte "X-Dup: first", 13, 10
+    byte "X-Dup: second", 13, 10
+    byte 13, 10
+    byte "X-Body: fake", 13, 10
+s_http_ws_req_len = 193
+assert $ - s_http_ws_req == s_http_ws_req_len
+
+s_http_obs_fold:
+    byte "GET / HTTP/1.1", 13, 10
+    byte "X-Fold: a", 13, 10
+    byte " continued", 13, 10
+    byte 13, 10
+s_http_obs_fold_len = 41
+assert $ - s_http_obs_fold == s_http_obs_fold_len
+
+s_http_bare_lf:
+    byte "GET / HTTP/1.1", 13, 10
+    byte "X-Bad: 1", 10
+    byte "X-After: 2", 13, 10
+    byte 13, 10
+s_http_bare_lf_len = 39
+assert $ - s_http_bare_lf == s_http_bare_lf_len
+
+s_http_nocolon:
+    byte "GET / HTTP/1.1", 13, 10
+    byte "MalformedLine", 13, 10
+    byte "X-After: 2", 13, 10
+    byte 13, 10
+s_http_nocolon_len = 45
+assert $ - s_http_nocolon == s_http_nocolon_len
+
+s_hdr_ws_key:   byte "Sec-WebSocket-Key"
+s_hdr_ws_acc:   byte "sec-websocket-accept"
+s_hdr_host:     byte "HOST"
+s_hdr_host_val: byte "example.com:8080"
+s_hdr_upg:      byte "upgrade"
+s_hdr_upg_val:  byte "websocket"
+s_hdr_conn:     byte "CONNECTION"
+s_hdr_conn_val: byte "Upgrade"
+s_hdr_empty:    byte "x-empty"
+s_hdr_dup:      byte "x-dup"
+s_hdr_dup_val:  byte "first"
+s_hdr_body:     byte "X-Body"
+s_hdr_miss:     byte "X-Missing"
+s_hdr_fold:     byte "X-Fold"
+s_hdr_after:    byte "X-After"
+s_ws_akey_cr:   byte "s3pPLMBiTxaQ9k", 13, "GzzhZRbK+xOo="
+s_ws_akey_lf:   byte "s3pPLMBiTxaQ9k", 10, "GzzhZRbK+xOo="
+s_ws_akey_nul:  byte "s3pPLMBiTxaQ9k", 0,  "GzzhZRbK+xOo="
+
 emit codec.text
 emit url.text
+emit http.text
 emit chunked.text
 emit ws.text
 
@@ -982,6 +1045,366 @@ test_ws:
         ret
     end
 
+// ---- Test 4: HTTP Generic Header Lookup & 101 WebSocket Upgrade E2E ----
+contract test_http_ws
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 256
+    stack_net 0
+end
+test_http_ws:
+    do
+        let req @ abi.s0, resp @ abi.s1, buf1 @ abi.s2, buf2 @ abi.s3, hdr_end @ abi.s4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            addr.near @req, http_req_slot
+            addr.near @resp, http_resp_slot
+            addr.near @buf1, work_buf1
+            addr.near @buf2, work_buf2
+
+            // 4a. Parse HTTP/1.1 WebSocket upgrade request
+            addr.near @a0, s_http_ws_req
+            a1 = s_http_ws_req_len
+            a2 = req
+            invoke http.http_parse_request
+            if r0 ~= http.HTTP_OK then
+                a0 = 100
+                invoke fail
+            end
+            hdr_end = mem32[req + http.HttpRequest.hdr_end]
+
+            // 4b. Find mixed-case Sec-WebSocket-Key with SP/HTAB OWS on both ends
+            addr.near @a0, s_http_ws_req
+            a1 = hdr_end
+            addr.near @a2, s_hdr_ws_key
+            a3 = 17
+            invoke http.http_find_header
+            if r0 == 0 then
+                a0 = 101
+                invoke fail
+            end
+            if r1 ~= 24 then
+                a0 = 102
+                invoke fail
+            end
+
+            // 4c. Derive RFC 6455 Sec-WebSocket-Accept directly from found header span
+            a0 := r0
+            a1 := r1
+            a2 = buf1
+            a3 = 64
+            invoke ws.ws_accept_key
+            if r1 ~= 1 then
+                a0 = 103
+                invoke fail
+            end
+            if r0 ~= 28 then
+                a0 = 104
+                invoke fail
+            end
+
+            // 4d. Build 101 Switching Protocols upgrade response (exact cap=129 + canary)
+            t0 = 0x5A
+            mem8[buf2 + 129] = t0
+            a0 = buf1
+            a1 = buf2
+            a2 = 129
+            invoke http.http_build_ws_upgrade_response
+            if r0 ~= http.HTTP_WS_UPGRADE_LEN then
+                a0 = 105
+                invoke fail
+            end
+            t0 = mem8[buf2 + 129]
+            if t0 ~= 0x5A then
+                a0 = 106
+                invoke fail
+            end
+
+            // 4e. Round-trip built 101 response through http_parse_response + http_find_header
+            a0 = buf2
+            a1 = http.HTTP_WS_UPGRADE_LEN
+            a2 = resp
+            invoke http.http_parse_response
+            if r0 ~= http.HTTP_OK then
+                a0 = 107
+                invoke fail
+            end
+            t0 = mem32[resp + http.HttpResponse.status_code]
+            if t0 ~= 101 then
+                a0 = 108
+                invoke fail
+            end
+            t0 = mem32[resp + http.HttpResponse.hdr_end]
+            if t0 ~= 129 then
+                a0 = 109
+                invoke fail
+            end
+            t0 = mem32[resp + http.HttpResponse.body_len]
+            if t0 ~= 0 then
+                a0 = 110
+                invoke fail
+            end
+
+            // Verify Sec-WebSocket-Accept matches RFC 6455 vector
+            a0 = buf2
+            a1 = 129
+            addr.near @a2, s_hdr_ws_acc
+            a3 = 20
+            invoke http.http_find_header
+            if r0 == 0 then
+                a0 = 111
+                invoke fail
+            end
+            if r1 ~= 28 then
+                a0 = 112
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_ws_akey
+            a2 = 28
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 113
+                invoke fail
+            end
+
+            // Verify Upgrade & Connection headers on built response
+            a0 = buf2
+            a1 = 129
+            addr.near @a2, s_hdr_upg
+            a3 = 7
+            invoke http.http_find_header
+            if r1 ~= 9 then
+                a0 = 114
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_hdr_upg_val
+            a2 = 9
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 115
+                invoke fail
+            end
+
+            a0 = buf2
+            a1 = 129
+            addr.near @a2, s_hdr_conn
+            a3 = 10
+            invoke http.http_find_header
+            if r1 ~= 7 then
+                a0 = 116
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_hdr_conn_val
+            a2 = 7
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 117
+                invoke fail
+            end
+
+            // 4f. Header lookup edge cases: colon in value, empty value (non-NULL,0), duplicate first, body barrier, miss
+            addr.near @a0, s_http_ws_req
+            a1 = s_http_ws_req_len
+            addr.near @a2, s_hdr_host
+            a3 = 4
+            invoke http.http_find_header
+            if r1 ~= 16 then
+                a0 = 118
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_hdr_host_val
+            a2 = 16
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 119
+                invoke fail
+            end
+
+            // Present empty header -> (non-NULL, 0)
+            addr.near @a0, s_http_ws_req
+            a1 = s_http_ws_req_len
+            addr.near @a2, s_hdr_empty
+            a3 = 7
+            invoke http.http_find_header
+            if r0 == 0 then
+                a0 = 120
+                invoke fail
+            end
+            if r1 ~= 0 then
+                a0 = 121
+                invoke fail
+            end
+
+            // Duplicate header returns first occurrence ("first")
+            addr.near @a0, s_http_ws_req
+            a1 = s_http_ws_req_len
+            addr.near @a2, s_hdr_dup
+            a3 = 5
+            invoke http.http_find_header
+            if r1 ~= 5 then
+                a0 = 122
+                invoke fail
+            end
+            a0 := r0
+            addr.near @a1, s_hdr_dup_val
+            a2 = 5
+            invoke memeq
+            if r0 ~= 1 then
+                a0 = 123
+                invoke fail
+            end
+
+            // Header-like line in body after \r\n\r\n must NOT match
+            addr.near @a0, s_http_ws_req
+            a1 = s_http_ws_req_len
+            addr.near @a2, s_hdr_body
+            a3 = 6
+            invoke http.http_find_header
+            if r0 ~= 0 then
+                a0 = 124
+                invoke fail
+            end
+            if r1 ~= 0 then
+                a0 = 125
+                invoke fail
+            end
+
+            // Missing header -> (0, 0)
+            addr.near @a0, s_http_ws_req
+            a1 = hdr_end
+            addr.near @a2, s_hdr_miss
+            a3 = 9
+            invoke http.http_find_header
+            if r0 ~= 0 then
+                a0 = 126
+                invoke fail
+            end
+
+            // obs-fold continuation rejected -> (0, 0)
+            addr.near @a0, s_http_obs_fold
+            a1 = s_http_obs_fold_len
+            addr.near @a2, s_hdr_fold
+            a3 = 6
+            invoke http.http_find_header
+            if r0 ~= 0 then
+                a0 = 127
+                invoke fail
+            end
+
+            // Bare LF before target rejected -> (0, 0)
+            addr.near @a0, s_http_bare_lf
+            a1 = s_http_bare_lf_len
+            addr.near @a2, s_hdr_after
+            a3 = 7
+            invoke http.http_find_header
+            if r0 ~= 0 then
+                a0 = 128
+                invoke fail
+            end
+
+            // Malformed no-colon line before target rejected -> (0, 0)
+            addr.near @a0, s_http_nocolon
+            a1 = s_http_nocolon_len
+            addr.near @a2, s_hdr_after
+            a3 = 7
+            invoke http.http_find_header
+            if r0 ~= 0 then
+                a0 = 129
+                invoke fail
+            end
+
+            // NULL / zero-length inputs -> (0, 0)
+            a0 = 0
+            a1 = 10
+            addr.near @a2, s_hdr_host
+            a3 = 4
+            invoke http.http_find_header
+            if r0 ~= 0 then
+                a0 = 130
+                invoke fail
+            end
+
+            // 4g. Builder negative & injection checks: cap=128, NULL ptrs, CR/LF/NUL in accept_key
+            t0 = 0xCC
+            mem8[buf2] = t0
+            a0 = buf1
+            a1 = buf2
+            a2 = 128
+            invoke http.http_build_ws_upgrade_response
+            t0 = -1
+            if r0 ~= t0 then
+                a0 = 131
+                invoke fail
+            end
+            t0 = mem8[buf2]
+            if t0 ~= 0xCC then
+                a0 = 132
+                invoke fail
+            end
+
+            a0 = 0
+            a1 = buf2
+            a2 = 256
+            invoke http.http_build_ws_upgrade_response
+            t0 = -1
+            if r0 ~= t0 then
+                a0 = 133
+                invoke fail
+            end
+
+            a0 = buf1
+            a1 = 0
+            a2 = 256
+            invoke http.http_build_ws_upgrade_response
+            t0 = -1
+            if r0 ~= t0 then
+                a0 = 134
+                invoke fail
+            end
+
+            addr.near @a0, s_ws_akey_cr
+            a1 = buf2
+            a2 = 256
+            invoke http.http_build_ws_upgrade_response
+            t0 = -1
+            if r0 ~= t0 then
+                a0 = 135
+                invoke fail
+            end
+
+            addr.near @a0, s_ws_akey_lf
+            a1 = buf2
+            a2 = 256
+            invoke http.http_build_ws_upgrade_response
+            t0 = -1
+            if r0 ~= t0 then
+                a0 = 136
+                invoke fail
+            end
+
+            addr.near @a0, s_ws_akey_nul
+            a1 = buf2
+            a2 = 256
+            invoke http.http_build_ws_upgrade_response
+            t0 = -1
+            if r0 ~= t0 then
+                a0 = 137
+                invoke fail
+            end
+
+            r0 = 0
+        end
+        ret
+    end
+
 // Entry point
 _start:
     do
@@ -1006,6 +1429,12 @@ _start:
                 invoke fail
             end
 
+            invoke test_http_ws
+            if r0 ~= 0 then
+                a0 := r0
+                invoke fail
+            end
+
             a0 = 0
             invoke fail
         end
@@ -1021,6 +1450,8 @@ align 16
 url_out:        fill 48, 0
 chunk_dec:      fill 24, 0
 ws_frame:       fill 24, 0
+http_req_slot:  fill 80, 0
+http_resp_slot: fill 40, 0
 consumed_slot:  fill 8, 0
 work_buf1:      fill 512, 0
 work_buf2:      fill 512, 0
