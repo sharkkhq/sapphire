@@ -10,6 +10,86 @@ DEFLATE_SCRATCH_BYTES = 8192        // Caller-owned scratch (8-byte aligned)
 DEFLATE_HASH_BITS     = 11
 DEFLATE_HASH_SIZE     = 1 << DEFLATE_HASH_BITS
 
+// Streaming inflate status codes & window constants
+DEFLATE_STREAM_DONE     = 0
+DEFLATE_STREAM_NEED_IN  = 1
+DEFLATE_STREAM_NEED_OUT = 2
+DEFLATE_STREAM_ERR      = -1
+DEFLATE_WINDOW_BYTES    = 32768
+DEFLATE_WINDOW_MASK     = 32767
+
+// Internal streaming inflate states
+_DS_ST_ZLIB_HDR     = 0
+_DS_ST_BLOCK_HDR    = 1
+_DS_ST_STORED_HDR   = 2
+_DS_ST_STORED_DATA  = 3
+_DS_ST_DYN_HDR      = 4
+_DS_ST_DYN_CL_LENS  = 5
+_DS_ST_DYN_LENS_SYM = 6
+_DS_ST_DYN_LENS_RLE = 7
+_DS_ST_LIT_SYM      = 8
+_DS_ST_LIT_EMIT     = 9
+_DS_ST_LEN_EXTRA    = 10
+_DS_ST_DIST_SYM     = 11
+_DS_ST_DIST_EXTRA   = 12
+_DS_ST_MATCH_COPY   = 13
+_DS_ST_ZLIB_TRAILER = 14
+_DS_ST_DONE         = 15
+_DS_ST_ERR          = 16
+
+struct DeflateStream, layout=c
+    win:           u64              // +0    caller-owned 32 KiB circular window
+    total_in:      u64              // +8    total input bytes consumed
+    total_out:     u64              // +16   total output bytes produced
+    bitbuf:        u64              // +24   bit reservoir
+    bitcnt:        u32              // +32   valid bits in bitbuf (0..15)
+    state:         u32              // +36   internal state machine state
+    win_pos:       u32              // +40   next write index in 32 KiB window
+    win_filled:    u32              // +44   valid bytes in window (saturates at 32768)
+    stored_len:    u32              // +48   remaining bytes in stored block
+    hdr_acc:       u32              // +52   multi-byte header/trailer accumulator
+    hdr_bytes:     u32              // +56   bytes accumulated in hdr_acc
+    mode:          u32              // +60   0 = raw DEFLATE, 1 = zlib
+    adler32:       u32              // +64   running Adler-32 checksum (zlib mode)
+    window_limit:  u32              // +68   32768 for raw, 1 << (CINFO + 8) for zlib
+    bfinal:        u8               // +72   1 if current block is final
+    pending_lit:   u8               // +73   buffered literal awaiting output space
+    rle_sym:       u8               // +74   active RLE symbol (16/17/18)
+    extra_bits:    u8               // +75   extra bit count for len/dist
+    hlit:          u16              // +76   number of lit/len code lengths (257..286)
+    hdist:         u16              // +78   number of dist code lengths (1..32)
+    hclen:         u16              // +80   number of CL code lengths (4..19)
+    cl_idx:        u16              // +82   cursor in CL / lit+dist length decode
+    match_len:     u16              // +84   remaining bytes in active LZ77 match
+    match_dist:    u16              // +86   distance of active LZ77 match
+    hd_code:       u16              // +88   in-progress Huffman code accumulator
+    hd_first:      u16              // +90   in-progress Huffman first code
+    hd_index:      u16              // +92   in-progress Huffman symbol index
+    hd_len:        u16              // +94   in-progress Huffman bit length (0 = idle)
+    has_dist_tree: u8               // +96   1 if dist_huff is non-empty
+    _pad:          u8[7]            // +97   padding to 8-byte align tables
+    lengths:       u8[320]          // +104  temporary code lengths array
+    cl_huff:       u16[36]          // +424  count[16] + sym[19] (8-byte aligned)
+    lit_huff:      u16[304]         // +496  count[16] + sym[288] (8-byte aligned)
+    dist_huff:     u16[48]          // +1104 count[16] + sym[32] (8-byte aligned)
+end
+assert DeflateStream.SIZE == 1200
+assert DeflateStream.ALIGN == 8
+assert DeflateStream.win == 0
+assert DeflateStream.total_in == 8
+assert DeflateStream.total_out == 16
+assert DeflateStream.bitbuf == 24
+assert DeflateStream.bitcnt == 32
+assert DeflateStream.state == 36
+assert DeflateStream.mode == 60
+assert DeflateStream.adler32 == 64
+assert DeflateStream.window_limit == 68
+assert DeflateStream.has_dist_tree == 96
+assert DeflateStream.lengths == 104
+assert DeflateStream.cl_huff == 424
+assert DeflateStream.lit_huff == 496
+assert DeflateStream.dist_huff == 1104
+
 // Inflate scratch layout (within caller-provided 8192-byte scratch)
 INF_ST_SRC_PTR  = 0
 INF_ST_SRC_END  = 8
@@ -87,7 +167,66 @@ contract zlib_compress
     stack_net 0
 end
 
+// hydro: function deflate_stream_init(st: *DeflateStream, win32k: *u8): bool
+contract deflate_stream_init
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function zlib_stream_init(st: *DeflateStream, win32k: *u8): bool
+contract zlib_stream_init
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function deflate_stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize): (usize, i64)
+contract deflate_stream_step
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 256
+    stack_net 0
+end
+
 // ---- Internal Helper Contracts ----
+
+contract _ds_init
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _ds_read_bits
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract _ds_huff_decode
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract _ds_huff_validate
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 
 contract _read_bits
     inputs    abi.arg0, abi.arg1
@@ -1514,6 +1653,1269 @@ zlib_compress:
             r0 = 0
             r1 = 0
         .zc_done:
+        end
+        ret
+    end
+
+// ---- Streaming Chunked Inflate ----
+
+// _ds_init(st: *DeflateStream, win32k: *u8, mode: u64) -> bool
+_ds_init:
+    do
+        let st @ abi.arg0, win @ abi.arg1, mode @ abi.arg2, idx @ abi.arg3
+        let t0 @ abi.t0, r0 @ abi.ret0
+
+        if st == 0 then
+            r0 = 0
+            ret
+        end
+        if win == 0 then
+            r0 = 0
+            ret
+        end
+
+        // Zero header fields (bytes 0..103 = 13 qwords) so dirty storage is safe
+        t0 = 0
+        idx = 0
+        while idx <u 104 do
+            mem64[st + idx] = t0
+            idx += 8
+        end
+
+        mem64[st + DeflateStream.win] = win
+        t0 = DEFLATE_WINDOW_BYTES
+        mem32[st + DeflateStream.window_limit] = t0:32
+        t0 = 1
+        mem32[st + DeflateStream.adler32] = t0:32
+        mem32[st + DeflateStream.mode] = mode:32
+        if mode == 0 then
+            t0 = _DS_ST_BLOCK_HDR
+        else
+            t0 = _DS_ST_ZLIB_HDR
+        end
+        mem32[st + DeflateStream.state] = t0:32
+
+        r0 = 1
+        ret
+    end
+
+// deflate_stream_init(st: *DeflateStream, win32k: *u8) -> bool
+deflate_stream_init:
+    do
+        let a2 @ abi.arg2
+        a2 = 0
+        tail_invoke _ds_init
+    end
+
+// zlib_stream_init(st: *DeflateStream, win32k: *u8) -> bool
+zlib_stream_init:
+    do
+        let a2 @ abi.arg2
+        a2 = 1
+        tail_invoke _ds_init
+    end
+
+// _ds_read_bits(st: *DeflateStream, src_cur: *const u8, src_end: *const u8, nbits: usize) -> (new_src_cur, val_or_neg1)
+_ds_read_bits:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, end_p @ abi.arg2, n @ abi.arg3
+        let bb @ abi.arg4, bc @ abi.arg5
+        let t0 @ abi.t0
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_st @ abi.s0, s_src @ abi.s1
+
+        frame save abi.s0, abi.s1
+            s_st = a0
+            s_src = a1
+            bb = mem64[s_st + DeflateStream.bitbuf]
+            bc = mem32[s_st + DeflateStream.bitcnt]
+
+            while bc <u n do
+                if s_src >=u end_p then
+                    mem64[s_st + DeflateStream.bitbuf] = bb
+                    mem32[s_st + DeflateStream.bitcnt] = bc:32
+                    r0 = s_src
+                    r1 = -1
+                    goto .drb_done
+                end
+                a0 = mem8[s_src]
+                s_src += 1
+                t0 = bc
+                while t0 ~= 0 do
+                    a0 <<= 1
+                    t0 -= 1
+                end
+                bb |= a0
+                bc += 8
+            end
+
+            a0 = 0                      // val
+            a1 = 1                      // mask
+            while n ~= 0 do
+                t0 = bb
+                t0 &= 1
+                if t0 ~= 0 then
+                    a0 |= a1
+                end
+                bb >>= 1
+                bc -= 1
+                a1 <<= 1
+                n -= 1
+            end
+
+            mem64[s_st + DeflateStream.bitbuf] = bb
+            mem32[s_st + DeflateStream.bitcnt] = bc:32
+            t0 = a0
+            r0 = s_src
+            r1 = t0
+        .drb_done:
+        end
+        ret
+    end
+
+// _ds_huff_decode(st: *DeflateStream, huff: *const u16, src_cur: *const u8, src_end: *const u8) -> (new_src_cur, sym_or_neg)
+// Returns: ret1 >= 0 -> symbol, ret1 == -1 -> NEED_IN, ret1 == -2 -> ERR
+_ds_huff_decode:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, code @ abi.arg2, first @ abi.arg3
+        let index @ abi.arg4, len @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_st @ abi.s0, s_huff @ abi.s1, s_src @ abi.s2, s_end @ abi.s3, s_bb @ abi.s4, s_bc @ abi.s5
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5
+            s_st = a0
+            s_huff = a1
+            s_src = code
+            s_end = first
+            s_bb = mem64[s_st + DeflateStream.bitbuf]
+            s_bc = mem32[s_st + DeflateStream.bitcnt]
+
+            len = mem16[s_st + DeflateStream.hd_len]
+            if len == 0 then
+                code = 0
+                first = 0
+                index = 0
+                len = 1
+            else
+                code = mem16[s_st + DeflateStream.hd_code]
+                first = mem16[s_st + DeflateStream.hd_first]
+                index = mem16[s_st + DeflateStream.hd_index]
+            end
+
+            while len <=u 15 do
+                if s_bc == 0 then
+                    if s_src >=u s_end then
+                        mem64[s_st + DeflateStream.bitbuf] = s_bb
+                        mem32[s_st + DeflateStream.bitcnt] = s_bc:32
+                        mem16[s_st + DeflateStream.hd_code] = code:32
+                        mem16[s_st + DeflateStream.hd_first] = first:32
+                        mem16[s_st + DeflateStream.hd_index] = index:32
+                        mem16[s_st + DeflateStream.hd_len] = len:32
+                        r0 = s_src
+                        r1 = -1
+                        goto .dhd_done
+                    end
+                    s_bb = mem8[s_src]
+                    s_src += 1
+                    s_bc = 8
+                end
+                t0 = s_bb
+                t0 &= 1
+                s_bb >>= 1
+                s_bc -= 1
+                code |= t0
+
+                t0 = mem16[s_huff + len * 2]
+                t1 = code
+                t1 -= first
+                if t1 <u t0 then
+                    index += t1
+                    t0 = s_huff
+                    t0 += 32
+                    t1 = mem16[t0 + index * 2]
+                    mem64[s_st + DeflateStream.bitbuf] = s_bb
+                    mem32[s_st + DeflateStream.bitcnt] = s_bc:32
+                    t0 = 0
+                    mem16[s_st + DeflateStream.hd_len] = t0:32
+                    r0 = s_src
+                    r1 = t1
+                    goto .dhd_done
+                end
+
+                index += t0
+                first += t0
+                first <<= 1
+                code <<= 1
+                len += 1
+            end
+
+            t0 = 0
+            mem16[s_st + DeflateStream.hd_len] = t0:32
+            r0 = s_src
+            r1 = -2
+        .dhd_done:
+        end
+        ret
+    end
+
+// _ds_huff_validate(huff: *const u16, allow_mode: usize) -> u64
+// allow_mode: 0 = CL (complete & non-empty), 1 = lit (complete or single 1-bit), 2 = dist (complete, single 1-bit, or empty)
+// Returns: 0 = invalid, 1 = valid non-empty, 2 = valid empty (only when allow_mode == 2)
+_ds_huff_validate:
+    do
+        let huff @ abi.arg0, mode @ abi.arg1
+        let left @ abi.arg2, total @ abi.arg3, len @ abi.arg4
+        let cnt @ abi.t0
+        let r0 @ abi.ret0
+
+        left = 1
+        total = 0
+        len = 1
+        while len <=u 15 do
+            left <<= 1
+            cnt = mem16[huff + len * 2]
+            total += cnt
+            left -= cnt
+            len += 1
+        end
+
+        if left == 0 then
+            r0 = 1
+            ret
+        end
+        if mode == 0 then
+            r0 = 0
+            ret
+        end
+        if total == 0 then
+            if mode == 2 then
+                r0 = 2
+                ret
+            end
+            r0 = 0
+            ret
+        end
+        if total == 1 then
+            cnt = mem16[huff + 2]       // count[1]
+            if cnt == 1 then
+                r0 = 1
+                ret
+            end
+        end
+        r0 = 0
+        ret
+    end
+
+// deflate_stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize) -> (usize, i64)
+deflate_stream_step:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s_st @ abi.s0, s_src @ abi.s1, s_src_end @ abi.s2, s_dst @ abi.s3, s_dst_end @ abi.s4, s_win @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(src_base: u64, dst_base: u64, out_cons: u64, dst_hashed: u64, ret_status: u64, offs: u16[16]), align 16
+            // 1. Reject NULL st
+            if a0 == 0 then
+                if a5 ~= 0 then
+                    t0 = 0
+                    mem64[a5] = t0
+                end
+                r0 = 0
+                r1 = DEFLATE_STREAM_ERR
+                goto .ds_raw_ret
+            end
+
+            s_st = a0
+            mem64[stack + frame.out_cons] = a5
+
+            // 2. Check sticky terminal states FIRST
+            t0 = mem32[s_st + DeflateStream.state]
+            if t0 == _DS_ST_DONE then
+                if a5 ~= 0 then
+                    t1 = 0
+                    mem64[a5] = t1
+                end
+                r0 = 0
+                r1 = DEFLATE_STREAM_DONE
+                goto .ds_raw_ret
+            end
+            if t0 == _DS_ST_ERR then
+                if a5 ~= 0 then
+                    t1 = 0
+                    mem64[a5] = t1
+                end
+                r0 = 0
+                r1 = DEFLATE_STREAM_ERR
+                goto .ds_raw_ret
+            end
+
+            // 3. Validate src/dst/win pointers and range wraparound
+            if a2 ~= 0 then
+                if a1 == 0 then
+                    goto .ds_arg_err
+                end
+            end
+            if a4 ~= 0 then
+                if a3 == 0 then
+                    goto .ds_arg_err
+                end
+            end
+            s_win = mem64[s_st + DeflateStream.win]
+            if s_win == 0 then
+                goto .ds_arg_err
+            end
+            t0 = a1
+            t0 += a2
+            if t0 <u a1 then
+                goto .ds_arg_err
+            end
+            t1 = a3
+            t1 += a4
+            if t1 <u a3 then
+                goto .ds_arg_err
+            end
+
+            s_src = a1
+            s_src_end = t0
+            s_dst = a3
+            s_dst_end = t1
+            mem64[stack + frame.src_base] = a1
+            mem64[stack + frame.dst_base] = a3
+            t0 = 0
+            mem64[stack + frame.dst_hashed] = t0
+
+        // ---- Main State Machine Dispatch ----
+        .ds_dispatch:
+            t0 = mem32[s_st + DeflateStream.state]
+            if t0 == _DS_ST_LIT_SYM then
+                goto .ds_st_lit_sym
+            end
+            if t0 == _DS_ST_MATCH_COPY then
+                goto .ds_st_match_copy
+            end
+            if t0 == _DS_ST_LIT_EMIT then
+                goto .ds_st_lit_emit
+            end
+            if t0 == _DS_ST_LEN_EXTRA then
+                goto .ds_st_len_extra
+            end
+            if t0 == _DS_ST_DIST_SYM then
+                goto .ds_st_dist_sym
+            end
+            if t0 == _DS_ST_DIST_EXTRA then
+                goto .ds_st_dist_extra
+            end
+            if t0 == _DS_ST_BLOCK_HDR then
+                goto .ds_st_block_hdr
+            end
+            if t0 == _DS_ST_STORED_HDR then
+                goto .ds_st_stored_hdr
+            end
+            if t0 == _DS_ST_STORED_DATA then
+                goto .ds_st_stored_data
+            end
+            if t0 == _DS_ST_DYN_HDR then
+                goto .ds_st_dyn_hdr
+            end
+            if t0 == _DS_ST_DYN_CL_LENS then
+                goto .ds_st_dyn_cl_lens
+            end
+            if t0 == _DS_ST_DYN_LENS_SYM then
+                goto .ds_st_dyn_lens_sym
+            end
+            if t0 == _DS_ST_DYN_LENS_RLE then
+                goto .ds_st_dyn_lens_rle
+            end
+            if t0 == _DS_ST_ZLIB_HDR then
+                goto .ds_st_zlib_hdr
+            end
+            if t0 == _DS_ST_ZLIB_TRAILER then
+                goto .ds_st_zlib_trailer
+            end
+            goto .ds_err
+
+        // ---- _DS_ST_ZLIB_HDR: 2-byte RFC 1950 header ----
+        .ds_st_zlib_hdr:
+            a0 = mem32[s_st + DeflateStream.hdr_bytes]
+            a1 = mem32[s_st + DeflateStream.hdr_acc]
+            while a0 <u 2 do
+                if s_src >=u s_src_end then
+                    mem32[s_st + DeflateStream.hdr_bytes] = a0:32
+                    mem32[s_st + DeflateStream.hdr_acc] = a1:32
+                    goto .ds_need_in
+                end
+                t0 = mem8[s_src]
+                s_src += 1
+                if a0 == 0 then
+                    a1 = t0
+                else
+                    t0 <<= 8
+                    a1 |= t0
+                end
+                a0 += 1
+            end
+            // a1 = (FLG << 8) | CMF
+            a2 = a1
+            a2 &= 0xff                  // cmf
+            a3 = a1
+            a3 >>= 8
+            a3 &= 0xff                  // flg
+            // Check CM == 8
+            t0 = a2
+            t0 &= 15
+            if t0 ~= 8 then
+                goto .ds_err
+            end
+            // Check CINFO <= 7
+            a4 = a2
+            a4 >>= 4
+            if a4 >u 7 then
+                goto .ds_err
+            end
+            // Reject FDICT (bit 5 of FLG)
+            t0 = a3
+            t0 &= 0x20
+            if t0 ~= 0 then
+                goto .ds_err
+            end
+            // Check (CMF * 256 + FLG) % 31 == 0
+            a5 = a2
+            a5 <<= 8
+            a5 |= a3
+            while a5 >=u 3968 do
+                a5 -= 3968
+            end
+            while a5 >=u 496 do
+                a5 -= 496
+            end
+            while a5 >=u 31 do
+                a5 -= 31
+            end
+            if a5 ~= 0 then
+                goto .ds_err
+            end
+            // window_limit = 1 << (CINFO + 8)
+            t0 = 256
+            while a4 ~= 0 do
+                t0 <<= 1
+                a4 -= 1
+            end
+            mem32[s_st + DeflateStream.window_limit] = t0:32
+            t0 = 0
+            mem32[s_st + DeflateStream.hdr_bytes] = t0:32
+            mem32[s_st + DeflateStream.hdr_acc] = t0:32
+            t0 = _DS_ST_BLOCK_HDR
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_dispatch
+
+        // ---- _DS_ST_BLOCK_HDR: 3-bit BFINAL + BTYPE ----
+        .ds_st_block_hdr:
+            a0 = s_st
+            a1 = s_src
+            a2 = s_src_end
+            a3 = 3
+            invoke _ds_read_bits
+            s_src = r0
+            if r1 <s 0 then
+                goto .ds_need_in
+            end
+            t0 = r1
+            t0 &= 1
+            mem8[s_st + DeflateStream.bfinal] = t0:32
+            t1 = r1
+            t1 >>= 1
+            if t1 == 0 then
+                // BTYPE=0: discard remaining padding bits (<= 7)
+                t0 = 0
+                mem64[s_st + DeflateStream.bitbuf] = t0
+                mem32[s_st + DeflateStream.bitcnt] = t0:32
+                mem32[s_st + DeflateStream.hdr_acc] = t0:32
+                mem32[s_st + DeflateStream.hdr_bytes] = t0:32
+                t0 = _DS_ST_STORED_HDR
+                mem32[s_st + DeflateStream.state] = t0:32
+                goto .ds_st_stored_hdr
+            end
+            if t1 == 1 then
+                // BTYPE=1: Fixed Huffman tables
+                a0 = s_st
+                a0 += DeflateStream.lengths
+                a1 = 0
+                t0 = 8
+                while a1 <u 144 do
+                    mem8[a0 + a1] = t0:32
+                    a1 += 1
+                end
+                t0 = 9
+                while a1 <u 256 do
+                    mem8[a0 + a1] = t0:32
+                    a1 += 1
+                end
+                t0 = 7
+                while a1 <u 280 do
+                    mem8[a0 + a1] = t0:32
+                    a1 += 1
+                end
+                t0 = 8
+                while a1 <u 288 do
+                    mem8[a0 + a1] = t0:32
+                    a1 += 1
+                end
+                a0 = s_st
+                a0 += DeflateStream.lit_huff
+                a1 = s_st
+                a1 += DeflateStream.lengths
+                a2 = 288
+                addr_stack @a3, frame.offs
+                invoke _huff_build
+                if r0 == 0 then
+                    goto .ds_err
+                end
+
+                a0 = s_st
+                a0 += DeflateStream.lengths
+                a1 = 0
+                t0 = 5
+                while a1 <u 32 do
+                    mem8[a0 + a1] = t0:32
+                    a1 += 1
+                end
+                a0 = s_st
+                a0 += DeflateStream.dist_huff
+                a1 = s_st
+                a1 += DeflateStream.lengths
+                a2 = 32
+                addr_stack @a3, frame.offs
+                invoke _huff_build
+                if r0 == 0 then
+                    goto .ds_err
+                end
+
+                t0 = 1
+                mem8[s_st + DeflateStream.has_dist_tree] = t0:32
+                t0 = 0
+                mem16[s_st + DeflateStream.hd_len] = t0:32
+                t0 = _DS_ST_LIT_SYM
+                mem32[s_st + DeflateStream.state] = t0:32
+                goto .ds_st_lit_sym
+            end
+            if t1 == 2 then
+                t0 = _DS_ST_DYN_HDR
+                mem32[s_st + DeflateStream.state] = t0:32
+                goto .ds_st_dyn_hdr
+            end
+            // BTYPE=3 is invalid
+            goto .ds_err
+
+        // ---- _DS_ST_STORED_HDR: 4-byte LE LEN + NLEN ----
+        .ds_st_stored_hdr:
+            a0 = mem32[s_st + DeflateStream.hdr_bytes]
+            a1 = mem32[s_st + DeflateStream.hdr_acc]
+            while a0 <u 4 do
+                if s_src >=u s_src_end then
+                    mem32[s_st + DeflateStream.hdr_bytes] = a0:32
+                    mem32[s_st + DeflateStream.hdr_acc] = a1:32
+                    goto .ds_need_in
+                end
+                t0 = mem8[s_src]
+                s_src += 1
+                t1 = a0
+                while t1 ~= 0 do
+                    t0 <<= 8
+                    t1 -= 1
+                end
+                a1 |= t0
+                a0 += 1
+            end
+            a2 = a1
+            a2 &= 0xffff                // LEN
+            a3 = a1
+            a3 >>= 16
+            a3 &= 0xffff                // NLEN
+            t0 = a2
+            t0 ~= a3
+            t1 = 0xffff
+            if t0 ~= t1 then
+                goto .ds_err
+            end
+            mem32[s_st + DeflateStream.stored_len] = a2:32
+            t0 = 0
+            mem32[s_st + DeflateStream.hdr_bytes] = t0:32
+            mem32[s_st + DeflateStream.hdr_acc] = t0:32
+            if a2 == 0 then
+                goto .ds_block_done
+            end
+            t0 = _DS_ST_STORED_DATA
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_stored_data
+
+        // ---- _DS_ST_STORED_DATA: stream stored_len raw bytes ----
+        .ds_st_stored_data:
+            a0 = mem32[s_st + DeflateStream.stored_len]
+            a1 = mem32[s_st + DeflateStream.win_pos]
+            a2 = mem32[s_st + DeflateStream.win_filled]
+            a3 = DEFLATE_WINDOW_BYTES
+            while a0 ~= 0 do
+                if s_src >=u s_src_end then
+                    mem32[s_st + DeflateStream.stored_len] = a0:32
+                    mem32[s_st + DeflateStream.win_pos] = a1:32
+                    mem32[s_st + DeflateStream.win_filled] = a2:32
+                    goto .ds_need_in
+                end
+                if s_dst >=u s_dst_end then
+                    mem32[s_st + DeflateStream.stored_len] = a0:32
+                    mem32[s_st + DeflateStream.win_pos] = a1:32
+                    mem32[s_st + DeflateStream.win_filled] = a2:32
+                    goto .ds_need_out
+                end
+                t0 = mem8[s_src]
+                s_src += 1
+                mem8[s_dst] = t0:32
+                s_dst += 1
+                mem8[s_win + a1] = t0:32
+                a1 += 1
+                a1 &= DEFLATE_WINDOW_MASK
+                if a2 <u a3 then
+                    a2 += 1
+                end
+                a0 -= 1
+            end
+            mem32[s_st + DeflateStream.stored_len] = a0:32
+            mem32[s_st + DeflateStream.win_pos] = a1:32
+            mem32[s_st + DeflateStream.win_filled] = a2:32
+            goto .ds_block_done
+
+        // ---- _DS_ST_DYN_HDR: 14-bit HLIT(5) + HDIST(5) + HCLEN(4) ----
+        .ds_st_dyn_hdr:
+            a0 = s_st
+            a1 = s_src
+            a2 = s_src_end
+            a3 = 14
+            invoke _ds_read_bits
+            s_src = r0
+            if r1 <s 0 then
+                goto .ds_need_in
+            end
+            t0 = r1
+            t0 &= 31
+            t0 += 257
+            if t0 >u 286 then
+                goto .ds_err
+            end
+            mem16[s_st + DeflateStream.hlit] = t0:32
+
+            t0 = r1
+            t0 >>= 5
+            t0 &= 31
+            t0 += 1
+            if t0 >u 32 then
+                goto .ds_err
+            end
+            mem16[s_st + DeflateStream.hdist] = t0:32
+
+            t0 = r1
+            t0 >>= 10
+            t0 &= 15
+            t0 += 4
+            mem16[s_st + DeflateStream.hclen] = t0:32
+
+            t0 = 0
+            mem16[s_st + DeflateStream.cl_idx] = t0:32
+            // Zero lengths[0..23] (covers 0..18)
+            a0 = s_st
+            a0 += DeflateStream.lengths
+            mem64[a0 + 0] = t0
+            mem64[a0 + 8] = t0
+            mem64[a0 + 16] = t0
+
+            t0 = _DS_ST_DYN_CL_LENS
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_dyn_cl_lens
+
+        // ---- _DS_ST_DYN_CL_LENS: hclen * 3-bit CL lengths + build CL tree ----
+        .ds_st_dyn_cl_lens:
+        .ds_cl_loop:
+            t0 = mem16[s_st + DeflateStream.cl_idx]
+            t1 = mem16[s_st + DeflateStream.hclen]
+            if t0 >=u t1 then
+                goto .ds_cl_build
+            end
+            a0 = s_st
+            a1 = s_src
+            a2 = s_src_end
+            a3 = 3
+            invoke _ds_read_bits
+            s_src = r0
+            if r1 <s 0 then
+                goto .ds_need_in
+            end
+            t0 = mem16[s_st + DeflateStream.cl_idx]
+            addr.near @a4, _cl_order
+            t1 = mem8[a4 + t0]
+            a3 = s_st
+            a3 += DeflateStream.lengths
+            mem8[a3 + t1] = r1:32
+            t0 += 1
+            mem16[s_st + DeflateStream.cl_idx] = t0:32
+            goto .ds_cl_loop
+
+        .ds_cl_build:
+            a0 = s_st
+            a0 += DeflateStream.cl_huff
+            a1 = s_st
+            a1 += DeflateStream.lengths
+            a2 = 19
+            addr_stack @a3, frame.offs
+            invoke _huff_build
+            if r0 == 0 then
+                goto .ds_err
+            end
+            a0 = s_st
+            a0 += DeflateStream.cl_huff
+            a1 = 0                      // CL tree must be complete & non-empty
+            invoke _ds_huff_validate
+            if r0 == 0 then
+                goto .ds_err
+            end
+            t0 = 0
+            mem16[s_st + DeflateStream.cl_idx] = t0:32
+            mem16[s_st + DeflateStream.hd_len] = t0:32
+            t0 = _DS_ST_DYN_LENS_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_dyn_lens_sym
+
+        // ---- _DS_ST_DYN_LENS_SYM: decode hlit + hdist code lengths ----
+        .ds_st_dyn_lens_sym:
+        .ds_dl_loop:
+            t0 = mem16[s_st + DeflateStream.cl_idx]
+            t1 = mem16[s_st + DeflateStream.hlit]
+            a2 = mem16[s_st + DeflateStream.hdist]
+            t1 += a2
+            if t0 >=u t1 then
+                goto .ds_dl_build_trees
+            end
+            a0 = s_st
+            a1 = s_st
+            a1 += DeflateStream.cl_huff
+            a2 = s_src
+            a3 = s_src_end
+            invoke _ds_huff_decode
+            s_src = r0
+            if r1 <s 0 then
+                t0 = -1
+                if r1 == t0 then
+                    goto .ds_need_in
+                end
+                goto .ds_err
+            end
+            if r1 <u 16 then
+                t0 = mem16[s_st + DeflateStream.cl_idx]
+                a4 = s_st
+                a4 += DeflateStream.lengths
+                mem8[a4 + t0] = r1:32
+                t0 += 1
+                mem16[s_st + DeflateStream.cl_idx] = t0:32
+                goto .ds_dl_loop
+            end
+            if r1 == 16 then
+                t0 = mem16[s_st + DeflateStream.cl_idx]
+                if t0 == 0 then
+                    goto .ds_err
+                end
+            end
+            mem8[s_st + DeflateStream.rle_sym] = r1:32
+            t0 = _DS_ST_DYN_LENS_RLE
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_dyn_lens_rle
+
+        .ds_dl_build_trees:
+            // EOB symbol 256 must have non-zero code length
+            a0 = s_st
+            a0 += DeflateStream.lengths
+            t0 = mem8[a0 + 256]
+            if t0 == 0 then
+                goto .ds_err
+            end
+
+            // Build & validate lit/len Huffman tree
+            a0 = s_st
+            a0 += DeflateStream.lit_huff
+            a1 = s_st
+            a1 += DeflateStream.lengths
+            a2 = mem16[s_st + DeflateStream.hlit]
+            addr_stack @a3, frame.offs
+            invoke _huff_build
+            if r0 == 0 then
+                goto .ds_err
+            end
+            a0 = s_st
+            a0 += DeflateStream.lit_huff
+            a1 = 1                      // complete or single-symbol 1-bit
+            invoke _ds_huff_validate
+            if r0 == 0 then
+                goto .ds_err
+            end
+
+            // Build & validate dist Huffman tree
+            a0 = s_st
+            a0 += DeflateStream.dist_huff
+            a1 = s_st
+            a1 += DeflateStream.lengths
+            t0 = mem16[s_st + DeflateStream.hlit]
+            a1 += t0
+            a2 = mem16[s_st + DeflateStream.hdist]
+            addr_stack @a3, frame.offs
+            invoke _huff_build
+            if r0 == 0 then
+                goto .ds_err
+            end
+            a0 = s_st
+            a0 += DeflateStream.dist_huff
+            a1 = 2                      // complete, single-symbol 1-bit, or empty
+            invoke _ds_huff_validate
+            if r0 == 0 then
+                goto .ds_err
+            end
+            if r0 == 2 then
+                t0 = 0
+                mem8[s_st + DeflateStream.has_dist_tree] = t0:32
+            else
+                t0 = 1
+                mem8[s_st + DeflateStream.has_dist_tree] = t0:32
+            end
+
+            t0 = 0
+            mem16[s_st + DeflateStream.hd_len] = t0:32
+            t0 = _DS_ST_LIT_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_lit_sym
+
+        // ---- _DS_ST_DYN_LENS_RLE: read extra bits for RLE 16/17/18 ----
+        .ds_st_dyn_lens_rle:
+            t0 = mem8[s_st + DeflateStream.rle_sym]
+            if t0 == 16 then
+                a3 = 2
+            else
+                if t0 == 17 then
+                    a3 = 3
+                else
+                    a3 = 7
+                end
+            end
+            a0 = s_st
+            a1 = s_src
+            a2 = s_src_end
+            invoke _ds_read_bits
+            s_src = r0
+            if r1 <s 0 then
+                goto .ds_need_in
+            end
+            a4 = r1
+            t0 = mem8[s_st + DeflateStream.rle_sym]
+            a2 = s_st
+            a2 += DeflateStream.lengths
+            a3 = mem16[s_st + DeflateStream.cl_idx]
+            if t0 == 16 then
+                a4 += 3
+                t1 = a3
+                t1 -= 1
+                a5 = mem8[a2 + t1]      // prev length
+            else
+                a5 = 0                  // repeat 0
+                if t0 == 17 then
+                    a4 += 3
+                else
+                    a4 += 11
+                end
+            end
+            // Bounds check idx + rep <= hlit + hdist
+            t0 = mem16[s_st + DeflateStream.hlit]
+            t1 = mem16[s_st + DeflateStream.hdist]
+            t0 += t1
+            t1 = a3
+            t1 += a4
+            if t1 >u t0 then
+                goto .ds_err
+            end
+            while a4 ~= 0 do
+                mem8[a2 + a3] = a5:32
+                a3 += 1
+                a4 -= 1
+            end
+            mem16[s_st + DeflateStream.cl_idx] = a3:32
+            t0 = _DS_ST_DYN_LENS_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_dyn_lens_sym
+
+        // ---- _DS_ST_LIT_SYM: decode next literal / EOB / match length ----
+        .ds_st_lit_sym:
+            a0 = s_st
+            a1 = s_st
+            a1 += DeflateStream.lit_huff
+            a2 = s_src
+            a3 = s_src_end
+            invoke _ds_huff_decode
+            s_src = r0
+            if r1 <s 0 then
+                t0 = -1
+                if r1 == t0 then
+                    goto .ds_need_in
+                end
+                goto .ds_err
+            end
+            if r1 <u 256 then
+                if s_dst >=u s_dst_end then
+                    mem8[s_st + DeflateStream.pending_lit] = r1:32
+                    t0 = _DS_ST_LIT_EMIT
+                    mem32[s_st + DeflateStream.state] = t0:32
+                    goto .ds_need_out
+                end
+                mem8[s_dst] = r1:32
+                s_dst += 1
+                t0 = mem32[s_st + DeflateStream.win_pos]
+                mem8[s_win + t0] = r1:32
+                t0 += 1
+                t0 &= DEFLATE_WINDOW_MASK
+                mem32[s_st + DeflateStream.win_pos] = t0:32
+                t0 = mem32[s_st + DeflateStream.win_filled]
+                t1 = DEFLATE_WINDOW_BYTES
+                if t0 <u t1 then
+                    t0 += 1
+                    mem32[s_st + DeflateStream.win_filled] = t0:32
+                end
+                goto .ds_st_lit_sym
+            end
+            if r1 == 256 then
+                goto .ds_block_done
+            end
+            if r1 >u 285 then
+                goto .ds_err
+            end
+
+            // Match length symbol (257..285): require non-empty dist tree
+            t0 = mem8[s_st + DeflateStream.has_dist_tree]
+            if t0 == 0 then
+                goto .ds_err
+            end
+            r1 -= 257
+            addr.near @a3, _len_base
+            t0 = mem16[a3 + r1 * 2]
+            mem16[s_st + DeflateStream.match_len] = t0:32
+            addr.near @a3, _len_extra
+            t1 = mem8[a3 + r1]
+            if t1 ~= 0 then
+                mem8[s_st + DeflateStream.extra_bits] = t1:32
+                t0 = _DS_ST_LEN_EXTRA
+                mem32[s_st + DeflateStream.state] = t0:32
+                goto .ds_st_len_extra
+            end
+            t0 = _DS_ST_DIST_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_dist_sym
+
+        // ---- _DS_ST_LIT_EMIT: emit buffered literal when dst has space ----
+        .ds_st_lit_emit:
+            if s_dst >=u s_dst_end then
+                goto .ds_need_out
+            end
+            a0 = mem8[s_st + DeflateStream.pending_lit]
+            mem8[s_dst] = a0:32
+            s_dst += 1
+            t0 = mem32[s_st + DeflateStream.win_pos]
+            mem8[s_win + t0] = a0:32
+            t0 += 1
+            t0 &= DEFLATE_WINDOW_MASK
+            mem32[s_st + DeflateStream.win_pos] = t0:32
+            t0 = mem32[s_st + DeflateStream.win_filled]
+            t1 = DEFLATE_WINDOW_BYTES
+            if t0 <u t1 then
+                t0 += 1
+                mem32[s_st + DeflateStream.win_filled] = t0:32
+            end
+            t0 = _DS_ST_LIT_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_lit_sym
+
+        // ---- _DS_ST_LEN_EXTRA: read extra bits for match length ----
+        .ds_st_len_extra:
+            a0 = s_st
+            a1 = s_src
+            a2 = s_src_end
+            a3 = mem8[s_st + DeflateStream.extra_bits]
+            invoke _ds_read_bits
+            s_src = r0
+            if r1 <s 0 then
+                goto .ds_need_in
+            end
+            t0 = mem16[s_st + DeflateStream.match_len]
+            t0 += r1
+            mem16[s_st + DeflateStream.match_len] = t0:32
+            t0 = _DS_ST_DIST_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_dist_sym
+
+        // ---- _DS_ST_DIST_SYM: decode distance Huffman symbol ----
+        .ds_st_dist_sym:
+            a0 = s_st
+            a1 = s_st
+            a1 += DeflateStream.dist_huff
+            a2 = s_src
+            a3 = s_src_end
+            invoke _ds_huff_decode
+            s_src = r0
+            if r1 <s 0 then
+                t0 = -1
+                if r1 == t0 then
+                    goto .ds_need_in
+                end
+                goto .ds_err
+            end
+            if r1 >u 29 then
+                goto .ds_err
+            end
+            addr.near @a3, _dist_base
+            t0 = mem16[a3 + r1 * 2]
+            mem16[s_st + DeflateStream.match_dist] = t0:32
+            addr.near @a3, _dist_extra
+            t1 = mem8[a3 + r1]
+            if t1 ~= 0 then
+                mem8[s_st + DeflateStream.extra_bits] = t1:32
+                t0 = _DS_ST_DIST_EXTRA
+                mem32[s_st + DeflateStream.state] = t0:32
+                goto .ds_st_dist_extra
+            end
+            // Validate distance <= min(win_filled, window_limit)
+            a4 = mem32[s_st + DeflateStream.win_filled]
+            a5 = mem32[s_st + DeflateStream.window_limit]
+            if a5 <u a4 then
+                a4 = a5
+            end
+            if t0 == 0 then
+                goto .ds_err
+            end
+            if t0 >u a4 then
+                goto .ds_err
+            end
+            t0 = _DS_ST_MATCH_COPY
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_match_copy
+
+        // ---- _DS_ST_DIST_EXTRA: read extra bits for match distance & validate ----
+        .ds_st_dist_extra:
+            a0 = s_st
+            a1 = s_src
+            a2 = s_src_end
+            a3 = mem8[s_st + DeflateStream.extra_bits]
+            invoke _ds_read_bits
+            s_src = r0
+            if r1 <s 0 then
+                goto .ds_need_in
+            end
+            t0 = mem16[s_st + DeflateStream.match_dist]
+            t0 += r1
+            mem16[s_st + DeflateStream.match_dist] = t0:32
+            // Validate 1 <= match_dist <= min(win_filled, window_limit)
+            a4 = mem32[s_st + DeflateStream.win_filled]
+            a5 = mem32[s_st + DeflateStream.window_limit]
+            if a5 <u a4 then
+                a4 = a5
+            end
+            if t0 == 0 then
+                goto .ds_err
+            end
+            if t0 >u a4 then
+                goto .ds_err
+            end
+            t0 = _DS_ST_MATCH_COPY
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_match_copy
+
+        // ---- _DS_ST_MATCH_COPY: emit match_len bytes from circular 32 KiB window ----
+        .ds_st_match_copy:
+            a0 = mem16[s_st + DeflateStream.match_len]
+            a1 = mem16[s_st + DeflateStream.match_dist]
+            a2 = mem32[s_st + DeflateStream.win_pos]
+            a3 = mem32[s_st + DeflateStream.win_filled]
+            a4 = DEFLATE_WINDOW_BYTES
+            while a0 ~= 0 do
+                if s_dst >=u s_dst_end then
+                    mem16[s_st + DeflateStream.match_len] = a0:32
+                    mem32[s_st + DeflateStream.win_pos] = a2:32
+                    mem32[s_st + DeflateStream.win_filled] = a3:32
+                    goto .ds_need_out
+                end
+                // Read before write so dist==1 (RLE) and dist==32768 both work
+                t0 = a2
+                t0 -= a1
+                t0 &= DEFLATE_WINDOW_MASK
+                t1 = mem8[s_win + t0]
+                mem8[s_dst] = t1:32
+                s_dst += 1
+                mem8[s_win + a2] = t1:32
+                a2 += 1
+                a2 &= DEFLATE_WINDOW_MASK
+                if a3 <u a4 then
+                    a3 += 1
+                end
+                a0 -= 1
+            end
+            mem16[s_st + DeflateStream.match_len] = a0:32
+            mem32[s_st + DeflateStream.win_pos] = a2:32
+            mem32[s_st + DeflateStream.win_filled] = a3:32
+            t0 = _DS_ST_LIT_SYM
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_lit_sym
+
+        // ---- Block Completion (after stored block or EOB sym 256) ----
+        .ds_block_done:
+            t0 = mem8[s_st + DeflateStream.bfinal]
+            if t0 == 0 then
+                // Non-final block: preserve bitbuf/bitcnt!
+                t0 = _DS_ST_BLOCK_HDR
+                mem32[s_st + DeflateStream.state] = t0:32
+                goto .ds_st_block_hdr
+            end
+            // Final block: discard remaining <8 padding bits
+            t0 = 0
+            mem64[s_st + DeflateStream.bitbuf] = t0
+            mem32[s_st + DeflateStream.bitcnt] = t0:32
+            t1 = mem32[s_st + DeflateStream.mode]
+            if t1 == 0 then
+                t0 = _DS_ST_DONE
+                mem32[s_st + DeflateStream.state] = t0:32
+                t0 = DEFLATE_STREAM_DONE
+                mem64[stack + frame.ret_status] = t0
+                goto .ds_epilogue
+            end
+            // Zlib mode: read 4-byte BE Adler-32 trailer
+            mem32[s_st + DeflateStream.hdr_acc] = t0:32
+            mem32[s_st + DeflateStream.hdr_bytes] = t0:32
+            t0 = _DS_ST_ZLIB_TRAILER
+            mem32[s_st + DeflateStream.state] = t0:32
+            goto .ds_st_zlib_trailer
+
+        // ---- _DS_ST_ZLIB_TRAILER: 4-byte BE Adler-32 checksum ----
+        .ds_st_zlib_trailer:
+            a0 = mem32[s_st + DeflateStream.hdr_bytes]
+            a1 = mem32[s_st + DeflateStream.hdr_acc]
+            while a0 <u 4 do
+                if s_src >=u s_src_end then
+                    mem32[s_st + DeflateStream.hdr_bytes] = a0:32
+                    mem32[s_st + DeflateStream.hdr_acc] = a1:32
+                    goto .ds_need_in
+                end
+                t0 = mem8[s_src]
+                s_src += 1
+                a1:32 <<= 8
+                a1:32 |= t0:32
+                a0 += 1
+            end
+            mem32[s_st + DeflateStream.hdr_bytes] = a0:32
+            mem32[s_st + DeflateStream.hdr_acc] = a1:32
+
+            // Flush any unhashed bytes in dst[0..out_pos) into adler32 BEFORE comparing
+            t0 = mem64[stack + frame.dst_base]
+            t1 = s_dst
+            t1 -= t0                    // out_pos
+            a2 = mem64[stack + frame.dst_hashed]
+            if t1 >u a2 then
+                a0 = mem32[s_st + DeflateStream.adler32]
+                a1 = t0
+                a1 += a2
+                a3 = t1
+                a3 -= a2
+                a2 = a3
+                mem64[stack + frame.dst_hashed] = t1
+                invoke adler32_update
+                mem32[s_st + DeflateStream.adler32] = r0:32
+            end
+
+            t0 = mem32[s_st + DeflateStream.adler32]
+            t1 = mem32[s_st + DeflateStream.hdr_acc]
+            if t0:32 ~= t1:32 then
+                goto .ds_err
+            end
+            t0 = _DS_ST_DONE
+            mem32[s_st + DeflateStream.state] = t0:32
+            t0 = DEFLATE_STREAM_DONE
+            mem64[stack + frame.ret_status] = t0
+            goto .ds_epilogue
+
+        // ---- Return Paths ----
+        .ds_arg_err:
+            t0 = _DS_ST_ERR
+            mem32[s_st + DeflateStream.state] = t0:32
+            a5 = mem64[stack + frame.out_cons]
+            if a5 ~= 0 then
+                t0 = 0
+                mem64[a5] = t0
+            end
+            r0 = 0
+            r1 = DEFLATE_STREAM_ERR
+            goto .ds_raw_ret
+
+        .ds_need_in:
+            t0 = DEFLATE_STREAM_NEED_IN
+            mem64[stack + frame.ret_status] = t0
+            goto .ds_epilogue
+
+        .ds_need_out:
+            t0 = DEFLATE_STREAM_NEED_OUT
+            mem64[stack + frame.ret_status] = t0
+            goto .ds_epilogue
+
+        .ds_err:
+            t0 = _DS_ST_ERR
+            mem32[s_st + DeflateStream.state] = t0:32
+            t0 = DEFLATE_STREAM_ERR
+            mem64[stack + frame.ret_status] = t0
+
+        .ds_epilogue:
+            // Compute in_pos and out_pos, update totals and *out_consumed
+            t0 = mem64[stack + frame.src_base]
+            a2 = s_src
+            a2 -= t0                    // in_pos
+            t1 = mem64[s_st + DeflateStream.total_in]
+            t1 += a2
+            mem64[s_st + DeflateStream.total_in] = t1
+
+            a5 = mem64[stack + frame.out_cons]
+            if a5 ~= 0 then
+                mem64[a5] = a2
+            end
+
+            t0 = mem64[stack + frame.dst_base]
+            a3 = s_dst
+            a3 -= t0                    // out_pos
+            t1 = mem64[s_st + DeflateStream.total_out]
+            t1 += a3
+            mem64[s_st + DeflateStream.total_out] = t1
+
+            // Update adler32 over any unhashed bytes in dst[0..out_pos) in zlib mode
+            t1 = mem32[s_st + DeflateStream.mode]
+            if t1 ~= 0 then
+                a4 = mem64[stack + frame.dst_hashed]
+                if a3 >u a4 then
+                    a0 = mem32[s_st + DeflateStream.adler32]
+                    a1 = t0
+                    a1 += a4
+                    a2 = a3
+                    a2 -= a4
+                    invoke adler32_update
+                    mem32[s_st + DeflateStream.adler32] = r0:32
+                end
+            end
+
+            t0 = mem64[stack + frame.dst_base]
+            t1 = s_dst
+            t1 -= t0                    // out_pos
+            a0 = mem64[stack + frame.ret_status]
+            t0 = a0
+            r0 = t1
+            r1 = t0
+
+        .ds_raw_ret:
         end
         ret
     end
