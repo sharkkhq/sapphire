@@ -71,13 +71,13 @@ for arch in aarch64 x86; do
     fi
     ct_out=$(./bootstrap/kyogre advise --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
-    if [ "$proven_cnt" -ne 43 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: expected all 43 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 50 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 50 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
         echo "$ct_out"
         exit 1
     fi
 done
-echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 43/43 contracts PROVEN on both aarch64 & x86-64!"
+echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 50/50 contracts PROVEN on both aarch64 & x86-64!"
 
 echo "=== 3. Native AArch64 Executable Runtime Test (Layers 0, 1, 2) ==="
 cat > "$TMP/std_runtime.asm" <<'EOF'
@@ -2173,4 +2173,546 @@ elif command -v qemu-x86_64 >/dev/null 2>&1; then
     chmod +x "$TMP/linux_ext_x64"
     qemu-x86_64 "$TMP/linux_ext_x64"
     echo "PASS [sysv_x64 via qemu-x86_64]: linux.{mprotect,fstat,mremap,sched_getaffinity} & LinuxStat runtime verified!"
+fi
+
+echo "=== 9. std/str.asm Extensions (copy_z, find_substr, *_ci, path_join Dual-Arch Verification) ==="
+cat > "$TMP/str_ext_elf.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/str.asm" as str
+import "std/os/linux.asm" as linux
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+    fill 8, 0
+    word elf.ET_EXEC
+    if_arch aarch64
+        word elf.EM_AARCH64
+    else
+        word elf.EM_X86_64
+    end
+    dword elf.EV_CURRENT
+    qword _start
+    qword phdr - ehdr
+    qword 0
+    dword 0
+    word elf.Elf64Ehdr.SIZE
+    word elf.Elf64Phdr.SIZE
+    word 1
+    word 0, 0, 0
+assert $ - ehdr == elf.Elf64Ehdr.SIZE
+
+phdr:
+    dword elf.PT_LOAD
+    dword elf.PF_R | elf.PF_X
+    qword 0
+    qword ehdr
+    qword ehdr
+    qword file_end - ehdr
+    qword file_end - ehdr
+    qword 0x1000
+assert $ - phdr == elf.Elf64Phdr.SIZE
+
+s_empty:     byte 0
+s_hello:     byte "Hello", 0
+s_hel:       byte "Hel", 0
+s_font_ttf:  byte "JetBrainsMono-Regular.TTF", 0
+s_ext_ttf:   byte ".ttf", 0
+s_ext_bak:   byte ".bak", 0
+s_jb_hay:    byte "JetBrains_Mono-Regular", 0
+s_jb_ndl:    byte "jetbrains mono", 0
+s_sep_only:  byte " -_ ", 0
+s_retry_h:   byte "a_a-a-b", 0
+s_retry_n:   byte "A-Ab", 0
+s_trail_h:   byte "a", 0
+s_trail_n:   byte "A_-", 0
+s_at:        byte "@", 0
+s_bt:        byte "`", 0
+s_hay_bin:   byte "aa", 0, "ab", 0, "cd"
+s_ndl_bin:   byte 0, "ab", 0
+s_dir_sl:    byte "/usr///", 0
+s_name_sl:   byte "///bin", 0
+s_exp_ub:    byte "/usr/bin", 0
+s_root:      byte "/", 0
+s_etc:       byte "etc", 0
+s_exp_etc:   byte "/etc", 0
+
+align 16
+fail_exit:
+    do
+        tail_invoke linux.exit
+    end
+
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let rv @ abi.ret0, ok @ abi.ret1
+        let buf @ abi.s0, t @ abi.t0, v @ abi.t1
+
+        a0 = 4096
+        a1 = sys.PROT_READ | sys.PROT_WRITE
+        invoke linux.mmap_anon
+        if rv <=s 0 then
+            a0 = 1
+            invoke fail_exit
+        end
+        buf = rv
+
+        // 1. copy_z: cap=0 (NULL safe), cap=1, truncation with canary, full copy
+        a0 = 0
+        a1 = 0
+        a2 = 0
+        invoke str.copy_z
+        if rv ~= 0 then
+            a0 = 2
+            invoke fail_exit
+        end
+
+        v = 0xA5
+        mem8[buf + 4] = v
+        a0 = buf
+        addr.near @a1, s_hello
+        a2 = 4
+        invoke str.copy_z
+        if rv ~= 3 then
+            a0 = 3
+            invoke fail_exit
+        end
+        t = mem8[buf + 4]
+        if t ~= 0xA5 then
+            a0 = 4
+            invoke fail_exit
+        end
+        a0 = buf
+        addr.near @a1, s_hel
+        invoke str.eq
+        if rv ~= 1 then
+            a0 = 5
+            invoke fail_exit
+        end
+
+        // 2. find_substr: empty needle -> (0,1), embedded NUL match -> (2,1), miss -> (0,0)
+        a0 = 0
+        a1 = 0
+        a2 = 0
+        a3 = 0
+        invoke str.find_substr
+        if rv ~= 0 then
+            a0 = 6
+            invoke fail_exit
+        end
+        if ok ~= 1 then
+            a0 = 7
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_hay_bin
+        a1 = 8
+        addr.near @a2, s_ndl_bin
+        a3 = 4
+        invoke str.find_substr
+        if ok ~= 1 then
+            a0 = 8
+            invoke fail_exit
+        end
+        if rv ~= 2 then
+            a0 = 9
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_hay_bin
+        a1 = 3
+        addr.near @a2, s_ndl_bin
+        a3 = 4
+        invoke str.find_substr
+        if ok ~= 0 then
+            a0 = 10
+            invoke fail_exit
+        end
+        if rv ~= 0 then
+            a0 = 11
+            invoke fail_exit
+        end
+
+        // 3. eq_ci, ends_with_ci, contains_ci, contains_ci_norm
+        addr.near @a0, s_at
+        addr.near @a1, s_bt
+        invoke str.eq_ci
+        if rv ~= 0 then
+            a0 = 12
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_font_ttf
+        addr.near @a1, s_ext_ttf
+        invoke str.ends_with_ci
+        if rv ~= 1 then
+            a0 = 13
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_font_ttf
+        addr.near @a1, s_ext_bak
+        invoke str.ends_with_ci
+        if rv ~= 0 then
+            a0 = 14
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_jb_hay
+        addr.near @a1, s_jb_ndl
+        invoke str.contains_ci_norm
+        if rv ~= 1 then
+            a0 = 15
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_empty
+        addr.near @a1, s_sep_only
+        invoke str.contains_ci_norm
+        if rv ~= 1 then
+            a0 = 16
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_retry_h
+        addr.near @a1, s_retry_n
+        invoke str.contains_ci_norm
+        if rv ~= 1 then
+            a0 = 17
+            invoke fail_exit
+        end
+
+        addr.near @a0, s_trail_h
+        addr.near @a1, s_trail_n
+        invoke str.contains_ci_norm
+        if rv ~= 1 then
+            a0 = 18
+            invoke fail_exit
+        end
+
+        // 4. path_join: slash dedup, exact fit after trim, overflow clears dst[0] only, root join
+        v = 0x5A
+        mem8[buf + 9] = v
+        a0 = buf
+        addr.near @a1, s_dir_sl
+        addr.near @a2, s_name_sl
+        a3 = 9
+        invoke str.path_join
+        if rv ~= 8 then
+            a0 = 19
+            invoke fail_exit
+        end
+        t = mem8[buf + 9]
+        if t ~= 0x5A then
+            a0 = 20
+            invoke fail_exit
+        end
+        a0 = buf
+        addr.near @a1, s_exp_ub
+        invoke str.eq
+        if rv ~= 1 then
+            a0 = 21
+            invoke fail_exit
+        end
+
+        // 1-byte-short overflow (cap=8 for "/usr/bin" len=8) -> returns 0, dst[0]=0, dst[1] preserved
+        v = 0x77
+        mem8[buf + 1] = v
+        a0 = buf
+        addr.near @a1, s_dir_sl
+        addr.near @a2, s_name_sl
+        a3 = 8
+        invoke str.path_join
+        if rv ~= 0 then
+            a0 = 22
+            invoke fail_exit
+        end
+        t = mem8[buf]
+        if t ~= 0 then
+            a0 = 23
+            invoke fail_exit
+        end
+        t = mem8[buf + 1]
+        if t ~= 0x77 then
+            a0 = 24
+            invoke fail_exit
+        end
+
+        // "/" + "etc" -> "/etc"
+        a0 = buf
+        addr.near @a1, s_root
+        addr.near @a2, s_etc
+        a3 = 16
+        invoke str.path_join
+        if rv ~= 4 then
+            a0 = 25
+            invoke fail_exit
+        end
+        a0 = buf
+        addr.near @a1, s_exp_etc
+        invoke str.eq
+        if rv ~= 1 then
+            a0 = 26
+            invoke fail_exit
+        end
+
+        // In-place dst == dir ("/etc" + "bin" -> "/etc/bin")
+        a0 = buf
+        a1 = buf
+        addr.near @a2, s_name_sl
+        a3 = 16
+        invoke str.path_join
+        if rv ~= 8 then
+            a0 = 27
+            invoke fail_exit
+        end
+
+        a0 = 0
+        invoke linux.exit
+    end
+
+align 16
+emit str.text
+emit linux.text
+file_end:
+EOF
+
+if [ "$A64_CAN_RUN" = "1" ]; then
+    ./kyogre build --target aapcs64 "$TMP/str_ext_elf.asm" -o "$TMP/str_ext_a64"
+    chmod +x "$TMP/str_ext_a64"
+    run_a64 "$TMP/str_ext_a64"
+    echo "PASS [aapcs64]: std/str.asm extensions freestanding runtime verified!"
+fi
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    ./kyogre build --target sysv_x64 "$TMP/str_ext_elf.asm" -o "$TMP/str_ext_x64"
+    chmod +x "$TMP/str_ext_x64"
+    "$TMP/str_ext_x64"
+    echo "PASS [sysv_x64]: std/str.asm extensions freestanding runtime verified!"
+elif command -v qemu-x86_64 >/dev/null 2>&1; then
+    ./kyogre build --target sysv_x64 "$TMP/str_ext_elf.asm" -o "$TMP/str_ext_x64"
+    chmod +x "$TMP/str_ext_x64"
+    qemu-x86_64 "$TMP/str_ext_x64"
+    echo "PASS [sysv_x64 via qemu-x86_64]: std/str.asm extensions freestanding runtime verified!"
+fi
+
+cat > "$TMP/str_ext_wrap.asm" <<'EOF'
+import "std/str.asm" as str
+
+if_arch x86
+    bits 64
+end
+
+export k_copy_z
+export k_find_substr
+export k_eq_ci
+export k_ends_with_ci
+export k_contains_ci
+export k_contains_ci_norm
+export k_path_join
+
+region text, alloc, exec, align=16
+if_arch aarch64
+    align 4
+    k_copy_z:           b str.copy_z
+    k_find_substr:      b str.find_substr
+    k_eq_ci:            b str.eq_ci
+    k_ends_with_ci:     b str.ends_with_ci
+    k_contains_ci:      b str.contains_ci
+    k_contains_ci_norm: b str.contains_ci_norm
+    k_path_join:        b str.path_join
+elseif_arch x86_64
+    k_copy_z:           jmp str.copy_z
+    k_find_substr:      jmp str.find_substr
+    k_eq_ci:            jmp str.eq_ci
+    k_ends_with_ci:     jmp str.ends_with_ci
+    k_contains_ci:      jmp str.contains_ci
+    k_contains_ci_norm: jmp str.contains_ci_norm
+    k_path_join:        jmp str.path_join
+end
+emit str.text
+end
+EOF
+
+cat > "$TMP/str_ext_test.c" <<'EOF'
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { uint64_t idx; uint64_t ok; } find_res_t;
+
+extern uint64_t   k_copy_z(char *dst, const char *src, size_t cap);
+extern find_res_t k_find_substr(const void *hay, size_t hlen, const void *ndl, size_t nlen);
+extern uint64_t   k_eq_ci(const char *a, const char *b);
+extern uint64_t   k_ends_with_ci(const char *s, const char *suffix);
+extern uint64_t   k_contains_ci(const char *hay, const char *needle);
+extern uint64_t   k_contains_ci_norm(const char *hay, const char *needle);
+extern uint64_t   k_path_join(char *dst, const char *dir, const char *name, size_t cap);
+
+static unsigned char ref_lower(unsigned char c) {
+    return (c >= 'A' && c <= 'Z') ? (unsigned char)(c + 32) : c;
+}
+
+static void check_join(const char *dir, const char *name, const char *expect) {
+    char buf[64];
+    size_t elen = strlen(expect);
+
+    /* Generous buffer */
+    memset(buf, 0xCC, sizeof(buf));
+    uint64_t n = k_path_join(buf, dir, name, sizeof(buf));
+    assert(n == elen);
+    assert(strcmp(buf, expect) == 0);
+
+    /* Exact fit (cap == elen + 1) + canary at buf[elen + 1] */
+    memset(buf, 0xCC, sizeof(buf));
+    buf[elen + 1] = 0x5A;
+    n = k_path_join(buf, dir, name, elen + 1);
+    assert(n == elen);
+    assert(strcmp(buf, expect) == 0);
+    assert((unsigned char)buf[elen + 1] == 0x5A);
+
+    /* 1-byte-short overflow (when elen > 0) */
+    if (elen > 0) {
+        memset(buf, 0x77, sizeof(buf));
+        n = k_path_join(buf, dir, name, elen);
+        assert(n == 0);
+        assert(buf[0] == 0);
+        if (elen > 1) assert((unsigned char)buf[1] == 0x77);
+    }
+}
+
+int main(void) {
+    char buf[64];
+
+    /* 1. copy_z */
+    assert(k_copy_z(NULL, NULL, 0) == 0);
+    memset(buf, 0xAA, sizeof(buf));
+    assert(k_copy_z(buf, NULL, 1) == 0 && buf[0] == 0 && (unsigned char)buf[1] == 0xAA);
+    assert(k_copy_z(buf, "", 8) == 0 && buf[0] == 0);
+    buf[5] = 0x5A;
+    assert(k_copy_z(buf, "hello", 5) == 4 && strcmp(buf, "hell") == 0 && (unsigned char)buf[5] == 0x5A);
+    buf[6] = 0x5A;
+    assert(k_copy_z(buf, "hello", 6) == 5 && strcmp(buf, "hello") == 0 && (unsigned char)buf[6] == 0x5A);
+    assert(k_copy_z(buf, buf, 6) == 5 && strcmp(buf, "hello") == 0);
+
+    /* 2. find_substr */
+    find_res_t r = k_find_substr(NULL, 0, NULL, 0);
+    assert(r.idx == 0 && r.ok == 1);
+    r = k_find_substr("abc", 3, NULL, 0);
+    assert(r.idx == 0 && r.ok == 1);
+    r = k_find_substr("ab", 2, "abc", 3);
+    assert(r.idx == 0 && r.ok == 0);
+    r = k_find_substr("aaaaab", 6, "aaab", 4);
+    assert(r.idx == 2 && r.ok == 1);
+    r = k_find_substr("abababac", 8, "ababac", 6);
+    assert(r.idx == 2 && r.ok == 1);
+    r = k_find_substr("hello", 5, "h", 1);
+    assert(r.idx == 0 && r.ok == 1);
+    r = k_find_substr("hello", 5, "o", 1);
+    assert(r.idx == 4 && r.ok == 1);
+    const char bin_h[6] = {'a', 0, 'b', 0, 'c', 0};
+    const char bin_n[3] = {0, 'b', 0};
+    r = k_find_substr(bin_h, 6, bin_n, 3);
+    assert(r.idx == 1 && r.ok == 1);
+
+    /* 3. eq_ci: exhaustive 255x255 byte-pair sweep */
+    for (int a = 1; a <= 255; a++) {
+        for (int b = 1; b <= 255; b++) {
+            char sa[2] = {(char)a, 0};
+            char sb[2] = {(char)b, 0};
+            uint64_t exp = (ref_lower((unsigned char)a) == ref_lower((unsigned char)b)) ? 1 : 0;
+            assert(k_eq_ci(sa, sb) == exp);
+        }
+    }
+    assert(k_eq_ci("", "") == 1);
+    assert(k_eq_ci("a", "") == 0);
+    assert(k_eq_ci("", "a") == 0);
+    assert(k_eq_ci("MonoSpace", "monospace") == 1);
+    assert(k_eq_ci("MonoSpace", "monospac") == 0);
+
+    /* 4. ends_with_ci */
+    assert(k_ends_with_ci("", "") == 1);
+    assert(k_ends_with_ci("abc", "") == 1);
+    assert(k_ends_with_ci("", ".ttf") == 0);
+    assert(k_ends_with_ci("ttf", ".ttf") == 0);
+    assert(k_ends_with_ci(".TTF", ".ttf") == 1);
+    assert(k_ends_with_ci("DejaVuSansMono.TTF", ".ttf") == 1);
+    assert(k_ends_with_ci("DejaVuSansMono.TTF.bak", ".ttf") == 0);
+
+    /* 5. contains_ci */
+    assert(k_contains_ci("", "") == 1);
+    assert(k_contains_ci("abc", "") == 1);
+    assert(k_contains_ci("", "a") == 0);
+    assert(k_contains_ci("aAaAaB", "aaab") == 1);
+    assert(k_contains_ci("Font@Name", "font`name") == 0);
+    assert(k_contains_ci("JetBrainsMono", "brains") == 1);
+    assert(k_contains_ci("JetBrainsMono", "brainz") == 0);
+
+    /* 6. contains_ci_norm */
+    assert(k_contains_ci_norm("", "") == 1);
+    assert(k_contains_ci_norm("", " -_ ") == 1);
+    assert(k_contains_ci_norm("---", " _ ") == 1);
+    assert(k_contains_ci_norm(" -_ ", "a") == 0);
+    assert(k_contains_ci_norm("DejaVu Sans Mono", "dejavusansmono") == 1);
+    assert(k_contains_ci_norm("JetBrains_Mono-Regular", "jetbrains mono") == 1);
+    assert(k_contains_ci_norm("a_a-a-b", "A-Ab") == 1);
+    assert(k_contains_ci_norm("a", "A_- ") == 1);
+    assert(k_contains_ci_norm("a\tb", "ab") == 0);  /* tab is NOT a separator */
+    assert(k_contains_ci_norm("a/b", "ab") == 0);   /* slash is NOT a separator */
+
+    /* 7. path_join */
+    assert(k_path_join(NULL, NULL, NULL, 0) == 0);
+    check_join("", "", "");
+    check_join("", "foo", "foo");
+    check_join("", "///foo", "///foo");
+    check_join("/usr", "", "/usr");
+    check_join("/usr///", "", "/usr///");
+    check_join("/", "", "/");
+    check_join("/", "etc", "/etc");
+    check_join("/", "/etc", "/etc");
+    check_join("/", "///etc", "/etc");
+    check_join("/usr", "bin", "/usr/bin");
+    check_join("/usr/", "bin", "/usr/bin");
+    check_join("/usr", "/bin", "/usr/bin");
+    check_join("/usr/", "/bin", "/usr/bin");
+    check_join("/usr///", "///bin", "/usr/bin");
+    check_join("/", "/", "/");
+    check_join("///", "///", "/");
+    check_join("/usr", "///", "/usr/");
+
+    /* In-place dst == dir on success & overflow */
+    strcpy(buf, "/usr///");
+    assert(k_path_join(buf, buf, "///bin", sizeof(buf)) == 8 && strcmp(buf, "/usr/bin") == 0);
+    strcpy(buf, "/usr");
+    assert(k_path_join(buf, buf, "bin", 8) == 0 && buf[0] == 0);
+
+    printf("PASS: std/str.asm extensions exhaustive C-linked suite verified!\n");
+    return 0;
+}
+EOF
+
+if [ "$A64_CAN_RUN" = "1" ]; then
+    ./kyogre build --target aarch64 --emit obj "$TMP/str_ext_wrap.asm" -o "$TMP/str_ext_a64_sh.o"
+    ./bootstrap/kyogre build --target aarch64 --emit obj "$TMP/str_ext_wrap.asm" -o "$TMP/str_ext_a64_c17.o"
+    cmp "$TMP/str_ext_a64_c17.o" "$TMP/str_ext_a64_sh.o"
+    $A64_CC -O2 "$TMP/str_ext_test.c" "$TMP/str_ext_a64_sh.o" -o "$TMP/str_ext_test_a64"
+    run_a64 "$TMP/str_ext_test_a64"
+fi
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    ./kyogre build --target x86 --emit obj "$TMP/str_ext_wrap.asm" -o "$TMP/str_ext_x64_sh.o"
+    ./bootstrap/kyogre build --target x86 --emit obj "$TMP/str_ext_wrap.asm" -o "$TMP/str_ext_x64_c17.o"
+    cmp "$TMP/str_ext_x64_c17.o" "$TMP/str_ext_x64_sh.o"
+    X64_CC="${CC:-$(command -v gcc || command -v clang)}"
+    $X64_CC -O2 "$TMP/str_ext_test.c" "$TMP/str_ext_x64_sh.o" -o "$TMP/str_ext_test_x64"
+    "$TMP/str_ext_test_x64"
 fi
