@@ -62,6 +62,15 @@ contract iat_ReadFile
     stack_net 0
 end
 
+contract iat_GetLastError
+    callback
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract bw_init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
@@ -174,9 +183,11 @@ bw_flush:
     .bf_lp:
         cbz x22, .bf_clr
         str wzr, [sp, frame.written]
+        movi x9, 0x40000000
+        cmp x22, x9
+        csel x2, x22, x9, lo
         ldr x0, [x19, WinBufWriter.handle]
         add x1, x20, x21
-        mov x2, x22
         add x3, sp, frame.written
         mov x4, 0
         call [iat_WriteFile] using x8
@@ -288,9 +299,11 @@ bw_write:
     .bww_dlp:
         cbz x22, .bww_dok
         str wzr, [sp, frame.written]
+        movi x9, 0x40000000
+        cmp x22, x9
+        csel x2, x22, x9, lo
         ldr x0, [x19, WinBufWriter.handle]
         mov x1, x20
-        mov x2, x22
         add x3, sp, frame.written
         mov x4, 0
         call [iat_WriteFile] using x8
@@ -402,7 +415,12 @@ br_read:
         add x3, sp, frame.nread
         mov x4, 0
         call [iat_ReadFile] using x8
-        cbz w0, .brr_err
+        cbnz w0, .brr_got
+        call [iat_GetLastError] using x8
+        cmp w0, w32.ERROR_BROKEN_PIPE
+        b.eq .brr_eof
+        b .brr_err
+    .brr_got:
         ldr w10, [sp, frame.nread]
         cbz w10, .brr_eof
         cmp x21, x10
@@ -455,7 +473,12 @@ br_read_line:
         add x3, sp, frame.nread
         mov x4, 0
         call [iat_ReadFile] using x8
-        cbz w0, .brl_err
+        cbnz w0, .brl_got
+        call [iat_GetLastError] using x8
+        cmp w0, w32.ERROR_BROKEN_PIPE
+        b.eq .brl_eof
+        b .brl_err
+    .brl_got:
         ldr w24, [sp, frame.nread]
         cbz w24, .brl_eof
         mov x23, 0
@@ -510,9 +533,11 @@ bw_flush:
         test r14, r14
         jz .bf_clr
         mov dword [rsp + frame.written], 0
+        mov r8d, 0x40000000
+        cmp r14, r8
+        cmovb r8, r14
         mov rcx, [rbx + WinBufWriter.handle]
         lea rdx, [r12 + r13]
-        mov r8, r14
         lea r9, [rsp + frame.written]
         mov qword [rsp + 32], 0
         call [iat_WriteFile] // advise:contract iat_WriteFile
@@ -630,9 +655,11 @@ bw_write:
         test r14, r14
         jz .bww_dok
         mov dword [rsp + frame.written], 0
+        mov r8d, 0x40000000
+        cmp r14, r8
+        cmovb r8, r14
         mov rcx, [rbx + WinBufWriter.handle]
         mov rdx, r12
-        mov r8, r14
         lea r9, [rsp + frame.written]
         mov qword [rsp + 32], 0
         call [iat_WriteFile] // advise:contract iat_WriteFile
@@ -749,7 +776,12 @@ br_read:
         mov qword [rsp + 32], 0
         call [iat_ReadFile] // advise:contract iat_ReadFile
         test eax, eax
-        jz .brr_err
+        jnz .brr_got
+        call [iat_GetLastError] // advise:contract iat_GetLastError
+        cmp eax, w32.ERROR_BROKEN_PIPE
+        je .brr_eof
+        jmp .brr_err
+    .brr_got:
         mov r10d, [rsp + frame.nread]
         test r10d, r10d
         jz .brr_eof
@@ -805,7 +837,12 @@ br_read_line:
         mov qword [rsp + 32], 0
         call [iat_ReadFile] // advise:contract iat_ReadFile
         test eax, eax
-        jz .brl_err
+        jnz .brl_got
+        call [iat_GetLastError] // advise:contract iat_GetLastError
+        cmp eax, w32.ERROR_BROKEN_PIPE
+        je .brl_eof
+        jmp .brl_err
+    .brl_got:
         mov r14d, [rsp + frame.nread]
         test r14d, r14d
         jz .brl_eof
@@ -854,9 +891,10 @@ end
 // ---- Composable PE32+ Import Regions for KERNEL32.dll ----
 region iat, align=8
 iat_wbio_start:
-iat_WriteFile: qword hn_WriteFile
-iat_ReadFile:  qword hn_ReadFile
-               qword 0
+iat_WriteFile:    qword hn_WriteFile
+iat_ReadFile:     qword hn_ReadFile
+iat_GetLastError: qword hn_GetLastError
+                  qword 0
 end
 
 region idt, align=4
@@ -865,7 +903,7 @@ end
 
 region rdata, align=8
 ilt_wbio:
-    qword hn_WriteFile, hn_ReadFile, 0
+    qword hn_WriteFile, hn_ReadFile, hn_GetLastError, 0
 dll_wbio: cstr "KERNEL32.dll"
 align 2
 hn_WriteFile: word 0
@@ -873,4 +911,7 @@ hn_WriteFile: word 0
 align 2
 hn_ReadFile: word 0
     cstr "ReadFile"
+align 2
+hn_GetLastError: word 0
+    cstr "GetLastError"
 end

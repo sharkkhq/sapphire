@@ -228,8 +228,9 @@ end
 // func_len_bytes: byte length of function (must be multiple of 4, <= 8188)
 // frame_bytes:    total stack frame in bytes (must be multiple of 16, <= 8176)
 // cr_mode:        0 = unchained/no LR, 1 = unchained w/ LR, 3 = chained (stp x29, x30 + mov x29, sp)
-// reg_i:          count of saved X19..X28 (0..10), reg_f: count of saved D8..D15 (0..8)
-region pdata_arm64_packed(begin_rva, func_len_bytes, frame_bytes=0, cr_mode=0, reg_i=0, reg_f=0)
+// reg_i:          count of saved X19..X28 (0..10)
+// reg_f_enc:      raw 3-bit RegF field per Microsoft ARM64 unwind spec (0 = none; 1..7 = reg_f_enc + 1 regs D8..D15)
+region pdata_arm64_packed(begin_rva, func_len_bytes, frame_bytes=0, cr_mode=0, reg_i=0, reg_f_enc=0)
     dword begin_rva
-    dword 1 | ((func_len_bytes & 0x1FFC)) | ((reg_f & 7) << 13) | ((reg_i & 15) << 16) | ((cr_mode & 3) << 21) | (((frame_bytes >> 4) & 0x1FF) << 23)
+    dword 1 | ((func_len_bytes & 0x1FFC)) | ((reg_f_enc & 7) << 13) | ((reg_i & 15) << 16) | ((cr_mode & 3) << 21) | (((frame_bytes >> 4) & 0x1FF) << 23)
 end

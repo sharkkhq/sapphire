@@ -443,7 +443,7 @@ align 4
 once_init:
     tail [iat_InitOnceInitialize] using x8
 
-// once_begin(x0=WinOnce*) -> x0=1 if caller must perform one-time init (& call once_finish), 0 if already done
+// once_begin(x0=WinOnce*) -> x0=1 if winner (must init & call once_finish), 0 if already done, -1 on error
 align 4
 once_begin:
     frame save x29, x30, locals(pending: u32) align 16
@@ -452,13 +452,13 @@ once_begin:
         add x2, sp, frame.pending
         mov x3, 0                       // lpContext = NULL
         call [iat_InitOnceBeginInitialize] using x8
-        cbz w0, .ob_no
+        cbz w0, .ob_err
         ldr w0, [sp, frame.pending]
         cmp w0, 0
         cset x0, ne
         b .ob_ret
-    .ob_no:
-        mov x0, 0
+    .ob_err:
+        mov x0, -1
     .ob_ret:
     end
     ret
@@ -633,13 +633,13 @@ once_begin:
         xor r9d, r9d
         call [iat_InitOnceBeginInitialize] // advise:contract iat_InitOnceBeginInitialize
         test eax, eax
-        jz .ob_no
+        jz .ob_err
         cmp dword [rsp + frame.pending], 0
         setnz al
         movzx eax, al
         jmp .ob_ret
-    .ob_no:
-        xor eax, eax
+    .ob_err:
+        mov rax, -1
     .ob_ret:
     end
     ret

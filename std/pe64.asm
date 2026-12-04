@@ -80,7 +80,7 @@ contract pe_count_import_dlls
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.lr, flags
-    stack_max 160
+    stack_max 192
     stack_net 0
 end
 
@@ -89,7 +89,7 @@ contract pe_find_export
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.lr, flags
-    stack_max 224
+    stack_max 256
     stack_net 0
 end
 
@@ -203,6 +203,10 @@ pe_parse:
             t0 <<= 3
             t1 += t0
             if a3 >u flen then
+                goto .pp_fail
+            end
+            a0 = 0xFFFFFFFF
+            if a3 >u a0 then
                 goto .pp_fail
             end
             a0 = flen
@@ -342,6 +346,19 @@ pe_rva_to_off:
 
             cnt = mem16[info + PeInfo.num_sections]
             t0 = mem32[info + PeInfo.sect_table_off]
+            if t0 >u flen then
+                goto .pr_fail
+            end
+            a0 = cnt
+            a0 <<= 5
+            a1 = cnt
+            a1 <<= 3
+            a0 += a1
+            t1 = flen
+            t1 -= t0
+            if a0 >u t1 then
+                goto .pr_fail
+            end
             sh = buf
             sh += t0
 
@@ -402,6 +419,19 @@ pe_find_section:
 
             cnt = mem16[info + PeInfo.num_sections]
             t0 = mem32[info + PeInfo.sect_table_off]
+            if t0 >u a1 then
+                goto .pfs_fail
+            end
+            a0 = cnt
+            a0 <<= 5
+            t1 = cnt
+            t1 <<= 3
+            a0 += t1
+            t1 = a1
+            t1 -= t0
+            if a0 >u t1 then
+                goto .pfs_fail
+            end
             sh = buf
             sh += t0
             idx = 0
@@ -446,7 +476,7 @@ pe_find_section:
 // pe_count_import_dlls(arg0=buf, arg1=len, arg2=info: PeInfo*) -> ret0=count of IDT descriptors
 align 16
 pe_count_import_dlls:
-    frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
+    frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, outargs abi.SHADOW_SIZE align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
             let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -519,7 +549,7 @@ pe_count_import_dlls:
 // pe_find_export(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=sym_cstr) -> ret0=fn_rva >= 0, -1=not found, -2=forwarder
 align 16
 pe_find_export:
-    frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
+    frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, outargs abi.SHADOW_SIZE align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
             let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -688,6 +718,10 @@ pe_find_export:
                             goto .pfe_done
                         end
                         rv = mem32[buf + t0]                // fn_rva
+                        if rv == 0 then
+                            rv = -1                         // unused EAT slot
+                            goto .pfe_done
+                        end
                         // Forwarder check: fn_rva inside [export_rva, export_rva + export_size)
                         t0 = mem32[info + PeInfo.export_rva]
                         t1 = mem32[info + PeInfo.export_size]

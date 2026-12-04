@@ -30,6 +30,8 @@ align 4
 find_flag_value:
     cmp x3, 2
     b.lo .ffv_none
+    ldrb w4, [x1]
+    cbz w4, .ffv_none
 .ffv_scan:
     ldrb w4, [x0]
     cbz w4, .ffv_none
@@ -103,6 +105,8 @@ find_flag_value:
 // has_flag(x0=cmdline_cstr, x1=flag_cstr) -> x0=1 if found as whole token, else 0
 align 4
 has_flag:
+    ldrb w2, [x1]
+    cbz w2, .hf_no
 .hf_scan:
     ldrb w2, [x0]
     cbz w2, .hf_no
@@ -162,6 +166,8 @@ region text, align=16
 find_flag_value:
     cmp r9, 2
     jb .ffv_none
+    cmp byte [rdx], 0
+    je .ffv_none
 .ffv_scan:
     movzx eax, byte [rcx]
     test eax, eax
@@ -244,6 +250,8 @@ find_flag_value:
 
 // Win64 x64: has_flag(rcx=cmdline_cstr, rdx=flag_cstr) -> rax=1 if found as whole token, else 0
 has_flag:
+    cmp byte [rdx], 0
+    je .hf_no
 .hf_scan:
     movzx eax, byte [rcx]
     test eax, eax

@@ -433,6 +433,11 @@ net_tcp_accept:
         movi w1, w32.FIONBIO
         add x2, sp, frame.one
         call [iat_ioctlsocket] using x8
+        cbz w0, .nta_ok
+        mov x0, x20
+        call [iat_closesocket] using x8
+        mov x0, -1
+        b .nta_ret
     .nta_ok:
         mov x0, x20
     .nta_ret:
@@ -516,9 +521,11 @@ net_send_all:
         mov x22, x2
     .nsa_lp:
         cbz x21, .nsa_ok
+        movi x9, 0x40000000
+        cmp x21, x9
+        csel x2, x21, x9, lo
         mov x0, x19
         mov x1, x20
-        mov w2, w21
         mov w3, 0
         call [iat_send] using x8
         sxtw x0, w0
@@ -792,6 +799,12 @@ net_tcp_accept:
         mov edx, w32.FIONBIO
         lea r8, [rsp + frame.one]
         call [iat_ioctlsocket] // advise:contract iat_ioctlsocket
+        test eax, eax
+        jz .nta_ok
+        mov rcx, rbx
+        call [iat_closesocket] // advise:contract iat_closesocket
+        mov rax, -1
+        jmp .nta_ret
     .nta_ok:
         mov rax, rbx
     .nta_ret:
@@ -877,9 +890,11 @@ net_send_all:
     .nsa_lp:
         test r13, r13
         jz .nsa_ok
+        mov r8d, 0x40000000
+        cmp r13, r8
+        cmovb r8, r13
         mov rcx, rbx
         mov rdx, r12
-        mov r8d, r13d
         xor r9d, r9d
         call [iat_send] // advise:contract iat_send
         movsxd rax, eax

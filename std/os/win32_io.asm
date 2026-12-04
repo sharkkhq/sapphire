@@ -608,21 +608,24 @@ con_put_u64:
     end
     ret
 
-// con_put_i64(x0 = WinConsole*, x1 = val)
+// con_put_i64(x0 = WinConsole*, x1 = val) -> x0 = total bytes written
 align 4
 con_put_i64:
-    frame save x29, x30, x19, x20 align 16
+    frame save x29, x30, x19, x20, x21 align 16
         mov x19, x0
         mov x20, x1
+        mov x21, 0
         tbz x20, 63, .pi_pos
         neg x20, x20
         addr x1, s_wio_minus
         mov x2, 1
         bl con_write
+        mov x21, x0
 .pi_pos:
         mov x0, x19
         mov x1, x20
         bl con_put_u64
+        add x0, x0, x21
     end
     ret
 
@@ -674,9 +677,11 @@ file_write_two:
     .fwt_hdr_lp:
         cbz x20, .fwt_body_lp
         str wzr, [sp, frame.written]
+        movi x9, 0x40000000
+        cmp x20, x9
+        csel x2, x20, x9, lo
         mov x0, x23
         mov x1, x19
-        mov x2, x20
         add x3, sp, frame.written
         mov x4, 0
         call [iat_WriteFile] using x8
@@ -690,9 +695,11 @@ file_write_two:
     .fwt_body_lp:
         cbz x22, .fwt_close
         str wzr, [sp, frame.written]
+        movi x9, 0x40000000
+        cmp x22, x9
+        csel x2, x22, x9, lo
         mov x0, x23
         mov x1, x21
-        mov x2, x22
         add x3, sp, frame.written
         mov x4, 0
         call [iat_WriteFile] using x8
@@ -746,9 +753,11 @@ file_read_all:
     .fra_lp:
         cbz x20, .fra_close
         str wzr, [sp, frame.nread]
+        movi x9, 0x40000000
+        cmp x20, x9
+        csel x2, x20, x9, lo
         mov x0, x21
         mov x1, x19
-        mov x2, x20
         add x3, sp, frame.nread
         mov x4, 0
         call [iat_ReadFile] using x8
@@ -1093,12 +1102,13 @@ con_put_u64:
     end
     ret
 
-// con_put_i64(rcx = WinConsole*, rdx = val) -> rax = bytes_written
+// con_put_i64(rcx = WinConsole*, rdx = val) -> rax = total bytes written
 align 16
 con_put_i64:
-    frame save rbx, r12, outargs 32 align 16
+    frame save rbx, r12, r13, outargs 32 align 16
         mov rbx, rcx
         mov r12, rdx
+        xor r13d, r13d
         test r12, r12
         jns .pi_pos
         neg r12
@@ -1106,10 +1116,12 @@ con_put_i64:
         lea rdx, [rel s_wio_minus]
         mov r8d, 1
         call con_write
+        mov r13, rax
     .pi_pos:
         mov rcx, rbx
         mov rdx, r12
         call con_put_u64
+        add rax, r13
     end
     ret
 
@@ -1165,9 +1177,11 @@ file_write_two:
         test r12, r12
         jz .fwt_body_lp
         mov dword [rsp + frame.written], 0
+        mov r8d, 0x40000000
+        cmp r12, r8
+        cmovb r8, r12
         mov rcx, rdi
         mov rdx, rbx
-        mov r8, r12
         lea r9, [rsp + frame.written]
         mov qword [rsp + 32], 0
         call [iat_WriteFile] // advise:contract iat_WriteFile
@@ -1184,9 +1198,11 @@ file_write_two:
         test r14, r14
         jz .fwt_close
         mov dword [rsp + frame.written], 0
+        mov r8d, 0x40000000
+        cmp r14, r8
+        cmovb r8, r14
         mov rcx, rdi
         mov rdx, r13
-        mov r8, r14
         lea r9, [rsp + frame.written]
         mov qword [rsp + 32], 0
         call [iat_WriteFile] // advise:contract iat_WriteFile
@@ -1246,9 +1262,11 @@ file_read_all:
         test r12, r12
         jz .fra_close
         mov dword [rsp + frame.nread], 0
+        mov r8d, 0x40000000
+        cmp r12, r8
+        cmovb r8, r12
         mov rcx, rdi
         mov rdx, rbx
-        mov r8, r12
         lea r9, [rsp + frame.nread]
         mov qword [rsp + 32], 0
         call [iat_ReadFile] // advise:contract iat_ReadFile

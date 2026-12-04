@@ -413,9 +413,11 @@ fs_write_all:
     .fwa_lp:
         cbz x21, .fwa_ok
         str wzr, [sp, frame.nwr]
+        movi x9, 0x40000000
+        cmp x21, x9
+        csel x2, x21, x9, lo
         mov x0, x19
         mov x1, x20
-        mov x2, x21
         add x3, sp, frame.nwr
         mov x4, 0
         call [iat_WriteFile] using x8
@@ -501,7 +503,8 @@ fs_pread:
         str w22, [sp, frame.ov + w32.Overlapped.offset]
         lsr x9, x22, 32
         str w9,  [sp, frame.ov + w32.Overlapped.offset_high]
-        str x23, [sp, frame.ov + w32.Overlapped.h_event]
+        orr x9, x23, 1                  // low bit suppresses IOCP packet queueing
+        str x9,  [sp, frame.ov + w32.Overlapped.h_event]
         str wzr, [sp, frame.nread]
 
         mov x0, x19
@@ -570,7 +573,8 @@ fs_pwrite:
         str w22, [sp, frame.ov + w32.Overlapped.offset]
         lsr x9, x22, 32
         str w9,  [sp, frame.ov + w32.Overlapped.offset_high]
-        str x23, [sp, frame.ov + w32.Overlapped.h_event]
+        orr x9, x23, 1                  // low bit suppresses IOCP packet queueing
+        str x9,  [sp, frame.ov + w32.Overlapped.h_event]
         str wzr, [sp, frame.nwr]
 
         mov x0, x19
@@ -802,9 +806,11 @@ fs_write_all:
         test r13, r13
         jz .fwa_ok
         mov dword [rsp + frame.nwr], 0
+        mov r8d, 0x40000000
+        cmp r13, r8
+        cmovb r8, r13
         mov rcx, rbx
         mov rdx, r12
-        mov r8, r13
         lea r9, [rsp + frame.nwr]
         mov qword [rsp + 32], 0
         call [iat_WriteFile] // advise:contract iat_WriteFile
@@ -895,7 +901,9 @@ fs_pread:
         mov rax, r12
         shr rax, 32
         mov [rsp + frame.ov + w32.Overlapped.offset_high], eax
-        mov [rsp + frame.ov + w32.Overlapped.h_event], r13
+        mov rax, r13
+        or rax, 1                       // low bit suppresses IOCP packet queueing
+        mov [rsp + frame.ov + w32.Overlapped.h_event], rax
         mov dword [rsp + frame.nread], 0
 
         mov rcx, rbx
@@ -969,7 +977,9 @@ fs_pwrite:
         mov rax, r12
         shr rax, 32
         mov [rsp + frame.ov + w32.Overlapped.offset_high], eax
-        mov [rsp + frame.ov + w32.Overlapped.h_event], r13
+        mov rax, r13
+        or rax, 1                       // low bit suppresses IOCP packet queueing
+        mov [rsp + frame.ov + w32.Overlapped.h_event], rax
         mov dword [rsp + frame.nwr], 0
 
         mov rcx, rbx

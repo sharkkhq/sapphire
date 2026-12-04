@@ -564,9 +564,9 @@ win_destroy:
         ldr x0, [x19, WinWindow.hwnd]
         cbz x0, .wd_no
         call [iat_DestroyWindow] using x8
+        cbz w0, .wd_no
         str xzr, [x19, WinWindow.hwnd]
-        cmp w0, 0
-        cset x0, ne
+        mov x0, 1
         b .wd_ret
     .wd_no:
         mov x0, 0
@@ -974,10 +974,10 @@ win_destroy:
         test rcx, rcx
         jz .wd_no
         call [iat_DestroyWindow] // advise:contract iat_DestroyWindow
-        mov qword [rbx + WinWindow.hwnd], 0
         test eax, eax
-        setnz al
-        movzx eax, al
+        jz .wd_no
+        mov qword [rbx + WinWindow.hwnd], 0
+        mov eax, 1
         jmp .wd_ret
     .wd_no:
         xor eax, eax
