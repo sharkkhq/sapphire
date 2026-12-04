@@ -116,12 +116,49 @@ EPOLLHUP      = 0x0010
 MFD_CLOEXEC     = 0x0001
 CLOCK_MONOTONIC = 1
 
+// ---- Process / Signal / Futex / Timerfd / Eventfd Constants ----
+SIGHUP          = 1
+SIGINT          = 2
+SIGKILL         = 9
+SIGUSR1         = 10
+SIGUSR2         = 12
+SIGPIPE         = 13
+SIGTERM         = 15
+SIGCHLD         = 17
+WNOHANG         = 1
+
+FUTEX_WAIT          = 0
+FUTEX_WAKE          = 1
+FUTEX_PRIVATE_FLAG  = 128
+FUTEX_WAIT_PRIVATE  = 128
+FUTEX_WAKE_PRIVATE  = 129
+
+EFD_NONBLOCK    = 0x800
+EFD_CLOEXEC     = 0x80000
+TFD_NONBLOCK    = 0x800
+TFD_CLOEXEC     = 0x80000
+
+CLONE_VM        = 0x00000100
+CLONE_FS        = 0x00000200
+CLONE_FILES     = 0x00000400
+CLONE_SIGHAND   = 0x00000800
+CLONE_THREAD    = 0x00010000
+
 // ---- Linux Timespec (16 bytes) ----
 struct Timespec
     tv_sec:  i64
     tv_nsec: i64
 end
 assert Timespec.SIZE == 16
+
+// ---- Linux Itimerspec (32 bytes) ----
+struct Itimerspec
+    it_interval_sec:  i64
+    it_interval_nsec: i64
+    it_value_sec:     i64
+    it_value_nsec:    i64
+end
+assert Itimerspec.SIZE == 32
 
 // ---- Linux struct sockaddr_un (110 bytes) ----
 struct SockAddrUn
@@ -239,13 +276,16 @@ if_arch aarch64
     SYS_FSYNC         = 82
     SYS_FDATASYNC     = 83
     SYS_TIMERFD_CREATE = 85
+    SYS_TIMERFD_SETTIME = 86
     SYS_EXIT          = 93
     SYS_EXIT_GROUP    = 94
     SYS_FUTEX         = 98
     SYS_NANOSLEEP     = 101
     SYS_CLOCK_GETTIME = 113
+    SYS_KILL          = 129
     SYS_RT_SIGACTION  = 134
     SYS_GETPID        = 172
+    SYS_GETPPID       = 173
     SYS_SOCKET        = 198
     SYS_BIND          = 200
     SYS_LISTEN        = 201
@@ -299,12 +339,14 @@ elseif_arch x86
     SYS_EXECVE        = 59
     SYS_EXIT          = 60
     SYS_WAIT4         = 61
+    SYS_KILL          = 62
     SYS_FCNTL         = 72
     SYS_FSYNC         = 74
     SYS_FDATASYNC     = 75
     SYS_FTRUNCATE     = 77
     SYS_GETCWD        = 79
     SYS_CHDIR         = 80
+    SYS_GETPPID       = 110
     SYS_FUTEX         = 202
     SYS_GETDENTS64    = 217
     SYS_CLOCK_GETTIME = 228
@@ -317,6 +359,7 @@ elseif_arch x86
     SYS_FACCESSAT     = 269
     SYS_EPOLL_PWAIT   = 281
     SYS_TIMERFD_CREATE = 283
+    SYS_TIMERFD_SETTIME = 286
     SYS_ACCEPT4       = 288
     SYS_EVENTFD2      = 290
     SYS_EPOLL_CREATE1 = 291
