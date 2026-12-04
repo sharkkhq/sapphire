@@ -3,9 +3,9 @@
 Kyogre ships two freestanding Layer 1 parsing libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import` (both `aarch64` and `x86`), and 100% machine-verified contracts (`kyogre advise --contracts`):
 
 - **`std/parse.asm`** — Slice-bounded text, token, integer, hex, and high-precision floating-point scanning (`10` contracts on AArch64 and `10` contracts on x86-64).
-- **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` contracts on AArch64; `20` contracts on x86-64 covering validator, token-tape DOM, unescaper, and `JsonWriter`).
+- **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` core+FP contracts on both AArch64 and x86-64, plus `2` portable dual-arch IEEE-754 float writer contracts in opt-in `region text_fmt`).
 
-Both modules split their AArch64 code into a **pure-scalar** `region text` (no SIMD/FP instructions) and an optional `region text_fp, requires=asimd`, so integer/scalar-only consumers do not incur an ASIMD requirement. On x86-64, `std/parse.asm` also provides both `region text` and `region text_fp`, while `std/json.asm` provides `region text`.
+Both modules split their code into a **pure-scalar** `region text` (zero FP/SIMD requirements on AArch64) and an optional `region text_fp` (`requires=asimd` on AArch64, SSE2 on x86-64). `std/json.asm` also provides an optional pure-integer `region text_fmt` (`json_w_f64_bits`, `json_w_f32_bits`, guarded by `if_abi none / else`) that formats finite IEEE-754 bit-patterns via `std/fmt_float.asm` and emits RFC 8259 `"null"` for NaN/±Inf.
 
 ---
 
@@ -47,18 +47,21 @@ Designed with **two composable APIs** over the same strict RFC 8259 scanner:
 - `json_str_eq_cstr` compares both raw strings (fast path) and `\uXXXX`/escaped strings against a NUL-terminated UTF-8 key without allocating a scratch buffer.
 
 ### Atomic Serialization (`JsonWriter`)
-- Caller-owned `JsonWriter` (`32` bytes) writes into a caller buffer via `json_w_init`, `json_w_raw`, `json_w_string` (escaping quotes, backslash, and `\u00XX` for control bytes `< 0x20`), `json_w_i64` (including `INT64_MIN`), `json_w_u64`, `json_w_bool`, and `json_w_null`.
+- Caller-owned `JsonWriter` (`32` bytes) writes into a caller buffer via `json_w_init`, `json_w_raw`, `json_w_string` (escaping quotes, backslash, and `\u00XX` for control bytes `< 0x20`), `json_w_i64` (including `INT64_MIN`), `json_w_u64`, `json_w_bool`, `json_w_null`, and (via opt-in `region text_fmt`) `json_w_f64_bits` / `json_w_f32_bits` (emitting RFC 8259 `"null"` for NaN/±Inf).
 - On buffer overflow, `err` latches to `1` and `len` rolls back atomically to the pre-call position.
 
 ### Regions to Emit
 ```asm
-import "std/parse.asm" as prs
-import "std/json.asm"  as json
+import "std/fmt_float.asm" as ff   // omit if not using json.text_fmt
+import "std/parse.asm"     as prs
+import "std/json.asm"      as json
 
+emit ff.text         // omit if not using json.text_fmt
 emit prs.text
 emit prs.text_fp     // omit if only using pure-scalar APIs
 emit json.text
-emit json.text_fp    // AArch64 only; omit if only using pure-scalar APIs
+emit json.text_fp    // omit if only using pure-scalar APIs
+emit json.text_fmt   // optional pure-integer json_w_f64_bits / json_w_f32_bits
 ```
 
 ### Verification
