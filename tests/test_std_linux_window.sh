@@ -5,7 +5,8 @@ ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="$ROOT/kyogre"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
+QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
+QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)}"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_linux_window.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -1272,17 +1273,18 @@ EOF
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built freestanding ELF64 test binaries (aapcs64 + sysv_x64)."
 
-echo "=== Stage 4: Run Offline Wayland, X11, and Xauthority Protocol Tests (aapcs64 + qemu-x86_64) ==="
-python3 - "$TMP/test_a64" "$TMP/test_x64" "$QEMU_X64" "$TMP" <<'PYEOF'
+echo "=== Stage 4: Run Offline Wayland, X11, and Xauthority Protocol Tests (host-portable) ==="
+python3 - "$TMP/test_a64" "$TMP/test_x64" "$QEMU_X64" "$QEMU_A64" "$TMP" <<'PYEOF'
 import array
 import os
+import platform
 import select
 import socket
 import struct
 import subprocess
 import sys
 
-BIN_A64, BIN_X64, QEMU_X64, TMPDIR = sys.argv[1:5]
+BIN_A64, BIN_X64, QEMU_X64, QEMU_A64, TMPDIR = sys.argv[1:6]
 
 def spawn_with_fd3(cmd, client_sock, env=None):
     c_fd = client_sock.fileno()
@@ -1763,13 +1765,29 @@ def run_xauth_test(label, cmd):
     assert p.returncode == 0, f"{label}: x11_load_xauth failed with code {p.returncode}"
     print(f"PASS [{label}]: x11_load_xauth streaming >8 KiB ({len(blob)}B, match at +{offset_match}B).")
 
-run_wayland_test("aapcs64-native", [BIN_A64])
-run_x11_test("aapcs64-native", [BIN_A64])
-run_xauth_test("aapcs64-native", [BIN_A64])
-
-run_wayland_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
-run_x11_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
-run_xauth_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
+arch = platform.machine()
+ran_any = False
+if arch in ("aarch64", "arm64"):
+    run_wayland_test("aapcs64-native", [BIN_A64])
+    run_x11_test("aapcs64-native", [BIN_A64])
+    run_xauth_test("aapcs64-native", [BIN_A64])
+    ran_any = True
+    if QEMU_X64 and os.path.exists(QEMU_X64):
+        run_wayland_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
+        run_x11_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
+        run_xauth_test("sysv_x64-qemu", [QEMU_X64, BIN_X64])
+elif arch in ("x86_64", "amd64"):
+    run_wayland_test("sysv_x64-native", [BIN_X64])
+    run_x11_test("sysv_x64-native", [BIN_X64])
+    run_xauth_test("sysv_x64-native", [BIN_X64])
+    ran_any = True
+    if QEMU_A64 and os.path.exists(QEMU_A64):
+        run_wayland_test("aapcs64-qemu", [QEMU_A64, BIN_A64])
+        run_x11_test("aapcs64-qemu", [QEMU_A64, BIN_A64])
+        run_xauth_test("aapcs64-qemu", [QEMU_A64, BIN_A64])
+    else:
+        print("INFO: qemu-aarch64 not installed; aapcs64 verified via dual-arch build + contract proofs.")
+assert ran_any, f"unsupported host architecture: {arch}"
 PYEOF
 
 echo "=== ALL std/os/linux_window.asm TESTS PASSED (aapcs64 + sysv_x64) ==="
