@@ -1,0 +1,627 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KY="$ROOT/kyogre"
+QEMU_X64="/usr/local/bin/qemu-x86_64"
+
+TMP="$(mktemp -d /tmp/opencode/test_std_sync_proc.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Check ==="
+cat > "$TMP/import_only.asm" <<'EOF'
+import "std/atomic.asm" as atom
+import "std/os/sync_linux.asm" as sync
+import "std/os/linux_proc.asm" as proc
+EOF
+
+for target in aapcs64 sysv_x64; do
+    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    sz=$(wc -c < "$TMP/imp_${target}.bin")
+    if [ "$sz" -ne 0 ]; then
+        echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
+        exit 1
+    fi
+done
+
+# Layer 1 freestanding check on std/atomic.asm: zero imports, zero svc/syscall/sys_trap
+if grep -qE '^\s*import\b' "$ROOT/std/atomic.asm"; then
+    echo "FAIL: std/atomic.asm must have 0 imports (Layer 1 freestanding)"
+    exit 1
+fi
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/atomic.asm"; then
+    echo "FAIL: std/atomic.asm must have 0 svc/syscall/sys_trap instructions"
+    exit 1
+fi
+echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/atomic.asm is Layer 1 freestanding."
+
+echo "=== 2. Build Full Dual-Arch Test Fixture ==="
+cat > "$TMP/test_sync_proc.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/atomic.asm" as atom
+import "std/os/sync_linux.asm" as sync
+import "std/os/linux_proc.asm" as proc
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+emit atom.text
+emit sync.text
+emit proc.text
+
+contract sys_exit
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    noreturn
+end
+
+contract fail_code
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    noreturn
+end
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 256
+    noreturn
+end
+
+align 4
+sys_exit:
+    do
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+fail_code:
+    do
+        tail_invoke sys_exit
+    end
+
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res @ abi.ret0, ok @ abi.ret1
+        let fd0 @ abi.s0, fd1 @ abi.s1, pid @ abi.s2, tmp @ abi.s3
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ts: u8[32], wstat: u64, val64: u64), align 16
+
+            // ==== A. 32-bit Atomics ====
+            // store_rel(42) + load_acq() == 42
+            addr.near @a0, rw_u32
+            a1 = 42
+            invoke atom.atomic_store_rel_u32
+
+            addr.near @a0, rw_u32
+            invoke atom.atomic_load_acq_u32
+            if res:32 ~= 42 then
+                a0 = 1
+                invoke fail_code
+            end
+
+            // cas_u32 miss: expected=99, desired=100 -> observed=42, ok=0, mem stays 42
+            addr.near @a0, rw_u32
+            a1 = 99
+            a2 = 100
+            invoke atom.atomic_cas_u32
+            if res:32 ~= 42 then
+                a0 = 2
+                invoke fail_code
+            end
+            if ok:32 ~= 0 then
+                a0 = 3
+                invoke fail_code
+            end
+
+            // cas_u32 hit: expected=42, desired=100 -> observed=42, ok=1, mem becomes 100
+            addr.near @a0, rw_u32
+            a1 = 42
+            a2 = 100
+            invoke atom.atomic_cas_u32
+            if res:32 ~= 42 then
+                a0 = 4
+                invoke fail_code
+            end
+            if ok:32 ~= 1 then
+                a0 = 5
+                invoke fail_code
+            end
+            addr.near @a0, rw_u32
+            invoke atom.atomic_load_acq_u32
+            if res:32 ~= 100 then
+                a0 = 6
+                invoke fail_code
+            end
+
+            // xchg_u32(250) -> old=100, mem=250
+            addr.near @a0, rw_u32
+            a1 = 250
+            invoke atom.atomic_xchg_u32
+            if res:32 ~= 100 then
+                a0 = 7
+                invoke fail_code
+            end
+
+            // fetch_add_u32(50) -> old=250, mem=300
+            addr.near @a0, rw_u32
+            a1 = 50
+            invoke atom.atomic_fetch_add_u32
+            if res:32 ~= 250 then
+                a0 = 8
+                invoke fail_code
+            end
+            addr.near @a0, rw_u32
+            invoke atom.atomic_load_acq_u32
+            if res:32 ~= 300 then
+                a0 = 9
+                invoke fail_code
+            end
+
+            // fetch_sub_u32(75) -> old=300, mem=225
+            addr.near @a0, rw_u32
+            a1 = 75
+            invoke atom.atomic_fetch_sub_u32
+            if res:32 ~= 300 then
+                a0 = 10
+                invoke fail_code
+            end
+            addr.near @a0, rw_u32
+            invoke atom.atomic_load_acq_u32
+            if res:32 ~= 225 then
+                a0 = 11
+                invoke fail_code
+            end
+
+            // ==== B. 64-bit Atomics (using values > 32-bit!) ====
+            addr.near @a0, rw_u64
+            movi @a1, 0x1122334455667788
+            invoke atom.atomic_store_rel_u64
+
+            addr.near @a0, rw_u64
+            invoke atom.atomic_load_acq_u64
+            movi @tmp, 0x1122334455667788
+            if res ~= tmp then
+                a0 = 12
+                invoke fail_code
+            end
+
+            // cas_u64 miss
+            addr.near @a0, rw_u64
+            movi @a1, 0x1122334455667799
+            movi @a2, 0x2233445566778899
+            invoke atom.atomic_cas_u64
+            if res ~= tmp then
+                a0 = 13
+                invoke fail_code
+            end
+            if ok:32 ~= 0 then
+                a0 = 14
+                invoke fail_code
+            end
+
+            // cas_u64 hit
+            addr.near @a0, rw_u64
+            movi @a1, 0x1122334455667788
+            movi @a2, 0x2233445566778899
+            invoke atom.atomic_cas_u64
+            if res ~= tmp then
+                a0 = 15
+                invoke fail_code
+            end
+            if ok:32 ~= 1 then
+                a0 = 16
+                invoke fail_code
+            end
+
+            // xchg_u64
+            addr.near @a0, rw_u64
+            movi @a1, 0x0000000200000000
+            invoke atom.atomic_xchg_u64
+            movi @tmp, 0x2233445566778899
+            if res ~= tmp then
+                a0 = 17
+                invoke fail_code
+            end
+
+            // fetch_add_u64(0x100000001) -> old=0x200000000, mem=0x300000001
+            addr.near @a0, rw_u64
+            movi @a1, 0x0000000100000001
+            invoke atom.atomic_fetch_add_u64
+            movi @tmp, 0x0000000200000000
+            if res ~= tmp then
+                a0 = 18
+                invoke fail_code
+            end
+
+            // fetch_sub_u64(0x100000000) -> old=0x300000001, mem=0x200000001
+            addr.near @a0, rw_u64
+            movi @a1, 0x0000000100000000
+            invoke atom.atomic_fetch_sub_u64
+            movi @tmp, 0x0000000300000001
+            if res ~= tmp then
+                a0 = 19
+                invoke fail_code
+            end
+            addr.near @a0, rw_u64
+            invoke atom.atomic_load_acq_u64
+            movi @tmp, 0x0000000200000001
+            if res ~= tmp then
+                a0 = 20
+                invoke fail_code
+            end
+
+            // Fences & cpu_relax
+            invoke atom.fence_acquire
+            invoke atom.fence_release
+            invoke atom.fence_seqcst
+            invoke atom.cpu_relax
+
+            // ==== C. Mutex ====
+            addr.near @a0, rw_mutex
+            invoke sync.mutex_init
+
+            addr.near @a0, rw_mutex
+            invoke sync.mutex_lock
+
+            // trylock must fail while held
+            addr.near @a0, rw_mutex
+            invoke sync.mutex_trylock
+            if res:32 ~= 0 then
+                a0 = 21
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_mutex
+            invoke sync.mutex_unlock
+
+            // trylock must succeed after unlock
+            addr.near @a0, rw_mutex
+            invoke sync.mutex_trylock
+            if res:32 ~= 1 then
+                a0 = 22
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_mutex
+            invoke sync.mutex_unlock
+
+            // ==== D. Once ====
+            addr.near @a0, rw_once
+            invoke sync.once_init
+
+            addr.near @a0, rw_once
+            invoke sync.once_begin
+            if res:32 ~= 1 then
+                a0 = 23
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_once
+            invoke sync.once_finish
+
+            addr.near @a0, rw_once
+            invoke sync.once_begin
+            if res:32 ~= 0 then
+                a0 = 24
+                invoke fail_code
+            end
+
+            // ==== E. Semaphore ====
+            addr.near @a0, rw_sem
+            a1 = 2
+            invoke sync.sem_init
+
+            addr.near @a0, rw_sem
+            invoke sync.sem_trywait
+            if res:32 ~= 1 then
+                a0 = 25
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_sem
+            invoke sync.sem_trywait
+            if res:32 ~= 1 then
+                a0 = 26
+                invoke fail_code
+            end
+
+            // 3rd trywait must fail (count == 0)
+            addr.near @a0, rw_sem
+            invoke sync.sem_trywait
+            if res:32 ~= 0 then
+                a0 = 27
+                invoke fail_code
+            end
+
+            // post -> count == 1, trywait ok
+            addr.near @a0, rw_sem
+            invoke sync.sem_post
+
+            addr.near @a0, rw_sem
+            invoke sync.sem_trywait
+            if res:32 ~= 1 then
+                a0 = 28
+                invoke fail_code
+            end
+
+            // post -> wait -> trywait fails
+            addr.near @a0, rw_sem
+            invoke sync.sem_post
+
+            addr.near @a0, rw_sem
+            invoke sync.sem_wait
+
+            addr.near @a0, rw_sem
+            invoke sync.sem_trywait
+            if res:32 ~= 0 then
+                a0 = 29
+                invoke fail_code
+            end
+
+            // ==== F. getppid() > 0 ====
+            invoke proc.getppid
+            if res <=s 0 then
+                a0 = 30
+                invoke fail_code
+            end
+
+            // ==== G. eventfd2 + write u64(5) + read back 5 + dup3 ====
+            a0 = 0
+            movi @a1, sys.EFD_CLOEXEC
+            invoke proc.eventfd2
+            if res <s 0 then
+                a0 = 31
+                invoke fail_code
+            end
+            fd0 = res
+
+            tmp = 5
+            mem64[stack + frame.val64] = tmp
+            a0 = fd0
+            addr_stack @a1, frame.val64
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_WRITE
+            elseif_arch aarch64
+                sys_trap sys.SYS_WRITE
+            end
+            if res ~= 8 then
+                a0 = 32
+                invoke fail_code
+            end
+
+            tmp = 0
+            mem64[stack + frame.val64] = tmp
+            a0 = fd0
+            addr_stack @a1, frame.val64
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            if res ~= 8 then
+                a0 = 33
+                invoke fail_code
+            end
+            tmp = mem64[stack + frame.val64]
+            if tmp ~= 5 then
+                a0 = 34
+                invoke fail_code
+            end
+
+            // dup3(fd0, 42, O_CLOEXEC), write u64(3) to fd 42, read back 3 from fd0
+            a0 = fd0
+            a1 = 42
+            movi @a2, sys.O_CLOEXEC
+            invoke proc.dup3
+            if res ~= 42 then
+                a0 = 35
+                invoke fail_code
+            end
+            fd1 = res
+
+            tmp = 3
+            mem64[stack + frame.val64] = tmp
+            a0 = fd1
+            addr_stack @a1, frame.val64
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_WRITE
+            elseif_arch aarch64
+                sys_trap sys.SYS_WRITE
+            end
+            if res ~= 8 then
+                a0 = 36
+                invoke fail_code
+            end
+
+            tmp = 0
+            mem64[stack + frame.val64] = tmp
+            a0 = fd0
+            addr_stack @a1, frame.val64
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            if res ~= 8 then
+                a0 = 37
+                invoke fail_code
+            end
+            tmp = mem64[stack + frame.val64]
+            if tmp ~= 3 then
+                a0 = 38
+                invoke fail_code
+            end
+
+            a0 = fd1
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+            a0 = fd0
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            // ==== H. timerfd_create + timerfd_settime (1ms one-shot) ====
+            a0 = sys.CLOCK_MONOTONIC
+            movi @a1, sys.TFD_CLOEXEC
+            invoke proc.timerfd_create
+            if res <s 0 then
+                a0 = 39
+                invoke fail_code
+            end
+            fd0 = res
+
+            // Itimerspec: interval = 0, value = 1ms (1_000_000 ns)
+            tmp = 0
+            mem64[stack + frame.ts + sys.Itimerspec.it_interval_sec] = tmp
+            mem64[stack + frame.ts + sys.Itimerspec.it_interval_nsec] = tmp
+            mem64[stack + frame.ts + sys.Itimerspec.it_value_sec] = tmp
+            movi @tmp, 1000000
+            mem64[stack + frame.ts + sys.Itimerspec.it_value_nsec] = tmp
+
+            a0 = fd0
+            a1 = 0
+            addr_stack @a2, frame.ts
+            a3 = 0
+            invoke proc.timerfd_settime
+            if res ~= 0 then
+                a0 = 40
+                invoke fail_code
+            end
+
+            tmp = 0
+            mem64[stack + frame.val64] = tmp
+            a0 = fd0
+            addr_stack @a1, frame.val64
+            a2 = 8
+            if_arch x86
+                sys_trap sys.SYS_READ
+            elseif_arch aarch64
+                sys_trap sys.SYS_READ
+            end
+            if res ~= 8 then
+                a0 = 41
+                invoke fail_code
+            end
+            tmp = mem64[stack + frame.val64]
+            if tmp <u 1 then
+                a0 = 42
+                invoke fail_code
+            end
+
+            a0 = fd0
+            if_arch x86
+                sys_trap sys.SYS_CLOSE
+            elseif_arch aarch64
+                sys_trap sys.SYS_CLOSE
+            end
+
+            // ==== I. fork_proc() + child exits(17) + parent wait4 reaps ====
+            invoke proc.fork_proc
+            if res <s 0 then
+                a0 = 43
+                invoke fail_code
+            end
+            if res == 0 then
+                // Child process: exit with code 17
+                a0 = 17
+                invoke sys_exit
+            end
+            // Parent process: reap child with wait4
+            pid = res
+            tmp = 0
+            mem64[stack + frame.wstat] = tmp
+            a0 = pid
+            addr_stack @a1, frame.wstat
+            a2 = 0
+            a3 = 0
+            invoke proc.wait4
+            if res ~= pid then
+                a0 = 44
+                invoke fail_code
+            end
+            tmp = mem32[stack + frame.wstat]
+            tmp:32 >>= 8
+            if tmp:32 ~= 17 then
+                a0 = 45
+                invoke fail_code
+            end
+
+            // All checks passed!
+            a0 = 0
+            invoke sys_exit
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+rw_u32:   fill 8, 0
+rw_u64:   fill 8, 0
+rw_mutex: fill 8, 0
+rw_once:  fill 8, 0
+rw_sem:   fill 8, 0
+file_end:
+mem_end:
+EOF
+
+echo "=== 3. Multi-Target Contract Check (sysv_x64,aapcs64) ==="
+set +e
+CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_sync_proc.asm" 2>&1)
+CHECK_RC=$?
+set -e
+printf '%s\n' "$CHECK_OUT"
+if [ "$CHECK_RC" -ne 0 ]; then
+    echo "FAIL: kyogre check exited with status $CHECK_RC"
+    exit 1
+fi
+if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: contract check had VIOLATED or UNPROVEN entries!"
+    exit 1
+fi
+PROVEN_CNT=$(printf '%s\n' "$CHECK_OUT" | grep -c '^\[PROVEN' || true)
+if [ "$PROVEN_CNT" -lt 80 ]; then
+    echo "FAIL: expected >= 80 PROVEN entries across both targets (got $PROVEN_CNT)"
+    exit 1
+fi
+echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
+
+echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
+"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_sync_proc.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_sync_proc.asm" -o "$TMP/test_x64"
+chmod +x "$TMP/test_a64" "$TMP/test_x64"
+echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
+
+echo "=== 5. Execute Natively (aapcs64) ==="
+"$TMP/test_a64"
+echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+
+echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="
+"$QEMU_X64" "$TMP/test_x64"
+echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+
+echo "=== ALL TESTS PASSED ==="
