@@ -118,6 +118,15 @@ contract signalfd4
     stack_net 0
 end
 
+// hydro: function spawn_capture(exe_path: *const u8, argv: **const u8, envp: **const u8, out_buf: *u8, cap: usize, out_wstatus: *i32): isize
+contract spawn_capture
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
+
 region text
 
 align 4
@@ -270,5 +279,301 @@ signalfd4:
         end
         ret
     end
+
+// spawn_capture(arg0=exe_path, arg1=argv, arg2=envp, arg3=out_buf, arg4=cap, arg5=out_wstatus) -> ret0=bytes_captured or -errno
+// Forks a child via SYS_CLONE(SIGCHLD), redirects child stdout to a CLOEXEC pipe and stderr to /dev/null,
+// execs exe_path, captures up to cap bytes into out_buf while draining any excess output to prevent pipe
+// deadlock, reaps the child with wait4, and optionally writes raw wait status to *out_wstatus.
+spawn_capture:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let buf_s @ abi.s0, cap_s @ abi.s1, total @ abi.s2, pipe_r @ abi.s3, pid @ abi.s4, read_err @ abi.s5
+
+        if a4 <s 0 then
+            res = -sys.EINVAL
+            ret
+        end
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(exe_p: u64, argv_p: u64, envp_p: u64, wstat_out_p: u64, pipefds: i32[2], wstat: i32, drain: u8[256]), align 16
+            mem64[stack + frame.exe_p] = a0
+            mem64[stack + frame.argv_p] = a1
+            mem64[stack + frame.envp_p] = a2
+            buf_s = a3
+            cap_s = a4
+            mem64[stack + frame.wstat_out_p] = a5
+
+            addr_stack @a0, frame.pipefds
+            movi @a1, sys.O_CLOEXEC
+            if_arch x86
+                sys_trap sys.SYS_PIPE2
+            elseif_arch aarch64
+                sys_trap sys.SYS_PIPE2
+            end
+
+            if res >=s 0 then
+                pipe_r:32 = mem32[stack + frame.pipefds]
+                total:32 = mem32[stack + frame.pipefds + 4]
+
+                // Fork child via SYS_CLONE(SIGCHLD, 0, 0, 0, 0)
+                if_arch x86
+                    mov edi, sys.SIGCHLD
+                    xor esi, esi
+                    xor edx, edx
+                    xor r10d, r10d
+                    xor r8d, r8d
+                    sys_trap sys.SYS_CLONE
+                elseif_arch aarch64
+                    mov x0, sys.SIGCHLD
+                    mov x1, 0
+                    mov x2, 0
+                    mov x3, 0
+                    mov x4, 0
+                    sys_trap sys.SYS_CLONE
+                end
+
+                if res <s 0 then
+                    read_err = res
+                    a0 = pipe_r
+                    if_arch x86
+                        sys_trap sys.SYS_CLOSE
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_CLOSE
+                    end
+                    a0 = total
+                    if_arch x86
+                        sys_trap sys.SYS_CLOSE
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_CLOSE
+                    end
+                    res = read_err
+                elseif res == 0 then
+                    // ---- Child process ----
+                    // Close read end of pipe
+                    a0 = pipe_r
+                    if_arch x86
+                        sys_trap sys.SYS_CLOSE
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_CLOSE
+                    end
+
+                    // Redirect STDOUT (fd 1) to pipe write end (held in total)
+                    if total == sys.STDOUT then
+                        a0 = sys.STDOUT
+                        a1 = sys.F_SETFD
+                        a2 = 0
+                        if_arch x86
+                            sys_trap sys.SYS_FCNTL
+                        elseif_arch aarch64
+                            sys_trap sys.SYS_FCNTL
+                        end
+                        if res <s 0 then
+                            a0 = 127
+                            if_arch x86
+                                sys_trap sys.SYS_EXIT_GROUP
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_EXIT_GROUP
+                            end
+                        end
+                    else
+                        a0 = total
+                        a1 = sys.STDOUT
+                        a2 = 0
+                        if_arch x86
+                            sys_trap sys.SYS_DUP3
+                        elseif_arch aarch64
+                            sys_trap sys.SYS_DUP3
+                        end
+                        if res <s 0 then
+                            a0 = 127
+                            if_arch x86
+                                sys_trap sys.SYS_EXIT_GROUP
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_EXIT_GROUP
+                            end
+                        end
+                        a0 = total
+                        if_arch x86
+                            sys_trap sys.SYS_CLOSE
+                        elseif_arch aarch64
+                            sys_trap sys.SYS_CLOSE
+                        end
+                    end
+
+                    // Redirect STDERR (fd 2) to /dev/null
+                    movi @a0, sys.AT_FDCWD
+                    addr.near @a1, _sc_dev_null
+                    movi @a2, sys.O_WRONLY | sys.O_CLOEXEC
+                    if_arch x86
+                        xor r10d, r10d
+                        sys_trap sys.SYS_OPENAT
+                    elseif_arch aarch64
+                        mov x3, 0
+                        sys_trap sys.SYS_OPENAT
+                    end
+                    if res >=s 0 then
+                        pipe_r = res
+                        if pipe_r == sys.STDERR then
+                            a0 = sys.STDERR
+                            a1 = sys.F_SETFD
+                            a2 = 0
+                            if_arch x86
+                                sys_trap sys.SYS_FCNTL
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_FCNTL
+                            end
+                        else
+                            a0 = pipe_r
+                            a1 = sys.STDERR
+                            a2 = 0
+                            if_arch x86
+                                sys_trap sys.SYS_DUP3
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_DUP3
+                            end
+                            a0 = pipe_r
+                            if_arch x86
+                                sys_trap sys.SYS_CLOSE
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_CLOSE
+                            end
+                        end
+                    end
+
+                    // Exec target binary
+                    a0 = mem64[stack + frame.exe_p]
+                    a1 = mem64[stack + frame.argv_p]
+                    a2 = mem64[stack + frame.envp_p]
+                    if_arch x86
+                        sys_trap sys.SYS_EXECVE
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_EXECVE
+                    end
+
+                    // On execve failure, exit 127 (never return in child)
+                    a0 = 127
+                    if_arch x86
+                        sys_trap sys.SYS_EXIT_GROUP
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_EXIT_GROUP
+                    end
+                else
+                    // ---- Parent process ----
+                    pid = res
+
+                    // Close write end of pipe (held in total)
+                    a0 = total
+                    if_arch x86
+                        sys_trap sys.SYS_CLOSE
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_CLOSE
+                    end
+
+                    total = 0
+                    read_err = 0
+
+                    // Read up to cap bytes into out_buf
+                    while total <u cap_s do
+                        a0 = pipe_r
+                        a1 = buf_s
+                        a1 += total
+                        a2 = cap_s
+                        a2 -= total
+                        if_arch x86
+                            sys_trap sys.SYS_READ
+                        elseif_arch aarch64
+                            sys_trap sys.SYS_READ
+                        end
+                        if res >s 0 then
+                            total += res
+                        elseif res == 0 then
+                            break
+                        else
+                            movi @t0, -sys.EINTR
+                            if res ~= t0 then
+                                read_err = res
+                                break
+                            end
+                        end
+                    end
+
+                    // Drain any excess child stdout past cap so child never deadlocks on full pipe
+                    if read_err == 0 then
+                        if total == cap_s then
+                            while total == cap_s do
+                                a0 = pipe_r
+                                addr_stack @a1, frame.drain
+                                a2 = 256
+                                if_arch x86
+                                    sys_trap sys.SYS_READ
+                                elseif_arch aarch64
+                                    sys_trap sys.SYS_READ
+                                end
+                                if res == 0 then
+                                    break
+                                elseif res <s 0 then
+                                    movi @t0, -sys.EINTR
+                                    if res ~= t0 then
+                                        read_err = res
+                                        break
+                                    end
+                                end
+                            end
+                        end
+                    end
+
+                    // Close read end of pipe
+                    a0 = pipe_r
+                    if_arch x86
+                        sys_trap sys.SYS_CLOSE
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_CLOSE
+                    end
+
+                    // Reap child via SYS_WAIT4(pid, &wstat, 0, 0), retrying on -EINTR
+                    t0 = 0
+                    mem32[stack + frame.wstat] = t0:32
+                    while pid ~= 0 do
+                        a0 = pid
+                        addr_stack @a1, frame.wstat
+                        a2 = 0
+                        if_arch x86
+                            xor r10d, r10d
+                            sys_trap sys.SYS_WAIT4
+                        elseif_arch aarch64
+                            mov x3, 0
+                            sys_trap sys.SYS_WAIT4
+                        end
+                        movi @t0, -sys.EINTR
+                        if res ~= t0 then
+                            break
+                        end
+                    end
+
+                    // Write out_wstatus if wait4 succeeded and pointer is non-NULL
+                    if res >=s 0 then
+                        t0 = mem64[stack + frame.wstat_out_p]
+                        if t0 ~= 0 then
+                            t1:32 = mem32[stack + frame.wstat]
+                            mem32[t0] = t1:32
+                        end
+                    end
+
+                    // Return priority: read_err (< 0) > wait_res (< 0) > total
+                    if read_err <s 0 then
+                        res = read_err
+                    elseif res >=s 0 then
+                        res = total
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+_sc_dev_null:
+    byte "/dev/null", 0
+align 4
 
 end

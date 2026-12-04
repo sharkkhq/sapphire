@@ -35,7 +35,136 @@ if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/atomic.asm"; then
 fi
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/atomic.asm is Layer 1 freestanding."
 
-echo "=== 2. Build Full Dual-Arch Test Fixture ==="
+echo "=== 2. Build Host-Arch Child Helpers & Full Dual-Arch Test Fixture ==="
+case "$(uname -m)" in
+    aarch64|arm64) HOST_TARGET="aapcs64" ;;
+    x86_64|amd64)  HOST_TARGET="sysv_x64" ;;
+    *) echo "FAIL: unsupported host arch $(uname -m)"; exit 1 ;;
+esac
+
+cat > "$TMP/child_helper.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+align 4
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        a0 = sys.STDOUT
+        addr.near @a1, msg_out
+        a2 = 10
+        if_arch x86
+            sys_trap sys.SYS_WRITE
+        elseif_arch aarch64
+            sys_trap sys.SYS_WRITE
+        end
+
+        a0 = sys.STDERR
+        addr.near @a1, msg_err
+        a2 = 13
+        if_arch x86
+            sys_trap sys.SYS_WRITE
+        elseif_arch aarch64
+            sys_trap sys.SYS_WRITE
+        end
+
+        a0 = 42
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+msg_out:
+    byte "STDOUT_OK", 10
+msg_err:
+    byte "STDERR_NOISE", 10
+align 0x1000
+text_end:
+rw_start:
+file_end:
+mem_end:
+EOF
+
+cat > "$TMP/child_big.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+align 4
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        let chunks @ abi.s0, off @ abi.s1, base @ abi.s2, limit @ abi.s3
+
+        chunks = 20
+        movi @limit, 4096
+        addr.near @base, big_buf
+        while chunks >u 0 do
+            off = 0
+            while off <u limit do
+                a0 = sys.STDOUT
+                a1 = base
+                a1 += off
+                a2 = limit
+                a2 -= off
+                if_arch x86
+                    sys_trap sys.SYS_WRITE
+                elseif_arch aarch64
+                    sys_trap sys.SYS_WRITE
+                end
+                if res >s 0 then
+                    off += res
+                else
+                    a0 = 99
+                    if_arch x86
+                        sys_trap sys.SYS_EXIT_GROUP
+                    elseif_arch aarch64
+                        sys_trap sys.SYS_EXIT_GROUP
+                    end
+                end
+            end
+            chunks -= 1
+        end
+
+        a0 = 7
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+big_buf:
+    fill 4096, 65
+align 0x1000
+text_end:
+rw_start:
+file_end:
+mem_end:
+EOF
+
+"$KY" build --target "$HOST_TARGET" -I "$ROOT" "$TMP/child_helper.asm" -o "$TMP/child_helper"
+"$KY" build --target "$HOST_TARGET" -I "$ROOT" "$TMP/child_big.asm" -o "$TMP/child_big"
+chmod +x "$TMP/child_helper" "$TMP/child_big"
+
 cat > "$TMP/test_sync_proc.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
@@ -98,11 +227,11 @@ fail_code:
 
 _start:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, ok @ abi.ret1
         let fd0 @ abi.s0, fd1 @ abi.s1, pid @ abi.s2, tmp @ abi.s3
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ts: u8[32], wstat: u64, val64: u64, mask: u64, oldmask: u64, zmask: u64, ssi: sys.SignalfdSiginfo, ev: ep.EvResult), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ts: u8[32], wstat: u64, val64: u64, mask: u64, oldmask: u64, zmask: u64, ssi: sys.SignalfdSiginfo, ev: ep.EvResult, capbuf: u8[64]), align 16
 
             // ==== A. 32-bit Atomics ====
             // store_rel(42) + load_acq() == 42
@@ -814,12 +943,191 @@ _start:
                 sys_trap sys.SYS_CLOSE
             end
 
+            // ==== K. proc.spawn_capture ====
+            // K1. Normal capture (cap = 64, &wstat): ret == 10, "STDOUT_OK\n", exit status 42
+            tmp = 0
+            mem64[stack + frame.wstat] = tmp
+            addr.near @a0, sc_path_helper
+            addr.near @a1, sc_argv_helper
+            addr.near @a2, sc_envp_empty
+            addr_stack @a3, frame.capbuf
+            a4 = 64
+            addr_stack @a5, frame.wstat
+            invoke proc.spawn_capture
+            if res ~= 10 then
+                a0 = 67
+                invoke fail_code
+            end
+            tmp:32 = mem32[stack + frame.wstat]
+            tmp:32 >>= 8
+            if tmp:32 ~= 42 then
+                a0 = 68
+                invoke fail_code
+            end
+            // Compare capbuf[0..10] against sc_exp_stdout ("STDOUT_OK\n")
+            addr_stack @fd0, frame.capbuf
+            addr.near @fd1, sc_exp_stdout
+            pid = 0
+            while pid <u 10 do
+                a0 = mem8[fd0 + pid]
+                a1 = mem8[fd1 + pid]
+                if a0 ~= a1 then
+                    a0 = 69
+                    invoke fail_code
+                end
+                pid += 1
+            end
+
+            // K2. Truncation + out_wstatus == NULL (cap = 4, 0): ret == 4, "STDO"
+            tmp = 0
+            mem64[stack + frame.capbuf] = tmp
+            addr.near @a0, sc_path_helper
+            addr.near @a1, sc_argv_helper
+            addr.near @a2, sc_envp_empty
+            addr_stack @a3, frame.capbuf
+            a4 = 4
+            a5 = 0
+            invoke proc.spawn_capture
+            if res ~= 4 then
+                a0 = 70
+                invoke fail_code
+            end
+            addr_stack @fd0, frame.capbuf
+            addr.near @fd1, sc_exp_stdout
+            pid = 0
+            while pid <u 4 do
+                a0 = mem8[fd0 + pid]
+                a1 = mem8[fd1 + pid]
+                if a0 ~= a1 then
+                    a0 = 71
+                    invoke fail_code
+                end
+                pid += 1
+            end
+            a0 = mem8[fd0 + 4]
+            if a0 ~= 0 then
+                a0 = 72
+                invoke fail_code
+            end
+
+            // K3. Chatty >64 KiB child (child_big, 80 KiB) with cap = 16 -> ret == 16, exit status 7
+            tmp = 0
+            mem64[stack + frame.wstat] = tmp
+            mem64[stack + frame.capbuf] = tmp
+            mem64[stack + frame.capbuf + 8] = tmp
+            addr.near @a0, sc_path_big
+            addr.near @a1, sc_argv_big
+            addr.near @a2, sc_envp_empty
+            addr_stack @a3, frame.capbuf
+            a4 = 16
+            addr_stack @a5, frame.wstat
+            invoke proc.spawn_capture
+            if res ~= 16 then
+                a0 = 73
+                invoke fail_code
+            end
+            tmp:32 = mem32[stack + frame.wstat]
+            tmp:32 >>= 8
+            if tmp:32 ~= 7 then
+                a0 = 74
+                invoke fail_code
+            end
+            addr_stack @fd0, frame.capbuf
+            pid = 0
+            while pid <u 16 do
+                a0 = mem8[fd0 + pid]
+                if a0 ~= 65 then
+                    a0 = 75
+                    invoke fail_code
+                end
+                pid += 1
+            end
+
+            // K4. cap == 0, out_buf == 0 -> ret == 0, exit status 42
+            tmp = 0
+            mem64[stack + frame.wstat] = tmp
+            addr.near @a0, sc_path_helper
+            addr.near @a1, sc_argv_helper
+            addr.near @a2, sc_envp_empty
+            a3 = 0
+            a4 = 0
+            addr_stack @a5, frame.wstat
+            invoke proc.spawn_capture
+            if res ~= 0 then
+                a0 = 76
+                invoke fail_code
+            end
+            tmp:32 = mem32[stack + frame.wstat]
+            tmp:32 >>= 8
+            if tmp:32 ~= 42 then
+                a0 = 77
+                invoke fail_code
+            end
+
+            // K5. Missing executable "/nonexistent_kyogre_spawn_bin" -> ret == 0, exit status 127
+            tmp = 0
+            mem64[stack + frame.wstat] = tmp
+            addr.near @a0, sc_path_missing
+            addr.near @a1, sc_argv_missing
+            addr.near @a2, sc_envp_empty
+            addr_stack @a3, frame.capbuf
+            a4 = 64
+            addr_stack @a5, frame.wstat
+            invoke proc.spawn_capture
+            if res ~= 0 then
+                a0 = 78
+                invoke fail_code
+            end
+            tmp:32 = mem32[stack + frame.wstat]
+            tmp:32 >>= 8
+            if tmp:32 ~= 127 then
+                a0 = 79
+                invoke fail_code
+            end
+
+            // K6. Negative cap (< 0 / > ISIZE_MAX) -> -EINVAL
+            addr.near @a0, sc_path_helper
+            addr.near @a1, sc_argv_helper
+            addr.near @a2, sc_envp_empty
+            addr_stack @a3, frame.capbuf
+            a4 = -1
+            a5 = 0
+            invoke proc.spawn_capture
+            movi @tmp, -sys.EINVAL
+            if res ~= tmp then
+                a0 = 80
+                invoke fail_code
+            end
+
             // All checks passed!
             a0 = 0
             invoke sys_exit
         end
     end
 
+sc_exp_stdout:
+    byte "STDOUT_OK", 10
+sc_path_missing:
+    byte "/nonexistent_kyogre_spawn_bin", 0
+EOF
+
+cat >> "$TMP/test_sync_proc.asm" <<EOF
+sc_path_helper:
+    byte "$TMP/child_helper", 0
+sc_path_big:
+    byte "$TMP/child_big", 0
+align 8
+sc_argv_helper:
+    qword sc_path_helper, 0
+sc_argv_big:
+    qword sc_path_big, 0
+sc_argv_missing:
+    qword sc_path_missing, 0
+sc_envp_empty:
+    qword 0
+EOF
+
+cat >> "$TMP/test_sync_proc.asm" <<'EOF'
 align 0x1000
 text_end:
 rw_start:
