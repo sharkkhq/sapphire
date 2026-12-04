@@ -101,6 +101,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-noise", "bash tests/test_std_noise.sh", 2.0),
         Suite("test-std-sync-proc", "bash tests/test_std_sync_proc.sh", 2.0),
         Suite("test-std-slab", "bash tests/test_std_slab.sh", 1.5),
+        Suite("test-std-ds", "bash tests/test_std_ds.sh", 1.5),
         Suite("test-std-math-fmt-float", "bash tests/test_std_math_fmt_float.sh", 2.0),
         Suite("test-std-net-web", "bash tests/test_std_net_web.sh", 1.5),
         Suite("test-std-gfx-dual", "bash tests/test_std_gfx_dual.sh", 2.5),
