@@ -105,6 +105,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-json-fp", "bash tests/test_std_json_fp.sh", 1.5),
         Suite("test-std-thread-linux", "bash tests/test_std_thread_linux.sh", 1.5),
         Suite("test-std-pty-linux", "bash tests/test_std_pty_linux.sh", 1.5),
+        Suite("test-std-vt", "bash tests/test_std_vt.sh", 1.5),
         Suite("test-std-math-fmt-float", "bash tests/test_std_math_fmt_float.sh", 2.0),
         Suite("test-std-fmt-shortest", "bash tests/test_std_fmt_shortest.sh", 2.0),
         Suite("test-std-f16", "bash tests/test_std_f16.sh", 2.0),
