@@ -72,12 +72,12 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 39 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 59 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi
 done
-echo "PASS: 39/39 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings)"
+echo "PASS: 59/59 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings)"
 
 echo "=== 3. Freestanding W^X ELF64 Runtime Verification: std/math_f64.asm ==="
 python3 - "$TMP" <<'PYEOF'
@@ -87,6 +87,9 @@ tmp = sys.argv[1]
 
 def f2u(x):
     return struct.unpack('<Q', struct.pack('<d', x))[0]
+
+def f32u(x):
+    return struct.unpack('<I', struct.pack('<f', x))[0]
 
 QNAN = 0x7ff8000000000000
 PINF = f2u(float('inf'))
@@ -101,7 +104,11 @@ OPS = [
     'exp', 'exp2', 'log', 'log2',
     'sin', 'cos', 'tan',
     'atan', 'atan2', 'pow', 'tanh', 'sigmoid',
-    'bits_sin', 'bits_exp', 'bits_log', 'bits_sqrt', 'bits_tanh'
+    'bits_sin', 'bits_exp', 'bits_log', 'bits_sqrt', 'bits_tanh',
+    'asin', 'acos', 'hypot', 'cbrt', 'fmod',
+    'sin_f32', 'cos_f32', 'tan_f32', 'atan_f32', 'atan2_f32',
+    'asin_f32', 'acos_f32', 'exp_f32', 'exp2_f32', 'log_f32',
+    'log2_f32', 'pow_f32', 'cbrt_f32', 'hypot_f32', 'fmod_f32',
 ]
 OP_ID = {name: i for i, name in enumerate(OPS)}
 
@@ -162,6 +169,67 @@ pow_pairs = [
 ]
 for b, e in pow_pairs:
     cases.append(('pow', f2u(b), f2u(e)))
+
+# asin_f64 & acos_f64
+for v in [0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 0.25, -0.75, 0.999999999, -0.999999999,
+          1e-10, -1e-10, 1.0001, -1.0001, 2.0, -2.0, float('nan'), float('inf'), float('-inf')]:
+    cases.append(('asin', f2u(v), 0))
+    cases.append(('acos', f2u(v), 0))
+
+# hypot_f64 (including IEEE-754 hypot(±Inf, NaN) == +Inf, 1e308, 1e-308, subnormals)
+hypot_pairs = [
+    (float('inf'), float('nan')), (float('-inf'), float('nan')),
+    (float('nan'), float('inf')), (float('nan'), float('-inf')),
+    (float('inf'), 0.0), (0.0, float('-inf')),
+    (float('nan'), 1.0), (1.0, float('nan')), (float('nan'), float('nan')),
+    (0.0, 0.0), (-0.0, -0.0), (0.0, -3.0), (-3.0, 0.0),
+    (3.0, 4.0), (-3.0, 4.0), (3.0, -4.0), (-3.0, -4.0),
+    (1.0, 1.0), (1e308, 1e308), (1e308, 1e-308), (1e-308, 1e308),
+    (1e-308, 1e-308), (1e-320, 1e-320), (5e-324, 5e-324),
+]
+for x, y in hypot_pairs:
+    cases.append(('hypot', f2u(x), f2u(y)))
+
+# cbrt_f64 (positive/negative/subnormal/1e±308/exact cubes)
+for v in [0.0, -0.0, float('inf'), float('-inf'), float('nan'),
+          1.0, -1.0, 8.0, -8.0, 27.0, -27.0, 64.0, -1000.0, 0.125, -0.125,
+          2.0, -2.0, 3.0, -3.0, 10.0, -10.0, 0.001, -0.001,
+          1e308, -1e308, 1e-308, -1e-308, 1e-315, -1e-315, 5e-324, -5e-324,
+          1.7976931348623157e308, -1.7976931348623157e308]:
+    cases.append(('cbrt', f2u(v), 0))
+
+# fmod_f64 (large exponent gap, negative dividends, subnormals, exact zeros, special values)
+fmod_pairs = [
+    (float('nan'), 1.0), (1.0, float('nan')), (float('nan'), float('nan')),
+    (float('inf'), 1.0), (float('-inf'), 1.0), (1.0, 0.0), (1.0, -0.0),
+    (1.0, float('inf')), (-1.0, float('-inf')),
+    (0.0, 1.0), (-0.0, 1.0), (0.0, -1.0), (-0.0, -1.0),
+    (0.5, 2.0), (-0.5, 2.0), (3.0, 3.0), (-3.0, 3.0), (3.0, -3.0), (-3.0, -3.0),
+    (5.5, 2.0), (-5.5, 2.0), (5.5, -2.0), (-5.5, -2.0),
+    (10.0, 3.0), (-10.0, 3.0), (1.0, 0.3), (-1.0, 0.3),
+    (1e200, 3.0), (-1e200, 3.0), (1e308, 3.0), (1e308, 1e-308), (1e308, 5e-324),
+    (1e-315, 3e-316), (-1e-315, 3e-316), (1.0, 1e-315),
+    (5e-324, 5e-324), (1.5e-323, 1e-323), (-1.5e-323, 1e-323),
+]
+for x, y in fmod_pairs:
+    cases.append(('fmod', f2u(x), f2u(y)))
+
+# 15 scalar f32 wrappers
+f32_unary_vals = [0.0, -0.0, 0.5, -0.5, 1.0, -1.0, 2.0, -2.0, 0.1, 10.0, float('nan'), float('inf'), float('-inf')]
+for op in ['sin_f32', 'cos_f32', 'tan_f32', 'atan_f32', 'exp_f32', 'exp2_f32', 'log_f32', 'log2_f32', 'cbrt_f32']:
+    for v in f32_unary_vals:
+        cases.append((op, f32u(v), 0))
+for op in ['asin_f32', 'acos_f32']:
+    for v in [0.0, -0.0, 0.5, -0.5, 0.9999, -0.9999, 1.0, -1.0, 2.0, float('nan'), float('inf')]:
+        cases.append((op, f32u(v), 0))
+for y, x in [(0.0, 1.0), (1.0, 0.0), (1.0, 1.0), (-1.0, -1.0), (3.0, -4.0), (float('nan'), 1.0)]:
+    cases.append(('atan2_f32', f32u(y), f32u(x)))
+for b, e in [(2.0, 10.0), (2.0, -3.0), (3.5, 2.5), (-2.0, 3.0), (-2.0, 0.5), (1.0, float('nan'))]:
+    cases.append(('pow_f32', f32u(b), f32u(e)))
+for x, y in [(3.0, 4.0), (-3.0, -4.0), (2e38, 2e38), (1e-38, 1e-38), (float('inf'), float('nan')), (float('nan'), 1.0)]:
+    cases.append(('hypot_f32', f32u(x), f32u(y)))
+for x, y in [(5.5, 2.0), (-5.5, 2.0), (1e30, 3.0), (-3.0, 3.0), (1.0, 0.0), (float('inf'), 1.0), (1.0, float('inf'))]:
+    cases.append(('fmod_f32', f32u(x), f32u(y)))
 
 with open(f"{tmp}/math_cases.inc", "w") as f:
     f.write(f"NUM_MATH_CASES = {len(cases)}\n")
@@ -258,7 +326,47 @@ _start:
         b.eq .op21
         cmp x12, 22
         b.eq .op22
-        b .op23
+        cmp x12, 23
+        b.eq .op23
+        cmp x12, 24
+        b.eq .op24
+        cmp x12, 25
+        b.eq .op25
+        cmp x12, 26
+        b.eq .op26
+        cmp x12, 27
+        b.eq .op27
+        cmp x12, 28
+        b.eq .op28
+        cmp x12, 29
+        b.eq .op29
+        cmp x12, 30
+        b.eq .op30
+        cmp x12, 31
+        b.eq .op31
+        cmp x12, 32
+        b.eq .op32
+        cmp x12, 33
+        b.eq .op33
+        cmp x12, 34
+        b.eq .op34
+        cmp x12, 35
+        b.eq .op35
+        cmp x12, 36
+        b.eq .op36
+        cmp x12, 37
+        b.eq .op37
+        cmp x12, 38
+        b.eq .op38
+        cmp x12, 39
+        b.eq .op39
+        cmp x12, 40
+        b.eq .op40
+        cmp x12, 41
+        b.eq .op41
+        cmp x12, 42
+        b.eq .op42
+        b .op43
 
     .op0:
         bl mf.fabs_f64
@@ -332,7 +440,70 @@ _start:
     .op23:
         bl mf.math_tanh_bits
         b .store_gp
+    .op24:
+        bl mf.asin_f64
+        b .store_fp
+    .op25:
+        bl mf.acos_f64
+        b .store_fp
+    .op26:
+        bl mf.hypot_f64
+        b .store_fp
+    .op27:
+        bl mf.cbrt_f64
+        b .store_fp
+    .op28:
+        bl mf.fmod_f64
+        b .store_fp
+    .op29:
+        bl mf.sin_f32
+        b .store_f32
+    .op30:
+        bl mf.cos_f32
+        b .store_f32
+    .op31:
+        bl mf.tan_f32
+        b .store_f32
+    .op32:
+        bl mf.atan_f32
+        b .store_f32
+    .op33:
+        bl mf.atan2_f32
+        b .store_f32
+    .op34:
+        bl mf.asin_f32
+        b .store_f32
+    .op35:
+        bl mf.acos_f32
+        b .store_f32
+    .op36:
+        bl mf.exp_f32
+        b .store_f32
+    .op37:
+        bl mf.exp2_f32
+        b .store_f32
+    .op38:
+        bl mf.log_f32
+        b .store_f32
+    .op39:
+        bl mf.log2_f32
+        b .store_f32
+    .op40:
+        bl mf.pow_f32
+        b .store_f32
+    .op41:
+        bl mf.cbrt_f32
+        b .store_f32
+    .op42:
+        bl mf.hypot_f32
+        b .store_f32
+    .op43:
+        bl mf.fmod_f32
+        b .store_f32
 
+    .store_f32:
+        fmov w0, s0
+        b .store_gp
     .store_fp:
         fmov x0, d0
     .store_gp:
@@ -410,7 +581,47 @@ _start:
         je .op21
         cmp rax, 22
         je .op22
-        jmp .op23
+        cmp rax, 23
+        je .op23
+        cmp rax, 24
+        je .op24
+        cmp rax, 25
+        je .op25
+        cmp rax, 26
+        je .op26
+        cmp rax, 27
+        je .op27
+        cmp rax, 28
+        je .op28
+        cmp rax, 29
+        je .op29
+        cmp rax, 30
+        je .op30
+        cmp rax, 31
+        je .op31
+        cmp rax, 32
+        je .op32
+        cmp rax, 33
+        je .op33
+        cmp rax, 34
+        je .op34
+        cmp rax, 35
+        je .op35
+        cmp rax, 36
+        je .op36
+        cmp rax, 37
+        je .op37
+        cmp rax, 38
+        je .op38
+        cmp rax, 39
+        je .op39
+        cmp rax, 40
+        je .op40
+        cmp rax, 41
+        je .op41
+        cmp rax, 42
+        je .op42
+        jmp .op43
 
     .op0:
         call mf.fabs_f64
@@ -484,7 +695,70 @@ _start:
     .op23:
         call mf.math_tanh_bits
         jmp .store_gp
+    .op24:
+        call mf.asin_f64
+        jmp .store_fp
+    .op25:
+        call mf.acos_f64
+        jmp .store_fp
+    .op26:
+        call mf.hypot_f64
+        jmp .store_fp
+    .op27:
+        call mf.cbrt_f64
+        jmp .store_fp
+    .op28:
+        call mf.fmod_f64
+        jmp .store_fp
+    .op29:
+        call mf.sin_f32
+        jmp .store_f32
+    .op30:
+        call mf.cos_f32
+        jmp .store_f32
+    .op31:
+        call mf.tan_f32
+        jmp .store_f32
+    .op32:
+        call mf.atan_f32
+        jmp .store_f32
+    .op33:
+        call mf.atan2_f32
+        jmp .store_f32
+    .op34:
+        call mf.asin_f32
+        jmp .store_f32
+    .op35:
+        call mf.acos_f32
+        jmp .store_f32
+    .op36:
+        call mf.exp_f32
+        jmp .store_f32
+    .op37:
+        call mf.exp2_f32
+        jmp .store_f32
+    .op38:
+        call mf.log_f32
+        jmp .store_f32
+    .op39:
+        call mf.log2_f32
+        jmp .store_f32
+    .op40:
+        call mf.pow_f32
+        jmp .store_f32
+    .op41:
+        call mf.cbrt_f32
+        jmp .store_f32
+    .op42:
+        call mf.hypot_f32
+        jmp .store_f32
+    .op43:
+        call mf.fmod_f32
+        jmp .store_f32
 
+    .store_f32:
+        movd eax, xmm0
+        jmp .store_gp
     .store_fp:
         movq rax, xmm0
     .store_gp:
@@ -533,6 +807,20 @@ assert len(raw) == len(cases) * 8, f"{tgt}: expected {len(cases)*8} bytes, got {
 
 def u2f(u):
     return struct.unpack('<d', struct.pack('<Q', u))[0]
+
+def u2f32(u):
+    return struct.unpack('<f', struct.pack('<I', u & 0xffffffff))[0]
+
+def f2u(x):
+    return struct.unpack('<Q', struct.pack('<d', x))[0]
+
+def f32_round(x):
+    if math.isnan(x):
+        return float('nan')
+    try:
+        return struct.unpack('<f', struct.pack('<f', x))[0]
+    except OverflowError:
+        return math.copysign(float('inf'), x)
 
 def ref_val(op, a, b):
     if op == 'fabs': return math.fabs(a)
@@ -609,34 +897,76 @@ def ref_val(op, a, b):
         if a >= 40.0: return 1.0
         if a <= -745.0: return 0.0
         return 1.0 / (1.0 + math.exp(-a)) if a >= 0 else math.exp(a) / (1.0 + math.exp(a))
+    if op == 'asin':
+        if math.isnan(a) or abs(a) > 1.0: return float('nan')
+        return math.asin(a)
+    if op == 'acos':
+        if math.isnan(a) or abs(a) > 1.0: return float('nan')
+        return math.acos(a)
+    if op == 'hypot':
+        if math.isinf(a) or math.isinf(b): return float('inf')
+        if math.isnan(a) or math.isnan(b): return float('nan')
+        return math.hypot(a, b)
+    if op == 'cbrt':
+        if math.isnan(a) or math.isinf(a) or a == 0.0: return a
+        return math.cbrt(a)
+    if op == 'fmod':
+        if math.isnan(a) or math.isnan(b) or math.isinf(a) or b == 0.0: return float('nan')
+        if math.isinf(b): return a
+        return math.fmod(a, b)
     raise ValueError(op)
 
 max_rel = 0.0
+max_rel_f32 = 0.0
 for idx, (op, ah, bh) in enumerate(cases):
     got_u = struct.unpack_from('<Q', raw, idx * 8)[0]
-    got = u2f(got_u)
-    a = u2f(int(ah, 16))
-    b = u2f(int(bh, 16))
-    ref = ref_val(op, a, b)
+    is_f32 = op.endswith('_f32')
+    if is_f32:
+        got = u2f32(got_u)
+        a = u2f32(int(ah, 16))
+        b = u2f32(int(bh, 16))
+        ref = f32_round(ref_val(op[:-4], a, b))
+        tol = 1e-5
+    else:
+        got = u2f(got_u)
+        a = u2f(int(ah, 16))
+        b = u2f(int(bh, 16))
+        ref = ref_val(op, a, b)
+        tol = 1e-11
+
     if math.isnan(ref):
         if not math.isnan(got):
             raise AssertionError(f"{tgt} case {idx} {op}({a}, {b}): expected NaN, got {got} (0x{got_u:016x})")
     elif math.isinf(ref):
         if not (math.isinf(got) and math.copysign(1.0, got) == math.copysign(1.0, ref)):
             raise AssertionError(f"{tgt} case {idx} {op}({a}, {b}): expected {ref}, got {got}")
+    elif op == 'fmod':
+        # Bit-for-bit 0-ULP exact check for fmod_f64
+        ref_u = f2u(ref)
+        if got_u != ref_u:
+            raise AssertionError(f"{tgt} case {idx} fmod({a!r}, {b!r}): expected 0x{ref_u:016x} ({ref!r}), got 0x{got_u:016x} ({got!r})")
     elif ref == 0.0:
-        if abs(got) > 1e-11:
+        if op in ('asin', 'cbrt') and math.copysign(1.0, got) != math.copysign(1.0, ref):
+            raise AssertionError(f"{tgt} case {idx} {op}({a!r}): sign of zero mismatch, expected {ref!r}, got {got!r}")
+        if abs(got) > tol:
             raise AssertionError(f"{tgt} case {idx} {op}({a}, {b}): expected 0, got {got}")
     else:
         rel = abs(got - ref) / max(abs(ref), 1.0)
-        # For tan near pi/2, ref is ~1.63e16 so use relative error vs abs(ref)
-        if abs(ref) > 1e10:
+        if abs(ref) > 1e10 or abs(ref) < 1e-10:
             rel = abs(got - ref) / abs(ref)
-        if rel > 1e-11:
+        if rel > tol:
             raise AssertionError(f"{tgt} case {idx} {op}({a}, {b}): expected {ref!r}, got {got!r} (rel={rel:.3e})")
-        max_rel = max(max_rel, rel)
+        if op == 'cbrt':
+            # Verify <= 1 ULP for cbrt_f64
+            ulp = abs(got_u - f2u(ref))
+            if ulp > 1:
+                raise AssertionError(f"{tgt} case {idx} cbrt({a!r}): expected <= 1 ULP, got {ulp} ULP (ref={ref!r}, got={got!r})")
+        if is_f32:
+            max_rel_f32 = max(max_rel_f32, rel)
+        else:
+            max_rel = max(max_rel, rel)
 
-print(f"PASS: std/math_f64.asm on {tgt}: {len(cases)}/{len(cases)} cases passed (max error = {max_rel:.3e} < 1e-11)")
+print(f"PASS: std/math_f64.asm on {tgt}: {len(cases)}/{len(cases)} cases passed (f64 max err = {max_rel:.3e} < 1e-11, f32 max err = {max_rel_f32:.3e} < 1e-5)")
 PYEOF
 done
 

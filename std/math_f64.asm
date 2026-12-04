@@ -53,6 +53,7 @@ MF64_TWO53      = 280
 MF64_ZERO       = 288
 MF64_SIGN_MASK  = 296
 MF64_ABS_MASK   = 304
+MF64_CBRT_MAGIC = 312
 
 // ---- Contracts ----
 if_arch aarch64
@@ -187,6 +188,147 @@ if_arch aarch64
         outputs   d0
         clobbers  x0..x2, x9..x11, v0..v5, flags
         stack_max 32
+        stack_net 0
+    end
+    contract asin_f64
+        inputs    d0
+        outputs   d0
+        clobbers  x0..x3, x9..x11, v0..v5, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract acos_f64
+        inputs    d0
+        outputs   d0
+        clobbers  x0..x3, x9..x11, v0..v5, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract hypot_f64
+        inputs    d0, d1
+        outputs   d0
+        clobbers  x0..x2, x9, v0..v2, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract cbrt_f64
+        inputs    d0
+        outputs   d0
+        clobbers  x0..x3, x9..x11, v0..v4, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract fmod_f64
+        inputs    d0, d1
+        outputs   d0
+        clobbers  x0..x3, x9..x11, v0, flags
+        stack_max 0
+        stack_net 0
+    end
+
+    contract sin_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cos_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract tan_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v6, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract atan_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract atan2_f32
+        inputs    s0, s1
+        outputs   s0
+        clobbers  x0..x3, x9..x11, v0..v5, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract asin_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x3, x9..x11, v0..v5, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract acos_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x3, x9..x11, v0..v5, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract exp_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract exp2_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract log_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract log2_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x2, x9..x11, v0..v5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract pow_f32
+        inputs    s0, s1
+        outputs   s0
+        clobbers  x0..x3, x9..x11, v0..v6, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract cbrt_f32
+        inputs    s0
+        outputs   s0
+        clobbers  x0..x3, x9..x11, v0..v4, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract hypot_f32
+        inputs    s0, s1
+        outputs   s0
+        clobbers  x0..x2, x9, v0..v2, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract fmod_f32
+        inputs    s0, s1
+        outputs   s0
+        clobbers  x0..x3, x9..x11, v0..v1, flags
+        stack_max 16
         stack_net 0
     end
 
@@ -364,6 +506,147 @@ elseif_arch x86_64
         stack_max 32
         stack_net 0
     end
+    contract asin_f64
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract acos_f64
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract hypot_f64
+        inputs    xmm0, xmm1
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, xmm0..xmm1, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract cbrt_f64
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm4, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract fmod_f64
+        inputs    xmm0, xmm1
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0, flags
+        stack_max 0
+        stack_net 0
+    end
+
+    contract sin_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cos_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract tan_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm6, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract atan_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract atan2_f32
+        inputs    xmm0, xmm1
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract asin_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract acos_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm5, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract exp_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract exp2_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract log_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract log2_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, r11, xmm0..xmm5, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract pow_f32
+        inputs    xmm0, xmm1
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm6, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract cbrt_f32
+        inputs    xmm0
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm4, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract hypot_f32
+        inputs    xmm0, xmm1
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r10, xmm0..xmm1, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract fmod_f32
+        inputs    xmm0, xmm1
+        outputs   xmm0
+        clobbers  rax, rcx, rdx, r8, r9, r10, r11, xmm0..xmm1, flags
+        stack_max 16
+        stack_net 0
+    end
 
     contract math_sin_bits
         inputs    rdi
@@ -447,6 +730,7 @@ math_f64_consts:
     qword 0x0000000000000000 // +288: +0.0
     qword 0x8000000000000000 // +296: SIGN_MASK
     qword 0x7fffffffffffffff // +304: ABS_MASK
+    qword 0x2a9f789300000000 // +312: CBRT_MAGIC (715094163 << 32)
 
 // exp(r) Taylor coefficients 1/12! .. 1/0! (13 qwords, descending)
 tbl_exp_c:
@@ -1345,6 +1629,464 @@ sigmoid_f64:
 .ret_zero:
     ldr d0, [x9, MF64_ZERO]
 .ret_self:
+    ret
+
+// asin_f64(d0=x) -> d0
+asin_f64:
+    adr x9, math_f64_consts
+    fcmp d0, d0
+    b.vs .ret_nan
+    fabs d1, d0             // d1 = |x|
+    fcmp d1, 0.0
+    b.eq .ret_self          // ±0.0 -> ±0.0
+    ldr d2, [x9, MF64_ONE]
+    fcmp d1, d2
+    b.gt .ret_nan           // |x| > 1.0 -> qNaN
+    b.eq .ret_pm_pio2       // |x| == 1.0 -> ±pi/2
+
+    // h = sqrt((1.0 - |x|) * (1.0 + |x|))
+    fsub d3, d2, d1
+    fadd d4, d2, d1
+    fmul d1, d3, d4
+    fsqrt d1, d1            // d1 = h, d0 = x
+
+    sub sp, sp, 16
+    str x30, [sp]
+    bl atan2_f64
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+.ret_pm_pio2:
+    fcmp d0, 0.0
+    ldr d0, [x9, MF64_PIO2]
+    b.ge .ret_self
+    fneg d0, d0
+    ret
+.ret_nan:
+    ldr d0, [x9, MF64_QNAN]
+.ret_self:
+    ret
+
+// acos_f64(d0=x) -> d0
+acos_f64:
+    adr x9, math_f64_consts
+    fcmp d0, d0
+    b.vs .ret_nan
+    fabs d1, d0             // d1 = |x|
+    fcmp d1, 0.0
+    b.eq .ret_pio2          // ±0.0 -> pi/2
+    ldr d2, [x9, MF64_ONE]
+    fcmp d1, d2
+    b.gt .ret_nan           // |x| > 1.0 -> qNaN
+    b.eq .ret_edge          // +1.0 -> +0.0, -1.0 -> pi
+
+    // h = sqrt((1.0 - |x|) * (1.0 + |x|))
+    fsub d3, d2, d1
+    fadd d4, d2, d1
+    fmul d3, d3, d4
+    fsqrt d3, d3            // d3 = h
+    fmov d1, d0             // d1 = x
+    fmov d0, d3             // d0 = h
+
+    sub sp, sp, 16
+    str x30, [sp]
+    bl atan2_f64
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+.ret_edge:
+    fcmp d0, 0.0
+    b.lt .ret_pi
+    ldr d0, [x9, MF64_ZERO]
+    ret
+.ret_pi:
+    ldr d0, [x9, MF64_PI]
+    ret
+.ret_pio2:
+    ldr d0, [x9, MF64_PIO2]
+    ret
+.ret_nan:
+    ldr d0, [x9, MF64_QNAN]
+    ret
+
+// hypot_f64(d0=x, d1=y) -> d0
+hypot_f64:
+    adr x9, math_f64_consts
+    fmov x0, d0
+    fmov x1, d1
+    ldr x2, [x9, MF64_ABS_MASK]
+    and x0, x0, x2          // ax_bits
+    and x1, x1, x2          // ay_bits
+    ldr x2, [x9, MF64_PINF]
+    // IEEE-754: if either |x| or |y| is +Inf, return +Inf even if other is NaN
+    cmp x0, x2
+    b.eq .ret_pinf
+    cmp x1, x2
+    b.eq .ret_pinf
+    // If either > +Inf -> NaN
+    cmp x0, x2
+    b.hi .ret_nan
+    cmp x1, x2
+    b.hi .ret_nan
+
+    // Sort: x0 = max(ax_bits, ay_bits), x1 = min(ax_bits, ay_bits)
+    cmp x0, x1
+    b.hs .ordered
+    mov x2, x0
+    mov x0, x1
+    mov x1, x2
+.ordered:
+    fmov d0, x0             // a = max(|x|, |y|)
+    cbz x1, .ret_self       // b == 0 -> return a (+0.0 if both 0)
+    fmov d1, x1             // b = min(|x|, |y|)
+    fdiv d1, d1, d0         // r = b / a
+    fmul d1, d1, d1         // r * r
+    ldr d2, [x9, MF64_ONE]
+    fadd d1, d1, d2         // 1.0 + r * r
+    fsqrt d1, d1            // sqrt(1.0 + r * r)
+    fmul d0, d0, d1         // a * sqrt(1.0 + r * r)
+    ret
+.ret_pinf:
+    ldr d0, [x9, MF64_PINF]
+    ret
+.ret_nan:
+    ldr d0, [x9, MF64_QNAN]
+.ret_self:
+    ret
+
+// cbrt_f64(d0=x) -> d0
+cbrt_f64:
+    adr x9, math_f64_consts
+    fmov x0, d0
+    ldr x1, [x9, MF64_SIGN_MASK]
+    and x10, x0, x1         // x10 = sign bit
+    ldr x1, [x9, MF64_ABS_MASK]
+    and x0, x0, x1          // x0 = ax_bits
+    cbz x0, .ret_self       // ±0.0 -> ±0.0
+    ldr x1, [x9, MF64_PINF]
+    cmp x0, x1
+    b.eq .ret_self          // ±Inf -> ±Inf
+    b.hi .ret_nan           // NaN -> qNaN
+
+    // Check subnormal (exp == 0)
+    mov x1, 0               // bias_adj
+    lsr x2, x0, 52
+    cbnz x2, .normal
+    fmov d0, x0
+    ldr d1, [x9, MF64_TWO54]
+    fmul d0, d0, d1
+    fmov x0, d0
+    mov x1, -54
+    lsr x2, x0, 52
+.normal:
+    sub x2, x2, 1023
+    add x2, x2, x1          // x2 = e (unbiased exponent, signed)
+
+    // Floor-divide e = 3*q + r with r in {0, 1, 2}
+    mov x3, 3
+    sdiv x1, x2, x3         // q = trunc(e / 3)
+    mul x11, x1, x3
+    sub x2, x2, x11         // r = e - 3*q in {-2..2}
+    cmp x2, 0
+    b.ge .rem_ok
+    add x2, x2, 3
+    sub x1, x1, 1
+.rem_ok:
+    // Rebuild m with ax's mantissa and exponent r (1 <= m < 8)
+    and x0, x0, 0x000fffffffffffff
+    add x2, x2, 1023
+    lsl x2, x2, 52
+    orr x0, x0, x2          // x0 = bits(m)
+    fmov d1, x0             // d1 = m
+
+    // Seed y = f64_from_bits((bits(m) / 3) + (715094163 << 32))
+    udiv x0, x0, x3         // x3 is 3
+    ldr x2, [x9, MF64_CBRT_MAGIC]
+    add x0, x0, x2
+    fmov d0, x0             // d0 = y
+
+    // 3 Halley iterations: p = (y*y)*y; y += y * ((m - p) / (2*p + m))
+    mov x11, 3
+.halley:
+    fmul d2, d0, d0
+    fmul d2, d2, d0         // p = y^3
+    fsub d3, d1, d2         // m - p
+    fadd d4, d2, d2         // 2*p
+    fadd d4, d4, d1         // 2*p + m
+    fdiv d3, d3, d4         // (m - p) / (2*p + m)
+    fmul d3, d0, d3
+    fadd d0, d0, d3
+    subs x11, x11, 1
+    b.ne .halley
+
+    // Scale by 2^q and restore sign
+    add x1, x1, 1023
+    lsl x1, x1, 52
+    fmov d2, x1
+    fmul d0, d0, d2
+    fmov x0, d0
+    orr x0, x0, x10
+    fmov d0, x0
+    ret
+.ret_nan:
+    ldr d0, [x9, MF64_QNAN]
+.ret_self:
+    ret
+
+// fmod_f64(d0=x, d1=y) -> d0
+fmod_f64:
+    adr x9, math_f64_consts
+    fmov x0, d0             // ux
+    fmov x1, d1             // uy
+    ldr x2, [x9, MF64_SIGN_MASK]
+    and x10, x0, x2         // x10 = sign_x
+    ldr x2, [x9, MF64_ABS_MASK]
+    and x0, x0, x2          // x0 = ax
+    and x1, x1, x2          // x1 = ay
+    ldr x2, [x9, MF64_PINF]
+
+    // NaN in either, |x| == Inf, or |y| == 0 -> qNaN
+    cmp x0, x2
+    b.hs .ret_nan
+    cmp x1, x2
+    b.hi .ret_nan
+    cbz x1, .ret_nan
+
+    // |y| == Inf or |x| < |y| -> return x (preserving sign)
+    cmp x0, x1
+    b.lo .ret_self
+    // |x| == |y| -> return ±0.0 with x's sign
+    b.eq .ret_szero
+
+    // Unpack (ex=x2, mx=x0)
+    lsr x2, x0, 52
+    and x0, x0, 0x000fffffffffffff
+    cbz x2, .x_sub
+    orr x0, x0, 0x0010000000000000
+    b .unpack_y
+.x_sub:
+    clz x11, x0
+    sub x11, x11, 11
+    lsl x0, x0, x11
+    mov x2, 1
+    sub x2, x2, x11
+
+.unpack_y:
+    // Unpack (ey=x3, my=x1)
+    lsr x3, x1, 52
+    and x1, x1, 0x000fffffffffffff
+    cbz x3, .y_sub
+    orr x1, x1, 0x0010000000000000
+    b .div_start
+.y_sub:
+    clz x11, x1
+    sub x11, x11, 11
+    lsl x1, x1, x11
+    mov x3, 1
+    sub x3, x3, x11
+
+.div_start:
+    // n = ex - ey (x2 = n >= 0)
+    subs x2, x2, x3
+    b.eq .div_final
+.div_loop:
+    cmp x0, x1
+    b.lo .div_skip
+    sub x0, x0, x1
+.div_skip:
+    lsl x0, x0, 1
+    subs x2, x2, 1
+    b.ne .div_loop
+.div_final:
+    cmp x0, x1
+    b.lo .div_done
+    sub x0, x0, x1
+.div_done:
+    cbz x0, .ret_szero
+
+    // Normalize mx (x0) to bit 52, adjusting ey (x3)
+    clz x11, x0
+    sub x11, x11, 11
+    lsl x0, x0, x11
+    sub x3, x3, x11
+
+    // Repack as normal (ey >= 1) or subnormal (ey <= 0)
+    cmp x3, 1
+    b.lt .repack_sub
+    and x0, x0, 0x000fffffffffffff
+    lsl x3, x3, 52
+    orr x0, x0, x3
+    orr x0, x0, x10
+    fmov d0, x0
+    ret
+.repack_sub:
+    mov x11, 1
+    sub x11, x11, x3
+    lsr x0, x0, x11
+    orr x0, x0, x10
+    fmov d0, x0
+    ret
+.ret_szero:
+    fmov d0, x10
+    ret
+.ret_nan:
+    ldr d0, [x9, MF64_QNAN]
+.ret_self:
+    ret
+
+// ---- Scalar f32 wrappers (s0[,s1] -> s0) ----
+sin_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl sin_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+cos_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl cos_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+tan_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl tan_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+atan_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl atan_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+atan2_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    fcvt d1, s1
+    bl atan2_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+asin_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl asin_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+acos_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl acos_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+exp_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl exp_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+exp2_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl exp2_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+log_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl log_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+log2_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl log2_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+pow_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    fcvt d1, s1
+    bl pow_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+cbrt_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    bl cbrt_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+hypot_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    fcvt d1, s1
+    bl hypot_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
+    ret
+
+fmod_f32:
+    sub sp, sp, 16
+    str x30, [sp]
+    fcvt d0, s0
+    fcvt d1, s1
+    bl fmod_f64
+    fcvt s0, d0
+    ldr x30, [sp]
+    add sp, sp, 16
     ret
 
 // ---- GP-ABI bit-pattern wrappers ----
@@ -2328,6 +3070,457 @@ sigmoid_f64:
 .ret_zero:
     movsd xmm0, qword [r10 + MF64_ZERO]
 .ret_self:
+    ret
+
+// asin_f64(xmm0=x) -> xmm0
+asin_f64:
+    lea r10, [rel math_f64_consts]
+    ucomisd xmm0, xmm0
+    jp .ret_nan
+    movq rax, xmm0
+    and rax, qword [r10 + MF64_ABS_MASK]
+    test rax, rax
+    jz .ret_self            // ±0.0 -> ±0.0
+    movq xmm1, rax          // xmm1 = |x|
+    movsd xmm2, qword [r10 + MF64_ONE]
+    ucomisd xmm1, xmm2
+    ja .ret_nan             // |x| > 1.0 -> qNaN
+    je .ret_pm_pio2         // |x| == 1.0 -> ±pi/2
+
+    // h = sqrt((1.0 - |x|) * (1.0 + |x|))
+    movsd xmm3, xmm2
+    subsd xmm3, xmm1
+    addsd xmm2, xmm1
+    mulsd xmm3, xmm2
+    sqrtsd xmm1, xmm3       // xmm1 = h, xmm0 = x
+
+    sub rsp, 8
+    call atan2_f64
+    add rsp, 8
+    ret
+.ret_pm_pio2:
+    movq rax, xmm0
+    and rax, qword [r10 + MF64_SIGN_MASK]
+    or rax, qword [r10 + MF64_PIO2]
+    movq xmm0, rax
+    ret
+.ret_nan:
+    movsd xmm0, qword [r10 + MF64_QNAN]
+.ret_self:
+    ret
+
+// acos_f64(xmm0=x) -> xmm0
+acos_f64:
+    lea r10, [rel math_f64_consts]
+    ucomisd xmm0, xmm0
+    jp .ret_nan
+    movq rax, xmm0
+    and rax, qword [r10 + MF64_ABS_MASK]
+    test rax, rax
+    jz .ret_pio2            // ±0.0 -> pi/2
+    movq xmm1, rax          // xmm1 = |x|
+    movsd xmm2, qword [r10 + MF64_ONE]
+    ucomisd xmm1, xmm2
+    ja .ret_nan             // |x| > 1.0 -> qNaN
+    je .ret_edge            // +1.0 -> +0.0, -1.0 -> pi
+
+    // h = sqrt((1.0 - |x|) * (1.0 + |x|))
+    movsd xmm3, xmm2
+    subsd xmm3, xmm1
+    addsd xmm2, xmm1
+    mulsd xmm3, xmm2
+    sqrtsd xmm3, xmm3       // xmm3 = h
+    movsd xmm1, xmm0        // xmm1 = x
+    movsd xmm0, xmm3        // xmm0 = h
+
+    sub rsp, 8
+    call atan2_f64
+    add rsp, 8
+    ret
+.ret_edge:
+    movq rax, xmm0
+    test rax, rax
+    js .ret_pi
+    movsd xmm0, qword [r10 + MF64_ZERO]
+    ret
+.ret_pi:
+    movsd xmm0, qword [r10 + MF64_PI]
+    ret
+.ret_pio2:
+    movsd xmm0, qword [r10 + MF64_PIO2]
+    ret
+.ret_nan:
+    movsd xmm0, qword [r10 + MF64_QNAN]
+    ret
+
+// hypot_f64(xmm0=x, xmm1=y) -> xmm0
+hypot_f64:
+    lea r10, [rel math_f64_consts]
+    movq rax, xmm0
+    movq rcx, xmm1
+    mov rdx, qword [r10 + MF64_ABS_MASK]
+    and rax, rdx            // ax_bits
+    and rcx, rdx            // ay_bits
+    mov rdx, qword [r10 + MF64_PINF]
+    // IEEE-754: if either |x| or |y| is +Inf, return +Inf even if other is NaN
+    cmp rax, rdx
+    je .ret_pinf
+    cmp rcx, rdx
+    je .ret_pinf
+    // If either > +Inf -> NaN
+    cmp rax, rdx
+    ja .ret_nan
+    cmp rcx, rdx
+    ja .ret_nan
+
+    // Sort: rax = max, rcx = min
+    cmp rax, rcx
+    jae .ordered
+    mov rdx, rax
+    mov rax, rcx
+    mov rcx, rdx
+.ordered:
+    movq xmm0, rax          // a
+    test rcx, rcx
+    jz .ret_self            // b == 0 -> return a
+    movq xmm1, rcx          // b
+    divsd xmm1, xmm0        // r = b / a
+    mulsd xmm1, xmm1        // r * r
+    addsd xmm1, qword [r10 + MF64_ONE]
+    sqrtsd xmm1, xmm1
+    mulsd xmm0, xmm1
+    ret
+.ret_pinf:
+    movsd xmm0, qword [r10 + MF64_PINF]
+    ret
+.ret_nan:
+    movsd xmm0, qword [r10 + MF64_QNAN]
+.ret_self:
+    ret
+
+// cbrt_f64(xmm0=x) -> xmm0
+cbrt_f64:
+    lea r10, [rel math_f64_consts]
+    movq rax, xmm0
+    mov r8, rax
+    and r8, qword [r10 + MF64_SIGN_MASK]    // r8 = sign bit
+    and rax, qword [r10 + MF64_ABS_MASK]    // rax = ax_bits
+    test rax, rax
+    jz .ret_self                            // ±0.0 -> ±0.0
+    mov rdx, qword [r10 + MF64_PINF]
+    cmp rax, rdx
+    je .ret_self                            // ±Inf -> ±Inf
+    ja .ret_nan                             // NaN -> qNaN
+
+    // Check subnormal (exp == 0)
+    xor rcx, rcx                            // bias_adj
+    mov rdx, rax
+    shr rdx, 52
+    test rdx, rdx
+    jnz .normal
+    movq xmm0, rax
+    mulsd xmm0, qword [r10 + MF64_TWO54]
+    movq rax, xmm0
+    mov rcx, -54
+    mov rdx, rax
+    shr rdx, 52
+.normal:
+    sub rdx, 1023
+    add rdx, rcx                            // rdx = e (signed)
+
+    // Floor-divide e = 3*q + r with r in {0, 1, 2}
+    mov r9, rax                             // save ax_bits
+    mov rax, rdx
+    cqo
+    mov ecx, 3
+    idiv rcx                                // rax = q, rdx = r in {-2..2}
+    test rdx, rdx
+    jns .rem_ok
+    add rdx, 3
+    dec rax
+.rem_ok:
+    mov r11, rax                            // r11 = q
+    // Rebuild m_bits in rax (1 <= m < 8)
+    mov rax, 0x000fffffffffffff
+    and rax, r9
+    add rdx, 1023
+    shl rdx, 52
+    or rax, rdx                             // rax = bits(m)
+    movq xmm1, rax                          // xmm1 = m
+
+    // Seed y = f64_from_bits((bits(m) / 3) + (715094163 << 32))
+    xor rdx, rdx
+    div rcx                                 // rcx is 3; rax = bits(m) / 3
+    add rax, qword [r10 + MF64_CBRT_MAGIC]
+    movq xmm0, rax                          // xmm0 = y
+
+    // 3 Halley iterations: p = (y*y)*y; y += y * ((m - p) / (2*p + m))
+    mov ecx, 3
+.halley:
+    movsd xmm2, xmm0
+    mulsd xmm2, xmm0
+    mulsd xmm2, xmm0                        // p = y^3
+    movsd xmm3, xmm1
+    subsd xmm3, xmm2                        // m - p
+    movsd xmm4, xmm2
+    addsd xmm4, xmm2                        // 2*p
+    addsd xmm4, xmm1                        // 2*p + m
+    divsd xmm3, xmm4                        // (m - p) / (2*p + m)
+    mulsd xmm3, xmm0
+    addsd xmm0, xmm3
+    dec ecx
+    jnz .halley
+
+    // Scale by 2^q and restore sign
+    add r11, 1023
+    shl r11, 52
+    movq xmm2, r11
+    mulsd xmm0, xmm2
+    movq rax, xmm0
+    or rax, r8
+    movq xmm0, rax
+    ret
+.ret_nan:
+    movsd xmm0, qword [r10 + MF64_QNAN]
+.ret_self:
+    ret
+
+// fmod_f64(xmm0=x, xmm1=y) -> xmm0
+fmod_f64:
+    lea r10, [rel math_f64_consts]
+    movq rax, xmm0                          // ux
+    movq rdx, xmm1                          // uy
+    mov r8, rax
+    and r8, qword [r10 + MF64_SIGN_MASK]    // r8 = sign_x
+    mov rcx, qword [r10 + MF64_ABS_MASK]
+    and rax, rcx                            // rax = ax
+    and rdx, rcx                            // rdx = ay
+    mov rcx, qword [r10 + MF64_PINF]
+
+    // NaN in either, |x| == Inf, or |y| == 0 -> qNaN
+    cmp rax, rcx
+    jae .ret_nan
+    cmp rdx, rcx
+    ja .ret_nan
+    test rdx, rdx
+    jz .ret_nan
+
+    // |y| == Inf or |x| < |y| -> return x (preserving sign)
+    cmp rax, rdx
+    jb .ret_self
+    // |x| == |y| -> return ±0.0 with x's sign
+    je .ret_szero
+
+    // Unpack (ex=r9, mx=rax)
+    mov r9, rax
+    shr r9, 52
+    mov r10, 0x000fffffffffffff
+    and rax, r10
+    test r9, r9
+    jz .x_sub
+    mov rcx, 0x0010000000000000
+    or rax, rcx
+    jmp .unpack_y
+.x_sub:
+    bsr rcx, rax
+    mov r9, rcx
+    sub r9, 51
+    neg rcx
+    add rcx, 52
+    shl rax, cl
+
+.unpack_y:
+    // Unpack (ey=r11, my=rdx)
+    mov r11, rdx
+    shr r11, 52
+    and rdx, r10
+    test r11, r11
+    jz .y_sub
+    mov rcx, 0x0010000000000000
+    or rdx, rcx
+    jmp .div_start
+.y_sub:
+    bsr rcx, rdx
+    mov r11, rcx
+    sub r11, 51
+    neg rcx
+    add rcx, 52
+    shl rdx, cl
+
+.div_start:
+    // n = ex - ey (r9 = n >= 0)
+    sub r9, r11
+    jz .div_final
+.div_loop:
+    cmp rax, rdx
+    jb .div_skip
+    sub rax, rdx
+.div_skip:
+    shl rax, 1
+    dec r9
+    jnz .div_loop
+.div_final:
+    cmp rax, rdx
+    jb .div_done
+    sub rax, rdx
+.div_done:
+    test rax, rax
+    jz .ret_szero
+
+    // Normalize mx (rax) to bit 52, adjusting ey (r11)
+    bsr rcx, rax
+    neg rcx
+    add rcx, 52
+    shl rax, cl
+    sub r11, rcx
+
+    // Repack as normal (ey >= 1) or subnormal (ey <= 0)
+    cmp r11, 1
+    jl .repack_sub
+    and rax, r10
+    shl r11, 52
+    or rax, r11
+    or rax, r8
+    movq xmm0, rax
+    ret
+.repack_sub:
+    mov ecx, 1
+    sub rcx, r11
+    shr rax, cl
+    or rax, r8
+    movq xmm0, rax
+    ret
+.ret_szero:
+    movq xmm0, r8
+    ret
+.ret_nan:
+    movsd xmm0, qword [r10 + MF64_QNAN]
+.ret_self:
+    ret
+
+// ---- Scalar f32 wrappers (xmm0[,xmm1] -> xmm0) ----
+sin_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call sin_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+cos_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call cos_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+tan_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call tan_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+atan_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call atan_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+atan2_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    cvtss2sd xmm1, xmm1
+    call atan2_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+asin_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call asin_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+acos_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call acos_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+exp_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call exp_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+exp2_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call exp2_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+log_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call log_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+log2_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call log2_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+pow_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    cvtss2sd xmm1, xmm1
+    call pow_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+cbrt_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    call cbrt_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+hypot_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    cvtss2sd xmm1, xmm1
+    call hypot_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
+    ret
+
+fmod_f32:
+    sub rsp, 8
+    cvtss2sd xmm0, xmm0
+    cvtss2sd xmm1, xmm1
+    call fmod_f64
+    cvtsd2ss xmm0, xmm0
+    add rsp, 8
     ret
 
 // ---- GP-ABI bit-pattern wrappers ----
