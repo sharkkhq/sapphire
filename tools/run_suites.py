@@ -155,6 +155,7 @@ def _full_suites(kyogre: str, defogger_bin: str, difftest_jobs: int) -> List[Sui
         Suite("test-isa-x86-simd-full", "bash tests/test_isa_x86_simd.sh --full", 108.0),
         Suite("test-isa-x86-gp-full", "bash tests/test_isa_x86_gp.sh --full", 80.5),
         Suite("test-gpu", "bash tests/test_gpu.sh", 37.0),
+        Suite("test-gpu-shader-ir-v2", "bash tests/test_gpu_shader_ir_v2.sh", 3.0),
         Suite("test-asan", "make -C bootstrap test-asan", 24.5),
         Suite("test-isa-a64-base-full", "bash tests/test_isa_a64_base.sh --full", 13.5),
         Suite("advise-defogger", f"nice -n 10 {kyogre} check --target sysv_x64 --contracts tools/defogger/main.asm", 12.3),

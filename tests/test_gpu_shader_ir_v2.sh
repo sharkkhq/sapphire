@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ulimit -c 0 2>/dev/null || true
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KY="$ROOT/kyogre"
+HOST_ARCH="$(uname -m)"
+
+TMP="$(mktemp -d /tmp/opencode/test_gpu_shir_v2.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Multi-Target Contract Verification for std/gpu/{shader_ir,amd/rdna,adreno/ir3,spirv}.asm ==="
+cat > "$TMP/chk_gpu.asm" <<'EOF'
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/spirv.asm" as spv
+if_arch x86
+    bits 64
+end
+org 0x400000
+emit shir.text
+emit rdna.text
+emit ir3.text
+emit spv.text
+EOF
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/chk_gpu.asm" 2>&1)
+if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: contract violation or unproven"
+    exit 1
+fi
+OK_CNT=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
+if [ "$OK_CNT" -ne 2 ]; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: expected 0 violated, 0 unproven, 0 findings on BOTH sysv_x64 and aapcs64"
+    exit 1
+fi
+echo "PASS: std/gpu/{shader_ir,amd/rdna,adreno/ir3,spirv} -> 100% PROVEN, 0 findings on sysv_x64 & aapcs64."
+
+echo "=== 2. Compile All 4 New ShaderIr Features Across All 4 GPU Targets (aarch64 == x86) ==="
+cat > "$TMP/shaders_v2.asm" <<'EOF'
+// 1. Visibility-buffer FS: R32U single MRT + fragment prim_id + VS export_prim_id
+shader vertex vis_vs
+    export_prim_id
+    v4 = in_pos.x
+    v5 = in_pos.y
+    v6 = in_pos.z
+    v7 = in_pos.w
+    v8 = in_col.x
+    v9 = in_col.y
+    v10 = in_col.z
+    v11 = in_col.w
+    end_shader
+end
+
+shader fragment vis_fs
+    mrt 0, r32u
+    let pid @ v16
+    let tag @ v17
+    pid = prim_id
+    tag = 0x80000000
+    v0 = pid | tag
+    end_shader
+end
+
+// 2. Deferred G-buffer FS: mixed 4-MRT (MRT0=r32u, MRT1=rgba, MRT2=rgba32f, MRT3=r32u) + prim_id
+shader fragment gbuf_fs
+    mrt 0, r32u
+    mrt 1, rgba
+    mrt 2, rgba32f
+    mrt 3, r32u
+    v16 = bary(0)
+    v17 = bary_last(1)
+    v18 = prim_id
+    v0  = v18
+    v4  = v16
+    v5  = v17
+    v6  = 0.5
+    v7  = 1.0
+    v8  = v16
+    v9  = v17
+    v10 = 2.0
+    v11 = 3.0
+    v12 = v18 + 1
+    end_shader
+end
+
+// 3. Compute-stage sample2d (slot 2) + buffer + uniform + wg_id + f16 (tests no ID_T_FVEC2 dup & no SGPR clash!)
+shader compute cs_sample, local=(8, 8, 1)
+    buffer dst @ 0
+    buffer aux @ 1
+    uniform scale @ 0
+    texture env @ 2
+    let gx @ v0
+    let gy @ v1
+    let wx @ v2
+    let u  @ v4
+    let v  @ v5
+    let sc @ v6
+    let off @ v7
+    gx = global_id.x
+    gy = global_id.y
+    wx = wg_id.x
+    sc = scale
+    u = u32_to_f32(gx)
+    v = u32_to_f32(gy)
+    (v8, v9, v10, v11) = sample2d(env, u, v)
+    v8 = fmul(v8, sc)
+    v12 = f16_lo(wx)
+    v8 = fadd(v8, v12)
+    off = gx << 2
+    store32 dst[off], v8
+    end_shader
+end
+
+// 4. Storage-buffer atomic_cas32 + atomic_add_f32 (path-tracer radiance accumulation + CAS)
+shader compute cs_atomics, local=(64, 1, 1)
+    buffer rad @ 0
+    buffer lock @ 1
+    let idx @ v0
+    let off @ v1
+    let exp @ v2
+    let des @ v3
+    let old @ v4
+    let val @ v5
+    idx = global_id.x
+    off = idx << 2
+    exp = 0
+    des = 1
+    old = atomic_cas32 lock[off], exp, des
+    val = 0.25
+    // Intentionally alias dst == val to test RDNA2 CAS loop & SPIR-V aliasing safety!
+    val = atomic_add_f32 rad[off], val
+    store32 rad[off], old
+    end_shader
+end
+EOF
+
+for sh in vis_vs vis_fs gbuf_fs cs_sample cs_atomics; do
+    for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10 shader_ir; do
+        cat > "$TMP/emit_${sh}_${tgt}.asm" <<EOF
+import "$TMP/shaders_v2.asm" as m
+emit m.${sh} as ${tgt}
+EOF
+        "$KY" build --target sysv_x64 -I "$ROOT" "$TMP/emit_${sh}_${tgt}.asm" -o "$TMP/${sh}_${tgt}_x64.bin"
+        "$KY" build --target aapcs64  -I "$ROOT" "$TMP/emit_${sh}_${tgt}.asm" -o "$TMP/${sh}_${tgt}_a64.bin"
+        cmp "$TMP/${sh}_${tgt}_x64.bin" "$TMP/${sh}_${tgt}_a64.bin"
+        test "$(wc -c < "$TMP/${sh}_${tgt}_x64.bin")" -gt 0
+    done
+done
+echo "PASS: All 5 shaders lowered cleanly across all 5 targets (x64 == a64 byte-identical)."
+
+echo "=== 3. Khronos spirv-val --target-env vulkan1.0 & spirv-dis Structural Oracle ==="
+if command -v spirv-val >/dev/null 2>&1; then
+    for sh in vis_vs vis_fs gbuf_fs cs_sample cs_atomics; do
+        spirv-val --target-env vulkan1.0 "$TMP/${sh}_spirv10_x64.bin"
+    done
+    # Verify exact SPIR-V semantics via spirv-dis
+    spirv-dis "$TMP/vis_fs_spirv10_x64.bin" > "$TMP/vis_fs.spvasm"
+    grep -q 'OpCapability Geometry' "$TMP/vis_fs.spvasm"
+    grep -q 'BuiltIn PrimitiveId' "$TMP/vis_fs.spvasm"
+    grep -q 'Decorate .* Flat' "$TMP/vis_fs.spvasm"
+    grep -q 'OpTypePointer Output %uint' "$TMP/vis_fs.spvasm"
+
+    spirv-dis "$TMP/gbuf_fs_spirv10_x64.bin" > "$TMP/gbuf_fs.spvasm"
+    for loc in 0 1 2 3; do
+        grep -q "Location ${loc}\$" "$TMP/gbuf_fs.spvasm"
+    done
+
+    spirv-dis "$TMP/cs_sample_spirv10_x64.bin" > "$TMP/cs_sample.spvasm"
+    grep -q 'OpImageSampleExplicitLod' "$TMP/cs_sample.spvasm"
+    grep -q 'Binding 6' "$TMP/cs_sample.spvasm"
+
+    spirv-dis "$TMP/cs_atomics_spirv10_x64.bin" > "$TMP/cs_atomics.spvasm"
+    grep -q 'OpAtomicCompareExchange' "$TMP/cs_atomics.spvasm"
+    grep -q 'OpLoopMerge' "$TMP/cs_atomics.spvasm"
+    echo "PASS: spirv-val --target-env vulkan1.0 & spirv-dis verified all 5 SPIR-V 1.0 modules!"
+else
+    echo "INFO: spirv-val not installed; skipping Khronos validator."
+fi
+
+echo "=== 4. LLVM llvm-mc RDNA2 (gfx1030) & RDNA3 (gfx1100) Disassembly Oracle ==="
+if command -v llvm-mc >/dev/null 2>&1; then
+    python3 - "$TMP" <<'PYEOF'
+import os, subprocess, sys
+tmp = sys.argv[1]
+
+def disasm(cpu, path):
+    data = open(path, "rb").read()
+    assert len(data) > 0 and len(data) % 4 == 0
+    hex_bytes = " ".join(f"0x{b:02x}" for b in data)
+    p = subprocess.run(["llvm-mc", "-disassemble", "-arch=amdgcn", f"-mcpu={cpu}"],
+                       input=hex_bytes + "\n", text=True, capture_output=True)
+    assert p.returncode == 0, f"llvm-mc {cpu} failed on {path}:\n{p.stderr}"
+    assert "warning:" not in p.stderr.lower() and "error:" not in p.stderr.lower(), f"llvm-mc diag on {path}:\n{p.stderr}"
+    return p.stdout
+
+# RDNA2 (gfx1030) checks
+r2_vs = disasm("gfx1030", os.path.join(tmp, "vis_vs_amd_rdna2_x64.bin"))
+assert "exp param3, v2, off, off, off" in r2_vs, r2_vs
+
+r2_vis = disasm("gfx1030", os.path.join(tmp, "vis_fs_amd_rdna2_x64.bin"))
+assert "v_interp_mov_f32_e32" in r2_vis and "attr3.x" in r2_vis, r2_vis
+assert "exp mrt0, v4, off, off, off done vm" in r2_vis, r2_vis
+assert "v_cvt_pkrtz_f16_f32" not in r2_vis, "R32U MRT must NOT run v_cvt_pkrtz_f16_f32!"
+
+r2_gbuf = disasm("gfx1030", os.path.join(tmp, "gbuf_fs_amd_rdna2_x64.bin"))
+assert "exp mrt0, v4, off, off, off vm" in r2_gbuf, r2_gbuf
+assert "exp mrt1, v8, v8, v9, v9 compr vm" in r2_gbuf, r2_gbuf
+assert "exp mrt2, v12, v13, v14, v15 vm" in r2_gbuf, r2_gbuf
+assert "exp mrt3, v16, off, off, off done vm" in r2_gbuf, r2_gbuf
+assert r2_gbuf.count(" done ") == 1, "DONE bit must appear ONLY on final MRT!"
+
+r2_cs = disasm("gfx1030", os.path.join(tmp, "cs_sample_amd_rdna2_x64.bin"))
+assert "s_load_dwordx8 s[56:63], s[6:7]" in r2_cs, r2_cs
+assert "s_load_dwordx4 s[64:67], s[6:7]" in r2_cs, r2_cs
+assert "image_sample_lz" in r2_cs and "s[56:63], s[64:67]" in r2_cs, r2_cs
+
+r2_at = disasm("gfx1030", os.path.join(tmp, "cs_atomics_amd_rdna2_x64.bin"))
+assert r2_at.count("global_atomic_cmpswap ") == 2, r2_at
+assert "s_mov_b32 s19, exec_lo" in r2_at and "s_andn2_b32 exec_lo, exec_lo, vcc_lo" in r2_at and "s_cbranch_execnz" in r2_at, r2_at
+
+# RDNA3 (gfx1100) checks
+r3_vis = disasm("gfx1100", os.path.join(tmp, "vis_fs_amd_rdna3_x64.bin"))
+assert "lds_param_load" in r3_vis and "attr3.x" in r3_vis and "s_waitcnt expcnt(0)" in r3_vis, r3_vis
+assert "exp mrt0, v4, off, off, off done" in r3_vis, r3_vis
+
+r3_gbuf = disasm("gfx1100", os.path.join(tmp, "gbuf_fs_amd_rdna3_x64.bin"))
+assert "exp mrt0, v4, off, off, off" in r3_gbuf and "exp mrt3, v16, off, off, off done" in r3_gbuf, r3_gbuf
+assert r3_gbuf.count(" done") == 1, r3_gbuf
+
+r3_cs = disasm("gfx1100", os.path.join(tmp, "cs_sample_amd_rdna3_x64.bin"))
+assert "s_load_b256 s[56:63], s[6:7]" in r3_cs and "image_sample_lz" in r3_cs, r3_cs
+
+r3_at = disasm("gfx1100", os.path.join(tmp, "cs_atomics_amd_rdna3_x64.bin"))
+assert "global_atomic_cmpswap_b32" in r3_at, r3_at
+assert "global_atomic_add_f32" in r3_at, r3_at
+print("PASS: llvm-mc disassembly oracle verified EVERY RDNA2 (gfx1030) and RDNA3 (gfx1100) binary cleanly!")
+PYEOF
+else
+    echo "INFO: llvm-mc not installed; skipping RDNA disassembly check."
+fi
+
+echo "=== 5. Adreno A7xx ir3 Instruction Word Decoder Oracle ==="
+python3 - "$TMP" <<'PYEOF'
+import os, struct, sys
+tmp = sys.argv[1]
+
+def words(name):
+    d = open(os.path.join(tmp, name), "rb").read()
+    assert len(d) > 0 and len(d) % 128 == 0
+    return struct.unpack(f"<{len(d)//8}Q", d)
+
+# vis_fs: mov r{dst}, r0.z (cat1, opc=0, src=2)
+w_vis = words("vis_fs_adreno_a7xx_x64.bin")
+assert any(((x >> 61) == 1) and ((x & 0xff) == 2) for x in w_vis), "expected mov from r0.z (prim_id)"
+
+# cs_sample: saml.f32 (cat5, opc=5, tex=2, samp=2)
+w_cs = words("cs_sample_adreno_a7xx_x64.bin")
+assert any(((x >> 61) == 5) and (((x >> 54) & 0x1f) == 5) and (((x >> 21) & 0xf) == 2) and (((x >> 25) & 0x7f) == 2) for x in w_cs), "expected cat5 saml.f32 for CS sample2d"
+
+# cs_atomics: 2x atomic.g.cmpxchg (cat6, opc=21) + 1x backward br p0.x (cat0, opc=1, inv1=0, negative off)
+w_at = words("cs_atomics_adreno_a7xx_x64.bin")
+cmpxchgs = [x for x in w_at if ((x >> 61) == 6) and (((x >> 54) & 0x1f) == 21)]
+assert len(cmpxchgs) == 2, f"expected 2 atomic.g.cmpxchg, got {len(cmpxchgs)}"
+back_brs = [x for x in w_at if ((x >> 61) == 0) and (((x >> 55) & 0xf) == 1) and (((x >> 52) & 1) == 0) and ((x & 0x80000000) != 0)]
+assert len(back_brs) == 1, f"expected 1 backward CAS br p0.x, got {len(back_brs)}"
+print("PASS: Adreno A7xx ir3 decoder oracle verified prim_id, saml.f32, atomic.g.cmpxchg, and CAS loop!")
+PYEOF
+
+echo "=== 6. Branchstack Metadata & Negative Diagnostics Oracle ==="
+cat > "$TMP/meta_chk.asm" <<EOF
+import "$TMP/shaders_v2.asm" as m
+k_at:
+    emit m.cs_atomics as adreno_a7xx
+assert k_at.BRANCHSTACK >= 2
+EOF
+"$KY" build --target aapcs64 -I "$ROOT" "$TMP/meta_chk.asm" -o "$TMP/meta_chk.bin"
+
+for neg in \
+    $'shader compute bad_mrt, local=(1,1,1)\n mrt 0, r32u\n end_shader\nend\nemit bad_mrt as spirv10' \
+    $'shader fragment dup_mrt\n mrt 1, r32u\n mrt 1, rgba\n end_shader\nend\nemit dup_mrt as spirv10' \
+    $'shader vertex bad_pid\n v0 = prim_id\n end_shader\nend\nemit bad_pid as spirv10' \
+    $'shader compute bad_pid2, local=(1,1,1)\n v0 = prim_id\n end_shader\nend\nemit bad_pid2 as spirv10' \
+    $'shader fragment bad_exp\n export_prim_id\n end_shader\nend\nemit bad_exp as amd_rdna2' \
+    $'shader compute bad_4buf_tex, local=(8,8,1)\n buffer b0 @ 0\n buffer b1 @ 1\n buffer b2 @ 2\n buffer b3 @ 3\n texture t0 @ 0\n (v0,v1,v2,v3) = sample2d(t0, v4, v5)\n end_shader\nend\nemit bad_4buf_tex as amd_rdna2'
+do
+    printf '%s\n' "$neg" > "$TMP/neg.asm"
+    if "$KY" build --target sysv_x64 -I "$ROOT" "$TMP/neg.asm" -o "$TMP/neg.bin" 2>/dev/null; then
+        echo "FAIL: expected invalid shader to be rejected:"
+        cat "$TMP/neg.asm"
+        exit 1
+    fi
+done
+echo "PASS: Branchstack metadata (BRANCHSTACK >= 2) and all 6 negative diagnostics verified!"
+echo "=== ALL STD/GPU SHADER_IR V2 (#13) TESTS PASSED ==="

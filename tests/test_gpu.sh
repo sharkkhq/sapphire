@@ -1702,7 +1702,7 @@ PYEOF
         $'shader fragment f_ipos\n v0 = in_pos.x\n end_shader\nend\norg 0x400000\nemit f_ipos as adreno_a7xx' \
         $'shader vertex v_bar\n barrier\n end_shader\nend\norg 0x400000\nemit v_bar as adreno_a7xx' \
         $'shader fragment f_ei\n v0 = bary_last(0)\n v1 = bary(1)\n end_shader\nend\norg 0x400000\nemit f_ei as adreno_a7xx' \
-        $'shader compute c_sam\n texture t0 @ 0\n (v0,v1,v2,v3) = sample2d(t0, v4, v5)\n end_shader\nend\norg 0x400000\nemit c_sam as adreno_a7xx' \
+        $'shader vertex v_pid\n v0 = prim_id\n end_shader\nend\norg 0x400000\nemit v_pid as adreno_a7xx' \
         $'shader vertex v_ddx\n v4 = ddx(v0)\n end_shader\nend\norg 0x400000\nemit v_ddx as amd_rdna2' \
         $'shader fragment f_bad_tup\n texture t0 @ 0\n (v0,v2,v3,v4) = sample2d(t0, v5, v6)\n end_shader\nend\norg 0x400000\nemit f_bad_tup as adreno_a7xx'
     do
