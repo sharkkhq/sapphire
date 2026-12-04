@@ -74,11 +74,19 @@ contract fail_code
     noreturn
 end
 
+contract classify_walk_entry
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+
 contract _start
     inputs    none
     outputs   none
     clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
-    stack_max 256
+    stack_max 512
     noreturn
 end
 
@@ -139,6 +147,162 @@ mem_eq:
             idx += 1
         end
         res = 1
+        ret
+    end
+
+// classify_walk_entry(arg0=*DirWalkEntry) -> ret0=bitmask (1<<0..1<<8) or 0 if invalid/unexpected
+classify_walk_entry:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res @ abi.ret0
+        let ent @ abi.s0, p @ abi.s1, plen @ abi.s2, dt @ abi.s3, dep @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            ent = a0
+            p = mem64[ent + lfs.DirWalkEntry.path_ptr]
+            plen = mem32[ent + lfs.DirWalkEntry.path_len]
+            dt = mem8[ent + lfs.DirWalkEntry.d_type]
+            dep = mem8[ent + lfs.DirWalkEntry.depth]
+            a2 = mem64[ent + lfs.DirWalkEntry.d_ino]
+            res = 0
+            if a2 ~= 0 then
+                // 0x001: "walkroot/a_before.txt" (len 21, DT_REG, depth 0)
+                a0 = p
+                addr.near @a1, s_w_a
+                invoke cstr_eq
+                if res == 1 then
+                    res = 0
+                    if plen == 21 then
+                        if dt == sys.DT_REG then
+                            if dep == 0 then
+                                res = 0x001
+                            end
+                        end
+                    end
+                else
+                    // 0x002: "walkroot/b_mid" (len 14, DT_DIR, depth 0)
+                    a0 = p
+                    addr.near @a1, s_w_b
+                    invoke cstr_eq
+                    if res == 1 then
+                        res = 0
+                        if plen == 14 then
+                            if dt == sys.DT_DIR then
+                                if dep == 0 then
+                                    res = 0x002
+                                end
+                            end
+                        end
+                    else
+                        // 0x004: "walkroot/b_mid/nested.txt" (len 25, DT_REG, depth 1)
+                        a0 = p
+                        addr.near @a1, s_w_nested
+                        invoke cstr_eq
+                        if res == 1 then
+                            res = 0
+                            if plen == 25 then
+                                if dt == sys.DT_REG then
+                                    if dep == 1 then
+                                        res = 0x004
+                                    end
+                                end
+                            end
+                        else
+                            // 0x008: "walkroot/b_mid/deep" (len 19, DT_DIR, depth 1)
+                            a0 = p
+                            addr.near @a1, s_w_deep
+                            invoke cstr_eq
+                            if res == 1 then
+                                res = 0
+                                if plen == 19 then
+                                    if dt == sys.DT_DIR then
+                                        if dep == 1 then
+                                            res = 0x008
+                                        end
+                                    end
+                                end
+                            else
+                                // 0x010: "walkroot/b_mid/deep/leaf.txt" (len 28, DT_REG, depth 2)
+                                a0 = p
+                                addr.near @a1, s_w_leaf
+                                invoke cstr_eq
+                                if res == 1 then
+                                    res = 0
+                                    if plen == 28 then
+                                        if dt == sys.DT_REG then
+                                            if dep == 2 then
+                                                res = 0x010
+                                            end
+                                        end
+                                    end
+                                else
+                                    // 0x020: "walkroot/c_after.txt" (len 20, DT_REG, depth 0)
+                                    a0 = p
+                                    addr.near @a1, s_w_c
+                                    invoke cstr_eq
+                                    if res == 1 then
+                                        res = 0
+                                        if plen == 20 then
+                                            if dt == sys.DT_REG then
+                                                if dep == 0 then
+                                                    res = 0x020
+                                                end
+                                            end
+                                        end
+                                    else
+                                        // 0x040: "walkroot/d_after2.txt" (len 21, DT_REG, depth 0)
+                                        a0 = p
+                                        addr.near @a1, s_w_d
+                                        invoke cstr_eq
+                                        if res == 1 then
+                                            res = 0
+                                            if plen == 21 then
+                                                if dt == sys.DT_REG then
+                                                    if dep == 0 then
+                                                        res = 0x040
+                                                    end
+                                                end
+                                            end
+                                        else
+                                            // 0x080: "walkroot/e_after3.txt" (len 21, DT_REG, depth 0)
+                                            a0 = p
+                                            addr.near @a1, s_w_e
+                                            invoke cstr_eq
+                                            if res == 1 then
+                                                res = 0
+                                                if plen == 21 then
+                                                    if dt == sys.DT_REG then
+                                                        if dep == 0 then
+                                                            res = 0x080
+                                                        end
+                                                    end
+                                                end
+                                            else
+                                                // 0x100: "walkroot/sym_loop" (len 17, DT_LNK, depth 0)
+                                                a0 = p
+                                                addr.near @a1, s_w_sym
+                                                invoke cstr_eq
+                                                if res == 1 then
+                                                    res = 0
+                                                    if plen == 17 then
+                                                        if dt == sys.DT_LNK then
+                                                            if dep == 0 then
+                                                                res = 0x100
+                                                            end
+                                                        end
+                                                    end
+                                                else
+                                                    res = 0
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
         ret
     end
 
@@ -973,6 +1137,351 @@ _start:
                 invoke fail_code
             end
 
+            // 22. mmap_file_ro tests
+            // 22a. Regular file with max_size=0 (unlimited): exact content + size + munmap
+            addr.near @a0, s_mmap_reg
+            a1 = 0
+            invoke lfs.mmap_file_ro
+            if res <=s 0 then
+                a0 = 80
+                invoke fail_code
+            end
+            if ok ~= 16 then
+                a0 = 81
+                invoke fail_code
+            end
+            fd = res                        // mapped addr
+            nread = ok                      // mapped len
+            a0 = fd
+            addr.near @a1, s_mmap_expect
+            a2 = 16
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 82
+                invoke fail_code
+            end
+            a0 = fd
+            a1 = nread
+            if_arch x86
+                sys_trap sys.SYS_MUNMAP
+            elseif_arch aarch64
+                sys_trap sys.SYS_MUNMAP
+            end
+            if res ~= 0 then
+                a0 = 83
+                invoke fail_code
+            end
+
+            // 22b. Empty file -> (0, 0)
+            addr.near @a0, s_mmap_empty
+            a1 = 0
+            invoke lfs.mmap_file_ro
+            if res ~= 0 then
+                a0 = 84
+                invoke fail_code
+            end
+            if ok ~= 0 then
+                a0 = 85
+                invoke fail_code
+            end
+
+            // 22c. Exact max_size == 16 passes + munmap
+            addr.near @a0, s_mmap_reg
+            a1 = 16
+            invoke lfs.mmap_file_ro
+            if res <=s 0 then
+                a0 = 86
+                invoke fail_code
+            end
+            if ok ~= 16 then
+                a0 = 87
+                invoke fail_code
+            end
+            fd = res
+            nread = ok
+            a0 = fd
+            addr.near @a1, s_mmap_expect
+            a2 = 16
+            invoke mem_eq
+            if res ~= 1 then
+                a0 = 88
+                invoke fail_code
+            end
+            a0 = fd
+            a1 = nread
+            if_arch x86
+                sys_trap sys.SYS_MUNMAP
+            elseif_arch aarch64
+                sys_trap sys.SYS_MUNMAP
+            end
+            if res ~= 0 then
+                a0 = 89
+                invoke fail_code
+            end
+
+            // 22d. max_size exceeded (15 < 16) -> (-ENOSPC, 0)
+            addr.near @a0, s_mmap_reg
+            a1 = 15
+            invoke lfs.mmap_file_ro
+            if ok ~= 0 then
+                a0 = 91
+                invoke fail_code
+            end
+            movi @a3, -sys.ENOSPC
+            if res ~= a3 then
+                a0 = 90
+                invoke fail_code
+            end
+
+            // 22e. Directory -> (-EISDIR, 0)
+            addr.near @a0, s_w_root
+            a1 = 0
+            invoke lfs.mmap_file_ro
+            if ok ~= 0 then
+                a0 = 93
+                invoke fail_code
+            end
+            movi @a3, -sys.EISDIR
+            if res ~= a3 then
+                a0 = 92
+                invoke fail_code
+            end
+
+            // 22f. Missing file -> (-ENOENT, 0)
+            addr.near @a0, s_mmap_missing
+            a1 = 0
+            invoke lfs.mmap_file_ro
+            if ok ~= 0 then
+                a0 = 95
+                invoke fail_code
+            end
+            movi @a3, -sys.ENOENT
+            if res ~= a3 then
+                a0 = 94
+                invoke fail_code
+            end
+
+            // 23. DirWalker tests
+            // 23a. Full recursive walk (max_depth=4) with siblings before/after subdir + symlink to dir
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_root
+            addr.near @a2, rw_scratch
+            movi @a3, 8192
+            a4 = 4
+            invoke lfs.dir_walk_init
+            if res ~= 0 then
+                a0 = 100
+                invoke fail_code
+            end
+            found = 0                       // bitmask of visited entries
+            nread = 0                       // total entries yielded
+            while nread <u 64 do
+                addr.near @a0, rw_walker
+                addr.near @a1, rw_entry
+                invoke lfs.dir_walk_next
+                if res == 0 then
+                    break
+                end
+                if res ~= 1 then
+                    a0 = 101
+                    invoke fail_code
+                end
+                nread += 1
+                addr.near @a0, rw_entry
+                invoke classify_walk_entry
+                if res == 0 then
+                    a0 = 102
+                    invoke fail_code
+                end
+                a2 = found
+                a2 &= res
+                if a2 ~= 0 then
+                    // Duplicate entry!
+                    a0 = 103
+                    invoke fail_code
+                end
+                found |= res
+            end
+            if nread ~= 9 then
+                a0 = 104
+                invoke fail_code
+            end
+            movi @a1, 0x1ff
+            if found ~= a1 then
+                a0 = 105
+                invoke fail_code
+            end
+            // Verify walker closed cleanly (depth == 0)
+            addr.near @rec, rw_walker
+            a0 = mem32[rec + lfs.DirWalker.depth]
+            if a0 ~= 0 then
+                a0 = 106
+                invoke fail_code
+            end
+
+            // 23b. max_depth=1 (root only, 6 immediate children, bitmask 0x1e3)
+            // Also tests trailing slash stripping ("walkroot/")
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_root_slash
+            addr.near @a2, rw_scratch
+            movi @a3, 8192
+            a4 = 1
+            invoke lfs.dir_walk_init
+            if res ~= 0 then
+                a0 = 107
+                invoke fail_code
+            end
+            found = 0
+            nread = 0
+            while nread <u 64 do
+                addr.near @a0, rw_walker
+                addr.near @a1, rw_entry
+                invoke lfs.dir_walk_next
+                if res == 0 then
+                    break
+                end
+                if res ~= 1 then
+                    a0 = 108
+                    invoke fail_code
+                end
+                nread += 1
+                addr.near @a0, rw_entry
+                invoke classify_walk_entry
+                if res == 0 then
+                    a0 = 109
+                    invoke fail_code
+                end
+                found |= res
+            end
+            if nread ~= 6 then
+                a0 = 110
+                invoke fail_code
+            end
+            movi @a1, 0x1e3
+            if found ~= a1 then
+                a0 = 111
+                invoke fail_code
+            end
+
+            // 23c. max_depth=2 (root + 1 subdir level, 8 entries, excludes deep/leaf.txt, bitmask 0x1ef)
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_root
+            addr.near @a2, rw_scratch
+            movi @a3, 8192
+            a4 = 2
+            invoke lfs.dir_walk_init
+            if res ~= 0 then
+                a0 = 112
+                invoke fail_code
+            end
+            found = 0
+            nread = 0
+            while nread <u 64 do
+                addr.near @a0, rw_walker
+                addr.near @a1, rw_entry
+                invoke lfs.dir_walk_next
+                if res == 0 then
+                    break
+                end
+                if res ~= 1 then
+                    a0 = 113
+                    invoke fail_code
+                end
+                nread += 1
+                addr.near @a0, rw_entry
+                invoke classify_walk_entry
+                if res == 0 then
+                    a0 = 114
+                    invoke fail_code
+                end
+                found |= res
+            end
+            if nread ~= 8 then
+                a0 = 115
+                invoke fail_code
+            end
+            movi @a1, 0x1ef
+            if found ~= a1 then
+                a0 = 116
+                invoke fail_code
+            end
+
+            // 23d. Early-stop + dir_walk_close idempotency
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_root
+            addr.near @a2, rw_scratch
+            movi @a3, 8192
+            a4 = 4
+            invoke lfs.dir_walk_init
+            if res ~= 0 then
+                a0 = 117
+                invoke fail_code
+            end
+            addr.near @a0, rw_walker
+            addr.near @a1, rw_entry
+            invoke lfs.dir_walk_next
+            if res ~= 1 then
+                a0 = 118
+                invoke fail_code
+            end
+            addr.near @a0, rw_walker
+            invoke lfs.dir_walk_close
+            addr.near @a0, rw_walker
+            invoke lfs.dir_walk_close
+            addr.near @rec, rw_walker
+            a0 = mem32[rec + lfs.DirWalker.depth]
+            if a0 ~= 0 then
+                a0 = 119
+                invoke fail_code
+            end
+            addr.near @a0, rw_walker
+            addr.near @a1, rw_entry
+            invoke lfs.dir_walk_next
+            if res ~= 0 then
+                a0 = 120
+                invoke fail_code
+            end
+
+            // 23e. Non-directory root -> -ENOTDIR
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_a
+            addr.near @a2, rw_scratch
+            movi @a3, 8192
+            a4 = 4
+            invoke lfs.dir_walk_init
+            movi @a1, -sys.ENOTDIR
+            if res ~= a1 then
+                a0 = 121
+                invoke fail_code
+            end
+            addr.near @a0, rw_walker
+            invoke lfs.dir_walk_close
+
+            // 23f. Invalid max_depth=0 -> -EINVAL, tiny scratch -> -ENOSPC
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_root
+            addr.near @a2, rw_scratch
+            movi @a3, 8192
+            a4 = 0
+            invoke lfs.dir_walk_init
+            movi @a1, -sys.EINVAL
+            if res ~= a1 then
+                a0 = 122
+                invoke fail_code
+            end
+
+            addr.near @a0, rw_walker
+            addr.near @a1, s_w_root
+            addr.near @a2, rw_scratch
+            a3 = 64
+            a4 = 4
+            invoke lfs.dir_walk_init
+            movi @a1, -sys.ENOSPC
+            if res ~= a1 then
+                a0 = 123
+                invoke fail_code
+            end
+
             // All checks passed!
             a0 = 0
             invoke sys_exit
@@ -1016,6 +1525,21 @@ s_oa2_ok:       byte "ok.txt", 0
 s_oa2_ok_full:  byte "oa2/sub/ok.txt", 0
 s_oa2_esc:      byte "../outside.txt", 0
 s_oa2_sym:      byte "sym.txt", 0
+s_mmap_reg:     byte "mmap_reg.txt", 0
+s_mmap_empty:   byte "mmap_empty.txt", 0
+s_mmap_missing: byte "no_such_file.txt", 0
+s_mmap_expect:  byte "0123456789ABCDEF", 0
+s_w_root:       byte "walkroot", 0
+s_w_root_slash: byte "walkroot/", 0
+s_w_a:          byte "walkroot/a_before.txt", 0
+s_w_b:          byte "walkroot/b_mid", 0
+s_w_nested:     byte "walkroot/b_mid/nested.txt", 0
+s_w_deep:       byte "walkroot/b_mid/deep", 0
+s_w_leaf:       byte "walkroot/b_mid/deep/leaf.txt", 0
+s_w_c:          byte "walkroot/c_after.txt", 0
+s_w_d:          byte "walkroot/d_after2.txt", 0
+s_w_e:          byte "walkroot/e_after3.txt", 0
+s_w_sym:        byte "walkroot/sym_loop", 0
 
 align 8
 test_argv:
@@ -1038,6 +1562,10 @@ text_end:
 rw_start:
 rw_pipefds: fill 16, 0
 rw_buf:     fill 2048, 0
+align 8
+rw_walker:  fill 64, 0
+rw_entry:   fill 32, 0
+rw_scratch: fill 8192, 0
 file_end:
 mem_end:
 EOF
@@ -1057,8 +1585,8 @@ if printf '%s\n' "$CHECK_OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     exit 1
 fi
 PROVEN_CNT=$(printf '%s\n' "$CHECK_OUT" | grep -c '^\[PROVEN' || true)
-if [ "$PROVEN_CNT" -lt 46 ]; then
-    echo "FAIL: expected >= 46 PROVEN entries across both targets (got $PROVEN_CNT)"
+if [ "$PROVEN_CNT" -lt 64 ]; then
+    echo "FAIL: expected >= 64 PROVEN entries across both targets (got $PROVEN_CNT)"
     exit 1
 fi
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
@@ -1074,6 +1602,20 @@ setup_oa2_dir() {
     printf 'ok' > "$1/oa2/sub/ok.txt"
     printf 'escape' > "$1/oa2/outside.txt"
     ln -sf ok.txt "$1/oa2/sub/sym.txt"
+
+    # mmap_file_ro fixtures
+    printf '0123456789ABCDEF' > "$1/mmap_reg.txt"
+    : > "$1/mmap_empty.txt"
+
+    # DirWalker fixtures: siblings before & after subdir + nested deep + symlink to dir
+    mkdir -p "$1/walkroot/b_mid/deep"
+    printf 'a' > "$1/walkroot/a_before.txt"
+    printf 'n' > "$1/walkroot/b_mid/nested.txt"
+    printf 'l' > "$1/walkroot/b_mid/deep/leaf.txt"
+    printf 'c' > "$1/walkroot/c_after.txt"
+    printf 'd' > "$1/walkroot/d_after2.txt"
+    printf 'e' > "$1/walkroot/e_after3.txt"
+    ln -s b_mid "$1/walkroot/sym_loop"
 }
 
 echo "=== 5. Execute Natively (aapcs64) ==="

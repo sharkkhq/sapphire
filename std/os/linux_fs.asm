@@ -22,6 +22,52 @@ assert LinuxDirent64.d_reclen == 16
 assert LinuxDirent64.d_type == 18
 assert LinuxDirent64.SIZE == 19
 
+// ---- Pull-based Bounded Iterative DirWalker Structs ----
+struct DirWalkFrame, layout=c
+    dirfd:    i32               // +0
+    path_len: u32               // +4
+end
+assert DirWalkFrame.SIZE == 8
+assert DirWalkFrame.dirfd == 0
+assert DirWalkFrame.path_len == 4
+
+struct DirWalkEntry, layout=c
+    path_ptr: u64               // +0  (NUL-terminated path in walker.path_buf)
+    path_len: u32               // +8  (bytes excluding NUL)
+    d_type:   u8                // +12 (DT_*)
+    depth:    u8                // +13 (0 = immediate child of root)
+    _pad:     u16               // +14
+    d_ino:    u64               // +16
+end
+assert DirWalkEntry.SIZE == 24
+assert DirWalkEntry.path_ptr == 0
+assert DirWalkEntry.path_len == 8
+assert DirWalkEntry.d_type == 12
+assert DirWalkEntry.depth == 13
+assert DirWalkEntry.d_ino == 16
+
+struct DirWalker, layout=c
+    frames_ptr: u64             // +0
+    dent_buf:   u64             // +8
+    path_buf:   u64             // +16
+    dent_cap:   u32             // +24
+    dent_len:   u32             // +28
+    dent_pos:   u32             // +32
+    path_cap:   u32             // +36
+    depth:      u32             // +40 (0 = done/closed, >= 1 = active frames)
+    max_depth:  u32             // +44 (max frames >= 1; e.g. 1 = root only, 2 = root + 1 subdir level)
+end
+assert DirWalker.SIZE == 48
+assert DirWalker.frames_ptr == 0
+assert DirWalker.dent_buf == 8
+assert DirWalker.path_buf == 16
+assert DirWalker.dent_cap == 24
+assert DirWalker.dent_len == 28
+assert DirWalker.dent_pos == 32
+assert DirWalker.path_cap == 36
+assert DirWalker.depth == 40
+assert DirWalker.max_depth == 44
+
 // ---- Routine Contracts ----
 
 // hydro: function pread64(fd: i32, dst: *u8, len: usize, off: i64): isize
@@ -192,6 +238,42 @@ contract write_file_all
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
     stack_max 64
+    stack_net 0
+end
+
+// hydro: function mmap_file_ro(path: *const u8, max_size: usize): (i64, u64)
+contract mmap_file_ro
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
+    stack_max 208
+    stack_net 0
+end
+
+// hydro: function dir_walk_close(w: *DirWalker)
+contract dir_walk_close
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.ret0, abi.syscall_clobbers, flags
+    stack_max 32
+    stack_net 0
+end
+
+// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i32
+contract dir_walk_init
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
+    stack_max 96
+    stack_net 0
+end
+
+// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i32
+contract dir_walk_next
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
+    stack_max 160
     stack_net 0
 end
 
@@ -554,6 +636,524 @@ write_file_all:
                     if res >=s 0 then
                         res = 0
                     end
+                end
+            end
+        end
+        ret
+    end
+
+// mmap_file_ro(arg0=path, arg1=max_size) -> (ret0=addr_or_err, ret1=size_or_0)
+// Opens path read-only (O_CLOEXEC|O_NONBLOCK), validates regular file via fstat,
+// enforces optional max_size, maps PROT_READ|MAP_PRIVATE, and always closes fd.
+// Returns (0, 0) for empty regular files, (-EISDIR, 0) for directories,
+// (-EINVAL, 0) for non-regular files, (-ENOSPC, 0) if st_size > max_size.
+mmap_file_ro:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0, res1 @ abi.ret1
+        let fd @ abi.s0, max_sz @ abi.s1, out_addr @ abi.s2, out_len @ abi.s3
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(st: sys.LinuxStat), align 16
+            max_sz = a1
+            out_addr = 0
+            out_len = 0
+            a1 = a0
+            a0 = sys.AT_FDCWD
+            movi @a2, sys.O_RDONLY | sys.O_CLOEXEC | sys.O_NONBLOCK
+            if_arch x86
+                xor r10d, r10d
+                sys_trap sys.SYS_OPENAT
+            elseif_arch aarch64
+                mov @a3, 0
+                sys_trap sys.SYS_OPENAT
+            end
+            if res <s 0 then
+                out_addr = res
+            else
+                fd = res
+                a0 = fd
+                addr_stack @a1, frame.st
+                if_arch x86
+                    sys_trap sys.SYS_FSTAT
+                elseif_arch aarch64
+                    sys_trap sys.SYS_FSTAT
+                end
+                if res <s 0 then
+                    out_addr = res
+                else
+                    a0 = mem32[stack + frame.st + sys.LinuxStat.st_mode]
+                    movi @a1, sys.S_IFMT
+                    a0 &= a1
+                    movi @a1, sys.S_IFDIR
+                    if a0 == a1 then
+                        out_addr = -sys.EISDIR
+                    else
+                        movi @a1, sys.S_IFREG
+                        if a0 ~= a1 then
+                            out_addr = -sys.EINVAL
+                        else
+                            a2 = mem64[stack + frame.st + sys.LinuxStat.st_size]
+                            if a2 <s 0 then
+                                out_addr = -sys.EINVAL
+                            elseif a2 ~= 0 then
+                                if max_sz ~= 0 then
+                                    if a2 >u max_sz then
+                                        out_addr = -sys.ENOSPC
+                                    end
+                                end
+                                if out_addr == 0 then
+                                    out_len = a2
+                                    a0 = 0
+                                    a1 = out_len
+                                    a2 = sys.PROT_READ
+                                    a4 = fd
+                                    a5 = 0
+                                    if_arch x86
+                                        mov r10d, sys.MAP_PRIVATE
+                                        sys_trap sys.SYS_MMAP
+                                    elseif_arch aarch64
+                                        mov @a3, sys.MAP_PRIVATE
+                                        sys_trap sys.SYS_MMAP
+                                    end
+                                    out_addr = res
+                                    if out_addr <s 0 then
+                                        out_len = 0
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                a0 = fd
+                if_arch x86
+                    sys_trap sys.SYS_CLOSE
+                elseif_arch aarch64
+                    sys_trap sys.SYS_CLOSE
+                end
+            end
+            res = out_addr
+            res1 = out_len
+        end
+        ret
+    end
+
+// dir_walk_close(arg0=w)
+// Idempotently closes all open directory FDs and resets walker depth/buffer cursors.
+dir_walk_close:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let w @ abi.s0, frames @ abi.s1, d @ abi.s2
+        frame save abi.s0, abi.s1, abi.s2, align 16
+            w = a0
+            if w ~= 0 then
+                d = mem32[w + DirWalker.depth]
+                frames = mem64[w + DirWalker.frames_ptr]
+                if frames ~= 0 then
+                    while d >u 0 do
+                        d -= 1
+                        a0 = d
+                        a0 <<= 3
+                        a0 += frames
+                        a0 = mem32[a0 + DirWalkFrame.dirfd]
+                        if a0:32 >=s 0 then
+                            if_arch x86
+                                sys_trap sys.SYS_CLOSE
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_CLOSE
+                            end
+                        end
+                    end
+                end
+                a1 = 0
+                mem32[w + DirWalker.depth] = a1:32
+                mem32[w + DirWalker.dent_pos] = a1:32
+                mem32[w + DirWalker.dent_len] = a1:32
+            end
+        end
+        ret
+    end
+
+// dir_walk_init(arg0=w, arg1=root_path, arg2=scratch, arg3=scratch_cap, arg4=max_depth) -> ret0=0 or -errno
+dir_walk_init:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, res @ abi.ret0
+        let w @ abi.s0, root @ abi.s1, frames_p @ abi.s2
+        let dent_p @ abi.s3, path_p @ abi.s4, root_len @ abi.s5
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(dent_cap: u64, path_cap: u64, max_depth: u64), align 16
+            w = a0
+            root = a1
+            dent_p = a2
+            path_p = a3
+            mem64[stack + frame.max_depth] = a4
+            if w == 0 then
+                res = -sys.EINVAL
+            else
+                a0 = 0
+                mem64[w + DirWalker.frames_ptr] = a0
+                mem32[w + DirWalker.depth] = a0:32
+                mem32[w + DirWalker.dent_pos] = a0:32
+                mem32[w + DirWalker.dent_len] = a0:32
+                a4 = mem64[stack + frame.max_depth]
+                if root == 0 then
+                    res = -sys.EINVAL
+                elseif dent_p == 0 then
+                    res = -sys.EINVAL
+                elseif a4 == 0 then
+                    res = -sys.EINVAL
+                else
+                    root_len = 0
+                    a0 = mem8[root + root_len]
+                    while a0 ~= 0 do
+                        root_len += 1
+                        a0 = mem8[root + root_len]
+                    end
+                    if root_len == 0 then
+                        res = -sys.EINVAL
+                    else
+                        while root_len >u 1 do
+                            a0 = root_len
+                            a0 -= 1
+                            a1 = mem8[root + a0]
+                            if a1 ~= '/' then
+                                break
+                            end
+                            root_len = a0
+                        end
+                        frames_p = dent_p
+                        frames_p += 7
+                        a0 = -8
+                        frames_p &= a0
+                        a0 = frames_p
+                        a0 -= dent_p
+                        a4 = mem64[stack + frame.max_depth]
+                        movi @a1, 0x10000000
+                        if a0 >=u path_p then
+                            res = -sys.ENOSPC
+                        elseif a4 >u a1 then
+                            res = -sys.ENOSPC
+                        else
+                            a2 = path_p
+                            a2 -= a0
+                            a3 = a4
+                            a3 <<= 3
+                            if a3 >=u a2 then
+                                res = -sys.ENOSPC
+                            else
+                                a2 -= a3
+                                dent_p = frames_p
+                                dent_p += a3
+                                a5 = root_len
+                                a5 += 2
+                                a1 = a5
+                                a1 += 280
+                                if a2 <u a1 then
+                                    res = -sys.ENOSPC
+                                else
+                                    a0 = a2
+                                    a0 >>= 1
+                                    if a0 <u 280 then
+                                        a0 = 280
+                                    end
+                                    movi @t0, 4096
+                                    if a0 >u t0 then
+                                        a0 = t0
+                                    end
+                                    a1 = a2
+                                    a1 -= a0
+                                    if a1 <u a5 then
+                                        a1 = a5
+                                        a0 = a2
+                                        a0 -= a1
+                                    end
+                                    movi @t0, 0x7fffffff
+                                    if a1 >u t0 then
+                                        a1 = t0
+                                    end
+                                    mem64[stack + frame.dent_cap] = a0
+                                    mem64[stack + frame.path_cap] = a1
+                                    path_p = dent_p
+                                    path_p += a0
+                                    a0 = 0
+                                    while a0 <u root_len do
+                                        a1 = mem8[root + a0]
+                                        mem8[path_p + a0] = a1
+                                        a0 += 1
+                                    end
+                                    a1 = 0
+                                    mem8[path_p + root_len] = a1
+                                    a0 = sys.AT_FDCWD
+                                    a1 = root
+                                    movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_CLOEXEC
+                                    if_arch x86
+                                        xor r10d, r10d
+                                        sys_trap sys.SYS_OPENAT
+                                    elseif_arch aarch64
+                                        mov @a3, 0
+                                        sys_trap sys.SYS_OPENAT
+                                    end
+                                    if res >=s 0 then
+                                        mem32[frames_p + DirWalkFrame.dirfd] = res:32
+                                        mem32[frames_p + DirWalkFrame.path_len] = root_len:32
+                                        mem64[w + DirWalker.frames_ptr] = frames_p
+                                        mem64[w + DirWalker.dent_buf] = dent_p
+                                        mem64[w + DirWalker.path_buf] = path_p
+                                        a0 = mem64[stack + frame.dent_cap]
+                                        mem32[w + DirWalker.dent_cap] = a0:32
+                                        a0 = 0
+                                        mem32[w + DirWalker.dent_len] = a0:32
+                                        mem32[w + DirWalker.dent_pos] = a0:32
+                                        a0 = mem64[stack + frame.path_cap]
+                                        mem32[w + DirWalker.path_cap] = a0:32
+                                        a0 = 1
+                                        mem32[w + DirWalker.depth] = a0:32
+                                        a0 = mem64[stack + frame.max_depth]
+                                        mem32[w + DirWalker.max_depth] = a0:32
+                                        res = 0
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// dir_walk_next(arg0=w, arg1=out) -> ret0=1 (entry), 0 (done), or <0 (-errno)
+dir_walk_next:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, res @ abi.ret0
+        let w @ abi.s0, out @ abi.s1, cur_fd @ abi.s2
+        let prefix_len @ abi.s3, d_off @ abi.s4, full_len @ abi.s5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(cur_depth: u64, dtype: u64, d_ino: u64, name_ptr: u64), align 16
+            w = a0
+            out = a1
+            if w == 0 then
+                res = -sys.EINVAL
+            elseif out == 0 then
+                res = -sys.EINVAL
+            else
+                res = 0
+                a0 = mem32[w + DirWalker.depth]
+                while a0 ~= 0 do
+                    mem64[stack + frame.cur_depth] = a0
+                    a1 = a0
+                    a1 -= 1
+                    a1 <<= 3
+                    a2 = mem64[w + DirWalker.frames_ptr]
+                    a1 += a2
+                    cur_fd = mem32[a1 + DirWalkFrame.dirfd]
+                    prefix_len = mem32[a1 + DirWalkFrame.path_len]
+
+                    a4 = mem32[w + DirWalker.dent_pos]
+                    a5 = mem32[w + DirWalker.dent_len]
+                    t0 = 1
+                    if a4 >=u a5 then
+                        repeat
+                            a0 = cur_fd
+                            a1 = mem64[w + DirWalker.dent_buf]
+                            a2 = mem32[w + DirWalker.dent_cap]
+                            if_arch x86
+                                sys_trap sys.SYS_GETDENTS64
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_GETDENTS64
+                            end
+                            a3 = -sys.EINTR
+                        until res ~= a3
+                        if res == 0 then
+                            a0 = cur_fd
+                            if_arch x86
+                                sys_trap sys.SYS_CLOSE
+                            elseif_arch aarch64
+                                sys_trap sys.SYS_CLOSE
+                            end
+                            a0 = mem64[stack + frame.cur_depth]
+                            a0 -= 1
+                            mem32[w + DirWalker.depth] = a0:32
+                            a1 = 0
+                            mem32[w + DirWalker.dent_pos] = a1:32
+                            mem32[w + DirWalker.dent_len] = a1:32
+                            t0 = 0
+                        elseif res <s 0 then
+                            full_len = res
+                            a0 = w
+                            invoke dir_walk_close
+                            res = full_len
+                            break
+                        else
+                            mem32[w + DirWalker.dent_len] = res:32
+                            a0 = 0
+                            mem32[w + DirWalker.dent_pos] = a0:32
+                            a4 = 0
+                            a5 = res
+                        end
+                    end
+
+                    if t0 ~= 0 then
+                        // Parse LinuxDirent64 at dent_buf + dent_pos (a4)
+                        a0 = mem64[w + DirWalker.dent_buf]
+                        a0 += a4
+                        a1 = mem64[a0 + LinuxDirent64.d_ino]
+                        mem64[stack + frame.d_ino] = a1
+                        d_off = mem64[a0 + LinuxDirent64.d_off]
+                        a2 = mem16[a0 + LinuxDirent64.d_reclen]
+                        a3 = mem8[a0 + LinuxDirent64.d_type]
+                        mem64[stack + frame.dtype] = a3
+                        a1 = a0
+                        a1 += LinuxDirent64.SIZE
+                        mem64[stack + frame.name_ptr] = a1
+                        if a2 == 0 then
+                            mem32[w + DirWalker.dent_pos] = a5:32
+                            t0 = 0
+                        else
+                            a4 += a2
+                            mem32[w + DirWalker.dent_pos] = a4:32
+                            // Skip "." and ".."
+                            a0 = mem8[a1]
+                            if a0 == '.' then
+                                a2 = mem8[a1 + 1]
+                                if a2 == 0 then
+                                    t0 = 0
+                                elseif a2 == '.' then
+                                    a3 = mem8[a1 + 2]
+                                    if a3 == 0 then
+                                        t0 = 0
+                                    end
+                                end
+                            end
+                        end
+                    end
+
+                    if t0 ~= 0 then
+                        // Compute name_len
+                        a1 = mem64[stack + frame.name_ptr]
+                        a2 = 0
+                        a0 = mem8[a1 + a2]
+                        while a0 ~= 0 do
+                            a2 += 1
+                            a0 = mem8[a1 + a2]
+                        end
+                        // Build full path in path_buf
+                        a3 = mem64[w + DirWalker.path_buf]
+                        a4 = mem32[w + DirWalker.path_cap]
+                        a5 = 1
+                        if prefix_len == 1 then
+                            a0 = mem8[a3]
+                            if a0 == '/' then
+                                a5 = 0
+                            end
+                        end
+                        full_len = prefix_len
+                        full_len += a5
+                        full_len += a2
+                        a0 = full_len
+                        a0 += 1
+                        if a0 >u a4 then
+                            a0 = w
+                            invoke dir_walk_close
+                            res = -sys.ENAMETOOLONG
+                            break
+                        end
+                        a0 = prefix_len
+                        if a5 ~= 0 then
+                            t0 = '/'
+                            mem8[a3 + a0] = t0
+                            a0 += 1
+                        end
+                        a4 = 0
+                        while a4 <u a2 do
+                            t0 = mem8[a1 + a4]
+                            mem8[a3 + a0] = t0
+                            a4 += 1
+                            a0 += 1
+                        end
+                        t0 = 0
+                        mem8[a3 + a0] = t0
+
+                        // Fill DirWalkEntry *out
+                        mem64[out + DirWalkEntry.path_ptr] = a3
+                        mem32[out + DirWalkEntry.path_len] = full_len:32
+                        a0 = mem64[stack + frame.dtype]
+                        mem8[out + DirWalkEntry.d_type] = a0
+                        a1 = mem64[stack + frame.cur_depth]
+                        a2 = a1
+                        a2 -= 1
+                        mem8[out + DirWalkEntry.depth] = a2
+                        t0 = 0
+                        mem16[out + DirWalkEntry._pad] = t0
+                        a2 = mem64[stack + frame.d_ino]
+                        mem64[out + DirWalkEntry.d_ino] = a2
+
+                        // Descend if (dtype == DT_DIR || dtype == DT_UNKNOWN) && cur_depth < max_depth
+                        a3 = mem32[w + DirWalker.max_depth]
+                        t0 = 0
+                        if a1 <u a3 then
+                            if a0 == sys.DT_DIR then
+                                t0 = 1
+                            elseif a0 == sys.DT_UNKNOWN then
+                                t0 = 1
+                            end
+                        end
+                        if t0 ~= 0 then
+                            a0 = cur_fd
+                            a1 = mem64[stack + frame.name_ptr]
+                            movi @a2, sys.O_RDONLY | sys.O_DIRECTORY | sys.O_NOFOLLOW | sys.O_CLOEXEC
+                            if_arch x86
+                                xor r10d, r10d
+                                sys_trap sys.SYS_OPENAT
+                            elseif_arch aarch64
+                                mov @a3, 0
+                                sys_trap sys.SYS_OPENAT
+                            end
+                            if res >=s 0 then
+                                prefix_len = res
+                                a0 = mem64[stack + frame.dtype]
+                                if a0 == sys.DT_UNKNOWN then
+                                    a1 = sys.DT_DIR
+                                    mem8[out + DirWalkEntry.d_type] = a1
+                                end
+                                a1 = mem32[w + DirWalker.dent_pos]
+                                a2 = mem32[w + DirWalker.dent_len]
+                                if a1 <u a2 then
+                                    a0 = cur_fd
+                                    a1 = d_off
+                                    a2 = sys.SEEK_SET
+                                    if_arch x86
+                                        sys_trap sys.SYS_LSEEK
+                                    elseif_arch aarch64
+                                        sys_trap sys.SYS_LSEEK
+                                    end
+                                end
+                                a0 = 0
+                                mem32[w + DirWalker.dent_pos] = a0:32
+                                mem32[w + DirWalker.dent_len] = a0:32
+                                a0 = mem64[stack + frame.cur_depth]
+                                a1 = mem64[w + DirWalker.frames_ptr]
+                                a2 = a0
+                                a2 <<= 3
+                                a1 += a2
+                                mem32[a1 + DirWalkFrame.dirfd] = prefix_len:32
+                                mem32[a1 + DirWalkFrame.path_len] = full_len:32
+                                a0 += 1
+                                mem32[w + DirWalker.depth] = a0:32
+                            else
+                                a0 = mem64[stack + frame.dtype]
+                                if a0 == sys.DT_UNKNOWN then
+                                    a1 = -sys.ELOOP
+                                    if res == a1 then
+                                        a2 = sys.DT_LNK
+                                        mem8[out + DirWalkEntry.d_type] = a2
+                                    end
+                                end
+                            end
+                        end
+                        res = 1
+                        break
+                    end
+                    a0 = mem32[w + DirWalker.depth]
                 end
             end
         end
