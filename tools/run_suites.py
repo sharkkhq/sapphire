@@ -109,6 +109,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-vt", "bash tests/test_std_vt.sh", 1.5),
         Suite("test-std-icon", "bash tests/test_std_icon.sh", 1.5),
         Suite("test-std-unicode-xkb", "bash tests/test_std_unicode_xkb.sh", 1.5),
+        Suite("test-std-gfx-2d", "bash tests/test_std_gfx_2d.sh", 1.5),
         Suite("test-std-math-fmt-float", "bash tests/test_std_math_fmt_float.sh", 2.0),
         Suite("test-std-fmt-shortest", "bash tests/test_std_fmt_shortest.sh", 2.0),
         Suite("test-std-f16", "bash tests/test_std_f16.sh", 2.0),

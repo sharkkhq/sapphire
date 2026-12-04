@@ -1,0 +1,773 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ulimit -c 0 2>/dev/null || true
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+KY="$ROOT/kyogre"
+HOST_ARCH="$(uname -m)"
+
+TMP="$(mktemp -d /tmp/opencode/test_std_gfx_2d.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Checks ==="
+cat > "$TMP/import_only.asm" <<'EOF'
+import "std/gfx/blit.asm" as blt
+import "std/gfx/boxdraw.asm" as bd
+import "std/gfx/ttf.asm" as ttf
+EOF
+
+for target in aapcs64 sysv_x64; do
+    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    sz=$(wc -c < "$TMP/imp_${target}.bin")
+    if [ "$sz" -ne 0 ]; then
+        echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
+        exit 1
+    fi
+done
+
+for f in std/gfx/blit.asm std/gfx/boxdraw.asm std/gfx/ttf.asm; do
+    if grep -qE '^\s*import\b' "$ROOT/$f"; then
+        echo "FAIL: $f must have 0 imports (Layer 1 freestanding)"
+        exit 1
+    fi
+    if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/$f"; then
+        echo "FAIL: $f must have 0 syscall instructions"
+        exit 1
+    fi
+done
+echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; all 3 modules are Layer 1 freestanding."
+
+echo "=== 2. Multi-Target Contract Verification ==="
+cat > "$TMP/check_gfx2d.asm" <<'EOF'
+import "std/gfx/blit.asm" as blt
+import "std/gfx/boxdraw.asm" as bd
+import "std/gfx/ttf.asm" as ttf
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+emit blt.text
+emit bd.text
+emit ttf.text
+EOF
+
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_gfx2d.asm" 2>&1)
+if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
+    exit 1
+fi
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '29 proven, 0 violated, 0 unproven, 0 findings' || true)
+if [ "$SUMMARY_OK" -ne 2 ]; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: expected 29 proven, 0 findings on BOTH sysv_x64 and aapcs64"
+    exit 1
+fi
+echo "PASS: kyogre check (sysv_x64+aapcs64) -> 29/29 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+
+echo "=== 3. Generate Minimal Valid Synthetic TrueType Font Fixture ==="
+python3 - "$TMP/synth_font.inc" <<'PYEOF'
+import struct, sys
+
+def pad4(b: bytes) -> bytes:
+    rem = len(b) & 3
+    return b + (b"\x00" * (4 - rem) if rem else b"")
+
+def build_simple_glyph(pts):
+    # pts: list of (x, y, on_curve) for 1 contour
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    hdr = struct.pack(">hhhhh", 1, min(xs), min(ys), max(xs), max(ys))
+    end_pts = struct.pack(">H", len(pts) - 1)
+    instr = struct.pack(">H", 0)
+    flags = bytearray()
+    xbytes = bytearray()
+    ybytes = bytearray()
+    px = py = 0
+    for x, y, on in pts:
+        dx, dy = x - px, y - py
+        px, py = x, y
+        f = 1 if on else 0
+        if dx == 0:
+            f |= 0x10
+        else:
+            xbytes += struct.pack(">h", dx)
+        if dy == 0:
+            f |= 0x20
+        else:
+            ybytes += struct.pack(">h", dy)
+        flags.append(f)
+    return pad4(hdr + end_pts + instr + bytes(flags) + bytes(xbytes) + bytes(ybytes))
+
+def build_compound_glyph(comp_gid, dx, dy):
+    hdr = struct.pack(">hhhhh", -1, 100, 100, 900, 900)
+    # flags: ARG_1_AND_2_ARE_WORDS (1) | ARGS_ARE_XY_VALUES (2) = 3
+    comp = struct.pack(">HHhh", 0x0003, comp_gid, dx, dy)
+    return pad4(hdr + comp)
+
+# gid 0: empty .notdef
+g0 = b""
+# gid 1 ('A' U+0041): filled square [150..850] x [100..800] (CW winding in y-up)
+g1 = build_simple_glyph([(150, 100, 1), (150, 800, 1), (850, 800, 1), (850, 100, 1)])
+# gid 2 ('B' U+0042): curved dome using quadratic Bezier off-curve apex
+g2 = build_simple_glyph([(150, 100, 1), (150, 600, 1), (500, 900, 0), (850, 600, 1), (850, 100, 1)])
+# gid 3 ('C' U+0043): compound referencing gid 1 at (0, 0)
+g3 = build_compound_glyph(1, 0, 0)
+
+glyphs = [g0, g1, g2, g3]
+glyf = bytearray()
+offsets = []
+for g in glyphs:
+    offsets.append(len(glyf))
+    glyf += g
+offsets.append(len(glyf))
+
+# loca format 0 (u16 = offset / 2)
+loca = b"".join(struct.pack(">H", o // 2) for o in offsets)
+
+# head (54 bytes): upem=1000, loca_fmt=0
+head = bytearray(54)
+struct.pack_into(">II", head, 0, 0x00010000, 0x00010000)
+struct.pack_into(">I", head, 12, 0x5F0F3CF5)
+struct.pack_into(">H", head, 18, 1000)
+struct.pack_into(">h", head, 50, 0)
+
+# hhea (36 bytes): ascent=900, descent=-100, numHMetrics=4
+hhea = bytearray(36)
+struct.pack_into(">I", hhea, 0, 0x00010000)
+struct.pack_into(">hh", hhea, 4, 900, -100)
+struct.pack_into(">H", hhea, 34, 4)
+
+# maxp (6 bytes): numGlyphs=4
+maxp = struct.pack(">IH", 0x00005000, 4)
+
+# hmtx (4 * 4 = 16 bytes): advance=1000, lsb=0
+hmtx = struct.pack(">Hh", 1000, 0) * 4
+
+# cmap format 4 mapping U+0041..U+0043 -> gid 1..3
+# seg0: start=0x41, end=0x43, idDelta = (1 - 0x41) & 0xFFFF = -64, idRangeOffset=0
+# seg1: start=0xFFFF, end=0xFFFF, idDelta=1, idRangeOffset=0
+seg_cnt = 2
+fmt4 = struct.pack(
+    ">HHHHHHH H H H H H H H H H",
+    4, 32, 0, seg_cnt * 2, 4, 1, 0,
+    0x0043, 0xFFFF,  # endCode
+    0,               # reservedPad
+    0x0041, 0xFFFF,  # startCode
+    (-64) & 0xFFFF, 1,  # idDelta
+    0, 0             # idRangeOffset
+)
+cmap_hdr = struct.pack(">HH", 0, 1) + struct.pack(">HHI", 3, 1, 12)
+cmap = cmap_hdr + fmt4
+
+tables = [
+    (b"cmap", bytes(cmap)),
+    (b"glyf", bytes(glyf)),
+    (b"head", bytes(head)),
+    (b"hhea", bytes(hhea)),
+    (b"hmtx", bytes(hmtx)),
+    (b"loca", bytes(loca)),
+    (b"maxp", bytes(maxp)),
+]
+
+num_tbl = len(tables)
+sfnt = bytearray(struct.pack(">IHHHH", 0x00010000, num_tbl, 64, 2, 48))
+dir_off = len(sfnt)
+sfnt += bytearray(num_tbl * 16)
+
+for i, (tag, data) in enumerate(tables):
+    off = len(sfnt)
+    sfnt += pad4(data)
+    struct.pack_into(">4sIII", sfnt, dir_off + i * 16, tag, 0, off, len(data))
+
+with open(sys.argv[1], "w") as fh:
+    fh.write(f"SYNTH_TTF_SIZE = {len(sfnt)}\n")
+    fh.write("synth_ttf_data:\n")
+    for off in range(0, len(sfnt), 16):
+        chunk = sfnt[off:off+16]
+        fh.write("    byte " + ", ".join(f"0x{b:02x}" for b in chunk) + "\n")
+print(f"PASS: Generated synthetic SFNT TTF ({len(sfnt)} bytes).")
+PYEOF
+
+echo "=== 4. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Test ==="
+cat > "$TMP/test_gfx2d.asm" <<EOF
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/gfx/blit.asm" as blt
+import "std/gfx/boxdraw.asm" as bd
+import "std/gfx/ttf.asm" as ttf
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+emit blt.text
+emit bd.text
+emit ttf.text
+
+contract sys_exit_group
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    noreturn
+end
+
+contract fail_code
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.syscall_clobbers, flags
+    stack_max 0
+    noreturn
+end
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.callee_saved_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 1024
+    noreturn
+end
+
+align 4
+sys_exit_group:
+    do
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+fail_code:
+    do
+        tail_invoke sys_exit_group
+    end
+
+_start:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
+
+        // ====================================================================
+        // PART A: std/gfx/blit.asm (mul255, premul_rgb, blend_over, rects, masks, round_rect/disc)
+        // ====================================================================
+
+        // A1: mul255 exactness
+        a0 = 0
+        a1 = 255
+        invoke blt.mul255
+        if r0 ~= 0 then
+            a0 = 1
+            invoke fail_code
+        end
+        a0 = 255
+        a1 = 255
+        invoke blt.mul255
+        if r0 ~= 255 then
+            a0 = 2
+            invoke fail_code
+        end
+        a0 = 128
+        a1 = 128
+        invoke blt.mul255
+        if r0 ~= 64 then
+            a0 = 3
+            invoke fail_code
+        end
+
+        // A2: premul_rgb(0xFF8040, 128) -> 0x80804020
+        movi @a0, 0x00FF8040
+        a1 = 128
+        invoke blt.premul_rgb
+        movi @t0, 0x80804020
+        if r0 ~= t0 then
+            a0 = 4
+            invoke fail_code
+        end
+
+        // A3: blend_over(dst=0xFF0000FF blue, src=0x80800000 50% red) -> 0xFF80007F
+        movi @a0, 0xFF0000FF
+        movi @a1, 0x80800000
+        invoke blt.blend_over
+        movi @t0, 0xFF80007F
+        if r0 ~= t0 then
+            a0 = 5
+            invoke fail_code
+        end
+
+        // Non-canonical overflow saturation clamp -> 0xFFFFFFFF (no lane wrap!)
+        movi @a0, 0xFFFFFFFF
+        movi @a1, 0x80FFFFFF
+        invoke blt.blend_over
+        movi @t0, 0xFFFFFFFF
+        if r0 ~= t0 then
+            a0 = 6
+            invoke fail_code
+        end
+
+        // A4: Init 32x32 surface, fill_rect with negative clipping, blend_color_rect
+        addr.near @a0, rw_surf
+        addr.near @a1, rw_fb
+        a2 = 32
+        a3 = 32
+        a4 = 32
+        invoke blt.blit_surface_init
+        if r0 ~= 0 then
+            a0 = 7
+            invoke fail_code
+        end
+
+        addr.near @a0, rw_surf
+        movi @a1, -2
+        movi @a2, -2
+        a3 = 36
+        a4 = 36
+        movi @a5, 0xFF000000            // solid opaque black
+        invoke blt.fill_rect
+        addr.near @sv0, rw_fb
+        t0:32 = mem32[sv0 + 0]
+        movi @t1, 0xFF000000
+        if t0 ~= t1 then
+            a0 = 8
+            invoke fail_code
+        end
+
+        // A5: blit_alpha_mask (linear) vs blit_alpha_mask_gamma (gamma boosts mid-gray cov=128!)
+        addr.near @sv1, rw_cov_small
+        t0 = 128
+        mem8[sv1 + 0] = t0
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        a3 = sv1
+        movi @a4, (1 << 16) | 1
+        movi @a5, 0xFFFFFFFF
+        invoke blt.blit_alpha_mask
+        sv2:32 = mem32[sv0 + 0]         // linear result at (0,0): R=128
+        sv2 &= 0xFF
+
+        addr.near @a0, rw_surf
+        a1 = 1
+        a2 = 0
+        a3 = sv1
+        movi @a4, (1 << 16) | 1
+        movi @a5, 0xFFFFFFFF
+        invoke blt.blit_alpha_mask_gamma
+        sv3:32 = mem32[sv0 + 4]         // gamma result at (1,0): R > 128
+        sv3 &= 0xFF
+        if sv3 <=u sv2 then
+            a0 = 9
+            invoke fail_code
+        end
+
+        // A6: fill_round_rect_aa (16x16, r=4) -> 4-way corner symmetry & solid center
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        a3 = 32
+        a4 = 32
+        a5 = 0                          // clear transparent
+        invoke blt.fill_rect
+
+        addr.near @a0, rw_surf
+        a1 = 4
+        a2 = 4
+        movi @a3, (16 << 16) | 16
+        a4 = 4
+        movi @a5, 0xFFFFFFFF
+        invoke blt.fill_round_rect_aa
+
+        // Corner (4,4) = (4*32+4)*4 = 528 must be < 0xFF000000 (rounded AA) and equal to (19,4)=588, (4,19)=2448, (19,19)=2508
+        t0:32 = mem32[sv0 + 528]
+        movi @t1, 0xFFFFFFFF
+        if t0 == t1 then
+            a0 = 10
+            invoke fail_code
+        end
+        t1:32 = mem32[sv0 + 588]
+        if t0 ~= t1 then
+            a0 = 11
+            invoke fail_code
+        end
+        t1:32 = mem32[sv0 + 2448]
+        if t0 ~= t1 then
+            a0 = 12
+            invoke fail_code
+        end
+        t1:32 = mem32[sv0 + 2508]
+        if t0 ~= t1 then
+            a0 = 13
+            invoke fail_code
+        end
+        // Center (12, 12) = (12*32+12)*4 = 1584 must be solid 0xFFFFFFFF
+        t0:32 = mem32[sv0 + 1584]
+        movi @t1, 0xFFFFFFFF
+        if t0 ~= t1 then
+            a0 = 14
+            invoke fail_code
+        end
+
+        // ====================================================================
+        // PART B: std/gfx/boxdraw.asm (Box, Blocks, Braille, Powerline + padding canaries)
+        // ====================================================================
+        movi @a0, 0x2500
+        invoke bd.boxdraw_is_supported
+        if r0 ~= 1 then
+            a0 = 20
+            invoke fail_code
+        end
+        a0 = 'A'
+        invoke bd.boxdraw_is_supported
+        if r0 ~= 0 then
+            a0 = 21
+            invoke fail_code
+        end
+
+        // Fill rw_bd_mask (12 * 16 = 192B, w=8, h=16, stride=12) with 0xA5 canaries
+        addr.near @sv1, rw_bd_mask
+        sv2 = 0
+        t0 = 0xa5
+        while sv2 <u 192 do
+            mem8[sv1 + sv2] = t0
+            sv2 += 1
+        end
+
+        // B1: U+2500 ─ (horizontal light line): row 8 lit, row 0 blank, col 8..11 canary untouched!
+        a0 = sv1
+        movi @a1, 0x2500
+        movi @a2, (16 << 16) | 8
+        a3 = 12
+        invoke bd.boxdraw_render_mask
+        if r0 ~= 1 then
+            a0 = 22
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 100]
+        if t0 ~= 255 then
+            a0 = 23
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 4]
+        if t0 ~= 0 then
+            a0 = 24
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 104]            // padding canary!
+        if t0 ~= 0xa5 then
+            a0 = 25
+            invoke fail_code
+        end
+
+        // B2: Shade U+2592 ▒ -> flat 128 across active region
+        a0 = sv1
+        movi @a1, 0x2592
+        movi @a2, (16 << 16) | 8
+        a3 = 12
+        invoke bd.boxdraw_render_mask
+        t0 = mem8[sv1 + 63]
+        if t0 ~= 128 then
+            a0 = 26
+            invoke fail_code
+        end
+
+        // B3: Braille U+2801 ⠁ (dot 0 top-left) vs U+2880 ⢀ (dot 7 bottom-right)
+        a0 = sv1
+        movi @a1, 0x2801
+        movi @a2, (16 << 16) | 8
+        a3 = 12
+        invoke bd.boxdraw_render_mask
+        t0 = mem8[sv1 + 13]
+        if t0 ~= 255 then
+            a0 = 27
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 174]
+        if t0 ~= 0 then
+            a0 = 28
+            invoke fail_code
+        end
+
+        a0 = sv1
+        movi @a1, 0x2880
+        movi @a2, (16 << 16) | 8
+        a3 = 12
+        invoke bd.boxdraw_render_mask
+        t0 = mem8[sv1 + 174]
+        if t0 ~= 255 then
+            a0 = 29
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 13]
+        if t0 ~= 0 then
+            a0 = 30
+            invoke fail_code
+        end
+
+        // B4: Powerline U+E0B0  (base x=0 mid y=8 == 255, corner (7,0) == 0)
+        a0 = sv1
+        movi @a1, 0xe0b0
+        movi @a2, (16 << 16) | 8
+        a3 = 12
+        invoke bd.boxdraw_render_mask
+        t0 = mem8[sv1 + 96]
+        if t0 ~= 255 then
+            a0 = 31
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 7]
+        if t0 ~= 0 then
+            a0 = 32
+            invoke fail_code
+        end
+
+        // ====================================================================
+        // PART C: std/gfx/ttf.asm (synthetic SFNT init, cmap, simple, curve, compound, tofu, cache, blit)
+        // ====================================================================
+
+        // C1: Reject undersized workspace & truncated font
+        addr.near @a0, rw_font
+        addr.near @a1, synth_ttf_data
+        movi @a2, SYNTH_TTF_SIZE
+        addr.near @a3, rw_ttf_ws
+        movi @a4, 1024
+        invoke ttf.ttf_init_checked
+        if r0 ~= 0 then
+            a0 = 40
+            invoke fail_code
+        end
+
+        addr.near @a0, rw_font
+        addr.near @a1, synth_ttf_data
+        a2 = 8
+        addr.near @a3, rw_ttf_ws
+        movi @a4, ttf.TTF_WORKSPACE_SZ
+        invoke ttf.ttf_init_checked
+        if r0 ~= 0 then
+            a0 = 41
+            invoke fail_code
+        end
+
+        // C2: Valid init on synthetic SFNT font
+        addr.near @a0, rw_font
+        addr.near @a1, synth_ttf_data
+        movi @a2, SYNTH_TTF_SIZE
+        addr.near @a3, rw_ttf_ws
+        movi @a4, ttf.TTF_WORKSPACE_SZ
+        invoke ttf.ttf_init_checked
+        if r0 ~= 1 then
+            a0 = 42
+            invoke fail_code
+        end
+
+        // C3: cmap fmt 4 lookups
+        addr.near @a0, rw_font
+        a1 = 'A'
+        invoke ttf.ttf_cmap_lookup
+        if r0 ~= 1 then
+            a0 = 43
+            invoke fail_code
+        end
+        addr.near @a0, rw_font
+        a1 = 'B'
+        invoke ttf.ttf_cmap_lookup
+        if r0 ~= 2 then
+            a0 = 44
+            invoke fail_code
+        end
+        addr.near @a0, rw_font
+        a1 = 'C'
+        invoke ttf.ttf_cmap_lookup
+        if r0 ~= 3 then
+            a0 = 45
+            invoke fail_code
+        end
+        addr.near @a0, rw_font
+        a1 = 'Z'
+        invoke ttf.ttf_cmap_lookup
+        if r0 ~= 0 then
+            a0 = 46
+            invoke fail_code
+        end
+
+        // C4: Simple glyph 'A' (16x16): center (8,8) == 255, corner (0,0) == 0, cache hit returns same ptr
+        addr.near @a0, rw_font
+        a1 = 'A'
+        a2 = 16
+        a3 = 16
+        invoke ttf.ttf_get_glyph
+        if r0 == 0 then
+            a0 = 47
+            invoke fail_code
+        end
+        sv1 = r0
+        t0 = mem8[sv1 + 152]            // alpha(+16) + 8*16 + 8 = 152
+        if t0 ~= 255 then
+            a0 = 48
+            invoke fail_code
+        end
+        t0 = mem8[sv1 + 16]
+        if t0 ~= 0 then
+            a0 = 49
+            invoke fail_code
+        end
+
+        // Cache hit check
+        addr.near @a0, rw_font
+        a1 = 'A'
+        a2 = 16
+        a3 = 16
+        invoke ttf.ttf_get_glyph
+        if r0 ~= sv1 then
+            a0 = 50
+            invoke fail_code
+        end
+
+        // C5: Quadratic Bezier curve glyph 'B' (16x16): center (8,8) == 255, corner (0,0) == 0
+        addr.near @a0, rw_font
+        a1 = 'B'
+        a2 = 16
+        a3 = 16
+        invoke ttf.ttf_get_glyph
+        sv2 = r0
+        t0 = mem8[sv2 + 152]
+        if t0 ~= 255 then
+            a0 = 51
+            invoke fail_code
+        end
+        t0 = mem8[sv2 + 16]
+        if t0 ~= 0 then
+            a0 = 52
+            invoke fail_code
+        end
+
+        // C6: Compound glyph 'C' (16x16): center (8,8) == 255
+        addr.near @a0, rw_font
+        a1 = 'C'
+        a2 = 16
+        a3 = 16
+        invoke ttf.ttf_get_glyph
+        sv2 = r0
+        t0 = mem8[sv2 + 152]
+        if t0 ~= 255 then
+            a0 = 53
+            invoke fail_code
+        end
+
+        // C7: Missing glyph 'Z' -> tofu box: border (1, 2) = 16 + 33 = 49 == 220, interior (8, 8) = 152 == 0
+        addr.near @a0, rw_font
+        a1 = 'Z'
+        a2 = 16
+        a3 = 16
+        invoke ttf.ttf_get_glyph
+        sv2 = r0
+        t0 = mem8[sv2 + 49]
+        if t0 ~= 220 then
+            a0 = 54
+            invoke fail_code
+        end
+        t0 = mem8[sv2 + 152]
+        if t0 ~= 0 then
+            a0 = 55
+            invoke fail_code
+        end
+
+        // C8: End-to-end integration — blit rasterized 'A' glyph onto BlitSurface via blit_alpha_mask!
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        a3 = 32
+        a4 = 32
+        movi @a5, 0xFF000000
+        invoke blt.fill_rect
+
+        addr.near @a0, rw_surf
+        a1 = 2
+        a2 = 2
+        a3 = sv1
+        a3 += ttf.TtfCacheEntry.alpha
+        a4:32 = mem32[sv1 + ttf.TtfCacheEntry.key_wh]
+        movi @a5, 0xFF00FF00            // solid green
+        invoke blt.blit_alpha_mask
+        t0:32 = mem32[sv0 + 1320]       // (10*32 + 10)*4 = 1320
+        movi @t1, 0xFF00FF00
+        if t0 ~= t1 then
+            a0 = 56
+            invoke fail_code
+        end
+
+        // All 2D compositing, boxdraw, and TTF tests passed!
+        a0 = 0
+        invoke sys_exit_group
+    end
+
+align 4
+$(cat "$TMP/synth_font.inc")
+
+align 0x1000
+text_end:
+rw_start:
+align 8
+rw_surf:      fill 40, 0
+align 8
+rw_fb:        fill 4096, 0
+align 8
+rw_cov_small: fill 16, 0
+align 8
+rw_bd_mask:   fill 256, 0
+align 8
+rw_font:      fill 88, 0
+file_end:
+align 16
+rw_ttf_ws:    fill ttf.TTF_WORKSPACE_SZ, 0
+mem_end:
+EOF
+
+"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_gfx2d.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_gfx2d.asm" -o "$TMP/test_x64"
+chmod +x "$TMP/test_a64" "$TMP/test_x64"
+echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
+
+RAN_ANY=0
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    echo "=== 5. Execute Natively (sysv_x64) ==="
+    "$TMP/test_x64"
+    echo "PASS: Native sysv_x64 execution succeeded (exit 0)."
+    RAN_ANY=1
+
+    QEMU_A64="$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)"
+    if [ -n "$QEMU_A64" ]; then
+        echo "=== 6. Execute via $QEMU_A64 (aapcs64) ==="
+        "$QEMU_A64" "$TMP/test_a64"
+        echo "PASS: Emulated aapcs64 execution succeeded (exit 0)."
+    else
+        echo "INFO: qemu-aarch64 not installed; aapcs64 verified via dual-arch build + contract proofs."
+    fi
+elif [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; then
+    echo "=== 5. Execute Natively (aapcs64) ==="
+    "$TMP/test_a64"
+    echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+    RAN_ANY=1
+
+    QEMU_X64="$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
+    if [ -n "$QEMU_X64" ]; then
+        echo "=== 6. Execute via $QEMU_X64 (sysv_x64) ==="
+        "$QEMU_X64" "$TMP/test_x64"
+        echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+    fi
+fi
+
+if [ "$RAN_ANY" -eq 0 ]; then
+    echo "FAIL: unsupported host arch $HOST_ARCH"
+    exit 1
+fi
+
+echo "=== ALL STD/GFX 2D (BLIT, BOXDRAW, TTF) TESTS PASSED ==="
