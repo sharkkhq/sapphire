@@ -284,8 +284,8 @@ _pty_fmt_u32_dec:
                         xor edx, edx
                         mov r10d, 10
                         div r10d
-                        mov @q, rax
                         mov @r, rdx
+                        mov @q, rax
                     elseif_arch aarch64
                         mov @t0, 10
                         udiv @q, @val, @t0

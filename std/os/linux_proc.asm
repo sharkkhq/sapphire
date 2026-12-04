@@ -131,7 +131,7 @@ end
 contract dup2
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.syscall_clobbers, flags
+    clobbers  abi.arg1, abi.arg2, abi.arg4, abi.syscall_clobbers, flags
     stack_max 0
     stack_net 0
 end
@@ -324,11 +324,11 @@ setsid:
 //   - otherwise: SYS_DUP3(oldfd, newfd, 0).
 dup2:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a4 @ abi.arg4
         let res @ abi.ret0
 
         if a0:32 == a1:32 then
-            a3:32 := a0:32
+            a4:32 := a0:32
             a1 = sys.F_GETFD
             a2 = 0
             if_arch x86
@@ -337,7 +337,7 @@ dup2:
                 sys_trap sys.SYS_FCNTL
             end
             if res >=s 0 then
-                res = a3
+                res = a4
             end
             ret
         end
