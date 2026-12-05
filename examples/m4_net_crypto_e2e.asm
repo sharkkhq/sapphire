@@ -1,10 +1,12 @@
-// examples/m4_net_crypto_e2e.asm — Zero-C macOS ARM64 Encrypted+Compressed Loopback TCP E2E Proof!
+// examples/m4_net_crypto_e2e.asm — Zero-C macOS ARM64 Encrypted+Signed+Compressed Loopback TCP E2E Proof!
 // Exercises LIVE on Apple M4 with ZERO C, ZERO libc, ZERO /usr/bin/codesign:
-//   - std/os/net_darwin.asm        (raw XNU BSD TCP listen/getsockname/connect/accept/send/recv)
-//   - std/crypto/random_darwin.asm (XNU Fortuna SYS_GETENTROPY key + nonce generation)
-//   - std/compress/lz4.asm         (LZ4 compress + decompress round-trip)
+//   - std/os/net_darwin.asm            (raw XNU BSD TCP listen/getsockname/connect/accept/send/recv)
+//   - std/crypto/random_darwin.asm     (XNU Fortuna SYS_GETENTROPY ephemeral keys & nonce)
+//   - std/crypto/x25519.asm            (RFC 7748 X25519 ECDH key exchange -> live AEAD session key!)
+//   - std/crypto/ed25519.asm           (RFC 8032 Ed25519 keygen + sign + verify + tamper rejection!)
+//   - std/compress/lz4.asm             (LZ4 compress + decompress round-trip)
 //   - std/crypto/chacha20_poly1305.asm (RFC 8439 AEAD seal + open + tamper rejection)
-//   - std/crypto/blake3.asm        (BLAKE3 empty-string NIST/spec vector + plaintext integrity hash)
+//   - std/crypto/blake3.asm            (BLAKE3 empty-string spec vector + plaintext integrity hash)
 
 org 0x100000000
 
@@ -13,6 +15,10 @@ import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
 import "std/os/net_darwin.asm" as net
 import "std/crypto/random_darwin.asm" as rng
+import "std/crypto/fe25519.asm" as fe
+import "std/crypto/sha512.asm" as s512
+import "std/crypto/x25519.asm" as x25519
+import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/blake3.asm" as blake3
 import "std/crypto/chacha20_poly1305.asm" as aead
 import "std/compress/lz4.asm" as lz4
@@ -22,7 +28,7 @@ mach_hdr:
 
 align 4
 _start:
-    frame save x19..x26, x29, x30, locals(key: u8[32], nonce: u8[12], _p0: u32, tag: u8[16], rtag: u8[16], h_empty: u8[32], h_orig: u8[32], h_dec: u8[32], comp: u8[256], ctext: u8[256], rxbuf: u8[256], ptext: u8[256], dec: u8[256], ap: u8[64]), align 16
+    frame save x19..x26, x29, x30, locals(sk_a: u8[32], pk_a: u8[32], sk_b: u8[32], pk_b: u8[32], ss_a: u8[32], ss_b: u8[32], ed_seed: u8[32], ed_pub: u8[32], ed_sig: u8[64], nonce: u8[12], _p0: u32, tag: u8[16], rtag: u8[16], h_empty: u8[32], h_orig: u8[32], h_dec: u8[32], comp: u8[256], ctext: u8[256], rxbuf: u8[256], ptext: u8[256], dec: u8[256], ap: u8[64]), align 16
         // 1. Verify BLAKE3("") == af1349b9... (little-endian word0 = 0xb94913af)
         adr x0, s_msg
         mov x1, 0
@@ -66,8 +72,16 @@ _start:
         cmp x19, 128
         b.hs .fail
 
-        // 4. Generate ephemeral 32B key + 12B nonce from XNU Fortuna CSPRNG
-        add x0, sp, frame.key
+        // 4. Real X25519 ECDH Key Exchange (Alice <-> Bob) + Ed25519 Identity Signature from XNU Fortuna CSPRNG!
+        add x0, sp, frame.sk_a
+        mov x1, 32
+        bl rng.random_fill
+        cbnz x0, .fail
+        add x0, sp, frame.sk_b
+        mov x1, 32
+        bl rng.random_fill
+        cbnz x0, .fail
+        add x0, sp, frame.ed_seed
         mov x1, 32
         bl rng.random_fill
         cbnz x0, .fail
@@ -76,8 +90,72 @@ _start:
         bl rng.random_fill
         cbnz x0, .fail
 
-        // 5. Seal compressed payload with RFC 8439 ChaCha20-Poly1305 AEAD
-        add x9, sp, frame.key
+        // X25519 keygen & ECDH shared secret: ss_a == ss_b
+        add x0, sp, frame.pk_a
+        add x1, sp, frame.sk_a
+        bl x25519.x25519_base
+        cmp x0, 1
+        b.ne .fail
+        add x0, sp, frame.pk_b
+        add x1, sp, frame.sk_b
+        bl x25519.x25519_base
+        cmp x0, 1
+        b.ne .fail
+        add x0, sp, frame.ss_a
+        add x1, sp, frame.sk_a
+        add x2, sp, frame.pk_b
+        bl x25519.x25519_scalarmult
+        cmp x0, 1
+        b.ne .fail
+        add x0, sp, frame.ss_b
+        add x1, sp, frame.sk_b
+        add x2, sp, frame.pk_a
+        bl x25519.x25519_scalarmult
+        cmp x0, 1
+        b.ne .fail
+        // Verify Alice & Bob derived the exact same 32-byte X25519 ECDH secret!
+        add x9, sp, frame.ss_a
+        add x10, sp, frame.ss_b
+        mov x11, 0
+    .ecdh_cmp:
+        ldr x12, [x9, x11]
+        ldr x13, [x10, x11]
+        cmp x12, x13
+        b.ne .fail
+        add x11, x11, 8
+        cmp x11, 32
+        b.lt .ecdh_cmp
+
+        // Ed25519 keygen + sign(pk_a) + verify + tamper rejection!
+        add x0, sp, frame.ed_pub
+        add x1, sp, frame.ed_seed
+        bl ed25519.ed25519_pubkey
+        add x0, sp, frame.ed_sig
+        add x1, sp, frame.pk_a
+        mov x2, 32
+        add x3, sp, frame.ed_seed
+        add x4, sp, frame.ed_pub
+        bl ed25519.ed25519_sign
+        add x0, sp, frame.ed_sig
+        add x1, sp, frame.pk_a
+        mov x2, 32
+        add x3, sp, frame.ed_pub
+        bl ed25519.ed25519_verify
+        cmp x0, 1
+        b.ne .fail
+        // Tamper 1 bit in Ed25519 sig -> MUST reject!
+        ldrb w9, [sp, frame.ed_sig]
+        eor w9, w9, 1
+        strb w9, [sp, frame.ed_sig]
+        add x0, sp, frame.ed_sig
+        add x1, sp, frame.pk_a
+        mov x2, 32
+        add x3, sp, frame.ed_pub
+        bl ed25519.ed25519_verify
+        cbnz x0, .fail
+
+        // 5. Seal compressed payload with ChaCha20-Poly1305 AEAD keyed by Alice's X25519 ECDH secret (ss_a)
+        add x9, sp, frame.ss_a
         str x9, [sp, frame.ap + aead.AeadParams.key]
         add x9, sp, frame.nonce
         str x9, [sp, frame.ap + aead.AeadParams.nonce]
@@ -183,7 +261,9 @@ _start:
         mov x0, x21
         bl dos.close
 
-        // 7. Decrypt & authenticate received packet with ChaCha20-Poly1305 aead_open
+        // 7. Decrypt & authenticate received packet with Bob's X25519 ECDH secret (ss_b)
+        add x9, sp, frame.ss_b
+        str x9, [sp, frame.ap + aead.AeadParams.key]
         add x9, sp, frame.rxbuf
         str x9, [sp, frame.ap + aead.AeadParams.src]
         add x9, sp, frame.ptext
@@ -263,7 +343,7 @@ s_aad:  byte "kyogre-m4!", 0
 s_msg:
     byte "Kyogre-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
     byte "Kyogre-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
-s_pass: byte "PASS: Zero-C M4 BSD TCP Loopback + Fortuna CSPRNG + LZ4 + ChaCha20-Poly1305 AEAD (+tamper) + BLAKE3!\n"
+s_pass: byte "PASS: Zero-C M4 BSD TCP + Fortuna + X25519 ECDH + Ed25519 (+tamper) + LZ4 + ChaCha20-Poly1305 + BLAKE3!\n"
 s_pass_end:
 s_fail: byte "FAIL: M4 net+crypto E2E test failed!\n"
 s_fail_end:
@@ -271,6 +351,12 @@ s_fail_end:
 emit dos.text
 emit net.text
 emit rng.text
+emit fe.text
+emit s512.rodata
+emit s512.text
+emit x25519.text
+emit ed25519.rodata
+emit ed25519.text
 emit blake3.text
 emit aead.text
 emit lz4.text
