@@ -1214,10 +1214,19 @@ gpu_lookup_const:
                 r1 = 1
                 goto .glc_ret
             end
-            // Per-GPU numeric tables indexed by (cur_gpu - 1) in 0..4
+            if t0 == 11 then
+                if cur_gpu == kyogre.GPU_APPLE_MSL then
+                    r0 = 1
+                else
+                    r0 = 0
+                end
+                r1 = 1
+                goto .glc_ret
+            end
+            // Per-GPU numeric tables indexed by (cur_gpu - 1) in 0..5
             idx = cur_gpu
             idx -= 1
-            t1 = 20
+            t1 = 24
             t0 *= t1
             addr.near @base, .glc_vals
             base += t0
@@ -1242,21 +1251,22 @@ gpu_lookup_const:
 .gc_isadr:  byte "IS_ADRENO", 0
 .gc_isspv:  byte "IS_SPIRV", 0
 .gc_tid:    byte "TARGET_ID", 0
+.gc_isapl:  byte "IS_APPLE", 0
 align 8
 .glc_tbl:
     qword .gc_shal, 0, .gc_tpal, 1, .gc_dal, 2, .gc_bal, 3
     qword .gc_wave, 4, .gc_wg, 5, .gc_tslot, 6
-    qword .gc_isamd, 7, .gc_isadr, 8, .gc_isspv, 9, .gc_tid, 10, 0, 0
+    qword .gc_isamd, 7, .gc_isadr, 8, .gc_isspv, 9, .gc_tid, 10, .gc_isapl, 11, 0, 0
 align 4
 .glc_vals:
-    // a7xx, rdna2, rdna3, spirv10, shader_ir
-    dword 128, 256, 256, 4, 4               // 0: SHADER_ALIGN
-    dword 64, 256, 256, 4, 4                // 1: TEX_PITCH_ALIGN
-    dword 4096, 65536, 65536, 4096, 4096    // 2: DEPTH_ALIGN
-    dword 4, 256, 256, 16, 4                // 3: MIN_BUF_ALIGN
-    dword 64, 32, 32, 32, 32                // 4: WAVE_SIZE
-    dword 1024, 1024, 1024, 1024, 1024      // 5: MAX_WG_SIZE
-    dword 80, 48, 48, 0, 0                  // 6: TEX_SLOT_BYTES
+    // a7xx, rdna2, rdna3, spirv10, shader_ir, apple_msl
+    dword 128, 256, 256, 4, 4, 1            // 0: SHADER_ALIGN
+    dword 64, 256, 256, 4, 4, 16            // 1: TEX_PITCH_ALIGN
+    dword 4096, 65536, 65536, 4096, 4096, 4096 // 2: DEPTH_ALIGN
+    dword 4, 256, 256, 16, 4, 16            // 3: MIN_BUF_ALIGN
+    dword 64, 32, 32, 32, 32, 32            // 4: WAVE_SIZE
+    dword 1024, 1024, 1024, 1024, 1024, 1024 // 5: MAX_WG_SIZE
+    dword 80, 48, 48, 0, 0, 0               // 6: TEX_SLOT_BYTES
 
 align 4
 // abi_resolve_role_for(arg0=abi, arg1=role_name) -> (ret0=kind, arg1=val1, arg2=val2, arg3=flags_bit)

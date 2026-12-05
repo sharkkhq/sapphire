@@ -40,8 +40,8 @@ echo "PASS: Zero bytes emitted on import."
 echo "=== 2. Static Contract Proofs (src/kyogre.asm + std/gpu/apple/*) ==="
 ./kyogre check --target darwin_a64 --contracts src/kyogre.asm > "$TMP/ct_self.txt"
 PROV=$(grep -c '^\[PROVEN  \]' "$TMP/ct_self.txt")
-test "$PROV" -eq 781 || { echo "FAIL: expected 781 PROVEN contracts on darwin_a64, got $PROV"; exit 1; }
-echo "PASS: src/kyogre.asm darwin_a64 -> 781/781 PROVEN, 0 findings."
+test "$PROV" -eq 791 || { echo "FAIL: expected 791 PROVEN contracts on darwin_a64, got $PROV"; exit 1; }
+echo "PASS: src/kyogre.asm darwin_a64 -> 791/791 PROVEN, 0 findings."
 
 cat > "$TMP/ct_apple.asm" << 'EOF'
 if_arch x86

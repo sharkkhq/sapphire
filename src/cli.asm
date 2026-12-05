@@ -921,6 +921,7 @@ str_gpu_rdna2:  byte "amd_rdna2", 0
 str_gpu_rdna3:  byte "amd_rdna3", 0
 str_gpu_spv:    byte "spirv10", 0
 str_gpu_ir:     byte "shader_ir", 0
+str_gpu_msl:    byte "apple_msl", 0
 
 str_emit_bin:    byte "bin", 0
 str_emit_obj:    byte "obj", 0
@@ -940,7 +941,7 @@ msg_usage:
     byte "  -h, --help                  Show this help and exit\n"
     byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
     byte "\nAssembly options (build, check, advise, expand):\n"
-    byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir\n"
+    byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl\n"
     byte "  -e, --emit <bin|obj>        Output format (default: bin)\n"
     byte "  -p, --prune                 Enable dead-code pruning\n"
     byte "  -P, --no-prune              Disable dead-code pruning (default)\n"
@@ -972,7 +973,7 @@ msg_missing_in: byte "error: missing input file\n", 0
 msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
-msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, or shader_ir)\n", 0
+msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, or apple_msl)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', or 'gex')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
@@ -1007,6 +1008,7 @@ gpu_tbl:
     qword str_gpu_rdna3, kyogre.GPU_AMD_RDNA3
     qword str_gpu_spv,   kyogre.GPU_SPIRV10
     qword str_gpu_ir,    kyogre.GPU_SHADER_IR
+    qword str_gpu_msl,   kyogre.GPU_APPLE_MSL
     qword 0, 0
 
 // Option table: (opt_id, short_ch, long_ptr, flags, verbs_mask) - 40 bytes per entry

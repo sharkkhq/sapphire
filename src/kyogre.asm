@@ -17,6 +17,7 @@ import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as gpu_ir3
 import "std/gpu/spirv.asm" as gpu_spv
 import "std/gpu/amd/rdna.asm" as gpu_rdna
+import "std/gpu/apple/msl.asm" as gpu_msl
 
 // ---- Architecture & Mode Constants ----
 ARCH_X86     = 0
@@ -38,6 +39,7 @@ GPU_AMD_RDNA2   = 2
 GPU_AMD_RDNA3   = 3
 GPU_SPIRV10     = 4
 GPU_SHADER_IR   = 5
+GPU_APPLE_MSL   = 6
 
 FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
@@ -1559,7 +1561,7 @@ finalize_gpu_opt:
                 res = 1
                 goto .fgo_done
             end
-            if res >s 5 then
+            if res >s 6 then
                 res = 0
                 goto .fgo_done
             end
@@ -1589,6 +1591,9 @@ str_gpu_spv:     byte "spirv10", 0
 str_gpu_spirv:   byte "spirv", 0
 str_gpu_vk:      byte "vulkan", 0
 str_gpu_ir:      byte "shader_ir", 0
+str_gpu_msl:     byte "apple_msl", 0
+str_gpu_metal:   byte "metal", 0
+str_gpu_apple:   byte "apple", 0
 str_gpu_amd:     byte "amd", 0
 str_gpu_rdna:    byte "rdna", 0
 str_abi_none:          byte "none", 0
@@ -1664,11 +1669,14 @@ gpu_name_tbl:
     qword str_gpu_spirv, GPU_SPIRV10
     qword str_gpu_vk, GPU_SPIRV10
     qword str_gpu_ir, GPU_SHADER_IR
+    qword str_gpu_msl, GPU_APPLE_MSL
+    qword str_gpu_metal, GPU_APPLE_MSL
+    qword str_gpu_apple, GPU_APPLE_MSL
     qword str_gpu_amd, 10
     qword str_gpu_rdna, 10
     qword 0, 0
 gpu_canon_tbl:
-    qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir
+    qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir, str_gpu_msl
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
 str_default_gex: byte "a.gex", 0
@@ -1713,6 +1721,7 @@ include once "shader.asm" as shdr
 emit gpu_ir3.text
 emit gpu_spv.text
 emit gpu_rdna.text
+emit gpu_msl.text
 include once "ext.asm"
 align 4
 include once "frames.asm"
