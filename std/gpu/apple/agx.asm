@@ -49,16 +49,23 @@ AGX_G13_OP_DEV_LOAD     = 0x05          // device_load
 AGX_G13_OP_DEV_STORE    = 0x45          // device_store
 AGX_G13_OP_BARRIER      = 0x0068        // threadgroup_barrier
 
-// G16G B0 (M4, usc_gen=3 — empirically observed via MTLBinaryArchive AGXMetalG16G_B0 diffs)
+// G16G B0 (M4, usc_gen=3 — empirically verified via tools/m4_agx_probe.m MTLBinaryArchive diffs)
 AGX_G16_INSN_NOP16      = 0x0006        // 16-bit NOP used for 64-byte entry alignment padding
 AGX_G16_INSN_STOP32     = 0x0000000e    // 32-bit shader terminator observed at entry stub & end
-AGX_G16_OP_BARRIER      = 0x07          // 6-byte threadgroup_barrier (07 04 54 61 09 00)
-AGX_G16_OP_FALU32       = 0x09          // 6/8-byte f32 ALU (fadd32 / ffma32)
-AGX_G16_OP_BITOP        = 0x0b          // 10-byte bitwise op (xor/and/or truth table)
+AGX_G16_OP_BARRIER      = 0x07          // 6-byte threadgroup_barrier (byte3 bit5 = mem_threadgroup fence)
+AGX_G16_BAR_FENCE_TG    = 0x20          // byte3 diff: 0x41 (mem_none) vs 0x61 (mem_threadgroup)
+AGX_G16_OP_FALU32       = 0x09          // 6/8-byte f32 ALU: byte2[1:0] 0=fadd(0x1c), 1=fmul(0x1d), 2=ffma(0x1e)
+AGX_G16_FALU_ADD        = 0
+AGX_G16_FALU_MUL        = 1
+AGX_G16_FALU_FMA        = 2
+AGX_G16_OP_BITOP        = 0x0b          // 10-byte bitwise truth-table op (and/or/xor verified)
 AGX_G16_OP_MOV_IMM      = 0x0c          // 8-byte mov immediate
-AGX_G16_OP_GET_SR       = 0x1c          // 4-byte get_sr (e.g. thread_position_in_grid.x)
+AGX_G16_OP_GET_SR       = 0x1c          // 4-byte get_sr (sr_gid.x=0x50, sr_lid.x=0x52, sr_simd_lane=0x41)
+AGX_G16_SR_SIMD_LANE    = 0x41          // thread_index_in_simdgroup (byte1 = 0x82)
+AGX_G16_SR_GID_X        = 0x50          // thread_position_in_grid.x (byte1 = 0xa0)
+AGX_G16_SR_LID_X        = 0x52          // thread_position_in_threadgroup.x (byte1 = 0xa4)
 AGX_G16_OP_DEV_LOAD     = 0x67          // 12-byte device_load
-AGX_G16_OP_IADD         = 0x9f          // 10-byte integer add / address arithmetic
+AGX_G16_OP_IADD         = 0x9f          // 10-byte iadd / 12-byte imad integer ALU family
 AGX_G16_OP_DEV_STORE    = 0xe7          // 12-byte device_store
 AGX_G16_INSN_WAIT_ST    = 0x0011        // 2-byte store completion wait
 AGX_G16_INSN_WAIT_LD    = 0x0046        // 2-byte load completion wait
