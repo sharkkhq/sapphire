@@ -1,13 +1,20 @@
 .PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
 
 # ABI profile of the self-hosted toolchain image (src/kyogre.asm): native to the build host.
+UNAME_S := $(shell uname -s)
 UNAME_M := $(shell uname -m)
-ifeq ($(UNAME_M),x86_64)
-HOST_ABI ?= sysv_x64
+ifeq ($(UNAME_S),Darwin)
+  ifneq ($(filter aarch64 arm64,$(UNAME_M)),)
+    HOST_ABI ?= darwin_a64
+  else
+    $(error Unsupported macOS build host architecture '$(UNAME_M)': set HOST_ABI explicitly)
+  endif
+else ifeq ($(UNAME_M),x86_64)
+  HOST_ABI ?= sysv_x64
 else ifneq ($(filter aarch64 arm64,$(UNAME_M)),)
-HOST_ABI ?= aapcs64
+  HOST_ABI ?= aapcs64
 else
-$(error Unsupported build host architecture '$(UNAME_M)': set HOST_ABI=sysv_x64 or HOST_ABI=aapcs64 explicitly)
+  $(error Unsupported build host architecture '$(UNAME_M)': set HOST_ABI=sysv_x64, HOST_ABI=aapcs64, or HOST_ABI=darwin_a64 explicitly)
 endif
 export HOST_ABI
 
@@ -22,15 +29,31 @@ bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/
 bootstrap: bootstrap/kyogre
 
 kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gfx/spirv.asm
+ifeq ($(HOST_ABI),darwin_a64)
+	./bootstrap/kyogre build --target $(HOST_ABI) src/kyogre.asm -o kyogre.s1
+	cp kyogre.s1 kyogre.s1.run
+	codesign -s - -f -i kyogre kyogre.s1.run >/dev/null 2>&1
+	chmod +x kyogre.s1.run
+	./kyogre.s1.run build --target $(HOST_ABI) src/kyogre.asm -o $@.unsigned
+	cmp kyogre.s1 $@.unsigned
+	mv $@.unsigned $@
+	codesign -s - -f -i kyogre $@ >/dev/null 2>&1
+	chmod +x $@
+	rm -f kyogre.s1 kyogre.s1.run
+else
 	./bootstrap/kyogre build --target $(HOST_ABI) src/kyogre.asm -o kyogre.s1
 	chmod +x kyogre.s1
 	./kyogre.s1 build --target $(HOST_ABI) src/kyogre.asm -o $@
 	chmod +x $@
 	cmp kyogre.s1 $@
 	rm -f kyogre.s1
+endif
 
 rebuild: kyogre
 	./kyogre build --target $(HOST_ABI) src/kyogre.asm -o kyogre.next
+ifeq ($(HOST_ABI),darwin_a64)
+	codesign -s - -f -i kyogre kyogre.next >/dev/null 2>&1
+endif
 	chmod +x kyogre.next
 	mv kyogre.next kyogre
 

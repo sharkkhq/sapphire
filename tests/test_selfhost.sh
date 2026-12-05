@@ -8,37 +8,60 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Self-Hosting Bootstrap Fixed Point (Stage 0 -> 1 -> 2 -> 3) ==="
 # Every ABI profile whose image this host can execute (natively, or through binfmt/qemu)
 # must reach its own fixed point; HOST_ABI's image is used for the rest of this suite.
-HOST_ABI="${HOST_ABI:-$(case "$(uname -m)" in x86_64) echo sysv_x64 ;; aarch64|arm64) echo aapcs64 ;; *) echo unsupported ;; esac)}"
+UNAME_S="$(uname -s)"
+UNAME_M="$(uname -m)"
+if [ "$UNAME_S" = Darwin ]; then
+    DEFAULT_HOST_ABI="darwin_a64"
+else
+    DEFAULT_HOST_ABI="$(case "$UNAME_M" in x86_64) echo sysv_x64 ;; aarch64|arm64) echo aapcs64 ;; *) echo unsupported ;; esac)"
+fi
+HOST_ABI="${HOST_ABI:-$DEFAULT_HOST_ABI}"
+sha256_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+prep_run() {
+    local src="$1" dst="$2" abi="$3"
+    cp "$src" "$dst"
+    if [ "$abi" = darwin_a64 ]; then
+        codesign -s - -f -i kyogre "$dst" >/dev/null 2>&1
+    fi
+    chmod +x "$dst"
+}
 can_run() {
     case "$1" in
-        sysv_x64) [ "$(uname -m)" = x86_64 ] ;;
-        aapcs64) [ "$(uname -m)" = aarch64 ] || [ "$(uname -m)" = arm64 ] || [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] ;;
+        darwin_a64) [ "$UNAME_S" = Darwin ] && { [ "$UNAME_M" = arm64 ] || [ "$UNAME_M" = aarch64 ]; } ;;
+        sysv_x64) [ "$UNAME_S" != Darwin ] && [ "$UNAME_M" = x86_64 ] ;;
+        aapcs64) [ "$UNAME_S" != Darwin ] && { [ "$UNAME_M" = aarch64 ] || [ "$UNAME_M" = arm64 ] || [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ]; } ;;
     esac
 }
-for abi in sysv_x64 aapcs64; do
+for abi in sysv_x64 aapcs64 darwin_a64; do
     if ! can_run "$abi"; then
         echo "SKIP: $abi image is not executable on this host"
         continue
     fi
     ./bootstrap/kyogre build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s1"
-    chmod +x "$TMP/kyogre_${abi}_s1"
-    "$TMP/kyogre_${abi}_s1" build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s2"
-    chmod +x "$TMP/kyogre_${abi}_s2"
-    "$TMP/kyogre_${abi}_s2" build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s3"
+    prep_run "$TMP/kyogre_${abi}_s1" "$TMP/kyogre_${abi}_s1.run" "$abi"
+    "$TMP/kyogre_${abi}_s1.run" build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s2"
+    prep_run "$TMP/kyogre_${abi}_s2" "$TMP/kyogre_${abi}_s2.run" "$abi"
+    "$TMP/kyogre_${abi}_s2.run" build --target "$abi" src/kyogre.asm -o "$TMP/kyogre_${abi}_s3"
     cmp "$TMP/kyogre_${abi}_s1" "$TMP/kyogre_${abi}_s2"
     cmp "$TMP/kyogre_${abi}_s2" "$TMP/kyogre_${abi}_s3"
-    echo "PASS: $abi kyogre_s1 == kyogre_s2 == kyogre_s3 ($(wc -c < "$TMP/kyogre_${abi}_s2") bytes, sha256=$(sha256sum "$TMP/kyogre_${abi}_s2" | awk '{print $1}'))"
+    echo "PASS: $abi kyogre_s1 == kyogre_s2 == kyogre_s3 ($(wc -c < "$TMP/kyogre_${abi}_s2" | tr -d ' ') bytes, sha256=$(sha256_file "$TMP/kyogre_${abi}_s2"))"
 done
 if can_run sysv_x64 && can_run aapcs64; then
     # Cross-host identity: each host's toolchain produces byte-identical images for both targets.
-    "$TMP/kyogre_sysv_x64_s2" build --target aapcs64 src/kyogre.asm -o "$TMP/a64_by_x64"
-    "$TMP/kyogre_aapcs64_s2" build --target sysv_x64 src/kyogre.asm -o "$TMP/x64_by_a64"
+    "$TMP/kyogre_sysv_x64_s2.run" build --target aapcs64 src/kyogre.asm -o "$TMP/a64_by_x64"
+    "$TMP/kyogre_aapcs64_s2.run" build --target sysv_x64 src/kyogre.asm -o "$TMP/x64_by_a64"
     cmp "$TMP/a64_by_x64" "$TMP/kyogre_aapcs64_s2"
     cmp "$TMP/x64_by_a64" "$TMP/kyogre_sysv_x64_s2"
     echo "PASS: x86-64-hosted and AArch64-hosted toolchains build byte-identical images for both targets"
 fi
-cp "$TMP/kyogre_${HOST_ABI}_s1" "$TMP/kyogre_s1"
-cp "$TMP/kyogre_${HOST_ABI}_s2" "$TMP/kyogre_s2"
+cp "$TMP/kyogre_${HOST_ABI}_s1.run" "$TMP/kyogre_s1"
+cp "$TMP/kyogre_${HOST_ABI}_s2.run" "$TMP/kyogre_s2"
 chmod +x "$TMP/kyogre_s1" "$TMP/kyogre_s2"
 
 SH="$TMP/kyogre_s2"
@@ -1021,11 +1044,15 @@ for pair in \
 done
 
 # Link & run of self-hosted AArch64 .o files with GCC + GNU ld (native or cross + qemu-aarch64)
-$A64_CC -O2 -fPIE -pie "$TMP/driver.c" "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/sh_app_pie"
-[ "$(run_a64 "$TMP/sh_app_pie")" = "ALL_OK:37,47,75,400,42,222,320" ]
-$A64_CC -shared "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/libsh_test.so"
-$A64_CC -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsh_test.so" -o "$TMP/sh_app_so"
-[ "$(run_a64 "$TMP/sh_app_so")" = "ALL_OK:37,47,75,400,42,222,320" ]
+if [ -n "${A64_CC:-}" ] && [ "$(uname -s)" != Darwin ]; then
+    $A64_CC -O2 -fPIE -pie "$TMP/driver.c" "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/sh_app_pie"
+    [ "$(run_a64 "$TMP/sh_app_pie")" = "ALL_OK:37,47,75,400,42,222,320" ]
+    $A64_CC -shared "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/libsh_test.so"
+    $A64_CC -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsh_test.so" -o "$TMP/sh_app_so"
+    [ "$(run_a64 "$TMP/sh_app_so")" = "ALL_OK:37,47,75,400,42,222,320" ]
+else
+    echo "SKIP: ELF64 AArch64 .o link/run (requires Linux ELF toolchain)"
+fi
 
 # Negative elf64-obj checks on selfhost
 for bad_obj in \
@@ -1667,18 +1694,19 @@ end
 contract fn_port_rzt
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.t0, flags
+    clobbers  abi.arg0, abi.arg1, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 fn_port_rzt:
     do
-        let cnt @ abi.arg0, acc @ abi.ret0
+        let cnt @ abi.arg0, acc @ abi.arg1, res @ abi.ret0
         acc = 0
         repeat
             acc += cnt
             cnt -= 1
         until cnt == 0
+        res = acc
         ret
     end
 EOF
