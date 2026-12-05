@@ -935,9 +935,9 @@ addr_to_range:
     jz .atr_nf
     mov r9, qword [rdi + DefoggerView.ranges_ptr]
 
-    // Raw mode fast path: binary search over sorted addr
-    cmp byte [rdi + DefoggerView.out_fmt], 0
-    jne .atr_obj
+    // Raw & GEX1 flat-VA fast path: binary search over sorted addr (only out_fmt==1 is ELF64 obj)
+    cmp byte [rdi + DefoggerView.out_fmt], 1
+    je .atr_obj
     test rsi, rsi
     jnz .atr_nf
 

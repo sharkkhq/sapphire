@@ -223,9 +223,16 @@ assemble_file:
                 goto .ret
             end
 
-            t0 = mem64[state + kyogre.ST_GC_ENABLED]
-            if t0 ~= 0 then
-                invoke core_gc.run_gc
+            if t0 == kyogre.FMT_GEX then
+                invoke gex_emit.prepare_gex_stmts
+                if r0 == 0 then
+                    goto .fail
+                end
+            else
+                t0 = mem64[state + kyogre.ST_GC_ENABLED]
+                if t0 ~= 0 then
+                    invoke core_gc.run_gc
+                end
             end
 
             // ---- Layout & Relaxation Passes ----
@@ -632,6 +639,17 @@ assemble_file:
                 invoke sys.diag_err
                 goto .emd_nx
             end
+            t0 = mem64[state + kyogre.ST_OUT_FMT]
+            if t0 == kyogre.FMT_GEX then
+                t0 = mem64[state + kyogre.ST_EV_RSYM]
+                if t0 >=s 0 then
+                    a0 = mem64[state + kyogre.ST_OUT_LEN]
+                    a1 = mem64[stack + frame.d_width]
+                    a2 = p1
+                    a3 = p3
+                    invoke gex_emit.record_pic_reloc
+                end
+            end
             a0 = mem64[stack + frame.d_lo]
             t0 = mem64[stack + frame.d_width]
             if t0 == 1 then
@@ -780,6 +798,13 @@ assemble_file:
         .em_done:
             invoke validate_match_cases
             invoke core_decl.validate_asserts
+            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            if t0 == 0 then
+                t0 = mem64[state + kyogre.ST_OUT_FMT]
+                if t0 == kyogre.FMT_GEX then
+                    invoke gex_emit.finalize_gex_image
+                end
+            end
             r0 = 0
             t0 = mem64[state + kyogre.ST_ERR_COUNT]
             if t0 == 0 then

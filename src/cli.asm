@@ -539,10 +539,19 @@ apply_asm_val_opt:
                         mem64[state + kyogre.ST_OUT_FMT] = t0
                         r0 = PARSE_OK
                     else
-                        a0 = 2
-                        addr.near @a1, msg_bad_emit
-                        invoke sys.write_cstr
-                        r0 = PARSE_ERR
+                        a0 = val
+                        addr.near @a1, str_emit_gex
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = kyogre.FMT_GEX
+                            mem64[state + kyogre.ST_OUT_FMT] = t0
+                            r0 = PARSE_OK
+                        else
+                            a0 = 2
+                            addr.near @a1, msg_bad_emit
+                            invoke sys.write_cstr
+                            r0 = PARSE_ERR
+                        end
                     end
                 end
             elseif oid == OPT_STD then
@@ -915,6 +924,7 @@ str_gpu_ir:     byte "shader_ir", 0
 
 str_emit_bin:    byte "bin", 0
 str_emit_obj:    byte "obj", 0
+str_emit_gex:    byte "gex", 0
 str_fmt_listing: byte "listing", 0
 str_fmt_asm:     byte "asm", 0
 
@@ -963,7 +973,7 @@ msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
 msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
 msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, or shader_ir)\n", 0
-msg_bad_emit:   byte "error: invalid emit format (expected 'bin' or 'obj')\n", 0
+msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', or 'gex')\n", 0
 msg_bad_format: byte "error: invalid disassemble format (expected 'listing' or 'asm')\n", 0
 msg_bad_bits:   byte "error: invalid bits value (expected 16, 32, or 64)\n", 0
 msg_bits_a64:   byte "error: --bits is only valid for x86 targets\n", 0

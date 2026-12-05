@@ -151,7 +151,7 @@ run_gc:
 
             // Count total emitted statements across raw or elf64-obj streams
             fmt = mem64[state + kyogre.ST_OUT_FMT]
-            if fmt == kyogre.FMT_ELF64_OBJ then
+            if fmt ~= kyogre.FMT_RAW then
                 cur = 0
                 idx = 0
                 lim = mem64[state + kyogre.ST_REG_LEN]
@@ -208,7 +208,7 @@ run_gc:
                 mem64[ctx + GC_CONST_VIS] = r0
 
                 // 1. Partition emitted statement streams into atomic chunks
-                if fmt == kyogre.FMT_ELF64_OBJ then
+                if fmt ~= kyogre.FMT_RAW then
                     idx = 0
                     lim = mem64[state + kyogre.ST_REG_LEN]
                     while idx <s lim do
@@ -298,7 +298,7 @@ run_gc:
                 a1 = mem64[state + kyogre.ST_ASSERTS]
                 a2 = mem64[state + kyogre.ST_ASSERT_LEN]
                 invoke seed_root_asserts
-                if fmt == kyogre.FMT_ELF64_OBJ then
+                if fmt ~= kyogre.FMT_RAW then
                     idx = 0
                     lim = mem64[state + kyogre.ST_REG_LEN]
                     while idx <s lim do
@@ -407,7 +407,7 @@ run_gc:
 
                 // 5. Compact dead statements out of stream(s) & remap anchor/match/assert indices
                 if t1 ~= 0 then
-                    if fmt == kyogre.FMT_ELF64_OBJ then
+                    if fmt ~= kyogre.FMT_RAW then
                         idx = 0
                         lim = mem64[state + kyogre.ST_REG_LEN]
                         while idx <s lim do

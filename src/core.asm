@@ -1632,7 +1632,7 @@ resolve_sym:
             t0 = mem64[s_sym + kyogre.SM_ADDR_DEF]
             if t0 ~= 0 then
                 t0 = mem64[state + kyogre.ST_OUT_FMT]
-                if t0 == kyogre.FMT_ELF64_OBJ then
+                if t0 ~= kyogre.FMT_RAW then
                     mem64[state + kyogre.ST_EV_RSYM] = s_sid
                     t0 = mem64[s_sym + kyogre.SM_REG_IDX]
                     mem64[state + kyogre.ST_EV_RREG] = t0
@@ -1646,7 +1646,7 @@ resolve_sym:
             t0 = mem64[state + kyogre.ST_ALLOW_UNRES]
             if t0 ~= 0 then
                 t0 = mem64[state + kyogre.ST_OUT_FMT]
-                if t0 == kyogre.FMT_ELF64_OBJ then
+                if t0 ~= kyogre.FMT_RAW then
                     mem64[state + kyogre.ST_EV_RSYM] = s_sid
                     t0 = mem64[s_sym + kyogre.SM_REG_IDX]
                     mem64[state + kyogre.ST_EV_RREG] = t0
@@ -4663,7 +4663,15 @@ pft_dir_export_extern:
             a3 = mem64[s_ctx + PC_FILE]
             invoke expect_eol
             t0 = mem64[state + kyogre.ST_OUT_FMT]
-            if t0 ~= kyogre.FMT_ELF64_OBJ then
+            t1 = 0
+            if t0 == kyogre.FMT_ELF64_OBJ then
+                t1 = 1
+            elseif t0 == kyogre.FMT_GEX then
+                if s_ext == 0 then
+                    t1 = 1                  // allow `export` in --emit gex (reject `extern`)
+                end
+            end
+            if t1 == 0 then
                 a0 = mem64[s_ctx + PC_FILE]
                 t0 = mem64[s_ctx + PC_KW_TOK]
                 a1 = mem64[t0 + kyogre.TK_LINE]

@@ -3985,11 +3985,24 @@ parse_region_attrs:
                 mem64[stack + frame.elf_attrs] = t0
                 goto .pra_loop
             end
+            a0 = mem64[stack + frame.attr_s]
+            addr.near @a1, .ka_relro
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[state + kyogre.ST_OUT_FMT]
+                if t0 ~= kyogre.FMT_GEX then
+                    goto .pra_err_attr
+                end
+                t0 = mem64[stack + frame.elf_attrs]
+                t0 |= kyogre.REG_ATTR_RELRO
+                mem64[stack + frame.elf_attrs] = t0
+                goto .pra_loop
+            end
             goto .pra_err_attr
 
         .pra_elf_bit:
             t0 = mem64[state + kyogre.ST_OUT_FMT]
-            if t0 ~= kyogre.FMT_ELF64_OBJ then
+            if t0 == kyogre.FMT_RAW then
                 a0 = mem64[stack + frame.file]
                 a1 = mem64[stack + frame.attr_ln]
                 addr.near @a2, .m_ra_elf
@@ -4274,6 +4287,7 @@ parse_region_attrs:
 .ka_exec:     byte "exec", 0
 .ka_nobits:     byte "nobits", 0
 .ka_allow_simd: byte "allow_simd", 0
+.ka_relro:      byte "relro", 0
 .m_ra_elf:    byte "region attributes (alloc/write/exec) cannot be represented in flat-binary output", 0
 .m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
 .m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0

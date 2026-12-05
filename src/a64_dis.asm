@@ -3877,6 +3877,10 @@ disasm_buffer:
                     a0 = org_val
                     a0 += off
                     a1 = 8
+                    movi @tmp, 0xffffffff
+                    if a0 >u tmp then
+                        a1 = 16
+                    end
                     invoke sys.out_hex_pad
                     addr.near @a0, t_s_col2
                     invoke sys.out_cstr
@@ -3907,6 +3911,10 @@ disasm_buffer:
                     a0 = org_val
                     a0 += off
                     a1 = 8
+                    movi @tmp, 0xffffffff
+                    if a0 >u tmp then
+                        a1 = 16
+                    end
                     invoke sys.out_hex_pad
                     addr.near @a0, t_s_col2
                     invoke sys.out_cstr

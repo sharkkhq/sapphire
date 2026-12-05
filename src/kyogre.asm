@@ -33,6 +33,7 @@ GPU_SHADER_IR   = 5
 
 FMT_RAW       = 0
 FMT_ELF64_OBJ = 1
+FMT_GEX       = 2
 
 // ---- Relocation Operators (for --format elf64-obj) ----
 RELOC_OP_NONE       = 0
@@ -51,6 +52,7 @@ REG_ATTR_WRITE        = 2
 REG_ATTR_EXEC         = 4
 REG_ATTR_NOBITS       = 8
 REG_ATTR_HAS_REQUIRES = 16
+REG_ATTR_RELRO        = 32
 REG_ATTR_ADDRESS      = 64
 REG_ATTR_ALLOW_SIMD   = 128
 
@@ -238,8 +240,9 @@ struct State
     pkg_paths:       u64
     pkg_len:         u64
     expand_out:      u64
+    gex_ctx:         u64
 end
-assert State.SIZE == 1064
+assert State.SIZE == 1072
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -374,6 +377,7 @@ ST_PKG_NAMES       = State.pkg_names
 ST_PKG_PATHS       = State.pkg_paths
 ST_PKG_LEN         = State.pkg_len
 ST_EXPAND_OUT      = State.expand_out
+ST_GEX_CTX         = State.gex_ctx
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1117,6 +1121,8 @@ host_main:
                 t0 = mem64[state + ST_OUT_FMT]
                 if t0 == FMT_ELF64_OBJ then
                     addr.near @out_path, str_default_obj
+                elseif t0 == FMT_GEX then
+                    addr.near @out_path, str_default_gex
                 else
                     addr.near @out_path, str_default_out
                 end
@@ -1191,14 +1197,31 @@ host_main:
 
             t0 = 0
             mem64[state + ST_OUT_LEN] = t0
-            t0 = mem64[state + ST_ARCH]
             a0 = mem64[stack + frame.dis_buf]
             a1 = mem64[stack + frame.dis_len]
+            // Auto-detect GEX1 magic (0x31584547 = "GEX1")
+            if a1 >=u 4 then
+                t0:32 = mem32[a0]
+                movi @t1:32, 0x31584547
+                if t0:32 == t1:32 then
+                    invoke gex_emit.disasm_gex
+                    if r0 == 0 then
+                        a0 = 2
+                        addr.near @a1, msg_bad_gex
+                        invoke sys.write_cstr
+                        a0 = 1
+                        invoke sys.exit
+                    end
+                    goto .dis_write
+                end
+            end
+            t0 = mem64[state + ST_ARCH]
             if t0 == ARCH_AARCH64 then
                 invoke a64_dis.disasm_buffer
             else
                 invoke x86_dis.disasm_buffer
             end
+        .dis_write:
 
             t1 = 0
             if out_path ~= 0 then
@@ -1606,6 +1629,8 @@ gpu_canon_tbl:
     qword str_gpu_a7xx, str_gpu_rdna2, str_gpu_rdna3, str_gpu_spv, str_gpu_ir
 str_default_out: byte "a.bin", 0
 str_default_obj: byte "a.o", 0
+str_default_gex: byte "a.gex", 0
+msg_bad_gex:     byte "error: malformed GEX1 executable image\n", 0
 str_x86:         byte "x86", 0
 str_x86_64:      byte "x86_64", 0
 str_x86d64:      byte "x86-64", 0
@@ -1666,6 +1691,8 @@ align 4
 include once "x86_dis.asm"
 align 4
 include once "elf64_obj.asm"
+align 4
+include once "gex_emit.asm"
 align 4
 include once "debug_info.asm"
 align 4

@@ -1095,7 +1095,10 @@ eval:
             end
             t1 = mem64[stack + frame.r_rreg]
             if t0 ~= t1 then
-                goto .err_sub_rel
+                a0 = mem64[state + kyogre.ST_OUT_FMT]
+                if a0 ~= kyogre.FMT_GEX then
+                    goto .err_sub_rel
+                end
             end
             goto .sub_int
         .sub_l_rel_int:
