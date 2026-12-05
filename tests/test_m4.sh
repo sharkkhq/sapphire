@@ -483,6 +483,14 @@ EOF
     wait "$HTTP_PID"
     file "$TMP/http_render.png" | grep -q "PNG image data, 64 x 64, 8-bit/color RGBA"
     echo "PASS: 49 KiB Zero-C M4 HTTP/1.1 Server served /health JSON & live GPU-rendered /render.png to real curl!"
+
+    echo "=== 16. Zero-C macOS ARM64 OS Stdlib Parity (darwin_fs + darwin_proc + 4-thread ulock Barrier/Mutex + DNS) ==="
+    ./kyogre check --target darwin_a64 --contracts examples/m4_os_stdlib_e2e.asm >/dev/null
+    ./kyogre build --target darwin_a64 examples/m4_os_stdlib_e2e.asm -o "$TMP/m4_os_stdlib_e2e"
+    "$TMP/kyogre_sign.self" "$TMP/m4_os_stdlib_e2e" org.kyogre.osstdlib
+    chmod +x "$TMP/m4_os_stdlib_e2e"
+    codesign --verify --strict "$TMP/m4_os_stdlib_e2e"
+    "$TMP/m4_os_stdlib_e2e"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
