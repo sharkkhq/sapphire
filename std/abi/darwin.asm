@@ -156,6 +156,8 @@ SYS_KEVENT      = 363
 SYS_OPENAT      = 463
 SYS_FACCESSAT   = 466
 SYS_GETENTROPY  = 500
+SYS_ULOCK_WAIT  = 515
+SYS_ULOCK_WAKE  = 516
 
 // ---- Darwin BSD open/openat/fcntl/mmap/proc_info Constants ----
 AT_FDCWD        = -2
@@ -220,6 +222,11 @@ struct Timespec, layout=c
     tv_nsec: i64                        // +8
 end
 assert Timespec.SIZE == 16
+
+// ---- Darwin XNU ulock_wait / ulock_wake Constants (futex equivalent) ----
+UL_COMPARE_AND_WAIT = 1
+ULF_WAKE_ALL        = 0x00000100
+ULF_NO_ERRNO        = 0x01000000
 
 PROT_NONE       = 0
 PROT_READ       = 1
