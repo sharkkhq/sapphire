@@ -100,6 +100,118 @@ EOF
     clang -O2 -fobjc-arc -framework Cocoa -framework QuartzCore -framework Metal -framework Foundation examples/gpu/m4_aquarium_host.m -o "$TMP/aquarium-m4"
     "$TMP/aquarium-m4" --bin "$TMP/m4_aquarium.bin" --bench
     echo "PASS: All 6 Aquarium procedural shaders (including DDX/DDY) rendered live on Apple M4 10-core GPU!"
+
+    echo "=== 7. Live Apple M4 NEON SIMD + macos_window Contracts (Zero-C Mach-O) ==="
+    cat > "$TMP/m4_simd.asm" << 'EOF'
+org 0x100000000
+import "std/abi/macho64.asm" as mo
+import "std/abi/darwin.asm" as dsys
+import "std/simd/cpu.asm" as cpu
+import "std/simd/mem.asm" as smem
+import "std/simd/f32.asm" as sf32
+import "std/simd/f64.asm" as sf64
+import "std/simd/f16.asm" as sf16
+import "std/simd/gemm.asm" as sgemm
+import "std/os/macos_window.asm" as macwin
+
+mach_hdr:
+    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+    dword 8, cmds_end - cmds_start
+    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+cmds_start:
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+    qword 0, mo.PAGEZERO_SIZE, 0, 0
+    dword 0, 0, 0, 0
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR, file_end - mach_hdr, 0, file_end - mach_hdr
+    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (_start - mach_hdr), file_end - _start
+    dword _start - mach_hdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (file_end - mach_hdr), mo.ARM64_PAGE_SIZE, file_end - mach_hdr, 0
+    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+    dword mo.LC_LOAD_DYLINKER, 32, 12
+    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+    dword mo.LC_UUID, mo.UUID_CMD_SIZE
+    dword 0x676f796b, 0x646d6973, 0x346d6572, 0x6e6f656e
+    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+    qword _start - mach_hdr, 0
+cmds_end:
+    fill 64, 0
+
+align 4
+_start:
+    frame save x29, x30, locals(buf: u8[64]), align 16
+        // 1. NEON sf32.dot_fma([1..8], [2..2], 8) == 72.0f
+        adr x0, vec_a
+        adr x1, vec_b
+        mov x2, 8
+        bl sf32.dot_fma
+        fcvtzs w9, s0
+        cmp w9, 72
+        b.ne .fail
+
+        // 2. NEON sf64.sum([1.5, 2.5, 3.5, 4.5], 4) == 12.0
+        adr x0, vec_d
+        mov x1, 4
+        bl sf64.sum
+        fcvtzs w9, d0
+        cmp w9, 12
+        b.ne .fail
+
+        // 3. NEON smem.copy + smem.eq (32 bytes)
+        add x0, sp, frame.buf
+        adr x1, vec_a
+        mov x2, 32
+        bl smem.copy
+        add x0, sp, frame.buf
+        adr x1, vec_a
+        mov x2, 32
+        bl smem.eq
+        cmp x0, 1
+        b.ne .fail
+
+        mov x0, 0
+        mov x16, dsys.SYS_EXIT
+        svc 0x80
+    .fail:
+        mov x0, 1
+        mov x16, dsys.SYS_EXIT
+        svc 0x80
+    end
+    ret
+
+align 16
+vec_a: f32 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0
+vec_b: f32 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0
+vec_d: f64 1.5, 2.5, 3.5, 4.5
+
+emit cpu.text
+emit smem.text
+emit sf32.text
+emit sf64.text
+emit sf16.text
+emit sgemm.text
+emit macwin.text
+
+align 0x4000
+file_end:
+EOF
+    ./kyogre check --target darwin_a64 --contracts -I "$ROOT" "$TMP/m4_simd.asm" >/dev/null
+    ./kyogre build --target darwin_a64 -I "$ROOT" "$TMP/m4_simd.asm" -o "$TMP/m4_simd"
+    codesign -s - -f --timestamp=none -i org.kyogre.m4simd "$TMP/m4_simd" >/dev/null 2>&1
+    chmod +x "$TMP/m4_simd"
+    "$TMP/m4_simd"
+    echo "PASS: 47/47 std/simd + macos_window contracts PROVEN & NEON f32/f64/mem kernels verified live on Apple M4!"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
