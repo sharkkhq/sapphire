@@ -137,6 +137,7 @@ SYS_OPEN        = 5
 SYS_CLOSE       = 6
 SYS_GETPID      = 20
 SYS_ACCESS      = 33
+SYS_MUNMAP      = 73
 SYS_MPROTECT    = 74
 SYS_FCNTL       = 92
 SYS_MMAP        = 197
