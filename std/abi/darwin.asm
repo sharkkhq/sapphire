@@ -130,34 +130,54 @@ assert DarwinProcs.cg_image_create == 80
 assert DarwinProcs.default_run_loop_mode == 104
 
 // ---- Darwin / XNU BSD Syscall Numbers (AArch64: x16 = num, svc #0x80; carry flag C=1 -> errno in x0) ----
-SYS_EXIT        = 1
-SYS_READ        = 3
-SYS_WRITE       = 4
-SYS_OPEN        = 5
-SYS_CLOSE       = 6
-SYS_GETPID      = 20
-SYS_RECVFROM    = 29
-SYS_ACCEPT      = 30
-SYS_GETSOCKNAME = 32
-SYS_ACCESS      = 33
-SYS_MUNMAP      = 73
-SYS_MPROTECT    = 74
-SYS_FCNTL       = 92
-SYS_SOCKET      = 97
-SYS_CONNECT     = 98
-SYS_BIND        = 104
-SYS_SETSOCKOPT  = 105
-SYS_LISTEN      = 106
-SYS_SENDTO      = 133
-SYS_MMAP        = 197
-SYS_PROC_INFO   = 336
-SYS_KQUEUE      = 362
-SYS_KEVENT      = 363
-SYS_OPENAT      = 463
-SYS_FACCESSAT   = 466
-SYS_GETENTROPY  = 500
-SYS_ULOCK_WAIT  = 515
-SYS_ULOCK_WAKE  = 516
+SYS_EXIT            = 1
+SYS_FORK            = 2
+SYS_READ            = 3
+SYS_WRITE           = 4
+SYS_OPEN            = 5
+SYS_CLOSE           = 6
+SYS_WAIT4           = 7
+SYS_UNLINK          = 10
+SYS_GETPID          = 20
+SYS_RECVFROM        = 29
+SYS_ACCEPT          = 30
+SYS_GETSOCKNAME     = 32
+SYS_ACCESS          = 33
+SYS_KILL            = 37
+SYS_GETPPID         = 39
+SYS_PIPE            = 42
+SYS_EXECVE          = 59
+SYS_MUNMAP          = 73
+SYS_MPROTECT        = 74
+SYS_DUP2            = 90
+SYS_FCNTL           = 92
+SYS_FSYNC           = 95
+SYS_SOCKET          = 97
+SYS_CONNECT         = 98
+SYS_BIND            = 104
+SYS_SETSOCKOPT      = 105
+SYS_LISTEN          = 106
+SYS_RENAME          = 128
+SYS_SENDTO          = 133
+SYS_MKDIR           = 136
+SYS_RMDIR           = 137
+SYS_PREAD           = 153
+SYS_PWRITE          = 154
+SYS_MMAP            = 197
+SYS_LSEEK           = 199
+SYS_FTRUNCATE       = 201
+SYS_PROC_INFO       = 336
+SYS_STAT64          = 338
+SYS_FSTAT64         = 339
+SYS_LSTAT64         = 340
+SYS_GETDIRENTRIES64 = 344
+SYS_KQUEUE          = 362
+SYS_KEVENT          = 363
+SYS_OPENAT          = 463
+SYS_FACCESSAT       = 466
+SYS_GETENTROPY      = 500
+SYS_ULOCK_WAIT      = 515
+SYS_ULOCK_WAKE      = 516
 
 // ---- Darwin BSD open/openat/fcntl/mmap/proc_info Constants ----
 AT_FDCWD        = -2
@@ -227,6 +247,31 @@ assert Timespec.SIZE == 16
 UL_COMPARE_AND_WAIT = 1
 ULF_WAKE_ALL        = 0x00000100
 ULF_NO_ERRNO        = 0x01000000
+
+// ---- Darwin stat64 (144B) & dirent64 header (21B) Constants ----
+STAT64_SIZE         = 144
+STAT64_OFF_MODE     = 4                 // u16 st_mode
+STAT64_OFF_MTIME    = 48                // Timespec st_mtimespec
+STAT64_OFF_SIZE     = 96                // i64 st_size
+
+S_IFMT              = 0xf000
+S_IFDIR             = 0x4000
+S_IFREG             = 0x8000
+
+SEEK_SET            = 0
+SEEK_CUR            = 1
+SEEK_END            = 2
+
+DT_UNKNOWN          = 0
+DT_DIR              = 4
+DT_REG              = 8
+DT_LNK              = 10
+
+DIRENT64_OFF_INO    = 0                 // u64 d_ino
+DIRENT64_OFF_RECLEN = 16                // u16 d_reclen
+DIRENT64_OFF_NAMLEN = 18                // u16 d_namlen
+DIRENT64_OFF_TYPE   = 20                // u8  d_type
+DIRENT64_OFF_NAME   = 21                // char d_name[]
 
 PROT_NONE       = 0
 PROT_READ       = 1
