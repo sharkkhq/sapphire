@@ -1659,6 +1659,35 @@ if grep -qE '\[(repeat-zero-test|flag-source)\]' "$TMP/raw_do.out"; then
     cat "$TMP/raw_do.out"; exit 1
 fi
 
+# 18c2. Portable `do ... end` repeat ... until cnt == 0 must NOT suggest illegal `until flags.z` (#36)
+cat > "$TMP/port_rzt.asm" << 'EOF'
+if_arch x86
+    bits 64
+end
+contract fn_port_rzt
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+fn_port_rzt:
+    do
+        let cnt @ abi.arg0, acc @ abi.ret0
+        acc = 0
+        repeat
+            acc += cnt
+            cnt -= 1
+        until cnt == 0
+        ret
+    end
+EOF
+"$SH" check --target sysv_x64,aapcs64 --contracts "$TMP/port_rzt.asm" > "$TMP/port_rzt.out"
+if grep -q '\[repeat-zero-test\]' "$TMP/port_rzt.out"; then
+    echo "FAIL: portable do...end falsely triggered [repeat-zero-test]"
+    cat "$TMP/port_rzt.out"; exit 1
+fi
+
 # 18d. x86 constant-materialization emits 32-bit reg name when hi32 == 0, and accumulator-chain tracks xor clobber
 cat > "$TMP/adv_edge_x64.asm" << 'EOF'
 bits 64

@@ -6311,19 +6311,24 @@ ext_parse_repeat:
             a2 = top_lbl
             a3 = line
             invoke ext_emit_false_branch
-            invoke core.cur_stmt_count
-            mem64[stack + frame.post_cnt] = r0
-            t0 = mem64[stack + frame.pre_cnt]
-            mem64[stack + frame.idx] = t0
-            while t0 <s r0 do
-                a0 = t0
-                invoke core.cur_stmt_ptr
-                a1 = 2
-                mem64[r0 + kyogre.SN_SUGAR] = a1
-                t0 = mem64[stack + frame.idx]
-                t0 += 1
+            // Tag `until` insns SN_SUGAR = 2 ONLY in `do native` blocks (in portable `do ... end`,
+            // `flags.*` guards are illegal, so [repeat-zero-test] must not suggest `until flags.z`!).
+            t0 = mem64[ctx + EC_PORTABLE]
+            if t0 == 0 then
+                invoke core.cur_stmt_count
+                mem64[stack + frame.post_cnt] = r0
+                t0 = mem64[stack + frame.pre_cnt]
                 mem64[stack + frame.idx] = t0
-                r0 = mem64[stack + frame.post_cnt]
+                while t0 <s r0 do
+                    a0 = t0
+                    invoke core.cur_stmt_ptr
+                    a1 = 2
+                    mem64[r0 + kyogre.SN_SUGAR] = a1
+                    t0 = mem64[stack + frame.idx]
+                    t0 += 1
+                    mem64[stack + frame.idx] = t0
+                    r0 = mem64[stack + frame.post_cnt]
+                end
             end
 
             // If collecting advise metadata, snapshot active register aliases onto the branch stmt's SN_ARG3
