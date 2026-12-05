@@ -151,6 +151,8 @@ SYS_LISTEN      = 106
 SYS_SENDTO      = 133
 SYS_MMAP        = 197
 SYS_PROC_INFO   = 336
+SYS_KQUEUE      = 362
+SYS_KEVENT      = 363
 SYS_OPENAT      = 463
 SYS_FACCESSAT   = 466
 SYS_GETENTROPY  = 500
@@ -187,6 +189,37 @@ end
 assert SockAddrIn.SIZE == 16
 assert SockAddrIn.sin_port == 2
 assert SockAddrIn.sin_addr == 4
+
+// ---- Darwin kqueue(2) / kevent(2) Constants & Structs ----
+EVFILT_READ     = -1
+EVFILT_WRITE    = -2
+EVFILT_TIMER    = -7
+
+EV_ADD          = 0x0001
+EV_DELETE       = 0x0002
+EV_ENABLE       = 0x0004
+EV_ONESHOT      = 0x0010
+EV_CLEAR        = 0x0020
+
+struct Kevent, layout=c
+    ident:  u64                         // +0  fd or timer id
+    filter: i16                         // +8  EVFILT_*
+    flags:  u16                         // +10 EV_*
+    fflags: u32                         // +12 filter-specific flags
+    data:   i64                         // +16 bytes readable / timer period (ms default)
+    udata:  u64                         // +24 opaque user pointer/tag
+end
+assert Kevent.SIZE == 32
+assert Kevent.filter == 8
+assert Kevent.flags == 10
+assert Kevent.data == 16
+assert Kevent.udata == 24
+
+struct Timespec, layout=c
+    tv_sec:  i64                        // +0
+    tv_nsec: i64                        // +8
+end
+assert Timespec.SIZE == 16
 
 PROT_NONE       = 0
 PROT_READ       = 1

@@ -14,6 +14,7 @@ import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
 import "std/os/net_darwin.asm" as net
+import "std/os/kqueue_darwin.asm" as kq
 import "std/crypto/random_darwin.asm" as rng
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512
@@ -28,7 +29,7 @@ mach_hdr:
 
 align 4
 _start:
-    frame save x19..x26, x29, x30, locals(sk_a: u8[32], pk_a: u8[32], sk_b: u8[32], pk_b: u8[32], ss_a: u8[32], ss_b: u8[32], ed_seed: u8[32], ed_pub: u8[32], ed_sig: u8[64], nonce: u8[12], _p0: u32, tag: u8[16], rtag: u8[16], h_empty: u8[32], h_orig: u8[32], h_dec: u8[32], comp: u8[256], ctext: u8[256], rxbuf: u8[256], ptext: u8[256], dec: u8[256], ap: u8[64]), align 16
+    frame save x19..x26, x29, x30, locals(sk_a: u8[32], pk_a: u8[32], sk_b: u8[32], pk_b: u8[32], ss_a: u8[32], ss_b: u8[32], ed_seed: u8[32], ed_pub: u8[32], ed_sig: u8[64], nonce: u8[12], _p0: u32, tag: u8[16], rtag: u8[16], h_empty: u8[32], h_orig: u8[32], h_dec: u8[32], kev: dar.Kevent[2], comp: u8[256], ctext: u8[256], rxbuf: u8[256], ptext: u8[256], dec: u8[256], ap: u8[64]), align 16
         // 1. Verify BLAKE3("") == af1349b9... (little-endian word0 = 0xb94913af)
         adr x0, s_msg
         mov x1, 0
@@ -222,6 +223,61 @@ _start:
         cmp x0, 16
         b.ne .fail_s
 
+        // Verify live XNU kqueue(2) EVFILT_READ readiness on server_fd + 5ms EVFILT_TIMER wakeup!
+        bl kq.kq_create
+        cmp x0, 0
+        b.lt .fail_s
+        mov x25, x0                     // x25 = kq_fd
+
+        mov x0, x25
+        mov x1, x24                     // server_fd
+        mov x2, 0x111
+        bl kq.kq_add_read
+        cbnz x0, .fail_kq
+
+        mov x0, x25
+        add x1, sp, frame.kev
+        mov x2, 2
+        mov x3, 500                     // 500 ms timeout
+        bl kq.kq_wait_ms
+        cmp x0, 1
+        b.lt .fail_kq
+        ldr x9, [sp, frame.kev + dar.Kevent.ident]
+        cmp x9, x24
+        b.ne .fail_kq
+        ldr x9, [sp, frame.kev + dar.Kevent.udata]
+        cmp x9, 0x111
+        b.ne .fail_kq
+
+        // Register 5ms one-shot EVFILT_TIMER on a fresh kqueue to prove timer wakeups!
+        mov x0, x25
+        bl dos.close
+        bl kq.kq_create
+        cmp x0, 0
+        b.lt .fail_s
+        mov x25, x0
+        mov x0, x25
+        mov x1, 42                      // timer_id = 42
+        mov x2, 5                       // 5 ms
+        mov x3, 0x222
+        bl kq.kq_add_timer_ms
+        cbnz x0, .fail_kq
+        mov x0, x25
+        add x1, sp, frame.kev
+        mov x2, 1
+        mov x3, 500
+        bl kq.kq_wait_ms
+        cmp x0, 1
+        b.ne .fail_kq
+        ldr x9, [sp, frame.kev + dar.Kevent.ident]
+        cmp x9, 42
+        b.ne .fail_kq
+        ldr x9, [sp, frame.kev + dar.Kevent.udata]
+        cmp x9, 0x222
+        b.ne .fail_kq
+        mov x0, x25
+        bl dos.close
+
         // Receive exact comp_len bytes of ciphertext + 16B tag on server_fd (loop until full)
         mov x25, 0
     .rx_ct:
@@ -319,6 +375,9 @@ _start:
         mov x0, 0
         bl dos.exit
 
+    .fail_kq:
+        mov x0, x25
+        bl dos.close
     .fail_s:
         mov x0, x24
         bl dos.close
@@ -343,13 +402,14 @@ s_aad:  byte "kyogre-m4!", 0
 s_msg:
     byte "Kyogre-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
     byte "Kyogre-M4-AppleSilicon-TCP-LZ4-ChaCha20Poly1305-BLAKE3-Test!!!!!"
-s_pass: byte "PASS: Zero-C M4 BSD TCP + Fortuna + X25519 ECDH + Ed25519 (+tamper) + LZ4 + ChaCha20-Poly1305 + BLAKE3!\n"
+s_pass: byte "PASS: Zero-C M4 kqueue (TCP+5ms timer) + BSD TCP + Fortuna + X25519 + Ed25519 + LZ4 + ChaCha20-Poly1305 + BLAKE3!\n"
 s_pass_end:
 s_fail: byte "FAIL: M4 net+crypto E2E test failed!\n"
 s_fail_end:
 
 emit dos.text
 emit net.text
+emit kq.text
 emit rng.text
 emit fe.text
 emit s512.rodata
