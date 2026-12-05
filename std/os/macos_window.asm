@@ -306,7 +306,17 @@ if_arch x86_64
         test r15, r15
         jz .mo_io_x64
 
-        // CSD chrome: transparent titlebar + hidden title + setReleasedWhenClosed:NO
+        // [win setReleasedWhenClosed:NO] so user close does not over-release ns_win
+        lea rdi, [rel mac_sel_set_rel_close]
+        mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+        call rax                                        // advise:contract cb_dar_1
+        mov rdi, r15
+        mov rsi, rax
+        xor edx, edx
+        mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+        call rax                                        // advise:contract cb_dar_3
+
+        // CSD chrome: transparent titlebar + hidden title
         test dword [rbx + MacWindowState.state], wabi.WIN_STATE_CSD
         jz .mo_blur_x64
         lea rdi, [rel mac_sel_set_tb_trans]
@@ -660,6 +670,16 @@ elseif_arch aarch64
         mov x23, x0
         cbz x23, .mo_io_a64
 
+        // [win setReleasedWhenClosed:NO] so user close does not over-release ns_win
+        adr x0, mac_sel_set_rel_close
+        ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x1, x0
+        mov x0, x23
+        mov x2, 0
+        ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+        blr x9                                          // advise:contract cb_dar_3
+
         ldr w9, [x19, MacWindowState.state]
         tst w9, wabi.WIN_STATE_CSD
         b.eq .mo_blur_a64
@@ -894,13 +914,30 @@ if_arch x86_64
         mov [rsp + frame.pool], rax
 
     .mp_lp_init_x64:
+        mov r15, [r13 + dar.DarwinProcs.default_run_loop_mode]
+        test r15, r15
+        jnz .mp_mode_ok_x64
+        lea rdi, [rel mac_cls_nsstr]
+        mov rax, [r13 + dar.DarwinProcs.objc_get_class]
+        call rax                                        // advise:contract cb_dar_1
+        mov r14, rax
+        lea rdi, [rel mac_sel_str_utf8]
+        mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+        call rax                                        // advise:contract cb_dar_1
+        mov rdi, r14
+        mov rsi, rax
+        lea rdx, [rel mac_str_rl_default]
+        mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+        call rax                                        // advise:contract cb_dar_3
+        mov r15, rax
+    .mp_mode_ok_x64:
         mov dword [rsp + frame.lim], 128
     .mp_lp_x64:
         mov rdi, [rbx + MacWindowState.ns_app]
         mov rsi, [rbx + MacWindowState.sel_next_event]
         mov rdx, dar.NS_EVENT_MASK_ANY
         xor ecx, ecx                                    // untilDate = nil (non-blocking)
-        mov r8, [r13 + dar.DarwinProcs.default_run_loop_mode]
+        mov r8, r15
         mov r9d, 1                                      // dequeue = YES
         mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
         call rax                                        // advise:contract cb_dar_6
@@ -918,7 +955,25 @@ if_arch x86_64
         call rax                                        // advise:contract cb_dar_2
         cmp rax, dar.NS_EVENT_LEFT_MOUSE_DOWN
         jne .mp_send_x64
-        mov [rbx + MacWindowState.last_down_event], r14
+        mov rdi, [rbx + MacWindowState.last_down_event]
+        test rdi, rdi
+        jz .mp_ret_ev_x64
+        lea rdi, [rel mac_sel_release]
+        mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+        call rax                                        // advise:contract cb_dar_1
+        mov rdi, [rbx + MacWindowState.last_down_event]
+        mov rsi, rax
+        mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+        call rax                                        // advise:contract cb_dar_2
+    .mp_ret_ev_x64:
+        lea rdi, [rel mac_sel_retain]
+        mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+        call rax                                        // advise:contract cb_dar_1
+        mov rdi, r14
+        mov rsi, rax
+        mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+        call rax                                        // advise:contract cb_dar_2
+        mov [rbx + MacWindowState.last_down_event], rax
 
     .mp_send_x64:
         mov rdi, [rbx + MacWindowState.ns_app]
@@ -943,7 +998,7 @@ if_arch x86_64
     end
     ret
 elseif_arch aarch64
-    frame save x30, x19, x20, x21, x22, x23, locals(pool: u64), align 16
+    frame save x30, x19, x20, x21, x22, x23, x24, locals(pool: u64), align 16
         mov x19, x0                                     // mac_win
         mov x20, x1                                     // evq
         mov x0, wabi.WIN_EINVAL
@@ -961,13 +1016,29 @@ elseif_arch aarch64
         str x0, [sp, frame.pool]
 
     .mp_lp_init_a64:
+        ldr x24, [x21, dar.DarwinProcs.default_run_loop_mode]
+        cbnz x24, .mp_mode_ok_a64
+        adr x0, mac_cls_nsstr
+        ldr x9, [x21, dar.DarwinProcs.objc_get_class]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x22, x0
+        adr x0, mac_sel_str_utf8
+        ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x1, x0
+        mov x0, x22
+        adr x2, mac_str_rl_default
+        ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+        blr x9                                          // advise:contract cb_dar_3
+        mov x24, x0
+    .mp_mode_ok_a64:
         mov w23, 128
     .mp_lp_a64:
         ldr x0, [x19, MacWindowState.ns_app]
         ldr x1, [x19, MacWindowState.sel_next_event]
         mov x2, dar.NS_EVENT_MASK_ANY
         mov x3, 0
-        ldr x4, [x21, dar.DarwinProcs.default_run_loop_mode]
+        mov x4, x24
         mov x5, 1
         ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
         blr x9                                          // advise:contract cb_dar_6
@@ -983,7 +1054,24 @@ elseif_arch aarch64
         blr x9                                          // advise:contract cb_dar_2
         cmp x0, dar.NS_EVENT_LEFT_MOUSE_DOWN
         b.ne .mp_send_a64
-        str x22, [x19, MacWindowState.last_down_event]
+        ldr x0, [x19, MacWindowState.last_down_event]
+        cbz x0, .mp_ret_ev_a64
+        adr x0, mac_sel_release
+        ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x1, x0
+        ldr x0, [x19, MacWindowState.last_down_event]
+        ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+        blr x9                                          // advise:contract cb_dar_2
+    .mp_ret_ev_a64:
+        adr x0, mac_sel_retain
+        ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x1, x0
+        mov x0, x22
+        ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+        blr x9                                          // advise:contract cb_dar_2
+        str x0, [x19, MacWindowState.last_down_event]
 
     .mp_send_a64:
         ldr x0, [x19, MacWindowState.ns_app]
@@ -1158,6 +1246,7 @@ elseif_arch aarch64
         str x0, [sp, frame.prov]
 
         // CGImageCreate(w, h, 8, 32, stride_bytes, cs, CG_BITMAP_ARGB8888_PREMUL, prov, 0, 0, 0)
+        // Darwin ARM64 packs non-8B stack args to natural alignment: decode@+0, bool@+8, int32 intent@+12!
         mov x7, x0                                      // arg7 = prov
         ldr w0, [x20, wabi.Surface.width]
         ldr w1, [x20, wabi.Surface.height]
@@ -1166,9 +1255,9 @@ elseif_arch aarch64
         ldr w4, [x20, wabi.Surface.stride_bytes]
         ldr x5, [sp, frame.cs]
         mov w6, dar.CG_BITMAP_ARGB8888_PREMUL
-        str xzr, [sp, 0]                                // arg8 = decode
-        str xzr, [sp, 8]                                // arg9 = shouldInterpolate
-        str xzr, [sp, 16]                               // arg10 = intent
+        str xzr, [sp, 0]                                // arg8 = decode (const CGFloat*)
+        strb wzr, [sp, 8]                               // arg9 = shouldInterpolate (bool)
+        str wzr, [sp, 12]                               // arg10 = intent (CGColorRenderingIntent / int32)
         ldr x9, [x21, dar.DarwinProcs.cg_image_create]
         blr x9                                          // advise:contract cb_dar_6
         cbz x0, .mpr_cleanup_io_a64
@@ -1551,13 +1640,14 @@ end
 // macos_win_close(arg0=MacWindowState*) -> ret0=WIN_OK (idempotent)
 macos_win_close:
 if_arch x86_64
-    frame save rbx, r12, r13, align 16
+    frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi
         test rbx, rbx
         jz .mcl_ok_x64
         mov r12, [rbx + MacWindowState.ns_win]
         test r12, r12
         jz .mcl_ok_x64
+        mov r14, [rbx + MacWindowState.last_down_event]
         mov qword [rbx + MacWindowState.ns_win], 0
         mov qword [rbx + MacWindowState.content_layer], 0
         mov qword [rbx + MacWindowState.last_down_event], 0
@@ -1565,7 +1655,24 @@ if_arch x86_64
         mov r13, [rbx + MacWindowState.procs]
         test r13, r13
         jz .mcl_ok_x64
+        test r14, r14
+        jz .mcl_win_x64
+        lea rdi, [rel mac_sel_release]
+        mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+        call rax                                        // advise:contract cb_dar_1
+        mov rdi, r14
+        mov rsi, rax
+        mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+        call rax                                        // advise:contract cb_dar_2
+    .mcl_win_x64:
         lea rdi, [rel mac_sel_close]
+        mov rax, [r13 + dar.DarwinProcs.sel_register_name]
+        call rax                                        // advise:contract cb_dar_1
+        mov rdi, r12
+        mov rsi, rax
+        mov rax, [r13 + dar.DarwinProcs.objc_msg_send]
+        call rax                                        // advise:contract cb_dar_2
+        lea rdi, [rel mac_sel_release]
         mov rax, [r13 + dar.DarwinProcs.sel_register_name]
         call rax                                        // advise:contract cb_dar_1
         mov rdi, r12
@@ -1577,18 +1684,35 @@ if_arch x86_64
     end
     ret
 elseif_arch aarch64
-    frame save x30, x19, x20, x21, align 16
+    frame save x30, x19, x20, x21, x22, align 16
         mov x19, x0
         cbz x19, .mcl_ok_a64
         ldr x20, [x19, MacWindowState.ns_win]
         cbz x20, .mcl_ok_a64
+        ldr x22, [x19, MacWindowState.last_down_event]
         str xzr, [x19, MacWindowState.ns_win]
         str xzr, [x19, MacWindowState.content_layer]
         str xzr, [x19, MacWindowState.last_down_event]
         str wzr, [x19, MacWindowState.blur_active]
         ldr x21, [x19, MacWindowState.procs]
         cbz x21, .mcl_ok_a64
+        cbz x22, .mcl_win_a64
+        adr x0, mac_sel_release
+        ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x1, x0
+        mov x0, x22
+        ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+        blr x9                                          // advise:contract cb_dar_2
+    .mcl_win_a64:
         adr x0, mac_sel_close
+        ldr x9, [x21, dar.DarwinProcs.sel_register_name]
+        blr x9                                          // advise:contract cb_dar_1
+        mov x1, x0
+        mov x0, x20
+        ldr x9, [x21, dar.DarwinProcs.objc_msg_send]
+        blr x9                                          // advise:contract cb_dar_2
+        adr x0, mac_sel_release
         ldr x9, [x21, dar.DarwinProcs.sel_register_name]
         blr x9                                          // advise:contract cb_dar_1
         mov x1, x0
@@ -1641,6 +1765,10 @@ mac_sel_cur_ibeam:     byte "IBeamCursor", 0
 mac_sel_cur_hand:      byte "pointingHandCursor", 0
 mac_sel_cur_ew:        byte "resizeLeftRightCursor", 0
 mac_sel_cur_ns:        byte "resizeUpDownCursor", 0
+mac_sel_set_rel_close: byte "setReleasedWhenClosed:", 0
+mac_sel_retain:        byte "retain", 0
+mac_sel_release:       byte "release", 0
+mac_str_rl_default:    byte "kCFRunLoopDefaultMode", 0
 mac_sel_set:           byte "set", 0
 
 end
