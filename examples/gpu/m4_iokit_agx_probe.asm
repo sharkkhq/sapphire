@@ -257,7 +257,6 @@ _start:
         str x10, [sp, frame.out_sz]
 
         // IOConnectCallMethod(conn, sel=16, in=sh_in, inCnt=2, inStruct=0, inStructCnt=0, out=0, outCnt=0, outStruct=sh_out, outStructCnt=&out_sz)
-        // ARM64 ABI: args 0..7 in x0..x7, args 8..9 at [sp+0], [sp+8] (we allocate 16B outgoing stack area!)
         sub sp, sp, 16
         add x10, sp, 16 + frame.sh_out
         add x11, sp, 16 + frame.out_sz
@@ -276,10 +275,54 @@ _start:
         cbnz w0, .fail_close
         ldr x10, [sp, frame.sh_out + 0] // shmem CPU VA
         cbz x10, .fail_close
-        ldr x11, [sp, frame.sh_out + 8] // shmem ID
-        cbz x11, .fail_close
+        ldr x22, [sp, frame.sh_out + 8] // x22 = shmem ID
+        cbz x22, .fail_close
 
-        // 9. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc) (releases BO, queue & shmem cleanly!)
+        // 9. Bind HW Command Queue -> Shmem via AGX_SEL_QUEUE_CFG (sel=28, inS=[queue_id, shmem_id], out=0B)
+        ldr x10, [sp, frame.q_out + 0]  // queue_id
+        str x10, [sp, frame.sh_in + 0]
+        str x22, [sp, frame.sh_in + 8]
+        sub sp, sp, 16
+        stp xzr, xzr, [sp, 0]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_QUEUE_CFG
+        add x2, sp, 16 + frame.sh_in
+        mov w3, 2
+        mov x4, 0
+        mov x5, 0
+        mov x6, 0
+        mov x7, 0
+        ldr x9, [x19, 56]               // IOConnectCallMethod
+        blr x9
+        add sp, sp, 16
+        cbnz w0, .fail_close
+
+        // 10. Allocate 16 KiB Command-Buffer Ring Shmem via AGX_SEL_QUEUE_EVENT (sel=14, inS=[0x4000, 0], out=16B)
+        mov x10, 0x4000
+        str x10, [sp, frame.sh_in + 0]
+        str xzr, [sp, frame.sh_in + 8]
+        mov x10, 16
+        str x10, [sp, frame.out_sz]
+        sub sp, sp, 16
+        add x10, sp, 16 + frame.sh_out
+        add x11, sp, 16 + frame.out_sz
+        stp x10, x11, [sp, 0]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_QUEUE_EVENT
+        add x2, sp, 16 + frame.sh_in
+        mov w3, 2
+        mov x4, 0
+        mov x5, 0
+        mov x6, 0
+        mov x7, 0
+        ldr x9, [x19, 56]               // IOConnectCallMethod
+        blr x9
+        add sp, sp, 16
+        cbnz w0, .fail_close
+        ldr x10, [sp, frame.sh_out + 0] // cmdbuf ring VA
+        cbz x10, .fail_close
+
+        // 11. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc) (releases BO, queue & shmem cleanly!)
         mov w0, w21
         ldr x9, [x19, 32]               // IOServiceClose
         blr x9
@@ -317,7 +360,7 @@ _start:
     ret
 
 s_agx_cls: byte "AGXAcceleratorG16G", 0
-s_pass:    byte "PASS: Zero-C zero-Metal Kyogre queried AGXAcceleratorG16G, allocated 64 KiB BO + HW CmdQueue + Shmem via IOKit!\n"
+s_pass:    byte "PASS: Zero-C zero-Metal Kyogre queried AGXAcceleratorG16G, allocated 64 KiB BO + bound HW CmdQueue + 16 KiB CmdRing via IOKit!\n"
 s_pass_end:
 s_fail:    byte "FAIL: Direct IOKit AGXAcceleratorG16G query failed!\n"
 s_fail_end:
