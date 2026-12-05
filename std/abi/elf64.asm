@@ -101,6 +101,11 @@ assert Elf64Shdr.SIZE == 64
 //   ehdr:
 //       emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 // Precondition: text_end / rw_start are 0x1000-aligned so RX and RW never share a memory page!
+ELF64_WX_HEADER_SIZE  = Elf64Ehdr.SIZE + 3 * Elf64Phdr.SIZE
+ELF64_WX3_HEADER_SIZE = Elf64Ehdr.SIZE + 4 * Elf64Phdr.SIZE
+assert ELF64_WX_HEADER_SIZE  == 232
+assert ELF64_WX3_HEADER_SIZE == 288
+
 if_arch aarch64
     ELF_HOST_MACHINE = EM_AARCH64
 elseif_arch x86
@@ -142,6 +147,64 @@ region elf64_wx_header(entry, base, rx_size, rw_off, rw_vaddr, rw_filesz, rw_mem
     qword rw_filesz
     qword rw_memsz
     qword 0x1000
+    // PT_GNU_STACK: Read + Write (non-executable stack)
+    dword PT_GNU_STACK
+    dword PF_R | PF_W
+    qword 0, 0, 0, 0, 0, 16
+end
+
+// ---- Reusable 3-Segment Strict W^X ELF64 Header (288 bytes: Ehdr + RX + RO + RW + NX-Stack) ----
+// Emits 0 bytes on import. Usage:
+//   ehdr:
+//       emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=text_end - ehdr,
+//           ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start,
+//           rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+// Preconditions:
+//   - base, ro_start, and rw_start are aligned to page_align (0x1000 default; use 0x10000 for 64 KiB AArch64 kernels)
+//   - PT_LOAD segments are strictly page-disjoint in ascending virtual-address order (base < ro_vaddr < rw_vaddr)
+//   - p_offset % page_align == p_vaddr % page_align for every PT_LOAD segment, and rw_filesz <= rw_memsz.
+region elf64_wx3_header(entry, base, rx_size, ro_off, ro_vaddr, ro_size, rw_off, rw_vaddr, rw_filesz, rw_memsz, machine=ELF_HOST_MACHINE, page_align=0x1000)
+    byte ELF_MAG0, ELF_MAG1, ELF_MAG2, ELF_MAG3
+    byte ELFCLASS64, ELFDATA2LSB, EV_CURRENT, ELFOSABI_NONE
+    fill 8, 0
+    word ET_EXEC
+    word machine
+    dword EV_CURRENT
+    qword entry
+    qword Elf64Ehdr.SIZE        // e_phoff = 64
+    qword 0                     // e_shoff = 0
+    dword 0                     // e_flags = 0
+    word Elf64Ehdr.SIZE         // e_ehsize = 64
+    word Elf64Phdr.SIZE         // e_phentsize = 56
+    word 4                      // e_phnum = 4 (RX + RO + RW + NX PT_GNU_STACK)
+    word 0, 0, 0
+    // PT_LOAD[0]: Read + Execute (.text + ELF headers)
+    dword PT_LOAD
+    dword PF_R | PF_X
+    qword 0
+    qword base
+    qword base
+    qword rx_size
+    qword rx_size
+    qword page_align
+    // PT_LOAD[1]: Read-Only (.rodata; explicitly non-writable and non-executable)
+    dword PT_LOAD
+    dword PF_R
+    qword ro_off
+    qword ro_vaddr
+    qword ro_vaddr
+    qword ro_size
+    qword ro_size
+    qword page_align
+    // PT_LOAD[2]: Read + Write (.data + nobits .bss; non-executable)
+    dword PT_LOAD
+    dword PF_R | PF_W
+    qword rw_off
+    qword rw_vaddr
+    qword rw_vaddr
+    qword rw_filesz
+    qword rw_memsz
+    qword page_align
     // PT_GNU_STACK: Read + Write (non-executable stack)
     dword PT_GNU_STACK
     dword PF_R | PF_W
