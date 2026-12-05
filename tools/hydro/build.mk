@@ -16,6 +16,9 @@ endif
 $(HYDRO_BIN): tools/hydro/hydro.asm $(KYOGRE)
 	@mkdir -p $(dir $(HYDRO_DEP))
 	$(KYOGRE) build --target $(HOST_ABI) --deps $(HYDRO_DEP) tools/hydro/hydro.asm -o $(HYDRO_BIN)
+ifeq ($(HOST_ABI),darwin_a64)
+	codesign -s - -f -i hydro $(HYDRO_BIN) >/dev/null 2>&1
+endif
 	chmod +x $(HYDRO_BIN)
 
 -include $(HYDRO_DEP)

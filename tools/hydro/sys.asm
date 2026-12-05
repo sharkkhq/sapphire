@@ -2,7 +2,11 @@
 // Portable across AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
 // All non-exiting functions preserve callee-saved regs, `state`, and `x8` on AArch64.
 
-import "std/abi/linux.asm" as lsys
+if_abi darwin_a64
+    import "std/abi/darwin.asm" as dsys
+else
+    import "std/abi/linux.asm" as lsys
+end
 
 // ---- Function Contracts ----
 
@@ -137,7 +141,10 @@ align 4
 exit:
     do
         let code @ abi.arg0
-        if_arch aarch64
+        if_abi darwin_a64
+            mov x16, dsys.SYS_EXIT
+            svc 0x80
+        elseif_arch aarch64
             mov x8, lsys.SYS_EXIT
             svc 0
         elseif_arch x86
@@ -189,7 +196,9 @@ write_fd:
         let fd @ abi.s0, buf @ abi.s1, rem @ abi.s2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, nw @ abi.ret0
         frame save abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
-            if_arch aarch64
+            if_abi darwin_a64
+                str x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
                 str x8, [sp, frame.saved_x8]
             elseif_arch x86
             end
@@ -200,7 +209,13 @@ write_fd:
                 a0 = fd
                 a1 = buf
                 a2 = rem
-                if_arch aarch64
+                if_abi darwin_a64
+                    mov x16, dsys.SYS_WRITE
+                    svc 0x80
+                    b.cc .hwfd_ok
+                    neg x0, x0
+                .hwfd_ok:
+                elseif_arch aarch64
                     mov x8, lsys.SYS_WRITE
                     svc 0
                 elseif_arch x86
@@ -208,7 +223,7 @@ write_fd:
                     syscall
                 end
                 if nw <s 0 then
-                    a0 = -lsys.EINTR
+                    a0 = -4
                     if nw == a0 then
                         continue
                     end
@@ -220,7 +235,9 @@ write_fd:
                 buf += nw
                 rem -= nw
             end
-            if_arch aarch64
+            if_abi darwin_a64
+                ldr x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
                 ldr x8, [sp, frame.saved_x8]
             elseif_arch x86
             end
@@ -314,11 +331,23 @@ read_file:
         let res0 @ abi.ret0, res1 @ abi.ret1
         let fd @ abi.s0, max_sz @ abi.s1, buf @ abi.s2, total @ abi.s3, had_err @ abi.s4
         frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved_x8: u64), align 16
-            if_arch aarch64
+            if_abi darwin_a64
+                str x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
                 str x8, [sp, frame.saved_x8]
             elseif_arch x86
             end
-            if_arch aarch64
+            if_abi darwin_a64
+                mov x1, x0
+                mov x0, dsys.AT_FDCWD
+                mov x2, dsys.O_RDONLY
+                mov x3, 0
+                mov x16, dsys.SYS_OPENAT
+                svc 0x80
+                b.cc .hrf_o_ok
+                neg x0, x0
+            .hrf_o_ok:
+            elseif_arch aarch64
                 mov x1, x0
                 mov x0, lsys.AT_FDCWD
                 mov x2, lsys.O_RDONLY
@@ -341,7 +370,11 @@ read_file:
                 buf = mem64[state + defs.State.arena_cur]
                 a3 = mem64[state + defs.State.arena_end]
                 if a3 <=u buf then
-                    if_arch aarch64
+                    if_abi darwin_a64
+                        mov x0, @fd
+                        mov x16, dsys.SYS_CLOSE
+                        svc 0x80
+                    elseif_arch aarch64
                         mov x0, @fd
                         mov x8, lsys.SYS_CLOSE
                         svc 0
@@ -356,7 +389,11 @@ read_file:
                     max_sz = a3
                     max_sz -= buf
                     if max_sz <=u 16 then
-                        if_arch aarch64
+                        if_abi darwin_a64
+                            mov x0, @fd
+                            mov x16, dsys.SYS_CLOSE
+                            svc 0x80
+                        elseif_arch aarch64
                             mov x0, @fd
                             mov x8, lsys.SYS_CLOSE
                             svc 0
@@ -380,7 +417,14 @@ read_file:
                             end
                             a1 = buf
                             a1 += total
-                            if_arch aarch64
+                            if_abi darwin_a64
+                                mov x0, @fd
+                                mov x16, dsys.SYS_READ
+                                svc 0x80
+                                b.cc .hrf_r_ok
+                                neg x0, x0
+                            .hrf_r_ok:
+                            elseif_arch aarch64
                                 mov x0, @fd
                                 mov x8, lsys.SYS_READ
                                 svc 0
@@ -390,7 +434,7 @@ read_file:
                                 syscall
                             end
                             if res0 <s 0 then
-                                a0 = -lsys.EINTR
+                                a0 = -4
                                 if res0 == a0 then
                                     continue
                                 end
@@ -402,7 +446,11 @@ read_file:
                             end
                             total += res0
                         until total == max_sz
-                        if_arch aarch64
+                        if_abi darwin_a64
+                            mov x0, @fd
+                            mov x16, dsys.SYS_CLOSE
+                            svc 0x80
+                        elseif_arch aarch64
                             mov x0, @fd
                             mov x8, lsys.SYS_CLOSE
                             svc 0
@@ -429,7 +477,9 @@ read_file:
                     end
                 end
             end
-            if_arch aarch64
+            if_abi darwin_a64
+                ldr x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
                 ldr x8, [sp, frame.saved_x8]
             elseif_arch x86
             end
@@ -443,13 +493,25 @@ write_file:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
         let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
         frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(saved_x8: u64), align 16
-            if_arch aarch64
+            if_abi darwin_a64
+                str x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
                 str x8, [sp, frame.saved_x8]
             elseif_arch x86
             end
             buf = a1
             len = a2
-            if_arch aarch64
+            if_abi darwin_a64
+                mov x1, x0
+                mov x0, dsys.AT_FDCWD
+                mov x2, dsys.O_WRCREAT
+                mov x3, 0x1a4
+                mov x16, dsys.SYS_OPENAT
+                svc 0x80
+                b.cc .hwf_o_ok
+                neg x0, x0
+            .hwf_o_ok:
+            elseif_arch aarch64
                 mov x1, x0
                 mov x0, lsys.AT_FDCWD
                 mov x2, lsys.O_WRCREAT
@@ -472,7 +534,11 @@ write_file:
                 a1 = buf
                 a2 = len
                 invoke write_fd
-                if_arch aarch64
+                if_abi darwin_a64
+                    mov x0, @fd
+                    mov x16, dsys.SYS_CLOSE
+                    svc 0x80
+                elseif_arch aarch64
                     mov x0, @fd
                     mov x8, lsys.SYS_CLOSE
                     svc 0
@@ -483,7 +549,9 @@ write_file:
                 end
                 res = 1
             end
-            if_arch aarch64
+            if_abi darwin_a64
+                ldr x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
                 ldr x8, [sp, frame.saved_x8]
             elseif_arch x86
             end
