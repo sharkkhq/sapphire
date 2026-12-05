@@ -1,0 +1,160 @@
+// std/macho64_exe.asm — Layer 1: Reusable macOS ARM64 Mach-O 64-bit Executable & Chained-Fixups Templates
+// Dependencies: Layer 0 (std/abi/macho64.asm).
+// Emits 0 bytes on import. Instantiate parameterized `region` templates explicitly at file offset 0 (`org 0x100000000`).
+// Mirrors std/pe64_exe.asm's compile-time byte template philosophy: zero linker, zero C runtime, deterministic UUIDs,
+// and 64-byte headerpad room so `codesign -s -` appends LC_CODE_SIGNATURE cleanly without shifting `_start`.
+
+import "abi/macho64.asm" as mo
+
+// ---- 1. Minimal Zero-Libc macOS ARM64 Mach-O Header (8 load commands: libSystem + dyld + LC_MAIN) ----
+region hdr_minimal(entry, base, text_end, file_end, uuid0=0x676f796b, uuid1=0x34366172, uuid2=0x7261645f, uuid3=0x6e69776d)
+_mo_min_hdr:
+    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+    dword 8, .cmds_end - .cmds_start
+    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+    // Seg 0: __PAGEZERO
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+    qword 0, mo.PAGEZERO_SIZE, 0, 0
+    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+    // Seg 1: __TEXT + __text
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR, file_end - base, 0, file_end - base
+    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+    dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+    // Seg 2: __LINKEDIT (codesign appends LC_CODE_SIGNATURE here)
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (file_end - base), mo.ARM64_PAGE_SIZE, file_end - base, 0
+    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+    dword mo.LC_LOAD_DYLINKER, 32, 12
+    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+
+    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+    dword mo.LC_UUID, mo.UUID_CMD_SIZE
+    dword uuid0, uuid1, uuid2, uuid3
+
+    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+    qword entry - base, 0
+.cmds_end:
+    fill 64, 0
+end
+
+// ---- 2. Metal + libobjc Chained-Fixups Mach-O Header (12 load commands) ----
+region hdr_metal(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, uuid0=0x676f796b, uuid1=0x346d6572, uuid2=0x6174656d, uuid3=0x6e69626c)
+_mo_mtl_hdr:
+    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+    dword 12, .cmds_end - .cmds_start
+    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+    // Seg 0: __PAGEZERO
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+    qword 0, mo.PAGEZERO_SIZE, 0, 0
+    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+    // Seg 1: __TEXT + __text
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR, data_seg - base, 0, data_seg - base
+    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+    dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+    // Seg 2: __DATA (16 KiB GOT page)
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (data_seg - base), mo.ARM64_PAGE_SIZE, data_seg - base, mo.ARM64_PAGE_SIZE
+    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
+
+    // Seg 3: __LINKEDIT
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (linkedit_seg - base), mo.ARM64_PAGE_SIZE, linkedit_seg - base, linkedit_end - linkedit_seg
+    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
+    dword linkedit_seg - base, linkedit_end - linkedit_seg
+
+    dword mo.LC_LOAD_DYLINKER, 32, 12
+    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+    // Ordinal 1: libSystem.B.dylib
+    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+
+    // Ordinal 2: libobjc.A.dylib
+    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x00e40000, 0x00010000
+    byte "/usr/lib/libobjc.A.dylib", 0, 0, 0, 0, 0, 0, 0, 0
+
+    // Ordinal 3: Metal.framework
+    dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x017f0100, 0x00010000
+    byte "/System/Library/Frameworks/Metal.framework/Versions/A/Metal", 0, 0, 0, 0, 0
+
+    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+    dword mo.LC_UUID, mo.UUID_CMD_SIZE
+    dword uuid0, uuid1, uuid2, uuid3
+
+    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+    qword entry - base, 0
+.cmds_end:
+    fill 64, 0
+end
+
+// ---- 3. MetalProcs 6-Slot GOT Page (__DATA) & Matching LC_DYLD_CHAINED_FIXUPS (__LINKEDIT) ----
+region got_metal
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // _MTLCreateSystemDefaultDevice
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // _objc_getClass
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // _sel_registerName
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // _objc_msgSend
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // _objc_autoreleasePoolPush
+    qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // _objc_autoreleasePoolPop
+    align 0x4000
+end
+
+region fixups_metal(base, data_seg, linkedit_seg)
+_mo_cf_mtl:
+    dword 0, .starts - linkedit_seg, .imports - linkedit_seg, .syms - linkedit_seg
+    dword 6, mo.DYLD_CHAINED_IMPORT, 0, 0
+.starts:
+    dword 4, 0, 0, .seg_data - .starts, 0, 0
+.seg_data:
+    dword 24
+    word  mo.ARM64_PAGE_SIZE, mo.DYLD_CHAINED_PTR_64
+    qword data_seg - base
+    dword 0
+    word  1, 0
+.imports:
+    dword 3 | ((.s0 - .syms) << 9)
+    dword 2 | ((.s1 - .syms) << 9)
+    dword 2 | ((.s2 - .syms) << 9)
+    dword 2 | ((.s3 - .syms) << 9)
+    dword 2 | ((.s4 - .syms) << 9)
+    dword 2 | ((.s5 - .syms) << 9)
+.syms:
+    byte 0
+.s0: byte "_MTLCreateSystemDefaultDevice", 0
+.s1: byte "_objc_getClass", 0
+.s2: byte "_sel_registerName", 0
+.s3: byte "_objc_msgSend", 0
+.s4: byte "_objc_autoreleasePoolPush", 0
+.s5: byte "_objc_autoreleasePoolPop", 0
+    align 16
+end

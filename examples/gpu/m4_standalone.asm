@@ -6,8 +6,8 @@
 
 org 0x100000000
 
-import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dsys
+import "std/macho64_exe.asm" as mo_exe
 import "std/gpu/apple/metal_rt.asm" as mtl
 
 // ============================================================================
@@ -39,81 +39,10 @@ shader compute xor_rgba, local=(8, 8, 1)
 end
 
 // ============================================================================
-// Mach-O 64-bit ARM64 Header (12 Load Commands, PIE, Chained Fixups)
+// Mach-O 64-bit ARM64 Header via std/macho64_exe.asm (12 Load Commands, PIE, Chained Fixups)
 // ============================================================================
 mach_hdr:
-    dword mo.MH_MAGIC_64
-    dword mo.CPU_TYPE_ARM64
-    dword mo.CPU_SUBTYPE_ARM64_ALL
-    dword mo.MH_EXECUTE
-    dword 12                    // ncmds
-    dword cmds_end - cmds_start
-    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE
-    dword 0
-
-cmds_start:
-    // Seg 0: __PAGEZERO (72 bytes)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
-    qword 0, mo.PAGEZERO_SIZE, 0, 0
-    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
-
-    // Seg 1: __TEXT + __text (152 bytes)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR, data_seg - mach_hdr, 0, data_seg - mach_hdr
-    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
-    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (_start - mach_hdr), text_end - _start
-    dword _start - mach_hdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
-
-    // Seg 2: __DATA (72 bytes — holds 16 KiB GOT page bound by dyld)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (data_seg - mach_hdr), mo.ARM64_PAGE_SIZE, data_seg - mach_hdr, mo.ARM64_PAGE_SIZE
-    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
-
-    // Seg 3: __LINKEDIT (72 bytes — holds LC_DYLD_CHAINED_FIXUPS; codesign appends LC_CODE_SIGNATURE)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (linkedit_seg - mach_hdr), mo.ARM64_PAGE_SIZE, linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
-
-    // LC_DYLD_CHAINED_FIXUPS (16 bytes)
-    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
-    dword linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
-
-    // LC_LOAD_DYLINKER (32 bytes)
-    dword mo.LC_LOAD_DYLINKER, 32, 12
-    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
-
-    // Dylib ordinal 1: /usr/lib/libSystem.B.dylib (56 bytes)
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
-    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
-
-    // Dylib ordinal 2: /usr/lib/libobjc.A.dylib (56 bytes = 24 + 24 + 8)
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x00e40000, 0x00010000
-    byte "/usr/lib/libobjc.A.dylib", 0, 0, 0, 0, 0, 0, 0, 0
-
-    // Dylib ordinal 3: Metal.framework (88 bytes = 24 + 59 + 5)
-    dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x017f0100, 0x00010000
-    byte "/System/Library/Frameworks/Metal.framework/Versions/A/Metal", 0, 0, 0, 0, 0
-
-    // LC_BUILD_VERSION (24 bytes, macOS 14.0)
-    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
-    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
-
-    // LC_UUID (24 bytes, deterministic)
-    dword mo.LC_UUID, mo.UUID_CMD_SIZE
-    dword 0x676f796b, 0x346d6572, 0x6174656d, 0x6e69626c
-
-    // LC_MAIN (24 bytes)
-    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
-    qword _start - mach_hdr, 0
-
-cmds_end:
-    fill 64, 0                  // headerpad for codesign LC_CODE_SIGNATURE
+    emit mo_exe.hdr_metal(entry=_start, base=mach_hdr, text_end=text_end, data_seg=data_seg, linkedit_seg=linkedit_seg, linkedit_end=linkedit_end)
 
 // ============================================================================
 // Entry Point (_start via LC_MAIN) — Zero C, Direct Metal 4 on Apple M4 GPU!
@@ -238,67 +167,12 @@ text_end:
 align 0x4000
 
 // ============================================================================
-// Segment 2: __DATA — 16 KiB GOT page (bound by dyld as MetalProcs!)
+// Segment 2 (__DATA GOT) & Segment 3 (__LINKEDIT Chained Fixups) via std/macho64_exe.asm
 // ============================================================================
 data_seg:
 got_metal_procs:
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // _MTLCreateSystemDefaultDevice
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // _objc_getClass
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // _sel_registerName
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // _objc_msgSend
-    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // _objc_autoreleasePoolPush
-    qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // _objc_autoreleasePoolPop (end)
-align 0x4000
+    emit mo_exe.got_metal
 
-// ============================================================================
-// Segment 3: __LINKEDIT — LC_DYLD_CHAINED_FIXUPS Payload (DYLD_CHAINED_PTR_64)
-// ============================================================================
 linkedit_seg:
-    // dyld_chained_fixups_header (28 bytes + 4B pad = 32B)
-    dword 0                             // fixups_version = 0
-    dword cf_starts  - linkedit_seg     // starts_offset = 0x20
-    dword cf_imports - linkedit_seg     // imports_offset = 0x50
-    dword cf_syms    - linkedit_seg     // symbols_offset = 0x68
-    dword 6                             // imports_count = 6
-    dword mo.DYLD_CHAINED_IMPORT        // imports_format = 1
-    dword 0                             // symbols_format = 0
-    dword 0                             // align pad
-
-cf_starts:
-    // dyld_chained_starts_in_image (4 segments: __PAGEZERO, __TEXT, __DATA, __LINKEDIT)
-    dword 4
-    dword 0                             // seg 0 (__PAGEZERO): none
-    dword 0                             // seg 1 (__TEXT): none
-    dword cf_seg_data - cf_starts       // seg 2 (__DATA): offset from cf_starts
-    dword 0                             // seg 3 (__LINKEDIT): none
-    dword 0                             // align pad
-
-cf_seg_data:
-    // dyld_chained_starts_in_segment (24 bytes)
-    dword 24                            // size
-    word  mo.ARM64_PAGE_SIZE            // page_size = 0x4000
-    word  mo.DYLD_CHAINED_PTR_64        // pointer_format = 2
-    qword data_seg - mach_hdr           // segment_offset (VM offset from __TEXT)
-    dword 0                             // max_valid_pointer = 0
-    word  1                             // page_count = 1
-    word  0                             // page_start[0] = 0
-
-cf_imports:
-    // dyld_chained_import: lib_ordinal(8) | (weak<<8) | (name_offset<<9)
-    dword 3 | ((sym_mtl_dev - cf_syms) << 9)
-    dword 2 | ((sym_get_cls - cf_syms) << 9)
-    dword 2 | ((sym_sel_reg - cf_syms) << 9)
-    dword 2 | ((sym_msg_snd - cf_syms) << 9)
-    dword 2 | ((sym_ap_push - cf_syms) << 9)
-    dword 2 | ((sym_ap_pop  - cf_syms) << 9)
-
-cf_syms:
-    byte 0
-sym_mtl_dev: byte "_MTLCreateSystemDefaultDevice", 0
-sym_get_cls: byte "_objc_getClass", 0
-sym_sel_reg: byte "_sel_registerName", 0
-sym_msg_snd: byte "_objc_msgSend", 0
-sym_ap_push: byte "_objc_autoreleasePoolPush", 0
-sym_ap_pop:  byte "_objc_autoreleasePoolPop", 0
-align 16
+    emit mo_exe.fixups_metal(base=mach_hdr, data_seg=data_seg, linkedit_seg=linkedit_seg)
 linkedit_end:

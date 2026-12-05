@@ -15,6 +15,7 @@ if_arch x86
 end
 import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dar
+import "std/macho64_exe.asm" as mo_exe
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
     ./kyogre build --target "$tgt" -I "$ROOT" "$TMP/zero_abi.asm" -o "$TMP/zero.bin"
