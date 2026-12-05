@@ -133,7 +133,15 @@ contract metal_gfx_draw_sync
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
-    stack_max 224
+    stack_max 240
+    stack_net 0
+end
+
+contract metal_gfx_draw_instanced_sync
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 240
     stack_net 0
 end
 
@@ -595,10 +603,18 @@ metal_gfx_pipe_create:
 
 // metal_gfx_draw_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*) -> x0=0 / -1
 metal_gfx_draw_sync:
-    frame save x19..x27, x29, x30, locals(pool: u64, stride_tmp: u32), align 16
+    mov x3, 0
+    mov x4, 1
+    // fall through into metal_gfx_draw_instanced_sync
+
+// metal_gfx_draw_instanced_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalBuf* vs_buf0, x4=instance_count) -> x0=0 / -1
+metal_gfx_draw_instanced_sync:
+    frame save x19..x27, x29, x30, locals(pool: u64, stride_tmp: u32, vs_buf0: u64, inst_cnt: u64), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // pipe
         mov x21, x2                     // MetalDrawDesc*
+        str x3, [sp, frame.vs_buf0]
+        str x4, [sp, frame.inst_cnt]
         ldr x22, [x19, mtl.MetalCtx.procs]
 
         ldr x9, [x22, mtl.MetalProcs.autorelease_pool_push]
@@ -804,6 +820,18 @@ metal_gfx_draw_sync:
         ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
         blr x9 // advise:contract mtl.cb_mtl_5
 
+        // Optional VS SSBO buffer @ index 0 (GPU-driven instanced data!)
+        ldr x2, [sp, frame.vs_buf0]
+        cbz x2, .mgd_no_vbuf0
+        mov x0, x26
+        mov x1, x27
+        ldr x2, [x2, mtl.MetalBuf.mtl_buf]
+        mov x3, 0
+        mov x4, 0
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_5
+    .mgd_no_vbuf0:
+
         // Optional VS uniform buffer @ index 4
         ldr x2, [x21, MetalDrawDesc.vs_unif]
         cbz x2, .mgd_no_vu
@@ -857,8 +885,8 @@ metal_gfx_draw_sync:
         blr x9 // advise:contract mtl.cb_mtl_4
     .mgd_no_tex0:
 
-        // [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vcount]
-        adr x0, _gs_sel_draw_prim
+        // [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:vcount instanceCount:inst_cnt]
+        adr x0, _gs_sel_draw_inst
         ldr x9, [x22, mtl.MetalProcs.sel_register_name]
         blr x9 // advise:contract mtl.cb_mtl_1
         mov x1, x0
@@ -866,8 +894,9 @@ metal_gfx_draw_sync:
         mov x2, MTL_PRIM_TRIANGLE
         mov x3, 0
         ldr w4, [x21, MetalDrawDesc.vcount]
+        ldr x5, [sp, frame.inst_cnt]
         ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
-        blr x9 // advise:contract mtl.cb_mtl_5
+        blr x9 // advise:contract cb_gfx_6
 
         // [enc endEncoding], [cb commit], [cb waitUntilCompleted]
         adr x0, _gs_sel_end_enc
@@ -954,6 +983,7 @@ _gs_sel_set_fbuf:  byte "setFragmentBuffer:offset:atIndex:", 0
 _gs_sel_set_ftex:  byte "setFragmentTexture:atIndex:", 0
 _gs_sel_set_fsamp: byte "setFragmentSamplerState:atIndex:", 0
 _gs_sel_draw_prim: byte "drawPrimitives:vertexStart:vertexCount:", 0
+_gs_sel_draw_inst: byte "drawPrimitives:vertexStart:vertexCount:instanceCount:", 0
 _gs_sel_end_enc:   byte "endEncoding", 0
 _gs_sel_commit:    byte "commit", 0
 _gs_sel_wait:      byte "waitUntilCompleted", 0
