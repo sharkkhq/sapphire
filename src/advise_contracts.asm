@@ -3688,7 +3688,7 @@ cc_step_a64_gen:
         let t0 @ abi.t0, t1 @ abi.t1
         let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, ptr @ abi.s4
         assert_distinct cnt, t0
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_reg: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_reg: u64, tmp_sym: u64), align 16
             ccc = a0
             st = mem64[ccc + CCC_ST]
             mnem = mem64[ccc + CCC_MNEM]
@@ -3776,19 +3776,90 @@ cc_step_a64_gen:
                 a1 = t0
                 a2 = 0
                 invoke cstate_define
-                // Update CS_REG_SYM[dst] for adr/mov, otherwise clear
+                // Update CS_REG_SYM[dst] for adr/adrp/add-lo12/mov, otherwise clear
                 t0 = mem64[stack + frame.dst_reg]
                 t1 = ccc
                 t1 += CCC_CUR + advise.CS_REG_SYM
+                a2 = mem64[t1 + t0 * 8]                 // save previous CS_REG_SYM[dst]
                 a0 = 0
                 mem64[t1 + t0 * 8] = a0
                 t0 = mem64[ccc + CCC_NOPS]
+                if t0 == 3 then
+                    // Preserve CS_REG_SYM[dst] across `add Xd, Xd, lo12(sym) | ((sym) & 0xfff)` after `adrp Xd, sym`
+                    if a2 >=u 2 then
+                        mem64[stack + frame.tmp_sym] = a2
+                        a0 = mnem
+                        addr.near @a1, advise.m_add
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            ptr = ops
+                            ptr += a64_enc.AO_SIZE
+                            t0 = mem64[ptr + a64_enc.AO_KIND]
+                            if t0 == a64_enc.AOP_REG then
+                                t0 = mem64[ptr + a64_enc.AO_A]
+                                if t0 == a64_enc.RCLS_X then
+                                    t0 = mem64[ptr + a64_enc.AO_B]
+                                    t1 = mem64[stack + frame.dst_reg]
+                                    if t0 == t1 then
+                                        ptr += a64_enc.AO_SIZE
+                                        t0 = mem64[ptr + a64_enc.AO_KIND]
+                                        if t0 == a64_enc.AOP_IMM then
+                                            a1 = mem64[ptr + a64_enc.AO_E]
+                                            t0 = mem64[a1 + kyogre.EX_KIND]
+                                            if t0 == kyogre.EXPR_RELOC then
+                                                t1 = mem64[a1 + kyogre.EX_OP]
+                                                if t1 == kyogre.RELOC_OP_LO12 then
+                                                    a1 = mem64[a1 + kyogre.EX_A]
+                                                    a0 = st
+                                                    invoke advise.resolve_expr_to_label_sym
+                                                    if r0 >=s 0 then
+                                                        r0 += 2
+                                                        t1 = mem64[stack + frame.tmp_sym]
+                                                        if r0 == t1 then
+                                                            t0 = mem64[stack + frame.dst_reg]
+                                                            t1 = ccc
+                                                            t1 += CCC_CUR + advise.CS_REG_SYM
+                                                            mem64[t1 + t0 * 8] = r0
+                                                        end
+                                                    end
+                                                end
+                                            elseif t0 == kyogre.EXPR_BINARY then
+                                                t1 = mem64[a1 + kyogre.EX_OP]
+                                                if t1 == kyogre.TOK_AMP then
+                                                    a1 = mem64[a1 + kyogre.EX_A]
+                                                    a0 = st
+                                                    invoke advise.resolve_expr_to_label_sym
+                                                    if r0 >=s 0 then
+                                                        r0 += 2
+                                                        t1 = mem64[stack + frame.tmp_sym]
+                                                        if r0 == t1 then
+                                                            t0 = mem64[stack + frame.dst_reg]
+                                                            t1 = ccc
+                                                            t1 += CCC_CUR + advise.CS_REG_SYM
+                                                            mem64[t1 + t0 * 8] = r0
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    goto .cag_pair
+                end
                 if t0 ~= 2 then
                     goto .cag_pair
                 end
                 a0 = mnem
                 addr.near @a1, d_cm_adr
                 invoke sys.streq
+                if r0 == 0 then
+                    a0 = mnem
+                    addr.near @a1, d_cm_adrp
+                    invoke sys.streq
+                end
                 if r0 ~= 0 then
                     ptr = ops
                     ptr += a64_enc.AO_SIZE
@@ -6341,6 +6412,7 @@ d_cx_nodst_tbl:
 
 d_cm_svc:   byte "svc",0
 d_cm_adr:   byte "adr",0
+d_cm_adrp:  byte "adrp",0
 d_cm_br:    byte "br",0
 d_cm_blr:   byte "blr",0
 d_cm_ld1:   byte "ld1",0

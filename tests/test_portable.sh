@@ -734,4 +734,114 @@ if "$KY" check --target aapcs64,aapcs64 "$FIX/strlen.asm" >"$TMP/mat_dup.out" 2>
 fi
 echo "  PASS: matrix check rejected duplicate targets"
 
+echo "=== 18. Wide PC-relative addr / addr.page / addr.far inside portable do...end (#35) ==="
+cat > "$TMP/wide_flat.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+org 0x400000
+contract get_far
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1
+    stack_max 0
+    stack_net 0
+end
+get_far:
+    do
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        addr @r0, far_data + 16
+        addr.page @t0, far_data
+        addr.far @t1, .local_far
+        ret
+    end
+align 0x1000
+fill 0x200000, 0
+.local_far:
+    qword 42
+far_data:
+    qword 0x1122334455667788
+    qword 0x99aabbccddeeff00
+    qword 0xdeadbeefcafebabe
+EOF
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/wide_flat.asm" > "$TMP/wide_chk.out"
+test "$(grep -c '1 proven, 0 violated, 0 unproven, 0 findings' "$TMP/wide_chk.out")" -eq 2
+"$KY" build --target aapcs64 "$TMP/wide_flat.asm" -o "$TMP/wide_a64.bin"
+"$KY" build --target sysv_x64 "$TMP/wide_flat.asm" -o "$TMP/wide_x64.bin"
+head -c 28 "$TMP/wide_a64.bin" > "$TMP/wide_a64_head.bin"
+"$KY" disasm --target aapcs64 --org 0x400000 "$TMP/wide_a64_head.bin" > "$TMP/wide_a64.dis"
+grep -q 'adrp x0, 0x601000' "$TMP/wide_a64.dis"
+grep -q 'add x0, x0, 0x18' "$TMP/wide_a64.dis"
+grep -q 'adrp x9, 0x601000' "$TMP/wide_a64.dis"
+grep -q 'adrp x10, 0x601000' "$TMP/wide_a64.dis"
+
+cat > "$TMP/wide_obj.asm" <<'EOF'
+extern ext_sym
+export load_ext
+if_arch x86
+    bits 64
+end
+region text, alloc, exec, align=16
+load_ext:
+    do
+        let r0 @ abi.ret0
+        addr @r0, ext_sym + 24
+        ret
+    end
+end
+EOF
+"$KY" build --target aapcs64 --emit obj "$TMP/wide_obj.asm" -o "$TMP/wide_a64.o"
+"$KY" build --target sysv_x64 --emit obj "$TMP/wide_obj.asm" -o "$TMP/wide_x64.o"
+readelf -rW "$TMP/wide_a64.o" | grep -q 'R_AARCH64_ADR_PREL_PG_HI21.*ext_sym + 18'
+readelf -rW "$TMP/wide_a64.o" | grep -q 'R_AARCH64_ADD_ABS_LO12_NC.*ext_sym + 18'
+readelf -rW "$TMP/wide_x64.o" | grep -q 'R_X86_64_PC32.*ext_sym'
+
+cat > "$TMP/wide_cb.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+org 0x400000
+contract cb_fn
+    callback
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+struct S
+    fn_p: u64    // advise:callback cb_fn
+end
+contract my_cb
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+my_cb:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        r0 := a0
+        ret
+    end
+contract store_cb
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.t0
+    stack_max 0
+    stack_net 0
+end
+store_cb:
+    do
+        let s @ abi.arg0, t0 @ abi.t0
+        addr @t0, my_cb
+        mem64[s + S.fn_p] = t0
+        ret
+    end
+EOF
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/wide_cb.asm" > "$TMP/wide_cb.out"
+test "$(grep -c '2 proven, 0 violated, 0 unproven, 0 findings' "$TMP/wide_cb.out")" -eq 2
+echo "  PASS: portable addr / addr.page / addr.far verified (>2 MiB flat, ELF64 obj relocs, callback-slot PROVEN on both targets)"
+
 echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B, fwdref & copy-elide tests succeeded!"

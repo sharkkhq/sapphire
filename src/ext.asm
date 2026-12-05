@@ -832,7 +832,7 @@ contract ext_parse_port_at_reg
     stack_net 0
 end
 contract ext_parse_port_addr_near
-    inputs    abi.arg0, abi.arg1, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_net 0
 end
@@ -8259,6 +8259,14 @@ ext_parse_block:
                         goto .err_port_raw
                     end
                     t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 == kyogre.TOK_AT then
+                        // `addr @dst, sym` (±4 GiB PC-relative on A64, ±2 GiB on x86-64)
+                        a0 = ctx
+                        a1 = line
+                        a2 = 1
+                        invoke ext_parse_port_addr_near
+                        goto .stmt_loop
+                    end
                     if t0 ~= kyogre.TOK_DOT then
                         goto .err_port_raw
                     end
@@ -8275,11 +8283,38 @@ ext_parse_block:
                     a0 = mem64[r0 + kyogre.TK_TEXT]
                     addr.near @a1, ext_kw_near
                     invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = ctx
+                        a1 = line
+                        a2 = 0
+                        invoke ext_parse_port_addr_near
+                        goto .stmt_loop
+                    end
+                    a0 = ctx
+                    a1 = 2
+                    invoke ext_peek_tok
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, ext_kw_page
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = ctx
+                        a1 = line
+                        a2 = 2
+                        invoke ext_parse_port_addr_near
+                        goto .stmt_loop
+                    end
+                    a0 = ctx
+                    a1 = 2
+                    invoke ext_peek_tok
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, ext_kw_far
+                    invoke sys.streq
                     if r0 == 0 then
                         goto .err_port_raw
                     end
                     a0 = ctx
                     a1 = line
+                    a2 = 2
                     invoke ext_parse_port_addr_near
                     goto .stmt_loop
                 end
@@ -10434,17 +10469,24 @@ ext_parse_port_at_reg:
         ret
     end
 
-// ext_parse_port_addr_near(a0=ctx, a1=line)
-// `addr.near @d, sym` -> A64 `adr Xd, sym` | x86-64 `lea d, [rel sym]`
+// ext_parse_port_addr_near(a0=ctx, a1=line, a2=mode)
+// mode=0: `addr.near @d, sym`            -> A64 `adr Xd, sym` | x86-64 `lea d, [rel sym]`
+// mode=1: `addr @d, sym`                 -> A64 `adrp Xd, sym; add Xd, Xd, lo12(sym)/(sym&0xfff)` | x86-64 `lea d, [rel sym]`
+// mode=2: `addr.page` / `addr.far @d, sym` -> same wide ±4 GiB lowering as mode=1
 ext_parse_port_addr_near:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
         let ctx @ abi.s0, line @ abi.s1, dst @ abi.s2, sym_e @ abi.s3, insn @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mode: u64, tmp_e: u64), align 16
             ctx = a0
             line = a1
-            a1 = 3
+            mem64[stack + frame.mode] = a2
+            if a2 == 1 then
+                a1 = 1
+            else
+                a1 = 3
+            end
             invoke ext_adv
             a0 = ctx
             a1 = line
@@ -10532,28 +10574,116 @@ ext_parse_port_addr_near:
                 a2 = line
                 invoke ext_emit_stmt
             else
-                // AArch64: adr Xd, sym
-                a0 = ctx
-                addr.near @a1, ext_mn_adr
-                a2 = 2
-                a3 = line
-                invoke ext_alloc_a64
-                insn = r0
-                a0 = insn
-                a0 += a64_enc.AI_OPS
-                a1 = a64_enc.RCLS_X
-                a2 = dst
-                a3 = line
-                invoke ext_aop_reg
-                a0 = insn
-                a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
-                a1 = sym_e
-                a2 = line
-                invoke ext_aop_imm
-                a0 = ctx
-                a1 = insn
-                a2 = line
-                invoke ext_emit_stmt
+                t0 = mem64[stack + frame.mode]
+                if t0 == 0 then
+                    // AArch64 addr.near: adr Xd, sym (±1 MiB)
+                    a0 = ctx
+                    addr.near @a1, ext_mn_adr
+                    a2 = 2
+                    a3 = line
+                    invoke ext_alloc_a64
+                    insn = r0
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS
+                    a1 = a64_enc.RCLS_X
+                    a2 = dst
+                    a3 = line
+                    invoke ext_aop_reg
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+                    a1 = sym_e
+                    a2 = line
+                    invoke ext_aop_imm
+                    a0 = ctx
+                    a1 = insn
+                    a2 = line
+                    invoke ext_emit_stmt
+                else
+                    // AArch64 wide addr / addr.page / addr.far (±4 GiB, preserves flags):
+                    //   1. adrp Xd, sym
+                    //   2. add  Xd, Xd, lo12(sym)   [ELF64 obj]  |  add Xd, Xd, ((sym) & 0xfff)  [flat bin]
+                    a0 = ctx
+                    addr.near @a1, ext_mn_adrp
+                    a2 = 2
+                    a3 = line
+                    invoke ext_alloc_a64
+                    insn = r0
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS
+                    a1 = a64_enc.RCLS_X
+                    a2 = dst
+                    a3 = line
+                    invoke ext_aop_reg
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+                    a1 = sym_e
+                    a2 = line
+                    invoke ext_aop_imm
+                    a0 = ctx
+                    a1 = insn
+                    a2 = line
+                    invoke ext_emit_stmt
+
+                    t0 = mem64[state + kyogre.ST_OUT_FMT]
+                    if t0 == kyogre.FMT_ELF64_OBJ then
+                        a0 = kyogre.EXPR_RELOC
+                        a1 = line
+                        a2 = mem64[ctx + EC_FILE]
+                        invoke expr.make_node
+                        t0 = kyogre.RELOC_OP_LO12
+                        mem64[r0 + kyogre.EX_OP] = t0
+                        mem64[r0 + kyogre.EX_A] = sym_e
+                        mem64[stack + frame.tmp_e] = r0
+                    else
+                        a0 = kyogre.EXPR_INT
+                        a1 = line
+                        a2 = mem64[ctx + EC_FILE]
+                        invoke expr.make_node
+                        t0 = 0xfff
+                        mem64[r0 + kyogre.EX_LO] = t0
+                        t0 = 0
+                        mem64[r0 + kyogre.EX_HI] = t0
+                        mem64[stack + frame.tmp_e] = r0
+                        a0 = kyogre.EXPR_BINARY
+                        a1 = line
+                        a2 = mem64[ctx + EC_FILE]
+                        invoke expr.make_node
+                        t0 = kyogre.TOK_AMP
+                        mem64[r0 + kyogre.EX_OP] = t0
+                        mem64[r0 + kyogre.EX_A] = sym_e
+                        t0 = mem64[stack + frame.tmp_e]
+                        mem64[r0 + kyogre.EX_B] = t0
+                        mem64[stack + frame.tmp_e] = r0
+                    end
+
+                    a0 = ctx
+                    addr.near @a1, ext_mn_add
+                    a2 = 3
+                    a3 = line
+                    invoke ext_alloc_a64
+                    insn = r0
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS
+                    a1 = a64_enc.RCLS_X
+                    a2 = dst
+                    a3 = line
+                    invoke ext_aop_reg
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+                    a1 = a64_enc.RCLS_X
+                    a2 = dst
+                    a3 = line
+                    invoke ext_aop_reg
+                    a0 = insn
+                    a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE * 2
+                    a1 = mem64[stack + frame.tmp_e]
+                    a2 = line
+                    invoke ext_aop_imm
+                    a0 = ctx
+                    a1 = insn
+                    a2 = line
+                    invoke ext_emit_stmt
+                end
             end
             goto .an_ret
         .an_err_comma:
@@ -10907,6 +11037,8 @@ ext_kw_if_abi:   byte "if_abi", 0
 ext_kw_eif_abi:  byte "elseif_abi", 0
 ext_kw_addr:     byte "addr", 0
 ext_kw_near:     byte "near", 0
+ext_kw_page:     byte "page", 0
+ext_kw_far:      byte "far", 0
 ext_kw_addr_stack:      byte "addr_stack", 0
 ext_kw_tail_invoke:     byte "tail_invoke", 0
 ext_kw_invoke_ind:      byte "invoke_ind", 0
@@ -11006,6 +11138,7 @@ ext_mn_ble:   byte "b.le", 0
 ext_mn_blt:   byte "b.lt", 0
 ext_mn_lea:   byte "lea", 0
 ext_mn_adr:   byte "adr", 0
+ext_mn_adrp:  byte "adrp", 0
 ext_mn_blr:   byte "blr", 0
 ext_mn_br:    byte "br", 0
 
