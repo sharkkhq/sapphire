@@ -102,6 +102,13 @@ EOF
     "$TMP/m4_cube" "$TMP/m4_cube.ppm"
     test "$(wc -c < "$TMP/m4_cube.ppm" | tr -d ' ')" -eq 196623
 
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_hw_tex_pbr.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_tex_pbr.asm -o "$TMP/m4_tex_pbr"
+    codesign -s - -f --timestamp=none -i org.kyogre.m4pbr "$TMP/m4_tex_pbr" >/dev/null 2>&1
+    chmod +x "$TMP/m4_tex_pbr"
+    "$TMP/m4_tex_pbr" "$TMP/m4_tex_pbr.ppm"
+    test "$(wc -c < "$TMP/m4_tex_pbr.ppm" | tr -d ' ')" -eq 196623
+
     echo "=== 6. Live Apple M4 GPU Aquarium Benchmark (6 Assembly-Time --gpu apple_msl Shaders @ 640x360) ==="
     ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium.asm >/dev/null
     ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium.asm -o "$TMP/m4_aquarium.bin"
