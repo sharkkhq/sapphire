@@ -1669,6 +1669,8 @@ parse_open_save:
                                 t0 = mem64[state + kyogre.ST_ABI]
                                 if t0 == kyogre.ABI_AAPCS64 then
                                     a0 = kyogre.ABI_SYSV_X64
+                                elseif t0 == kyogre.ABI_DARWIN_A64 then
+                                    a0 = kyogre.ABI_SYSV_X64
                                 else
                                     a0 = kyogre.ABI_AAPCS64
                                 end
@@ -1678,6 +1680,8 @@ parse_open_save:
                                     a2 = a1
                                     t0 = mem64[state + kyogre.ST_ABI]
                                     if t0 == kyogre.ABI_AAPCS64 then
+                                        a0 = kyogre.ABI_SYSV_X64
+                                    elseif t0 == kyogre.ABI_DARWIN_A64 then
                                         a0 = kyogre.ABI_SYSV_X64
                                     else
                                         a0 = kyogre.ABI_AAPCS64
@@ -1689,6 +1693,8 @@ parse_open_save:
                                         a4 = mem64[r0 + core_abi.PIN_NAME]
                                         t0 = mem64[state + kyogre.ST_ABI]
                                         if t0 == kyogre.ABI_AAPCS64 then
+                                            a5 = kyogre.ABI_SYSV_X64
+                                        elseif t0 == kyogre.ABI_DARWIN_A64 then
                                             a5 = kyogre.ABI_SYSV_X64
                                         else
                                             a5 = kyogre.ABI_AAPCS64

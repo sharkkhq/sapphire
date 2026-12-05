@@ -1146,12 +1146,14 @@ ext_parse_elig_reg:
         ret
     end
 
-// ext_other_port_abi() -> r0 = counterpart portable ABI (sysv_x64 <-> aapcs64)
+// ext_other_port_abi() -> r0 = counterpart portable ABI (sysv_x64 <-> aapcs64/darwin_a64)
 ext_other_port_abi:
     do
         let t0 @ abi.t0, r0 @ abi.ret0
         t0 = mem64[state + kyogre.ST_ABI]
         if t0 == kyogre.ABI_AAPCS64 then
+            r0 = kyogre.ABI_SYSV_X64
+        elseif t0 == kyogre.ABI_DARWIN_A64 then
             r0 = kyogre.ABI_SYSV_X64
         else
             r0 = kyogre.ABI_AAPCS64
@@ -1342,6 +1344,9 @@ ext_al_role_bit:
             end
             t0 = mem64[state + kyogre.ST_ABI]
             if t0 == kyogre.ABI_AAPCS64 then
+                goto .arb_a64
+            elseif t0 == kyogre.ABI_DARWIN_A64 then
+            .arb_a64:
                 if r0 == 0 then
                     if r1 == 7 then
                         r0 = 0
@@ -9051,7 +9056,12 @@ ext_parse_block:
                     a0 = ctx
                     a1 = 0
                     a2 = line
-                    a3 = EXT_PORT_MASK
+                    t0 = mem64[state + kyogre.ST_ABI]
+                    if t0 == kyogre.ABI_DARWIN_A64 then
+                        a3 = (1 << kyogre.ABI_DARWIN_A64) | (1 << kyogre.ABI_SYSV_X64)
+                    else
+                        a3 = EXT_PORT_MASK
+                    end
                     invoke ext_parse_native_arm
                     a0 = ctx
                     invoke ext_al_clear
@@ -9064,7 +9074,12 @@ ext_parse_block:
                     a0 = ctx
                     a1 = 1
                     a2 = line
-                    a3 = EXT_PORT_MASK
+                    t0 = mem64[state + kyogre.ST_ABI]
+                    if t0 == kyogre.ABI_DARWIN_A64 then
+                        a3 = (1 << kyogre.ABI_DARWIN_A64) | (1 << kyogre.ABI_SYSV_X64)
+                    else
+                        a3 = EXT_PORT_MASK
+                    end
                     invoke ext_parse_native_arm
                     a0 = ctx
                     invoke ext_al_clear
@@ -9519,16 +9534,18 @@ parse_do_block:
             if is_port ~= 0 then
                 t0 = mem64[state + kyogre.ST_ABI]
                 if t0 ~= kyogre.ABI_AAPCS64 then
-                    if t0 ~= kyogre.ABI_SYSV_X64 then
-                        a0 = mem64[args + PDOA_FILE]
-                        a1 = do_line
-                        addr.near @a2, ext_m_port_abi
-                        invoke sys.diag_err
-                        a0 = mem64[args + PDOA_TOKS]
-                        a1 = mem64[args + PDOA_NTOKS]
-                        a2 = mem64[args + PDOA_POS_PTR]
-                        invoke core.skip_eol
-                        goto .ret
+                    if t0 ~= kyogre.ABI_DARWIN_A64 then
+                        if t0 ~= kyogre.ABI_SYSV_X64 then
+                            a0 = mem64[args + PDOA_FILE]
+                            a1 = do_line
+                            addr.near @a2, ext_m_port_abi
+                            invoke sys.diag_err
+                            a0 = mem64[args + PDOA_TOKS]
+                            a1 = mem64[args + PDOA_NTOKS]
+                            a2 = mem64[args + PDOA_POS_PTR]
+                            invoke core.skip_eol
+                            goto .ret
+                        end
                     end
                 end
             end
@@ -10269,6 +10286,9 @@ ext_resolve_at_line:
                 t0 = mem64[ctx + EC_AT_ABI]
                 if t0 ~= 0 then
                     if t0 == kyogre.ABI_AAPCS64 then
+                        goto .ral_a64
+                    elseif t0 == kyogre.ABI_DARWIN_A64 then
+                    .ral_a64:
                         if a1 ~= 0 then
                             addr.near @a3, ext_a64_w_tbl
                         else
@@ -10504,14 +10524,24 @@ ext_eval_native_arm_mask:
                 addr.near @a1, ext_kw_aarch64
                 invoke sys.strcaseeq
                 if r0 ~= 0 then
-                    r0 = 1 << kyogre.ABI_AAPCS64
+                    t0 = mem64[state + kyogre.ST_ABI]
+                    if t0 == kyogre.ABI_DARWIN_A64 then
+                        r0 = 1 << kyogre.ABI_DARWIN_A64
+                    else
+                        r0 = 1 << kyogre.ABI_AAPCS64
+                    end
                     goto .done
                 end
                 a0 = txt
                 addr.near @a1, ext_kw_arm64
                 invoke sys.strcaseeq
                 if r0 ~= 0 then
-                    r0 = 1 << kyogre.ABI_AAPCS64
+                    t0 = mem64[state + kyogre.ST_ABI]
+                    if t0 == kyogre.ABI_DARWIN_A64 then
+                        r0 = 1 << kyogre.ABI_DARWIN_A64
+                    else
+                        r0 = 1 << kyogre.ABI_AAPCS64
+                    end
                     goto .done
                 end
                 a0 = txt
@@ -10544,16 +10574,30 @@ ext_eval_native_arm_mask:
                     r0 = 0
                     if t1 == kyogre.ABI_AAPCS64 then
                         r0 = 1 << kyogre.ABI_AAPCS64
+                    elseif t1 == kyogre.ABI_DARWIN_A64 then
+                        r0 = 1 << kyogre.ABI_DARWIN_A64
                     elseif t1 == kyogre.ABI_SYSV_X64 then
                         r0 = 1 << kyogre.ABI_SYSV_X64
                     end
+                    t0 = mem64[state + kyogre.ST_ABI]
+                    if t0 == kyogre.ABI_DARWIN_A64 then
+                        t1 = (1 << kyogre.ABI_DARWIN_A64) | (1 << kyogre.ABI_SYSV_X64)
+                    else
+                        t1 = EXT_PORT_MASK
+                    end
+                    r0 &= t1
                     goto .done
                 end
                 t0 = r0
                 t0 -= 10
                 addr.near @a1, .enam_fam
                 r0:32 = mem8[a1 + t0]
-                t1 = EXT_PORT_MASK
+                t0 = mem64[state + kyogre.ST_ABI]
+                if t0 == kyogre.ABI_DARWIN_A64 then
+                    t1 = (1 << kyogre.ABI_DARWIN_A64) | (1 << kyogre.ABI_SYSV_X64)
+                else
+                    t1 = EXT_PORT_MASK
+                end
                 r0 &= t1
                 goto .done
             end
@@ -10615,6 +10659,9 @@ ext_dry_run_native_line:
             t0 = 0
             mem64[stack + frame.lpos] = t0
             if tabi == kyogre.ABI_AAPCS64 then
+                goto .dr_a64
+            elseif tabi == kyogre.ABI_DARWIN_A64 then
+            .dr_a64:
                 a0 = lbuf
                 a1 = lntoks
                 addr_stack @a2, frame.lpos
@@ -10660,6 +10707,9 @@ ext_parse_native_arm:
             t0 = mem64[state + kyogre.ST_ABI]
             if t0 == kyogre.ABI_AAPCS64 then
                 t1 = 1 << kyogre.ABI_AAPCS64
+                a0 = kyogre.ABI_SYSV_X64
+            elseif t0 == kyogre.ABI_DARWIN_A64 then
+                t1 = 1 << kyogre.ABI_DARWIN_A64
                 a0 = kyogre.ABI_SYSV_X64
             else
                 t1 = 1 << kyogre.ABI_SYSV_X64
@@ -11165,7 +11215,7 @@ ext_parse_native_arm:
             if t0 ~= 0 then
                 a0 = ctx
                 a1 = line
-                t1 = 1 << kyogre.ABI_AAPCS64
+                t1 = (1 << kyogre.ABI_AAPCS64) | (1 << kyogre.ABI_DARWIN_A64)
                 t0 &= t1
                 if t0 ~= 0 then
                     addr.near @a2, ext_m_na_nonex_a64
