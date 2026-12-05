@@ -227,6 +227,12 @@ EOF
     codesign -s - -f --timestamp=none -i org.kyogre.m4win "$TMP/m4_window_standalone" >/dev/null 2>&1
     chmod +x "$TMP/m4_window_standalone"
     "$TMP/m4_window_standalone"
+
+    echo "=== 9. Live Direct IOKit -> AGXAcceleratorG16G Kernel Driver Probe (Zero-C, Zero-Metal Mach-O) ==="
+    ./kyogre build --target darwin_a64 examples/gpu/m4_iokit_agx_probe.asm -o "$TMP/m4_iokit_agx"
+    codesign -s - -f --timestamp=none -i org.kyogre.iokit "$TMP/m4_iokit_agx" >/dev/null 2>&1
+    chmod +x "$TMP/m4_iokit_agx"
+    "$TMP/m4_iokit_agx"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi

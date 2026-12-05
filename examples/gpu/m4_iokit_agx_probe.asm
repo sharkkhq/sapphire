@@ -1,0 +1,252 @@
+// examples/gpu/m4_iokit_agx_probe.asm — ZERO-C, ZERO-METAL Direct IOKit -> AGXAcceleratorG16G Kernel Probe!
+// Built with ONLY `./kyogre build --target darwin_a64` + `codesign -s -` (NO clang, NO ld, NO Metal, NO libc!).
+// Directly binds IOKit.framework via LC_DYLD_CHAINED_FIXUPS, opens AGXAcceleratorG16G (type=0x100005),
+// executes safe read-only G16G config getters (sel=2 536B + sel=256 152B verified via tools/m4_iokit_trace.c),
+// validates non-zero kernel responses, closes cleanly, and exits 0.
+
+org 0x100000000
+
+import "std/abi/macho64.asm" as mo
+import "std/abi/darwin.asm" as dar
+import "std/gpu/apple/agx.asm" as agx
+
+// ============================================================================
+// Mach-O 64-bit ARM64 Header (11 Load Commands, PIE, IOKit Chained Fixups)
+// ============================================================================
+mach_hdr:
+    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+    dword 11, cmds_end - cmds_start
+    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+
+cmds_start:
+    // Seg 0: __PAGEZERO
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+    qword 0, mo.PAGEZERO_SIZE, 0, 0
+    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+    // Seg 1: __TEXT + __text
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR, data_seg - mach_hdr, 0, data_seg - mach_hdr
+    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (_start - mach_hdr), text_end - _start
+    dword _start - mach_hdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+    // Seg 2: __DATA (16 KiB GOT page)
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (data_seg - mach_hdr), mo.ARM64_PAGE_SIZE, data_seg - mach_hdr, mo.ARM64_PAGE_SIZE
+    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
+
+    // Seg 3: __LINKEDIT
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (linkedit_seg - mach_hdr), mo.ARM64_PAGE_SIZE, linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
+    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+    // LC_DYLD_CHAINED_FIXUPS
+    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
+    dword linkedit_seg - mach_hdr, linkedit_end - linkedit_seg
+
+    // LC_LOAD_DYLINKER
+    dword mo.LC_LOAD_DYLINKER, 32, 12
+    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+    // Ordinal 1: libSystem.B.dylib (56B = 24 + 26 + 6)
+    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+
+    // Ordinal 2: IOKit.framework (88B = 24 + 59 + 5)
+    dword mo.LC_LOAD_DYLIB, 88, 24, 2, 0x01130000, 0x00010000
+    byte "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit", 0, 0, 0, 0, 0
+
+    // LC_BUILD_VERSION
+    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+    // LC_UUID
+    dword mo.LC_UUID, mo.UUID_CMD_SIZE
+    dword 0x676f796b, 0x6b6f6965, 0x78676174, 0x36316734
+
+    // LC_MAIN
+    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+    qword _start - mach_hdr, 0
+
+cmds_end:
+    fill 64, 0
+
+// ============================================================================
+// Entry Point — Direct Pure-Assembly IOKit -> AGXAcceleratorG16G Kernel Query
+// ============================================================================
+align 4
+_start:
+    frame save x19..x23, x29, x30, locals(conn: u32, _p0: u32, out_sz: u64, cfg_buf: u8[544], ext_buf: u8[160]), align 16
+        adrp x19, got_iokit             // x19 = GOT base
+
+        // 1. dict = IOServiceMatching("AGXAcceleratorG16G")
+        adr x0, s_agx_cls
+        ldr x9, [x19, 8]                // IOServiceMatching
+        blr x9
+        cbz x0, .fail
+
+        // 2. svc = IOServiceGetMatchingService(kIOMainPortDefault=0, dict)
+        mov x1, x0
+        mov x0, 0
+        ldr x9, [x19, 16]               // IOServiceGetMatchingService
+        blr x9
+        cbz w0, .fail
+        mov w20, w0                     // w20 = io_service_t svc
+
+        // 3. IOServiceOpen(svc, *mach_task_self_, AGX_UC_DEVICE_METAL=0x100005, &conn)
+        ldr x9, [x19, 0]                // &_mach_task_self_
+        ldr w1, [x9]                    // mach_task_self()
+        mov w0, w20
+        movz w2, 0x0005
+        movk w2, 0x0010, lsl 16         // agx.AGX_UC_DEVICE_METAL (0x100005)
+        add x3, sp, frame.conn
+        ldr x9, [x19, 24]               // IOServiceOpen
+        blr x9
+        cbnz w0, .fail_rel_svc
+        ldr w21, [sp, frame.conn]       // w21 = io_connect_t conn
+        cbz w21, .fail_rel_svc
+
+        // 4. Safe read-only getter #1: AGX_SEL_GET_CONFIG (sel=2, out=536B)
+        mov x9, 536
+        str x9, [sp, frame.out_sz]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_GET_CONFIG
+        mov x2, 0
+        mov x3, 0
+        add x4, sp, frame.cfg_buf
+        add x5, sp, frame.out_sz
+        ldr x9, [x19, 48]               // IOConnectCallStructMethod
+        blr x9
+        cbnz w0, .fail_close
+        ldr x9, [sp, frame.out_sz]
+        cmp x9, 536
+        b.ne .fail_close
+
+        // Verify kernel returned non-zero G16G config data
+        add x9, sp, frame.cfg_buf
+        mov x10, 0
+        mov x11, 0
+    .sum_cfg:
+        ldr x12, [x9, x10]
+        orr x11, x11, x12
+        add x10, x10, 8
+        cmp x10, 536
+        b.lt .sum_cfg
+        cbz x11, .fail_close
+
+        // 5. Safe read-only getter #2: AGX_SEL_G16_EXT256 (sel=256, out=152B)
+        mov x9, 152
+        str x9, [sp, frame.out_sz]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_G16_EXT256
+        mov x2, 0
+        mov x3, 0
+        add x4, sp, frame.ext_buf
+        add x5, sp, frame.out_sz
+        ldr x9, [x19, 48]               // IOConnectCallStructMethod
+        blr x9
+        cbnz w0, .fail_close
+        ldr x9, [sp, frame.out_sz]
+        cmp x9, 152
+        b.ne .fail_close
+
+        // 6. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc)
+        mov w0, w21
+        ldr x9, [x19, 32]               // IOServiceClose
+        blr x9
+        mov w0, w20
+        ldr x9, [x19, 40]               // IOObjectRelease
+        blr x9
+
+        mov x0, 1
+        adr x1, s_pass
+        mov x2, s_pass_end - s_pass
+        mov x16, dar.SYS_WRITE
+        svc 0x80
+        mov x0, 0
+        mov x16, dar.SYS_EXIT
+        svc 0x80
+
+    .fail_close:
+        mov w0, w21
+        ldr x9, [x19, 32]
+        blr x9
+    .fail_rel_svc:
+        mov w0, w20
+        ldr x9, [x19, 40]
+        blr x9
+    .fail:
+        mov x0, 2
+        adr x1, s_fail
+        mov x2, s_fail_end - s_fail
+        mov x16, dar.SYS_WRITE
+        svc 0x80
+        mov x0, 1
+        mov x16, dar.SYS_EXIT
+        svc 0x80
+    end
+    ret
+
+s_agx_cls: byte "AGXAcceleratorG16G", 0
+s_pass:    byte "PASS: Zero-C pure-Kyogre Mach-O queried AGXAcceleratorG16G kernel driver directly via IOKit (536B config + 152B G16G ext)!\n"
+s_pass_end:
+s_fail:    byte "FAIL: Direct IOKit AGXAcceleratorG16G query failed!\n"
+s_fail_end:
+
+text_end:
+align 0x4000
+
+// ============================================================================
+// Segment 2: __DATA — IOKit GOT (7 slots)
+// ============================================================================
+data_seg:
+got_iokit:
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 0   // +0  _mach_task_self_
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 1   // +8  _IOServiceMatching
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 2   // +16 _IOServiceGetMatchingService
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // +24 _IOServiceOpen
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // +32 _IOServiceClose
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // +40 _IOObjectRelease
+    qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6   // +48 _IOConnectCallStructMethod
+align 0x4000
+
+// ============================================================================
+// Segment 3: __LINKEDIT — LC_DYLD_CHAINED_FIXUPS
+// ============================================================================
+linkedit_seg:
+    dword 0, cf_starts - linkedit_seg, cf_imports - linkedit_seg, cf_syms - linkedit_seg
+    dword 7, mo.DYLD_CHAINED_IMPORT, 0, 0
+cf_starts:
+    dword 4, 0, 0, cf_seg_data - cf_starts, 0, 0
+cf_seg_data:
+    dword 24
+    word  mo.ARM64_PAGE_SIZE, mo.DYLD_CHAINED_PTR_64
+    qword data_seg - mach_hdr
+    dword 0
+    word  1, 0
+cf_imports:
+    dword 1 | ((sym_task - cf_syms) << 9)
+    dword 2 | ((sym_match - cf_syms) << 9)
+    dword 2 | ((sym_getsvc - cf_syms) << 9)
+    dword 2 | ((sym_open - cf_syms) << 9)
+    dword 2 | ((sym_close - cf_syms) << 9)
+    dword 2 | ((sym_rel - cf_syms) << 9)
+    dword 2 | ((sym_struct - cf_syms) << 9)
+cf_syms:
+    byte 0
+sym_task:   byte "_mach_task_self_", 0
+sym_match:  byte "_IOServiceMatching", 0
+sym_getsvc: byte "_IOServiceGetMatchingService", 0
+sym_open:   byte "_IOServiceOpen", 0
+sym_close:  byte "_IOServiceClose", 0
+sym_rel:    byte "_IOObjectRelease", 0
+sym_struct: byte "_IOConnectCallStructMethod", 0
+align 16
+linkedit_end:
