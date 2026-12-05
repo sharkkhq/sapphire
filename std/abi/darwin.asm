@@ -128,3 +128,44 @@ assert DarwinProcs.objc_msg_send == 16
 assert DarwinProcs.objc_msg_send_stret == 24
 assert DarwinProcs.cg_image_create == 80
 assert DarwinProcs.default_run_loop_mode == 104
+
+// ---- Darwin / XNU BSD Syscall Numbers (AArch64: x16 = num, svc #0x80; carry flag C=1 -> errno in x0) ----
+SYS_EXIT        = 1
+SYS_READ        = 3
+SYS_WRITE       = 4
+SYS_OPEN        = 5
+SYS_CLOSE       = 6
+SYS_GETPID      = 20
+SYS_ACCESS      = 33
+SYS_MPROTECT    = 74
+SYS_FCNTL       = 92
+SYS_MMAP        = 197
+SYS_PROC_INFO   = 336
+SYS_OPENAT      = 463
+SYS_FACCESSAT   = 466
+
+// ---- Darwin BSD open/openat/fcntl/mmap/proc_info Constants ----
+AT_FDCWD        = -2
+O_RDONLY        = 0x0000
+O_WRONLY        = 0x0001
+O_RDWR          = 0x0002
+O_CREAT         = 0x0200
+O_TRUNC         = 0x0400
+O_WRCREAT       = O_WRONLY | O_CREAT | O_TRUNC  // 0x0601
+
+F_GETPATH       = 50
+
+PROT_NONE       = 0
+PROT_READ       = 1
+PROT_WRITE      = 2
+PROT_EXEC       = 4
+
+MAP_SHARED      = 0x0001
+MAP_PRIVATE     = 0x0002
+MAP_FIXED       = 0x0010
+MAP_ANON        = 0x1000
+MAP_PRIV_ANON   = MAP_PRIVATE | MAP_ANON        // 0x1002
+
+PROC_INFO_CALL_PIDINFO = 2
+PROC_PIDPATHINFO       = 11
+
