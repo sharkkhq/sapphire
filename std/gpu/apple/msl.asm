@@ -1270,6 +1270,114 @@ msl_lower_op:
                 goto .op_done
             end
 
+            // DDX (56) / DDY (57): Apple Silicon 32-lane SIMD quad shuffle derivatives
+            if op_s == shir.SH_OP_DDX then
+                goto .op_ddxy
+            end
+            if op_s == shir.SH_OP_DDY then
+            .op_ddxy:
+                mb = mb_s
+                addr.near @a1, .s_dd_pre
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = s0_s
+                invoke msl_put_freg
+                mb = mb_s
+                if op_s == shir.SH_OP_DDX then
+                    addr.near @a1, .s_ddx_mid
+                else
+                    addr.near @a1, .s_ddy_mid
+                end
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = dst_s
+                invoke msl_put_reg
+                mb = mb_s
+                if op_s == shir.SH_OP_DDX then
+                    addr.near @a1, .s_ddx_end
+                else
+                    addr.near @a1, .s_ddy_end
+                end
+                invoke msl_put_cstr
+                r0 = 0
+                goto .op_done
+            end
+
+            // ATOMIC_ADD_F32 (71): CAS loop over device atomic_uint
+            if op_s == shir.SH_OP_ATOMIC_ADD_F32 then
+                mb = mb_s
+                addr.near @a1, .s_atf_pre
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = mem64[stack + frame.imm]
+                invoke msl_put_u32
+                mb = mb_s
+                a1 = '['
+                invoke msl_put_ch
+                mb = mb_s
+                a1 = s0_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_atf_mid
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = s1_s
+                invoke msl_put_freg
+                mb = mb_s
+                addr.near @a1, .s_atf_end
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = dst_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_atf_fin
+                invoke msl_put_cstr
+                r0 = 0
+                goto .op_done
+            end
+
+            // ATOMIC_CAS_U32 (72): buf=(imm>>8)&0xff, expected=s1, desired=imm&0xff
+            if op_s == shir.SH_OP_ATOMIC_CAS_U32 then
+                mb = mb_s
+                addr.near @a1, .s_cas_pre
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = s1_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_cas_m1
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = mem64[stack + frame.imm]
+                a1 >>= 8
+                a1 &= 0xff
+                invoke msl_put_u32
+                mb = mb_s
+                a1 = '['
+                invoke msl_put_ch
+                mb = mb_s
+                a1 = s0_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_cas_m2
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = mem64[stack + frame.imm]
+                a1 &= 0xff
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_cas_m3
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = dst_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_cas_fin
+                invoke msl_put_cstr
+                r0 = 0
+                goto .op_done
+            end
+
             r0 = -1
         .op_done:
         end
@@ -1314,8 +1422,8 @@ msl_lower_op:
 .s_eq_fexp2: byte "=as_type<uint>(exp2(", 0
 .s_eq_flog2: byte "=as_type<uint>(log2(", 0
 .s_eq_ffract: byte "=as_type<uint>(fract(", 0
-.s_eq_fsint: byte "=as_type<uint>(sin(6.2831853f*", 0
-.s_eq_fcost: byte "=as_type<uint>(cos(6.2831853f*", 0
+.s_eq_fsint: byte "=as_type<uint>(sinpi(2.0f*", 0
+.s_eq_fcost: byte "=as_type<uint>(cospi(2.0f*", 0
 .s_u2f:      byte "=as_type<uint>(float(", 0
 .s_f2u:      byte "=uint(", 0
 .s_s2f:      byte "=as_type<uint>(float(as_type<int>(", 0
@@ -1340,6 +1448,20 @@ msl_lower_op:
 .s_f16_hi:   byte ").y));\n", 0
 .s_pack16:   byte "=as_type<uint>(half2(", 0
 .s_cmp_end:  byte ")?1u:0u;\n", 0
+.s_dd_pre:   byte "{float _v=", 0
+.s_ddx_mid:  byte ";float _p=simd_shuffle_xor(_v,(ushort)1);", 0
+.s_ddy_mid:  byte ";float _p=simd_shuffle_xor(_v,_lx);", 0
+.s_ddx_end:  byte "=as_type<uint>((lid.x&1u)?(_v-_p):(_p-_v));}\n", 0
+.s_ddy_end:  byte "=as_type<uint>((lid.y&1u)?(_v-_p):(_p-_v));}\n", 0
+.s_atf_pre:  byte "{device atomic_uint*_a=(device atomic_uint*)&buf", 0
+.s_atf_mid:  byte ">>2];uint _o=atomic_load_explicit(_a,memory_order_relaxed);while(!atomic_compare_exchange_weak_explicit(_a,&_o,as_type<uint>(as_type<float>(_o)+", 0
+.s_atf_end:  byte "),memory_order_relaxed,memory_order_relaxed)){}", 0
+.s_atf_fin:  byte "=_o;}\n", 0
+.s_cas_pre:  byte "{uint _e=", 0
+.s_cas_m1:   byte ";uint _x=_e;while(!atomic_compare_exchange_weak_explicit((device atomic_uint*)&buf", 0
+.s_cas_m2:   byte ">>2],&_e,", 0
+.s_cas_m3:   byte ",memory_order_relaxed,memory_order_relaxed)&&_e==_x){}", 0
+.s_cas_fin:  byte "=_e;}\n", 0
 
 align 4
 // msl_lower_shader_ir(arg0=ShaderIr*, arg1=out_buf*, arg2=out_cap, arg3=ShaderArtifact*) -> ret0=0 / neg err
@@ -1409,6 +1531,23 @@ msl_lower_shader_ir:
                             max_v = a2
                         end
                     end
+                    // 3rd vreg operand encoded in imm32 for FMA, FNMA, SELECT, ATOMIC_CAS_U32
+                    if a1 == shir.SH_OP_FMA then
+                        goto .p0_imm_vreg
+                    elseif a1 == shir.SH_OP_FNMA then
+                        goto .p0_imm_vreg
+                    elseif a1 == shir.SH_OP_SELECT then
+                        goto .p0_imm_vreg
+                    elseif a1 == shir.SH_OP_ATOMIC_CAS_U32 then
+                    .p0_imm_vreg:
+                        a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
+                        a2 &= 0xff
+                        if a2 <u shir.VREG_MAX then
+                            if a2 >u max_v then
+                                max_v = a2
+                            end
+                        end
+                    end
                 end
                 idx += 1
             end
@@ -1418,7 +1557,7 @@ msl_lower_shader_ir:
             addr.near @a1, .s_hdr
             invoke msl_put_cstr
 
-            // Declare virtual register array: uint r[max_v+1];
+            // Declare virtual register array: uint r[max_v+1]; const ushort _lx=<local_x>;
             addr_stack @a0, frame.mb
             addr.near @a1, .s_rdecl
             invoke msl_put_cstr
@@ -1428,6 +1567,18 @@ msl_lower_shader_ir:
             invoke msl_put_u32
             addr_stack @a0, frame.mb
             addr.near @a1, .s_rdecl_end
+            invoke msl_put_cstr
+            addr_stack @a0, frame.mb
+            addr.near @a1, .s_lx_decl
+            invoke msl_put_cstr
+            addr_stack @a0, frame.mb
+            a1:32 = mem32[ir + shir.ShaderIr.local_x]
+            if a1:32 == 0 then
+                a1 = 8
+            end
+            invoke msl_put_u32
+            addr_stack @a0, frame.mb
+            addr.near @a1, .s_lx_end
             invoke msl_put_cstr
 
             // Optional threadgroup shared memory
@@ -1514,6 +1665,8 @@ msl_lower_shader_ir:
     byte "  uint3 gid [[thread_position_in_grid]]){\n", 0
 .s_rdecl:     byte "uint r[", 0
 .s_rdecl_end: byte "];\n", 0
+.s_lx_decl:   byte "const ushort _lx=", 0
+.s_lx_end:    byte ";\n", 0
 .s_lds_decl:  byte "threadgroup uint lds[", 0
 .s_footer:    byte "}\n", 0
 

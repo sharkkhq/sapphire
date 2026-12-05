@@ -49,9 +49,19 @@ AGX_G13_OP_DEV_LOAD     = 0x05          // device_load
 AGX_G13_OP_DEV_STORE    = 0x45          // device_store
 AGX_G13_OP_BARRIER      = 0x0068        // threadgroup_barrier
 
-// G16G B0 (M4, usc_gen=3 — empirically observed in AGXMetalG16G_B0 __TEXT,__text)
+// G16G B0 (M4, usc_gen=3 — empirically observed via MTLBinaryArchive AGXMetalG16G_B0 diffs)
 AGX_G16_INSN_NOP16      = 0x0006        // 16-bit NOP used for 64-byte entry alignment padding
 AGX_G16_INSN_STOP32     = 0x0000000e    // 32-bit shader terminator observed at entry stub & end
+AGX_G16_OP_BARRIER      = 0x07          // 6-byte threadgroup_barrier (07 04 54 61 09 00)
+AGX_G16_OP_FALU32       = 0x09          // 6/8-byte f32 ALU (fadd32 / ffma32)
+AGX_G16_OP_BITOP        = 0x0b          // 10-byte bitwise op (xor/and/or truth table)
+AGX_G16_OP_MOV_IMM      = 0x0c          // 8-byte mov immediate
+AGX_G16_OP_GET_SR       = 0x1c          // 4-byte get_sr (e.g. thread_position_in_grid.x)
+AGX_G16_OP_DEV_LOAD     = 0x67          // 12-byte device_load
+AGX_G16_OP_IADD         = 0x9f          // 10-byte integer add / address arithmetic
+AGX_G16_OP_DEV_STORE    = 0xe7          // 12-byte device_store
+AGX_G16_INSN_WAIT_ST    = 0x0011        // 2-byte store completion wait
+AGX_G16_INSN_WAIT_LD    = 0x0046        // 2-byte load completion wait
 
 // ============================================================================
 // Portable Helper Contracts & Encoders (0 bytes emitted on import)
@@ -110,6 +120,13 @@ agx_g16_pad_icache64:
     do
         let base @ abi.arg0, off @ abi.arg1, rem @ abi.arg2, nopv @ abi.arg3
         let r0 @ abi.ret0
+        rem = off
+        rem &= 1
+        if rem ~= 0 then
+            nopv = 0
+            mem8[base + off] = nopv
+            off += 1
+        end
         nopv = AGX_G16_INSN_NOP16
         rem = off
         rem &= 63
