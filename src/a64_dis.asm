@@ -465,6 +465,9 @@ disasm_sys_br:
                     if tmp2 == 5 then
                         addr.near @a0, t_s_msr_spsel
                         goto .ps_go
+                    elseif tmp2 == 4 then
+                        addr.near @a0, t_s_msr_pan
+                        goto .ps_go
                     end
                 elseif tmp == 3 then
                     if tmp2 == 6 then
@@ -3952,6 +3955,7 @@ t_s_dsb_sp:  byte "dsb ", 0
 t_s_mrs_sp:  byte "mrs ", 0
 t_s_msr_sp:  byte "msr ", 0
 t_s_msr_spsel: byte "msr spsel, ", 0
+t_s_msr_pan:   byte "msr pan, ", 0
 t_s_msr_dset:  byte "msr daifset, ", 0
 t_s_msr_dclr:  byte "msr daifclr, ", 0
 t_s_svc_sp:  byte "svc ", 0

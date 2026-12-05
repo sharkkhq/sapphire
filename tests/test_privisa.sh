@@ -307,10 +307,20 @@ sysregs_ro = [
     "sp_el0", "sp_el1", "sp_el2",
     "tpidr_el0", "tpidr_el1", "tpidr_el2", "tpidr_el3", "tpidrro_el0",
     "currentel", "daif", "spsel", "nzcv", "fpcr", "fpsr",
+    "cnthctl_el2", "cntvoff_el2", "cptr_el2",
+    "cntkctl_el1", "cpacr_el1", "pan",
+    "cntv_ctl_el0", "cntv_cval_el0", "cntv_tval_el0",
+    "cntp_ctl_el0", "cntp_cval_el0", "cntp_tval_el0",
+    "icc_sre_el1", "icc_pmr_el1", "icc_bpr1_el1", "icc_igrpen1_el1", "icc_iar1_el1",
 ]
 for i, r in enumerate(sysregs_ro):
     a64_pairs.append((f"mrs x{i%29}, {r}", f"mrs x{i%29}, {r}"))
-for i, r in enumerate(["oslar_el1", "dbgdtrtx_el0", "mdscr_el1", "vbar_el1", "vbar_el2", "vbar_el3", "hcr_el2", "mdcr_el2", "mdcr_el3", "scr_el3"]):
+for i, r in enumerate([
+    "oslar_el1", "dbgdtrtx_el0", "mdscr_el1", "vbar_el1", "vbar_el2", "vbar_el3", "hcr_el2", "mdcr_el2", "mdcr_el3", "scr_el3",
+    "cnthctl_el2", "cntvoff_el2", "cptr_el2", "cntkctl_el1", "cpacr_el1", "pan",
+    "cntv_ctl_el0", "cntv_cval_el0", "cntv_tval_el0", "cntp_ctl_el0", "cntp_cval_el0", "cntp_tval_el0",
+    "icc_sre_el1", "icc_pmr_el1", "icc_bpr1_el1", "icc_igrpen1_el1", "icc_eoir1_el1", "icc_sgi1r_el1",
+]):
     a64_pairs.append((f"msr {r}, x{(i+2)%29}", f"msr {r}, x{(i+2)%29}"))
 for n in range(16):
     for pfx in ("dbgbvr", "dbgbcr", "dbgwvr", "dbgwcr"):
@@ -324,6 +334,9 @@ for s in ("S3_0_C15_C2_7", "s2_0_c0_c3_1", "S3_4_C11_C12_5"):
     a64_pairs.append((f"msr {s}, x11", f"msr {s}, x11"))
 a64_pairs += [
     ("msr spsel, 1", "msr spsel, #1"),
+    ("msr pan, 0", "msr pan, #0"),
+    ("msr pan, 1", "msr pan, #1"),
+    ("msr pan, 0xf", "msr pan, #0xf"),
     ("msr daifset, 0xf", "msr daifset, #0xf"),
     ("msr daifclr, 0x2", "msr daifclr, #0x2"),
     ("hvc 0", "hvc #0"), ("hvc 0x1234", "hvc #0x1234"),

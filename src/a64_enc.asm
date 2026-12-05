@@ -945,6 +945,26 @@ a64_sys_tbl:
     qword .sr_pmuserenr0,   0x5cf0
     qword .sr_pmovsclr0,    0x5ce3
     qword .sr_pmovsset0,    0x5cf3
+    // EL2 timer/hypervisor, EL1 timer/FP/PAN, EL0 generic timers & GICv3 ICC_*_EL1 (#32)
+    qword .sr_cnthctl_el2,  0x6708
+    qword .sr_cntvoff_el2,  0x6703
+    qword .sr_cptr_el2,     0x608a
+    qword .sr_cntkctl_el1,  0x4708
+    qword .sr_cpacr_el1,    0x4082
+    qword .sr_pan,          0x4213
+    qword .sr_cntv_ctl0,    0x5f19
+    qword .sr_cntv_cval0,   0x5f1a
+    qword .sr_cntv_tval0,   0x5f18
+    qword .sr_cntp_ctl0,    0x5f11
+    qword .sr_cntp_cval0,   0x5f12
+    qword .sr_cntp_tval0,   0x5f10
+    qword .sr_icc_sre1,     0x4665
+    qword .sr_icc_pmr1,     0x4230
+    qword .sr_icc_bpr1,     0x4663
+    qword .sr_icc_igrpen1,  0x4667
+    qword .sr_icc_iar1,     0x4660
+    qword .sr_icc_eoir1,    0x4661
+    qword .sr_icc_sgi1r,    0x465d
     qword 0, 0
 .sr_nzcv:          byte "nzcv", 0
 .sr_daif:          byte "daif", 0
@@ -1032,6 +1052,25 @@ a64_sys_tbl:
 .sr_pmuserenr0:    byte "pmuserenr_el0", 0
 .sr_pmovsclr0:     byte "pmovsclr_el0", 0
 .sr_pmovsset0:     byte "pmovsset_el0", 0
+.sr_cnthctl_el2:   byte "cnthctl_el2", 0
+.sr_cntvoff_el2:   byte "cntvoff_el2", 0
+.sr_cptr_el2:      byte "cptr_el2", 0
+.sr_cntkctl_el1:   byte "cntkctl_el1", 0
+.sr_cpacr_el1:     byte "cpacr_el1", 0
+.sr_pan:           byte "pan", 0
+.sr_cntv_ctl0:     byte "cntv_ctl_el0", 0
+.sr_cntv_cval0:    byte "cntv_cval_el0", 0
+.sr_cntv_tval0:    byte "cntv_tval_el0", 0
+.sr_cntp_ctl0:     byte "cntp_ctl_el0", 0
+.sr_cntp_cval0:    byte "cntp_cval_el0", 0
+.sr_cntp_tval0:    byte "cntp_tval_el0", 0
+.sr_icc_sre1:      byte "icc_sre_el1", 0
+.sr_icc_pmr1:      byte "icc_pmr_el1", 0
+.sr_icc_bpr1:      byte "icc_bpr1_el1", 0
+.sr_icc_igrpen1:   byte "icc_igrpen1_el1", 0
+.sr_icc_iar1:      byte "icc_iar1_el1", 0
+.sr_icc_eoir1:     byte "icc_eoir1_el1", 0
+.sr_icc_sgi1r:     byte "icc_sgi1r_el1", 0
 
 align 4
 // parse_barrier(arg0=s) -> ret0=0..15 or -1
@@ -3909,8 +3948,17 @@ enc_sys_misc:
                     end
                     if t0 == AOP_BARRIER then
                         t1 = mem64[o0 + AO_B]
-                    else
+                    elseif t0 == AOP_REG then
+                        t1 = mem64[o0 + AO_A]
+                        if t1 ~= RCLS_SYS then
+                            goto .unsup
+                        end
                         t1 = mem64[o0 + AO_C]
+                    else
+                        goto .unsup
+                    end
+                    if t1 == 0 then
+                        goto .unsup
                     end
                     mem64[stack + frame.tbl] = t1
                     a0 = t1
@@ -3919,6 +3967,14 @@ enc_sys_misc:
                     if r0 ~= 0 then
                         t0 = 0
                         t1 = 5
+                        goto .mp_em
+                    end
+                    a0 = mem64[stack + frame.tbl]
+                    addr.near @a1, _k_pan
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        t0 = 0
+                        t1 = 4
                         goto .mp_em
                     end
                     a0 = mem64[stack + frame.tbl]
@@ -9423,6 +9479,7 @@ _k_hlt:     byte "hlt", 0
 _k_mrs:     byte "mrs", 0
 _k_msr:     byte "msr", 0
 _k_spsel:   byte "spsel", 0
+_k_pan:     byte "pan", 0
 _k_daifset: byte "daifset", 0
 _k_daifclr: byte "daifclr", 0
 _k_b:       byte "b", 0
