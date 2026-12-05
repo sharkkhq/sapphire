@@ -1793,4 +1793,39 @@ cmp "$TMP/x86_ctrl_reg_sh.bin" "$TMP/x86_ctrl_reg_c17.bin"
 "$SH" disasm --target x86 --bits 64 --format asm "$TMP/x86_ctrl_reg_sh.bin" -o "$TMP/x86_ctrl_reg_dis.asm"
 "$SH" build --target x86 "$TMP/x86_ctrl_reg_dis.asm" -o "$TMP/x86_ctrl_reg_rt.bin"
 cmp "$TMP/x86_ctrl_reg_sh.bin" "$TMP/x86_ctrl_reg_rt.bin"
-echo "PASS: All 16 pure-Kyogre fuzzer & x86_enc regression tests passed!"
+
+# 20g. Lexer: underscore digit separators in decimal, hex, binary, and float literals (#33)
+cat > "$TMP/lex_sep.asm" << 'EOF'
+_123 = 7
+assert _123 == 7
+assert 4_000_000 == 4000000
+assert 0xFFFF_FFFF_8000_0000 == 0xFFFFFFFF80000000
+assert 0b1010_0101 == 0b10100101
+assert (0x1_0000_0000_0000_0000 >> 64) == 1
+qword 4_000_000, 0xFFFF_FFFF_8000_0000, 0b1010_0101
+f32 1_000.25, 0x1_0.8_0p+1_0
+f64 1_000.000_5, 0x1_0.f_fp-1_0
+EOF
+cat > "$TMP/lex_plain.asm" << 'EOF'
+_123 = 7
+assert _123 == 7
+assert 4000000 == 4000000
+assert 0xFFFFFFFF80000000 == 0xFFFFFFFF80000000
+assert 0b10100101 == 0b10100101
+assert (0x10000000000000000 >> 64) == 1
+qword 4000000, 0xFFFFFFFF80000000, 0b10100101
+f32 1000.25, 0x10.80p+10
+f64 1000.0005, 0x10.ffp-10
+EOF
+for t in sysv_x64 aapcs64; do
+    "$SH" build --target "$t" "$TMP/lex_sep.asm"   -o "$TMP/lex_sep_${t}.bin"
+    "$SH" build --target "$t" "$TMP/lex_plain.asm" -o "$TMP/lex_plain_${t}.bin"
+    cmp "$TMP/lex_sep_${t}.bin" "$TMP/lex_plain_${t}.bin"
+done
+for bad in "qword 100_" "qword 1__0" "qword 0x_FF" "qword 0xFF_" "qword 0b_10" "qword 0b10_" "qword 0b1_2" "qword 0_xFF" "f64 1_.0" "f64 1._0" "f64 1.5_" "f64 1e_5" "f64 0x1._0p0" "f64 0x1.8p1_"; do
+    printf '%s\n' "$bad" > "$TMP/lex_bad.asm"
+    if "$SH" build --target sysv_x64 "$TMP/lex_bad.asm" -o "$TMP/lex_bad.bin" 2>/dev/null; then
+        echo "FAIL: lexer accepted invalid underscore literal: $bad"; exit 1
+    fi
+done
+echo "PASS: All 17 pure-Kyogre fuzzer, x86_enc & lexer regression tests passed!"

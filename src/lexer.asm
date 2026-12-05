@@ -827,6 +827,20 @@ lex_source:
             t1 = pos                // k
             while t1 <s slen do
                 a0 = mem8[src + t1]
+                if a0:32 == '_' then
+                    a2 = t1
+                    a2 += 1
+                    if a2 >=s slen then
+                        break
+                    end
+                    a1 = mem8[src + a2]
+                    a1:32 -= '0'
+                    if a1:32 >=u 10 then
+                        break
+                    end
+                    t1 = a2
+                    a0 = mem8[src + t1]
+                end
                 a1:32 = a0:32
                 a1:32 -= '0'
                 if a1:32 >=u 10 then
@@ -856,6 +870,21 @@ lex_source:
                     a1 += 1
                     if a1 <s slen then
                         a2 = mem8[src + a1]
+                        if a2:32 == '_' then
+                            // Reject `1._0` cleanly as invalid numeric literal
+                            addr.near @a3, _lex_ctype
+                            pos = a1
+                            while pos <s slen do
+                                a0 = mem8[src + pos]
+                                a1 = mem8[a3 + a0]
+                                a1:32 &= 2
+                                if a1:32 == 0 then
+                                    break
+                                end
+                                pos += 1
+                            end
+                            goto .num_emit_bad
+                        end
                         a2:32 -= '0'
                         if a2:32 <u 10 then
                             a4 = t1
@@ -912,6 +941,20 @@ lex_source:
             a4 += 1
             while a4 <s slen do
                 a0 = mem8[src + a4]
+                if a0:32 == '_' then
+                    a2 = a4
+                    a2 += 1
+                    if a2 >=s slen then
+                        break
+                    end
+                    a1 = mem8[src + a2]
+                    a1:32 -= '0'
+                    if a1:32 >=u 10 then
+                        break
+                    end
+                    a4 = a2
+                    a0 = mem8[src + a4]
+                end
                 a0:32 -= '0'
                 if a0:32 >=u 10 then
                     break
@@ -947,6 +990,20 @@ lex_source:
         .dec_float_exp:
             while a4 <s slen do
                 a0 = mem8[src + a4]
+                if a0:32 == '_' then
+                    a2 = a4
+                    a2 += 1
+                    if a2 >=s slen then
+                        break
+                    end
+                    a1 = mem8[src + a2]
+                    a1:32 -= '0'
+                    if a1:32 >=u 10 then
+                        break
+                    end
+                    a4 = a2
+                    a0 = mem8[src + a4]
+                end
                 a0:32 -= '0'
                 if a0:32 >=u 10 then
                     break
@@ -955,13 +1012,46 @@ lex_source:
             end
 
         .dec_float_parse:
+            // Reject trailing ident chars (e.g. `1.5_`, `1.5__2`, `1e_5`, `1.5abc`)
+            if a4 <s slen then
+                addr.near @a3, _lex_ctype
+                a0 = mem8[src + a4]
+                a1 = mem8[a3 + a0]
+                a1:32 &= 2
+                if a1:32 ~= 0 then
+                    pos = a4
+                    while pos <s slen do
+                        a0 = mem8[src + pos]
+                        a1 = mem8[a3 + a0]
+                        a1:32 &= 2
+                        if a1:32 == 0 then
+                            break
+                        end
+                        pos += 1
+                    end
+                    goto .hf_bad
+                end
+            end
+            // Copy src[pos..a4) stripping '_' into allocated NUL-terminated buffer
             mem64[stack + frame.sp_t0] = a4
-            a0 = src
-            a0 += pos
-            a1 = a4
-            a1 -= pos
-            invoke sys.strndup
-            pos = mem64[stack + frame.sp_t0]
+            a0 = a4
+            a0 -= pos
+            a0 += 1
+            invoke sys.alloc
+            a2 = mem64[stack + frame.sp_t0]
+            a1 = pos
+            t0 = 0
+            while a1 <s a2 do
+                a0 = mem8[src + a1]
+                if a0:32 ~= '_' then
+                    mem8[r0 + t0] = a0
+                    t0 += 1
+                end
+                a1 += 1
+            end
+            a0 = 0
+            mem8[r0 + t0] = a0
+            pos = a2
             mem64[stack + frame.sp_t0] = r0
             a0 := r0
             a1 = 0                  // f64
@@ -983,6 +1073,25 @@ lex_source:
             addr.near @a3, _lex_hexval
             while t1 <s slen do
                 a0 = mem8[src + t1]
+                if a0:32 == '_' then
+                    a2 = pos
+                    a2 += 2
+                    if t1 == a2 then
+                        break       // reject 0x_FF (no preceding hex digit)
+                    end
+                    a2 = t1
+                    a2 += 1
+                    if a2 >=s slen then
+                        break
+                    end
+                    a1 = mem8[src + a2]
+                    a1 = mem8[a3 + a1]
+                    if a1:32 >=u 16 then
+                        break
+                    end
+                    t1 = a2
+                    a0 = mem8[src + t1]
+                end
                 a1 = mem8[a3 + a0]
                 if a1:32 >=u 16 then
                     break
@@ -1045,9 +1154,27 @@ lex_source:
 
         .hex_float_dot:
             a4 += 1
+            t1 = a4                 // start of fractional hex digits
             addr.near @a3, _lex_hexval
             while a4 <s slen do
                 a0 = mem8[src + a4]
+                if a0:32 == '_' then
+                    if a4 == t1 then
+                        break       // reject 0x1._0p0
+                    end
+                    a2 = a4
+                    a2 += 1
+                    if a2 >=s slen then
+                        break
+                    end
+                    a1 = mem8[src + a2]
+                    a1 = mem8[a3 + a1]
+                    if a1:32 >=u 16 then
+                        break
+                    end
+                    a4 = a2
+                    a0 = mem8[src + a4]
+                end
                 a1 = mem8[a3 + a0]
                 if a1:32 >=u 16 then
                     break
@@ -1074,8 +1201,26 @@ lex_source:
                 elseif a0:32 == '-' then
                     a4 += 1
                 end
+                t1 = a4             // start of exponent decimal digits
                 while a4 <s slen do
                     a0 = mem8[src + a4]
+                    if a0:32 == '_' then
+                        if a4 == t1 then
+                            break   // reject 0x1p_2 / 0x1p+_2
+                        end
+                        a2 = a4
+                        a2 += 1
+                        if a2 >=s slen then
+                            break
+                        end
+                        a1 = mem8[src + a2]
+                        a1:32 -= '0'
+                        if a1:32 >=u 10 then
+                            break
+                        end
+                        a4 = a2
+                        a0 = mem8[src + a4]
+                    end
                     a0:32 -= '0'
                     if a0:32 >=u 10 then
                         break
@@ -1085,14 +1230,45 @@ lex_source:
             end
 
         .hex_float_finish:
+            if a4 <s slen then
+                addr.near @a3, _lex_ctype
+                a0 = mem8[src + a4]
+                a1 = mem8[a3 + a0]
+                a1:32 &= 2
+                if a1:32 ~= 0 then
+                    pos = a4
+                    while pos <s slen do
+                        a0 = mem8[src + pos]
+                        a1 = mem8[a3 + a0]
+                        a1:32 &= 2
+                        if a1:32 == 0 then
+                            break
+                        end
+                        pos += 1
+                    end
+                    goto .hf_bad
+                end
+            end
             mem64[stack + frame.sp_t0] = a4
             mem64[stack + frame.sp_t1] = t0
-            a0 = src
-            a0 += pos
-            a1 = a4
-            a1 -= pos
-            invoke sys.strndup
-            pos = mem64[stack + frame.sp_t0]
+            a0 = a4
+            a0 -= pos
+            a0 += 1
+            invoke sys.alloc
+            a2 = mem64[stack + frame.sp_t0]
+            a1 = pos
+            t0 = 0
+            while a1 <s a2 do
+                a0 = mem8[src + a1]
+                if a0:32 ~= '_' then
+                    mem8[r0 + t0] = a0
+                    t0 += 1
+                end
+                a1 += 1
+            end
+            a0 = 0
+            mem8[r0 + t0] = a0
+            pos = a2
             t0 = mem64[stack + frame.sp_t1]
             if t0 == 0 then
                 goto .hf_bad
@@ -1123,6 +1299,25 @@ lex_source:
                 a1:32 &= 2
                 if a1:32 == 0 then
                     break
+                end
+                if a0:32 == '_' then
+                    if t1 == 0 then
+                        t0 = 1      // reject 0b_10
+                    else
+                        a2 = pos
+                        a2 += 1
+                        if a2 >=s slen then
+                            t0 = 1  // reject 0b10_ at EOF
+                        else
+                            a1 = mem8[src + a2]
+                            a1:32 -= '0'
+                            if a1:32 >u 1 then
+                                t0 = 1  // reject 0b1__0, 0b1_2, 0b10_
+                            end
+                        end
+                    end
+                    pos += 1
+                    continue
                 end
                 a1:32 = a0:32
                 a1:32 -= '0'
