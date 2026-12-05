@@ -88,12 +88,19 @@ EOF
     "$TMP/m4_run" "$TMP/m4_compute_test.bin"
     echo "PASS: Real Apple M4 GPU executed standalone zero-C Mach-O + xor_rgba + FP32/LDS/barrier/atomic_add32!"
 
-    echo "=== 5. Live Apple M4 3D Hardware Rasterization + Texture + Depth32F (Zero-C Mach-O) ==="
+    echo "=== 5. Live Apple M4 3D Hardware Rasterization + Texture + Depth32F + Verbatim 3D Cube (Zero-C Mach-O) ==="
     ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gfx_standalone.asm >/dev/null
     ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gfx_standalone.asm -o "$TMP/m4_gfx_standalone"
     codesign -s - -f --timestamp=none -i org.kyogre.m4gfx "$TMP/m4_gfx_standalone" >/dev/null 2>&1
     chmod +x "$TMP/m4_gfx_standalone"
     "$TMP/m4_gfx_standalone"
+
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_hw_3d_cube.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_hw_3d_cube.asm -o "$TMP/m4_cube"
+    codesign -s - -f --timestamp=none -i org.kyogre.m4cube "$TMP/m4_cube" >/dev/null 2>&1
+    chmod +x "$TMP/m4_cube"
+    "$TMP/m4_cube" "$TMP/m4_cube.ppm"
+    test "$(wc -c < "$TMP/m4_cube.ppm" | tr -d ' ')" -eq 196623
 
     echo "=== 6. Live Apple M4 GPU Aquarium Benchmark (6 Assembly-Time --gpu apple_msl Shaders @ 640x360) ==="
     ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium.asm >/dev/null
