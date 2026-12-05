@@ -60,7 +60,7 @@ end
 contract readlink_exe
     inputs    state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_max 0
     stack_net 0
 end
@@ -315,7 +315,10 @@ align 4
 exit:
     do
         let code @ abi.arg0
-        if_arch aarch64
+        if_abi darwin_a64
+            mov x16, kyogre.SYS_EXIT
+            svc 0x80
+        elseif_arch aarch64
             mov x8, kyogre.SYS_EXIT
             svc 0
         elseif_arch x86
@@ -365,7 +368,13 @@ write_fd:
                 a0 = fd
                 a1 = buf
                 a2 = rem
-                if_arch aarch64
+                if_abi darwin_a64
+                    mov x16, kyogre.SYS_WRITE
+                    svc 0x80
+                    b.cc .wfd_ok
+                    neg x0, x0
+                .wfd_ok:
+                elseif_arch aarch64
                     mov x8, kyogre.SYS_WRITE
                     svc 0
                 elseif_arch x86
@@ -532,7 +541,17 @@ read_file:
         let fd @ abi.s0, max_sz @ abi.s1, buf @ abi.s2, total @ abi.s3, path @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             path = a0
-            if_arch aarch64
+            if_abi darwin_a64
+                mov x1, @path
+                mov x0, kyogre.AT_FDCWD
+                mov x2, kyogre.O_RDONLY
+                mov x3, 0
+                mov x16, kyogre.SYS_OPENAT
+                svc 0x80
+                b.cc .rf_o_ok
+                neg x0, x0
+            .rf_o_ok:
+            elseif_arch aarch64
                 mov x1, @path
                 mov x0, kyogre.AT_FDCWD
                 mov x2, kyogre.O_RDONLY
@@ -558,7 +577,11 @@ read_file:
                 a2 = buf
                 a2 += max_sz
                 if a2 >s a3 then
-                    if_arch aarch64
+                    if_abi darwin_a64
+                        mov x0, @fd
+                        mov x16, kyogre.SYS_CLOSE
+                        svc 0x80
+                    elseif_arch aarch64
                         mov x0, @fd
                         mov x8, kyogre.SYS_CLOSE
                         svc 0
@@ -580,7 +603,14 @@ read_file:
                         end
                         a1 = buf
                         a1 += total
-                        if_arch aarch64
+                        if_abi darwin_a64
+                            mov x0, @fd
+                            mov x16, kyogre.SYS_READ
+                            svc 0x80
+                            b.cc .rf_r_ok
+                            neg x0, x0
+                        .rf_r_ok:
+                        elseif_arch aarch64
                             mov x0, @fd
                             mov x8, kyogre.SYS_READ
                             svc 0
@@ -598,7 +628,11 @@ read_file:
                     a2 -= total
                     a2 -= 1
                     if a2 == 0 then
-                        if_arch aarch64
+                        if_abi darwin_a64
+                            mov x0, @fd
+                            mov x16, kyogre.SYS_CLOSE
+                            svc 0x80
+                        elseif_arch aarch64
                             mov x0, @fd
                             mov x8, kyogre.SYS_CLOSE
                             svc 0
@@ -618,7 +652,11 @@ read_file:
                         a0 &= ~7
                         a0 += buf
                         mem64[state + kyogre.ST_ARENA_CUR] = a0
-                        if_arch aarch64
+                        if_abi darwin_a64
+                            mov x0, @fd
+                            mov x16, kyogre.SYS_CLOSE
+                            svc 0x80
+                        elseif_arch aarch64
                             mov x0, @fd
                             mov x8, kyogre.SYS_CLOSE
                             svc 0
@@ -649,7 +687,17 @@ write_file:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             buf = a1
             len = a2
-            if_arch aarch64
+            if_abi darwin_a64
+                mov x1, x0
+                mov x0, kyogre.AT_FDCWD
+                mov x2, kyogre.O_WRCREAT
+                mov x3, 0x1a4
+                mov x16, kyogre.SYS_OPENAT
+                svc 0x80
+                b.cc .wf_o_ok
+                neg x0, x0
+            .wf_o_ok:
+            elseif_arch aarch64
                 mov x1, x0
                 mov x0, kyogre.AT_FDCWD
                 mov x2, kyogre.O_WRCREAT
@@ -672,7 +720,11 @@ write_file:
                 a1 = buf
                 a2 = len
                 invoke write_fd
-                if_arch aarch64
+                if_abi darwin_a64
+                    mov x0, @fd
+                    mov x16, kyogre.SYS_CLOSE
+                    svc 0x80
+                elseif_arch aarch64
                     mov x0, @fd
                     mov x8, kyogre.SYS_CLOSE
                     svc 0
@@ -691,7 +743,17 @@ write_file:
 file_exists:
     do
         let res @ abi.ret0
-        if_arch aarch64
+        if_abi darwin_a64
+            mov x1, x0
+            mov x0, kyogre.AT_FDCWD
+            mov x2, 0
+            mov x3, 0
+            mov x16, kyogre.SYS_FACCESSAT
+            svc 0x80
+            b.cc .fe_ok
+            neg x0, x0
+        .fe_ok:
+        elseif_arch aarch64
             mov x1, x0
             mov x0, kyogre.AT_FDCWD
             mov x2, 0
@@ -716,6 +778,46 @@ file_exists:
 
 // getcwd() -> ret0=arena C string of CWD, or 0 on error
 getcwd:
+if_abi darwin_a64
+    ldr x9, [x28, kyogre.ST_ARENA_CUR]
+    ldr x2, [x28, kyogre.ST_ARENA_END]
+    add x1, x9, 4096
+    cmp x1, x2
+    b.gt .gcwd_fail
+    mov x0, kyogre.AT_FDCWD
+    adr x1, .s_dot
+    mov x2, kyogre.O_RDONLY
+    mov x3, 0
+    mov x16, kyogre.SYS_OPENAT
+    svc 0x80
+    b.cs .gcwd_fail
+    mov x10, x0
+    mov x1, kyogre.F_GETPATH
+    mov x2, x9
+    mov x16, kyogre.SYS_FCNTL
+    svc 0x80
+    cset x3, cs
+    mov x0, x10
+    mov x16, kyogre.SYS_CLOSE
+    svc 0x80
+    cbnz x3, .gcwd_fail
+    mov x1, 0
+.gcwd_len:
+    ldrb w2, [x9, x1]
+    add x1, x1, 1
+    cbnz w2, .gcwd_len
+    add x1, x1, 7
+    and x1, x1, ~7
+    add x1, x9, x1
+    str x1, [x28, kyogre.ST_ARENA_CUR]
+    mov x0, x9
+    ret
+.gcwd_fail:
+    mov x0, 0
+    ret
+.s_dot: byte ".", 0
+align 4
+else
     do
         let buf @ abi.arg0, sz @ abi.arg1, end_p @ abi.arg2, res @ abi.ret0
         buf = mem64[state + kyogre.ST_ARENA_CUR]
@@ -748,9 +850,44 @@ getcwd:
         res = end_p
         ret
     end
+end
 
-// readlink_exe() -> ret0=arena C string of /proc/self/exe, or 0 on error
+// readlink_exe() -> ret0=arena C string of executable path, or 0 on error
 readlink_exe:
+if_abi darwin_a64
+    ldr x9, [x28, kyogre.ST_ARENA_CUR]
+    ldr x2, [x28, kyogre.ST_ARENA_END]
+    add x1, x9, 4096
+    cmp x1, x2
+    b.gt .rlexe_fail
+    mov x16, kyogre.SYS_GETPID
+    svc 0x80
+    mov x1, x0
+    mov x0, kyogre.PROC_INFO_CALL_PIDINFO
+    mov x2, kyogre.PROC_PIDPATHINFO
+    mov x3, 0
+    mov x4, x9
+    mov x5, 4096
+    mov x16, kyogre.SYS_PROC_INFO
+    svc 0x80
+    b.cs .rlexe_fail
+    mov x1, 0
+.rlexe_len:
+    ldrb w2, [x9, x1]
+    add x1, x1, 1
+    cbnz w2, .rlexe_len
+    cmp x1, 1
+    b.le .rlexe_fail
+    add x1, x1, 7
+    and x1, x1, ~7
+    add x1, x9, x1
+    str x1, [x28, kyogre.ST_ARENA_CUR]
+    mov x0, x9
+    ret
+.rlexe_fail:
+    mov x0, 0
+    ret
+else
     do
         let p @ abi.arg1, buf @ abi.arg2, end_p @ abi.arg3, res @ abi.ret0
         buf = mem64[state + kyogre.ST_ARENA_CUR]
@@ -794,6 +931,7 @@ readlink_exe:
     end
 .s_proc_self_exe: byte "/proc/self/exe", 0
 align 4
+end
 
 // canon_path(arg0=path) -> ret0=canonical deduplication path (relative if inside CWD, else normalized abs)
 canon_path:
@@ -864,7 +1002,10 @@ out_overflow_fatal:
         a0 = 2
         addr.near @a1, .s_out_ovf
         a2 = 39
-        if_arch aarch64
+        if_abi darwin_a64
+            mov x16, kyogre.SYS_WRITE
+            svc 0x80
+        elseif_arch aarch64
             mov x8, kyogre.SYS_WRITE
             svc 0
         elseif_arch x86

@@ -1,10 +1,18 @@
-// Kyogre Assembly Toolchain (Self-Hosting Linux ELF64)
+// Kyogre Assembly Toolchain (Self-Hosting Linux ELF64 / macOS Mach-O ARM64)
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
-org 0x400000
+if_abi darwin_a64
+    org 0x200000000
+else
+    org 0x400000
+end
 include once "spine.asm"
 
-import "std/abi/linux.asm" as lsys
+if_abi darwin_a64
+    import "std/abi/darwin.asm" as dsys
+else
+    import "std/abi/linux.asm" as lsys
+end
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as gpu_ir3
 import "std/gpu/spirv.asm" as gpu_spv
@@ -88,20 +96,41 @@ CPU_FEAT_AVX2  = 16
 CPU_FEAT_FMA3  = 32
 CPU_FEAT_SHANI = 64
 
-// ---- Linux Syscalls (from std/abi/linux.asm) ----
-SYS_OPENAT     = lsys.SYS_OPENAT
-SYS_CLOSE      = lsys.SYS_CLOSE
-SYS_READ       = lsys.SYS_READ
-SYS_WRITE      = lsys.SYS_WRITE
-SYS_EXIT       = lsys.SYS_EXIT
-SYS_MMAP       = lsys.SYS_MMAP
-SYS_GETCWD     = lsys.SYS_GETCWD
-SYS_READLINKAT = lsys.SYS_READLINKAT
-SYS_FACCESSAT  = lsys.SYS_FACCESSAT
+// ---- Host OS Syscalls ----
+if_abi darwin_a64
+    SYS_OPENAT     = dsys.SYS_OPENAT
+    SYS_CLOSE      = dsys.SYS_CLOSE
+    SYS_READ       = dsys.SYS_READ
+    SYS_WRITE      = dsys.SYS_WRITE
+    SYS_EXIT       = dsys.SYS_EXIT
+    SYS_MMAP       = dsys.SYS_MMAP
+    SYS_MPROTECT   = dsys.SYS_MPROTECT
+    SYS_FCNTL      = dsys.SYS_FCNTL
+    SYS_GETPID     = dsys.SYS_GETPID
+    SYS_PROC_INFO  = dsys.SYS_PROC_INFO
+    SYS_FACCESSAT  = dsys.SYS_FACCESSAT
 
-AT_FDCWD   = lsys.AT_FDCWD
-O_RDONLY   = lsys.O_RDONLY
-O_WRCREAT  = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
+    AT_FDCWD       = dsys.AT_FDCWD
+    O_RDONLY       = dsys.O_RDONLY
+    O_WRCREAT      = dsys.O_WRCREAT
+    F_GETPATH      = dsys.F_GETPATH
+    PROC_INFO_CALL_PIDINFO = dsys.PROC_INFO_CALL_PIDINFO
+    PROC_PIDPATHINFO       = dsys.PROC_PIDPATHINFO
+else
+    SYS_OPENAT     = lsys.SYS_OPENAT
+    SYS_CLOSE      = lsys.SYS_CLOSE
+    SYS_READ       = lsys.SYS_READ
+    SYS_WRITE      = lsys.SYS_WRITE
+    SYS_EXIT       = lsys.SYS_EXIT
+    SYS_MMAP       = lsys.SYS_MMAP
+    SYS_GETCWD     = lsys.SYS_GETCWD
+    SYS_READLINKAT = lsys.SYS_READLINKAT
+    SYS_FACCESSAT  = lsys.SYS_FACCESSAT
+
+    AT_FDCWD       = lsys.AT_FDCWD
+    O_RDONLY       = lsys.O_RDONLY
+    O_WRCREAT      = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
+end
 ARENA_SIZE = 2 * 1024 * 1024 * 1024 // 2 GiB virtual bump arena (lazy-paged, 0 RSS until touched)
 OUT_CAP    = 96 * 1024 * 1024   // 96 MiB output buffer (lazy virtual mmap)
 
@@ -1718,4 +1747,7 @@ align 4
 include once "advise_intent.asm"
 
 align 8
+if_abi darwin_a64
+    align 0x4000
+end
 file_end:
