@@ -381,6 +381,14 @@ EOF
     codesign --verify --strict "$TMP/m4_gpu_bench"
     "$TMP/m4_gpu_bench"
     echo "PASS: Pure-Kyogre tools/kyogre_sign.asm passed codesign --verify --strict & launched M4 GPU bench with ZERO /usr/bin/codesign!"
+
+    echo "=== 12. Unified std/gpu/backend.asm Auto-Selection (--target darwin_a64 --gpu apple_msl) ==="
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_unified_backend.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_unified_backend.asm -o "$TMP/m4_unified_backend"
+    "$TMP/kyogre_sign.self" "$TMP/m4_unified_backend" org.kyogre.unified
+    chmod +x "$TMP/m4_unified_backend"
+    codesign --verify --strict "$TMP/m4_unified_backend"
+    "$TMP/m4_unified_backend"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi

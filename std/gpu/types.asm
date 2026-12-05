@@ -23,6 +23,7 @@ GPU_BACKEND_ADRENO_WIN32 = 2    // Qualcomm Adreno A7xx over Windows 11 gdi32.dl
 GPU_BACKEND_ADRENO_MSM   = 3    // Qualcomm Adreno over native Linux DRM/MSM
 GPU_BACKEND_AMD_DRM      = 4    // AMD RDNA over Linux DRM/AMDGPU
 GPU_BACKEND_INTEL_DRM    = 5    // Intel Xe over Linux DRM/Xe
+GPU_BACKEND_APPLE_METAL  = 6    // Apple Silicon (M1..M4 / AGX) over macOS Metal
 
 // ============================================================================
 // Memory / Buffer Usage Flags
