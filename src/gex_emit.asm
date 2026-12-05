@@ -327,12 +327,15 @@ prepare_gex_stmts:
                 t1 = 0
                 t0 = mem64[reg + kyogre.RG_EMITTED]
                 if t0 ~= 0 then
-                    a0 = reg
-                    invoke gex_classify_reg
-                    if r0 == 0 then
-                        goto .pg_ret
+                    t0 = mem64[reg + kyogre.RG_STMT_LEN]
+                    if t0 >s 0 then
+                        a0 = reg
+                        invoke gex_classify_reg
+                        if r0 == 0 then
+                            goto .pg_ret
+                        end
+                        t1 = r0
                     end
-                    t1 = r0
                 end
                 a0 = mem64[stack + frame.reg_kinds]
                 mem64[a0 + ri * 8] = t1
@@ -426,26 +429,11 @@ prepare_gex_stmts:
                                     end
                                 end
 
+                                // Union enclosing region's RG_REQS and every surviving statement's SN_SRC_REG RG_REQS
                                 t0 = mem64[reg + kyogre.RG_REQS]
                                 t1 = mem64[gctx + GC_ISA_REQS]
                                 t1 |= t0
                                 mem64[gctx + GC_ISA_REQS] = t1
-
-                                t0 = mem64[reg + kyogre.RG_ALIGN]
-                                if t0 >s 1 then
-                                    a0 = kyogre.STMT_ALIGN
-                                    a1 = 0
-                                    a2 = 0
-                                    a3 = 0
-                                    a4 = -1
-                                    a5 = 64
-                                    invoke core.add_stmt
-                                    t1 = mem64[reg + kyogre.RG_ALIGN]
-                                    mem64[r0 + kyogre.SN_ARG1] = t1
-                                    t1 = 0
-                                    mem64[r0 + kyogre.SN_ARG2] = t1
-                                    mem64[r0 + kyogre.SN_SRC_REG] = ri
-                                end
 
                                 t0 = mem64[reg + kyogre.RG_STMT_LEN]
                                 mem64[stack + frame.slen] = t0
@@ -456,32 +444,30 @@ prepare_gex_stmts:
                                     if t0 >=s t1 then
                                         break
                                     end
-                                    a0 = 0
-                                    a1 = 0
-                                    a2 = 0
-                                    a3 = 0
-                                    a4 = -1
-                                    a5 = 64
-                                    invoke core.add_stmt
-                                    a0 = mem64[stack + frame.si]
+                                    a0 = t0
                                     a1 = kyogre.SN_SIZE
                                     a0 *= a1
                                     a1 = mem64[reg + kyogre.RG_STMTS]
                                     a0 += a1
-                                    t1 = 0
-                                    while t1 <u kyogre.SN_SIZE do
-                                        a2 = mem64[a0 + t1]
-                                        mem64[r0 + t1] = a2
-                                        t1 += 8
-                                    end
-                                    t1 = mem64[r0 + kyogre.SN_SRC_REG]
-                                    if t1 <s 0 then
-                                        mem64[r0 + kyogre.SN_SRC_REG] = ri
+                                    a2 = mem64[a0 + kyogre.SN_SRC_REG]
+                                    if a2 <s 0 then
+                                        mem64[a0 + kyogre.SN_SRC_REG] = ri
+                                    else
+                                        a0 = a2
+                                        invoke core.reg_ptr
+                                        t0 = mem64[r0 + kyogre.RG_REQS]
+                                        t1 = mem64[gctx + GC_ISA_REQS]
+                                        t1 |= t0
+                                        mem64[gctx + GC_ISA_REQS] = t1
                                     end
                                     t0 = mem64[stack + frame.si]
                                     t0 += 1
                                     mem64[stack + frame.si] = t0
                                 end
+
+                                // Splice region's statements, align, asserts, mcases, and anchors into flat ST_STMTS
+                                a0 = ri
+                                invoke core_decl.emit_region_into_current
                             end
                         end
                     end

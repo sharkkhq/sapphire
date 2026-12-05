@@ -1160,7 +1160,123 @@ verify_or_autoload_sidecar:
     mov edx, 524288
     call io.read_file
     test rdx, rdx
+    jnz .parse_dfg
+
+    // Fallback: if <prog> is a GEX1 binary with a DBG0 external map basename, auto-load <dir>/<dbg0_name>
+    mov rdi, rbx
+    lea rsi, [g_gpu_img_buf]
+    mov edx, 262144
+    call io.read_file
+    test rdx, rdx
     jz .done
+    cmp rax, 64
+    jb .done
+    lea r8, [g_gpu_img_buf]
+    cmp dword [r8], 0x31584547          // "GEX1"
+    jne .done
+    movzx r9d, byte [r8 + 7]            // seg_count
+    movzx r10d, byte [r8 + 8]           // ext_count
+    cmp r9d, 8
+    ja .done
+    cmp r10d, 8
+    ja .done
+    shl r9, 5
+    add r9, 64                          // ext table offset
+    mov r11, r10
+    shl r11, 4
+    add r11, r9
+    cmp r11, rax
+    ja .done
+    xor ecx, ecx
+.gex_ext_lp:
+    cmp rcx, r10
+    jae .done
+    mov r11, rcx
+    shl r11, 4
+    add r11, r9
+    cmp dword [r8 + r11], 0x30474244    // "DBG0"
+    je .gex_dbg0_hit
+    inc rcx
+    jmp .gex_ext_lp
+.gex_dbg0_hit:
+    mov edi, dword [r8 + r11 + 8]       // file_off
+    mov esi, dword [r8 + r11 + 12]      // size
+    cmp esi, 40
+    jb .done
+    lea rcx, [rdi + rsi]
+    cmp rcx, rax
+    ja .done
+    movzx edx, word [r8 + rdi + 32]     // name_len
+    test edx, edx
+    jz .done
+    cmp edx, 256
+    ja .done
+    lea rcx, [rdx + 40]
+    cmp rcx, rsi
+    ja .done
+    // Reject path separators in DBG0 basename
+    lea r9, [r8 + rdi + 40]
+    xor ecx, ecx
+.gex_chk_nm:
+    cmp rcx, rdx
+    jae .gex_build_path
+    cmp byte [r9 + rcx], '/'
+    je .done
+    inc rcx
+    jmp .gex_chk_nm
+.gex_build_path:
+    // Copy dirname(rbx) + '/' (if any) into g_path_buf, then append DBG0 basename
+    mov qword [rsp + 32], rdi           // save dbg0_off across str.len
+    mov qword [rsp + 40], rdx           // save name_len across str.len
+    mov rdi, rbx
+    call str.len
+    mov r9, qword [rsp + 32]
+    mov r10, qword [rsp + 40]
+    mov rcx, rax
+.gex_find_slash:
+    test rcx, rcx
+    jz .gex_no_dir
+    dec rcx
+    cmp byte [rbx + rcx], '/'
+    jne .gex_find_slash
+    inc rcx                             // include trailing '/'
+    jmp .gex_have_dir
+.gex_no_dir:
+    xor ecx, ecx
+.gex_have_dir:
+    lea rax, [rcx + r10 + 1]
+    cmp rax, 4096
+    jae .done
+    lea rdi, [g_path_buf]
+    xor esi, esi
+.gex_cp_dir:
+    cmp rsi, rcx
+    jae .gex_cp_nm
+    mov al, byte [rbx + rsi]
+    mov byte [rdi + rsi], al
+    inc rsi
+    jmp .gex_cp_dir
+.gex_cp_nm:
+    lea r8, [g_gpu_img_buf]
+    lea r8, [r8 + r9 + 40]
+    xor esi, esi
+.gex_cp_nm_lp:
+    cmp rsi, r10
+    jae .gex_cp_done
+    mov al, byte [r8 + rsi]
+    mov byte [rdi + rcx], al
+    inc rcx
+    inc rsi
+    jmp .gex_cp_nm_lp
+.gex_cp_done:
+    mov byte [rdi + rcx], 0
+    lea rsi, [g_dfg_buf]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .done
+
+.parse_dfg:
     lea rdi, [g_dfg_view]
     lea rsi, [g_dfg_buf]
     mov rdx, rax
