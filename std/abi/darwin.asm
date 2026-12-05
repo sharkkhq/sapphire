@@ -138,6 +138,7 @@ SYS_CLOSE       = 6
 SYS_GETPID      = 20
 SYS_RECVFROM    = 29
 SYS_ACCEPT      = 30
+SYS_GETSOCKNAME = 32
 SYS_ACCESS      = 33
 SYS_MUNMAP      = 73
 SYS_MPROTECT    = 74
@@ -163,7 +164,29 @@ O_CREAT         = 0x0200
 O_TRUNC         = 0x0400
 O_WRCREAT       = O_WRONLY | O_CREAT | O_TRUNC  // 0x0601
 
+F_GETFL         = 3
+F_SETFL         = 4
 F_GETPATH       = 50
+O_NONBLOCK      = 0x0004
+
+// ---- Darwin BSD Socket Constants & SockAddrIn (16 bytes, sin_len + sin_family!) ----
+AF_INET         = 2
+SOCK_STREAM     = 1
+SOCK_DGRAM      = 2
+SOL_SOCKET      = 0xffff
+SO_REUSEADDR    = 0x0004
+EINTR           = 4
+
+struct SockAddrIn, layout=c
+    sin_len:    u8                      // +0  16 on Darwin
+    sin_family: u8                      // +1  AF_INET (2)
+    sin_port:   u16                     // +2  network byte order (big-endian)
+    sin_addr:   u32                     // +4  network byte order (big-endian)
+    sin_zero:   u8[8]                   // +8
+end
+assert SockAddrIn.SIZE == 16
+assert SockAddrIn.sin_port == 2
+assert SockAddrIn.sin_addr == 4
 
 PROT_NONE       = 0
 PROT_READ       = 1

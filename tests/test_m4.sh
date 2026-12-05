@@ -410,6 +410,14 @@ EOF
     chmod +x "$TMP/m4_unified_backend"
     codesign --verify --strict "$TMP/m4_unified_backend"
     "$TMP/m4_unified_backend"
+
+    echo "=== 13. Zero-C macOS ARM64 BSD TCP + Fortuna CSPRNG + LZ4 + ChaCha20-Poly1305 AEAD + BLAKE3 ==="
+    ./kyogre check --target darwin_a64 --contracts examples/m4_net_crypto_e2e.asm >/dev/null
+    ./kyogre build --target darwin_a64 examples/m4_net_crypto_e2e.asm -o "$TMP/m4_net_crypto_e2e"
+    "$TMP/kyogre_sign.self" "$TMP/m4_net_crypto_e2e" org.kyogre.netcrypto
+    chmod +x "$TMP/m4_net_crypto_e2e"
+    codesign --verify --strict "$TMP/m4_net_crypto_e2e"
+    "$TMP/m4_net_crypto_e2e"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
