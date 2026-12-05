@@ -20,7 +20,7 @@ PARSE_OK    = 0
 PARSE_HELP  = 1
 PARSE_ERR   = 2
 
-// Option IDs: 1..6 are boolean flags; 7..22 take a value
+// Option IDs: 1..7 are boolean flags; 8..23 take a value
 OPT_NONE      = 0
 OPT_HELP      = 1
 OPT_PRUNE     = 2
@@ -28,23 +28,24 @@ OPT_NO_PRUNE  = 3
 OPT_CONTRACTS = 4
 OPT_EXPLAIN   = 5
 OPT_INTENT    = 6
-OPT_FIRST_VAL = 7
-OPT_TARGET    = 7
-OPT_GPU       = 8
-OPT_EMIT      = 9
-OPT_STD       = 10
-OPT_INCLUDE   = 11
-OPT_DEFINE    = 12
-OPT_OUTPUT    = 13
-OPT_DEFOGGER  = 14
-OPT_MAP       = 15
-OPT_LIST      = 16
-OPT_DEPS      = 17
-OPT_REMAP     = 18
-OPT_HIDE      = 19
-OPT_FORMAT    = 20
-OPT_BITS      = 21
-OPT_ORG       = 22
+OPT_NO_SIMD   = 7
+OPT_FIRST_VAL = 8
+OPT_TARGET    = 8
+OPT_GPU       = 9
+OPT_EMIT      = 10
+OPT_STD       = 11
+OPT_INCLUDE   = 12
+OPT_DEFINE    = 13
+OPT_OUTPUT    = 14
+OPT_DEFOGGER  = 15
+OPT_MAP       = 16
+OPT_LIST      = 17
+OPT_DEPS      = 18
+OPT_REMAP     = 19
+OPT_HIDE      = 20
+OPT_FORMAT    = 21
+OPT_BITS      = 22
+OPT_ORG       = 23
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -773,6 +774,10 @@ parse_verb_args:
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_EXPLAIN
                             mem64[state + kyogre.ST_ADV_FLAGS] = t0
+                        elseif r0 == OPT_NO_SIMD then
+                            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                            t0 |= kyogre.ADVF_NO_SIMD
+                            mem64[state + kyogre.ST_ADV_FLAGS] = t0
                         else
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_INTENT
@@ -885,6 +890,7 @@ str_o_list:     byte "--list", 0
 str_o_deps:     byte "--deps", 0
 str_o_remap:    byte "--remap-path", 0
 str_o_contracts: byte "--contracts", 0
+str_o_nosimd:    byte "--no-simd", 0
 str_o_explain:  byte "--explain", 0
 str_o_intent:   byte "--intent", 0
 str_o_hide:     byte "--hide", 0
@@ -1011,6 +1017,7 @@ opt_tbl:
     qword OPT_DEPS,      'd', str_o_deps,      OF_VAL,          VERB_BUILD
     qword OPT_REMAP,     'r', str_o_remap,     OF_VAL,          VB_REMAP
     qword OPT_CONTRACTS, 'c', str_o_contracts, 0,               VB_ADV
+    qword OPT_NO_SIMD,   0,   str_o_nosimd,    0,               VB_ADV
     qword OPT_EXPLAIN,   'x', str_o_explain,   0,               VB_ADV
     qword OPT_INTENT,    'i', str_o_intent,    0,               VERB_ADVISE
     qword OPT_HIDE,      'H', str_o_hide,      OF_VAL,          VB_ADV

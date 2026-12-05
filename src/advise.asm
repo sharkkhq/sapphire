@@ -3685,9 +3685,251 @@ check_region_features:
                     end
                 end
             end
+
+            // ---- 3b. --no-simd verification (#34) ----
+            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+            t0 &= kyogre.ADVF_NO_SIMD
+            if t0 ~= 0 then
+                stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                reg_len = mem64[state + kyogre.ST_REG_LEN]
+                t0 = mem64[state + kyogre.ST_ARCH]
+                mem64[stack + frame.arch] = t0
+                idx = 0
+                while idx <s stmt_len do
+                    a0 = idx
+                    invoke core.stmt_ptr
+                    mem64[stack + frame.st_sp] = r0
+                    t0 = mem64[r0 + kyogre.SN_KIND]
+                    if t0 == kyogre.STMT_INSN then
+                        // Check region `allow_simd` opt-in
+                        t1 = 0
+                        t0 = mem64[r0 + kyogre.SN_SRC_REG]
+                        if t0 >=s 0 then
+                            if t0 <s reg_len then
+                                a0 = t0
+                                invoke core.reg_ptr
+                                t0 = mem64[r0 + kyogre.RG_ATTRS]
+                                t0 &= kyogre.REG_ATTR_ALLOW_SIMD
+                                if t0 ~= 0 then
+                                    t1 = 1
+                                end
+                            end
+                        end
+                        if t1 == 0 then
+                            t0 = 0
+                            mem64[stack + frame.emitted] = t0       // hit flag
+                            t1 = mem64[stack + frame.st_sp]
+                            t0 = mem64[stack + frame.arch]
+                            if t0 == 0 then
+                                // x86-64: check vector/FP/x87/MMX/k operands + implicit FP/SIMD-state mnemonics
+                                eff_req = mem64[t1 + kyogre.SN_ARG1]
+                                if eff_req ~= 0 then
+                                    t0 = mem64[eff_req + x86_enc.XI_MNEM]
+                                    mem64[stack + frame.aux] = t0
+                                    a1 = mem64[eff_req + x86_enc.XI_NOPS]
+                                    a2 = 0
+                                    while a2 <s a1 do
+                                        t0 = a2
+                                        movi @t1, x86_enc.XO_SIZE
+                                        t0 *= t1
+                                        t0 += eff_req
+                                        t0 += x86_enc.XI_OPS
+                                        t1 = mem64[t0 + x86_enc.XO_KIND]
+                                        if t1 == x86_enc.XOP_REG then
+                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                            if t1 == x86_enc.XR_XMM then
+                                                t0 = 1
+                                                mem64[stack + frame.emitted] = t0
+                                                break
+                                            end
+                                            if t1 >=u x86_enc.XR_YMM then
+                                                t0 = 1
+                                                mem64[stack + frame.emitted] = t0
+                                                break
+                                            end
+                                        end
+                                        a2 += 1
+                                    end
+                                    t0 = mem64[stack + frame.emitted]
+                                    if t0 == 0 then
+                                        addr.near @eff_req, d_ns_x86_tbl
+                                        a1 = mem64[eff_req]
+                                        while a1 ~= 0 do
+                                            a0 = mem64[stack + frame.aux]
+                                            invoke sys.streq
+                                            if r0 ~= 0 then
+                                                t0 = 1
+                                                mem64[stack + frame.emitted] = t0
+                                                break
+                                            end
+                                            eff_req += 8
+                                            a1 = mem64[eff_req]
+                                        end
+                                    end
+                                end
+                            else
+                                // AArch64: check B/H/S/D/Q/V regs, AOP_VLIST, AOP_FIMM, and FPCR/FPSR sysregs
+                                eff_req = mem64[t1 + kyogre.SN_ARG1]
+                                if eff_req ~= 0 then
+                                    t0 = mem64[eff_req + a64_enc.AI_MNEM]
+                                    mem64[stack + frame.aux] = t0
+                                    a1 = mem64[eff_req + a64_enc.AI_NOPS]
+                                    a2 = 0
+                                    while a2 <s a1 do
+                                        t0 = a2
+                                        movi @t1, a64_enc.AO_SIZE
+                                        t0 *= t1
+                                        t0 += eff_req
+                                        t0 += a64_enc.AI_OPS
+                                        t1 = mem64[t0 + a64_enc.AO_KIND]
+                                        if t1 == a64_enc.AOP_FIMM then
+                                            t0 = 1
+                                            mem64[stack + frame.emitted] = t0
+                                            break
+                                        end
+                                        if t1 == a64_enc.AOP_VLIST then
+                                            t0 = 1
+                                            mem64[stack + frame.emitted] = t0
+                                            break
+                                        end
+                                        if t1 == a64_enc.AOP_REG then
+                                            t1 = mem64[t0 + a64_enc.AO_A]
+                                            if t1 >=u a64_enc.RCLS_B then
+                                                t0 = 1
+                                                mem64[stack + frame.emitted] = t0
+                                                break
+                                            end
+                                            if t1 == a64_enc.RCLS_SYS then
+                                                t1 = mem64[t0 + a64_enc.AO_B]
+                                                movi @u0, 0x5a20            // FPCR
+                                                if t1 == u0 then
+                                                    t0 = 1
+                                                    mem64[stack + frame.emitted] = t0
+                                                    break
+                                                end
+                                                movi @u0, 0x5a21            // FPSR
+                                                if t1 == u0 then
+                                                    t0 = 1
+                                                    mem64[stack + frame.emitted] = t0
+                                                    break
+                                                end
+                                            end
+                                        end
+                                        a2 += 1
+                                    end
+                                end
+                            end
+                            t0 = mem64[stack + frame.emitted]
+                            if t0 ~= 0 then
+                                t1 = mem64[stack + frame.st_sp]
+                                a0 = mem64[t1 + kyogre.SN_FILE]
+                                a1 = mem64[t1 + kyogre.SN_LINE]
+                                addr.near @a2, d_r_nosimd
+                                invoke is_suppressed_at
+                                if r0 == 0 then
+                                    invoke sb_begin
+                                    mem64[stack + frame.sbp] = r0
+                                    addr.near @a0, d_s_ns_m1
+                                    invoke sb_cstr
+                                    a0 = mem64[stack + frame.aux]
+                                    invoke sb_cstr
+                                    addr.near @a0, d_s_ns_m2
+                                    invoke sb_cstr
+                                    a0 = mem64[stack + frame.sbp]
+                                    invoke sb_end
+                                    addr_stack @a1, frame.fd
+                                    addr.near @t0, d_r_nosimd
+                                    mem64[a1 + FD_RULE] = t0
+                                    t1 = mem64[stack + frame.st_sp]
+                                    t0 = mem64[t1 + kyogre.SN_FILE]
+                                    mem64[a1 + FD_FILE] = t0
+                                    t0 = mem64[t1 + kyogre.SN_LINE]
+                                    mem64[a1 + FD_LINE] = t0
+                                    mem64[a1 + FD_MSG] = r0
+                                    t0 = mem64[stack + frame.aux]
+                                    mem64[a1 + FD_ACT] = t0
+                                    addr.near @t0, d_s_ns_can
+                                    mem64[a1 + FD_CAN] = t0
+                                    addr.near @t0, d_s_ns_evs
+                                    mem64[a1 + FD_EVS] = t0
+                                    addr.near @t0, d_s_ns_cs
+                                    mem64[a1 + FD_CS] = t0
+                                    a0 = ctx
+                                    invoke push_finding_rec
+                                end
+                            end
+                        end
+                    end
+                    idx += 1
+                end
+            end
         end
         ret
     end
+
+d_r_nosimd: byte "no-simd", 0
+d_s_ns_m1:  byte "FP/SIMD instruction '", 0
+d_s_ns_m2:  byte "' is forbidden under --no-simd (annotate with `// advise:ignore no-simd` or place in a `region ..., allow_simd`)", 0
+d_s_ns_can: byte "remove FP/SIMD usage or move to an explicit `region ..., allow_simd` context-switch block", 0
+d_s_ns_evs: byte "instruction accesses FP/SIMD/x87/vector state while --no-simd is active", 0
+d_s_ns_cs:  byte "kernel/freestanding safety (prevents #NM/#UD and corrupting caller FPU state)", 0
+align 8
+d_ns_x86_tbl:
+    qword .ns_emms, .ns_femms, .ns_vzu, .ns_vza, .ns_ldmx, .ns_stmx, .ns_vldmx, .ns_vstmx
+    qword .ns_fxs, .ns_fxs64, .ns_fxr, .ns_fxr64, .ns_xs, .ns_xs64, .ns_xso, .ns_xso64
+    qword .ns_xsc, .ns_xsc64, .ns_xss, .ns_xss64, .ns_xr, .ns_xr64, .ns_xrs, .ns_xrs64
+    qword .ns_fninit, .ns_finit, .ns_fnclex, .ns_fclex, .ns_fwait, .ns_wait
+    qword .ns_fldcw, .ns_fstcw, .ns_fnstcw, .ns_fstsw, .ns_fnstsw
+    qword .ns_fldenv, .ns_fstenv, .ns_fnstenv, .ns_fsave, .ns_fnsave, .ns_frstor
+    qword .ns_fld, .ns_fst, .ns_fstp, .ns_fild, .ns_fist, .ns_fistp, .ns_fisttp, 0
+.ns_emms:    byte "emms", 0
+.ns_femms:   byte "femms", 0
+.ns_vzu:     byte "vzeroupper", 0
+.ns_vza:     byte "vzeroall", 0
+.ns_ldmx:    byte "ldmxcsr", 0
+.ns_stmx:    byte "stmxcsr", 0
+.ns_vldmx:   byte "vldmxcsr", 0
+.ns_vstmx:   byte "vstmxcsr", 0
+.ns_fxs:     byte "fxsave", 0
+.ns_fxs64:   byte "fxsave64", 0
+.ns_fxr:     byte "fxrstor", 0
+.ns_fxr64:   byte "fxrstor64", 0
+.ns_xs:      byte "xsave", 0
+.ns_xs64:    byte "xsave64", 0
+.ns_xso:     byte "xsaveopt", 0
+.ns_xso64:   byte "xsaveopt64", 0
+.ns_xsc:     byte "xsavec", 0
+.ns_xsc64:   byte "xsavec64", 0
+.ns_xss:     byte "xsaves", 0
+.ns_xss64:   byte "xsaves64", 0
+.ns_xr:      byte "xrstor", 0
+.ns_xr64:    byte "xrstor64", 0
+.ns_xrs:     byte "xrstors", 0
+.ns_xrs64:   byte "xrstors64", 0
+.ns_fninit:  byte "fninit", 0
+.ns_finit:   byte "finit", 0
+.ns_fnclex:  byte "fnclex", 0
+.ns_fclex:   byte "fclex", 0
+.ns_fwait:   byte "fwait", 0
+.ns_wait:    byte "wait", 0
+.ns_fldcw:   byte "fldcw", 0
+.ns_fstcw:   byte "fstcw", 0
+.ns_fnstcw:  byte "fnstcw", 0
+.ns_fstsw:   byte "fstsw", 0
+.ns_fnstsw:  byte "fnstsw", 0
+.ns_fldenv:  byte "fldenv", 0
+.ns_fstenv:  byte "fstenv", 0
+.ns_fnstenv: byte "fnstenv", 0
+.ns_fsave:   byte "fsave", 0
+.ns_fnsave:  byte "fnsave", 0
+.ns_frstor:  byte "frstor", 0
+.ns_fld:     byte "fld", 0
+.ns_fst:     byte "fst", 0
+.ns_fstp:    byte "fstp", 0
+.ns_fild:    byte "fild", 0
+.ns_fist:    byte "fist", 0
+.ns_fistp:   byte "fistp", 0
+.ns_fisttp:  byte "fisttp", 0
 
 d_r_cpuf:    byte "cpu-feature-mismatch", 0
 d_s_cf_d1:   byte "instruction '", 0

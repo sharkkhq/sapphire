@@ -3976,6 +3976,15 @@ parse_region_attrs:
                 mem64[stack + frame.elf_attrs] = t0
                 goto .pra_loop
             end
+            a0 = mem64[stack + frame.attr_s]
+            addr.near @a1, .ka_allow_simd
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.elf_attrs]
+                t0 |= kyogre.REG_ATTR_ALLOW_SIMD
+                mem64[stack + frame.elf_attrs] = t0
+                goto .pra_loop
+            end
             goto .pra_err_attr
 
         .pra_elf_bit:
@@ -4263,7 +4272,8 @@ parse_region_attrs:
 .ka_alloc:    byte "alloc", 0
 .ka_write:    byte "write", 0
 .ka_exec:     byte "exec", 0
-.ka_nobits:   byte "nobits", 0
+.ka_nobits:     byte "nobits", 0
+.ka_allow_simd: byte "allow_simd", 0
 .m_ra_elf:    byte "region attributes (alloc/write/exec) cannot be represented in flat-binary output", 0
 .m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
 .m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0
