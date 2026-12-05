@@ -292,7 +292,7 @@ gex_validate_isa0:
 // gex_validate_tls0(arg0=buf, arg1=len, arg2=const GexInfo*, arg3=GexTlsDesc*_or_0) -> GEX_OK / GEX_ERR_INVAL
 gex_validate_tls0:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let buf_s @ abi.s0, info_s @ abi.s1, desc_s @ abi.s2, rva_s @ abi.s3, fsz_s @ abi.s4
 
@@ -383,16 +383,16 @@ gex_validate_tls0:
                     t1 <<= 5
                     t1 += buf_s
                     t1 += gex.GexHeader.SIZE
-                    r0 = mem8[t1 + gex.GexSegment.kind]
-                    if r0 == gex.SEG_RO then
+                    a4 = mem8[t1 + gex.GexSegment.kind]
+                    if a4 == gex.SEG_RO then
                         goto .vt_chk_rng
-                    elseif r0 == gex.SEG_RO_REL then
+                    elseif a4 == gex.SEG_RO_REL then
                     .vt_chk_rng:
-                        r0 = mem64[t1 + gex.GexSegment.vaddr_rva]
-                        if rva_s >=u r0 then
+                        a4 = mem64[t1 + gex.GexSegment.vaddr_rva]
+                        if rva_s >=u a4 then
                             t1:32 = mem32[t1 + gex.GexSegment.file_size]
-                            r0 += t1
-                            if a0 <=u r0 then
+                            a4 += t1
+                            if a0 <=u a4 then
                                 t0 = 1
                                 break
                             end
@@ -890,14 +890,14 @@ gex_validate:
                     movi @r0, gex.GEX_ERR_INVAL
                     goto .gv_done
                 end
-                // VA gap (honor SEG_F_GUARD_LOW on current seg)
+                // VA gap (honor SEG_F_GUARD_LOW on current seg; use a4 as scratch, keeping a0=GexSegment* intact!)
                 t1 = mem64[stack + frame.prev_va]
-                r0 = t0
-                r0 &= gex.SEG_F_GUARD_LOW
-                if r0 ~= 0 then
-                    r0 = mem64[stack + frame.pg]
-                    t1 += r0
-                    if t1 <u r0 then
+                a4 = t0
+                a4 &= gex.SEG_F_GUARD_LOW
+                if a4 ~= 0 then
+                    a4 = mem64[stack + frame.pg]
+                    t1 += a4
+                    if t1 <u a4 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
@@ -913,30 +913,31 @@ gex_validate:
                     movi @r0, gex.GEX_ERR_INVAL
                     goto .gv_done
                 end
-                r0 = mem64[info_s + GexInfo.image_span]
-                if t1 >u r0 then
+                a4 = mem64[info_s + GexInfo.image_span]
+                if t1 >u a4 then
                     movi @r0, gex.GEX_ERR_INVAL
                     goto .gv_done
                 end
                 // Record prev_va (+ guard page if SEG_F_GUARD_HIGH)
-                r0 = t0
-                r0 &= gex.SEG_F_GUARD_HIGH
-                if r0 ~= 0 then
-                    r0 = mem64[stack + frame.pg]
-                    t1 += r0
-                    if t1 <u r0 then
+                a4 = t0
+                a4 &= gex.SEG_F_GUARD_HIGH
+                if a4 ~= 0 then
+                    a4 = mem64[stack + frame.pg]
+                    t1 += a4
+                    if t1 <u a4 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
                 end
                 mem64[stack + frame.prev_va] = t1
 
-                // File range checks per segment kind
+                // File range checks per segment kind (a0=GexSegment* still live, reload a4=idx)
+                a4 = mem64[stack + frame.idx]
                 t0 = mem64[a0 + gex.GexSegment.file_off]
                 t1:32 = mem32[a0 + gex.GexSegment.file_size]
-                r0 = t0
-                r0 &= a5
-                if r0 ~= 0 then
+                a0 = t0
+                a0 &= a5
+                if a0 ~= 0 then
                     movi @r0, gex.GEX_ERR_INVAL
                     goto .gv_done
                 end
@@ -959,39 +960,39 @@ gex_validate:
                         goto .gv_done
                     end
                 else
-                    r0 = mem64[stack + frame.prev_fo]
-                    if t0 <u r0 then
+                    a0 = mem64[stack + frame.prev_fo]
+                    if t0 <u a0 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
                     // align_up(file_off + file_size, page_size) <= len_s
-                    r0 = t0
-                    r0 += t1
-                    if r0 <u t0 then
+                    a0 = t0
+                    a0 += t1
+                    if a0 <u t0 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
-                    r0 += a5
-                    if r0 <u a5 then
+                    a0 += a5
+                    if a0 <u a5 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
                     a5 = ~a5
-                    r0 &= a5
-                    if r0 >u len_s then
+                    a0 &= a5
+                    if a0 >u len_s then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
-                    mem64[stack + frame.prev_fo] = r0
+                    mem64[stack + frame.prev_fo] = a0
                 end
 
                 // Check entry_rva inside SEG_RX file-backed range
                 if a1 == gex.SEG_RX then
-                    r0 = mem64[info_s + GexInfo.entry_rva]
-                    if r0 >=u a2 then
+                    a0 = mem64[info_s + GexInfo.entry_rva]
+                    if a0 >=u a2 then
                         t0 = a2
                         t0 += t1
-                        if r0 <u t0 then
+                        if a0 <u t0 then
                             t0 = 1
                             mem64[stack + frame.entry_ok] = t0
                             mem8[info_s + GexInfo.entry_seg_idx] = a4
@@ -1068,7 +1069,6 @@ gex_validate:
                 t0 = a2
                 t0 &= gex.EXT_F_MAPPED
                 if t0 ~= 0 then
-                    r0 = 0                      // found_ro
                     t0 = 0                      // si
                     a5 = mem64[stack + frame.scnt]
                     while t0 <u a5 do
@@ -1083,14 +1083,13 @@ gex_validate:
                                 a0:32 = mem32[a0 + gex.GexSegment.file_size]
                                 a2 += a0
                                 if t1 <=u a2 then
-                                    r0 = 1
                                     break
                                 end
                             end
                         end
                         t0 += 1
                     end
-                    if r0 == 0 then
+                    if t0 >=u a5 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
@@ -1105,17 +1104,17 @@ gex_validate:
                     while t0 <u a4 do
                         a0 = t0
                         a0 <<= 4
-                        r0 = mem64[stack + frame.ext_base]
-                        a0 += r0
+                        a5 = mem64[stack + frame.ext_base]
+                        a0 += a5
                         a0 += snap_s
-                        r0:32 = mem32[a0 + gex.GexExt.flags]
-                        r0 &= gex.EXT_F_MAPPED
-                        if r0 == 0 then
+                        a5:32 = mem32[a0 + gex.GexExt.flags]
+                        a5 &= gex.EXT_F_MAPPED
+                        if a5 == 0 then
                             a2:32 = mem32[a0 + gex.GexExt.file_off]
-                            r0:32 = mem32[a0 + gex.GexExt.size]
-                            r0 += a2            // other_end
+                            a5:32 = mem32[a0 + gex.GexExt.size]
+                            a5 += a2            // other_end
                             // overlap iff (a3 < other_end) && (a2 < t1)
-                            if a3 <u r0 then
+                            if a3 <u a5 then
                                 if a2 <u t1 then
                                     movi @r0, gex.GEX_ERR_INVAL
                                     goto .gv_done
