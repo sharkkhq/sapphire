@@ -27,10 +27,26 @@ AGX_G16G_MAX_TG_MEM     = 32768         // 32 KiB threadgroup memory (matches SH
 AGX_G16G_ICACHE_ALIGN   = 64            // 64-byte USC shader entry alignment observed in __TEXT,__text
 
 // ============================================================================
-// macOS IOKit AGXAcceleratorG16G UserClient Types (verified via IOServiceOpen on macOS 27.2.1)
+// macOS IOKit AGXAcceleratorG16G UserClient Types & Selectors
+// (Verified via tools/m4_iokit_trace.c on macOS 27.2.1, IOSourceVersion 362.5.1)
 // ============================================================================
-AGX_UC_DEVICE           = 5             // AGXDeviceUserClient (IOServiceOpen succeeds unentitled)
-AGX_UC_SHARED           = 7             // AGXSharedUserClient (IOServiceOpen succeeds unentitled)
+AGX_UC_DEVICE           = 5             // AGXDeviceUserClient (unentitled IOServiceOpen)
+AGX_UC_DEVICE_METAL     = 0x100005      // AGXDeviceUserClient opened by AGXMetalG16G_B0
+AGX_UC_SHARED           = 7             // AGXSharedUserClient (unentitled IOServiceOpen)
+
+// Empirically observed AGXDeviceUserClient (IOSourceVersion 362.5.1) selectors & struct sizes
+AGX_SEL_GET_INFO0       = 0             // StructMethod: in=0B, out=64B
+AGX_SEL_GET_CONFIG      = 2             // StructMethod: in=0B, out=536B (G16G device config)
+AGX_SEL_GET_INFO5       = 5             // StructMethod: in=0B, out=32B
+AGX_SEL_GET_INFO6       = 6             // StructMethod: in=0B, out=16B
+AGX_SEL_NEW_CMD_QUEUE   = 7             // CallMethod:   in=1040B, out=16B
+AGX_SEL_NEW_RESOURCE    = 9             // CallMethod:   in=104B, out=88B (allocates GPU BO + VA)
+AGX_SEL_QUEUE_EVENT     = 14            // CallMethod:   inS=2, out=16B
+AGX_SEL_CREATE_SHMEM    = 16            // CallMethod:   inS=2, out=16B
+AGX_SEL_QUEUE_CFG       = 28            // CallMethod:   inS=2, out=0B
+AGX_SEL_G16_EXT256      = 256           // StructMethod: in=0B, out=152B (G16G extended info)
+AGX_SEL_G16_EXT258      = 258           // StructMethod: in=0B, out=456B (G16G extended caps)
+AGX_SEL_G16_EXT261      = 261           // StructMethod: in=72B, out=72B
 
 // ============================================================================
 // AGX USC Instruction Encodings (G13/G14 Asahi Reference vs G16G usc_gen=3 Observed)
