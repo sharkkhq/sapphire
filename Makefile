@@ -177,6 +177,11 @@ aquarium-m4-pure: kyogre examples/gpu/m4_aquarium_pure.asm
 	codesign -s - -f --timestamp=none -i org.kyogre.aquarium $@ >/dev/null 2>&1
 	chmod +x $@
 
+kyogre_sign: kyogre tools/kyogre_sign.asm
+	./kyogre build --target darwin_a64 tools/kyogre_sign.asm -o $@
+	codesign -s - -f --timestamp=none -i org.kyogre.sign $@ >/dev/null 2>&1
+	chmod +x $@
+
 aquarium-browser:
 	python3 tools/aquarium_compare.py --open
 

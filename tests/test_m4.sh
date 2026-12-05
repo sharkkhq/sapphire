@@ -357,6 +357,24 @@ EOF
     chmod +x "$TMP/m4_std"
     "$TMP/m4_std"
     echo "PASS: SHA-256 NIST, CRC32C Castagnoli, and std/os/darwin (getcwd/exe_path/mmap/-ENOENT) verified live on M4!"
+
+    echo "=== 11. Pure-Kyogre Self-Signing (tools/kyogre_sign.asm — Zero /usr/bin/codesign!) & M4 Roofline Bench ==="
+    ./kyogre check --target darwin_a64 --contracts tools/kyogre_sign.asm >/dev/null
+    ./kyogre build --target darwin_a64 tools/kyogre_sign.asm -o "$TMP/kyogre_sign.unsigned"
+    cp "$TMP/kyogre_sign.unsigned" "$TMP/kyogre_sign.boot"
+    codesign -s - -f --timestamp=none -i org.kyogre.sign "$TMP/kyogre_sign.boot" >/dev/null 2>&1
+    chmod +x "$TMP/kyogre_sign.boot"
+    cp "$TMP/kyogre_sign.unsigned" "$TMP/kyogre_sign.self"
+    "$TMP/kyogre_sign.boot" "$TMP/kyogre_sign.self" org.kyogre.sign
+    chmod +x "$TMP/kyogre_sign.self"
+    codesign --verify --strict "$TMP/kyogre_sign.self"
+    # Sign & run the M4 GPU Roofline Benchmark using ONLY pure-Kyogre kyogre_sign.self!
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_bench.asm -o "$TMP/m4_gpu_bench"
+    "$TMP/kyogre_sign.self" "$TMP/m4_gpu_bench" org.kyogre.bench
+    chmod +x "$TMP/m4_gpu_bench"
+    codesign --verify --strict "$TMP/m4_gpu_bench"
+    "$TMP/m4_gpu_bench"
+    echo "PASS: Pure-Kyogre tools/kyogre_sign.asm passed codesign --verify --strict & launched M4 GPU bench with ZERO /usr/bin/codesign!"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
