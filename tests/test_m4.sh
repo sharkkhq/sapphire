@@ -259,13 +259,14 @@ EOF
     chmod +x "$TMP/m4_iokit_agx"
     "$TMP/m4_iokit_agx"
 
-    echo "=== 10. Live Zero-C M4 Freestanding std/ Suite (SHA-256 NIST, CRC32C Castagnoli, std/os/darwin) ==="
+    echo "=== 10. Live Zero-C M4 Freestanding std/ Suite (SHA-256 NIST, CRC32C Castagnoli, random_darwin, std/os/darwin) ==="
     cat > "$TMP/m4_std.asm" << 'EOF'
 org 0x100000000
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
 import "std/crypto/sha256.asm" as sha
+import "std/crypto/random_darwin.asm" as rng
 import "std/hash/crc32c.asm" as crc
 
 mach_hdr:
@@ -273,7 +274,7 @@ mach_hdr:
 
 align 4
 _start:
-    frame save x19..x21, x29, x30, locals(digest: u8[32], path_buf: u8[1024]), align 16
+    frame save x19..x21, x29, x30, locals(digest: u8[32], rand_buf: u8[512], path_buf: u8[1024]), align 16
         // 1. FIPS 180-4 SHA-256("abc") -> ba7816bf 8f01cfea ... (little-endian word0 = 0xbf1678ba)
         adr x0, s_abc
         mov x1, 3
@@ -336,6 +337,25 @@ _start:
         cmn x0, 2                       // expect -ENOENT (-2)
         b.ne .fail
 
+        // 4. std/crypto/random_darwin: 512B multi-chunk getentropy(2) + 2 distinct random_u64 calls
+        add x0, sp, frame.rand_buf
+        mov x1, 512
+        bl rng.random_fill
+        cbnz x0, .fail
+        ldr x9, [sp, frame.rand_buf + 0]
+        ldr x10, [sp, frame.rand_buf + 504]
+        cmp x9, x10
+        b.eq .fail
+        bl rng.random_u64
+        cmp x1, 1
+        b.ne .fail
+        mov x19, x0
+        bl rng.random_u64
+        cmp x1, 1
+        b.ne .fail
+        cmp x0, x19
+        b.eq .fail
+
         mov x0, 0
         bl dos.exit
     .fail:
@@ -350,6 +370,7 @@ s_noent: byte "/nonexistent_kyogre_m4_probe_path", 0
 
 emit dos.text
 emit sha.text
+emit rng.text
 emit crc.rodata
 emit crc.text
 
@@ -362,7 +383,7 @@ EOF
     codesign -s - -f --timestamp=none -i org.kyogre.m4std "$TMP/m4_std" >/dev/null 2>&1
     chmod +x "$TMP/m4_std"
     "$TMP/m4_std"
-    echo "PASS: SHA-256 NIST, CRC32C Castagnoli, and std/os/darwin (getcwd/exe_path/mmap/-ENOENT) verified live on M4!"
+    echo "PASS: SHA-256 NIST, CRC32C Castagnoli, random_darwin (512B getentropy), and std/os/darwin verified live on M4!"
 
     echo "=== 11. Pure-Kyogre Self-Signing (tools/kyogre_sign.asm — Zero /usr/bin/codesign!) & M4 Roofline Bench ==="
     ./kyogre check --target darwin_a64 --contracts tools/kyogre_sign.asm >/dev/null

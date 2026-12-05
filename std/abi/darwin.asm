@@ -136,14 +136,23 @@ SYS_WRITE       = 4
 SYS_OPEN        = 5
 SYS_CLOSE       = 6
 SYS_GETPID      = 20
+SYS_RECVFROM    = 29
+SYS_ACCEPT      = 30
 SYS_ACCESS      = 33
 SYS_MUNMAP      = 73
 SYS_MPROTECT    = 74
 SYS_FCNTL       = 92
+SYS_SOCKET      = 97
+SYS_CONNECT     = 98
+SYS_BIND        = 104
+SYS_SETSOCKOPT  = 105
+SYS_LISTEN      = 106
+SYS_SENDTO      = 133
 SYS_MMAP        = 197
 SYS_PROC_INFO   = 336
 SYS_OPENAT      = 463
 SYS_FACCESSAT   = 466
+SYS_GETENTROPY  = 500
 
 // ---- Darwin BSD open/openat/fcntl/mmap/proc_info Constants ----
 AT_FDCWD        = -2
