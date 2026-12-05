@@ -171,7 +171,7 @@ print_u64:
 
 align 4
 _start:
-    frame save x19..x27, x29, x30, locals(tb: u32[2], mctx: u8[32], buf_a: u8[24], buf_b: u8[24], buf_u: u8[24], k_fma: u8[16], k_bw: u8[16], disp: u8[88]), align 16
+    frame save x19..x27, x29, x30, locals(tb: u32[2], mctx: u8[32], cmd: u8[24], buf_a: u8[24], buf_b: u8[24], buf_u: u8[24], k_fma: u8[16], k_bw: u8[16], disp: u8[88]), align 16
         adrp x19, got_base              // +0..40 = MetalProcs, +48 = mach_absolute_time, +56 = mach_timebase_info
 
         // Query mach_timebase_info(&tb) -> numer (w20), denom (w21)
@@ -250,27 +250,35 @@ _start:
         bl mtl.metal_dispatch_sync
         cbnz x0, .fail
 
-        // Timed 8 dispatches = 17,179,869,184 FLOPs (17.18 GFLOPs)
+        // Timed 16 batched dispatches in ONE command buffer = 34,359,738,368 FLOPs (34.36 GFLOPs)
         ldr x9, [x19, 48]
         blr x9
         mov x22, x0                     // t0
-        mov x23, 8
+        add x0, sp, frame.mctx
+        add x1, sp, frame.cmd
+        bl mtl.metal_cmd_begin
+        cbnz x0, .fail
+        mov x23, 16
     .fma_lp:
         add x0, sp, frame.mctx
-        add x1, sp, frame.k_fma
-        add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        add x1, sp, frame.cmd
+        add x2, sp, frame.k_fma
+        add x3, sp, frame.disp
+        bl mtl.metal_cmd_dispatch
         cbnz x0, .fail
         subs x23, x23, 1
         b.ne .fma_lp
+        add x0, sp, frame.mctx
+        add x1, sp, frame.cmd
+        bl mtl.metal_cmd_submit_wait
         ldr x9, [x19, 48]
         blr x9
         sub x22, x0, x22
         mul x22, x22, x20
         udiv x22, x22, x21              // x22 = elapsed_ns
 
-        // GFLOP/s = 17,179,869,184 FLOPs / elapsed_ns
-        movz x24, 0x0004, lsl 32        // 0x4_0000_0000 = 17,179,869,184
+        // GFLOP/s = 34,359,738,368 FLOPs / elapsed_ns
+        movz x24, 0x0008, lsl 32        // 0x8_0000_0000 = 34,359,738,368
         udiv x25, x24, x22              // GFLOP/s (integer)
 
         mov x0, 1
@@ -318,27 +326,35 @@ _start:
         cmp w12, w24
         b.ne .fail
 
-        // Timed 16 dispatches = 512 MiB (536,870,912 bytes) R+W traffic
+        // Timed 32 batched dispatches in ONE command buffer = 1 GiB (1,073,741,824 bytes) R+W traffic
         ldr x9, [x19, 48]
         blr x9
         mov x22, x0
-        mov x23, 16
+        add x0, sp, frame.mctx
+        add x1, sp, frame.cmd
+        bl mtl.metal_cmd_begin
+        cbnz x0, .fail
+        mov x23, 32
     .bw_lp:
         add x0, sp, frame.mctx
-        add x1, sp, frame.k_bw
-        add x2, sp, frame.disp
-        bl mtl.metal_dispatch_sync
+        add x1, sp, frame.cmd
+        add x2, sp, frame.k_bw
+        add x3, sp, frame.disp
+        bl mtl.metal_cmd_dispatch
         cbnz x0, .fail
         subs x23, x23, 1
         b.ne .bw_lp
+        add x0, sp, frame.mctx
+        add x1, sp, frame.cmd
+        bl mtl.metal_cmd_submit_wait
         ldr x9, [x19, 48]
         blr x9
         sub x22, x0, x22
         mul x22, x22, x20
         udiv x22, x22, x21              // elapsed_ns
 
-        // GB/s = 536,870,912 / elapsed_ns
-        movz x24, 0x2000, lsl 16        // 0x2000_0000 = 536,870,912
+        // GB/s = 1,073,741,824 / elapsed_ns
+        movz x24, 0x4000, lsl 16        // 0x4000_0000 = 1,073,741,824
         udiv x25, x24, x22
 
         mov x0, 1
@@ -364,11 +380,11 @@ _start:
 s_fn_main: byte "kyogre_main", 0
 s_fma1:    byte "M4 GPU FP32 FMA Roofline: "
 s_fma1_end:
-s_fma2:    byte " GFLOP/s (8x 2.15 GFLOP dispatches, zero-C Mach-O)\n"
+s_fma2:    byte " GFLOP/s (16x batched 2.15 GFLOP dispatches, zero-C Mach-O)\n"
 s_fma2_end:
 s_bw1:     byte "M4 GPU Unified Memory BW: "
 s_bw1_end:
-s_bw2:     byte " GB/s (16x 32 MiB R+W verified copy, zero-C Mach-O)\n"
+s_bw2:     byte " GB/s (32x batched 32 MiB R+W verified copy, zero-C Mach-O)\n"
 s_bw2_end:
 
 emit dos.text

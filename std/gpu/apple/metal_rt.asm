@@ -47,6 +47,14 @@ struct MetalKernel, layout=c
 end
 assert MetalKernel.SIZE == 16
 
+// ---- Batched Compute Command Buffer Handle (24 bytes) ----
+struct MetalCmdBuf, layout=c
+    pool: u64                               // +0  autorelease pool
+    cb:   u64                               // +8  id<MTLCommandBuffer>
+    enc:  u64                               // +16 id<MTLComputeCommandEncoder>
+end
+assert MetalCmdBuf.SIZE == 24
+
 // ---- Synchronous Compute Dispatch Descriptor (88 bytes) ----
 struct MetalDispatch, layout=c
     buf0:    u64                            // +0  MetalBuf* (binding 0, nullable)
@@ -150,6 +158,30 @@ contract metal_dispatch_sync
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 192
+    stack_net 0
+end
+
+contract metal_cmd_begin
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract metal_cmd_dispatch
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract metal_cmd_submit_wait
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 128
     stack_net 0
 end
 
@@ -489,6 +521,151 @@ metal_dispatch_sync:
     .md_err_nopool:
         mov x0, -1
     .md_done:
+    end
+    ret
+
+// metal_cmd_begin(x0=MetalCtx*, x1=MetalCmdBuf*) -> x0=0 / -1
+metal_cmd_begin:
+    frame save x19..x23, x29, x30, align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // MetalCmdBuf*
+        ldr x21, [x19, MetalCtx.procs]
+        ldr x9, [x21, MetalProcs.autorelease_pool_push]
+        blr x9 // advise:contract cb_mtl_0
+        str x0, [x20, MetalCmdBuf.pool]
+
+        adr x0, _s_cmd_buf
+        ldr x9, [x21, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x19, MetalCtx.queue]
+        ldr x9, [x21, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+        cbz x0, .mcb_err
+        mov x22, x0
+        str x22, [x20, MetalCmdBuf.cb]
+
+        adr x0, _s_comp_enc
+        ldr x9, [x21, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x22
+        ldr x9, [x21, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+        cbz x0, .mcb_err
+        str x0, [x20, MetalCmdBuf.enc]
+        mov x0, 0
+        b .mcb_done
+    .mcb_err:
+        ldr x0, [x20, MetalCmdBuf.pool]
+        ldr x9, [x21, MetalProcs.autorelease_pool_pop]
+        blr x9 // advise:contract cb_mtl_1
+        mov x0, -1
+    .mcb_done:
+    end
+    ret
+
+// metal_cmd_dispatch(x0=MetalCtx*, x1=MetalCmdBuf*, x2=MetalKernel*, x3=const MetalDispatch*) -> x0=0 / -1
+metal_cmd_dispatch:
+    frame save x19..x26, x29, x30, locals(grid: u64[3], tg: u64[3]), align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // cmdbuf
+        mov x21, x2                     // kernel
+        mov x22, x3                     // dispatch
+        ldr x23, [x19, MetalCtx.procs]
+        ldr x24, [x20, MetalCmdBuf.enc]
+
+        adr x0, _s_set_pso
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        ldr x2, [x21, MetalKernel.pso]
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_3
+
+        adr x0, _s_set_buf
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x25, x0
+        mov x26, 0
+    .mcd_blp:
+        ldr x2, [x22, x26, lsl 3]
+        cbz x2, .mcd_bnx
+        ldr x2, [x2, MetalBuf.mtl_buf]
+        cbz x2, .mcd_bnx
+        mov x0, x24
+        mov x1, x25
+        mov x3, 0
+        mov x4, x26
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_5
+    .mcd_bnx:
+        add x26, x26, 1
+        cmp x26, 5
+        b.lt .mcd_blp
+
+        ldr x0, [x22, MetalDispatch.grid_x]
+        ldr x1, [x22, MetalDispatch.grid_y]
+        ldr x2, [x22, MetalDispatch.grid_z]
+        str x0, [sp, frame.grid + 0]
+        str x1, [sp, frame.grid + 8]
+        str x2, [sp, frame.grid + 16]
+        ldr x0, [x22, MetalDispatch.local_x]
+        ldr x1, [x22, MetalDispatch.local_y]
+        ldr x2, [x22, MetalDispatch.local_z]
+        str x0, [sp, frame.tg + 0]
+        str x1, [sp, frame.tg + 8]
+        str x2, [sp, frame.tg + 16]
+
+        adr x0, _s_disp_tg
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        add x2, sp, frame.grid
+        add x3, sp, frame.tg
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_4
+        mov x0, 0
+    end
+    ret
+
+// metal_cmd_submit_wait(x0=MetalCtx*, x1=MetalCmdBuf*) -> x0=0
+metal_cmd_submit_wait:
+    frame save x19..x22, x29, x30, align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // cmdbuf
+        ldr x21, [x19, MetalCtx.procs]
+
+        adr x0, _s_end_enc
+        ldr x9, [x21, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x20, MetalCmdBuf.enc]
+        ldr x9, [x21, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+
+        adr x0, _s_commit
+        ldr x9, [x21, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x20, MetalCmdBuf.cb]
+        ldr x9, [x21, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+
+        adr x0, _s_wait
+        ldr x9, [x21, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x20, MetalCmdBuf.cb]
+        ldr x9, [x21, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+
+        ldr x0, [x20, MetalCmdBuf.pool]
+        ldr x9, [x21, MetalProcs.autorelease_pool_pop]
+        blr x9 // advise:contract cb_mtl_1
+        mov x0, 0
     end
     ret
 
