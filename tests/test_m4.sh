@@ -265,6 +265,8 @@ org 0x100000000
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
 import "std/os/darwin.asm" as dos
+import "std/atomic.asm" as atom
+import "std/os/sync_darwin.asm" as sync
 import "std/crypto/sha256.asm" as sha
 import "std/crypto/random_darwin.asm" as rng
 import "std/hash/crc32c.asm" as crc
@@ -274,7 +276,7 @@ mach_hdr:
 
 align 4
 _start:
-    frame save x19..x21, x29, x30, locals(digest: u8[32], rand_buf: u8[512], path_buf: u8[1024]), align 16
+    frame save x19..x21, x29, x30, locals(digest: u8[32], rand_buf: u8[512], path_buf: u8[1024], mtx: sync.Mutex, sem: sync.Semaphore, uloc: u64), align 16
         // 1. FIPS 180-4 SHA-256("abc") -> ba7816bf 8f01cfea ... (little-endian word0 = 0xbf1678ba)
         adr x0, s_abc
         mov x1, 3
@@ -356,6 +358,39 @@ _start:
         cmp x0, x19
         b.eq .fail
 
+        // 5. std/os/sync_darwin: Mutex + Semaphore + XNU ulock_wait mismatch check
+        add x0, sp, frame.mtx
+        bl sync.mutex_init
+        add x0, sp, frame.mtx
+        bl sync.mutex_trylock
+        cmp x0, 1
+        b.ne .fail
+        add x0, sp, frame.mtx
+        bl sync.mutex_trylock
+        cbnz x0, .fail
+        add x0, sp, frame.mtx
+        bl sync.mutex_unlock
+        add x0, sp, frame.mtx
+        bl sync.mutex_lock
+        add x0, sp, frame.mtx
+        bl sync.mutex_unlock
+
+        add x0, sp, frame.sem
+        mov w1, 1
+        bl sync.sem_init
+        add x0, sp, frame.sem
+        bl sync.sem_post
+        add x0, sp, frame.sem
+        bl sync.sem_wait
+        add x0, sp, frame.sem
+        bl sync.sem_wait
+
+        str xzr, [sp, frame.uloc]
+        add x0, sp, frame.uloc
+        mov w1, 99
+        bl sync.futex_wait
+        cbnz x0, .fail
+
         mov x0, 0
         bl dos.exit
     .fail:
@@ -369,6 +404,8 @@ s_129:   byte "123456789", 0
 s_noent: byte "/nonexistent_kyogre_m4_probe_path", 0
 
 emit dos.text
+emit atom.text
+emit sync.text
 emit sha.text
 emit rng.text
 emit crc.rodata
@@ -383,7 +420,7 @@ EOF
     codesign -s - -f --timestamp=none -i org.kyogre.m4std "$TMP/m4_std" >/dev/null 2>&1
     chmod +x "$TMP/m4_std"
     "$TMP/m4_std"
-    echo "PASS: SHA-256 NIST, CRC32C Castagnoli, random_darwin (512B getentropy), and std/os/darwin verified live on M4!"
+    echo "PASS: SHA-256 NIST, CRC32C Castagnoli, random_darwin, sync_darwin (XNU ulock), and std/os/darwin verified live on M4!"
 
     echo "=== 11. Pure-Kyogre Self-Signing (tools/kyogre_sign.asm — Zero /usr/bin/codesign!) & M4 Roofline Bench ==="
     ./kyogre check --target darwin_a64 --contracts tools/kyogre_sign.asm >/dev/null
@@ -427,6 +464,25 @@ EOF
     codesign --verify --strict "$TMP/m4_gpu_png"
     "$TMP/m4_gpu_png" "$TMP/m4_gpu_out.png"
     file "$TMP/m4_gpu_out.png" | grep -q "PNG image data, 64 x 64, 8-bit/color RGBA"
+
+    echo "=== 15. Zero-C Apple M4 GPU-Rendered HTTP/1.1 PNG Microserver (Live curl + kqueue + Metal + PNG) ==="
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/m4_http_server.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/m4_http_server.asm -o "$TMP/m4_http_server"
+    "$TMP/kyogre_sign.self" "$TMP/m4_http_server" org.kyogre.http
+    chmod +x "$TMP/m4_http_server"
+    codesign --verify --strict "$TMP/m4_http_server"
+    "$TMP/m4_http_server" 0 2 > "$TMP/http.port" &
+    HTTP_PID=$!
+    for _ in $(seq 1 50); do
+        if [ -s "$TMP/http.port" ]; then break; fi
+        sleep 0.02
+    done
+    HTTP_PORT=$(sed -n 's/^PORT=//p' "$TMP/http.port")
+    curl -sS "http://127.0.0.1:$HTTP_PORT/health" | grep -q '"gpu":"Apple M4"'
+    curl -sS "http://127.0.0.1:$HTTP_PORT/render.png" -o "$TMP/http_render.png"
+    wait "$HTTP_PID"
+    file "$TMP/http_render.png" | grep -q "PNG image data, 64 x 64, 8-bit/color RGBA"
+    echo "PASS: 49 KiB Zero-C M4 HTTP/1.1 Server served /health JSON & live GPU-rendered /render.png to real curl!"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
