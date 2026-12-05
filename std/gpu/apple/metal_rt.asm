@@ -1,0 +1,538 @@
+// std/gpu/apple/metal_rt.asm — Layer 2: Apple Silicon (M1..M4 / AGX) Metal Compute Runtime
+// Target: `darwin_a64` (Apple Silicon ARM64).
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm, std/gpu/apple/msl.asm).
+// Zero hidden mutable globals; 100% PIC; 0 bytes emitted on import.
+// Dispatches compute shaders on Apple Silicon GPUs (including M4 AGX G16G 10-core)
+// via caller-provided MetalProcs* (MTLCreateSystemDefaultDevice + libobjc),
+// statically contract-verified by `kyogre check --target darwin_a64 --contracts`.
+
+import "../shader_ir.asm" as shir
+import "msl.asm" as msl
+
+// ---- Metal Constants ----
+MTL_RESOURCE_STORAGE_MODE_SHARED = 0        // Unified memory CPU+GPU coherent (zero copy on Apple Silicon!)
+
+// ---- Caller-Provided Metal / ObjC Function Table (48 bytes, 6 slots) ----
+struct MetalProcs, layout=c
+    mtl_create_default_device: u64          // +0  id (*)(void)
+    objc_get_class:            u64          // +8  Class (*)(const char *name)
+    sel_register_name:         u64          // +16 SEL (*)(const char *name)
+    objc_msg_send:             u64          // +24 id (*)(id, SEL, ...)
+    autorelease_pool_push:     u64          // +32 void *(*)(void)
+    autorelease_pool_pop:      u64          // +40 void (*)(void *pool)
+end
+assert MetalProcs.SIZE == 48
+
+// ---- Caller-Owned Metal Device & Queue Context (32 bytes) ----
+struct MetalCtx, layout=c
+    procs:         u64                      // +0  const MetalProcs*
+    device:        u64                      // +8  id<MTLDevice>
+    queue:         u64                      // +16 id<MTLCommandQueue>
+    ns_string_cls: u64                      // +24 Class NSString
+end
+assert MetalCtx.SIZE == 32
+
+// ---- Unified-Memory Shared GPU/CPU Buffer (24 bytes) ----
+struct MetalBuf, layout=c
+    mtl_buf: u64                            // +0  id<MTLBuffer>
+    cpu_ptr: u64                            // +8  void* ([buf contents])
+    size:    u64                            // +16 byte length
+end
+assert MetalBuf.SIZE == 24
+
+// ---- Compiled Metal Compute Pipeline (16 bytes) ----
+struct MetalKernel, layout=c
+    lib: u64                                // +0  id<MTLLibrary>
+    pso: u64                                // +8  id<MTLComputePipelineState>
+end
+assert MetalKernel.SIZE == 16
+
+// ---- Synchronous Compute Dispatch Descriptor (88 bytes) ----
+struct MetalDispatch, layout=c
+    buf0:    u64                            // +0  MetalBuf* (binding 0, nullable)
+    buf1:    u64                            // +8  MetalBuf* (binding 1, nullable)
+    buf2:    u64                            // +16 MetalBuf* (binding 2, nullable)
+    buf3:    u64                            // +24 MetalBuf* (binding 3, nullable)
+    unif:    u64                            // +32 MetalBuf* (binding 4, nullable)
+    grid_x:  u64                            // +40 threadgroup count X
+    grid_y:  u64                            // +48 threadgroup count Y
+    grid_z:  u64                            // +56 threadgroup count Z
+    local_x: u64                            // +64 threads per threadgroup X
+    local_y: u64                            // +72 threads per threadgroup Y
+    local_z: u64                            // +80 threads per threadgroup Z
+end
+assert MetalDispatch.SIZE == 88
+
+if_abi darwin_a64
+
+// ---- Typed ObjC/Metal Callback Contracts ----
+contract cb_mtl_0
+    callback
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cb_mtl_1
+    callback
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cb_mtl_2
+    callback
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cb_mtl_3
+    callback
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cb_mtl_4
+    callback
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cb_mtl_5
+    callback
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+
+// ---- Public Metal Runtime Contracts ----
+contract metal_init
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract metal_buf_alloc
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract metal_compile_msl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract metal_dispatch_sync
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract metal_lower_and_compile
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 640
+    stack_net 0
+end
+
+region text, align=16
+
+// metal_init(x0=MetalCtx*, x1=const MetalProcs*) -> x0=0 on success, negative on error
+metal_init:
+    frame save x19..x22, x29, x30, align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // procs
+        cbz x19, .mi_err
+        cbz x20, .mi_err
+        str x20, [x19, MetalCtx.procs]
+
+        // device = MTLCreateSystemDefaultDevice()
+        ldr x9, [x20, MetalProcs.mtl_create_default_device]
+        cbz x9, .mi_err
+        blr x9 // advise:contract cb_mtl_0
+        cbz x0, .mi_err
+        mov x21, x0
+        str x21, [x19, MetalCtx.device]
+
+        // sel = sel_registerName("newCommandQueue")
+        adr x0, _s_new_cmd_queue
+        ldr x9, [x20, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+
+        // queue = [device newCommandQueue]
+        mov x0, x21
+        ldr x9, [x20, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+        cbz x0, .mi_err
+        str x0, [x19, MetalCtx.queue]
+
+        // ns_string_cls = objc_getClass("NSString")
+        adr x0, _s_nsstring
+        ldr x9, [x20, MetalProcs.objc_get_class]
+        blr x9 // advise:contract cb_mtl_1
+        cbz x0, .mi_err
+        str x0, [x19, MetalCtx.ns_string_cls]
+
+        mov x0, 0
+        b .mi_done
+    .mi_err:
+        mov x0, -1
+    .mi_done:
+    end
+    ret
+
+// metal_buf_alloc(x0=MetalCtx*, x1=MetalBuf*, x2=size) -> x0=0 on success, -1 on error
+metal_buf_alloc:
+    frame save x19..x23, x29, x30, align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // out MetalBuf*
+        mov x21, x2                     // size
+        cbz x19, .mb_err
+        cbz x20, .mb_err
+        cbz x21, .mb_err
+        ldr x22, [x19, MetalCtx.procs]
+
+        // sel = sel_registerName("newBufferWithLength:options:")
+        adr x0, _s_new_buf
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+
+        // buf = [device newBufferWithLength:size options:MTLResourceStorageModeShared]
+        ldr x0, [x19, MetalCtx.device]
+        mov x2, x21
+        mov x3, MTL_RESOURCE_STORAGE_MODE_SHARED
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_4
+        cbz x0, .mb_err
+        mov x23, x0
+        str x23, [x20, MetalBuf.mtl_buf]
+        str x21, [x20, MetalBuf.size]
+
+        // ptr = [buf contents]
+        adr x0, _s_contents
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x23
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+        cbz x0, .mb_err
+        str x0, [x20, MetalBuf.cpu_ptr]
+
+        mov x0, 0
+        b .mb_done
+    .mb_err:
+        mov x0, -1
+    .mb_done:
+    end
+    ret
+
+// metal_compile_msl(x0=MetalCtx*, x1=MetalKernel*, x2=const char* msl_src, x3=const char* fn_name) -> x0=0 / neg err
+metal_compile_msl:
+    frame save x19..x26, x29, x30, locals(err_ptr: u64, pool: u64), align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // out MetalKernel*
+        mov x21, x2                     // msl_src
+        mov x22, x3                     // fn_name
+        cbz x19, .mc_err_nopool
+        cbz x20, .mc_err_nopool
+        ldr x23, [x19, MetalCtx.procs]
+
+        // Push autorelease pool
+        ldr x9, [x23, MetalProcs.autorelease_pool_push]
+        blr x9 // advise:contract cb_mtl_0
+        str x0, [sp, frame.pool]
+
+        // sel_utf8 = sel_registerName("stringWithUTF8String:")
+        adr x0, _s_utf8
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x24, x0
+
+        // ns_src = [NSString stringWithUTF8String:msl_src]
+        ldr x0, [x19, MetalCtx.ns_string_cls]
+        mov x1, x24
+        mov x2, x21
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_3
+        cbz x0, .mc_err
+        mov x25, x0                     // ns_src
+
+        // ns_fn = [NSString stringWithUTF8String:fn_name]
+        ldr x0, [x19, MetalCtx.ns_string_cls]
+        mov x1, x24
+        mov x2, x22
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_3
+        cbz x0, .mc_err
+        mov x26, x0                     // ns_fn
+
+        // lib = [device newLibraryWithSource:ns_src options:nil error:&err_ptr]
+        str xzr, [sp, frame.err_ptr]
+        adr x0, _s_new_lib
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x19, MetalCtx.device]
+        mov x2, x25
+        mov x3, 0
+        add x4, sp, frame.err_ptr
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_5
+        cbz x0, .mc_err
+        mov x25, x0                     // lib
+        str x25, [x20, MetalKernel.lib]
+
+        // fn = [lib newFunctionWithName:ns_fn]
+        adr x0, _s_new_fn
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x25
+        mov x2, x26
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_3
+        cbz x0, .mc_err
+        mov x26, x0                     // fn
+
+        // pso = [device newComputePipelineStateWithFunction:fn error:&err_ptr]
+        str xzr, [sp, frame.err_ptr]
+        adr x0, _s_new_pso
+        ldr x9, [x23, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x19, MetalCtx.device]
+        mov x2, x26
+        add x3, sp, frame.err_ptr
+        ldr x9, [x23, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_4
+        cbz x0, .mc_err
+        str x0, [x20, MetalKernel.pso]
+
+        // Pop autorelease pool and return 0
+        ldr x0, [sp, frame.pool]
+        ldr x9, [x23, MetalProcs.autorelease_pool_pop]
+        blr x9 // advise:contract cb_mtl_1
+        mov x0, 0
+        b .mc_done
+
+    .mc_err:
+        ldr x0, [sp, frame.pool]
+        ldr x9, [x23, MetalProcs.autorelease_pool_pop]
+        blr x9 // advise:contract cb_mtl_1
+    .mc_err_nopool:
+        mov x0, -1
+    .mc_done:
+    end
+    ret
+
+// metal_dispatch_sync(x0=MetalCtx*, x1=MetalKernel*, x2=const MetalDispatch*) -> x0=0 / -1
+metal_dispatch_sync:
+    frame save x19..x26, x29, x30, locals(pool: u64, grid: u64[3], tg: u64[3]), align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // kernel
+        mov x21, x2                     // dispatch desc
+        cbz x19, .md_err_nopool
+        cbz x20, .md_err_nopool
+        cbz x21, .md_err_nopool
+        ldr x22, [x19, MetalCtx.procs]
+
+        ldr x9, [x22, MetalProcs.autorelease_pool_push]
+        blr x9 // advise:contract cb_mtl_0
+        str x0, [sp, frame.pool]
+
+        // cb = [queue commandBuffer]
+        adr x0, _s_cmd_buf
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        ldr x0, [x19, MetalCtx.queue]
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+        cbz x0, .md_err
+        mov x23, x0                     // cb
+
+        // enc = [cb computeCommandEncoder]
+        adr x0, _s_comp_enc
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x23
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+        cbz x0, .md_err
+        mov x24, x0                     // enc
+
+        // [enc setComputePipelineState:pso]
+        adr x0, _s_set_pso
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        ldr x2, [x20, MetalKernel.pso]
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_3
+
+        // Bind buffers 0..4 (buf0..buf3 + unif) if non-null
+        adr x0, _s_set_buf
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x25, x0                     // sel_set_buf
+        mov x26, 0                      // slot index 0..4
+    .md_bind_loop:
+        ldr x2, [x21, x26, lsl 3]       // MetalBuf* at MetalDispatch + slot*8
+        cbz x2, .md_bind_next
+        ldr x2, [x2, MetalBuf.mtl_buf]
+        cbz x2, .md_bind_next
+        mov x0, x24                     // enc
+        mov x1, x25                     // setBuffer:offset:atIndex:
+        mov x3, 0                       // offset = 0
+        mov x4, x26                     // index = slot
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_5
+    .md_bind_next:
+        add x26, x26, 1
+        cmp x26, 5
+        b.lt .md_bind_loop
+
+        // Copy MTLSize grid (24B) and tg (24B) onto stack (AAPCS64 >16B struct passed by pointer!)
+        ldr x0, [x21, MetalDispatch.grid_x]
+        ldr x1, [x21, MetalDispatch.grid_y]
+        ldr x2, [x21, MetalDispatch.grid_z]
+        str x0, [sp, frame.grid + 0]
+        str x1, [sp, frame.grid + 8]
+        str x2, [sp, frame.grid + 16]
+
+        ldr x0, [x21, MetalDispatch.local_x]
+        ldr x1, [x21, MetalDispatch.local_y]
+        ldr x2, [x21, MetalDispatch.local_z]
+        str x0, [sp, frame.tg + 0]
+        str x1, [sp, frame.tg + 8]
+        str x2, [sp, frame.tg + 16]
+
+        // [enc dispatchThreadgroups:grid threadsPerThreadgroup:tg]
+        adr x0, _s_disp_tg
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        add x2, sp, frame.grid
+        add x3, sp, frame.tg
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_4
+
+        // [enc endEncoding]
+        adr x0, _s_end_enc
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+
+        // [cb commit]
+        adr x0, _s_commit
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x23
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+
+        // [cb waitUntilCompleted]
+        adr x0, _s_wait
+        ldr x9, [x22, MetalProcs.sel_register_name]
+        blr x9 // advise:contract cb_mtl_1
+        mov x1, x0
+        mov x0, x23
+        ldr x9, [x22, MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_mtl_2
+
+        ldr x0, [sp, frame.pool]
+        ldr x9, [x22, MetalProcs.autorelease_pool_pop]
+        blr x9 // advise:contract cb_mtl_1
+        mov x0, 0
+        b .md_done
+
+    .md_err:
+        ldr x0, [sp, frame.pool]
+        ldr x9, [x22, MetalProcs.autorelease_pool_pop]
+        blr x9 // advise:contract cb_mtl_1
+    .md_err_nopool:
+        mov x0, -1
+    .md_done:
+    end
+    ret
+
+// metal_lower_and_compile(x0=MetalCtx*, x1=MetalKernel*, x2=ShaderIr*, x3=scratch_buf, x4=scratch_cap) -> x0=0 / neg err
+metal_lower_and_compile:
+    frame save x19..x22, x29, x30, locals(art: u8[32]), align 16
+        mov x19, x0                     // ctx
+        mov x20, x1                     // kernel
+        mov x21, x3                     // scratch_buf
+
+        mov x0, x2                      // ShaderIr*
+        mov x1, x3                      // out_buf
+        mov x2, x4                      // out_cap
+        add x3, sp, frame.art           // ShaderArtifact*
+        bl msl.msl_lower_shader_ir
+        cmp x0, 0
+        b.lt .mlc_done
+
+        mov x0, x19
+        mov x1, x20
+        mov x2, x21
+        adr x3, _s_kyogre_main
+        bl metal_compile_msl
+    .mlc_done:
+    end
+    ret
+
+_s_new_cmd_queue: byte "newCommandQueue", 0
+_s_nsstring:      byte "NSString", 0
+_s_new_buf:       byte "newBufferWithLength:options:", 0
+_s_contents:      byte "contents", 0
+_s_utf8:          byte "stringWithUTF8String:", 0
+_s_new_lib:       byte "newLibraryWithSource:options:error:", 0
+_s_new_fn:        byte "newFunctionWithName:", 0
+_s_new_pso:       byte "newComputePipelineStateWithFunction:error:", 0
+_s_cmd_buf:       byte "commandBuffer", 0
+_s_comp_enc:      byte "computeCommandEncoder", 0
+_s_set_pso:       byte "setComputePipelineState:", 0
+_s_set_buf:       byte "setBuffer:offset:atIndex:", 0
+_s_disp_tg:       byte "dispatchThreadgroups:threadsPerThreadgroup:", 0
+_s_end_enc:       byte "endEncoding", 0
+_s_commit:        byte "commit", 0
+_s_wait:          byte "waitUntilCompleted", 0
+_s_kyogre_main:   byte "kyogre_main", 0
+
+end
+end
