@@ -83,7 +83,7 @@ cmds_end:
 // ============================================================================
 align 4
 _start:
-    frame save x19..x23, x29, x30, locals(conn: u32, _p0: u32, out_sz: u64, cfg_buf: u8[544], ext_buf: u8[160]), align 16
+    frame save x19..x23, x29, x30, locals(conn: u32, _p0: u32, out_sz: u64, cfg_buf: u8[544], ext_buf: u8[160], res_in: u8[112], res_out: u8[96]), align 16
         adrp x19, got_iokit             // x19 = GOT base
 
         // 1. dict = IOServiceMatching("AGXAcceleratorG16G")
@@ -157,7 +157,65 @@ _start:
         cmp x9, 152
         b.ne .fail_close
 
-        // 6. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc)
+        // 6. Direct Zero-Metal GPU BO Allocation: AGX_SEL_NEW_RESOURCE (sel=9, in=104B, out=88B -> 64 KiB shared BO!)
+        add x9, sp, frame.res_in
+        mov x10, 0
+    .z_res:
+        str xzr, [x9, x10]
+        add x10, x10, 8
+        cmp x10, 112
+        b.lt .z_res
+        movz w10, 0x0001
+        movk w10, 0x0001, lsl 16
+        str w10, [x9, 0x08]
+        mov w10, 1
+        str w10, [x9, 0x0c]
+        movz w10, 0x0101
+        movk w10, 0x0100, lsl 16
+        str w10, [x9, 0x10]
+        mov w10, 0x0430
+        str w10, [x9, 0x14]
+        movz w10, 0x0001, lsl 16        // 64 KiB (0x10000)
+        str w10, [x9, 0x48]
+        movz w10, 0x0800, lsl 16
+        str w10, [x9, 0x58]
+        mov w10, 0x18
+        str w10, [x9, 0x5c]
+
+        mov x10, 88
+        str x10, [sp, frame.out_sz]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_NEW_RESOURCE
+        add x2, sp, frame.res_in
+        mov x3, 104
+        add x4, sp, frame.res_out
+        add x5, sp, frame.out_sz
+        ldr x9, [x19, 48]               // IOConnectCallStructMethod (inS=0, outS=0!)
+        blr x9
+        cbnz w0, .fail_close
+        ldr x9, [sp, frame.out_sz]
+        cmp x9, 88
+        b.ne .fail_close
+
+        // Verify returned 64-bit M4 UAT GPU VA (+0x00), CPU-mapped VA (+0x08), and 64 KiB size (+0x28)!
+        ldr x10, [sp, frame.res_out + 0x00]   // GPU VA
+        cbz x10, .fail_close
+        ldr x11, [sp, frame.res_out + 0x08]   // CPU-mapped VA
+        cbz x11, .fail_close
+        ldr x12, [sp, frame.res_out + 0x28]   // allocated bytes
+        movz x13, 0x0001, lsl 16
+        cmp x12, x13
+        b.ne .fail_close
+
+        // Write & readback sentinel directly through the kernel-mapped shared M4 GPU buffer!
+        movz w14, 0xbeef
+        movk w14, 0xdead, lsl 16
+        str w14, [x11]
+        ldr w15, [x11]
+        cmp w15, w14
+        b.ne .fail_close
+
+        // 7. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc) (releases BO cleanly!)
         mov w0, w21
         ldr x9, [x19, 32]               // IOServiceClose
         blr x9
@@ -195,7 +253,7 @@ _start:
     ret
 
 s_agx_cls: byte "AGXAcceleratorG16G", 0
-s_pass:    byte "PASS: Zero-C pure-Kyogre Mach-O queried AGXAcceleratorG16G kernel driver directly via IOKit (536B config + 152B G16G ext)!\n"
+s_pass:    byte "PASS: Zero-C zero-Metal Kyogre queried AGXAcceleratorG16G (536B+152B) & allocated 64 KiB M4 GPU BO directly via IOKit!\n"
 s_pass_end:
 s_fail:    byte "FAIL: Direct IOKit AGXAcceleratorG16G query failed!\n"
 s_fail_end:
