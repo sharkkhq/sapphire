@@ -872,7 +872,32 @@ parse_contract_decl:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 t0 = mem64[ct + kyogre.CT_FLAGS]
+                t1 = t0
+                t1 &= kyogre.CT_FLG_RAW_ENTRY
+                if t1 ~= 0 then
+                    goto .pcd_bad_clause
+                end
                 t0 |= kyogre.CT_FLG_CALLBACK
+                mem64[ct + kyogre.CT_FLAGS] = t0
+                goto .pcd_eol
+            end
+
+            a0 = mem64[cur_tok + kyogre.TK_TEXT]
+            addr.near @a1, .pc_naked
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                a0 = mem64[cur_tok + kyogre.TK_TEXT]
+                addr.near @a1, .pc_raw_entry
+                invoke sys.strcaseeq
+            end
+            if r0 ~= 0 then
+                t0 = mem64[ct + kyogre.CT_FLAGS]
+                t1 = t0
+                t1 &= kyogre.CT_FLG_CALLBACK
+                if t1 ~= 0 then
+                    goto .pcd_bad_clause
+                end
+                t0 |= kyogre.CT_FLG_RAW_ENTRY
                 mem64[ct + kyogre.CT_FLAGS] = t0
                 goto .pcd_eol
             end
@@ -926,6 +951,8 @@ parse_contract_decl:
 .pc_stack_net: byte "stack_net", 0
 .pc_noreturn:  byte "noreturn", 0
 .pc_callback:  byte "callback", 0
+.pc_naked:     byte "naked", 0
+.pc_raw_entry: byte "raw_entry", 0
 .m_pc_name:    byte "expected routine label name after 'contract'", 0
 .m_pc_clause:  byte "unknown clause in 'contract' block", 0
 .m_pc_eof:     byte "unterminated 'contract' block before EOF", 0

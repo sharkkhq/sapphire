@@ -2381,11 +2381,17 @@ cc_apply_call_effects:
             t0 &= kyogre.CT_FLG_HAS_SMAX
             if t0 ~= 0 then
                 t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-                // Modes 0, 1, 4 skip smax if sdepth < 0; mech modes 2, 3 do not
+                // Modes 0, 1, 4 skip smax if sdepth < 0 (except raw_entry clamps negative sdepth to 0!)
                 if mode ~= 2 then
                     if mode ~= 3 then
                         if t0 <s 0 then
-                            goto .cace_snet
+                            t1 = mem64[ccc + CCC_CD]
+                            t1 = mem64[t1 + kyogre.CT_FLAGS]
+                            t1 &= kyogre.CT_FLG_RAW_ENTRY
+                            if t1 == 0 then
+                                goto .cace_snet
+                            end
+                            t0 = 0
                         end
                     end
                 end
@@ -2562,6 +2568,39 @@ cc_step_a64_ctrl:
             invoke sys.streq
             if r0 ~= 0 then
                 r0 = CC_ACT_RET
+                goto .cac_done
+            end
+
+            // 1b. eret / eretaa / eretab (valid terminator in naked/raw_entry contracts; no-fallthrough otherwise)
+            a0 = mnem
+            addr.near @a1, d_cm_eret
+            invoke sys.streq
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, d_cm_eretaa
+                invoke sys.streq
+            end
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, d_cm_eretab
+                invoke sys.streq
+            end
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CD]
+                t0 = mem64[t0 + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_RAW_ENTRY
+                if t0 ~= 0 then
+                    // Hardware eret restores PSTATE/NZCV from SPSR_ELx!
+                    t1 = 0
+                    mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
+                    r0 = CC_ACT_RET
+                    goto .cac_done
+                end
+                t1 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                t1 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t1
+                r0 = CC_ACT_PROP
                 goto .cac_done
             end
 
@@ -4059,6 +4098,69 @@ cc_step_x86_ctrl:
             invoke sys.streq
             if r0 ~= 0 then
                 r0 = CC_ACT_RET
+                goto .cxc_done
+            end
+
+            // 1b. iretq / iret / iretd / iretw / sysretq / sysret (valid terminators in naked/raw_entry contracts)
+            a0 = mnem
+            addr.near @a1, d_xm_iretq
+            invoke sys.streq
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, d_xm_iret
+                invoke sys.streq
+            end
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, d_xm_iretd
+                invoke sys.streq
+            end
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, d_xm_iretw
+                invoke sys.streq
+            end
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CD]
+                t0 = mem64[t0 + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_RAW_ENTRY
+                if t0 ~= 0 then
+                    // Hardware iret* restores RFLAGS from the interrupt frame!
+                    t1 = 0
+                    mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
+                    r0 = CC_ACT_RET
+                    goto .cxc_done
+                end
+                t1 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                t1 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t1
+                r0 = CC_ACT_PROP
+                goto .cxc_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_sysretq
+            invoke sys.streq
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, d_xm_sysret
+                invoke sys.streq
+            end
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CD]
+                t0 = mem64[t0 + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_RAW_ENTRY
+                if t0 ~= 0 then
+                    t1 = 0
+                    mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
+                    r0 = CC_ACT_RET
+                    goto .cxc_done
+                end
+                t1 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                t1 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t1
+                r0 = CC_ACT_PROP
                 goto .cxc_done
             end
 
@@ -6411,6 +6513,9 @@ d_cx_nodst_tbl:
     qword advise.m_cmp, advise.xm_test, advise.m_nop, d_xm_cld, d_xm_std, 0
 
 d_cm_svc:   byte "svc",0
+d_cm_eret:  byte "eret",0
+d_cm_eretaa: byte "eretaa",0
+d_cm_eretab: byte "eretab",0
 d_cm_adr:   byte "adr",0
 d_cm_adrp:  byte "adrp",0
 d_cm_br:    byte "br",0
@@ -6426,6 +6531,12 @@ d_cm_isb:   byte "isb",0
 d_cm_stnp:  byte "stnp",0
 d_cm_ldnp:  byte "ldnp",0
 d_xm_syscall:    byte "syscall",0
+d_xm_iretq:      byte "iretq",0
+d_xm_iret:       byte "iret",0
+d_xm_iretd:      byte "iretd",0
+d_xm_iretw:      byte "iretw",0
+d_xm_sysretq:    byte "sysretq",0
+d_xm_sysret:     byte "sysret",0
 d_xm_movsb:      byte "movsb",0
 d_xm_stosb:      byte "stosb",0
 d_xm_cpuid:      byte "cpuid",0
