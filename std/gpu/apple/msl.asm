@@ -21,8 +21,10 @@ struct MslBuf
     pos:     u64        // +8  current write offset
     cap:     u64        // +16 max capacity (reserves 1 byte for trailing NUL)
     ovf:     u64        // +24 non-zero if overflow occurred
+    stage:   u64        // +32 SH_STAGE_COMPUTE(0) / VERTEX(1) / FRAGMENT(2)
+    mrt_cfg: u64        // +40 bits[3:0]=active MRT mask, bits[8..15]=2-bit fmt per MRT
 end
-assert MslBuf.SIZE == 32
+assert MslBuf.SIZE == 48
 
 if_abi none
 else
@@ -426,9 +428,104 @@ msl_lower_op:
 
             // SH_OP_END
             if op_s == shir.SH_OP_END then
-                mb = mb_s
-                addr.near @a1, .s_ret
-                invoke msl_put_cstr
+                t0 = mem64[mb_s + MslBuf.stage]
+                if t0 == shir.SH_STAGE_VERTEX then
+                    mb = mb_s
+                    addr.near @a1, .s_vs_ret
+                    invoke msl_put_cstr
+                elseif t0 == shir.SH_STAGE_FRAGMENT then
+                    mb = mb_s
+                    addr.near @a1, .s_fs_ret0
+                    invoke msl_put_cstr
+                    // Emit active MRTs 0..3 from mb.mrt_cfg
+                    dst_s = 0
+                    while dst_s <u 4 do
+                        s0_s = mem64[mb_s + MslBuf.mrt_cfg]
+                        s1_s = 1
+                        if dst_s == 1 then
+                            s1_s = 2
+                        elseif dst_s == 2 then
+                            s1_s = 4
+                        elseif dst_s == 3 then
+                            s1_s = 8
+                        end
+                        s1_s &= s0_s
+                        if s1_s ~= 0 then
+                            // Extract 2-bit fmt for MRT dst_s: (mrt_cfg >> (8 + dst_s*2)) & 3
+                            s1_s = s0_s
+                            s1_s >>= 8
+                            if dst_s == 1 then
+                                s1_s >>= 2
+                            elseif dst_s == 2 then
+                                s1_s >>= 4
+                            elseif dst_s == 3 then
+                                s1_s >>= 6
+                            end
+                            s1_s &= 3
+                            mb = mb_s
+                            addr.near @a1, .s_fs_oc
+                            invoke msl_put_cstr
+                            mb = mb_s
+                            a1 = dst_s
+                            invoke msl_put_u32
+                            if s1_s == shir.SH_MRT_FMT_R32U then
+                                mb = mb_s
+                                a1 = '='
+                                invoke msl_put_ch
+                                mb = mb_s
+                                a1 = dst_s
+                                a1 <<= 2
+                                invoke msl_put_reg
+                                mb = mb_s
+                                addr.near @a1, .s_semi_nl
+                                invoke msl_put_cstr
+                            else
+                                mb = mb_s
+                                addr.near @a1, .s_fs_f4
+                                invoke msl_put_cstr
+                                mb = mb_s
+                                a1 = dst_s
+                                a1 <<= 2
+                                invoke msl_put_freg
+                                mb = mb_s
+                                a1 = ','
+                                invoke msl_put_ch
+                                mb = mb_s
+                                a1 = dst_s
+                                a1 <<= 2
+                                a1 += 1
+                                invoke msl_put_freg
+                                mb = mb_s
+                                a1 = ','
+                                invoke msl_put_ch
+                                mb = mb_s
+                                a1 = dst_s
+                                a1 <<= 2
+                                a1 += 2
+                                invoke msl_put_freg
+                                mb = mb_s
+                                a1 = ','
+                                invoke msl_put_ch
+                                mb = mb_s
+                                a1 = dst_s
+                                a1 <<= 2
+                                a1 += 3
+                                invoke msl_put_freg
+                                mb = mb_s
+                                addr.near @a1, .s_rp_semi
+                                invoke msl_put_cstr
+                            end
+                        end
+                        dst_s += 1
+                    end
+                    mb = mb_s
+                    addr.near @a1, .s_fs_ret1
+                    invoke msl_put_cstr
+                else
+                    mb = mb_s
+                    addr.near @a1, .s_ret
+                    invoke msl_put_cstr
+                end
                 r0 = 0
                 goto .op_done
             end
@@ -496,6 +593,26 @@ msl_lower_op:
                     addr.near @a1, .s_gid_y
                 elseif s0_s == shir.SH_SYS_GLOBAL_ID_Z then
                     addr.near @a1, .s_gid_z
+                elseif s0_s == shir.SH_SYS_INSTANCE_ID then
+                    addr.near @a1, .s_iid
+                elseif s0_s == shir.SH_SYS_PRIM_ID then
+                    addr.near @a1, .s_pid
+                elseif s0_s >=u shir.SH_SYS_IN_POS_X then
+                    if s0_s <=u shir.SH_SYS_IN_UV_W then
+                        addr.near @a1, .s_vb_pre
+                        invoke msl_put_cstr
+                        mb = mb_s
+                        a1 = s0_s
+                        a1 -= shir.SH_SYS_IN_POS_X
+                        invoke msl_put_u32
+                        mb = mb_s
+                        addr.near @a1, .s_rb_semi
+                        invoke msl_put_cstr
+                        r0 = 0
+                        goto .op_done
+                    end
+                    r0 = -1
+                    goto .op_done
                 else
                     r0 = -1
                     goto .op_done
@@ -1270,12 +1387,33 @@ msl_lower_op:
                 goto .op_done
             end
 
-            // DDX (56) / DDY (57): Apple Silicon 32-lane SIMD quad shuffle derivatives
+            // DDX (56) / DDY (57): native dfdx/dfdy in FS; 32-lane SIMD quad shuffle in CS
             if op_s == shir.SH_OP_DDX then
                 goto .op_ddxy
             end
             if op_s == shir.SH_OP_DDY then
             .op_ddxy:
+                t0 = mem64[mb_s + MslBuf.stage]
+                if t0 == shir.SH_STAGE_FRAGMENT then
+                    mb = mb_s
+                    a1 = dst_s
+                    invoke msl_put_reg
+                    mb = mb_s
+                    if op_s == shir.SH_OP_DDX then
+                        addr.near @a1, .s_eq_dfdx
+                    else
+                        addr.near @a1, .s_eq_dfdy
+                    end
+                    invoke msl_put_cstr
+                    mb = mb_s
+                    a1 = s0_s
+                    invoke msl_put_freg
+                    mb = mb_s
+                    addr.near @a1, .s_rp2_semi
+                    invoke msl_put_cstr
+                    r0 = 0
+                    goto .op_done
+                end
                 mb = mb_s
                 addr.near @a1, .s_dd_pre
                 invoke msl_put_cstr
@@ -1298,6 +1436,101 @@ msl_lower_op:
                 else
                     addr.near @a1, .s_ddy_end
                 end
+                invoke msl_put_cstr
+                r0 = 0
+                goto .op_done
+            end
+
+            // SH_OP_BARY_F (45): r[dst] = as_type<uint>(in.v<slot>>2>.<xyzw[slot&3]>);
+            if op_s == shir.SH_OP_BARY_F then
+                mb = mb_s
+                a1 = dst_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_bary_pre
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = s0_s
+                a1 >>= 2
+                invoke msl_put_u32
+                mb = mb_s
+                a1 = s0_s
+                a1 &= 3
+                if a1 == 0 then
+                    addr.near @a1, .s_comp_x
+                elseif a1 == 1 then
+                    addr.near @a1, .s_comp_y
+                elseif a1 == 2 then
+                    addr.near @a1, .s_comp_z
+                else
+                    addr.near @a1, .s_comp_w
+                end
+                invoke msl_put_cstr
+                r0 = 0
+                goto .op_done
+            end
+
+            // SH_OP_SAMPLE_TEX2D (46): (dst..dst+3) = tex<imm>.sample(samp<imm>, float2(u, v)[, level(0.0f)])
+            if op_s == shir.SH_OP_SAMPLE_TEX2D then
+                mb = mb_s
+                addr.near @a1, .s_tex_pre
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = mem64[stack + frame.imm]
+                invoke msl_put_u32
+                mb = mb_s
+                addr.near @a1, .s_tex_m1
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = mem64[stack + frame.imm]
+                invoke msl_put_u32
+                mb = mb_s
+                addr.near @a1, .s_tex_m2
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = s0_s
+                invoke msl_put_freg
+                mb = mb_s
+                a1 = ','
+                invoke msl_put_ch
+                mb = mb_s
+                a1 = s1_s
+                invoke msl_put_freg
+                mb = mb_s
+                t0 = mem64[mb_s + MslBuf.stage]
+                if t0 == shir.SH_STAGE_FRAGMENT then
+                    addr.near @a1, .s_tex_fs
+                else
+                    addr.near @a1, .s_tex_lod0
+                end
+                invoke msl_put_cstr
+                // Store _t.x/y/z/w into r[dst..dst+3]
+                mb = mb_s
+                a1 = dst_s
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_tex_rx
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = dst_s
+                a1 += 1
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_tex_ry
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = dst_s
+                a1 += 2
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_tex_rz
+                invoke msl_put_cstr
+                mb = mb_s
+                a1 = dst_s
+                a1 += 3
+                invoke msl_put_reg
+                mb = mb_s
+                addr.near @a1, .s_tex_rw
                 invoke msl_put_cstr
                 r0 = 0
                 goto .op_done
@@ -1462,6 +1695,36 @@ msl_lower_op:
 .s_cas_m2:   byte ">>2],&_e,", 0
 .s_cas_m3:   byte ",memory_order_relaxed,memory_order_relaxed)&&_e==_x){}", 0
 .s_cas_fin:  byte "=_e;}\n", 0
+.s_iid:      byte "iid;\n", 0
+.s_pid:      byte "pid;\n", 0
+.s_vb_pre:   byte "vb[vid*vb_stride_u32+", 0
+.s_eq_dfdx:  byte "=as_type<uint>(dfdx(", 0
+.s_eq_dfdy:  byte "=as_type<uint>(dfdy(", 0
+.s_bary_pre: byte "=as_type<uint>(in.v", 0
+.s_comp_x:   byte ".x);\n", 0
+.s_comp_y:   byte ".y);\n", 0
+.s_comp_z:   byte ".z);\n", 0
+.s_comp_w:   byte ".w);\n", 0
+.s_tex_pre:  byte "{float4 _t=tex", 0
+.s_tex_m1:   byte ".sample(samp", 0
+.s_tex_m2:   byte ",float2(", 0
+.s_tex_fs:   byte "));", 0
+.s_tex_lod0: byte "),level(0.0f));", 0
+.s_tex_rx:   byte "=as_type<uint>(_t.x);", 0
+.s_tex_ry:   byte "=as_type<uint>(_t.y);", 0
+.s_tex_rz:   byte "=as_type<uint>(_t.z);", 0
+.s_tex_rw:   byte "=as_type<uint>(_t.w);}\n", 0
+.s_vs_ret:
+    byte "KyogreVOut _o;"
+    byte "_o.pos=float4(as_type<float>(r[4]),as_type<float>(r[5]),as_type<float>(r[6]),as_type<float>(r[7]));"
+    byte "_o.v0=float4(as_type<float>(r[8]),as_type<float>(r[9]),as_type<float>(r[10]),as_type<float>(r[11]));"
+    byte "_o.v1=float4(as_type<float>(r[12]),as_type<float>(r[13]),as_type<float>(r[14]),as_type<float>(r[15]));"
+    byte "_o.v2=float4(as_type<float>(r[16]),as_type<float>(r[17]),as_type<float>(r[18]),as_type<float>(r[19]));"
+    byte "return _o;\n", 0
+.s_fs_ret0:  byte "KyogreFOut _o;\n", 0
+.s_fs_oc:    byte "_o.c", 0
+.s_fs_f4:    byte "=float4(", 0
+.s_fs_ret1:  byte "return _o;\n", 0
 
 align 4
 // msl_lower_shader_ir(arg0=ShaderIr*, arg1=out_buf*, arg2=out_cap, arg3=ShaderArtifact*) -> ret0=0 / neg err
@@ -1470,7 +1733,7 @@ msl_lower_shader_ir:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let ir @ abi.s0, art @ abi.s1, idx @ abi.s2, cnt @ abi.s3, max_v @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mb: u8[32], shared_b: u64, ops: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mb: u8[48], shared_b: u64, ops: u64, stage: u64, mrt_cfg: u64), align 16
             if a0 == 0 then
                 r0 = -1
                 goto .low_ret
@@ -1486,6 +1749,12 @@ msl_lower_shader_ir:
             ir = a0
             art = a3
 
+            // Extract shader stage (bits[15:8] of num_bufs: 0=CS, 1=VS, 2=FS)
+            t0:32 = mem32[ir + shir.ShaderIr.num_bufs]
+            t0 >>= 8
+            t0 &= 0xff
+            mem64[stack + frame.stage] = t0
+
             // Initialize MslBuf (reserve 1 byte for trailing NUL)
             addr_stack @t0, frame.mb
             mem64[t0 + MslBuf.out] = a1
@@ -1494,14 +1763,23 @@ msl_lower_shader_ir:
             a2 -= 1
             mem64[t0 + MslBuf.cap] = a2
             mem64[t0 + MslBuf.ovf] = t1
+            t1 = mem64[stack + frame.stage]
+            mem64[t0 + MslBuf.stage] = t1
+            t1 = 0
+            mem64[t0 + MslBuf.mrt_cfg] = t1
+            mem64[stack + frame.mrt_cfg] = t1
 
-            // Pass 0: scan ops for max vreg and SH_OP_SHARED_BYTES
+            // Pass 0: scan ops for max vreg, SH_OP_SHARED_BYTES, and SH_OP_FS_OUT
             t0 = mem64[ir + shir.ShaderIr.ops]
             mem64[stack + frame.ops] = t0
             cnt = mem64[ir + shir.ShaderIr.count]
             t1 = 0
             mem64[stack + frame.shared_b] = t1
             max_v = 15
+            t0 = mem64[stack + frame.stage]
+            if t0 == shir.SH_STAGE_VERTEX then
+                max_v = 19
+            end
             idx = 0
             while idx <u cnt do
                 t0 = idx
@@ -1512,8 +1790,39 @@ msl_lower_shader_ir:
                 if a1 == shir.SH_OP_SHARED_BYTES then
                     a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
                     mem64[stack + frame.shared_b] = a2
+                elseif a1 == shir.SH_OP_FS_OUT then
+                    a2 = mem8[t0 + shir.ShaderIrOp.dst]
+                    a3 = mem8[t0 + shir.ShaderIrOp.src0]
+                    if a2 <u 4 then
+                        t1 = mem64[stack + frame.mrt_cfg]
+                        if a2 == 0 then
+                            t1 |= 1
+                            a3 &= 3
+                            a3 <<= 8
+                            t1 |= a3
+                        elseif a2 == 1 then
+                            t1 |= 2
+                            a3 &= 3
+                            a3 <<= 10
+                            t1 |= a3
+                        elseif a2 == 2 then
+                            t1 |= 4
+                            a3 &= 3
+                            a3 <<= 12
+                            t1 |= a3
+                        else
+                            t1 |= 8
+                            a3 &= 3
+                            a3 <<= 14
+                            t1 |= a3
+                        end
+                        mem64[stack + frame.mrt_cfg] = t1
+                    end
                 else
                     a2 = mem8[t0 + shir.ShaderIrOp.dst]
+                    if a1 == shir.SH_OP_SAMPLE_TEX2D then
+                        a2 += 3
+                    end
                     if a2 <u shir.VREG_MAX then
                         if a2 >u max_v then
                             max_v = a2
@@ -1552,12 +1861,81 @@ msl_lower_shader_ir:
                 idx += 1
             end
 
-            // Emit MSL header + kernel signature
-            addr_stack @a0, frame.mb
-            addr.near @a1, .s_hdr
-            invoke msl_put_cstr
+            // Default FS MRT0 = RGBA_F16 if no SH_OP_FS_OUT was declared
+            t0 = mem64[stack + frame.mrt_cfg]
+            if t0 == 0 then
+                t0 = 1
+                mem64[stack + frame.mrt_cfg] = t0
+            end
+            addr_stack @t1, frame.mb
+            mem64[t1 + MslBuf.mrt_cfg] = t0
 
-            // Declare virtual register array: uint r[max_v+1]; const ushort _lx=<local_x>;
+            // Emit stage-specific MSL header + entry signature
+            t0 = mem64[stack + frame.stage]
+            if t0 == shir.SH_STAGE_VERTEX then
+                addr_stack @a0, frame.mb
+                addr.near @a1, .s_hdr_vs
+                invoke msl_put_cstr
+            elseif t0 == shir.SH_STAGE_FRAGMENT then
+                addr_stack @a0, frame.mb
+                addr.near @a1, .s_hdr_fs0
+                invoke msl_put_cstr
+                // Emit KyogreFOut fields for active MRTs 0..3
+                idx = 0
+                while idx <u 4 do
+                    t0 = mem64[stack + frame.mrt_cfg]
+                    t1 = 1
+                    if idx == 1 then
+                        t1 = 2
+                    elseif idx == 2 then
+                        t1 = 4
+                    elseif idx == 3 then
+                        t1 = 8
+                    end
+                    t1 &= t0
+                    if t1 ~= 0 then
+                        t1 = t0
+                        t1 >>= 8
+                        if idx == 1 then
+                            t1 >>= 2
+                        elseif idx == 2 then
+                            t1 >>= 4
+                        elseif idx == 3 then
+                            t1 >>= 6
+                        end
+                        t1 &= 3
+                        addr_stack @a0, frame.mb
+                        if t1 == shir.SH_MRT_FMT_R32U then
+                            addr.near @a1, .s_mrt_u32
+                        else
+                            addr.near @a1, .s_mrt_f4
+                        end
+                        invoke msl_put_cstr
+                        addr_stack @a0, frame.mb
+                        a1 = idx
+                        invoke msl_put_u32
+                        addr_stack @a0, frame.mb
+                        addr.near @a1, .s_mrt_col
+                        invoke msl_put_cstr
+                        addr_stack @a0, frame.mb
+                        a1 = idx
+                        invoke msl_put_u32
+                        addr_stack @a0, frame.mb
+                        addr.near @a1, .s_mrt_end
+                        invoke msl_put_cstr
+                    end
+                    idx += 1
+                end
+                addr_stack @a0, frame.mb
+                addr.near @a1, .s_hdr_fs1
+                invoke msl_put_cstr
+            else
+                addr_stack @a0, frame.mb
+                addr.near @a1, .s_hdr
+                invoke msl_put_cstr
+            end
+
+            // Declare zero-initialized virtual register array: uint r[max_v+1]={};
             addr_stack @a0, frame.mb
             addr.near @a1, .s_rdecl
             invoke msl_put_cstr
@@ -1566,20 +1944,24 @@ msl_lower_shader_ir:
             a1 += 1
             invoke msl_put_u32
             addr_stack @a0, frame.mb
-            addr.near @a1, .s_rdecl_end
+            addr.near @a1, .s_rdecl_z
             invoke msl_put_cstr
-            addr_stack @a0, frame.mb
-            addr.near @a1, .s_lx_decl
-            invoke msl_put_cstr
-            addr_stack @a0, frame.mb
-            a1:32 = mem32[ir + shir.ShaderIr.local_x]
-            if a1:32 == 0 then
-                a1 = 8
+
+            t0 = mem64[stack + frame.stage]
+            if t0 == shir.SH_STAGE_COMPUTE then
+                addr_stack @a0, frame.mb
+                addr.near @a1, .s_lx_decl
+                invoke msl_put_cstr
+                addr_stack @a0, frame.mb
+                a1:32 = mem32[ir + shir.ShaderIr.local_x]
+                if a1:32 == 0 then
+                    a1 = 8
+                end
+                invoke msl_put_u32
+                addr_stack @a0, frame.mb
+                addr.near @a1, .s_lx_end
+                invoke msl_put_cstr
             end
-            invoke msl_put_u32
-            addr_stack @a0, frame.mb
-            addr.near @a1, .s_lx_end
-            invoke msl_put_cstr
 
             // Optional threadgroup shared memory
             t0 = mem64[stack + frame.shared_b]
@@ -1663,7 +2045,42 @@ msl_lower_shader_ir:
     byte "  uint3 lid [[thread_position_in_threadgroup]],\n"
     byte "  uint3 wgid [[threadgroup_position_in_grid]],\n"
     byte "  uint3 gid [[thread_position_in_grid]]){\n", 0
+.s_hdr_vs:
+    byte "#include <metal_stdlib>\nusing namespace metal;\n"
+    byte "struct KyogreVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+    byte "vertex KyogreVOut kyogre_main(\n"
+    byte "  device uint *buf0 [[buffer(0)]],\n"
+    byte "  device uint *buf1 [[buffer(1)]],\n"
+    byte "  device uint *buf2 [[buffer(2)]],\n"
+    byte "  device uint *buf3 [[buffer(3)]],\n"
+    byte "  constant uint *u [[buffer(4)]],\n"
+    byte "  const device uint *vb [[buffer(5)]],\n"
+    byte "  constant uint &vb_stride_u32 [[buffer(6)]],\n"
+    byte "  texture2d<float> tex0 [[texture(0)]], sampler samp0 [[sampler(0)]],\n"
+    byte "  uint vid [[vertex_id]], uint iid [[instance_id]]){\n", 0
+.s_hdr_fs0:
+    byte "#include <metal_stdlib>\nusing namespace metal;\n"
+    byte "struct KyogreVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+    byte "struct KyogreFOut{\n", 0
+.s_mrt_f4:    byte "  float4 c", 0
+.s_mrt_u32:   byte "  uint c", 0
+.s_mrt_col:   byte " [[color(", 0
+.s_mrt_end:   byte ")]];\n", 0
+.s_hdr_fs1:
+    byte "};\nfragment KyogreFOut kyogre_main(\n"
+    byte "  KyogreVOut in [[stage_in]],\n"
+    byte "  device uint *buf0 [[buffer(0)]],\n"
+    byte "  device uint *buf1 [[buffer(1)]],\n"
+    byte "  device uint *buf2 [[buffer(2)]],\n"
+    byte "  device uint *buf3 [[buffer(3)]],\n"
+    byte "  constant uint *u [[buffer(4)]],\n"
+    byte "  texture2d<float> tex0 [[texture(0)]], sampler samp0 [[sampler(0)]],\n"
+    byte "  texture2d<float> tex1 [[texture(1)]], sampler samp1 [[sampler(1)]],\n"
+    byte "  texture2d<float> tex2 [[texture(2)]], sampler samp2 [[sampler(2)]],\n"
+    byte "  texture2d<float> tex3 [[texture(3)]], sampler samp3 [[sampler(3)]],\n"
+    byte "  uint pid [[primitive_id]]){\n", 0
 .s_rdecl:     byte "uint r[", 0
+.s_rdecl_z:   byte "]={};\n", 0
 .s_rdecl_end: byte "];\n", 0
 .s_lx_decl:   byte "const ushort _lx=", 0
 .s_lx_end:    byte ";\n", 0
