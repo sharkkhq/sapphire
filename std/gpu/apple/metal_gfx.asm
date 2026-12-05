@@ -8,8 +8,10 @@
 import "metal_rt.asm" as mtl
 
 // ---- Metal Pixel Formats, Storage Modes, Usage & Enum Constants ----
+MTL_PF_R32_UINT        = 53
 MTL_PF_RGBA8_UNORM     = 70
 MTL_PF_BGRA8_UNORM     = 80
+MTL_PF_RGBA16_FLOAT    = 115
 MTL_PF_DEPTH32_FLOAT   = 252
 
 MTL_STORAGE_SHARED     = 0
@@ -141,7 +143,15 @@ contract metal_gfx_draw_instanced_sync
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
-    stack_max 240
+    stack_max 256
+    stack_net 0
+end
+
+contract metal_gfx_draw_mrt2_sync
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -455,7 +465,7 @@ metal_gfx_pipe_create:
         ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
         blr x9 // advise:contract mtl.cb_mtl_3
 
-        // [[rpd colorAttachments] objectAtIndexedSubscript:0] setPixelFormat:cfmt
+        // [[rpd colorAttachments] objectAtIndexedSubscript:0] setPixelFormat:(cfmt & 0xffff)
         adr x0, _gs_sel_col_atts
         ldr x9, [x23, mtl.MetalProcs.sel_register_name]
         blr x9 // advise:contract mtl.cb_mtl_1
@@ -463,12 +473,12 @@ metal_gfx_pipe_create:
         mov x0, x26
         ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
         blr x9 // advise:contract mtl.cb_mtl_2
-        mov x27, x0
+        mov x25, x0                     // colorAttachments array
         adr x0, _gs_sel_idx_sub
         ldr x9, [x23, mtl.MetalProcs.sel_register_name]
         blr x9 // advise:contract mtl.cb_mtl_1
         mov x1, x0
-        mov x0, x27
+        mov x0, x25
         mov x2, 0
         ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
         blr x9 // advise:contract mtl.cb_mtl_3
@@ -479,8 +489,33 @@ metal_gfx_pipe_create:
         mov x1, x0
         mov x0, x27
         ldr x2, [sp, frame.cfmt]
+        and x2, x2, 0xffff
         ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
         blr x9 // advise:contract mtl.cb_mtl_3
+
+        // Optional MRT1 colorAttachments[1] if (cfmt >> 16) != 0
+        ldr x2, [sp, frame.cfmt]
+        lsr x2, x2, 16
+        cbz x2, .mgp_no_mrt1
+        adr x0, _gs_sel_idx_sub
+        ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x25
+        mov x2, 1
+        ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_3
+        mov x27, x0
+        adr x0, _gs_sel_set_pf
+        ldr x9, [x23, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x27
+        ldr x2, [sp, frame.cfmt]
+        lsr x2, x2, 16
+        ldr x9, [x23, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_3
+    .mgp_no_mrt1:
 
         // Optional depth attachment pixel format
         ldr x2, [sp, frame.dfmt]
@@ -601,6 +636,13 @@ metal_gfx_pipe_create:
     end
     ret
 
+// metal_gfx_draw_mrt2_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalTex* color_tex1) -> x0=0 / -1
+metal_gfx_draw_mrt2_sync:
+    mov x5, x3                          // color_tex1 in x5
+    mov x3, 0
+    mov x4, 1
+    b _mgd_entry
+
 // metal_gfx_draw_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*) -> x0=0 / -1
 metal_gfx_draw_sync:
     mov x3, 0
@@ -609,12 +651,15 @@ metal_gfx_draw_sync:
 
 // metal_gfx_draw_instanced_sync(x0=MetalCtx*, x1=MetalGfxPipe*, x2=const MetalDrawDesc*, x3=MetalBuf* vs_buf0, x4=instance_count) -> x0=0 / -1
 metal_gfx_draw_instanced_sync:
-    frame save x19..x27, x29, x30, locals(pool: u64, stride_tmp: u32, vs_buf0: u64, inst_cnt: u64), align 16
+    mov x5, 0
+_mgd_entry:
+    frame save x19..x27, x29, x30, locals(pool: u64, stride_tmp: u32, vs_buf0: u64, inst_cnt: u64, col_tex1: u64), align 16
         mov x19, x0                     // ctx
         mov x20, x1                     // pipe
         mov x21, x2                     // MetalDrawDesc*
         str x3, [sp, frame.vs_buf0]
         str x4, [sp, frame.inst_cnt]
+        str x5, [sp, frame.col_tex1]
         ldr x22, [x19, mtl.MetalCtx.procs]
 
         ldr x9, [x22, mtl.MetalProcs.autorelease_pool_push]
@@ -695,6 +740,67 @@ metal_gfx_draw_instanced_sync:
         ldr d3, [x21, MetalDrawDesc.clear_a]
         ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
         blr x9 // advise:contract cb_gfx_clear_color
+
+        // Optional MRT1 colorAttachment[1] (cleared to 0, stored!)
+        ldr x25, [sp, frame.col_tex1]
+        cbz x25, .mgd_no_mrt1
+        adr x0, _gs_sel_col_atts
+        ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x23
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_2
+        mov x24, x0
+        adr x0, _gs_sel_idx_sub
+        ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        mov x2, 1
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_3
+        mov x24, x0                     // ca1
+
+        adr x0, _gs_sel_set_tex
+        ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        ldr x2, [x25, MetalTex.mtl_tex]
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_3
+
+        adr x0, _gs_sel_set_load
+        ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        mov x2, MTL_LOAD_CLEAR
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_3
+
+        adr x0, _gs_sel_set_store
+        ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        mov x2, MTL_STORE_STORE
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract mtl.cb_mtl_3
+
+        adr x0, _gs_sel_set_ccol
+        ldr x9, [x22, mtl.MetalProcs.sel_register_name]
+        blr x9 // advise:contract mtl.cb_mtl_1
+        mov x1, x0
+        mov x0, x24
+        fmov d0, xzr
+        fmov d1, xzr
+        fmov d2, xzr
+        fmov d3, xzr
+        ldr x9, [x22, mtl.MetalProcs.objc_msg_send]
+        blr x9 // advise:contract cb_gfx_clear_color
+    .mgd_no_mrt1:
 
         // Optional depth attachment
         ldr x25, [x21, MetalDrawDesc.depth_tex]
