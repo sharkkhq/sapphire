@@ -13,7 +13,10 @@
 //   net_set_nonblock(fd)                                 -> 0 or -errno
 
 import "../abi/darwin.asm" as dar
+import "../net/http.asm" as http
+import "../net/dns.asm" as dns
 import "darwin.asm" as dos
+import "kqueue_darwin.asm" as kq
 
 if_abi darwin_a64
 
@@ -70,6 +73,14 @@ contract net_recv_some
     outputs   x0
     clobbers  x1..x5, x9, x16, flags
     stack_max 16
+    stack_net 0
+end
+
+contract net_resolve_ipv4
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x16, flags
+    stack_max 1280
     stack_net 0
 end
 
@@ -308,6 +319,145 @@ net_recv_some:
     cmp x0, dar.EINTR
     b.eq .nr_retry
     neg x0, x0
+    ret
+
+end
+
+// Optional DNS resolver region (`emit net.dns_text` alongside `http.text`, `dns.text`, `kq.text`)
+region dns_text, align=16
+
+// net_resolve_ipv4(x0=host_cstr) -> x0=net-order IPv4 u32 (0..0xffffffff) or -1 on error
+// Handles "localhost", dotted-quad IPv4 directly, or live UDP DNS A-record query to 1.1.1.1:53 (2s kqueue timeout).
+align 4
+net_resolve_ipv4:
+    frame save x19..x22, x29, x30, locals(pkt: u8[512], resp: u8[512], sa: dar.SockAddrIn, kev: dar.Kevent), align 16
+        mov x19, x0
+        mov x1, 0
+    .r_len:
+        ldrb w4, [x19, x1]
+        cbz w4, .r_gotlen
+        add x1, x1, 1
+        b .r_len
+    .r_gotlen:
+        // Fast path: "localhost" (9 bytes) -> 127.0.0.1 (0x0100007f net-order LE)
+        cmp x1, 9
+        b.ne .r_tryip
+        ldr w4, [x19]
+        movz w5, 0x6f6c
+        movk w5, 0x6163, lsl 16         // "loca"
+        cmp w4, w5
+        b.ne .r_tryip
+        ldr w4, [x19, 4]
+        movz w5, 0x686c
+        movk w5, 0x736f, lsl 16         // "lhos"
+        cmp w4, w5
+        b.ne .r_tryip
+        ldrb w4, [x19, 8]
+        cmp w4, 't'
+        b.ne .r_tryip
+        movz w0, 0x007f
+        movk w0, 0x0100, lsl 16
+        b .r_done
+
+    .r_tryip:
+        mov x0, x19
+        bl http.http_parse_ipv4
+        cmp x0, 0
+        b.ge .r_done
+
+        // Build UDP DNS A-record query packet
+        add x0, sp, frame.pkt
+        mov x1, 512
+        mov w2, 0x4b59                  // txid "KY"
+        mov x3, x19
+        bl dns.dns_build_query_a
+        cmp x0, 0
+        b.lt .r_fail
+        mov x20, x0                     // pkt_len
+
+        // socket(AF_INET, SOCK_DGRAM, 0)
+        mov x0, dar.AF_INET
+        mov x1, dar.SOCK_DGRAM
+        mov x2, 0
+        mov x16, dar.SYS_SOCKET
+        svc 0x80
+        b.cs .r_fail
+        mov x21, x0                     // udp fd
+
+        // Destination: 1.1.1.1:53 (Darwin SockAddrIn)
+        str xzr, [sp, frame.sa + 0]
+        str xzr, [sp, frame.sa + 8]
+        mov w4, dar.SockAddrIn.SIZE
+        strb w4, [sp, frame.sa + dar.SockAddrIn.sin_len]
+        mov w4, dar.AF_INET
+        strb w4, [sp, frame.sa + dar.SockAddrIn.sin_family]
+        mov w4, 0x3500                  // htons(53)
+        strh w4, [sp, frame.sa + dar.SockAddrIn.sin_port]
+        mov w4, 0x01010101              // 1.1.1.1 (single logical-imm MOV!)
+        str w4, [sp, frame.sa + dar.SockAddrIn.sin_addr]
+
+        // sendto(fd, pkt, pkt_len, 0, &sa, 16)
+        mov x0, x21
+        add x1, sp, frame.pkt
+        mov x2, x20
+        mov x3, 0
+        add x4, sp, frame.sa
+        mov x5, dar.SockAddrIn.SIZE
+        mov x16, dar.SYS_SENDTO
+        svc 0x80
+        b.cs .r_fail_fd
+
+        // Wait up to 2000 ms for UDP reply via XNU kqueue
+        bl kq.kq_create
+        cmp x0, 0
+        b.lt .r_fail_fd
+        mov x22, x0                     // kq_fd
+        mov x1, x21
+        mov x2, 0
+        bl kq.kq_add_read
+        cbnz x0, .r_fail_kq
+        mov x0, x22
+        add x1, sp, frame.kev
+        mov x2, 1
+        mov x3, 2000                    // 2000 ms timeout
+        bl kq.kq_wait_ms
+        mov x20, x0
+        mov x0, x22
+        bl dos.close
+        cmp x20, 1
+        b.lt .r_fail_fd
+
+        // recvfrom(fd, resp, 512, 0, NULL, NULL)
+        mov x0, x21
+        add x1, sp, frame.resp
+        mov x2, 512
+        mov x3, 0
+        mov x4, 0
+        mov x5, 0
+        mov x16, dar.SYS_RECVFROM
+        svc 0x80
+        b.cs .r_fail_fd
+        mov x20, x0                     // resp_len
+
+        mov x0, x21
+        bl dos.close
+
+        add x0, sp, frame.resp
+        mov x1, x20
+        mov w2, 0x4b59
+        bl dns.dns_parse_response_a
+        b .r_done
+
+    .r_fail_kq:
+        mov x0, x22
+        bl dos.close
+    .r_fail_fd:
+        mov x0, x21
+        bl dos.close
+    .r_fail:
+        mov x0, -1
+    .r_done:
+    end
     ret
 
 end
