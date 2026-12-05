@@ -411,13 +411,22 @@ EOF
     codesign --verify --strict "$TMP/m4_unified_backend"
     "$TMP/m4_unified_backend"
 
-    echo "=== 13. Zero-C macOS ARM64 BSD TCP + Fortuna CSPRNG + LZ4 + ChaCha20-Poly1305 AEAD + BLAKE3 ==="
+    echo "=== 13. Zero-C macOS ARM64 BSD TCP + kqueue + Fortuna + X25519 + Ed25519 + LZ4 + ChaCha20-Poly1305 + BLAKE3 ==="
     ./kyogre check --target darwin_a64 --contracts examples/m4_net_crypto_e2e.asm >/dev/null
     ./kyogre build --target darwin_a64 examples/m4_net_crypto_e2e.asm -o "$TMP/m4_net_crypto_e2e"
     "$TMP/kyogre_sign.self" "$TMP/m4_net_crypto_e2e" org.kyogre.netcrypto
     chmod +x "$TMP/m4_net_crypto_e2e"
     codesign --verify --strict "$TMP/m4_net_crypto_e2e"
     "$TMP/m4_net_crypto_e2e"
+
+    echo "=== 14. Zero-C M4 GPU Render -> RFC 2083 PNG Encode & Decode Round-Trip (std/gfx/png + Deflate) ==="
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gpu_png.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_png.asm -o "$TMP/m4_gpu_png"
+    "$TMP/kyogre_sign.self" "$TMP/m4_gpu_png" org.kyogre.gpupng
+    chmod +x "$TMP/m4_gpu_png"
+    codesign --verify --strict "$TMP/m4_gpu_png"
+    "$TMP/m4_gpu_png" "$TMP/m4_gpu_out.png"
+    file "$TMP/m4_gpu_out.png" | grep -q "PNG image data, 64 x 64, 8-bit/color RGBA"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
