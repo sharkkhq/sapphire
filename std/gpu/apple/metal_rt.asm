@@ -492,6 +492,25 @@ metal_dispatch_sync:
     end
     ret
 
+_s_new_cmd_queue: byte "newCommandQueue", 0
+_s_nsstring:      byte "NSString", 0
+_s_new_buf:       byte "newBufferWithLength:options:", 0
+_s_contents:      byte "contents", 0
+_s_utf8:          byte "stringWithUTF8String:", 0
+_s_new_lib:       byte "newLibraryWithSource:options:error:", 0
+_s_new_fn:        byte "newFunctionWithName:", 0
+_s_new_pso:       byte "newComputePipelineStateWithFunction:error:", 0
+_s_cmd_buf:       byte "commandBuffer", 0
+_s_comp_enc:      byte "computeCommandEncoder", 0
+_s_set_pso:       byte "setComputePipelineState:", 0
+_s_set_buf:       byte "setBuffer:offset:atIndex:", 0
+_s_disp_tg:       byte "dispatchThreadgroups:threadsPerThreadgroup:", 0
+_s_end_enc:       byte "endEncoding", 0
+_s_commit:        byte "commit", 0
+_s_wait:          byte "waitUntilCompleted", 0
+end
+
+region lower_text, align=16
 // metal_lower_and_compile(x0=MetalCtx*, x1=MetalKernel*, x2=ShaderIr*, x3=scratch_buf, x4=scratch_cap) -> x0=0 / neg err
 metal_lower_and_compile:
     frame save x19..x22, x29, x30, locals(art: u8[32]), align 16
@@ -516,23 +535,6 @@ metal_lower_and_compile:
     end
     ret
 
-_s_new_cmd_queue: byte "newCommandQueue", 0
-_s_nsstring:      byte "NSString", 0
-_s_new_buf:       byte "newBufferWithLength:options:", 0
-_s_contents:      byte "contents", 0
-_s_utf8:          byte "stringWithUTF8String:", 0
-_s_new_lib:       byte "newLibraryWithSource:options:error:", 0
-_s_new_fn:        byte "newFunctionWithName:", 0
-_s_new_pso:       byte "newComputePipelineStateWithFunction:error:", 0
-_s_cmd_buf:       byte "commandBuffer", 0
-_s_comp_enc:      byte "computeCommandEncoder", 0
-_s_set_pso:       byte "setComputePipelineState:", 0
-_s_set_buf:       byte "setBuffer:offset:atIndex:", 0
-_s_disp_tg:       byte "dispatchThreadgroups:threadsPerThreadgroup:", 0
-_s_end_enc:       byte "endEncoding", 0
-_s_commit:        byte "commit", 0
-_s_wait:          byte "waitUntilCompleted", 0
 _s_kyogre_main:   byte "kyogre_main", 0
-
 end
 end

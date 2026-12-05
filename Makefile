@@ -167,6 +167,11 @@ aquarium-all: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm ex
 	./kyogre build --target sysv_x64 --gpu amd_rdna2 --prune -I .cache/aquarium_all examples/gpu/aquarium.asm -o aquarium
 	chmod +x aquarium
 
+aquarium-m4: kyogre examples/gpu/m4_aquarium.asm examples/gpu/m4_aquarium_host.m
+	@mkdir -p build
+	./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium.asm -o build/m4_aquarium.bin
+	clang -O2 -fobjc-arc -framework Cocoa -framework QuartzCore -framework Metal -framework Foundation examples/gpu/m4_aquarium_host.m -o $@
+
 aquarium-browser:
 	python3 tools/aquarium_compare.py --open
 

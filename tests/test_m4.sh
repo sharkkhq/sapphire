@@ -80,6 +80,13 @@ EOF
     clang -O2 -framework Metal -framework Foundation -lobjc examples/gpu/m4_run.c -o "$TMP/m4_run"
     "$TMP/m4_run" "$TMP/m4_compute_test.bin"
     echo "PASS: Real Apple M4 GPU executed xor_rgba (65,536 threads) + FP32/LDS/barrier/atomic_add32 with bit-exact readback!"
+
+    echo "=== 5. Live Apple M4 GPU Aquarium Benchmark (6 Assembly-Time --gpu apple_msl Shaders @ 640x360) ==="
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium.asm -o "$TMP/m4_aquarium.bin"
+    clang -O2 -fobjc-arc -framework Cocoa -framework QuartzCore -framework Metal -framework Foundation examples/gpu/m4_aquarium_host.m -o "$TMP/aquarium-m4"
+    "$TMP/aquarium-m4" --bin "$TMP/m4_aquarium.bin" --bench
+    echo "PASS: All 6 Aquarium procedural shaders (including DDX/DDY) rendered live on Apple M4 10-core GPU!"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi

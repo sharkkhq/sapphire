@@ -293,3 +293,4 @@ sh_at_ir:
 // Emit freestanding MSL lowerer & Metal runtime code
 emit msl.text
 emit mtl.text
+emit mtl.lower_text
