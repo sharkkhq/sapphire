@@ -6,7 +6,7 @@ HOST_ARCH="$(uname -m)"
 
 _ky_probe_clang() {
     local tmp_o
-    tmp_o="$(mktemp /tmp/ky_clang_probe.XXXXXX.o)"
+    tmp_o="$(mktemp "${TMPDIR:-/tmp}/ky_clang_probe.XXXXXX")"
     if clang -x c -c /dev/null -o "$tmp_o" 2>/dev/null; then
         CLANG="clang"
         CLANG_FLAGS=""

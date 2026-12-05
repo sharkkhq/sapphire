@@ -212,6 +212,13 @@ EOF
     chmod +x "$TMP/m4_simd"
     "$TMP/m4_simd"
     echo "PASS: 47/47 std/simd + macos_window contracts PROVEN & NEON f32/f64/mem kernels verified live on Apple M4!"
+
+    echo "=== 8. Live AppKit Cocoa Window + CoreGraphics + M4 Metal GPU (Zero-C Mach-O) ==="
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_window_standalone.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_window_standalone.asm -o "$TMP/m4_window_standalone"
+    codesign -s - -f --timestamp=none -i org.kyogre.m4win "$TMP/m4_window_standalone" >/dev/null 2>&1
+    chmod +x "$TMP/m4_window_standalone"
+    "$TMP/m4_window_standalone"
 else
     echo "SKIP: Live macOS ARM64 GPU execution (not running on Darwin arm64)."
 fi
