@@ -241,8 +241,19 @@ struct State
     pkg_len:         u64
     expand_out:      u64
     gex_ctx:         u64
+    al_clobs:        u64
+    al_clob_len:     u64
 end
-assert State.SIZE == 1072
+assert State.SIZE == 1088
+
+// AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
+ALC_FILE  = 0
+ALC_LINE  = 8
+ALC_RD    = 16
+ALC_WR    = 24
+ALC_WLINE = 32
+ALC_SLOT  = 40      // 0 = aapcs64 (x0), 1 = aapcs64 (x1), 2 = sysv_x64 (rdx)
+ALC_SIZE  = 48
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -378,6 +389,8 @@ ST_PKG_PATHS       = State.pkg_paths
 ST_PKG_LEN         = State.pkg_len
 ST_EXPAND_OUT      = State.expand_out
 ST_GEX_CTX         = State.gex_ctx
+ST_AL_CLOBS        = State.al_clobs
+ST_AL_CLOB_LEN     = State.al_clob_len
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

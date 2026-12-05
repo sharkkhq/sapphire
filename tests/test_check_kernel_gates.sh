@@ -878,4 +878,175 @@ fi
 grep -q 'meaningful read of undefined or unspecified register' "$TMP/pv_unspec.out"
 
 echo "PASS: explicit // advise:stack-reset [N] verified on sysv_x64 & aapcs64 (SYSCALL, boot kstack, context switch, slot invalidation, fail-closed rejections)."
-echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39, #40) TESTS PASSED ==="
+
+echo "=== 6. Cross-Target Portable let Alias Clobber Detection ([alias-clobber], #42) ==="
+# 6a. Must catch ALL 5 pre-#41 aapcs64 (x0) patterns + aapcs64 (x1) + sysv_x64 (rdx)
+cat > "$TMP/al_clob_a64.asm" <<'EOF'
+org 0x400000
+helper:
+    do
+        let r0 @ abi.ret0
+        r0 = 1
+        ret
+    end
+
+// Pattern 1: a0 = ...; loop writes r0; if a0 <=u r0 (std/gex.asm TLS0 bug)
+p1_tls0:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        a0 = a1
+        r0 = 5
+        if a0 <=u r0 then
+            r0 = 1
+        end
+        ret
+    end
+
+// Pattern 2: a0 = ptr; r0 = scratch; mem64[a0 + 8] (std/gex.asm segment loop bug)
+p2_seg:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        a0 = a1
+        r0 = 0
+        t0 = mem64[a0 + 8]
+        r0 = t0
+        ret
+    end
+
+// Pattern 3: r0 = 0; while ... do a0 = ... end; if r0 == 0 (std/gex.asm EXT_F_MAPPED join bug)
+p3_loop_join:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        r0 = 0
+        t0 = 0
+        while t0 <u a1 do
+            a0 = t0
+            t0 += 1
+        end
+        if r0 == 0 then
+            r0 = 1
+        end
+        ret
+    end
+
+// Pattern 4: while loop backedge: r0 = mem8[a0 + t0] clobbers a0 for next iteration (src/gex_emit.asm bug)
+p4_loop_back:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        a0 = a1
+        t0 = 0
+        while t0 <u 8 do
+            r0 = mem8[a0 + t0]
+            t0 += 1
+        end
+        ret
+    end
+
+// Pattern 5: invoke; a0 = 100; a0 -= r0 (tests/test_gex.sh CLI bug)
+p5_sub:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke helper
+        a0 = 100
+        a0 -= r0
+        ret
+    end
+
+// Pattern 6: aapcs64 (x1) abi.arg1 / abi.ret1 collision
+p6_x1:
+    do
+        let a1 @ abi.arg1, r1 @ abi.ret1, t0 @ abi.t0
+        a1 = 42
+        r1 = 7
+        t0 = a1
+        ret
+    end
+EOF
+if "$KY" check --target aapcs64 "$TMP/al_clob_a64.asm" > "$TMP/al_a64.out" 2>&1; then
+    echo "FAIL: expected [alias-clobber] findings on aapcs64"; exit 1
+fi
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_a64.out")" -ge 6
+grep -q 'aapcs64 (x0)' "$TMP/al_a64.out"
+grep -q 'aapcs64 (x1)' "$TMP/al_a64.out"
+
+# 6b. sysv_x64 (rdx) abi.arg2 / abi.ret1 collision
+cat > "$TMP/al_clob_x64.asm" <<'EOF'
+bits 64
+org 0x400000
+p_rdx:
+    do
+        let a2 @ abi.arg2, r1 @ abi.ret1, t0 @ abi.t0
+        a2 = 99
+        r1 = 3
+        t0 = a2
+        ret
+    end
+EOF
+if "$KY" check --target sysv_x64 "$TMP/al_clob_x64.asm" > "$TMP/al_x64.out" 2>&1; then
+    echo "FAIL: expected [alias-clobber] finding on sysv_x64 (rdx)"; exit 1
+fi
+grep -q '\[alias-clobber\]' "$TMP/al_x64.out"
+grep -q 'sysv_x64 (rdx)' "$TMP/al_x64.out"
+
+# 6c. Positive clean cases: 0 findings on 64-bit handoff (`:=` and `=`), dead error arms, post-invoke read, same-role rename, ignore/hide
+cat > "$TMP/al_clean.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+org 0x400000
+callee:
+    do
+        let r0 @ abi.ret0
+        r0 = 42
+        ret
+    end
+
+clean_patterns:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let p @ abi.s0, q @ abi.s0
+        // Same-role rename (s0 == s0 on both targets) -> NEVER flagged
+        p = 1
+        q = 2
+        t0 = p
+
+        // Dead error arm writing r0 before goto MUST NOT poison a0 after the if!
+        a0 = a1
+        if a1 == 0 then
+            r0 = -1
+            goto .done
+        end
+        t0 = mem64[a0]
+
+        // Invoke clears caller-saved state cleanly; 64-bit handoff a0 := r0 allows reading either
+        invoke callee
+        a0 := r0
+        t0 = a0
+        t0 += r0
+
+        // Explicit 64-bit copy r0 = a0 allows reading both
+        a0 = 7
+        r0 = a0                     // advise:ignore redundant-move
+        t0 = r0
+    .done:
+        ret
+    end
+
+suppressed_case:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        a0 = 1
+        r0 = 2
+        t0 = a0                     // advise:ignore alias-clobber
+        ret
+    end
+EOF
+"$KY" check --target sysv_x64,aapcs64 "$TMP/al_clean.asm" > "$TMP/al_clean.out"
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_clean.out" || true)" -eq 0
+
+# --hide alias-clobber suppresses the finding cleanly
+"$KY" check --target sysv_x64 --hide alias-clobber "$TMP/al_clob_x64.asm" > "$TMP/al_hide.out"
+test "$(grep -c '\[alias-clobber\]' "$TMP/al_hide.out" || true)" -eq 0
+
+echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), and sysv_x64 (rdx) with 0 false positives."
+echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39, #40, #42) TESTS PASSED ==="

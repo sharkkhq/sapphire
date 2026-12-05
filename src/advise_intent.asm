@@ -2004,8 +2004,8 @@ check_accumulator_chain:
                                                 a0 = mem64[t1 + k * 8]
                                                 invoke core.stmt_ptr
                                                 mem64[stack + frame.fs] = r0
-                                                a0 = mem64[r0 + kyogre.SN_FILE]
                                                 a1 = mem64[r0 + kyogre.SN_LINE]
+                                                a0 = mem64[r0 + kyogre.SN_FILE]
                                                 addr.near @a2, d_r_acc
                                                 invoke advise.is_suppressed_at
                                                 if r0 == 0 then
@@ -2376,8 +2376,8 @@ check_vectorization:
                                                             a0 := r0
                                                             invoke core.stmt_ptr
                                                             mem64[stack + frame.sk] = r0
-                                                            a0 = mem64[r0 + kyogre.SN_FILE]
                                                             a1 = mem64[r0 + kyogre.SN_LINE]
+                                                            a0 = mem64[r0 + kyogre.SN_FILE]
                                                             addr.near @a2, d_r_vec
                                                             invoke advise.is_suppressed_at
                                                             if r0 == 0 then

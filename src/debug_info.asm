@@ -1754,9 +1754,10 @@ map_path:
                 a0 = tail
                 invoke sys.strlen
                 mem64[stack + frame.sp_tlen] = r0
-                a0 = mem64[stack + frame.sp_nlen]
-                a0 += r0
-                a0 += 1
+                tmp = mem64[stack + frame.sp_nlen]
+                tmp += r0
+                tmp += 1
+                a0 = tmp
                 invoke sys.alloc
                 buf = r0
                 tmp = mem64[stack + frame.sp_nlen]

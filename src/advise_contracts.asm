@@ -4859,19 +4859,20 @@ cc_step_x86_mem:
                             op1 += advise.CS_SLOTS
                             t1 = mem64[op1]             // slot_off (covers [slot_off - 8, slot_off))
                             if t1 >s a1 then
-                                r0 = t1
-                                r0 -= 8
-                                if r0 <s a2 then
+                                t1 -= 8
+                                if t1 <s a2 then
                                     t0 -= 1
                                     mem64[a0 + advise.CS_NSLOTS] = t0
-                                    r0 = t0
-                                    r0 <<= 4
-                                    r0 += a0
-                                    r0 += advise.CS_SLOTS
-                                    t1 = mem64[r0]
-                                    mem64[op1] = t1
-                                    t1 = mem64[r0 + 8]
-                                    mem64[op1 + 8] = t1
+                                    t1 = t0
+                                    t1 <<= 4
+                                    t1 += a0
+                                    t1 += advise.CS_SLOTS
+                                    mem64[stack + frame.tmp] = cnt
+                                    cnt = mem64[t1]
+                                    mem64[op1] = cnt
+                                    cnt = mem64[t1 + 8]
+                                    mem64[op1 + 8] = cnt
+                                    cnt = mem64[stack + frame.tmp]
                                     continue
                                 end
                             end

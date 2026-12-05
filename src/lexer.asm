@@ -1038,22 +1038,23 @@ lex_source:
             a0 -= pos
             a0 += 1
             invoke sys.alloc
+            a3 = r0
             a2 = mem64[stack + frame.sp_t0]
             a1 = pos
             t0 = 0
             while a1 <s a2 do
                 a0 = mem8[src + a1]
                 if a0:32 ~= '_' then
-                    mem8[r0 + t0] = a0
+                    mem8[a3 + t0] = a0
                     t0 += 1
                 end
                 a1 += 1
             end
             a0 = 0
-            mem8[r0 + t0] = a0
+            mem8[a3 + t0] = a0
             pos = a2
-            mem64[stack + frame.sp_t0] = r0
-            a0 := r0
+            mem64[stack + frame.sp_t0] = a3
+            a0 = a3
             a1 = 0                  // f64
             invoke ieee.parse_float_bits
             if r1 == 0 then
@@ -1255,26 +1256,27 @@ lex_source:
             a0 -= pos
             a0 += 1
             invoke sys.alloc
+            a3 = r0
             a2 = mem64[stack + frame.sp_t0]
             a1 = pos
             t0 = 0
             while a1 <s a2 do
                 a0 = mem8[src + a1]
                 if a0:32 ~= '_' then
-                    mem8[r0 + t0] = a0
+                    mem8[a3 + t0] = a0
                     t0 += 1
                 end
                 a1 += 1
             end
             a0 = 0
-            mem8[r0 + t0] = a0
+            mem8[a3 + t0] = a0
             pos = a2
             t0 = mem64[stack + frame.sp_t1]
             if t0 == 0 then
                 goto .hf_bad
             end
-            mem64[stack + frame.sp_t0] = r0
-            a0 := r0
+            mem64[stack + frame.sp_t0] = a3
+            a0 = a3
             a1 = 0                  // f64
             invoke ieee.parse_float_bits
             if r1 == 0 then

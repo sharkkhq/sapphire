@@ -7022,7 +7022,7 @@ disasm_simd_shifts_cvt:
                                 goto .done
                             end
                         end
-                    elseif r0 == 0 then
+                    elseif a0 == 0 then
                         // F3 0F 7E: [v]movq xmm, xmm/m64; F3/F2 0F D6: movq2dq / movdq2q
                         a2 = mem64[s_ctx + XDC_PP]
                         a3 = mem64[s_ctx + XDC_OP]
@@ -7361,6 +7361,7 @@ disasm_simd_msk_pextr:
                                 end
                             end
                             if a0 ~= 0 then
+                                r0 = 0
                                 if a2 == 0 then
                                     if a3 == 0x6f then
                                         r0 = 4

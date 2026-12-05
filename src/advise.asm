@@ -401,6 +401,13 @@ contract eval_pure_u32
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
     stack_net 0
 end
+contract check_alias_clobber
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 512
+    stack_net 0
+end
 contract run_advise
     inputs    state
     outputs   abi.ret0
@@ -4163,6 +4170,104 @@ d_s_pc_m2:   byte "' writes to a pinned physical register (use `// advise:ignore
 d_s_pc_can:  byte "use a different scratch register or annotate intentional initialization with `// advise:ignore pin-clobber`", 0
 d_s_pc_evs:  byte "unannotated write to register reserved by a `pin` declaration for the active ABI", 0
 d_s_pc_cs:   byte "correctness (prevents silent corruption of global/per-CPU pinned register)", 0
+
+align 4
+// check_alias_clobber(arg0=AdviseCtx*)
+// Emits [alias-clobber] findings recorded by ext.asm for cross-target `let` alias collisions.
+check_alias_clobber:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ctx @ abi.s0, arr @ abi.s1, cnt @ abi.s2, idx @ abi.s3, rec @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fd: u64[8], sbp: u64), align 16
+            ctx = a0
+            addr.near @a0, d_r_alclob
+            invoke is_rule_hidden
+            if r0 ~= 0 then
+                goto .cac_done
+            end
+            arr = mem64[state + kyogre.ST_AL_CLOBS]
+            cnt = mem64[state + kyogre.ST_AL_CLOB_LEN]
+            if arr == 0 then
+                goto .cac_done
+            end
+            idx = 0
+            while idx <s cnt do
+                rec = kyogre.ALC_SIZE
+                rec *= idx
+                rec += arr
+                a0 = mem64[rec + kyogre.ALC_FILE]
+                a1 = mem64[rec + kyogre.ALC_LINE]
+                addr.near @a2, d_r_alclob
+                invoke is_suppressed_at
+                if r0 == 0 then
+                    invoke sb_begin
+                    mem64[stack + frame.sbp] = r0
+                    addr.near @a0, d_s_ac_m1
+                    invoke sb_cstr
+                    a0 = mem64[rec + kyogre.ALC_RD]
+                    invoke sb_cstr
+                    addr.near @a0, d_s_ac_m2
+                    invoke sb_cstr
+                    t0 = mem64[rec + kyogre.ALC_SLOT]
+                    if t0 == 0 then
+                        addr.near @a0, d_s_ac_s0
+                    elseif t0 == 1 then
+                        addr.near @a0, d_s_ac_s1
+                    else
+                        addr.near @a0, d_s_ac_s2
+                    end
+                    invoke sb_cstr
+                    addr.near @a0, d_s_ac_m3
+                    invoke sb_cstr
+                    a0 = mem64[rec + kyogre.ALC_WR]
+                    invoke sb_cstr
+                    addr.near @a0, d_s_ac_m4
+                    invoke sb_cstr
+                    a0 = mem64[rec + kyogre.ALC_WLINE]
+                    invoke sb_u64
+                    addr.near @a0, d_s_ac_m5
+                    invoke sb_cstr
+                    a0 = mem64[stack + frame.sbp]
+                    invoke sb_end
+                    addr_stack @a1, frame.fd
+                    addr.near @t0, d_r_alclob
+                    mem64[a1 + FD_RULE] = t0
+                    t0 = mem64[rec + kyogre.ALC_FILE]
+                    mem64[a1 + FD_FILE] = t0
+                    t0 = mem64[rec + kyogre.ALC_LINE]
+                    mem64[a1 + FD_LINE] = t0
+                    mem64[a1 + FD_MSG] = r0
+                    t0 = mem64[rec + kyogre.ALC_RD]
+                    mem64[a1 + FD_ACT] = t0
+                    addr.near @t0, d_s_ac_can
+                    mem64[a1 + FD_CAN] = t0
+                    addr.near @t0, d_s_ac_evs
+                    mem64[a1 + FD_EVS] = t0
+                    addr.near @t0, d_s_ac_cs
+                    mem64[a1 + FD_CS] = t0
+                    a0 = ctx
+                    invoke push_finding_rec
+                end
+                idx += 1
+            end
+        .cac_done:
+        end
+        ret
+    end
+
+d_r_alclob: byte "alias-clobber", 0
+d_s_ac_m1:  byte "read of portable `let` alias '", 0
+d_s_ac_m2:  byte "' may read a value overwritten on ", 0
+d_s_ac_s0:  byte "aapcs64 (x0)", 0
+d_s_ac_s1:  byte "aapcs64 (x1)", 0
+d_s_ac_s2:  byte "sysv_x64 (rdx)", 0
+d_s_ac_m3:  byte " via cross-target alias '", 0
+d_s_ac_m4:  byte "' (line ", 0
+d_s_ac_m5:  byte ")", 0
+d_s_ac_can: byte "use a non-aliasing scratch/temp register or save the value before writing the conflicting alias", 0
+d_s_ac_evs: byte "distinct `let` aliases map to the same physical register on the active ABI but different registers on the counterpart portable ABI", 0
+d_s_ac_cs:  byte "correctness (prevents silent cross-architecture register corruption)", 0
 d_pc_xchg:   byte "xchg", 0
 d_pc_xadd:   byte "xadd", 0
 align 8
@@ -4480,9 +4585,11 @@ run_advise:
             a0 = ctx
             invoke advise_contracts.check_contracts
 
-            // 3. Explicit CPU feature verification (direct + transitive)
+            // 3. Explicit CPU feature verification (direct + transitive) & cross-target alias clobbers
             a0 = ctx
             invoke check_region_features
+            a0 = ctx
+            invoke check_alias_clobber
 
             // 4. Proven rules
             a0 = ctx

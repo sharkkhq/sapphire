@@ -50,7 +50,7 @@ GC_CTX_SIZE       = 160
 contract gex_crc32c_buf
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
@@ -97,8 +97,9 @@ align 4
 // gex_crc32c_buf(a0=ptr, a1=len) -> r0=u32 reflected Castagnoli CRC32C (0x82F63B78)
 gex_crc32c_buf:
     do
-        let ptr @ abi.arg0, n @ abi.arg1, idx @ abi.arg2, bit @ abi.arg3
+        let ptr_in @ abi.arg0, n @ abi.arg1, idx @ abi.arg2, bit @ abi.arg3, ptr @ abi.arg4
         let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        ptr = ptr_in
         movi @res:32, 0xffffffff
         idx = 0
         while idx <u n do
@@ -982,8 +983,8 @@ finalize_gex_image:
                     a3 += new_buf
                     t1 = 0
                     while t1 <u t0 do
-                        r0 = mem8[a0 + t1]
-                        mem8[a3 + t1] = r0
+                        a2 = mem8[a0 + t1]
+                        mem8[a3 + t1] = a2
                         t1 += 1
                     end
                 end
@@ -1041,8 +1042,8 @@ finalize_gex_image:
                             a3 += 40
                             t1 = 0
                             while t1 <u t0 do
-                                r0 = mem8[a0 + t1]
-                                mem8[a3 + t1] = r0
+                                a2 = mem8[a0 + t1]
+                                mem8[a3 + t1] = a2
                                 t1 += 1
                             end
                         end
@@ -1051,8 +1052,8 @@ finalize_gex_image:
                         t0 = mem64[gctx + GC_REL0_LEN]
                         t1 = 0
                         while t1 <u t0 do
-                            r0 = mem64[a0 + t1 * 8]
-                            mem64[a3 + t1 * 8] = r0
+                            a2 = mem64[a0 + t1 * 8]
+                            mem64[a3 + t1 * 8] = a2
                             t1 += 1
                         end
                     end
