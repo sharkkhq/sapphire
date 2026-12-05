@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
 
 # ABI profile of the self-hosted toolchain image (src/kyogre.asm): native to the build host.
 UNAME_S := $(shell uname -s)
@@ -115,6 +115,9 @@ test-gfx: kyogre bootstrap/kyogre
 
 test-gpu: kyogre bootstrap/kyogre
 	bash tests/test_gpu.sh
+
+test-m4: kyogre
+	bash tests/test_m4.sh
 
 test-abi: kyogre
 	bash tests/test_abi.sh
