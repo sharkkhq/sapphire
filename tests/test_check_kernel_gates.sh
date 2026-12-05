@@ -528,4 +528,354 @@ fi
 grep -q 'unpermitted register clobber (rbx)' "$TMP/pf_neg7.out"
 
 echo "PASS: pushfq/popfq/pushf/popf/pushfw/popfw stack depth, flags clobber, merge, and save-slot invalidation verified."
-echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39) TESTS PASSED ==="
+
+echo "=== 5. Explicit Stack-Pivot Reset (// advise:stack-reset [N]) in raw_entry/naked Contracts (#40) ==="
+# 5a. x86-64 SYSCALL, boot kstack (mov & lea), and sched_switch_ctx (with depth N)
+cat > "$TMP/pivot_x64_ok.asm" <<'EOF'
+bits 64
+org 0x400000
+
+contract sys_dispatch
+    inputs    none
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+sys_dispatch:
+    sub rsp, 64
+    add rsp, 64
+    ret
+
+contract kmain_noret
+    inputs    none
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
+    noreturn
+end
+kmain_noret:
+    sub rsp, 128
+.hlt_lp:
+    jmp .hlt_lp
+
+contract syscall_entry
+    raw_entry
+    inputs    none
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 88
+    stack_net 0
+end
+syscall_entry:
+    swapgs
+    mov [gs:8], rsp
+    mov rsp, [gs:16]                // advise:stack-reset
+    push rcx
+    push r11
+    call sys_dispatch
+    pop r11
+    pop rcx
+    mov rsp, [gs:8]                 // advise:stack-reset
+    swapgs
+    sysretq
+
+contract boot_pivot_reg
+    naked
+    inputs    rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 136
+    noreturn
+end
+boot_pivot_reg:
+    mov rsp, rdx                    // advise:stack-reset
+    call kmain_noret
+
+contract boot_pivot_lea
+    naked
+    inputs    none
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 136
+    noreturn
+end
+boot_pivot_lea:
+    lea rsp, [rel boot_stk_top]     // advise:stack-reset
+    call kmain_noret
+
+contract sched_switch_ctx
+    raw_entry
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rbx, rbp
+    stack_max 16
+    stack_net 0
+end
+sched_switch_ctx:
+    push rbx
+    push rbp
+    mov [rdi], rsp
+    mov rsp, [rsi]                  // advise:stack-reset 16
+    pop rbp
+    pop rbx
+    ret
+
+align 16
+boot_stk: fill 64, 0
+boot_stk_top:
+EOF
+"$KY" check --target sysv_x64 --contracts "$TMP/pivot_x64_ok.asm" > "$TMP/pivot_x64_ok.out"
+grep -q '6 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pivot_x64_ok.out"
+
+# Verify build output is byte-identical with vs without // advise:stack-reset
+sed 's|// advise:stack-reset.*||g' "$TMP/pivot_x64_ok.asm" > "$TMP/pivot_x64_noann.asm"
+"$KY" build --target sysv_x64 "$TMP/pivot_x64_ok.asm" -o "$TMP/pv1.bin"
+"$KY" build --target sysv_x64 "$TMP/pivot_x64_noann.asm" -o "$TMP/pv2.bin"
+cmp "$TMP/pv1.bin" "$TMP/pv2.bin"
+
+# 5b. AArch64 boot kstack (mov sp, x2 & add sp, x2, #4096) and sched_switch_ctx
+cat > "$TMP/pivot_a64_ok.asm" <<'EOF'
+org 0x400000
+
+contract kmain_a64
+    inputs    none
+    outputs   none
+    clobbers  x0..x18, flags
+    stack_max 128
+    noreturn
+end
+kmain_a64:
+    sub sp, sp, #128
+.lp:
+    b .lp
+
+contract boot_pivot_mov
+    naked
+    inputs    x2
+    outputs   none
+    clobbers  x0..x18, x30, flags
+    stack_max 128
+    noreturn
+end
+boot_pivot_mov:
+    mov sp, x2                      // advise:stack-reset
+    bl kmain_a64
+
+contract boot_pivot_add
+    raw_entry
+    inputs    x2
+    outputs   none
+    clobbers  x0..x18, x30, flags
+    stack_max 128
+    noreturn
+end
+boot_pivot_add:
+    add sp, x2, #4096               // advise:stack-reset
+    bl kmain_a64
+
+contract sched_switch_a64
+    raw_entry
+    inputs    x0, x1
+    outputs   none
+    clobbers  x9, x19, x20
+    stack_max 16
+    stack_net 0
+end
+sched_switch_a64:
+    stp x19, x20, [sp, #-16]!
+    mov x9, sp
+    str x9, [x0]
+    ldr x9, [x1]
+    mov sp, x9                      // advise:stack-reset 16
+    ldp x19, x20, [sp], #16
+    ret
+EOF
+"$KY" check --target aapcs64 --contracts "$TMP/pivot_a64_ok.asm" > "$TMP/pivot_a64_ok.out"
+grep -q '4 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pivot_a64_ok.out"
+
+# 5c. Negative: post-pivot stack_max budget still enforced (80 < 88)
+sed 's/stack_max 88/stack_max 80/' "$TMP/pivot_x64_ok.asm" > "$TMP/pivot_x64_smax.asm"
+if "$KY" check --target sysv_x64 --contracts "$TMP/pivot_x64_smax.asm" > "$TMP/pv_neg1.out" 2>&1; then
+    echo "FAIL: expected stack_max 80 violation after stack-reset"; exit 1
+fi
+grep -q 'peak stack 88 exceeds stack_max 80' "$TMP/pv_neg1.out"
+
+# 5d. Negative: old-stack saved slots MUST be invalidated on stack-reset (x64 & a64)
+cat > "$TMP/pivot_slot_x64.asm" <<'EOF'
+bits 64
+org 0x400000
+contract bad_ctx
+    raw_entry
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  none
+    stack_max 16
+    stack_net 0
+end
+bad_ctx:
+    push rbx
+    push rbp
+    mov [rdi], rsp
+    mov rsp, [rsi]                  // advise:stack-reset 16
+    pop rbp
+    pop rbx
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pivot_slot_x64.asm" > "$TMP/pv_neg2.out" 2>&1; then
+    echo "FAIL: expected old-stack slot invalidation to reject rbx/rbp preservation on x64"; exit 1
+fi
+grep -q 'unpermitted register clobber' "$TMP/pv_neg2.out"
+
+cat > "$TMP/pivot_slot_a64.asm" <<'EOF'
+org 0x400000
+contract bad_ctx_a64
+    raw_entry
+    inputs    x0, x1
+    outputs   none
+    clobbers  x9
+    stack_max 16
+    stack_net 0
+end
+bad_ctx_a64:
+    stp x19, x20, [sp, #-16]!
+    mov x9, sp
+    str x9, [x0]
+    ldr x9, [x1]
+    mov sp, x9                      // advise:stack-reset 16
+    ldp x19, x20, [sp], #16
+    ret
+EOF
+if "$KY" check --target aapcs64 --contracts "$TMP/pivot_slot_a64.asm" > "$TMP/pv_neg3.out" 2>&1; then
+    echo "FAIL: expected old-stack slot invalidation to reject x19/x20 preservation on a64"; exit 1
+fi
+grep -q 'unpermitted register clobber' "$TMP/pv_neg3.out"
+
+# 5e. Negative: non-raw_entry contract cannot use // advise:stack-reset
+cat > "$TMP/pivot_nonraw.asm" <<'EOF'
+bits 64
+org 0x400000
+contract normal_fn
+    inputs    rdx
+    outputs   none
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+normal_fn:
+    mov rsp, rdx                    // advise:stack-reset
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pivot_nonraw.asm" > "$TMP/pv_neg4.out" 2>&1; then
+    echo "FAIL: expected non-raw_entry stack-reset to be UNPROVEN"; exit 1
+fi
+grep -q 'stack-reset requires naked/raw_entry contract' "$TMP/pv_neg4.out"
+
+# 5f. Negative: unannotated mov rsp / mov sp in raw_entry stays UNPROVEN (including mov rsp, [rsp + 0])
+for bad_x64 in \
+    'mov rsp, [gs:16]' \
+    'mov rsp, [rsp + 0]' \
+    'pop rsp // advise:stack-reset' \
+    'add rsp, rax // advise:stack-reset' \
+    'lea rsp, [rsp + 16] // advise:stack-reset' \
+    'mov esp, eax // advise:stack-reset'; do
+    cat > "$TMP/pv_bad_op.asm" <<EOF
+bits 64
+org 0x400000
+contract f
+    raw_entry
+    inputs    rax
+    outputs   none
+    clobbers  flags
+    stack_max 64
+    stack_net 0
+end
+f:
+    $bad_x64
+    sysretq
+EOF
+    if "$KY" check --target sysv_x64 --contracts "$TMP/pv_bad_op.asm" > "$TMP/pv_bad_op.out" 2>&1; then
+        echo "FAIL: expected '$bad_x64' to be UNPROVEN"; exit 1
+    fi
+    grep -q 'dynamic stack pointer adjustment' "$TMP/pv_bad_op.out"
+done
+
+for bad_a64 in \
+    'mov sp, x2' \
+    'add sp, sp, x2 // advise:stack-reset'; do
+    cat > "$TMP/pv_bad_a64.asm" <<EOF
+org 0x400000
+contract f
+    raw_entry
+    inputs    x2
+    outputs   none
+    clobbers  none
+    stack_max 64
+    stack_net 0
+end
+f:
+    $bad_a64
+    eret
+EOF
+    if "$KY" check --target aapcs64 --contracts "$TMP/pv_bad_a64.asm" > "$TMP/pv_bad_a64.out" 2>&1; then
+        echo "FAIL: expected AArch64 '$bad_a64' to be UNPROVEN"; exit 1
+    fi
+    grep -q 'dynamic stack pointer adjustment' "$TMP/pv_bad_a64.out"
+done
+
+# 5g. Negative: malformed // advise:stack-reset arguments fail closed
+for bad_arg in 'foo' '-8' '16 extra'; do
+    cat > "$TMP/pv_bad_arg.asm" <<EOF
+bits 64
+org 0x400000
+contract f
+    raw_entry
+    inputs    rdx
+    outputs   none
+    clobbers  none
+    stack_max 64
+    stack_net 0
+end
+f:
+    mov rsp, rdx // advise:stack-reset $bad_arg
+    sysretq
+EOF
+    if "$KY" check --target sysv_x64 --contracts "$TMP/pv_bad_arg.asm" > "$TMP/pv_bad_arg.out" 2>&1; then
+        echo "FAIL: expected malformed stack-reset '$bad_arg' to fail"; exit 1
+    fi
+    grep -q 'malformed advise:stack-reset annotation' "$TMP/pv_bad_arg.out"
+done
+
+# 5h. Negative: reading a callee-clobbered (unspecified) register on pivot is still caught
+cat > "$TMP/pv_unspec.asm" <<'EOF'
+bits 64
+org 0x400000
+contract clob_rdx
+    inputs    none
+    outputs   none
+    clobbers  rdx
+    stack_max 0
+    stack_net 0
+end
+clob_rdx:
+    ret
+contract f
+    raw_entry
+    inputs    none
+    outputs   none
+    clobbers  rdx
+    stack_max 8
+    stack_net 0
+end
+f:
+    call clob_rdx
+    mov rsp, rdx                    // advise:stack-reset
+    sysretq
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pv_unspec.asm" > "$TMP/pv_unspec.out" 2>&1; then
+    echo "FAIL: expected unspecified read of rdx on stack-reset to be VIOLATED"; exit 1
+fi
+grep -q 'meaningful read of undefined or unspecified register' "$TMP/pv_unspec.out"
+
+echo "PASS: explicit // advise:stack-reset [N] verified on sysv_x64 & aapcs64 (SYSCALL, boot kstack, context switch, slot invalidation, fail-closed rejections)."
+echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39, #40) TESTS PASSED ==="

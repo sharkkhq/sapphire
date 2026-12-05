@@ -524,10 +524,10 @@ lex_source:
             if t1 >=s pos then
                 goto .loop
             end
-            // Capture any comment starting with "advise:<tag>" followed by space or tab
+            // Capture any comment starting with "advise:<tag>" followed by space/tab/CR/EOL
             a4 = pos
             a4 -= t1
-            if a4 <s 9 then
+            if a4 <s 8 then
                 goto .loop
             end
             addr.near @a3, .s_adv_pfx
@@ -550,11 +550,11 @@ lex_source:
                 if a1:32 == 9 then
                     break
                 end
+                if a1:32 == 13 then
+                    break
+                end
                 t1 += 1
                 a5 += 1
-            end
-            if t1 >=s pos then
-                goto .loop
             end
             if a5 == 0 then
                 goto .loop

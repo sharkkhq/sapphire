@@ -112,6 +112,14 @@ contract find_adv_annot_at
     stack_net 0
 end
 
+contract try_apply_stack_reset
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
 contract parse_mod_sym_from_text
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0, abi.ret1
@@ -755,6 +763,198 @@ d_s_adv_ct_kw: byte "advise:contract", 0
 d_s_adv_cb_kw: byte "advise:callback", 0
 d_s_adv_vt_kw: byte "advise:vtable", 0
 d_s_adv_jt_kw: byte "advise:jumptable", 0
+d_s_adv_sr_kw: byte "advise:stack-reset", 0
+
+align 4
+// try_apply_stack_reset(arg0=ContractCheckCtx*) -> ret0=1 (handled: reset applied or diagnostic recorded), 0 (no annotation)
+// Checks same-line `// advise:stack-reset [N]` on an allowlisted stack-pivot instruction.
+// Requires enclosing CT_FLG_RAW_ENTRY (naked/raw_entry); sets CS_SDEPTH = N and clears CS_NSLOTS = 0.
+try_apply_stack_reset:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, file @ abi.s1, line @ abi.s2, idx @ abi.s3, txt @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cnt: u64, arr: u64), align 16
+            ccc = a0
+            t0 = mem64[ccc + CCC_ST]
+            file = mem64[t0 + kyogre.SN_FILE]
+            line = mem64[t0 + kyogre.SN_LINE]
+            if file == 0 then
+                r0 = 0
+                goto .tsr_done
+            end
+            a0 = mem64[state + kyogre.ST_ADV_IGNORES]
+            if a0 == 0 then
+                r0 = 0
+                goto .tsr_done
+            end
+            mem64[stack + frame.arr] = a0
+            a1 = mem64[state + kyogre.ST_ADV_IGNORE_LEN]
+            mem64[stack + frame.cnt] = a1
+            idx = 0
+            while idx >=s 0 do
+                t0 = mem64[stack + frame.cnt]
+                if idx >=s t0 then
+                    break
+                end
+                a2 = idx
+                t0 = kyogre.AI_IGN_SIZE
+                a2 *= t0
+                t1 = mem64[stack + frame.arr]
+                a2 += t1
+                t0 = mem64[a2 + kyogre.AI_IGN_LINE]
+                if t0 == line then
+                    txt = mem64[a2 + kyogre.AI_IGN_TEXT]
+                    a0 = mem64[a2 + kyogre.AI_IGN_FILE]
+                    a1 = file
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        // Skip leading spaces/tabs
+                        while idx >=s 0 do
+                            t0 = mem8[txt]
+                            if t0 == ' ' then
+                                txt += 1
+                            elseif t0 == 9 then
+                                txt += 1
+                            else
+                                break
+                            end
+                        end
+                        // Match "advise:stack-reset" (18 bytes)
+                        addr.near @a4, d_s_adv_sr_kw
+                        t0 = 0
+                        a5 = 1
+                        while t0 <s 18 do
+                            a1 = mem8[txt + t0]
+                            a2 = mem8[a4 + t0]
+                            if a1 ~= a2 then
+                                a5 = 0
+                                break
+                            end
+                            t0 += 1
+                        end
+                        if a5 ~= 0 then
+                            txt += 18
+                            t0 = mem8[txt]
+                            if t0 == 0 then
+                                goto .tsr_match
+                            elseif t0 == 13 then
+                                goto .tsr_match
+                            elseif t0 == ' ' then
+                                goto .tsr_match
+                            elseif t0 == 9 then
+                                goto .tsr_match
+                            end
+                        end
+                    end
+                end
+                idx += 1
+            end
+            r0 = 0
+            goto .tsr_done
+
+        .tsr_match:
+            // Skip spaces/tabs after tag
+            while idx >=s 0 do
+                t0 = mem8[txt]
+                if t0 == ' ' then
+                    txt += 1
+                elseif t0 == 9 then
+                    txt += 1
+                else
+                    break
+                end
+            end
+            // Optional non-negative decimal depth N (default 0)
+            a3 = 0                          // parsed depth
+            t0 = mem8[txt]
+            if t0 ~= 0 then
+                if t0 ~= 13 then
+                    a4 = 0                  // digit count
+                    movi @a5, 0x10000000
+                    while idx >=s 0 do
+                        t0 = mem8[txt]
+                        if t0 <u '0' then
+                            break
+                        end
+                        if t0 >u '9' then
+                            break
+                        end
+                        t0 -= '0'
+                        t1 = a3
+                        a3 <<= 3
+                        t1 <<= 1
+                        a3 += t1
+                        a3 += t0
+                        if a3 >u a5 then
+                            goto .tsr_bad
+                        end
+                        a4 += 1
+                        txt += 1
+                    end
+                    if a4 == 0 then
+                        goto .tsr_bad
+                    end
+                    // Only trailing spaces/tabs allowed before EOL/CR
+                    while idx >=s 0 do
+                        t0 = mem8[txt]
+                        if t0 == ' ' then
+                            txt += 1
+                        elseif t0 == 9 then
+                            txt += 1
+                        else
+                            break
+                        end
+                    end
+                    t0 = mem8[txt]
+                    if t0 ~= 0 then
+                        if t0 ~= 13 then
+                            goto .tsr_bad
+                        end
+                    end
+                end
+            end
+
+            // Require enclosing naked / raw_entry contract
+            t0 = mem64[ccc + CCC_CD]
+            t0 = mem64[t0 + kyogre.CT_FLAGS]
+            t0 &= kyogre.CT_FLG_RAW_ENTRY
+            if t0 == 0 then
+                t1 = mem64[ccc + CCC_ANY_UNPROV]
+                if t1 == 0 then
+                    t1 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t1
+                    t1 = mem64[ccc + CCC_CUR_IDX]
+                    mem64[ccc + CCC_UNPROV_STMT] = t1
+                    addr.near @t1, d_s_ct_sr_raw
+                    mem64[ccc + CCC_UNPROV_RSN] = t1
+                end
+                r0 = 1
+                goto .tsr_done
+            end
+
+            // Valid stack-pivot reset: set CS_SDEPTH = a3, invalidate all saved slots from old stack!
+            mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a3
+            t0 = 0
+            mem64[ccc + CCC_CUR + advise.CS_NSLOTS] = t0
+            r0 = 1
+            goto .tsr_done
+
+        .tsr_bad:
+            t1 = mem64[ccc + CCC_ANY_UNPROV]
+            if t1 == 0 then
+                t1 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t1
+                t1 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t1
+                addr.near @t1, d_s_ct_sr_bad
+                mem64[ccc + CCC_UNPROV_RSN] = t1
+            end
+            r0 = 1
+        .tsr_done:
+        end
+        ret
+    end
 
 align 4
 // maybe_record_cb_field(arg0=mod_idx, arg1=sname, arg2=fname, arg3=off, arg4=file, arg5=line)
@@ -3658,6 +3858,28 @@ cc_step_a64_mem:
             end
             t0 = mem64[t1 + a64_enc.AO_A]
             if t0 ~= a64_enc.RCLS_SP then
+                // Allow `add/sub sp, x0..x30, #imm` with explicit `// advise:stack-reset [N]` in raw_entry/naked
+                if t0 == a64_enc.RCLS_X then
+                    t0 = mem64[t1 + a64_enc.AO_B]
+                    if t0 <s 31 then
+                        t1 = ops
+                        t1 += AO_SIZE_2
+                        t0 = mem64[t1 + a64_enc.AO_KIND]
+                        if t0 == a64_enc.AOP_IMM then
+                            a0 = st
+                            a1 = mem64[t1 + a64_enc.AO_E]
+                            invoke advise.eval_pure_i64
+                            if r1 ~= 0 then
+                                a0 = ccc
+                                invoke try_apply_stack_reset
+                                if r0 ~= 0 then
+                                    r0 = CC_ACT_PROP
+                                    goto .cam_done
+                                end
+                            end
+                        end
+                    end
+                end
                 goto .cam_dynsp
             end
             t1 = ops
@@ -3777,6 +3999,31 @@ cc_step_a64_gen:
             t0 = mem64[ops + a64_enc.AO_A]
             cnt = mem64[ops + a64_enc.AO_B]
             if t0 == a64_enc.RCLS_SP then
+                // Allow `mov sp, x0..x30` with explicit `// advise:stack-reset [N]` in raw_entry/naked
+                t1 = mem64[ccc + CCC_NOPS]
+                if t1 == 2 then
+                    a0 = mnem
+                    addr.near @a1, advise.m_mov
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t1 = ops
+                        t1 += a64_enc.AO_SIZE
+                        t0 = mem64[t1 + a64_enc.AO_KIND]
+                        if t0 == a64_enc.AOP_REG then
+                            t0 = mem64[t1 + a64_enc.AO_A]
+                            if t0 == a64_enc.RCLS_X then
+                                t0 = mem64[t1 + a64_enc.AO_B]
+                                if t0 <s 31 then
+                                    a0 = ccc
+                                    invoke try_apply_stack_reset
+                                    if r0 ~= 0 then
+                                        goto .cag_done
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
                 goto .cag_dynsp
             end
             if t0 == a64_enc.RCLS_WSP then
@@ -5023,6 +5270,14 @@ cc_step_x86_mem:
                 goto .cxm_done
             end
             t0 = mem64[ops + x86_enc.XO_RNUM]
+            // Never treat `mov rsp, [rsp + disp]` as a saved-register restore; let cc_step_x86_gen handle rsp
+            t1 = mem64[stack + frame.is_xmm]
+            if t1 == 0 then
+                if t0 == 4 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+            end
             mem64[stack + frame.tmp] = t0
             a1 = mem64[op1 + x86_enc.XO_DISP]
             r0 = 0
@@ -5294,6 +5549,71 @@ cc_step_x86_gen:
             a1 = mem64[ops + x86_enc.XO_RNUM]
             invoke advise.x86_reg_bit
             if r0 == 1 << 4 then
+                // Allow 64-bit `mov rsp, r64(!=rsp)/m64` and `lea rsp, [non-rsp]` with `// advise:stack-reset [N]`
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 == 2 then
+                    t0 = mem64[ops + x86_enc.XO_RCLS]
+                    if t0 == x86_enc.XR_GP64 then
+                        ptr = ops
+                        ptr += x86_enc.XO_SIZE
+                        a0 = mnem
+                        addr.near @a1, advise.m_mov
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = mem64[ptr + x86_enc.XO_KIND]
+                            t1 = 0
+                            if t0 == x86_enc.XOP_MEM then
+                                t1 = 1
+                            elseif t0 == x86_enc.XOP_REG then
+                                t0 = mem64[ptr + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_GP64 then
+                                    t0 = mem64[ptr + x86_enc.XO_RNUM]
+                                    if t0 ~= 4 then
+                                        t1 = 1
+                                    end
+                                end
+                            end
+                            if t1 ~= 0 then
+                                a0 = ccc
+                                invoke try_apply_stack_reset
+                                if r0 ~= 0 then
+                                    goto .cxg_done
+                                end
+                            end
+                        else
+                            a0 = mnem
+                            addr.near @a1, advise.xm_lea
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                t0 = mem64[ptr + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_MEM then
+                                    t1 = 1
+                                    t0 = mem64[ptr + x86_enc.XO_BASE_CLS]
+                                    if t0 == x86_enc.XR_GP64 then
+                                        t0 = mem64[ptr + x86_enc.XO_BASE_NUM]
+                                        if t0 == 4 then
+                                            t1 = 0
+                                        end
+                                    end
+                                    t0 = mem64[ptr + x86_enc.XO_IDX_CLS]
+                                    if t0 == x86_enc.XR_GP64 then
+                                        t0 = mem64[ptr + x86_enc.XO_IDX_NUM]
+                                        if t0 == 4 then
+                                            t1 = 0
+                                        end
+                                    end
+                                    if t1 ~= 0 then
+                                        a0 = ccc
+                                        invoke try_apply_stack_reset
+                                        if r0 ~= 0 then
+                                            goto .cxg_done
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
                 t0 = mem64[ccc + CCC_ANY_UNPROV]
                 if t0 == 0 then
                     t0 = 1
@@ -6706,6 +7026,8 @@ d_s_ct_indir: byte "indirect control transfer cannot be statically verified", 0
 d_s_ct_uncon: byte "calls uncontracted routine", 0
 d_s_ct_unres: byte "unresolvable branch target", 0
 d_s_ct_dynsp: byte "dynamic stack pointer adjustment", 0
+d_s_ct_sr_raw: byte "stack-reset requires naked/raw_entry contract", 0
+d_s_ct_sr_bad: byte "malformed advise:stack-reset annotation", 0
 d_s_ct_ncsp:  byte "non-constant stack offset", 0
 d_s_ct_sconf: byte "inconsistent stack depth at control-flow merge", 0
 d_s_ct_steps: byte "analysis step limit reached", 0
