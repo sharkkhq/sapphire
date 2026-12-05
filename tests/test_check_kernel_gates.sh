@@ -289,4 +289,243 @@ if "$KY" check --target sysv_x64 --contracts "$TMP/bad_combo.asm" >/dev/null 2>&
 fi
 
 echo "PASS: naked / raw_entry contracts verified on sysv_x64 & aapcs64 (iretq, sysretq, eret, stack_max, violations)."
-echo "=== ALL KYOGRE CHECK KERNEL GATES (#34) TESTS PASSED ==="
+
+echo "=== 4. x86-64 pushfq / popfq / pushf / popf / pushfw / popfw Stack-Depth & Slot Invalidation (#39) ==="
+cat > "$TMP/pushfq_ok.asm" <<'EOF'
+bits 64
+org 0x400000
+
+contract read_rflags
+    inputs    none
+    outputs   rax
+    clobbers  none
+    stack_max 8
+    stack_net 0
+end
+read_rflags:
+    pushfq
+    pop rax
+    ret
+
+contract write_rflags
+    inputs    rdi
+    outputs   none
+    clobbers  flags
+    stack_max 8
+    stack_net 0
+end
+write_rflags:
+    push rdi
+    popfq
+    ret
+
+contract save_restore_flags
+    inputs    none
+    outputs   none
+    clobbers  flags
+    stack_max 8
+    stack_net 0
+end
+save_restore_flags:
+    pushfq
+    stc
+    popfq
+    ret
+
+contract branch_merge_ok
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 8
+    stack_net 0
+end
+branch_merge_ok:
+    xor eax, eax
+    test rdi, rdi
+    jz .done
+    pushfq
+    pop rax
+.done:
+    ret
+
+contract read_flags_pushf
+    inputs    none
+    outputs   rax
+    clobbers  none
+    stack_max 8
+    stack_net 0
+end
+read_flags_pushf:
+    pushf
+    pop rax
+    ret
+
+contract word_flags_ok
+    inputs    none
+    outputs   none
+    clobbers  flags
+    stack_max 2
+    stack_net 0
+end
+word_flags_ok:
+    pushfw
+    popfw
+    ret
+EOF
+"$KY" check --target sysv_x64 --contracts "$TMP/pushfq_ok.asm" > "$TMP/pushfq_ok.out"
+grep -q '6 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pushfq_ok.out"
+
+# Negative: stack_max 7 too small for pushfq (peak 8)
+cat > "$TMP/pushfq_neg_smax.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    none
+    outputs   rax
+    clobbers  none
+    stack_max 7
+    stack_net 0
+end
+f:
+    pushfq
+    pop rax
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfq_neg_smax.asm" > "$TMP/pf_neg1.out" 2>&1; then
+    echo "FAIL: expected stack_max 7 violation on pushfq"; exit 1
+fi
+grep -q 'peak stack 8 exceeds stack_max 7' "$TMP/pf_neg1.out"
+
+# Negative: popfq without clobbers flags
+cat > "$TMP/pushfq_neg_flg.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    rdi
+    outputs   none
+    clobbers  none
+    stack_max 8
+    stack_net 0
+end
+f:
+    push rdi
+    popfq
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfq_neg_flg.asm" > "$TMP/pf_neg2.out" 2>&1; then
+    echo "FAIL: expected unpermitted flags clobber on popfq"; exit 1
+fi
+grep -q 'unpermitted flags clobber' "$TMP/pf_neg2.out"
+
+# Negative: word_flags with stack_max 1
+cat > "$TMP/pushfw_neg_smax.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    none
+    outputs   none
+    clobbers  flags
+    stack_max 1
+    stack_net 0
+end
+f:
+    pushfw
+    popfw
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfw_neg_smax.asm" > "$TMP/pf_neg3.out" 2>&1; then
+    echo "FAIL: expected stack_max 1 violation on pushfw"; exit 1
+fi
+grep -q 'peak stack 2 exceeds stack_max 1' "$TMP/pf_neg3.out"
+
+# Negative: unbalanced branch merge & unbalanced net displacement
+cat > "$TMP/pushfq_neg_merge.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    rdi
+    outputs   none
+    clobbers  flags
+    stack_max 8
+    stack_net 0
+end
+f:
+    test rdi, rdi
+    jz .d
+    pushfq
+.d:
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfq_neg_merge.asm" > "$TMP/pf_neg4.out" 2>&1; then
+    echo "FAIL: expected inconsistent stack depth at control-flow merge"; exit 1
+fi
+grep -q 'inconsistent stack depth at control-flow merge' "$TMP/pf_neg4.out"
+
+cat > "$TMP/pushfq_neg_net.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    none
+    outputs   none
+    clobbers  none
+    stack_max 8
+    stack_net 0
+end
+f:
+    pushfq
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfq_neg_net.asm" > "$TMP/pf_neg5.out" 2>&1; then
+    echo "FAIL: expected net stack displacement violation on bare pushfq"; exit 1
+fi
+grep -q 'net stack displacement 8 != expected 0' "$TMP/pf_neg5.out"
+
+# Negative: stale save-slot invalidation (push rbx; pop rax; pushfq; pop rbx MUST clobber rbx!)
+cat > "$TMP/pushfq_neg_slot.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    none
+    outputs   rax
+    clobbers  none
+    stack_max 16
+    stack_net 0
+end
+f:
+    push rbx
+    pop rax
+    pushfq
+    pop rbx
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfq_neg_slot.asm" > "$TMP/pf_neg6.out" 2>&1; then
+    echo "FAIL: expected stale save-slot invalidation to catch rbx clobber"; exit 1
+fi
+grep -q 'unpermitted register clobber (rbx)' "$TMP/pf_neg6.out"
+
+# Negative: partial-overlap stale save-slot invalidation via pushfw
+cat > "$TMP/pushfw_neg_slot.asm" <<'EOF'
+bits 64
+org 0x400000
+contract f
+    inputs    none
+    outputs   rax
+    clobbers  none
+    stack_max 16
+    stack_net 0
+end
+f:
+    push rbx
+    pop rax
+    pushfw
+    sub rsp, 6
+    pop rbx
+    ret
+EOF
+if "$KY" check --target sysv_x64 --contracts "$TMP/pushfw_neg_slot.asm" > "$TMP/pf_neg7.out" 2>&1; then
+    echo "FAIL: expected partial-overlap pushfw to invalidate rbx save slot"; exit 1
+fi
+grep -q 'unpermitted register clobber (rbx)' "$TMP/pf_neg7.out"
+
+echo "PASS: pushfq/popfq/pushf/popf/pushfw/popfw stack depth, flags clobber, merge, and save-slot invalidation verified."
+echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39) TESTS PASSED ==="

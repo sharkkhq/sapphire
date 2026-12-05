@@ -4515,6 +4515,134 @@ cc_step_x86_mem:
                 goto .cxm_done
             end
 
+            // 2b. pushfq/pushf/pushfd/pushfw and popfq/popf/popfd/popfw (0-operand flags stack ops)
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 == 0 then
+                op1 = 0                     // 0 = pushf*, 1 = popf* (callee-saved across sys.streq)
+                a0 = mnem
+                addr.near @a1, d_xm_pushfq
+                invoke sys.streq
+                if r0 ~= 0 then
+                    cnt = 8
+                else
+                    a0 = mnem
+                    addr.near @a1, d_xm_popfq
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        cnt = 8
+                        op1 = 1
+                    else
+                        a0 = mnem
+                        addr.near @a1, d_xm_pushf
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = mem64[st + kyogre.SN_BITS]
+                            if t0 == 16 then
+                                cnt = 2
+                            elseif t0 == 32 then
+                                cnt = 4
+                            else
+                                cnt = 8
+                            end
+                        else
+                            a0 = mnem
+                            addr.near @a1, d_xm_popf
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                op1 = 1
+                                t0 = mem64[st + kyogre.SN_BITS]
+                                if t0 == 16 then
+                                    cnt = 2
+                                elseif t0 == 32 then
+                                    cnt = 4
+                                else
+                                    cnt = 8
+                                end
+                            else
+                                a0 = mnem
+                                addr.near @a1, d_xm_pushfw
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    cnt = 2
+                                else
+                                    a0 = mnem
+                                    addr.near @a1, d_xm_popfw
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        cnt = 2
+                                        op1 = 1
+                                    else
+                                        a0 = mnem
+                                        addr.near @a1, d_xm_pushfd
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            cnt = 4
+                                        else
+                                            a0 = mnem
+                                            addr.near @a1, d_xm_popfd
+                                            invoke sys.streq
+                                            if r0 ~= 0 then
+                                                cnt = 4
+                                                op1 = 1
+                                            else
+                                                cnt = 0
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+                if cnt ~= 0 then
+                    if op1 == 0 then
+                        // pushf*: sdepth += delta, invalidate any saved slot overlapping [old_sd, new_sd), preserve CS_MFLAGS
+                        a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                        a2 = a1
+                        a2 += cnt
+                        mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a2
+                        a0 = ccc
+                        a0 += CCC_CUR
+                        t0 = mem64[a0 + advise.CS_NSLOTS]
+                        cnt = 0
+                        while cnt <s t0 do
+                            op1 = cnt
+                            op1 <<= 4
+                            op1 += a0
+                            op1 += advise.CS_SLOTS
+                            t1 = mem64[op1]             // slot_off (covers [slot_off - 8, slot_off))
+                            if t1 >s a1 then
+                                r0 = t1
+                                r0 -= 8
+                                if r0 <s a2 then
+                                    t0 -= 1
+                                    mem64[a0 + advise.CS_NSLOTS] = t0
+                                    r0 = t0
+                                    r0 <<= 4
+                                    r0 += a0
+                                    r0 += advise.CS_SLOTS
+                                    t1 = mem64[r0]
+                                    mem64[op1] = t1
+                                    t1 = mem64[r0 + 8]
+                                    mem64[op1 + 8] = t1
+                                    continue
+                                end
+                            end
+                            cnt += 1
+                        end
+                    else
+                        // popf*: sdepth -= delta, clobbers flags
+                        t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                        t0 -= cnt
+                        mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+                        t0 = 1
+                        mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                    end
+                    r0 = CC_ACT_PROP
+                    goto .cxm_done
+                end
+            end
+
             // 3. sub/add rsp, imm
             a0 = mnem
             addr.near @a1, advise.m_sub
@@ -6558,6 +6686,14 @@ d_xm_vzeroupper: byte "vzeroupper",0
 d_xm_bswap:      byte "bswap",0
 d_xm_cld:        byte "cld",0
 d_xm_std:        byte "std",0
+d_xm_pushfq:     byte "pushfq",0
+d_xm_popfq:      byte "popfq",0
+d_xm_pushf:      byte "pushf",0
+d_xm_popf:       byte "popf",0
+d_xm_pushfw:     byte "pushfw",0
+d_xm_popfw:      byte "popfw",0
+d_xm_pushfd:     byte "pushfd",0
+d_xm_popfd:      byte "popfd",0
 
 d_r_cviol:   byte "contract-violation", 0
 d_r_cunpr:   byte "contract-unproven", 0
