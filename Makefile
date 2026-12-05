@@ -172,6 +172,11 @@ aquarium-m4: kyogre examples/gpu/m4_aquarium.asm examples/gpu/m4_aquarium_host.m
 	./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium.asm -o build/m4_aquarium.bin
 	clang -O2 -fobjc-arc -framework Cocoa -framework QuartzCore -framework Metal -framework Foundation examples/gpu/m4_aquarium_host.m -o $@
 
+aquarium-m4-pure: kyogre examples/gpu/m4_aquarium_pure.asm
+	./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium_pure.asm -o $@
+	codesign -s - -f --timestamp=none -i org.kyogre.aquarium $@ >/dev/null 2>&1
+	chmod +x $@
+
 aquarium-browser:
 	python3 tools/aquarium_compare.py --open
 

@@ -235,6 +235,12 @@ EOF
     chmod +x "$TMP/m4_window_standalone"
     "$TMP/m4_window_standalone"
 
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium_pure.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_aquarium_pure.asm -o "$TMP/aquarium-m4-pure"
+    codesign -s - -f --timestamp=none -i org.kyogre.aquarium "$TMP/aquarium-m4-pure" >/dev/null 2>&1
+    chmod +x "$TMP/aquarium-m4-pure"
+    "$TMP/aquarium-m4-pure" --bench
+
     echo "=== 9. Live Direct IOKit -> AGXAcceleratorG16G Kernel Driver Probe (Zero-C, Zero-Metal Mach-O) ==="
     ./kyogre build --target darwin_a64 examples/gpu/m4_iokit_agx_probe.asm -o "$TMP/m4_iokit_agx"
     codesign -s - -f --timestamp=none -i org.kyogre.iokit "$TMP/m4_iokit_agx" >/dev/null 2>&1
