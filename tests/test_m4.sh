@@ -75,11 +75,17 @@ EOF
         echo "SKIP: ./hydro not built yet (run 'make hydro')."
     fi
 
-    echo "=== 4. Live Apple Silicon GPU Compute Verification (Metal 4 / AGX) ==="
+    echo "=== 4. Live Apple Silicon GPU Compute Verification (Zero-C Mach-O + Metal 4 / AGX) ==="
+    ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_standalone.asm >/dev/null
+    ./kyogre build --target darwin_a64 --gpu apple_msl examples/gpu/m4_standalone.asm -o "$TMP/m4_standalone"
+    codesign -s - -f --timestamp=none -i org.kyogre.m4standalone "$TMP/m4_standalone" >/dev/null 2>&1
+    chmod +x "$TMP/m4_standalone"
+    "$TMP/m4_standalone"
+
     ./kyogre build --target darwin_a64 examples/gpu/m4_compute_test.asm -o "$TMP/m4_compute_test.bin"
     clang -O2 -framework Metal -framework Foundation -lobjc examples/gpu/m4_run.c -o "$TMP/m4_run"
     "$TMP/m4_run" "$TMP/m4_compute_test.bin"
-    echo "PASS: Real Apple M4 GPU executed xor_rgba (65,536 threads) + FP32/LDS/barrier/atomic_add32 with bit-exact readback!"
+    echo "PASS: Real Apple M4 GPU executed standalone zero-C Mach-O + xor_rgba + FP32/LDS/barrier/atomic_add32!"
 
     echo "=== 5. Live Apple M4 GPU Aquarium Benchmark (6 Assembly-Time --gpu apple_msl Shaders @ 640x360) ==="
     ./kyogre check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_aquarium.asm >/dev/null

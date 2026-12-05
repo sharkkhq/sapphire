@@ -32,6 +32,13 @@ LC_UUID              = 0x0000001b
 LC_CODE_SIGNATURE    = 0x0000001d
 LC_MAIN              = 0x00000028 | LC_REQ_DYLD  // 0x80000028
 LC_BUILD_VERSION     = 0x00000032
+LC_DYLD_CHAINED_FIXUPS = 0x00000034 | LC_REQ_DYLD // 0x80000034
+
+// ---- Chained Fixups Constants (mach-o/fixup-chains.h) ----
+DYLD_CHAINED_IMPORT  = 1
+DYLD_CHAINED_PTR_64  = 2
+DYLD_CHAINED_BIND64  = 0x8000000000000000        // bit 63 = bind
+DYLD_CHAINED_NEXT_SHIFT = 51                     // next stride in 4-byte units (2 = 8 bytes)
 
 // ---- VM Protections ----
 VM_PROT_NONE         = 0
