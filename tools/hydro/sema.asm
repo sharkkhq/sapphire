@@ -3775,8 +3775,8 @@ check_stmt:
                         a0:32 = mem32[s_np + defs.AstNode.b]
                         a1 := s_tid
                         invoke check_expr
-                        a0 := s_tid
                         a1 := r0
+                        a0 := s_tid
                         invoke types_compatible
                         if r0 == 0 then
                             a0 := s_line
@@ -3868,8 +3868,8 @@ check_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 := s_tid
                 invoke check_expr
-                a0 := s_tid
                 a1 := r0
+                a0 := s_tid
                 invoke types_compatible
                 if r0 == 0 then
                     a0 := s_line
@@ -4117,8 +4117,8 @@ check_stmt:
                     a0:32 = mem32[s_np + defs.AstNode.a]
                     a1 = mem64[stack + frame.tmp1]
                     invoke check_expr
-                    a0 = mem64[stack + frame.tmp1]
                     a1 := r0
+                    a0 = mem64[stack + frame.tmp1]
                     invoke types_compatible
                     if r0 == 0 then
                         a0 := s_line
@@ -4137,8 +4137,8 @@ check_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.a]
                 a1 = mem64[stack + frame.tmp1]
                 invoke check_expr
-                a0 = mem64[stack + frame.tmp1]
                 a1 := r0
+                a0 = mem64[stack + frame.tmp1]
                 invoke types_compatible
                 if r0 == 0 then
                     a0 := s_line
@@ -4148,8 +4148,8 @@ check_stmt:
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 a1 = mem64[stack + frame.tmp2]
                 invoke check_expr
-                a0 = mem64[stack + frame.tmp2]
                 a1 := r0
+                a0 = mem64[stack + frame.tmp2]
                 invoke types_compatible
                 if r0 == 0 then
                     a0 := s_line

@@ -1596,8 +1596,8 @@ sh_check_stmt:
                     a1 := s_ctx
                     invoke sh_check_expr
                     mem64[stack + frame.tmp2] = r1
-                    a0 = mem64[stack + frame.tid]
                     a1 := r0
+                    a0 = mem64[stack + frame.tid]
                     invoke sh_unify_types
                     if r0 == 0 then
                         a0 := s_line
@@ -1676,8 +1676,8 @@ sh_check_stmt:
                     a1 := s_ctx
                     invoke sh_check_expr
                     mem64[stack + frame.tmp1] = r1
-                    a0 = mem64[stack + frame.tid]
                     a1 := r0
+                    a0 = mem64[stack + frame.tid]
                     invoke sh_unify_types
                     if r0 == 0 then
                         a0 := s_line

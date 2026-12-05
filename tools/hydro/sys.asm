@@ -223,8 +223,8 @@ write_fd:
                     syscall
                 end
                 if nw <s 0 then
-                    a0 = -4
-                    if nw == a0 then
+                    a1 = -4
+                    if nw == a1 then
                         continue
                     end
                     break
@@ -434,8 +434,8 @@ read_file:
                                 syscall
                             end
                             if res0 <s 0 then
-                                a0 = -4
-                                if res0 == a0 then
+                                a1 = -4
+                                if res0 == a1 then
                                     continue
                                 end
                                 had_err = 1

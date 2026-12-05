@@ -1565,8 +1565,8 @@ parse_block:
         let s_blk @ abi.s0, s_head @ abi.s1, s_tail @ abi.s2, s_st @ abi.s3
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             invoke peek_line
-            a0 = defs.NK_BLOCK
             a1 := r0
+            a0 = defs.NK_BLOCK
             invoke alloc_node
             s_blk := r0
             s_head = 0
@@ -1640,8 +1640,8 @@ parse_if_stmt:
             invoke peek_kw
             if r0 == defs.KW_ELSEIF then
                 invoke peek_line
-                a0 = 0
                 a1 := r0
+                a0 = 0
                 invoke parse_if_stmt
                 s_else := r0
             elseif r0 == defs.KW_ELSE then
@@ -1694,8 +1694,8 @@ parse_const_if_stmt:
             invoke peek_kw
             if r0 == defs.KW_ELSEIF then
                 invoke peek_line
-                a0 = 0
                 a1 := r0
+                a0 = 0
                 invoke parse_const_if_stmt
                 s_else := r0
             elseif r0 == defs.KW_ELSE then
@@ -1784,8 +1784,8 @@ parse_const_if_top:
             invoke peek_kw
             if r0 == defs.KW_ELSEIF then
                 invoke peek_line
-                a0 = 0
                 a1 := r0
+                a0 = 0
                 invoke parse_const_if_top
                 s_else := r0
             elseif r0 == defs.KW_ELSE then

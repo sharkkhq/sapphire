@@ -150,7 +150,7 @@ if_abi darwin_a64
     svc 0x80
     b.cs .oom
 
-    mov x28, x0
+    mov x28, x0                         // advise:ignore pin-clobber
     add x1, x0, ((defs.State.SIZE + 15) & ~15)
     str x1, [x28, defs.State.arena_cur]
     mov x2, defs.ARENA_SIZE
@@ -221,7 +221,7 @@ elseif_arch aarch64
     b.hi .oom
 
     // Initialize State at base of zeroed mmap (pin state = x28)
-    mov x28, x0
+    mov x28, x0                         // advise:ignore pin-clobber
     add x1, x0, ((defs.State.SIZE + 15) & ~15)
     str x1, [x28, defs.State.arena_cur]
     mov x2, defs.ARENA_SIZE
@@ -300,7 +300,7 @@ elseif_arch x86
     ja .oom
 
     // Initialize State at base of zeroed mmap (pin state = r15)
-    mov r15, rax
+    mov r15, rax                        // advise:ignore pin-clobber
     lea rdx, [rax + ((defs.State.SIZE + 15) & ~15)]
     mov qword [r15 + defs.State.arena_cur], rdx
     mov edx, defs.ARENA_SIZE
