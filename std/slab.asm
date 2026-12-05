@@ -232,7 +232,7 @@ slab_init_buf:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, res1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let pool_s @ abi.s0, buf_s @ abi.s1, blen_s @ abi.s2, ssz_s @ abi.s3, scnt_s @ abi.s4, flg_s @ abi.s5
+        let pool_s @ abi.s0, buf_s @ abi.s1, blen_s @ abi.s2, ssz_s @ abi.s3, scnt_s @ abi.s4
 
         if a0 == 0 then
             res = SLAB_ERR_INVALID
@@ -263,13 +263,14 @@ slab_init_buf:
             ret
         end
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(flg: u64), align 16
             pool_s = a0
             buf_s = a1
             blen_s = a2
             ssz_s = a3
             scnt_s = a4
-            flg_s:32 = a5:32
+            t0:32 = a5:32
+            mem64[stack + frame.flg] = t0
 
             a0 = ssz_s
             a1 = scnt_s
@@ -309,7 +310,8 @@ slab_init_buf:
                     mem64[pool_s + SlabPool.next_table] = a2
                     mem64[pool_s + SlabPool.slot_stride] = t0
                     mem32[pool_s + SlabPool.slot_count] = scnt_s:32
-                    mem32[pool_s + SlabPool.flags] = flg_s:32
+                    t1 = mem64[stack + frame.flg]
+                    mem32[pool_s + SlabPool.flags] = t1:32
                     mem64[pool_s + SlabPool.map_base] = a0
                     mem64[pool_s + SlabPool.map_len] = a0
                     mem64[pool_s + SlabPool.page_size] = a0
@@ -594,7 +596,7 @@ slab_init_mmap:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, res1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let pool_s @ abi.s0, ssz_s @ abi.s1, scnt_s @ abi.s2, flg_s @ abi.s3, pgsz_s @ abi.s4, dlen_s @ abi.s5
+        let pool_s @ abi.s0, ssz_s @ abi.s1, scnt_s @ abi.s2, flg_s @ abi.s3, pgsz_s @ abi.s4
 
         if a0 == 0 then
             res = SLAB_ERR_INVALID
@@ -627,7 +629,7 @@ slab_init_mmap:
             t0 = a4
         end
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(mbase: u64, mlen: u64, ubase: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mbase: u64, mlen: u64, ubase: u64, dlen: u64), align 16
             pool_s = a0
             ssz_s = a1
             scnt_s = a2
@@ -643,13 +645,14 @@ slab_init_mmap:
                 // data_len = align_up(total, page_size) (overflow-checked)
                 t0 = pgsz_s
                 t0 -= 1
-                dlen_s = res
-                dlen_s += t0
-                if dlen_s <u res then
+                t1 = res
+                t1 += t0
+                if t1 <u res then
                     res = SLAB_ERR_OVERFLOW
                 else
                     t0 = ~t0
-                    dlen_s &= t0
+                    t1 &= t0
+                    mem64[stack + frame.dlen] = t1
 
                     t0 = flg_s
                     t0 &= SLAB_FLAG_GUARD_PAGES
@@ -660,9 +663,10 @@ slab_init_mmap:
                         if t0 <u pgsz_s then
                             res = SLAB_ERR_OVERFLOW
                         else
-                            t1 = dlen_s
+                            a0 = mem64[stack + frame.dlen]
+                            t1 = a0
                             t1 += t0
-                            if t1 <u dlen_s then
+                            if t1 <u a0 then
                                 res = SLAB_ERR_OVERFLOW
                             else
                                 mem64[stack + frame.mlen] = t1
@@ -691,7 +695,7 @@ slab_init_mmap:
 
                                     // mprotect(map_base + page_size, data_len, PROT_READ | PROT_WRITE)
                                     a0 = t0
-                                    a1 = dlen_s
+                                    a1 = mem64[stack + frame.dlen]
                                     a2 = sys.PROT_READ | sys.PROT_WRITE
                                     if_arch x86
                                         sys_trap sys.SYS_MPROTECT
@@ -715,11 +719,12 @@ slab_init_mmap:
                         end
                     else
                         // Unguarded: map_len = data_len
-                        mem64[stack + frame.mlen] = dlen_s
+                        t1 = mem64[stack + frame.dlen]
+                        mem64[stack + frame.mlen] = t1
 
                         // mmap(NULL, map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)
                         a0 = 0
-                        a1 = dlen_s
+                        a1 = t1
                         a2 = sys.PROT_READ | sys.PROT_WRITE
                         a4 = -1
                         a5 = 0
@@ -744,14 +749,14 @@ slab_init_mmap:
                         // Initialize pool over usable region with guard bit cleared
                         a0 = pool_s
                         a1 = mem64[stack + frame.ubase]
-                        a2 = dlen_s
+                        a2 = mem64[stack + frame.dlen]
                         a3 = ssz_s
                         a4 = scnt_s
                         a5 = flg_s
                         a5 &= SLAB_FLAG_ZERO_ALLOC
                         invoke slab_init_buf
                         if res ~= SLAB_OK then
-                            dlen_s = res
+                            mem64[stack + frame.dlen] = res
                             a0 = mem64[stack + frame.mbase]
                             a1 = mem64[stack + frame.mlen]
                             if_arch x86
@@ -759,7 +764,7 @@ slab_init_mmap:
                             elseif_arch aarch64
                                 sys_trap sys.SYS_MUNMAP
                             end
-                            res = dlen_s
+                            res = mem64[stack + frame.dlen]
                         else
                             mem32[pool_s + SlabPool.flags] = flg_s:32
                             t0 = mem64[stack + frame.mbase]

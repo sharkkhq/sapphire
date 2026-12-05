@@ -35,8 +35,9 @@ if printf '%s\n' "$TEXT_REGION" | grep -qE '\bsys\.'; then
 fi
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; slab.text is Layer 1 freestanding."
 
-echo "=== 2. Multi-Target Contract Check (Core-Only & Full Linux) ==="
+echo "=== 2. Multi-Target Contract Check (Core-Only & Full Linux, with pinned r15/x28 + --no-simd) ==="
 cat > "$TMP/check_core.asm" <<'EOF'
+pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 
@@ -50,6 +51,7 @@ emit slab.text
 EOF
 
 cat > "$TMP/check_full.asm" <<'EOF'
+pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 
@@ -65,7 +67,7 @@ EOF
 
 for fixture in core full; do
     set +e
-    OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_${fixture}.asm" 2>&1)
+    OUT=$("$KY" check --no-simd --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_${fixture}.asm" 2>&1)
     RC=$?
     set -e
     if [ "$RC" -ne 0 ]; then
@@ -78,13 +80,14 @@ for fixture in core full; do
         echo "FAIL: kyogre check ($fixture) had VIOLATED or UNPROVEN entries"
         exit 1
     fi
-    if ! printf '%s\n' "$OUT" | grep -q '0 violated, 0 unproven, 0 findings'; then
+    OK_CNT=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
+    if [ "$OK_CNT" -ne 2 ]; then
         printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check ($fixture) did not report 0 findings"
+        echo "FAIL: kyogre check ($fixture) did not report 0 findings on BOTH sysv_x64 and aapcs64"
         exit 1
     fi
     PROVEN_CNT=$(printf '%s\n' "$OUT" | grep -c '^\[PROVEN' || true)
-    echo "PASS: kyogre check ($fixture, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+    echo "PASS: kyogre check ($fixture, pinned r15/x28, --no-simd, sysv_x64+aapcs64) -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 done
 
 echo "=== 3. Build & Run Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
@@ -1011,12 +1014,27 @@ EOF
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
-echo "=== 4. Execute Natively (aapcs64) ==="
-(ulimit -c 0; "$TMP/test_a64")
-echo "PASS: Native aapcs64 execution succeeded (exit 0)."
-
-echo "=== 5. Execute via qemu-x86_64 (sysv_x64) ==="
-(ulimit -c 0; cd "$TMP" && "$QEMU_X64" "$TMP/test_x64")
-echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+HOST_ARCH="$(uname -m)"
+if [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; then
+    echo "=== 4. Execute Natively (aapcs64) ==="
+    (ulimit -c 0; "$TMP/test_a64")
+    echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+    if command -v "$QEMU_X64" >/dev/null 2>&1; then
+        echo "=== 5. Execute via $QEMU_X64 (sysv_x64) ==="
+        (ulimit -c 0; cd "$TMP" && "$QEMU_X64" "$TMP/test_x64")
+        echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+    fi
+elif [ "$HOST_ARCH" = "x86_64" ]; then
+    echo "=== 4. Execute Natively (sysv_x64) ==="
+    (ulimit -c 0; "$TMP/test_x64")
+    echo "PASS: Native sysv_x64 execution succeeded (exit 0)."
+    if command -v qemu-aarch64 >/dev/null 2>&1; then
+        echo "=== 5. Execute via qemu-aarch64 (aapcs64) ==="
+        (ulimit -c 0; cd "$TMP" && qemu-aarch64 "$TMP/test_a64")
+        echo "PASS: Emulated aapcs64 execution succeeded (exit 0)."
+    fi
+else
+    echo "FAIL: unsupported host arch $HOST_ARCH"; exit 1
+fi
 
 echo "=== ALL STD/SLAB TESTS PASSED ==="

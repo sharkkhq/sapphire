@@ -27,8 +27,9 @@ for tgt in sysv_x64 aapcs64; do
 done
 echo "PASS: std/abi/gex.asm (all 6 targets) & std/gex.asm (sysv_x64/aapcs64) emit 0 bytes on import."
 
-echo "=== 2. std/gex.asm --no-simd + --contracts Verification (sysv_x64 & aapcs64) ==="
+echo "=== 2. std/gex.asm --no-simd + --contracts + Pinned r15/x28 Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/chk_sgex.asm" <<'EOF'
+pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/hash/crc32c.asm" as crc
 import "std/gex.asm" as sgex
 if_arch x86

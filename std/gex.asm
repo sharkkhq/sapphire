@@ -427,7 +427,7 @@ gex_validate_rel0:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        let buf_s @ abi.s0, rel_s @ abi.s1, cnt_s @ abi.s2, idx_s @ abi.s3, seg_i @ abi.s4, scnt_s @ abi.s5
+        let buf_s @ abi.s0, rel_s @ abi.s1, cnt_s @ abi.s2, idx_s @ abi.s3, seg_i @ abi.s4
 
         if a0 == 0 then
             movi @r0, gex.GEX_ERR_INVAL
@@ -465,13 +465,14 @@ gex_validate_rel0:
             ret
         end
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(prev_rva: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(prev_rva: u64, scnt: u64), align 16
             buf_s = a0
             rel_s = a0
             rel_s += t0
             cnt_s = t1
             cnt_s >>= 3                         // count = size / 8 (1..65536)
-            scnt_s = mem8[a2 + GexInfo.seg_count]
+            t0 = mem8[a2 + GexInfo.seg_count]
+            mem64[stack + frame.scnt] = t0
             idx_s = 0
             seg_i = 0
 
@@ -500,7 +501,11 @@ gex_validate_rel0:
 
                 // Advance monotone segment cursor until seg.vaddr_rva + seg.file_size > rva
                 t0 = 0                          // matched flag
-                while seg_i <u scnt_s do
+                while seg_i <u 16 do
+                    t1 = mem64[stack + frame.scnt]
+                    if seg_i >=u t1 then
+                        break
+                    end
                     a0 = seg_i
                     a0 <<= 5
                     a0 += buf_s
@@ -546,7 +551,7 @@ gex_validate:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-        let buf_s @ abi.s0, len_s @ abi.s1, pol_s @ abi.s2, info_s @ abi.s3, snap_s @ abi.s4, pg_s @ abi.s5
+        let buf_s @ abi.s0, len_s @ abi.s1, pol_s @ abi.s2, info_s @ abi.s3, snap_s @ abi.s4
 
         if a0 == 0 then
             movi @r0, gex.GEX_ERR_INVAL
@@ -557,7 +562,7 @@ gex_validate:
             ret
         end
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(snap: u8[gex.GEX_MAX_HDR_BYTES], info_loc: GexInfo, prev_va: u64, prev_fo: u64, prev_tag: u64, ext_base: u64, scnt: u64, ecnt: u64, idx: u64, entry_ok: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(snap: u8[gex.GEX_MAX_HDR_BYTES], info_loc: GexInfo, prev_va: u64, prev_fo: u64, prev_tag: u64, ext_base: u64, scnt: u64, ecnt: u64, idx: u64, entry_ok: u64, pg: u64), align 16
             buf_s = a0
             len_s = a1
             pol_s = a2
@@ -649,15 +654,16 @@ gex_validate:
             // page_shift in {12, 14, 16} and >= host_page_shift
             a4 = mem8[snap_s + gex.GexHeader.page_shift]
             if a4 == 12 then
-                movi @pg_s, 4096
+                movi @t1, 4096
             elseif a4 == 14 then
-                movi @pg_s, 16384
+                movi @t1, 16384
             elseif a4 == 16 then
-                movi @pg_s, 65536
+                movi @t1, 65536
             else
                 movi @r0, gex.GEX_ERR_INVAL
                 goto .gv_done
             end
+            mem64[stack + frame.pg] = t1
             if pol_s ~= 0 then
                 t0 = mem8[pol_s + GexPolicy.host_page_shift]
                 if t0 ~= 0 then
@@ -668,7 +674,8 @@ gex_validate:
                 end
             end
             mem8[info_s + GexInfo.page_shift] = a4
-            mem64[info_s + GexInfo.page_size] = pg_s
+            t1 = mem64[stack + frame.pg]
+            mem64[info_s + GexInfo.page_size] = t1
 
             // seg_count in 1..8, ext_count in 0..8
             a4 = mem8[snap_s + gex.GexHeader.seg_count]
@@ -720,14 +727,15 @@ gex_validate:
                 movi @r0, gex.GEX_ERR_INVAL
                 goto .gv_done
             end
-            if t0 <u pg_s then
+            t1 = mem64[stack + frame.pg]
+            if t0 <u t1 then
                 movi @r0, gex.GEX_ERR_INVAL
                 goto .gv_done
             end
             mem64[info_s + GexInfo.file_bytes] = t0
 
             // image_base page-aligned; image_span > 0 and page-aligned
-            a4 = pg_s
+            a4 = t1
             a4 -= 1                             // page_mask
             t0 = mem64[snap_s + gex.GexHeader.image_base]
             t1 = t0
@@ -806,7 +814,8 @@ gex_validate:
 
             // Verify zero page-0 padding [meta_end .. page_size)
             a4:32 = mem32[info_s + GexInfo.meta_end]
-            while a4 <u pg_s do
+            a5 = mem64[stack + frame.pg]
+            while a4 <u a5 do
                 t0 = mem8[buf_s + a4]
                 if t0 ~= 0 then
                     movi @r0, gex.GEX_ERR_INVAL
@@ -818,7 +827,7 @@ gex_validate:
             // 3. Segment validation pass (O(seg_count), seg_count <= 8)
             t0 = 0
             mem64[stack + frame.prev_va] = t0
-            mem64[stack + frame.prev_fo] = pg_s // file-backed segments must start >= page_size
+            mem64[stack + frame.prev_fo] = a5   // file-backed segments must start >= page_size
             mem64[stack + frame.entry_ok] = t0
             mem64[stack + frame.idx] = t0
             // For GEX_KIND_LIB with entry_rva == 0, no RX entry required
@@ -866,7 +875,7 @@ gex_validate:
                 end
 
                 // Check vaddr_rva, mem_size (>0), file_off page-aligned
-                a5 = pg_s
+                a5 = mem64[stack + frame.pg]
                 a5 -= 1
                 a2 = mem64[a0 + gex.GexSegment.vaddr_rva]
                 a3 = mem64[a0 + gex.GexSegment.mem_size]
@@ -886,8 +895,9 @@ gex_validate:
                 r0 = t0
                 r0 &= gex.SEG_F_GUARD_LOW
                 if r0 ~= 0 then
-                    t1 += pg_s
-                    if t1 <u pg_s then
+                    r0 = mem64[stack + frame.pg]
+                    t1 += r0
+                    if t1 <u r0 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
@@ -912,8 +922,9 @@ gex_validate:
                 r0 = t0
                 r0 &= gex.SEG_F_GUARD_HIGH
                 if r0 ~= 0 then
-                    t1 += pg_s
-                    if t1 <u pg_s then
+                    r0 = mem64[stack + frame.pg]
+                    t1 += r0
+                    if t1 <u r0 then
                         movi @r0, gex.GEX_ERR_INVAL
                         goto .gv_done
                     end
