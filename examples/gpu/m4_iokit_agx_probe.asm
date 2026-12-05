@@ -83,7 +83,7 @@ cmds_end:
 // ============================================================================
 align 4
 _start:
-    frame save x19..x23, x29, x30, locals(conn: u32, _p0: u32, out_sz: u64, cfg_buf: u8[544], ext_buf: u8[160], res_in: u8[112], res_out: u8[96]), align 16
+    frame save x19..x23, x29, x30, locals(conn: u32, _p0: u32, out_sz: u64, cfg_buf: u8[544], ext_buf: u8[160], res_in: u8[112], res_out: u8[96], q_in: u8[1040], q_out: u8[16], sh_in: u64[2], sh_out: u64[2], call_args: u64[4]), align 16
         adrp x19, got_iokit             // x19 = GOT base
 
         // 1. dict = IOServiceMatching("AGXAcceleratorG16G")
@@ -215,7 +215,71 @@ _start:
         cmp w15, w14
         b.ne .fail_close
 
-        // 7. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc) (releases BO cleanly!)
+        // 7. Direct Zero-Metal Hardware Command Queue Creation: AGX_SEL_NEW_CMD_QUEUE (sel=7, in=1040B, out=16B)
+        add x9, sp, frame.q_in
+        mov x10, 0
+    .z_q:
+        str xzr, [x9, x10]
+        add x10, x10, 8
+        cmp x10, 1040
+        b.lt .z_q
+        // Label "kyogre\0" at +0x000 and +0x3b0, type=2 at +0x400, flags=1 at +0x408
+        movz x10, 0x796b
+        movk x10, 0x676f, lsl 16
+        movk x10, 0x6572, lsl 32
+        str x10, [x9, 0]
+        str x10, [x9, 0x3b0]
+        mov w10, 2
+        str w10, [x9, 0x400]
+        mov w10, 1
+        str w10, [x9, 0x408]
+
+        mov x10, 16
+        str x10, [sp, frame.out_sz]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_NEW_CMD_QUEUE
+        add x2, sp, frame.q_in
+        mov x3, 1040
+        add x4, sp, frame.q_out
+        add x5, sp, frame.out_sz
+        ldr x9, [x19, 48]               // IOConnectCallStructMethod
+        blr x9
+        cbnz w0, .fail_close
+        ldr x10, [sp, frame.q_out + 0]  // queue_id
+        cbz x10, .fail_close
+
+        // 8. Direct Zero-Metal Shared Memory Creation: AGX_SEL_CREATE_SHMEM (sel=16, inS=[0x100, 0x28], out=16B)
+        mov x10, 0x100
+        str x10, [sp, frame.sh_in + 0]
+        mov x10, 0x28
+        str x10, [sp, frame.sh_in + 8]
+        mov x10, 16
+        str x10, [sp, frame.out_sz]
+
+        // IOConnectCallMethod(conn, sel=16, in=sh_in, inCnt=2, inStruct=0, inStructCnt=0, out=0, outCnt=0, outStruct=sh_out, outStructCnt=&out_sz)
+        // ARM64 ABI: args 0..7 in x0..x7, args 8..9 at [sp+0], [sp+8] (we allocate 16B outgoing stack area!)
+        sub sp, sp, 16
+        add x10, sp, 16 + frame.sh_out
+        add x11, sp, 16 + frame.out_sz
+        stp x10, x11, [sp, 0]
+        mov w0, w21
+        mov w1, agx.AGX_SEL_CREATE_SHMEM
+        add x2, sp, 16 + frame.sh_in
+        mov w3, 2
+        mov x4, 0
+        mov x5, 0
+        mov x6, 0
+        mov x7, 0
+        ldr x9, [x19, 56]               // IOConnectCallMethod
+        blr x9
+        add sp, sp, 16
+        cbnz w0, .fail_close
+        ldr x10, [sp, frame.sh_out + 0] // shmem CPU VA
+        cbz x10, .fail_close
+        ldr x11, [sp, frame.sh_out + 8] // shmem ID
+        cbz x11, .fail_close
+
+        // 9. Clean teardown: IOServiceClose(conn) + IOObjectRelease(svc) (releases BO, queue & shmem cleanly!)
         mov w0, w21
         ldr x9, [x19, 32]               // IOServiceClose
         blr x9
@@ -253,7 +317,7 @@ _start:
     ret
 
 s_agx_cls: byte "AGXAcceleratorG16G", 0
-s_pass:    byte "PASS: Zero-C zero-Metal Kyogre queried AGXAcceleratorG16G (536B+152B) & allocated 64 KiB M4 GPU BO directly via IOKit!\n"
+s_pass:    byte "PASS: Zero-C zero-Metal Kyogre queried AGXAcceleratorG16G, allocated 64 KiB BO + HW CmdQueue + Shmem via IOKit!\n"
 s_pass_end:
 s_fail:    byte "FAIL: Direct IOKit AGXAcceleratorG16G query failed!\n"
 s_fail_end:
@@ -262,7 +326,7 @@ text_end:
 align 0x4000
 
 // ============================================================================
-// Segment 2: __DATA — IOKit GOT (7 slots)
+// Segment 2: __DATA — IOKit GOT (8 slots)
 // ============================================================================
 data_seg:
 got_iokit:
@@ -272,7 +336,8 @@ got_iokit:
     qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 3   // +24 _IOServiceOpen
     qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 4   // +32 _IOServiceClose
     qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 5   // +40 _IOObjectRelease
-    qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6   // +48 _IOConnectCallStructMethod
+    qword mo.DYLD_CHAINED_BIND64 | (2 << mo.DYLD_CHAINED_NEXT_SHIFT) | 6   // +48 _IOConnectCallStructMethod
+    qword mo.DYLD_CHAINED_BIND64 | (0 << mo.DYLD_CHAINED_NEXT_SHIFT) | 7   // +56 _IOConnectCallMethod
 align 0x4000
 
 // ============================================================================
@@ -280,7 +345,7 @@ align 0x4000
 // ============================================================================
 linkedit_seg:
     dword 0, cf_starts - linkedit_seg, cf_imports - linkedit_seg, cf_syms - linkedit_seg
-    dword 7, mo.DYLD_CHAINED_IMPORT, 0, 0
+    dword 8, mo.DYLD_CHAINED_IMPORT, 0, 0
 cf_starts:
     dword 4, 0, 0, cf_seg_data - cf_starts, 0, 0
 cf_seg_data:
@@ -297,6 +362,7 @@ cf_imports:
     dword 2 | ((sym_close - cf_syms) << 9)
     dword 2 | ((sym_rel - cf_syms) << 9)
     dword 2 | ((sym_struct - cf_syms) << 9)
+    dword 2 | ((sym_method - cf_syms) << 9)
 cf_syms:
     byte 0
 sym_task:   byte "_mach_task_self_", 0
@@ -306,5 +372,6 @@ sym_open:   byte "_IOServiceOpen", 0
 sym_close:  byte "_IOServiceClose", 0
 sym_rel:    byte "_IOObjectRelease", 0
 sym_struct: byte "_IOConnectCallStructMethod", 0
+sym_method: byte "_IOConnectCallMethod", 0
 align 16
 linkedit_end:
