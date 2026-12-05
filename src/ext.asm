@@ -10048,11 +10048,19 @@ ext_parse_native_arm:
             addr_stack @a2, frame.lpos
             a3 = mem64[ctx + EC_FILE]
             invoke core.expect_eol
-            // Emit keeping SN_SUGAR = 1 so --expand shows native-arm instructions with resolved regs & spans
+            // Emit with SN_SUGAR = 3 (native-arm inside portable block: shown in --expand, checked by pin-clobber)
             a0 = ctx
             a1 = mem64[stack + frame.tok_p]
             a2 = mem64[stack + frame.kw_line]
             invoke ext_emit_stmt
+            invoke core.cur_stmt_count
+            if r0 >s 0 then
+                a0 := r0
+                a0 -= 1
+                invoke core.cur_stmt_ptr
+                t0 = 3
+                mem64[r0 + kyogre.SN_SUGAR] = t0
+            end
         .na_after_emit:
             t0 = mem64[stack + frame.chk_oth]
             if t0 ~= 0 then

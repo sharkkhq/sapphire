@@ -3863,9 +3863,397 @@ check_region_features:
                     idx += 1
                 end
             end
+
+            // ---- 3c. Whole-image / native-arm pin register enforcement (#34) ----
+            addr.near @a0, d_r_pinclob
+            invoke is_rule_hidden
+            if r0 == 0 then
+                t0 = mem64[state + kyogre.ST_ABI]
+                t1 = mem64[state + kyogre.ST_PIN_LEN]
+                if t0 ~= 0 then
+                    if t1 ~= 0 then
+                        // Build bitmask of active pinned physical GP registers in frame.avail
+                        a0 = 0
+                        mem64[stack + frame.avail] = a0
+                        eff_req = mem64[state + kyogre.ST_PINS]
+                        idx = 0
+                        while idx <s t1 do
+                            a0 = idx
+                            a0 <<= 6                    // * core_abi.PIN_SIZE (64)
+                            a0 += eff_req
+                            invoke core_abi.pin_active_reg
+                            if r0 >=s 0 then
+                                if r0 <s 32 then
+                                    addr.near @a2, d_bit32_tbl
+                                    a1 = mem32[a2 + r0 * 4]
+                                    a0 = mem64[stack + frame.avail]
+                                    a0 |= a1
+                                    mem64[stack + frame.avail] = a0
+                                end
+                            end
+                            idx += 1
+                            t1 = mem64[state + kyogre.ST_PIN_LEN]
+                        end
+                        t0 = mem64[stack + frame.avail]
+                        if t0 ~= 0 then
+                            stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                            t0 = mem64[state + kyogre.ST_ARCH]
+                            mem64[stack + frame.arch] = t0
+                            idx = 0
+                            while idx <s stmt_len do
+                                a0 = idx
+                                invoke core.stmt_ptr
+                                mem64[stack + frame.st_sp] = r0
+                                t0 = mem64[r0 + kyogre.SN_KIND]
+                                if t0 == kyogre.STMT_INSN then
+                                    // Check raw instructions (SN_SUGAR == 0) AND portable native-arm instructions (SN_SUGAR == 3)
+                                    t1 = mem64[r0 + kyogre.SN_SUGAR]
+                                    a0 = 0
+                                    if t1 == 0 then
+                                        a0 = 1
+                                    elseif t1 == 3 then
+                                        a0 = 1
+                                    end
+                                    if a0 ~= 0 then
+                                        t0 = 0
+                                        mem64[stack + frame.emitted] = t0   // wmask
+                                        t1 = mem64[stack + frame.st_sp]
+                                        t0 = mem64[stack + frame.arch]
+                                        if t0 == 0 then
+                                            // x86-64 written GP mask
+                                            eff_req = mem64[t1 + kyogre.SN_ARG1]
+                                            if eff_req ~= 0 then
+                                                a0 = mem64[eff_req + x86_enc.XI_MNEM]
+                                                mem64[stack + frame.aux] = a0
+                                                // Skip j* branches and no-dst mnemonics
+                                                t0 = mem8[a0]
+                                                if t0 ~= 'j' then
+                                                    addr.near @reg_len, d_pc_x86_nodst
+                                                    a1 = mem64[reg_len]
+                                                    t1 = 0
+                                                    while a1 ~= 0 do
+                                                        a0 = mem64[stack + frame.aux]
+                                                        invoke sys.streq
+                                                        if r0 ~= 0 then
+                                                            t1 = 1
+                                                            break
+                                                        end
+                                                        reg_len += 8
+                                                        a1 = mem64[reg_len]
+                                                    end
+                                                    if t1 == 0 then
+                                                        t0 = mem64[eff_req + x86_enc.XI_NOPS]
+                                                        if t0 >=s 1 then
+                                                            a2 = eff_req
+                                                            a2 += x86_enc.XI_OPS
+                                                            t1 = mem64[a2 + x86_enc.XO_KIND]
+                                                            if t1 == x86_enc.XOP_REG then
+                                                                a0 = mem64[a2 + x86_enc.XO_RCLS]
+                                                                a1 = mem64[a2 + x86_enc.XO_RNUM]
+                                                                invoke x86_reg_bit
+                                                                t1 = mem64[stack + frame.emitted]
+                                                                t1 |= r0
+                                                                mem64[stack + frame.emitted] = t1
+                                                            end
+                                                        end
+                                                        // xchg / xadd also write op1!
+                                                        t0 = mem64[eff_req + x86_enc.XI_NOPS]
+                                                        if t0 >=s 2 then
+                                                            a0 = mem64[stack + frame.aux]
+                                                            addr.near @a1, d_pc_xchg
+                                                            invoke sys.streq
+                                                            if r0 == 0 then
+                                                                a0 = mem64[stack + frame.aux]
+                                                                addr.near @a1, d_pc_xadd
+                                                                invoke sys.streq
+                                                            end
+                                                            if r0 ~= 0 then
+                                                                a2 = eff_req
+                                                                a2 += x86_enc.XI_OPS + x86_enc.XO_SIZE
+                                                                t1 = mem64[a2 + x86_enc.XO_KIND]
+                                                                if t1 == x86_enc.XOP_REG then
+                                                                    a0 = mem64[a2 + x86_enc.XO_RCLS]
+                                                                    a1 = mem64[a2 + x86_enc.XO_RNUM]
+                                                                    invoke x86_reg_bit
+                                                                    t1 = mem64[stack + frame.emitted]
+                                                                    t1 |= r0
+                                                                    mem64[stack + frame.emitted] = t1
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        else
+                                            // AArch64 written GP mask (including pre/post-index address writeback & ldp op1!)
+                                            eff_req = mem64[t1 + kyogre.SN_ARG1]
+                                            if eff_req ~= 0 then
+                                                a0 = mem64[eff_req + a64_enc.AI_MNEM]
+                                                mem64[stack + frame.aux] = a0
+                                                // 1. Check ALL operands for AMEM_PRE / AMEM_POST / AMEM_POST_REG writeback on base reg!
+                                                a1 = mem64[eff_req + a64_enc.AI_NOPS]
+                                                a2 = 0
+                                                while a2 <s a1 do
+                                                    t0 = a2
+                                                    movi @t1, a64_enc.AO_SIZE
+                                                    t0 *= t1
+                                                    t0 += eff_req
+                                                    t0 += a64_enc.AI_OPS
+                                                    t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                    if t1 == a64_enc.AOP_MEM then
+                                                        t1 = mem64[t0 + a64_enc.AO_A]
+                                                        if t1 == a64_enc.AMEM_PRE then
+                                                            goto .pc_a64_wb
+                                                        elseif t1 == a64_enc.AMEM_POST then
+                                                            goto .pc_a64_wb
+                                                        elseif t1 == a64_enc.AMEM_POST_REG then
+                                                        .pc_a64_wb:
+                                                            t1 = mem64[t0 + a64_enc.AO_B]
+                                                            if t1 <u 31 then
+                                                                addr.near @u0, d_bit32_tbl
+                                                                t0 = mem32[u0 + t1 * 4]
+                                                                t1 = mem64[stack + frame.emitted]
+                                                                t1 |= t0
+                                                                mem64[stack + frame.emitted] = t1
+                                                            end
+                                                        end
+                                                    end
+                                                    a2 += 1
+                                                end
+                                                // 2. Skip b.* and no-dst mnemonics
+                                                a0 = mem64[stack + frame.aux]
+                                                t0 = mem8[a0]
+                                                t1 = 0
+                                                if t0 == 'b' then
+                                                    t0 = mem8[a0 + 1]
+                                                    if t0 == '.' then
+                                                        t1 = 1
+                                                    end
+                                                end
+                                                if t1 == 0 then
+                                                    addr.near @reg_len, d_pc_a64_nodst
+                                                    a1 = mem64[reg_len]
+                                                    while a1 ~= 0 do
+                                                        a0 = mem64[stack + frame.aux]
+                                                        invoke sys.streq
+                                                        if r0 ~= 0 then
+                                                            t1 = 1
+                                                            break
+                                                        end
+                                                        reg_len += 8
+                                                        a1 = mem64[reg_len]
+                                                    end
+                                                end
+                                                if t1 == 0 then
+                                                    t0 = mem64[eff_req + a64_enc.AI_NOPS]
+                                                    if t0 >=s 1 then
+                                                        a2 = eff_req
+                                                        a2 += a64_enc.AI_OPS
+                                                        t1 = mem64[a2 + a64_enc.AO_KIND]
+                                                        if t1 == a64_enc.AOP_REG then
+                                                            t1 = mem64[a2 + a64_enc.AO_A]
+                                                            if t1 == a64_enc.RCLS_X then
+                                                                goto .pc_a64_o0
+                                                            elseif t1 == a64_enc.RCLS_W then
+                                                            .pc_a64_o0:
+                                                                t1 = mem64[a2 + a64_enc.AO_B]
+                                                                if t1 <u 31 then
+                                                                    addr.near @u0, d_bit32_tbl
+                                                                    t0 = mem32[u0 + t1 * 4]
+                                                                    t1 = mem64[stack + frame.emitted]
+                                                                    t1 |= t0
+                                                                    mem64[stack + frame.emitted] = t1
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                    // ldp / ldnp / ldpsw / ldxp / ldaxp also write op1!
+                                                    t0 = mem64[eff_req + a64_enc.AI_NOPS]
+                                                    if t0 >=s 2 then
+                                                        addr.near @reg_len, d_pc_a64_dst2
+                                                        a1 = mem64[reg_len]
+                                                        while a1 ~= 0 do
+                                                            a0 = mem64[stack + frame.aux]
+                                                            invoke sys.streq
+                                                            if r0 ~= 0 then
+                                                                a2 = eff_req
+                                                                a2 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+                                                                t1 = mem64[a2 + a64_enc.AO_KIND]
+                                                                if t1 == a64_enc.AOP_REG then
+                                                                    t1 = mem64[a2 + a64_enc.AO_A]
+                                                                    if t1 == a64_enc.RCLS_X then
+                                                                        goto .pc_a64_o1
+                                                                    elseif t1 == a64_enc.RCLS_W then
+                                                                    .pc_a64_o1:
+                                                                        t1 = mem64[a2 + a64_enc.AO_B]
+                                                                        if t1 <u 31 then
+                                                                            addr.near @u0, d_bit32_tbl
+                                                                            t0 = mem32[u0 + t1 * 4]
+                                                                            t1 = mem64[stack + frame.emitted]
+                                                                            t1 |= t0
+                                                                            mem64[stack + frame.emitted] = t1
+                                                                        end
+                                                                    end
+                                                                end
+                                                                break
+                                                            end
+                                                            reg_len += 8
+                                                            a1 = mem64[reg_len]
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                        t0 = mem64[stack + frame.emitted]
+                                        t1 = mem64[stack + frame.avail]
+                                        t0 &= t1
+                                        if t0 ~= 0 then
+                                            t1 = mem64[stack + frame.st_sp]
+                                            a0 = mem64[t1 + kyogre.SN_FILE]
+                                            a1 = mem64[t1 + kyogre.SN_LINE]
+                                            addr.near @a2, d_r_pinclob
+                                            invoke is_suppressed_at
+                                            if r0 == 0 then
+                                                invoke sb_begin
+                                                mem64[stack + frame.sbp] = r0
+                                                addr.near @a0, d_s_pc_m1
+                                                invoke sb_cstr
+                                                a0 = mem64[stack + frame.aux]
+                                                invoke sb_cstr
+                                                addr.near @a0, d_s_pc_m2
+                                                invoke sb_cstr
+                                                a0 = mem64[stack + frame.sbp]
+                                                invoke sb_end
+                                                addr_stack @a1, frame.fd
+                                                addr.near @t0, d_r_pinclob
+                                                mem64[a1 + FD_RULE] = t0
+                                                t1 = mem64[stack + frame.st_sp]
+                                                t0 = mem64[t1 + kyogre.SN_FILE]
+                                                mem64[a1 + FD_FILE] = t0
+                                                t0 = mem64[t1 + kyogre.SN_LINE]
+                                                mem64[a1 + FD_LINE] = t0
+                                                mem64[a1 + FD_MSG] = r0
+                                                t0 = mem64[stack + frame.aux]
+                                                mem64[a1 + FD_ACT] = t0
+                                                addr.near @t0, d_s_pc_can
+                                                mem64[a1 + FD_CAN] = t0
+                                                addr.near @t0, d_s_pc_evs
+                                                mem64[a1 + FD_EVS] = t0
+                                                addr.near @t0, d_s_pc_cs
+                                                mem64[a1 + FD_CS] = t0
+                                                a0 = ctx
+                                                invoke push_finding_rec
+                                            end
+                                        end
+                                    end
+                                end
+                                idx += 1
+                            end
+                        end
+                    end
+                end
+            end
         end
         ret
     end
+
+d_r_pinclob: byte "pin-clobber", 0
+d_s_pc_m1:   byte "instruction '", 0
+d_s_pc_m2:   byte "' writes to a pinned physical register (use `// advise:ignore pin-clobber` if intentional)", 0
+d_s_pc_can:  byte "use a different scratch register or annotate intentional initialization with `// advise:ignore pin-clobber`", 0
+d_s_pc_evs:  byte "unannotated write to register reserved by a `pin` declaration for the active ABI", 0
+d_s_pc_cs:   byte "correctness (prevents silent corruption of global/per-CPU pinned register)", 0
+d_pc_xchg:   byte "xchg", 0
+d_pc_xadd:   byte "xadd", 0
+align 8
+d_pc_x86_nodst:
+    qword .px_cmp, .px_test, .px_push, .px_call, .px_ret, .px_iret, .px_iretq, .px_iretd, .px_iretw
+    qword .px_sysret, .px_sysretq, .px_syscall, .px_hlt, .px_ud2, .px_out, .px_bt, .px_nop
+    qword .px_pause, .px_lfence, .px_mfence, .px_sfence, .px_clflush, .px_int, .px_int3, 0
+.px_cmp:     byte "cmp", 0
+.px_test:    byte "test", 0
+.px_push:    byte "push", 0
+.px_call:    byte "call", 0
+.px_ret:     byte "ret", 0
+.px_iret:    byte "iret", 0
+.px_iretq:   byte "iretq", 0
+.px_iretd:   byte "iretd", 0
+.px_iretw:   byte "iretw", 0
+.px_sysret:  byte "sysret", 0
+.px_sysretq: byte "sysretq", 0
+.px_syscall: byte "syscall", 0
+.px_hlt:     byte "hlt", 0
+.px_ud2:     byte "ud2", 0
+.px_out:     byte "out", 0
+.px_bt:      byte "bt", 0
+.px_nop:     byte "nop", 0
+.px_pause:   byte "pause", 0
+.px_lfence:  byte "lfence", 0
+.px_mfence:  byte "mfence", 0
+.px_sfence:  byte "sfence", 0
+.px_clflush: byte "clflush", 0
+.px_int:     byte "int", 0
+.px_int3:    byte "int3", 0
+align 8
+d_pc_a64_nodst:
+    qword .pa_cmp, .pa_cmn, .pa_tst, .pa_ccmp, .pa_ccmn
+    qword .pa_str, .pa_strb, .pa_strh, .pa_stur, .pa_sturb, .pa_sturh
+    qword .pa_stp, .pa_stnp, .pa_stlr, .pa_stlrb, .pa_stlrh, .pa_prfm
+    qword .pa_cbz, .pa_cbnz, .pa_tbz, .pa_tbnz, .pa_b, .pa_bl, .pa_br, .pa_blr
+    qword .pa_ret, .pa_svc, .pa_hvc, .pa_smc, .pa_eret, .pa_eretaa, .pa_eretab
+    qword .pa_hlt, .pa_brk, .pa_nop, .pa_dmb, .pa_dsb, .pa_isb, .pa_msr
+    qword .pa_ic, .pa_dc, .pa_tlbi, .pa_at, 0
+.pa_cmp:    byte "cmp", 0
+.pa_cmn:    byte "cmn", 0
+.pa_tst:    byte "tst", 0
+.pa_ccmp:   byte "ccmp", 0
+.pa_ccmn:   byte "ccmn", 0
+.pa_str:    byte "str", 0
+.pa_strb:   byte "strb", 0
+.pa_strh:   byte "strh", 0
+.pa_stur:   byte "stur", 0
+.pa_sturb:  byte "sturb", 0
+.pa_sturh:  byte "sturh", 0
+.pa_stp:    byte "stp", 0
+.pa_stnp:   byte "stnp", 0
+.pa_stlr:   byte "stlr", 0
+.pa_stlrb:  byte "stlrb", 0
+.pa_stlrh:  byte "stlrh", 0
+.pa_prfm:   byte "prfm", 0
+.pa_cbz:    byte "cbz", 0
+.pa_cbnz:   byte "cbnz", 0
+.pa_tbz:    byte "tbz", 0
+.pa_tbnz:   byte "tbnz", 0
+.pa_b:      byte "b", 0
+.pa_bl:     byte "bl", 0
+.pa_br:     byte "br", 0
+.pa_blr:    byte "blr", 0
+.pa_ret:    byte "ret", 0
+.pa_svc:    byte "svc", 0
+.pa_hvc:    byte "hvc", 0
+.pa_smc:    byte "smc", 0
+.pa_eret:   byte "eret", 0
+.pa_eretaa: byte "eretaa", 0
+.pa_eretab: byte "eretab", 0
+.pa_hlt:    byte "hlt", 0
+.pa_brk:    byte "brk", 0
+.pa_nop:    byte "nop", 0
+.pa_dmb:    byte "dmb", 0
+.pa_dsb:    byte "dsb", 0
+.pa_isb:    byte "isb", 0
+.pa_msr:    byte "msr", 0
+.pa_ic:     byte "ic", 0
+.pa_dc:     byte "dc", 0
+.pa_tlbi:   byte "tlbi", 0
+.pa_at:     byte "at", 0
+align 8
+d_pc_a64_dst2:
+    qword .pd_ldp, .pd_ldnp, .pd_ldpsw, .pd_ldxp, .pd_ldaxp, 0
+.pd_ldp:   byte "ldp", 0
+.pd_ldnp:  byte "ldnp", 0
+.pd_ldpsw: byte "ldpsw", 0
+.pd_ldxp:  byte "ldxp", 0
+.pd_ldaxp: byte "ldaxp", 0
 
 d_r_nosimd: byte "no-simd", 0
 d_s_ns_m1:  byte "FP/SIMD instruction '", 0

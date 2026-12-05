@@ -69,7 +69,7 @@ if_arch aarch64
     b.hi .oom
 
     // Initialize State at base of mmap
-    mov x28, x0
+    mov x28, x0                 // advise:ignore pin-clobber
     add x1, x0, kyogre.ST_SIZE
     str x1, [x28, kyogre.ST_ARENA_CUR]
     mov x2, kyogre.ARENA_SIZE
@@ -112,7 +112,7 @@ elseif_arch x86
     ja .oom
 
     // Initialize State at base of mmap (pin state = r15)
-    mov r15, rax
+    mov r15, rax                // advise:ignore pin-clobber
     lea rdx, [rax + kyogre.ST_SIZE]
     mov qword [r15 + kyogre.ST_ARENA_CUR], rdx
     mov rdx, kyogre.ARENA_SIZE
