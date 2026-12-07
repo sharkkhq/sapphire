@@ -45,6 +45,7 @@ def parse_kyogre_decls(kyogre_path: Path) -> Tuple[List[Tuple[str, str, List[str
     consts: List[Tuple[str, str]] = []
 
     in_block: Optional[Tuple[str, str, List[str]]] = None
+    skip_darwin = False
     for raw in kyogre_path.read_text(encoding="utf-8").splitlines():
         if raw.startswith("host_main:"):
             break
@@ -54,6 +55,17 @@ def parse_kyogre_decls(kyogre_path: Path) -> Tuple[List[Tuple[str, str, List[str
             if code == "end":
                 blocks.append(in_block)
                 in_block = None
+            continue
+        if code == "if_abi darwin_a64":
+            skip_darwin = True
+            continue
+        if skip_darwin:
+            if code == "else":
+                skip_darwin = False
+            elif code == "end":
+                skip_darwin = False
+            continue
+        if code in ("else", "end"):
             continue
         if not code:
             continue
