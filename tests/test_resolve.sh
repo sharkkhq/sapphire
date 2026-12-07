@@ -117,3 +117,19 @@ neg_toml "unclosed_quote" $'[packages]\nfoo = "bar'
 neg_toml "trailing_garbage" $'[packages]\nfoo = "bar" baz'
 
 echo "PASS: All 8 negative kyogre.toml cases rejected identically by selfhost and C17!"
+
+echo "=== 6. CLI I/O error handling (directory input, -o /dev/full) ==="
+mkdir -p "$TMP/io_dir"
+if "$KY" build --target sysv_x64 "$TMP/io_dir" -o "$TMP/io_dir_out.bin" 2>/dev/null; then
+    echo "FAIL: selfhost assembled a directory as input"; exit 1
+fi
+if [ -e "$TMP/io_dir_out.bin" ]; then
+    echo "FAIL: selfhost created output file after directory input error"; exit 1
+fi
+if [ -w /dev/full ]; then
+    printf 'nop\n' > "$TMP/io_ok.asm"
+    if "$KY" build --target sysv_x64 "$TMP/io_ok.asm" -o /dev/full 2>/dev/null; then
+        echo "FAIL: selfhost silently succeeded writing to /dev/full"; exit 1
+    fi
+fi
+echo "PASS: CLI I/O errors (directory input, /dev/full) fail cleanly"

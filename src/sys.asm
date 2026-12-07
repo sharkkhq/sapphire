@@ -7,7 +7,8 @@ contract exit
 end
 contract write_fd
     inputs    abi.arg0, abi.arg1, abi.arg2
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.syscall_clobbers, flags
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t1, abi.syscall_clobbers, flags
     stack_max 64
     stack_net 0
 end
@@ -355,15 +356,16 @@ alloc:
 .s_oom: byte "fatal: out of arena memory\n", 0
 
 align 4
-// write_fd(arg0=fd, arg1=buf, arg2=len)
+// write_fd(arg0=fd, arg1=buf, arg2=len) -> ret0=0 on complete write, -1 on error
 write_fd:
     do
         let fd @ abi.s0, buf @ abi.s1, rem @ abi.s2
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, nw @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, nw @ abi.ret0
         frame save abi.s0, abi.s1, abi.s2, align 16
             fd = a0
             buf = a1
             rem = a2
+            nw = 0
             while rem ~= 0 do
                 a0 = fd
                 a1 = buf
@@ -382,10 +384,18 @@ write_fd:
                     syscall
                 end
                 if nw <=s 0 then
+                    a3 = -4
+                    if nw == a3 then
+                        continue
+                    end
+                    nw = -1
                     break
                 end
                 buf += nw
                 rem -= nw
+            end
+            if rem == 0 then
+                nw = 0
             end
         end
         ret
@@ -594,13 +604,9 @@ read_file:
                     res1 = 0
                 else
                     total = 0
-                    repeat
+                    while total <s max_sz do
                         a2 = max_sz
                         a2 -= total
-                        a2 -= 1
-                        if a2 == 0 then
-                            break
-                        end
                         a1 = buf
                         a1 += total
                         if_abi darwin_a64
@@ -619,15 +625,20 @@ read_file:
                             mov eax, kyogre.SYS_READ
                             syscall
                         end
-                        if res0 <=s 0 then
+                        if res0 == 0 then
+                            break
+                        end
+                        if res0 <s 0 then
+                            a3 = -4
+                            if res0 == a3 then
+                                continue
+                            end
+                            total = max_sz
                             break
                         end
                         total += res0
-                    until total == max_sz
-                    a2 = max_sz
-                    a2 -= total
-                    a2 -= 1
-                    if a2 == 0 then
+                    end
+                    if total >=s max_sz then
                         if_abi darwin_a64
                             mov x0, @fd
                             mov x16, kyogre.SYS_CLOSE
@@ -683,7 +694,7 @@ read_file:
 write_file:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
-        let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
+        let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, wrc @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
             buf = a1
             len = a2
@@ -720,10 +731,14 @@ write_file:
                 a1 = buf
                 a2 = len
                 invoke write_fd
+                wrc = res
                 if_abi darwin_a64
                     mov x0, @fd
                     mov x16, kyogre.SYS_CLOSE
                     svc 0x80
+                    b.cc .wf_c_ok
+                    neg x0, x0
+                .wf_c_ok:
                 elseif_arch aarch64
                     mov x0, @fd
                     mov x8, kyogre.SYS_CLOSE
@@ -733,7 +748,13 @@ write_file:
                     mov eax, kyogre.SYS_CLOSE
                     syscall
                 end
-                res = 0
+                if wrc ~= 0 then
+                    res = -1
+                elseif res <s 0 then
+                    res = -1
+                else
+                    res = 0
+                end
             end
         end
         ret
