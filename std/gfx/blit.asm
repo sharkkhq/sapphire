@@ -163,11 +163,74 @@ contract fill_disc_aa
     stack_net 0
 end
 
+// hydro: function lerp_rgb(c0: u32, c1: u32, t: u32): u32
+contract lerp_rgb
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function blend_straight_rect(surf: *BlitSurface, x: i32, y: i32, w: i32, h: i32, color_straight_argb: u32)
+contract blend_straight_rect
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 112
+    stack_net 0
+end
+
+// hydro: function vgrad_rect(surf: *BlitSurface, x: i32, y: i32, dims_wh: u32, top_color: u32, bot_color: u32)
+contract vgrad_rect
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+// hydro: function relative_luminance_u16(rgb: u32): u32
+contract relative_luminance_u16
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 16
+    stack_net 0
+end
+
+// hydro: function contrast_adjust_rgb(fg_rgb: u32, bg_rgb: u32, min_ratio_x100: u32): u32
+contract contrast_adjust_rgb
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 112
+    stack_net 0
+end
+
 // Internal helper: scale all 4 lanes of premul_argb by coverage byte cov (0..255)
 contract _blit_scale_premul
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// Internal helper: unsigned 64-bit integer division (returns 0 if den == 0)
+contract _blit_udiv64
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.ret1, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// Internal helper: WCAG 2.1 relative luminance scaled to 0..655350000 (10000 * 65535)
+contract _blit_rel_lum_10k
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
@@ -1312,6 +1375,513 @@ fill_disc_aa:
         a3 |= t0                    // ((2*r) << 16) | (2*r)
         tail_invoke fill_round_rect_aa
     end
+
+// _blit_udiv64(arg0=num:u64, arg1=den:u64) -> ret0=num/den (0 if den == 0)
+_blit_udiv64:
+    do
+        let num @ abi.arg0, den @ abi.arg1
+        let res @ abi.ret0
+        let t0 @ abi.t0
+
+        if den == 0 then
+            res = 0
+            ret
+        end
+        if_arch aarch64
+            udiv @t0, @num, @den
+            mov @res, @t0
+        elseif_arch x86_64
+            mov @res, @num
+            xor edx, edx
+            div @den
+        end
+        ret
+    end
+
+// lerp_rgb(arg0=c0:u32, arg1=c1:u32, arg2=t:u32) -> ret0=u32
+// Exact 8-bit channel interpolation across all 4 channels (A, R, G, B) of 0xAARRGGBB / 0x00RRGGBB.
+// t is clamped to 0..255; exact endpoints (t=0 -> c0, t=255 -> c1) and monotonic rounded /255 steps.
+lerp_rgb:
+    do
+        let c0 @ abi.arg0, c1 @ abi.arg1, t @ abi.arg2
+        let inv_t @ abi.arg3, acc @ abi.arg4, tmp @ abi.arg5
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        t:32 := t:32
+        if t >u 255 then
+            t = 255
+        end
+        if t == 0 then
+            res:32 := c0:32
+            ret
+        end
+        if t == 255 then
+            res:32 := c1:32
+            ret
+        end
+
+        inv_t = 255
+        inv_t -= t
+
+        // A lane
+        t0 = c0
+        t0 >>= 24
+        t0 &= 0xff
+        t0 *= inv_t
+        t1 = c1
+        t1 >>= 24
+        t1 &= 0xff
+        t1 *= t
+        t0 += t1
+        t0 += 128
+        tmp = t0
+        tmp >>= 8
+        t0 += tmp
+        t0 >>= 8
+        acc = t0
+        acc <<= 24
+
+        // R lane
+        t0 = c0
+        t0 >>= 16
+        t0 &= 0xff
+        t0 *= inv_t
+        t1 = c1
+        t1 >>= 16
+        t1 &= 0xff
+        t1 *= t
+        t0 += t1
+        t0 += 128
+        tmp = t0
+        tmp >>= 8
+        t0 += tmp
+        t0 >>= 8
+        t0 <<= 16
+        acc |= t0
+
+        // G lane
+        t0 = c0
+        t0 >>= 8
+        t0 &= 0xff
+        t0 *= inv_t
+        t1 = c1
+        t1 >>= 8
+        t1 &= 0xff
+        t1 *= t
+        t0 += t1
+        t0 += 128
+        tmp = t0
+        tmp >>= 8
+        t0 += tmp
+        t0 >>= 8
+        t0 <<= 8
+        acc |= t0
+
+        // B lane
+        t0 = c0
+        t0 &= 0xff
+        t0 *= inv_t
+        t1 = c1
+        t1 &= 0xff
+        t1 *= t
+        t0 += t1
+        t0 += 128
+        tmp = t0
+        tmp >>= 8
+        t0 += tmp
+        t0 >>= 8
+        acc |= t0
+
+        res = acc
+        ret
+    end
+
+// blend_straight_rect(arg0=surf, arg1=x:i32, arg2=y:i32, arg3=w:i32, arg4=h:i32, arg5=color_straight_argb:u32)
+// Straight-alpha 0xAARRGGBB rectangle blend; premultiplies once via premul_rgb and delegates to blend_color_rect.
+blend_straight_rect:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0
+        let t0 @ abi.t0
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
+
+        if a0 == 0 then
+            ret
+        end
+        t0 = a5
+        t0 >>= 24
+        t0 &= 0xff
+        if t0 == 0 then
+            ret
+        end
+        if t0 == 255 then
+            tail_invoke fill_rect
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            sv0 = a0
+            sv1 = a1
+            sv2 = a2
+            sv3 = a3
+            a0 = a5
+            a1 = t0
+            invoke premul_rgb
+            a5 = res
+            a0 = sv0
+            a1 = sv1
+            a2 = sv2
+            a3 = sv3
+        end
+        tail_invoke blend_color_rect
+    end
+
+// vgrad_rect(arg0=surf, arg1=x:i32, arg2=y:i32, arg3=dims_wh:u32, arg4=top_color:u32, arg5=bot_color:u32)
+// Vertical linear gradient fill (dims_wh = (h << 16) | w), writing interpolated pixels directly like fill_rect.
+// Gradient phase t is anchored to unclipped [y, y + h) so clipped rects preserve exact gradient phase.
+vgrad_rect:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let row_p @ abi.s0, dy @ abi.s1, y_cnt @ abi.s2, row_c @ abi.s3, x_cnt @ abi.s4, xi @ abi.s5
+
+        if a0 == 0 then
+            ret
+        end
+        t0 = a3
+        t0 &= 0xffff
+        if t0 == 0 then
+            ret
+        end
+        t1 = a3
+        t1 >>= 16
+        t1 &= 0xffff
+        if t1 == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(oy: u64, denom: u64, top_c: u64, bot_c: u64, str_b: u64), align 16
+            // Sign-extend x, y to i64
+            a1 <<= 32
+            a1 >>>= 32
+            a2 <<= 32
+            a2 >>>= 32
+            mem64[stack + frame.oy] = a2
+
+            // Unclipped height - 1 (0 if h == 1)
+            row_c = t1
+            row_c -= 1
+            mem64[stack + frame.denom] = row_c
+
+            a4:32 := a4:32
+            mem64[stack + frame.top_c] = a4
+            a5:32 := a5:32
+            mem64[stack + frame.bot_c] = a5
+
+            // Unclipped [x0, x1) x [y0, y1) in a1, a2, a3, a4
+            a3 = a1
+            a3 += t0
+            a4 = a2
+            a4 += t1
+
+            // Clip against [clip_x0, min(clip_x1, width)) x [clip_y0, min(clip_y1, height))
+            t0:32 = mem32[a0 + BlitSurface.clip_x0]
+            if a1 <s t0 then
+                a1 = t0
+            end
+            t0:32 = mem32[a0 + BlitSurface.clip_y0]
+            if a2 <s t0 then
+                a2 = t0
+            end
+            t0:32 = mem32[a0 + BlitSurface.clip_x1]
+            t1:32 = mem32[a0 + BlitSurface.width]
+            if t0 >u t1 then
+                t0 = t1
+            end
+            if a3 >s t0 then
+                a3 = t0
+            end
+            t0:32 = mem32[a0 + BlitSurface.clip_y1]
+            t1:32 = mem32[a0 + BlitSurface.height]
+            if t0 >u t1 then
+                t0 = t1
+            end
+            if a4 >s t0 then
+                a4 = t0
+            end
+
+            if a1 <s a3 then
+                if a2 <s a4 then
+                    t0:32 = mem32[a0 + BlitSurface.stride_px]
+                    t0 <<= 2
+                    mem64[stack + frame.str_b] = t0
+
+                    row_p = a2
+                    row_p *= t0
+                    t1 = a1
+                    t1 <<= 2
+                    row_p += t1
+                    t1 = mem64[a0 + BlitSurface.pixels]
+                    row_p += t1
+
+                    x_cnt = a3
+                    x_cnt -= a1
+                    y_cnt = a4
+                    y_cnt -= a2
+                    dy = a2
+                    t0 = mem64[stack + frame.oy]
+                    dy -= t0
+
+                    while y_cnt ~= 0 do
+                        t1 = mem64[stack + frame.denom]
+                        if t1 == 0 then
+                            a2 = 0
+                        else
+                            a0 = dy
+                            t0 = 255
+                            a0 *= t0
+                            t0 = t1
+                            t0 >>= 1
+                            a0 += t0
+                            a1 = t1
+                            invoke _blit_udiv64
+                            a2 = res
+                        end
+                        a0 = mem64[stack + frame.top_c]
+                        a1 = mem64[stack + frame.bot_c]
+                        invoke lerp_rgb
+                        row_c = res
+
+                        xi = 0
+                        while xi <u x_cnt do
+                            t1 = xi
+                            t1 <<= 2
+                            mem32[row_p + t1] = row_c:32
+                            xi += 1
+                        end
+
+                        t0 = mem64[stack + frame.str_b]
+                        row_p += t0
+                        dy += 1
+                        y_cnt -= 1
+                    end
+                end
+            end
+        end
+        ret
+    end
+
+// _blit_rel_lum_10k(arg0=rgb:u32) -> ret0=u64 (0..655350000)
+// Exact WCAG 2.1 relative luminance: 2126*lin[R] + 7152*lin[G] + 722*lin[B] where lin[c] in 0..65535.
+_blit_rel_lum_10k:
+    do
+        let rgb @ abi.arg0, lut @ abi.arg1, acc @ abi.arg2, coef @ abi.arg3
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+
+        addr.near @lut, _blit_srgb_lin_lut
+
+        // R * 2126
+        t0 = rgb
+        t0 >>= 16
+        t0 &= 0xff
+        t0 <<= 1
+        t1 = mem16[lut + t0]
+        movi @coef, 2126
+        t1 *= coef
+        acc = t1
+
+        // G * 7152
+        t0 = rgb
+        t0 >>= 8
+        t0 &= 0xff
+        t0 <<= 1
+        t1 = mem16[lut + t0]
+        movi @coef, 7152
+        t1 *= coef
+        acc += t1
+
+        // B * 722
+        t0 = rgb
+        t0 &= 0xff
+        t0 <<= 1
+        t1 = mem16[lut + t0]
+        movi @coef, 722
+        t1 *= coef
+        acc += t1
+
+        res = acc
+        ret
+    end
+
+// relative_luminance_u16(arg0=rgb:u32) -> ret0=u32 (0..65535)
+// Pure integer WCAG 2.1 relative luminance scaled to 0..65535.
+relative_luminance_u16:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let res @ abi.ret0
+        let t0 @ abi.t0
+
+        frame save abi.lr, align 16
+            invoke _blit_rel_lum_10k
+            t0 = res
+            movi @a1, 5000
+            t0 += a1
+            a0 = t0
+            movi @a1, 10000
+            invoke _blit_udiv64
+        end
+        ret
+    end
+
+// contrast_adjust_rgb(arg0=fg_rgb:u32, arg1=bg_rgb:u32, arg2=min_ratio_x100:u32) -> ret0=u32
+// Pure integer WCAG 2.1 contrast helper. Returns fg_rgb unchanged if contrast ratio >= min_ratio_x100/100;
+// otherwise binary-searches minimal lerp_rgb nudge toward white or black, preserving fg_rgb's top alpha byte.
+contrast_adjust_rgb:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let fg_24 @ abi.s0, l_bg @ abi.s1, min_r @ abi.s2, target @ abi.s3, lo @ abi.s4, hi @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(fg_orig: u64, fg_alpha: u64, best: u64), align 16
+            a0:32 := a0:32
+            mem64[stack + frame.fg_orig] = a0
+            movi @t0, 0xFF000000
+            t1 = a0
+            t1 &= t0
+            mem64[stack + frame.fg_alpha] = t1
+            movi @t0, 0x00FFFFFF
+            fg_24 = a0
+            fg_24 &= t0
+            min_r:32 := a2:32
+
+            // L_bg = _blit_rel_lum_10k(bg_rgb)
+            a0:32 := a1:32
+            invoke _blit_rel_lum_10k
+            l_bg = res
+
+            // L_fg = _blit_rel_lum_10k(fg_24)
+            a0 = fg_24
+            invoke _blit_rel_lum_10k
+            t0 = res
+            t1 = l_bg
+            if t0 <u t1 then
+                a2 = t0
+                t0 = t1
+                t1 = a2
+            end
+
+            // Check (L_hi + 32767500) * 100 >= min_ratio_x100 * (L_lo + 32767500)
+            movi @a2, 32767500
+            t0 += a2
+            t1 += a2
+            a2 = 100
+            t0 *= a2
+            t1 *= min_r
+
+            if t0 >=u t1 then
+                res = mem64[stack + frame.fg_orig]
+            else
+                // Choose white (0x00FFFFFF) if L_bg <= 117392049 (WCAG white/black crossover), else black (0x00000000)
+                movi @t0, 117392049
+                if l_bg <=u t0 then
+                    movi @target, 0x00FFFFFF
+                else
+                    target = 0
+                end
+
+                // Binary search minimal nudge t in 1..255
+                lo = 1
+                hi = 255
+                t0 = 255
+                mem64[stack + frame.best] = t0
+                while lo <=u hi do
+                    a2 = lo
+                    a2 += hi
+                    a2 >>= 1
+                    a0 = fg_24
+                    a1 = target
+                    invoke lerp_rgb
+                    t0 = res
+                    a0 = t0
+                    invoke _blit_rel_lum_10k
+                    t0 = res
+                    t1 = l_bg
+                    if t0 <u t1 then
+                        a2 = t0
+                        t0 = t1
+                        t1 = a2
+                    end
+                    movi @a2, 32767500
+                    t0 += a2
+                    t1 += a2
+                    a2 = 100
+                    t0 *= a2
+                    t1 *= min_r
+
+                    a2 = lo
+                    a2 += hi
+                    a2 >>= 1
+                    if t0 >=u t1 then
+                        mem64[stack + frame.best] = a2
+                        hi = a2
+                        hi -= 1
+                    else
+                        lo = a2
+                        lo += 1
+                    end
+                end
+
+                a0 = fg_24
+                a1 = target
+                a2 = mem64[stack + frame.best]
+                invoke lerp_rgb
+                t1 = res
+                t0 = mem64[stack + frame.fg_alpha]
+                t1 |= t0
+                res = t1
+            end
+        end
+        ret
+    end
+
+// 256-entry u16 WCAG 2.1 sRGB-to-linear LUT: round(lin(c/255) * 65535), 512 bytes
+align 16
+_blit_srgb_lin_lut:
+    word 0x0000, 0x0014, 0x0028, 0x003c, 0x0050, 0x0063, 0x0077, 0x008b
+    word 0x009f, 0x00b3, 0x00c7, 0x00db, 0x00f1, 0x0108, 0x0120, 0x0139
+    word 0x0154, 0x016f, 0x018c, 0x01ab, 0x01ca, 0x01eb, 0x020e, 0x0232
+    word 0x0257, 0x027d, 0x02a5, 0x02ce, 0x02f9, 0x0325, 0x0353, 0x0382
+    word 0x03b3, 0x03e5, 0x0418, 0x044d, 0x0484, 0x04bc, 0x04f6, 0x0532
+    word 0x056f, 0x05ad, 0x05ed, 0x062f, 0x0673, 0x06b8, 0x06fe, 0x0747
+    word 0x0791, 0x07dd, 0x082a, 0x087a, 0x08ca, 0x091d, 0x0972, 0x09c8
+    word 0x0a20, 0x0a79, 0x0ad5, 0x0b32, 0x0b91, 0x0bf2, 0x0c55, 0x0cba
+    word 0x0d20, 0x0d88, 0x0df2, 0x0e5e, 0x0ecc, 0x0f3c, 0x0fae, 0x1021
+    word 0x1097, 0x110e, 0x1188, 0x1203, 0x1280, 0x1300, 0x1381, 0x1404
+    word 0x1489, 0x1510, 0x159a, 0x1625, 0x16b2, 0x1741, 0x17d3, 0x1866
+    word 0x18fb, 0x1993, 0x1a2c, 0x1ac8, 0x1b66, 0x1c06, 0x1ca7, 0x1d4c
+    word 0x1df2, 0x1e9a, 0x1f44, 0x1ff1, 0x20a0, 0x2150, 0x2204, 0x22b9
+    word 0x2370, 0x242a, 0x24e5, 0x25a3, 0x2664, 0x2726, 0x27eb, 0x28b1
+    word 0x297b, 0x2a46, 0x2b14, 0x2be3, 0x2cb6, 0x2d8a, 0x2e61, 0x2f3a
+    word 0x3015, 0x30f2, 0x31d2, 0x32b4, 0x3399, 0x3480, 0x3569, 0x3655
+    word 0x3742, 0x3833, 0x3925, 0x3a1a, 0x3b12, 0x3c0b, 0x3d07, 0x3e06
+    word 0x3f07, 0x400a, 0x4110, 0x4218, 0x4323, 0x4430, 0x453f, 0x4651
+    word 0x4765, 0x487c, 0x4995, 0x4ab1, 0x4bcf, 0x4cf0, 0x4e13, 0x4f39
+    word 0x5061, 0x518c, 0x52b9, 0x53e9, 0x551b, 0x5650, 0x5787, 0x58c1
+    word 0x59fe, 0x5b3d, 0x5c7e, 0x5dc2, 0x5f09, 0x6052, 0x619e, 0x62ed
+    word 0x643e, 0x6591, 0x66e8, 0x6840, 0x699c, 0x6afa, 0x6c5b, 0x6dbe
+    word 0x6f24, 0x708d, 0x71f8, 0x7366, 0x74d7, 0x764a, 0x77c0, 0x7939
+    word 0x7ab4, 0x7c32, 0x7db3, 0x7f37, 0x80bd, 0x8246, 0x83d1, 0x855f
+    word 0x86f0, 0x8884, 0x8a1b, 0x8bb4, 0x8d50, 0x8eef, 0x9090, 0x9235
+    word 0x93dc, 0x9586, 0x9732, 0x98e2, 0x9a94, 0x9c49, 0x9e01, 0x9fbb
+    word 0xa179, 0xa339, 0xa4fc, 0xa6c2, 0xa88b, 0xaa56, 0xac25, 0xadf6
+    word 0xafca, 0xb1a1, 0xb37b, 0xb557, 0xb737, 0xb919, 0xbaff, 0xbce7
+    word 0xbed2, 0xc0c0, 0xc2b1, 0xc4a5, 0xc69c, 0xc895, 0xca92, 0xcc91
+    word 0xce94, 0xd099, 0xd2a1, 0xd4ad, 0xd6bb, 0xd8cc, 0xdae0, 0xdcf7
+    word 0xdf11, 0xe12e, 0xe34e, 0xe571, 0xe797, 0xe9c0, 0xebec, 0xee1b
+    word 0xf04d, 0xf282, 0xf4ba, 0xf6f5, 0xf933, 0xfb74, 0xfdb8, 0xffff
 
 // 256-byte gamma coverage-remapping LUT: round(255 * (i / 255)^(1/1.8)), pinned 0->0, 255->255
 align 16

@@ -38,6 +38,26 @@ done
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; all 3 modules are Layer 1 freestanding."
 
 echo "=== 2. Multi-Target Contract Verification ==="
+cat > "$TMP/check_blit.asm" <<'EOF'
+import "std/gfx/blit.asm" as blt
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+emit blt.text
+EOF
+
+OUT_BLT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_blit.asm" 2>&1)
+BLT_OK=$(printf '%s\n' "$OUT_BLT" | grep -c '20 proven, 0 violated, 0 unproven, 0 findings' || true)
+if [ "$BLT_OK" -ne 2 ]; then
+    printf '%s\n' "$OUT_BLT"
+    echo "FAIL: expected 20 proven, 0 findings for blit.asm on BOTH sysv_x64 and aapcs64"
+    exit 1
+fi
+echo "PASS: kyogre check blit.asm (sysv_x64+aapcs64) -> 20/20 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+
 cat > "$TMP/check_gfx2d.asm" <<'EOF'
 import "std/gfx/blit.asm" as blt
 import "std/gfx/boxdraw.asm" as bd
@@ -59,13 +79,13 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
     exit 1
 fi
-SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '29 proven, 0 violated, 0 unproven, 0 findings' || true)
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '36 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUMMARY_OK" -ne 2 ]; then
     printf '%s\n' "$OUT"
-    echo "FAIL: expected 29 proven, 0 findings on BOTH sysv_x64 and aapcs64"
+    echo "FAIL: expected 36 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 29/29 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: kyogre check (sysv_x64+aapcs64) -> 36/36 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Generate Minimal Valid Synthetic TrueType Font Fixture ==="
 python3 - "$TMP/synth_font.inc" <<'PYEOF'
@@ -413,6 +433,304 @@ _start:
         movi @t1, 0xFFFFFFFF
         if t0 ~= t1 then
             a0 = 14
+            invoke fail_code
+        end
+
+        // A7: lerp_rgb (t=0, t=255, t=128, clamping t>255, all 4 channels)
+        movi @a0, 0xFF102030
+        movi @a1, 0xFFE0D0C0
+        a2 = 0
+        invoke blt.lerp_rgb
+        movi @t0, 0xFF102030
+        if r0 ~= t0 then
+            a0 = 60
+            invoke fail_code
+        end
+
+        movi @a0, 0xFF102030
+        movi @a1, 0xFFE0D0C0
+        a2 = 255
+        invoke blt.lerp_rgb
+        movi @t0, 0xFFE0D0C0
+        if r0 ~= t0 then
+            a0 = 61
+            invoke fail_code
+        end
+
+        movi @a0, 0x00000000
+        movi @a1, 0xFFFFFFFF
+        a2 = 128
+        invoke blt.lerp_rgb
+        movi @t0, 0x80808080
+        if r0 ~= t0 then
+            a0 = 62
+            invoke fail_code
+        end
+
+        // Clamping t > 255 -> exact c1
+        movi @a0, 0xFF102030
+        movi @a1, 0x80E0D0C0
+        movi @a2, 500
+        invoke blt.lerp_rgb
+        movi @t0, 0x80E0D0C0
+        if r0 ~= t0 then
+            a0 = 63
+            invoke fail_code
+        end
+
+        // Mixed channels at t=128 -> 0xFF4080C0
+        movi @a0, 0xFF004080
+        movi @a1, 0xFF80C0FF
+        a2 = 128
+        invoke blt.lerp_rgb
+        movi @t0, 0xFF4080C0
+        if r0 ~= t0 then
+            a0 = 64
+            invoke fail_code
+        end
+
+        // A8: blend_straight_rect (straight-alpha 0x80FFFFFF over black -> 0xFF808080, alpha=0 no-op, alpha=255 overwrite, clipping)
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        a3 = 32
+        a4 = 32
+        movi @a5, 0xFF000000
+        invoke blt.fill_rect
+
+        addr.near @a0, rw_surf
+        a1 = 2
+        a2 = 2
+        a3 = 4
+        a4 = 4
+        movi @a5, 0x80FFFFFF            // straight-alpha 50% white
+        invoke blt.blend_straight_rect
+
+        // (2,2) = (2*32+2)*4 = 264 must be 0xFF808080 (NOT blown-out 0xFFFFFFFF!)
+        t0:32 = mem32[sv0 + 264]
+        movi @t1, 0xFF808080
+        if t0 ~= t1 then
+            a0 = 65
+            invoke fail_code
+        end
+        // Outside (1,1) = (1*32+1)*4 = 132 remains 0xFF000000
+        t0:32 = mem32[sv0 + 132]
+        movi @t1, 0xFF000000
+        if t0 ~= t1 then
+            a0 = 66
+            invoke fail_code
+        end
+
+        // alpha=0 no-op
+        addr.near @a0, rw_surf
+        a1 = 2
+        a2 = 2
+        a3 = 4
+        a4 = 4
+        movi @a5, 0x00FFFFFF
+        invoke blt.blend_straight_rect
+        t0:32 = mem32[sv0 + 264]
+        movi @t1, 0xFF808080
+        if t0 ~= t1 then
+            a0 = 67
+            invoke fail_code
+        end
+
+        // alpha=255 opaque overwrite
+        addr.near @a0, rw_surf
+        a1 = 2
+        a2 = 2
+        a3 = 4
+        a4 = 4
+        movi @a5, 0xFF123456
+        invoke blt.blend_straight_rect
+        t0:32 = mem32[sv0 + 264]
+        movi @t1, 0xFF123456
+        if t0 ~= t1 then
+            a0 = 68
+            invoke fail_code
+        end
+
+        // Negative-coord clipping with straight alpha 0x80FF0000 over black -> (0,0) == 0xFF800000, (2,0) == 0xFF000000
+        addr.near @a0, rw_surf
+        movi @a1, -2
+        movi @a2, -2
+        a3 = 4
+        a4 = 4
+        movi @a5, 0x80FF0000
+        invoke blt.blend_straight_rect
+        t0:32 = mem32[sv0 + 0]
+        movi @t1, 0xFF800000
+        if t0 ~= t1 then
+            a0 = 69
+            invoke fail_code
+        end
+        t0:32 = mem32[sv0 + 8]          // (2,0) untouched
+        movi @t1, 0xFF000000
+        if t0 ~= t1 then
+            a0 = 70
+            invoke fail_code
+        end
+
+        // A9: vgrad_rect (h=1, h=5 endpoints/mid, and partially clipped rect preserving unclipped gradient phase)
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        a3 = 32
+        a4 = 32
+        movi @a5, 0xFF222222
+        invoke blt.fill_rect
+
+        // h=1 -> exact top_color
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        movi @a3, (1 << 16) | 4
+        movi @a4, 0xFF112233
+        movi @a5, 0xFF445566
+        invoke blt.vgrad_rect
+        t0:32 = mem32[sv0 + 0]
+        movi @t1, 0xFF112233
+        if t0 ~= t1 then
+            a0 = 71
+            invoke fail_code
+        end
+
+        // h=5 unclipped at (0,0) from 0xFF000000 to 0xFFFFFFFF:
+        // row 0 -> 0xFF000000, row 2 (offset 2*32*4=256) -> 0xFF808080, row 4 (offset 4*32*4=512) -> 0xFFFFFFFF
+        addr.near @a0, rw_surf
+        a1 = 0
+        a2 = 0
+        movi @a3, (5 << 16) | 4
+        movi @a4, 0xFF000000
+        movi @a5, 0xFFFFFFFF
+        invoke blt.vgrad_rect
+        t0:32 = mem32[sv0 + 0]
+        movi @t1, 0xFF000000
+        if t0 ~= t1 then
+            a0 = 72
+            invoke fail_code
+        end
+        t0:32 = mem32[sv0 + 256]
+        movi @t1, 0xFF808080
+        if t0 ~= t1 then
+            a0 = 73
+            invoke fail_code
+        end
+        t0:32 = mem32[sv0 + 512]
+        movi @t1, 0xFFFFFFFF
+        if t0 ~= t1 then
+            a0 = 74
+            invoke fail_code
+        end
+
+        // Partially clipped vgrad_rect starting at y=-2, h=5 at x=8:
+        // Screen row y=0 has dy=2 -> 0xFF808080; screen row y=2 has dy=4 -> 0xFFFFFFFF; row y=3 untouched (0xFF222222)
+        addr.near @a0, rw_surf
+        a1 = 8
+        movi @a2, -2
+        movi @a3, (5 << 16) | 4
+        movi @a4, 0xFF000000
+        movi @a5, 0xFFFFFFFF
+        invoke blt.vgrad_rect
+        t0:32 = mem32[sv0 + 32]         // (8,0) = 8*4 = 32
+        movi @t1, 0xFF808080
+        if t0 ~= t1 then
+            a0 = 75
+            invoke fail_code
+        end
+        t0:32 = mem32[sv0 + 288]        // (8,2) = (2*32+8)*4 = 288
+        movi @t1, 0xFFFFFFFF
+        if t0 ~= t1 then
+            a0 = 76
+            invoke fail_code
+        end
+        t0:32 = mem32[sv0 + 416]        // (8,3) = (3*32+8)*4 = 416 untouched
+        movi @t1, 0xFF222222
+        if t0 ~= t1 then
+            a0 = 77
+            invoke fail_code
+        end
+
+        // A10: relative_luminance_u16 & contrast_adjust_rgb (WCAG 2.1)
+        movi @a0, 0xFF000000
+        invoke blt.relative_luminance_u16
+        if r0 ~= 0 then
+            a0 = 78
+            invoke fail_code
+        end
+        movi @a0, 0xFFFFFFFF
+        invoke blt.relative_luminance_u16
+        movi @t0, 65535
+        if r0 ~= t0 then
+            a0 = 79
+            invoke fail_code
+        end
+
+        // High-contrast white on black unchanged
+        movi @a0, 0xFFFFFFFF
+        movi @a1, 0xFF000000
+        movi @a2, 450
+        invoke blt.contrast_adjust_rgb
+        movi @t0, 0xFFFFFFFF
+        if r0 ~= t0 then
+            a0 = 80
+            invoke fail_code
+        end
+
+        // Low-contrast dark gray (alpha 0xAA) on black -> nudged brighter, alpha 0xAA preserved, lum >= 11469 (ratio >= 4.5:1)
+        movi @a0, 0xAA303030
+        movi @a1, 0xFF000000
+        movi @a2, 450
+        invoke blt.contrast_adjust_rgb
+        sv2 = r0
+        movi @t0, 0xFF000000
+        t1 = sv2
+        t1 &= t0
+        movi @t0, 0xAA000000
+        if t1 ~= t0 then
+            a0 = 81
+            invoke fail_code
+        end
+        t0 = sv2
+        t0 &= 0xFF
+        if t0 <=u 0x30 then
+            a0 = 82
+            invoke fail_code
+        end
+        a0 = sv2
+        invoke blt.relative_luminance_u16
+        movi @t0, 11469
+        if r0 <u t0 then
+            a0 = 83
+            invoke fail_code
+        end
+
+        // Low-contrast light gray (alpha 0x55) on white -> nudged darker, alpha 0x55 preserved, lum <= 12014 (ratio >= 4.5:1)
+        movi @a0, 0x55D0D0D0
+        movi @a1, 0xFFFFFFFF
+        movi @a2, 450
+        invoke blt.contrast_adjust_rgb
+        sv2 = r0
+        movi @t0, 0xFF000000
+        t1 = sv2
+        t1 &= t0
+        movi @t0, 0x55000000
+        if t1 ~= t0 then
+            a0 = 84
+            invoke fail_code
+        end
+        t0 = sv2
+        t0 &= 0xFF
+        if t0 >=u 0xD0 then
+            a0 = 85
+            invoke fail_code
+        end
+        a0 = sv2
+        invoke blt.relative_luminance_u16
+        movi @t0, 12014
+        if r0 >u t0 then
+            a0 = 86
             invoke fail_code
         end
 
