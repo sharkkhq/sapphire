@@ -12,6 +12,7 @@ SYM_HT_BUCKETS  = 2048                  // power-of-two symbol hash table bucket
 SYM_HT_MASK     = 2047                  // SYM_HT_BUCKETS - 1
 MAX_SCOPE_DEPTH = 256                   // max lexical scope nesting depth
 MAX_PARSE_DEPTH = 128
+MAX_INC_DIRS    = 64                    // max -I/--include search directories
 
 // ---- Command Modes ----
 CMD_COMPILE     = 0
@@ -65,6 +66,9 @@ struct State, layout=c
     ty_const_u8_ptr: u64
     slot_reg_tbl:    u64
     slot_cap:        u64
+    std_dir:         u64
+    inc_len:         u64
+    inc_dirs:        u64[64]
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -399,6 +403,8 @@ SFLG_WIDE_CLOBBERS = 128   // function may clobber beyond tight portable GP set 
 //   sys.write_cstr(fd: abi.arg0, cstr: abi.arg1)
 //   sys.read_file(path: abi.arg0) -> (ptr: abi.ret0, len: abi.ret1)    [ptr=0 on err]
 //   sys.write_file(path: abi.arg0, buf: abi.arg1, len: abi.arg2) -> ok: abi.ret0
+//   sys.file_exists(path: abi.arg0) -> ok: abi.ret0
+//   sys.readlink_exe(buf: abi.arg0, cap: abi.arg1) -> len: abi.ret0    [0 on err]
 //   sys.strlen(cstr: abi.arg0) -> len: abi.ret0
 //   sys.streq_slice(p1: abi.arg0, l1: abi.arg1, p2: abi.arg2, l2: abi.arg3) -> eq: abi.ret0
 //   sys.streq_cstr(p1: abi.arg0, l1: abi.arg1, cstr: abi.arg2) -> eq: abi.ret0

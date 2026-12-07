@@ -61,6 +61,22 @@ contract write_file
     stack_net 0
 end
 
+contract file_exists
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract readlink_exe
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 48
+    stack_net 0
+end
+
 contract strlen
     inputs    abi.arg0
     outputs   abi.ret0
@@ -558,6 +574,131 @@ write_file:
         end
         ret
     end
+
+// file_exists(arg0=path) -> ret0=1 if exists, 0 otherwise
+file_exists:
+    do
+        let res @ abi.ret0
+        frame locals(saved_x8: u64), align 16
+            if_abi darwin_a64
+                str x16, [sp, frame.saved_x8]
+                mov x1, x0
+                mov x0, dsys.AT_FDCWD
+                mov x2, 0
+                mov x3, 0
+                mov x16, dsys.SYS_FACCESSAT
+                svc 0x80
+                b.cc .hfe_ok
+                neg x0, x0
+            .hfe_ok:
+            elseif_arch aarch64
+                str x8, [sp, frame.saved_x8]
+                mov x1, x0
+                mov x0, lsys.AT_FDCWD
+                mov x2, 0
+                mov x3, 0
+                mov x8, lsys.SYS_FACCESSAT
+                svc 0
+            elseif_arch x86
+                mov rsi, rdi
+                mov rdi, lsys.AT_FDCWD
+                xor edx, edx
+                xor r10d, r10d
+                mov eax, lsys.SYS_FACCESSAT
+                syscall
+            end
+            if res == 0 then
+                res = 1
+            else
+                res = 0
+            end
+            if_abi darwin_a64
+                ldr x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
+                ldr x8, [sp, frame.saved_x8]
+            elseif_arch x86
+            end
+        end
+        ret
+    end
+
+// readlink_exe(arg0=buf, arg1=cap) -> ret0=len (NUL-terminated, 0 on error)
+readlink_exe:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3, res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let buf @ abi.s0, cap @ abi.s1
+        frame save abi.s0, abi.s1, locals(saved_x8: u64), align 16
+            if_abi darwin_a64
+                str x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
+                str x8, [sp, frame.saved_x8]
+            elseif_arch x86
+            end
+            buf := a0
+            cap := a1
+            if cap <=u 1 then
+                res = 0
+                goto .done
+            end
+            a3 := cap
+            a3 -= 1
+            addr.near @a1, .s_proc_self_exe
+            if_abi darwin_a64
+                mov x16, dsys.SYS_GETPID
+                svc 0x80
+                mov x1, x0
+                mov x0, dsys.PROC_INFO_CALL_PIDINFO
+                mov x2, dsys.PROC_PIDPATHINFO
+                mov x3, 0
+                mov x4, @buf
+                mov x5, @cap
+                mov x16, dsys.SYS_PROC_INFO
+                svc 0x80
+                b.cs .hrle_dar_fail
+                mov x0, 0
+            .hrle_dar_len:
+                cmp x0, @cap
+                b.hs .hrle_dar_fail
+                ldrb w1, [@buf, x0]
+                cbz w1, .hrle_dar_done
+                add x0, x0, 1
+                b .hrle_dar_len
+            .hrle_dar_fail:
+                mov x0, 0
+            .hrle_dar_done:
+            elseif_arch aarch64
+                mov x2, @buf
+                mov x0, lsys.AT_FDCWD
+                mov x8, lsys.SYS_READLINKAT
+                svc 0
+            elseif_arch x86
+                mov rdx, @buf
+                mov r10, @a3
+                mov rdi, lsys.AT_FDCWD
+                mov eax, lsys.SYS_READLINKAT
+                syscall
+            end
+            if res <=s 0 then
+                res = 0
+            elseif res >=u cap then
+                res = 0
+            else
+                t0 = 0
+                mem8[buf + res] = t0
+            end
+        .done:
+            if_abi darwin_a64
+                ldr x16, [sp, frame.saved_x8]
+            elseif_arch aarch64
+                ldr x8, [sp, frame.saved_x8]
+            elseif_arch x86
+            end
+        end
+        ret
+    end
+.s_proc_self_exe: byte "/proc/self/exe", 0
+align 4
 
 // ---- String Comparisons ----
 

@@ -546,8 +546,18 @@ emit_kyogre_type:
             elseif s_kind == defs.TY_STRUCT then
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
                 invoke sym_ptr
-                a1 = mem64[r0 + defs.Sym.name_len]
-                a0 = mem64[r0 + defs.Sym.name_ptr]
+                s_sz := r0
+                a0 = mem32[s_sz + defs.Sym.slot]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    a1 = mem64[r0 + defs.Sym.name_len]
+                    a0 = mem64[r0 + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                    a0 = 46 // '.'
+                    invoke sys.out_ch
+                end
+                a1 = mem64[s_sz + defs.Sym.name_len]
+                a0 = mem64[s_sz + defs.Sym.name_ptr]
                 invoke sys.out_bytes
             elseif s_kind == defs.TY_BOOL then
                 addr.near @a0, s_ty_u8

@@ -761,6 +761,38 @@ parse_type:
                 t0:32 = mem32[r0 + defs.Token.len]
                 mem64[stack + frame.len] = t0
                 invoke advance
+                s_a = 0
+                invoke peek_kind
+                if r0 == defs.TK_DOT then
+                    invoke advance
+                    invoke peek_kind
+                    if r0 ~= defs.TK_IDENT then
+                        a0 := s_line
+                        addr.near @a1, m_exp_type
+                        invoke sys.diag_err
+                        r0 = 0
+                        goto .ret
+                    end
+                    // Allocate NK_IDENT for module alias
+                    a0 = defs.NK_IDENT
+                    a1 := s_line
+                    invoke alloc_node
+                    s_a := r0
+                    if s_a ~= 0 then
+                        a0 := s_a
+                        invoke node_ptr
+                        t0 = mem64[stack + frame.ptr]
+                        mem64[r0 + defs.AstNode.ptr] = t0
+                        t0 = mem64[stack + frame.len]
+                        mem64[r0 + defs.AstNode.len] = t0
+                    end
+                    invoke cur_tok
+                    t0 = mem64[r0 + defs.Token.ptr]
+                    mem64[stack + frame.ptr] = t0
+                    t0:32 = mem32[r0 + defs.Token.len]
+                    mem64[stack + frame.len] = t0
+                    invoke advance
+                end
                 a0 = defs.NK_TY_NAME
                 a1 := s_line
                 invoke alloc_node
@@ -768,6 +800,7 @@ parse_type:
                 if s_nid ~= 0 then
                     a0 := s_nid
                     invoke node_ptr
+                    mem32[r0 + defs.AstNode.a] = s_a:32
                     t0 = mem64[stack + frame.ptr]
                     mem64[r0 + defs.AstNode.ptr] = t0
                     t0 = mem64[stack + frame.len]

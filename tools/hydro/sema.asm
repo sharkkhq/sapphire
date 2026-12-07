@@ -230,6 +230,12 @@ contract p1a_list
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+
+contract p1_imports_list
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract p1b_list
     inputs    abi.arg0, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -672,6 +678,11 @@ clone_ast:
                 goto .done
             end
             if s_kind == defs.NK_TY_NAME then
+                a0:32 = mem32[s_src + defs.AstNode.a]
+                if a0 ~= 0 then
+                    invoke clone_ast
+                    mem32[s_dst + defs.AstNode.a] = r0:32
+                end
                 goto .done
             end
 
@@ -1575,6 +1586,50 @@ resolve_type:
             s_line:32 = mem32[s_np + defs.AstNode.line]
 
             if s_kind == defs.NK_TY_NAME then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                if a0 ~= 0 then
+                    // Qualified type: alias.Type
+                    invoke node_ptr
+                    a1 = mem64[r0 + defs.AstNode.len]
+                    a0 = mem64[r0 + defs.AstNode.ptr]
+                    invoke lookup_sym
+                    if r0 == 0 then
+                        a0 := s_line
+                        addr.near @a1, m_unk_module
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    s_res := r0
+                    a0 := r0
+                    invoke sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 ~= defs.SYMK_MODULE then
+                        a0 := s_line
+                        addr.near @a1, m_unk_module
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
+                    a0 := s_res
+                    a1 = mem64[s_np + defs.AstNode.ptr]
+                    a2 = mem64[s_np + defs.AstNode.len]
+                    invoke interop.lookup_mod_member
+                    if r0 ~= 0 then
+                        a0 := r0
+                        invoke sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_STRUCT then
+                            s_res:32 = mem32[r0 + defs.Sym.type_id]
+                            goto .store
+                        end
+                    end
+                    a0 := s_line
+                    addr.near @a1, m_unk_type
+                    invoke sys.diag_err
+                    s_res = 0
+                    goto .store
+                end
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
                 invoke resolve_prim_name
@@ -3069,6 +3124,14 @@ check_expr:
                         mem32[s_np + defs.AstNode.d] = r0:32
                         a0 := r0
                         invoke sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 ~= defs.SYMK_IMPORT_FUNC then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_unk_member
+                            invoke sys.diag_err
+                            s_res = 0
+                            goto .store
+                        end
                         mem64[stack + frame.tmp1] = r0
                     elseif t0 == defs.SYMK_STRUCT then
                         goto .qual_method
@@ -4703,6 +4766,48 @@ p1a_list:
         ret
     end
 
+// p1_imports_list(head_id: arg0): load imported .asm modules (structs + functions) before p1b_list
+p1_imports_list:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_cur @ abi.s0, s_np @ abi.s1, s_kind @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_cur := a0
+        .loop:
+            if s_cur == 0 then
+                goto .ret
+            end
+            a0 := s_cur
+            invoke node_ptr
+            s_np := r0
+            s_kind:32 = mem32[s_np + defs.AstNode.kind]
+            if s_kind == defs.NK_REGION_DECL then
+                a0:32 = mem32[s_np + defs.AstNode.a]
+                invoke p1_imports_list
+            elseif s_kind == defs.NK_CONST_IF then
+                t0 = mem64[s_np + defs.AstNode.val]
+                if t0 == 1 then
+                    a0:32 = mem32[s_np + defs.AstNode.b]
+                    invoke p1_imports_list
+                elseif t0 == 2 then
+                    a0:32 = mem32[s_np + defs.AstNode.c]
+                    invoke p1_imports_list
+                end
+            elseif s_kind == defs.NK_IMPORT_DECL then
+                a1:32 = mem32[s_np + defs.AstNode.d]
+                if a1 ~= 0 then
+                    a0 := s_cur
+                    invoke interop.load_import
+                end
+            end
+            s_cur:32 = mem32[s_np + defs.AstNode.next]
+            goto .loop
+        .ret:
+        end
+        ret
+    end
+
 // p1b_list(head_id: arg0): compute layout=c field offsets, align, and size for every struct
 p1b_list:
     do
@@ -5109,11 +5214,7 @@ p1c_list:
                     invoke p1c_list
                 end
             elseif s_kind == defs.NK_IMPORT_DECL then
-                a1:32 = mem32[s_np + defs.AstNode.d]
-                if a1 ~= 0 then
-                    a0 := s_cur
-                    invoke interop.load_import
-                end
+                // Already loaded by p1_imports_list before p1b_list
             elseif s_kind == defs.NK_EMIT_DECL then
                 a0 = mem64[s_np + defs.AstNode.ptr]
                 a1 = mem64[s_np + defs.AstNode.len]
@@ -5394,6 +5495,8 @@ check_module:
 
             a0 := s_head
             invoke p1a_list
+            a0 := s_head
+            invoke p1_imports_list
             a0 := s_head
             invoke p1b_list
             a0 := s_head

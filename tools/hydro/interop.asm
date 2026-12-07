@@ -40,7 +40,7 @@ end
 contract try_open_import
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
     stack_net 0
 end
 
@@ -52,9 +52,36 @@ contract lookup_mod_member
 end
 
 contract parse_sig_type
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract lookup_asm_const
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract parse_asm_int
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract parse_asm_field_type
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract scan_asm_structs
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
@@ -87,7 +114,10 @@ end
 
 s_hydro_pfx:      byte "hydro:", 0
 s_function_kw:    byte "function", 0
+s_struct_kw:      byte "struct", 0
+s_layout_kw:      byte "layout", 0
 s_const_kw:       byte "const", 0
+s_std_pfx:        byte "std/", 0
 s_dotdot:         byte "../", 0
 s_contract_kw:    byte "contract", 0
 s_end_kw:         byte "end", 0
@@ -209,16 +239,18 @@ copy_bytes:
 // ---- Deterministic Path Resolution ----
 
 // try_open_import(path_ptr: arg0, path_len: arg1) -> (buf: ret0, len: ret1)
-// Order:
-//   1. Literal / CWD-relative path
-//   2. Relative to input .hydro directory, then walking up parent directories of src_path
-//   3. ../<path>, ../../<path>, ../../../<path> relative to CWD
+// Deterministic precedence:
+//   1. Exact absolute path (starts with '/')
+//   2. If path starts with "std/" (rejecting '..' traversal): <std_dir>/<rest>
+//   3. Input source file directory (<src_dir>/<path>)
+//   4. Explicit -I/--include directories in CLI order (<inc_dirs[i]>/<path>)
+//   5. Literal CWD (<path>) + ancestor fallback (src_path parents, ../.. from CWD)
 try_open_import:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_ptr @ abi.s0, s_len @ abi.s1, s_buf @ abi.s2, s_src @ abi.s3, s_idx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pbuf: u8[512]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pbuf: u8[1024], src_slash: u64, inc_cnt: u64), align 16
             s_ptr := a0
             s_len := a1
             addr_stack @s_buf, frame.pbuf
@@ -228,13 +260,205 @@ try_open_import:
                 r1 = 0
                 goto .ret
             end
-            if s_len >=u 500 then
+            if s_len >=u 1000 then
                 r0 = 0
                 r1 = 0
                 goto .ret
             end
 
-            // 1. Literal / CWD path
+            // 1. Exact absolute path (starts with '/')
+            t0 = mem8[s_ptr]
+            if t0 == '/' then
+                a0 := s_buf
+                a1 := s_ptr
+                a2 := s_len
+                invoke copy_bytes
+                t0 = 0
+                mem8[r0] = t0
+                a0 := s_buf
+                invoke sys.read_file
+                goto .ret
+            end
+
+            // 2. If path starts with "std/", reject '..' traversal and probe <std_dir>/<rest>
+            if s_len >=u 4 then
+                a0 := s_ptr
+                a1 = 4
+                addr.near @a2, s_std_pfx
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    // Reject any '..' path component after "std/"
+                    s_idx = 4
+                .chk_dotdot:
+                    if s_idx >=u s_len then
+                        goto .std_ok
+                    end
+                    t0 = mem8[s_ptr + s_idx]
+                    if t0 == '.' then
+                        t1 := s_idx
+                        t1 += 1
+                        if t1 <u s_len then
+                            t0 = mem8[s_ptr + t1]
+                            if t0 == '.' then
+                                t1 += 1
+                                if t1 == s_len then
+                                    r0 = 0
+                                    r1 = 0
+                                    goto .ret
+                                end
+                                t0 = mem8[s_ptr + t1]
+                                if t0 == '/' then
+                                    r0 = 0
+                                    r1 = 0
+                                    goto .ret
+                                end
+                            end
+                        end
+                    end
+                    // Advance to next '/' component
+                    while s_idx <u s_len do
+                        t0 = mem8[s_ptr + s_idx]
+                        s_idx += 1
+                        if t0 == '/' then
+                            break
+                        end
+                    end
+                    goto .chk_dotdot
+
+                .std_ok:
+                    s_src = mem64[state + defs.State.std_dir]
+                    if s_src ~= 0 then
+                        a0 := s_src
+                        invoke sys.strlen
+                        s_idx := r0
+                        t0 := s_idx
+                        t0 += s_len
+                        if t0 <u 1020 then
+                            a0 := s_buf
+                            a1 := s_src
+                            a2 := s_idx
+                            invoke copy_bytes
+                            s_src := r0
+                            if s_idx ~= 0 then
+                                t0 = mem8[s_src - 1]
+                                if t0 ~= '/' then
+                                    t0 = '/'
+                                    mem8[s_src] = t0
+                                    s_src += 1
+                                end
+                            end
+                            a0 := s_src
+                            a1 := s_ptr
+                            a1 += 4
+                            a2 := s_len
+                            a2 -= 4
+                            invoke copy_bytes
+                            t0 = 0
+                            mem8[r0] = t0
+                            a0 := s_buf
+                            invoke sys.read_file
+                            if r0 ~= 0 then
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+            end
+
+            // 3. Input source file directory (<src_dir>/<path>)
+            t0 = 0
+            mem64[stack + frame.src_slash] = t0
+            s_src = mem64[state + defs.State.src_path]
+            if s_src ~= 0 then
+                a0 := s_src
+                invoke sys.strlen
+                s_idx := r0
+            .find_src_dir:
+                if s_idx == 0 then
+                    goto .try_inc
+                end
+                s_idx -= 1
+                t0 = mem8[s_src + s_idx]
+                if t0 == '/' then
+                    mem64[stack + frame.src_slash] = s_idx
+                    t1 := s_idx
+                    t1 += 1
+                    t1 += s_len
+                    if t1 <u 1023 then
+                        a0 := s_buf
+                        a1 := s_src
+                        a2 := s_idx
+                        a2 += 1
+                        invoke copy_bytes
+                        a0 := r0
+                        a1 := s_ptr
+                        a2 := s_len
+                        invoke copy_bytes
+                        t0 = 0
+                        mem8[r0] = t0
+                        a0 := s_buf
+                        invoke sys.read_file
+                        if r0 ~= 0 then
+                            goto .ret
+                        end
+                    end
+                    goto .try_inc
+                end
+                goto .find_src_dir
+            end
+
+            // 4. Explicit -I/--include directories in CLI order
+        .try_inc:
+            t0 = mem64[state + defs.State.inc_len]
+            mem64[stack + frame.inc_cnt] = t0
+            s_idx = 0
+        .inc_loop:
+            t0 = mem64[stack + frame.inc_cnt]
+            if s_idx >=u t0 then
+                goto .try_cwd
+            end
+            t1 := s_idx
+            t1 <<= 3
+            t1 += defs.State.inc_dirs
+            s_src = mem64[state + t1]
+            if s_src ~= 0 then
+                a0 := s_src
+                invoke sys.strlen
+                t0 := r0
+                t1 := t0
+                t1 += s_len
+                if t1 <u 1020 then
+                    a0 := s_buf
+                    a1 := s_src
+                    a2 := t0
+                    invoke copy_bytes
+                    s_src := r0
+                    if s_src >u s_buf then
+                        t1 = mem8[s_src - 1]
+                        if t1 ~= '/' then
+                            t1 = '/'
+                            mem8[s_src] = t1
+                            s_src += 1
+                        end
+                    end
+                    a0 := s_src
+                    a1 := s_ptr
+                    a2 := s_len
+                    invoke copy_bytes
+                    t0 = 0
+                    mem8[r0] = t0
+                    a0 := s_buf
+                    invoke sys.read_file
+                    if r0 ~= 0 then
+                        goto .ret
+                    end
+                end
+            end
+            s_idx += 1
+            goto .inc_loop
+
+            // 5a. Literal CWD (<path>)
+        .try_cwd:
             a0 := s_buf
             a1 := s_ptr
             a2 := s_len
@@ -247,12 +471,10 @@ try_open_import:
                 goto .ret
             end
 
-            // 2. Relative to src_path dir and its ancestor dirs
+            // 5b. Ancestor directories of src_path (above immediate dir)
             s_src = mem64[state + defs.State.src_path]
+            s_idx = mem64[stack + frame.src_slash]
             if s_src ~= 0 then
-                a0 := s_src
-                invoke sys.strlen
-                s_idx := r0
             .dir_loop:
                 if s_idx == 0 then
                     goto .try_up
@@ -263,7 +485,7 @@ try_open_import:
                     t1 := s_idx
                     t1 += 1
                     t1 += s_len
-                    if t1 <u 511 then
+                    if t1 <u 1023 then
                         a0 := s_buf
                         a1 := s_src
                         a2 := s_idx
@@ -285,7 +507,7 @@ try_open_import:
                 goto .dir_loop
             end
 
-            // 3. Try ../, ../../, ../../../ from CWD
+            // 5c. Try ../, ../../, ../../../ from CWD
         .try_up:
             s_idx = 1
         .up_loop:
@@ -298,7 +520,7 @@ try_open_import:
             t0 <<= 1
             t0 += s_idx
             t0 += s_len
-            if t0 <u 511 then
+            if t0 <u 1023 then
                 s_src := s_buf
                 t1 := s_idx
                 while t1 ~= 0 do
@@ -367,16 +589,17 @@ lookup_mod_member:
 
 // ---- Signature Type Parser ----
 
-// parse_sig_type(p: arg0, end_p: arg1, line: arg2, allow_opaque: arg3) -> (tid: ret0, new_p: ret1)
+// parse_sig_type(p: arg0, end_p: arg1, line: arg2, allow_opaque: arg3, mod_sym: arg4) -> (tid: ret0, new_p: ret1)
 parse_sig_type:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_p @ abi.s0, s_end @ abi.s1, s_line @ abi.s2, s_const @ abi.s3, s_start @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(allow_op: u64, mod_sym: u64), align 16
             s_end := a1
             s_line := a2
             mem64[stack + frame.allow_op] = a3
+            mem64[stack + frame.mod_sym] = a4
             invoke skip_ws
             s_p := r0
             if s_p >=u s_end then
@@ -423,6 +646,7 @@ parse_sig_type:
                 a1 := s_end
                 a2 := s_line
                 a3 = 1
+                a4 = mem64[stack + frame.mod_sym]
                 invoke parse_sig_type
                 s_p := r1
                 if r0 == 0 then
@@ -438,7 +662,7 @@ parse_sig_type:
                 goto .ret
             end
 
-            // Named type (primitive or declared struct)
+            // Named type (primitive, module struct, or declared Hydro struct)
             a0 := t0
             invoke is_ident_start
             if r0 == 0 then
@@ -468,6 +692,24 @@ parse_sig_type:
             if r0 ~= 0 then
                 r1 := s_p
                 goto .ret
+            end
+
+            // Look up imported struct in the same .asm module first
+            a0 = mem64[stack + frame.mod_sym]
+            if a0 ~= 0 then
+                a1 := s_start
+                a2 := s_const
+                invoke lookup_mod_member
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_STRUCT then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                        r1 := s_p
+                        goto .ret
+                    end
+                end
             end
 
             a0 := s_start
@@ -693,6 +935,7 @@ parse_hydro_line:
             a1 := s_end
             a2 := s_line
             a3 = 0
+            a4 := s_mod
             invoke parse_sig_type
             s_p := r1
             if r0 == 0 then
@@ -786,6 +1029,7 @@ parse_hydro_line:
                         a1 := s_end
                         a2 := s_line
                         a3 = 0
+                        a4 := s_mod
                         invoke parse_sig_type
                         s_p := r1
                         if r0 == 0 then
@@ -804,6 +1048,7 @@ parse_hydro_line:
                                 a1 := s_end
                                 a2 := s_line
                                 a3 = 0
+                                a4 := s_mod
                                 invoke parse_sig_type
                                 s_p := r1
                                 if r0 == 0 then
@@ -828,6 +1073,7 @@ parse_hydro_line:
                         a1 := s_end
                         a2 := s_line
                         a3 = 0
+                        a4 := s_mod
                         invoke parse_sig_type
                         s_p := r1
                         if r0 == 0 then
@@ -1204,12 +1450,16 @@ scan_contract_clobbers:
                 a0 := s_mod
                 invoke lookup_mod_member
                 if r0 ~= 0 then
-                    mem64[stack + frame.cur_sym] = r0
-                    a0 := r0
+                    s_p := r0
+                    a0 := s_p
                     invoke sema.sym_ptr
-                    t0 = mem64[r0 + defs.Sym.aux]
-                    t0 |= 1
-                    mem64[r0 + defs.Sym.aux] = t0
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_IMPORT_FUNC then
+                        mem64[stack + frame.cur_sym] = s_p
+                        t0 = mem64[r0 + defs.Sym.aux]
+                        t0 |= 1
+                        mem64[r0 + defs.Sym.aux] = t0
+                    end
                 end
                 goto .line_loop
             end
@@ -1295,16 +1545,928 @@ scan_contract_clobbers:
             while s_p ~= 0 do
                 a0 := s_p
                 invoke sema.sym_ptr
-                t0 = mem64[r0 + defs.Sym.aux]
-                if t0 == 1 then
-                    t1:32 = mem32[r0 + defs.Sym.flags]
-                    t1 &= ~defs.SFLG_WIDE_CLOBBERS
-                    mem32[r0 + defs.Sym.flags] = t1:32
+                t0:32 = mem32[r0 + defs.Sym.kind]
+                if t0 == defs.SYMK_IMPORT_FUNC then
+                    t0 = mem64[r0 + defs.Sym.aux]
+                    if t0 == 1 then
+                        t1:32 = mem32[r0 + defs.Sym.flags]
+                        t1 &= ~defs.SFLG_WIDE_CLOBBERS
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
+                    t0 = 0
+                    mem64[r0 + defs.Sym.aux] = t0
                 end
-                t0 = 0
-                mem64[r0 + defs.Sym.aux] = t0
                 s_p:32 = mem32[r0 + defs.Sym.next_field]
             end
+        end
+        ret
+    end
+
+// ---- Imported .asm Constant & Struct Scanner (Issue #54) ----
+
+MAX_ASM_CONSTS = 256
+
+// lookup_asm_const(ctbl: arg0, ptr: arg1, len: arg2) -> (val: ret0, found: ret1)
+// ctbl layout: [0] = cnt (u64), [8 + i*24 + 0] = name_ptr, [+8] = name_len, [+16] = val
+lookup_asm_const:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_tbl @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2, s_cnt @ abi.s3, s_idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_tbl := a0
+            s_ptr := a1
+            s_len := a2
+            s_cnt = mem64[s_tbl]
+            s_idx = 0
+        .loop:
+            if s_idx >=u s_cnt then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            // ent = s_tbl + 8 + s_idx * 24
+            t0 := s_idx
+            t0 <<= 1
+            t0 += s_idx
+            t0 <<= 3
+            t0 += 8
+            t0 += s_tbl
+            a0 := s_ptr
+            a1 := s_len
+            a2 = mem64[t0]
+            a3 = mem64[t0 + 8]
+            invoke sys.streq_slice
+            if r0 ~= 0 then
+                t0 := s_idx
+                t0 <<= 1
+                t0 += s_idx
+                t0 <<= 3
+                t0 += 8
+                t0 += s_tbl
+                r0 = mem64[t0 + 16]
+                r1 = 1
+                goto .ret
+            end
+            s_idx += 1
+            goto .loop
+        .ret:
+        end
+        ret
+    end
+
+// parse_asm_int(p: arg0, end_p: arg1, ctbl: arg2) -> (val: ret0, ok: ret1)
+parse_asm_int:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_p @ abi.s0, s_end @ abi.s1, s_tbl @ abi.s2, s_val @ abi.s3, s_neg @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(start_p: u64), align 16
+            s_end := a1
+            s_tbl := a2
+            invoke skip_ws
+            s_p := r0
+            if s_p >=u s_end then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+
+            s_neg = 0
+            t0 = mem8[s_p]
+            if t0 == '-' then
+                s_neg = 1
+                s_p += 1
+                a0 := s_p
+                a1 := s_end
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_end then
+                    r0 = 0
+                    r1 = 0
+                    goto .ret
+                end
+                t0 = mem8[s_p]
+            end
+
+            // Integer literal (decimal or 0x hex)
+            if t0 >=u '0' then
+                if t0 <=u '9' then
+                    s_val = 0
+                    // Check 0x / 0X
+                    if t0 == '0' then
+                        t1 := s_p
+                        t1 += 1
+                        if t1 <u s_end then
+                            t1 = mem8[t1]
+                            if t1 == 'x' then
+                                goto .hex
+                            end
+                            if t1 == 'X' then
+                                goto .hex
+                            end
+                        end
+                    end
+                    // Decimal digits
+                    while s_p <u s_end do
+                        t0 = mem8[s_p]
+                        if t0 == '_' then
+                            s_p += 1
+                            continue
+                        end
+                        if t0 <u '0' then
+                            break
+                        end
+                        if t0 >u '9' then
+                            break
+                        end
+                        t1 := s_val
+                        t1 <<= 3
+                        s_val <<= 1
+                        s_val += t1
+                        t0 -= '0'
+                        s_val += t0
+                        s_p += 1
+                    end
+                    goto .check_trail
+
+                .hex:
+                    s_p += 2
+                    if s_p >=u s_end then
+                        r0 = 0
+                        r1 = 0
+                        goto .ret
+                    end
+                    t1 = 0
+                    while s_p <u s_end do
+                        t0 = mem8[s_p]
+                        if t0 == '_' then
+                            s_p += 1
+                            continue
+                        end
+                        if t0 >=u '0' then
+                            if t0 <=u '9' then
+                                s_val <<= 4
+                                t0 -= '0'
+                                s_val |= t0
+                                t1 = 1
+                                s_p += 1
+                                continue
+                            end
+                        end
+                        if t0 >=u 'a' then
+                            if t0 <=u 'f' then
+                                s_val <<= 4
+                                t0 -= 'a'
+                                t0 += 10
+                                s_val |= t0
+                                t1 = 1
+                                s_p += 1
+                                continue
+                            end
+                        end
+                        if t0 >=u 'A' then
+                            if t0 <=u 'F' then
+                                s_val <<= 4
+                                t0 -= 'A'
+                                t0 += 10
+                                s_val |= t0
+                                t1 = 1
+                                s_p += 1
+                                continue
+                            end
+                        end
+                        break
+                    end
+                    if t1 == 0 then
+                        r0 = 0
+                        r1 = 0
+                        goto .ret
+                    end
+                    goto .check_trail
+                end
+            end
+
+            // Identifier constant reference
+            a0 := t0
+            invoke is_ident_start
+            if r0 == 0 then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            mem64[stack + frame.start_p] = s_p
+            s_p += 1
+            while s_p <u s_end do
+                a0 = mem8[s_p]
+                invoke is_ident_cont
+                if r0 == 0 then
+                    break
+                end
+                s_p += 1
+            end
+            a0 := s_tbl
+            a1 = mem64[stack + frame.start_p]
+            a2 := s_p
+            a2 -= a1
+            invoke lookup_asm_const
+            if r1 == 0 then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            s_val := r0
+
+        .check_trail:
+            a0 := s_p
+            a1 := s_end
+            invoke skip_ws
+            if r0 ~= s_end then
+                r0 = 0
+                r1 = 0
+                goto .ret
+            end
+            if s_neg ~= 0 then
+                s_val = -s_val
+            end
+            r0 := s_val
+            r1 = 1
+        .ret:
+        end
+        ret
+    end
+
+// parse_asm_field_type(p: arg0, end_p: arg1, mod_sym: arg2, ctbl: arg3, line: arg4) -> tid: ret0
+parse_asm_field_type:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_p @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_tbl @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, is_const: u64, base_tid: u64, nlen: u64), align 16
+            s_end := a1
+            s_mod := a2
+            s_tbl := a3
+            mem64[stack + frame.line] = a4
+
+            invoke skip_ws
+            s_p := r0
+            if s_p >=u s_end then
+                r0 = 0
+                goto .ret
+            end
+
+            // Pointer type: *T or *const T
+            t0 = mem8[s_p]
+            if t0 == '*' then
+                s_p += 1
+                a0 := s_p
+                a1 := s_end
+                invoke skip_ws
+                s_p := r0
+                t0 = 0
+                mem64[stack + frame.is_const] = t0
+
+                // Optional `const`
+                t0 := s_p
+                t0 += 5
+                if t0 <=u s_end then
+                    a0 := s_p
+                    a1 = 5
+                    addr.near @a2, s_const_kw
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        t0 := s_p
+                        t0 += 5
+                        if t0 == s_end then
+                            t0 = 1
+                            mem64[stack + frame.is_const] = t0
+                            s_p += 5
+                        else
+                            a0 = mem8[t0]
+                            invoke is_ident_cont
+                            if r0 == 0 then
+                                t0 = 1
+                                mem64[stack + frame.is_const] = t0
+                                s_p += 5
+                            end
+                        end
+                    end
+                end
+
+                a0 := s_p
+                a1 := s_end
+                a2 := s_mod
+                a3 := s_tbl
+                a4 = mem64[stack + frame.line]
+                invoke parse_asm_field_type
+                if r0 == 0 then
+                    r0 = defs.TY_ID_U8
+                end
+                a0 := r0
+                a1 = mem64[stack + frame.is_const]
+                a2 = mem64[stack + frame.line]
+                invoke sema.intern_ptr_type
+                goto .ret
+            end
+
+            // Base named type (primitive or previously declared struct in this module)
+            a0 := t0
+            invoke is_ident_start
+            if r0 == 0 then
+                r0 = 0
+                goto .ret
+            end
+            s_tmp := s_p
+            s_p += 1
+            while s_p <u s_end do
+                a0 = mem8[s_p]
+                invoke is_ident_cont
+                if r0 == 0 then
+                    break
+                end
+                s_p += 1
+            end
+            t0 := s_p
+            t0 -= s_tmp
+            mem64[stack + frame.nlen] = t0
+
+            a0 := s_tmp
+            a1 := t0
+            invoke sema.resolve_prim_name
+            if r0 == 0 then
+                a0 := s_mod
+                a1 := s_tmp
+                a2 = mem64[stack + frame.nlen]
+                invoke lookup_mod_member
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_STRUCT then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                    else
+                        r0 = 0
+                    end
+                end
+            end
+            if r0 == 0 then
+                goto .ret
+            end
+            mem64[stack + frame.base_tid] = r0
+
+            // Optional fixed array suffix: [N] or [CONST_NAME]
+            a0 := s_p
+            a1 := s_end
+            invoke skip_ws
+            s_p := r0
+            if s_p <u s_end then
+                t0 = mem8[s_p]
+                if t0 == '[' then
+                    s_p += 1
+                    s_tmp := s_p
+                    while s_p <u s_end do
+                        t0 = mem8[s_p]
+                        if t0 == ']' then
+                            break
+                        end
+                        s_p += 1
+                    end
+                    if s_p >=u s_end then
+                        r0 = 0
+                        goto .ret
+                    end
+                    a0 := s_tmp
+                    a1 := s_p
+                    a2 := s_tbl
+                    invoke parse_asm_int
+                    if r1 == 0 then
+                        r0 = 0
+                        goto .ret
+                    end
+                    if r0 == 0 then
+                        goto .ret
+                    end
+                    a1 := r0
+                    a0 = mem64[stack + frame.base_tid]
+                    a2 = mem64[stack + frame.line]
+                    invoke sema.intern_array_type
+                    goto .ret
+                end
+            end
+
+            r0 = mem64[stack + frame.base_tid]
+        .ret:
+        end
+        ret
+    end
+
+// scan_asm_structs(buf: arg0, end_p: arg1, mod_sym: arg2, import_line: arg3)
+// Collects top-level integer constants and `struct <Name>[, layout=c] ... end` definitions
+// from an imported .asm module, registering SYMK_STRUCT entries onto mod_sym.val.
+scan_asm_structs:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(line: u64, ctbl: u64, in_st: u64, st_bad: u64, st_nptr: u64, st_nlen: u64, off: u64, maxal: u64, fcnt: u64, fhead: u64, ftail: u64, wstart: u64, wlen: u64, ftid: u64, fsize: u64, falign: u64, fsym: u64, stid: u64), align 16
+            s_cur := a0
+            s_end := a1
+            s_mod := a2
+            mem64[stack + frame.line] = a3
+
+            // Allocate local constant table (8 + 256*24 = 6152 bytes)
+            a0 = 6152
+            invoke sys.alloc
+            mem64[stack + frame.ctbl] = r0
+            t0 = 0
+            mem64[r0] = t0
+            mem64[stack + frame.in_st] = t0
+
+        .line_loop:
+            if s_cur >=u s_end then
+                goto .ret
+            end
+            s_p := s_cur
+            while s_cur <u s_end do
+                t0 = mem8[s_cur]
+                if t0 == 10 then
+                    break
+                end
+                s_cur += 1
+            end
+            s_lend := s_cur
+            if s_cur <u s_end then
+                s_cur += 1
+            end
+            if s_lend >u s_p then
+                t0 = mem8[s_lend - 1]
+                if t0 == 13 then
+                    s_lend -= 1
+                end
+            end
+
+            // Strip trailing '//' comment
+            t0 := s_p
+            while t0 <u s_lend do
+                t1 = mem8[t0]
+                if t1 == '/' then
+                    t1 := t0
+                    t1 += 1
+                    if t1 <u s_lend then
+                        t1 = mem8[t1]
+                        if t1 == '/' then
+                            s_lend := t0
+                            break
+                        end
+                    end
+                end
+                t0 += 1
+            end
+
+            // Trim leading ws
+            a0 := s_p
+            a1 := s_lend
+            invoke skip_ws
+            s_p := r0
+            if s_p >=u s_lend then
+                goto .line_loop
+            end
+
+            // Trim trailing ws
+            while s_lend >u s_p do
+                t0 = mem8[s_lend - 1]
+                if t0 == ' ' then
+                    s_lend -= 1
+                elseif t0 == 9 then
+                    s_lend -= 1
+                else
+                    break
+                end
+            end
+
+            t0 = mem64[stack + frame.in_st]
+            if t0 ~= 0 then
+                // Inside struct body: check for `end`
+                mem64[stack + frame.wstart] = s_p
+                t0 := s_p
+                while t0 <u s_lend do
+                    t1 = mem8[t0]
+                    if t1 == ' ' then
+                        break
+                    end
+                    if t1 == 9 then
+                        break
+                    end
+                    t0 += 1
+                end
+                a0 = mem64[stack + frame.wstart]
+                a1 := t0
+                a1 -= a0
+                addr.near @a2, s_end_kw
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem64[stack + frame.in_st]
+                    t1 = mem64[stack + frame.st_bad]
+                    if t0 == 1 then
+                        if t1 == 0 then
+                            // Finalize struct TypeDesc and SYMK_STRUCT
+                            t0 = mem64[stack + frame.off]
+                            t1 = mem64[stack + frame.maxal]
+                            t1 -= 1
+                            t0 += t1
+                            t1 = ~t1
+                            t0 &= t1
+                            a1 := t0
+                            a0 = defs.TY_STRUCT
+                            a2 = mem64[stack + frame.maxal]
+                            a3 = mem64[stack + frame.line]
+                            invoke sema.alloc_type
+                            mem64[stack + frame.stid] = r0
+
+                            a0 = defs.SYMK_STRUCT
+                            a1 = INTEROP_SCOPE_CLOSED
+                            a2 = mem64[stack + frame.st_nptr]
+                            a3 = mem64[stack + frame.st_nlen]
+                            a4 = mem64[stack + frame.line]
+                            invoke sema.alloc_sym
+                            mem64[stack + frame.fsym] = r0
+                            if r0 ~= 0 then
+                                t1 = mem64[stack + frame.stid]
+                                if t1 ~= 0 then
+                                    a0 := t1
+                                    invoke sema.type_ptr
+                                    t0 = mem64[stack + frame.fhead]
+                                    mem32[r0 + defs.TypeDesc.elem] = t0:32
+                                    t0 = mem64[stack + frame.fcnt]
+                                    mem32[r0 + defs.TypeDesc.count] = t0:32
+                                    t0 = mem64[stack + frame.fsym]
+                                    mem32[r0 + defs.TypeDesc.sym_id] = t0:32
+                                    t0 = mem64[stack + frame.st_nptr]
+                                    mem64[r0 + defs.TypeDesc.name_ptr] = t0
+
+                                    a0 = mem64[stack + frame.fsym]
+                                    invoke sema.sym_ptr
+                                    t0 = mem64[stack + frame.stid]
+                                    mem32[r0 + defs.Sym.type_id] = t0:32
+                                    mem32[r0 + defs.Sym.slot] = s_mod:32
+                                    s_p := r0
+
+                                    // Prepend SYMK_STRUCT onto mod_sym.val chain
+                                    a0 := s_mod
+                                    invoke sema.sym_ptr
+                                    t0 = mem64[r0 + defs.Sym.val]
+                                    mem32[s_p + defs.Sym.next_field] = t0:32
+                                    t1 = mem64[stack + frame.fsym]
+                                    mem64[r0 + defs.Sym.val] = t1
+                                end
+                            end
+                        end
+                    end
+                    t0 = 0
+                    mem64[stack + frame.in_st] = t0
+                    goto .line_loop
+                end
+
+                // If skipping a non-layout=c struct, ignore body lines
+                t0 = mem64[stack + frame.in_st]
+                if t0 ~= 1 then
+                    goto .line_loop
+                end
+                t0 = mem64[stack + frame.st_bad]
+                if t0 ~= 0 then
+                    goto .line_loop
+                end
+
+                // Parse struct field line: `<name> : <type>`
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    t0 = 1
+                    mem64[stack + frame.st_bad] = t0
+                    goto .line_loop
+                end
+                mem64[stack + frame.wstart] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.wstart]
+                t0 -= t1
+                mem64[stack + frame.wlen] = t0
+
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    t0 = 1
+                    mem64[stack + frame.st_bad] = t0
+                    goto .line_loop
+                end
+                t0 = mem8[s_p]
+                if t0 ~= ':' then
+                    t0 = 1
+                    mem64[stack + frame.st_bad] = t0
+                    goto .line_loop
+                end
+                s_p += 1
+
+                a0 := s_p
+                a1 := s_lend
+                a2 := s_mod
+                a3 = mem64[stack + frame.ctbl]
+                a4 = mem64[stack + frame.line]
+                invoke parse_asm_field_type
+                if r0 == 0 then
+                    t0 = 1
+                    mem64[stack + frame.st_bad] = t0
+                    goto .line_loop
+                end
+                mem64[stack + frame.ftid] = r0
+
+                a0 := r0
+                invoke sema.type_ptr
+                t0:32 = mem32[r0 + defs.TypeDesc.size]
+                mem64[stack + frame.fsize] = t0
+                t1:32 = mem32[r0 + defs.TypeDesc.align]
+                if t1 == 0 then
+                    t1 = 1
+                end
+                mem64[stack + frame.falign] = t1
+
+                // Align off up to falign
+                t0 = mem64[stack + frame.off]
+                t1 -= 1
+                t0 += t1
+                t1 = ~t1
+                t0 &= t1
+                mem64[stack + frame.off] = t0
+
+                // Allocate SYMK_FIELD
+                a0 = defs.SYMK_FIELD
+                a1 = INTEROP_SCOPE_CLOSED
+                a2 = mem64[stack + frame.wstart]
+                a3 = mem64[stack + frame.wlen]
+                a4 = mem64[stack + frame.line]
+                invoke sema.alloc_sym
+                mem64[stack + frame.fsym] = r0
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0 = mem64[stack + frame.ftid]
+                    mem32[r0 + defs.Sym.type_id] = t0:32
+                    t0 = mem64[stack + frame.off]
+                    mem32[r0 + defs.Sym.slot] = t0:32
+                    t0 = mem64[stack + frame.fsize]
+                    mem64[r0 + defs.Sym.aux] = t0
+                    t0 = mem64[stack + frame.fhead]
+                    if t0 == 0 then
+                        t1 = mem64[stack + frame.fsym]
+                        mem64[stack + frame.fhead] = t1
+                        mem64[stack + frame.ftail] = t1
+                    else
+                        a0 = mem64[stack + frame.ftail]
+                        invoke sema.sym_ptr
+                        t1 = mem64[stack + frame.fsym]
+                        mem32[r0 + defs.Sym.next_field] = t1:32
+                        mem64[stack + frame.ftail] = t1
+                    end
+                end
+
+                // Advance off, update maxal & fcnt
+                t0 = mem64[stack + frame.off]
+                t1 = mem64[stack + frame.fsize]
+                t0 += t1
+                mem64[stack + frame.off] = t0
+                t0 = mem64[stack + frame.falign]
+                t1 = mem64[stack + frame.maxal]
+                if t0 >u t1 then
+                    mem64[stack + frame.maxal] = t0
+                end
+                t0 = mem64[stack + frame.fcnt]
+                t0 += 1
+                mem64[stack + frame.fcnt] = t0
+                goto .line_loop
+            end
+
+            // Outside struct: scan first identifier token
+            a0 = mem8[s_p]
+            invoke is_ident_start
+            if r0 == 0 then
+                goto .line_loop
+            end
+            mem64[stack + frame.wstart] = s_p
+            s_p += 1
+            while s_p <u s_lend do
+                a0 = mem8[s_p]
+                invoke is_ident_cont
+                if r0 == 0 then
+                    break
+                end
+                s_p += 1
+            end
+            t0 := s_p
+            t1 = mem64[stack + frame.wstart]
+            t0 -= t1
+            mem64[stack + frame.wlen] = t0
+
+            // Case 1: `struct <Name> [, layout=c]`
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_struct_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                // Must be followed by whitespace and identifier
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                t0 = mem8[s_p]
+                if t0 ~= ' ' then
+                    if t0 ~= 9 then
+                        goto .line_loop
+                    end
+                end
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    goto .line_loop
+                end
+                mem64[stack + frame.st_nptr] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.st_nptr]
+                t0 -= t1
+                mem64[stack + frame.st_nlen] = t0
+
+                // Check optional `, layout=c`
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p <u s_lend then
+                    t0 = mem8[s_p]
+                    if t0 ~= ',' then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    s_p += 1
+                    a0 := s_p
+                    a1 := s_lend
+                    invoke skip_ws
+                    s_p := r0
+                    // Match `layout`
+                    t0 := s_p
+                    t0 += 6
+                    if t0 >u s_lend then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    a0 := s_p
+                    a1 = 6
+                    addr.near @a2, s_layout_kw
+                    invoke sys.streq_cstr
+                    if r0 == 0 then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    s_p += 6
+                    a0 := s_p
+                    a1 := s_lend
+                    invoke skip_ws
+                    s_p := r0
+                    if s_p >=u s_lend then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    t0 = mem8[s_p]
+                    if t0 ~= '=' then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    s_p += 1
+                    a0 := s_p
+                    a1 := s_lend
+                    invoke skip_ws
+                    s_p := r0
+                    if s_p >=u s_lend then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    t0 = mem8[s_p]
+                    if t0 ~= 'c' then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                    s_p += 1
+                    if s_p ~= s_lend then
+                        t0 = 2
+                        mem64[stack + frame.in_st] = t0
+                        goto .line_loop
+                    end
+                end
+
+                // Check if struct name already registered in this module
+                a0 := s_mod
+                a1 = mem64[stack + frame.st_nptr]
+                a2 = mem64[stack + frame.st_nlen]
+                invoke lookup_mod_member
+                if r0 ~= 0 then
+                    t0 = 2
+                    mem64[stack + frame.in_st] = t0
+                    goto .line_loop
+                end
+
+                t0 = 1
+                mem64[stack + frame.in_st] = t0
+                mem64[stack + frame.maxal] = t0
+                t0 = 0
+                mem64[stack + frame.st_bad] = t0
+                mem64[stack + frame.off] = t0
+                mem64[stack + frame.fcnt] = t0
+                mem64[stack + frame.fhead] = t0
+                mem64[stack + frame.ftail] = t0
+                goto .line_loop
+            end
+
+            // Case 2: Top-level constant `<IDENT> = <int_or_const>`
+            a0 := s_p
+            a1 := s_lend
+            invoke skip_ws
+            s_p := r0
+            if s_p >=u s_lend then
+                goto .line_loop
+            end
+            t0 = mem8[s_p]
+            if t0 ~= '=' then
+                goto .line_loop
+            end
+            t0 := s_p
+            t0 += 1
+            if t0 <u s_lend then
+                t1 = mem8[t0]
+                if t1 == '=' then
+                    goto .line_loop
+                end
+            end
+            s_p += 1
+            a0 := s_p
+            a1 := s_lend
+            a2 = mem64[stack + frame.ctbl]
+            invoke parse_asm_int
+            if r1 ~= 0 then
+                t0 = mem64[stack + frame.ctbl]
+                t1 = mem64[t0]
+                if t1 <u MAX_ASM_CONSTS then
+                    // Store at ctbl + 8 + t1 * 24
+                    s_p := t1
+                    s_p <<= 1
+                    s_p += t1
+                    s_p <<= 3
+                    s_p += 8
+                    s_p += t0
+                    mem64[s_p + 16] = r0
+                    a0 = mem64[stack + frame.wstart]
+                    mem64[s_p] = a0
+                    a0 = mem64[stack + frame.wlen]
+                    mem64[s_p + 8] = a0
+                    t1 += 1
+                    mem64[t0] = t1
+                end
+            end
+            goto .line_loop
+        .ret:
         end
         ret
     end
@@ -1337,6 +2499,14 @@ load_import:
             s_end := r0
             s_end += r1
 
+            // Pass 1: Scan top-level constants and C-layout struct declarations
+            a0 := s_cur
+            a1 := s_end
+            a2 := s_mod
+            a3 := s_line
+            invoke scan_asm_structs
+
+            // Pass 2: Scan `// hydro: function` signatures (can reference module structs!)
         .line_loop:
             if s_cur >=u s_end then
                 goto .scan_contracts
