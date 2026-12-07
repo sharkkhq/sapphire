@@ -326,6 +326,95 @@ echo "$CUSTOM_LINE" | grep -q ' 32$'
 echo "PASS: Region flags never inferred from names; arbitrary region names & alignments honored!"
 
 # ----------------------------------------------------------------------------
+# 3B. Implicit SHF_ALLOC for exec and nobits regions without explicit alloc (Issue #55)
+# ----------------------------------------------------------------------------
+cat > "$TMP/implicit_alloc.asm" << 'EOF'
+export impl_exec_fn, function
+export impl_bump_bss, function
+
+region custom_exec, exec, align=16
+impl_exec_fn:
+	mov x0, 42
+	ret
+end
+
+region bss_impl, write, nobits, align=16
+impl_bss_slot:
+	fill 128
+end
+
+region write_only, write, align=8
+	qword 7
+end
+
+region plain_attrless
+	nop
+end
+
+region text, exec, align=16
+impl_bump_bss:
+	adrp x1, impl_bss_slot
+	add x1, x1, lo12(impl_bss_slot)
+	ldr x2, [x1]
+	add x2, x2, x0
+	str x2, [x1]
+	mov x0, x2
+	ret
+end
+EOF
+
+cat > "$TMP/implicit_alloc_driver.c" << 'EOF'
+#include <stdint.h>
+#include <stdio.h>
+
+extern uint64_t impl_exec_fn(void);
+extern uint64_t impl_bump_bss(uint64_t delta);
+
+int main(void) {
+    if (impl_exec_fn() != 42) {
+        fprintf(stderr, "FAIL impl_exec_fn\n");
+        return 1;
+    }
+    uint64_t a = impl_bump_bss(19);
+    uint64_t b = impl_bump_bss(23);
+    if (a != 19 || b != 42) {
+        fprintf(stderr, "FAIL impl_bump_bss: %llu %llu\n",
+                (unsigned long long)a, (unsigned long long)b);
+        return 1;
+    }
+    return 0;
+}
+EOF
+
+"$KYOGRE" build --target aarch64 --emit obj "$TMP/implicit_alloc.asm" -o "$TMP/implicit_alloc.o"
+IMPL_EXEC_LINE=$(readelf -SW "$TMP/implicit_alloc.o" | grep ' \.custom_exec ')
+echo "$IMPL_EXEC_LINE" | grep -q ' PROGBITS '
+echo "$IMPL_EXEC_LINE" | grep -q ' AX '
+
+IMPL_BSS_LINE=$(readelf -SW "$TMP/implicit_alloc.o" | grep ' \.bss_impl ')
+echo "$IMPL_BSS_LINE" | grep -q ' NOBITS '
+echo "$IMPL_BSS_LINE" | grep -q ' 000080 '
+echo "$IMPL_BSS_LINE" | grep -q ' WA '
+
+WRITE_ONLY_LINE=$(readelf -SW "$TMP/implicit_alloc.o" | grep ' \.write_only ')
+echo "$WRITE_ONLY_LINE" | grep -q ' W '
+if echo "$WRITE_ONLY_LINE" | grep -q ' WA '; then
+    echo "FAIL: write-only region unexpectedly got SHF_ALLOC! $WRITE_ONLY_LINE" >&2
+    exit 1
+fi
+
+PLAIN_LINE=$(readelf -SW "$TMP/implicit_alloc.o" | grep ' \.plain_attrless ')
+if echo "$PLAIN_LINE" | grep -qE ' (A|W|X|WA|AX|WX|WAX) '; then
+    echo "FAIL: attrless region unexpectedly got section flags! $PLAIN_LINE" >&2
+    exit 1
+fi
+
+# Verify linking and executing a binary whose region text, exec and bss_impl, write, nobits omit alloc
+$A64_CC -O2 "$TMP/implicit_alloc_driver.c" "$TMP/implicit_alloc.o" -o "$TMP/app_implicit_alloc"
+run_a64 "$TMP/app_implicit_alloc"
+echo "PASS: Implicit SHF_ALLOC for exec and nobits regions verified (headers + link/exec)!"
+
+# ----------------------------------------------------------------------------
 # 4. AArch64 Relocation Oracle Comparison against GNU as & LLVM clang
 # ----------------------------------------------------------------------------
 cat > "$TMP/a64_reloc_ky.asm" << 'EOF'

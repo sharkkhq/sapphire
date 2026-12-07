@@ -490,7 +490,8 @@ write_object:
                     end
                     sv4 = r0             // sh_name
 
-                    // Map explicit region attributes -> sh_flags (never infer from names!)
+                    // Map explicit region attributes -> sh_flags (never infer from names!).
+                    // In Kyogre region semantics, exec and nobits imply SHF_ALLOC (matching --emit gex).
                     t0 = mem64[sv3 + kyogre.RG_ATTRS]
                     t1 = 0              // sh_flags
                     t3 = t0
@@ -507,12 +508,14 @@ write_object:
                     t3 &= 4             // REG_ATTR_EXEC = 4
                     if t3 ~= 0 then
                         t1 |= SHF_EXECINSTR
+                        t1 |= SHF_ALLOC
                     end
                     t4 = SHT_PROGBITS
                     t3 = t0
                     t3 &= kyogre.REG_ATTR_NOBITS
                     if t3 ~= 0 then
                         t4 = SHT_NOBITS
+                        t1 |= SHF_ALLOC
                     end
 
                     // Append ElfSec
