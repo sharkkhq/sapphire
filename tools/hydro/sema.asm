@@ -4658,11 +4658,13 @@ p1a_list:
                         a1 &= defs.NFLG_EXTERN_C
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_C
+                            t1 |= defs.SFLG_WIDE_CLOBBERS
                         end
                         a1 := t0
                         a1 &= defs.NFLG_EXTERN_ASM
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_ASM
+                            t1 |= defs.SFLG_WIDE_CLOBBERS
                         end
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
@@ -4911,11 +4913,13 @@ p1b_list:
                         a1 &= defs.NFLG_EXTERN_C
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_C
+                            t1 |= defs.SFLG_WIDE_CLOBBERS
                         end
                         a1 := t0
                         a1 &= defs.NFLG_EXTERN_ASM
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_ASM
+                            t1 |= defs.SFLG_WIDE_CLOBBERS
                         end
                         mem32[s_tmp + defs.Sym.flags] = t1:32
                         // Link at head of owner_sym.val

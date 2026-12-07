@@ -64,6 +64,19 @@ contract parse_hydro_line
     stack_net 0
 end
 
+contract is_tight_clobber_tok
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract scan_contract_clobbers
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract load_import
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -76,6 +89,25 @@ s_hydro_pfx:      byte "hydro:", 0
 s_function_kw:    byte "function", 0
 s_const_kw:       byte "const", 0
 s_dotdot:         byte "../", 0
+s_contract_kw:    byte "contract", 0
+s_end_kw:         byte "end", 0
+s_clobbers_kw:    byte "clobbers", 0
+s_outputs_kw:     byte "outputs", 0
+s_none_tok:       byte "none", 0
+s_flags_tok:      byte "flags", 0
+s_abi_arg_pfx:    byte "abi.arg", 0
+s_abi_ret_pfx:    byte "abi.ret", 0
+s_abi_t_pfx:      byte "abi.t", 0
+s_x10_tok:        byte "x10", 0
+s_rax_tok:        byte "rax", 0
+s_rcx_tok:        byte "rcx", 0
+s_rdx_tok:        byte "rdx", 0
+s_rsi_tok:        byte "rsi", 0
+s_rdi_tok:        byte "rdi", 0
+s_r8_tok:         byte "r8", 0
+s_r9_tok:         byte "r9", 0
+s_r10_tok:        byte "r10", 0
+s_r11_tok:        byte "r11", 0
 
 m_import_open:    byte "cannot open imported .asm file", 0
 m_dup_import_sym: byte "duplicate imported function in module", 0
@@ -846,12 +878,15 @@ parse_hydro_line:
                 t0 = mem64[stack + frame.ret2]
                 mem32[r0 + defs.Sym.ret2_type_id] = t0:32
                 t0 = defs.SFLG_EXTERN_ASM
+                t0 |= defs.SFLG_WIDE_CLOBBERS
                 mem32[r0 + defs.Sym.flags] = t0:32
                 mem32[r0 + defs.Sym.slot] = s_mod:32
                 t0 = mem64[stack + frame.fn_nid]
                 mem32[r0 + defs.Sym.node_id] = t0:32
                 t0 = mem64[stack + frame.pidx]
                 mem64[r0 + defs.Sym.val] = t0
+                t0 = 0
+                mem64[r0 + defs.Sym.aux] = t0
 
                 // Prepend to mod_sym.val linked list
                 s_p := r0
@@ -872,6 +907,408 @@ parse_hydro_line:
         ret
     end
 
+// ---- Imported .asm Contract Clobber Tightness Scanner (Issue #48) ----
+
+// is_tight_clobber_tok(ptr: arg0, len: arg1) -> bool: ret0
+// Returns 1 iff token is within the tight portable GP clobber set:
+//   none, flags, abi.arg0..5, abi.ret0..1, abi.t0..1,
+//   x0..x5, x9, x10 (aapcs64), rax, rcx, rdx, rsi, rdi, r8..r11 (sysv_x64).
+is_tight_clobber_tok:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_ptr @ abi.s0, s_len @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_ptr := a0
+            s_len := a1
+
+            // x0..x5, x9 (2-char aapcs64 tight GP regs)
+            if s_len == 2 then
+                t0 = mem8[s_ptr]
+                if t0 == 'x' then
+                    t0 = mem8[s_ptr + 1]
+                    if t0 >=u '0' then
+                        if t0 <=u '5' then
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                    if t0 == '9' then
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
+
+            // abi.arg0..5 and abi.ret0..1 (8-char portable aliases)
+            if s_len == 8 then
+                a0 := s_ptr
+                a1 = 7
+                addr.near @a2, s_abi_arg_pfx
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem8[s_ptr + 7]
+                    if t0 >=u '0' then
+                        if t0 <=u '5' then
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                end
+                a0 := s_ptr
+                a1 = 7
+                addr.near @a2, s_abi_ret_pfx
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem8[s_ptr + 7]
+                    if t0 == '0' then
+                        r0 = 1
+                        goto .ret
+                    end
+                    if t0 == '1' then
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
+
+            // abi.t0..1 (6-char portable aliases)
+            if s_len == 6 then
+                a0 := s_ptr
+                a1 = 5
+                addr.near @a2, s_abi_t_pfx
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem8[s_ptr + 5]
+                    if t0 == '0' then
+                        r0 = 1
+                        goto .ret
+                    end
+                    if t0 == '1' then
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_none_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_flags_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_x10_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_rax_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_rcx_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_rdx_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_rsi_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_rdi_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_r8_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_r9_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_r10_tok
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                goto .ret
+            end
+
+            a0 := s_ptr
+            a1 := s_len
+            addr.near @a2, s_r11_tok
+            invoke sys.streq_cstr
+        .ret:
+        end
+        ret
+    end
+
+// scan_contract_clobbers(buf: arg0, end: arg1, mod_sym: arg2)
+scan_contract_clobbers:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_sym: u64, wstart: u64, wlen: u64, tstart: u64), align 16
+            s_cur := a0
+            s_end := a1
+            s_mod := a2
+            t0 = 0
+            mem64[stack + frame.cur_sym] = t0
+
+        .line_loop:
+            if s_cur >=u s_end then
+                goto .finalize
+            end
+            s_p := s_cur
+            while s_cur <u s_end do
+                t0 = mem8[s_cur]
+                if t0 == 10 then
+                    break
+                end
+                s_cur += 1
+            end
+            s_lend := s_cur
+            if s_cur <u s_end then
+                s_cur += 1
+            end
+            if s_lend >u s_p then
+                t0 = mem8[s_lend - 1]
+                if t0 == 13 then
+                    s_lend -= 1
+                end
+            end
+
+            // Strip trailing '//' comment from [s_p, s_lend)
+            t0 := s_p
+            while t0 <u s_lend do
+                t1 = mem8[t0]
+                if t1 == '/' then
+                    t1 := t0
+                    t1 += 1
+                    if t1 <u s_lend then
+                        t1 = mem8[t1]
+                        if t1 == '/' then
+                            s_lend := t0
+                            break
+                        end
+                    end
+                end
+                t0 += 1
+            end
+
+            // Skip leading whitespace
+            a0 := s_p
+            a1 := s_lend
+            invoke skip_ws
+            s_p := r0
+            if s_p >=u s_lend then
+                goto .line_loop
+            end
+
+            // Read first word
+            mem64[stack + frame.wstart] = s_p
+            while s_p <u s_lend do
+                t0 = mem8[s_p]
+                if t0 == ' ' then
+                    break
+                end
+                if t0 == 9 then
+                    break
+                end
+                s_p += 1
+            end
+            t0 := s_p
+            t1 = mem64[stack + frame.wstart]
+            t0 -= t1
+            mem64[stack + frame.wlen] = t0
+
+            t0 = mem64[stack + frame.cur_sym]
+            if t0 == 0 then
+                // Outside a tracked contract: check for `contract <name>`
+                a0 = mem64[stack + frame.wstart]
+                a1 = mem64[stack + frame.wlen]
+                addr.near @a2, s_contract_kw
+                invoke sys.streq_cstr
+                if r0 == 0 then
+                    goto .line_loop
+                end
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                mem64[stack + frame.wstart] = s_p
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                a1 = mem64[stack + frame.wstart]
+                a2 := s_p
+                a2 -= a1
+                if a2 == 0 then
+                    goto .line_loop
+                end
+                a0 := s_mod
+                invoke lookup_mod_member
+                if r0 ~= 0 then
+                    mem64[stack + frame.cur_sym] = r0
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0 = mem64[r0 + defs.Sym.aux]
+                    t0 |= 1
+                    mem64[r0 + defs.Sym.aux] = t0
+                end
+                goto .line_loop
+            end
+
+            // Inside a tracked contract: check for `end`, `clobbers`, or `outputs`
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_end_kw
+            invoke sys.streq_cstr
+            if r0 ~= 0 then
+                t0 = 0
+                mem64[stack + frame.cur_sym] = t0
+                goto .line_loop
+            end
+
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_clobbers_kw
+            invoke sys.streq_cstr
+            if r0 == 0 then
+                a0 = mem64[stack + frame.wstart]
+                a1 = mem64[stack + frame.wlen]
+                addr.near @a2, s_outputs_kw
+                invoke sys.streq_cstr
+                if r0 == 0 then
+                    goto .line_loop
+                end
+            end
+
+            // Parse comma-separated register/alias tokens on the rest of the line
+        .tok_loop:
+            a0 := s_p
+            a1 := s_lend
+            invoke skip_ws
+            s_p := r0
+            if s_p >=u s_lend then
+                goto .line_loop
+            end
+            mem64[stack + frame.tstart] = s_p
+            while s_p <u s_lend do
+                t0 = mem8[s_p]
+                if t0 == ',' then
+                    break
+                end
+                if t0 == ' ' then
+                    break
+                end
+                if t0 == 9 then
+                    break
+                end
+                s_p += 1
+            end
+            a0 = mem64[stack + frame.tstart]
+            a1 := s_p
+            a1 -= a0
+            if a1 >u 0 then
+                invoke is_tight_clobber_tok
+                if r0 == 0 then
+                    a0 = mem64[stack + frame.cur_sym]
+                    invoke sema.sym_ptr
+                    t0 = mem64[r0 + defs.Sym.aux]
+                    t0 |= 2
+                    mem64[r0 + defs.Sym.aux] = t0
+                end
+            end
+            a0 := s_p
+            a1 := s_lend
+            invoke skip_ws
+            s_p := r0
+            if s_p <u s_lend then
+                t0 = mem8[s_p]
+                if t0 == ',' then
+                    s_p += 1
+                end
+            end
+            goto .tok_loop
+
+        .finalize:
+            // Clear SFLG_WIDE_CLOBBERS on any imported func whose contracts were all tight
+            a0 := s_mod
+            invoke sema.sym_ptr
+            s_p = mem64[r0 + defs.Sym.val]
+            while s_p ~= 0 do
+                a0 := s_p
+                invoke sema.sym_ptr
+                t0 = mem64[r0 + defs.Sym.aux]
+                if t0 == 1 then
+                    t1:32 = mem32[r0 + defs.Sym.flags]
+                    t1 &= ~defs.SFLG_WIDE_CLOBBERS
+                    mem32[r0 + defs.Sym.flags] = t1:32
+                end
+                t0 = 0
+                mem64[r0 + defs.Sym.aux] = t0
+                s_p:32 = mem32[r0 + defs.Sym.next_field]
+            end
+        end
+        ret
+    end
+
 // ---- Exported Entry Point ----
 
 // load_import(import_node_id: arg0, mod_sym_id: arg1)
@@ -881,7 +1318,7 @@ load_import:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
         let s_mod @ abi.s0, s_line @ abi.s1, s_cur @ abi.s2, s_end @ abi.s3, s_lstart @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64), align 16
             s_mod := a1
             invoke parser.node_ptr
             s_line:32 = mem32[r0 + defs.AstNode.line]
@@ -895,13 +1332,14 @@ load_import:
                 goto .ret
             end
 
+            mem64[stack + frame.buf_start] = r0
             s_cur := r0
             s_end := r0
             s_end += r1
 
         .line_loop:
             if s_cur >=u s_end then
-                goto .ret
+                goto .scan_contracts
             end
             s_lstart := s_cur
             while s_cur <u s_end do
@@ -928,6 +1366,12 @@ load_import:
                 s_cur += 1
             end
             goto .line_loop
+
+        .scan_contracts:
+            a0 = mem64[stack + frame.buf_start]
+            a1 := s_end
+            a2 := s_mod
+            invoke scan_contract_clobbers
 
         .ret:
         end

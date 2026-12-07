@@ -198,4 +198,148 @@ function f(): u64
 end
 '
 
+echo "=== 6. Issue #57: Region Module with String Literals -> region rodata ==="
+cat > "$TMP/region_str.hydro" << 'EOF'
+region text
+    function str_check(): u64
+        local s1: *const u8 = "Kyogre"
+        local s2: *const u8 = "Hi\n"
+        // 'K'(75) + 'y'(121) + 'e'(101) + 'H'(72) + '\n'(10) = 379; 379 - 337 = 42
+        local acc: u64 = (s1[0] as u64) + (s1[1] as u64) + (s1[5] as u64)
+        acc += (s2[0] as u64) + (s2[2] as u64)
+        if s1[6] ~= 0 then
+            return 1
+        end
+        if s2[3] ~= 0 then
+            return 2
+        end
+        return acc - 337
+    end
+end
+EOF
+
+run_a64 "$HYDRO_A64" compile "$TMP/region_str.hydro" -o "$TMP/region_str_a64.asm"
+run_x64 "$HYDRO_X64" compile "$TMP/region_str.hydro" -o "$TMP/region_str_x64.asm"
+cmp "$TMP/region_str_a64.asm" "$TMP/region_str_x64.asm"
+cp "$TMP/region_str_x64.asm" "$TMP/region_str_mod.asm"
+
+grep -q '^region rodata$' "$TMP/region_str_mod.asm"
+grep -q '^_hstr_' "$TMP/region_str_mod.asm"
+
+# Verify 0-byte-on-import invariant for region + string literals module
+cat > "$TMP/zero_str_import.asm" << 'EOF'
+if_arch x86
+    bits 64
+end
+import "region_str_mod.asm" as sm
+EOF
+"$KY" build --target aapcs64 -I "$TMP" "$TMP/zero_str_import.asm" -o "$TMP/zero_str_a64.bin"
+"$KY" build --target sysv_x64 -I "$TMP" "$TMP/zero_str_import.asm" -o "$TMP/zero_str_x64.bin"
+SZ_STR_A64="$(wc -c < "$TMP/zero_str_a64.bin" | tr -d ' ')"
+SZ_STR_X64="$(wc -c < "$TMP/zero_str_x64.bin" | tr -d ' ')"
+if [ "$SZ_STR_A64" -ne 0 ] || [ "$SZ_STR_X64" -ne 0 ]; then
+    echo "  FAIL: importing region_str_mod.asm emitted non-zero bytes (aapcs64=$SZ_STR_A64, sysv_x64=$SZ_STR_X64)"
+    exit 1
+fi
+echo "  PASS: region_str_mod.asm wraps _hstr_N in 'region rodata' and emits 0 bytes on import"
+
+# Build & execute ELF64 harness emitting both sm.text and sm.rodata with tight caller contract
+cat > "$TMP/region_str_harness.asm" << 'EOF'
+if_arch aarch64
+elseif_arch x86
+    bits 64
+else
+    assert 0
+end
+
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as lsys
+import "region_str_mod.asm" as sm
+
+org 0x400000
+
+ehdr:
+    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+    fill 8, 0
+    word elf.ET_EXEC
+if_arch aarch64
+    word elf.EM_AARCH64
+elseif_arch x86
+    word elf.EM_X86_64
+end
+    dword elf.EV_CURRENT
+    qword _start
+    qword phdr - ehdr
+    qword 0
+    dword 0
+    word elf.Elf64Ehdr.SIZE
+    word elf.Elf64Phdr.SIZE
+    word 1
+    word 0, 0, 0
+assert $ - ehdr == elf.Elf64Ehdr.SIZE
+
+phdr:
+    dword elf.PT_LOAD
+    dword elf.PF_R | elf.PF_W | elf.PF_X
+    qword 0
+    qword ehdr
+    qword ehdr
+    qword file_end - ehdr
+    qword file_end - ehdr
+    qword 0x1000
+assert $ - phdr == elf.Elf64Phdr.SIZE
+
+contract run_str
+    inputs    none
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+align 4
+run_str:
+    do
+        frame save abi.lr, align 16
+            invoke sm.str_check
+        end
+        ret
+    end
+
+align 4
+_start:
+if_arch aarch64
+    bl run_str
+    mov x8, lsys.SYS_EXIT
+    svc 0
+elseif_arch x86
+    and rsp, -16
+    call run_str
+    mov rdi, rax
+    mov eax, lsys.SYS_EXIT
+    syscall
+end
+
+emit sm.text
+emit sm.rodata
+file_end:
+EOF
+
+"$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/region_str_harness.asm"
+"$KY" build --target aapcs64 -I "$TMP" "$TMP/region_str_harness.asm" -o "$TMP/region_str_a64"
+"$KY" build --target sysv_x64 -I "$TMP" "$TMP/region_str_harness.asm" -o "$TMP/region_str_x64"
+chmod +x "$TMP/region_str_a64" "$TMP/region_str_x64"
+
+set +e
+run_a64 "$TMP/region_str_a64"
+rc_str_a64=$?
+run_x64 "$TMP/region_str_x64"
+rc_str_x64=$?
+set -e
+if [ "$rc_str_a64" -ne 42 ] || [ "$rc_str_x64" -ne 42 ]; then
+    echo "  FAIL: region_str execution failed (a64=$rc_str_a64, x64=$rc_str_x64, expected 42)"
+    exit 1
+fi
+echo "  PASS: region_str_harness proven & exited 42 on both aapcs64 ($A64_MODE) and sysv_x64 ($X64_MODE)"
+
 echo "=== ALL HYDRO INTEROP TESTS PASSED ==="

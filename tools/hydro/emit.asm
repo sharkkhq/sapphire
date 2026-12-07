@@ -576,26 +576,35 @@ emit_kyogre_type:
 
 contract get_const_shift
     inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 align 4
 get_const_shift:
     do
-        let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0, s_np @ abi.s0
+        let a0 @ abi.arg0, r0 @ abi.ret0, r1 @ abi.ret1, kind @ abi.t0, s_np @ abi.s0
         frame save abi.lr, abi.s0, align 16
             invoke node_ptr
             s_np := r0
             kind = mem32[s_np + defs.AstNode.kind]
             if kind == defs.NK_INT_LIT then
                 r0 = mem64[s_np + defs.AstNode.val]
+                r1 = 1
             elseif kind == defs.NK_IDENT then
                 a0 = mem32[s_np + defs.AstNode.d]
                 invoke sym_ptr
-                r0 = mem64[r0 + defs.Sym.val]
+                kind = mem32[r0 + defs.Sym.kind]
+                if kind == defs.SYMK_CONST then
+                    r0 = mem64[r0 + defs.Sym.val]
+                    r1 = 1
+                else
+                    r0 = 0
+                    r1 = 0
+                end
             else
                 r0 = 0
+                r1 = 0
             end
         end
         ret
@@ -642,6 +651,94 @@ emit_shift_t0:
                 invoke sys.out_nl
             end
         .done:
+        end
+        ret
+    end
+
+// Pure portable masked barrel-shifter using ONLY t0 (value) and t1 (shift amount).
+// emit_var_shift_t0_t1(is_shr: arg0, type_id: arg1)
+contract emit_var_shift_t0_t1
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_var_shift_t0_t1:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_shr @ abi.s0, s_tid @ abi.s1, s_stage @ abi.s2, s_opstr @ abi.s3
+        let kind @ abi.t0, sz @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_shr := a0
+            s_tid := a1
+
+            // For right shifts, ensure upper bits of t0 are zero/sign-extended for sub-64-bit types
+            if s_shr ~= 0 then
+                a0 := s_tid
+                invoke emit_normalize_t0
+            end
+
+            a0 := s_tid
+            invoke type_ptr
+            kind = mem32[r0 + defs.TypeDesc.kind]
+            if kind == defs.TY_ENUM then
+                a0 = mem32[r0 + defs.TypeDesc.count]
+                invoke type_ptr
+                kind = mem32[r0 + defs.TypeDesc.kind]
+            end
+            sz = mem32[r0 + defs.TypeDesc.size]
+
+            if s_shr == 0 then
+                addr.near @s_opstr, s_bsh_shl
+            elseif kind == defs.TY_INT then
+                addr.near @s_opstr, s_bsh_sar
+            else
+                addr.near @s_opstr, s_bsh_shr
+            end
+
+            if sz == 8 then
+                addr.near @a0, s_t1_and_63
+                invoke sys.out_cstr
+                s_stage = 32
+            else
+                addr.near @a0, s_t1_and_31
+                invoke sys.out_cstr
+                s_stage = 16
+            end
+
+            while s_stage ~= 0 do
+                addr.near @a0, s_if_t1_geu
+                invoke sys.out_cstr
+                a0 := s_stage
+                invoke sys.out_u64
+                addr.near @a0, s_then_nl
+                invoke sys.out_cstr
+
+                a0 := s_opstr
+                invoke sys.out_cstr
+                a0 := s_stage
+                invoke sys.out_u64
+                invoke sys.out_nl
+
+                if s_stage >u 1 then
+                    addr.near @a0, s_bsh_t1_sub
+                    invoke sys.out_cstr
+                    a0 := s_stage
+                    invoke sys.out_u64
+                    invoke sys.out_nl
+                end
+
+                addr.near @a0, s_end_nl
+                invoke sys.out_cstr
+
+                s_stage >>= 1
+            end
+
+            if s_shr == 0 then
+                a0 := s_tid
+                invoke emit_normalize_t0
+            end
         end
         ret
     end
@@ -1493,7 +1590,7 @@ end
 align 4
 calc_spill_expr:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_max @ abi.s3, s_aux @ abi.s4
         let kind @ abi.t0, op @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, has_c: u64, idx: u64), align 16
@@ -1613,16 +1710,24 @@ calc_spill_expr:
                     goto .done
                 end
                 if s_aux == defs.OP_SHL then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    a1 := s_depth
-                    invoke calc_spill_expr
-                    goto .done
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_const_shift
+                    if r1 ~= 0 then
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        invoke calc_spill_expr
+                        goto .done
+                    end
                 end
                 if s_aux == defs.OP_SHR then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    a1 := s_depth
-                    invoke calc_spill_expr
-                    goto .done
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke get_const_shift
+                    if r1 ~= 0 then
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        invoke calc_spill_expr
+                        goto .done
+                    end
                 end
 
                 // Check if RHS is simple (no spill!)
@@ -1751,7 +1856,7 @@ end
 align 4
 calc_spill_stmt:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_max @ abi.s2, s_aux @ abi.s3, s_aux2 @ abi.s4
         let kind @ abi.t0, op @ abi.t1
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
@@ -1830,29 +1935,38 @@ calc_spill_stmt:
                 op = mem32[s_np + defs.AstNode.op]
                 if kind == defs.NK_IDENT then
                     if op == defs.TK_SHL_EQ then
-                        r0 = 0
+                        a0 := s_aux2
+                        invoke get_const_shift
+                        if r1 ~= 0 then
+                            r0 = 0
+                            goto .done
+                        end
                     elseif op == defs.TK_SHR_EQ then
-                        r0 = 0
+                        a0 := s_aux2
+                        invoke get_const_shift
+                        if r1 ~= 0 then
+                            r0 = 0
+                            goto .done
+                        end
+                    end
+                    a0 := s_aux2
+                    invoke node_ptr
+                    kind = mem32[r0 + defs.AstNode.kind]
+                    if kind == defs.NK_RECORD_LIT then
+                        s_max := s_depth
+                        s_max += 1
+                        a0 := s_aux2
+                        a1 := s_depth
+                        a1 += 1
+                        invoke calc_spill_expr
+                        if r0 >u s_max then
+                            s_max := r0
+                        end
+                        r0 := s_max
                     else
                         a0 := s_aux2
-                        invoke node_ptr
-                        kind = mem32[r0 + defs.AstNode.kind]
-                        if kind == defs.NK_RECORD_LIT then
-                            s_max := s_depth
-                            s_max += 1
-                            a0 := s_aux2
-                            a1 := s_depth
-                            a1 += 1
-                            invoke calc_spill_expr
-                            if r0 >u s_max then
-                                s_max := r0
-                            end
-                            r0 := s_max
-                        else
-                            a0 := s_aux2
-                            a1 := s_depth
-                            invoke calc_spill_expr
-                        end
+                        a1 := s_depth
+                        invoke calc_spill_expr
                     end
                     goto .done
                 end
@@ -1874,11 +1988,23 @@ calc_spill_stmt:
                     if r0 >u s_max then
                         s_max := r0
                     end
-                elseif op == defs.TK_SHL_EQ then
-                    // no extra spill
-                elseif op == defs.TK_SHR_EQ then
-                    // no extra spill
                 else
+                    // Constant shift compound op needs no extra spill; variable shift falls through to general compound op
+                    if op == defs.TK_SHL_EQ then
+                        a0 := s_aux2
+                        invoke get_const_shift
+                        if r1 ~= 0 then
+                            r0 := s_max
+                            goto .done
+                        end
+                    elseif op == defs.TK_SHR_EQ then
+                        a0 := s_aux2
+                        invoke get_const_shift
+                        if r1 ~= 0 then
+                            r0 := s_max
+                            goto .done
+                        end
+                    end
                     // Compound op on memory lvalue
                     a0 := s_aux2
                     invoke classify_simple_rhs
@@ -3130,30 +3256,50 @@ emit_expr:
                     goto .done
                 end
 
-                // Constant shifts
+                // Constant or runtime shifts
                 if s_aux == defs.OP_SHL then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    a1 := s_depth
-                    invoke emit_expr
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_const_shift
-                    a2 := r0
-                    a0 = 0
-                    a1 = mem32[s_np + defs.AstNode.type_id]
-                    invoke emit_shift_t0
+                    if r1 ~= 0 then
+                        s_aux2 := r0
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        invoke emit_expr
+                        a0 = 0
+                        a1 = mem32[s_np + defs.AstNode.type_id]
+                        a2 := s_aux2
+                        invoke emit_shift_t0
+                    else
+                        a0 := s_np
+                        a1 := s_depth
+                        invoke emit_bin_operands
+                        a0 = 0
+                        a1 = mem32[s_np + defs.AstNode.type_id]
+                        invoke emit_var_shift_t0_t1
+                    end
                     goto .done
                 end
 
                 if s_aux == defs.OP_SHR then
-                    a0 = mem32[s_np + defs.AstNode.a]
-                    a1 := s_depth
-                    invoke emit_expr
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke get_const_shift
-                    a2 := r0
-                    a0 = 1
-                    a1 = mem32[s_np + defs.AstNode.type_id]
-                    invoke emit_shift_t0
+                    if r1 ~= 0 then
+                        s_aux2 := r0
+                        a0 = mem32[s_np + defs.AstNode.a]
+                        a1 := s_depth
+                        invoke emit_expr
+                        a0 = 1
+                        a1 = mem32[s_np + defs.AstNode.type_id]
+                        a2 := s_aux2
+                        invoke emit_shift_t0
+                    else
+                        a0 := s_np
+                        a1 := s_depth
+                        invoke emit_bin_operands
+                        a0 = 1
+                        a1 = mem32[s_np + defs.AstNode.type_id]
+                        invoke emit_var_shift_t0_t1
+                    end
                     goto .done
                 end
 
@@ -3754,29 +3900,38 @@ emit_stmt:
                         a0 := s_aux2
                         a1 := s_depth
                         invoke emit_expr
-                    elseif s_aux3 == defs.TK_SHL_EQ then
-                        op = mem64[stack + frame.lbl_h]
-                        a0 = mem32[op + defs.Sym.slot]
-                        invoke emit_load_slot_t0
-                        a0 := s_aux2
-                        invoke get_const_shift
-                        a2 := r0
-                        a0 = 0
-                        op = mem64[stack + frame.lbl_h]
-                        a1 = mem32[op + defs.Sym.type_id]
-                        invoke emit_shift_t0
-                    elseif s_aux3 == defs.TK_SHR_EQ then
-                        op = mem64[stack + frame.lbl_h]
-                        a0 = mem32[op + defs.Sym.slot]
-                        invoke emit_load_slot_t0
-                        a0 := s_aux2
-                        invoke get_const_shift
-                        a2 := r0
-                        a0 = 1
-                        op = mem64[stack + frame.lbl_h]
-                        a1 = mem32[op + defs.Sym.type_id]
-                        invoke emit_shift_t0
                     else
+                        if s_aux3 == defs.TK_SHL_EQ then
+                            a0 := s_aux2
+                            invoke get_const_shift
+                            if r1 ~= 0 then
+                                mem64[stack + frame.rv] = r0
+                                op = mem64[stack + frame.lbl_h]
+                                a0 = mem32[op + defs.Sym.slot]
+                                invoke emit_load_slot_t0
+                                a2 = mem64[stack + frame.rv]
+                                a0 = 0
+                                op = mem64[stack + frame.lbl_h]
+                                a1 = mem32[op + defs.Sym.type_id]
+                                invoke emit_shift_t0
+                                goto .ident_store
+                            end
+                        elseif s_aux3 == defs.TK_SHR_EQ then
+                            a0 := s_aux2
+                            invoke get_const_shift
+                            if r1 ~= 0 then
+                                mem64[stack + frame.rv] = r0
+                                op = mem64[stack + frame.lbl_h]
+                                a0 = mem32[op + defs.Sym.slot]
+                                invoke emit_load_slot_t0
+                                a2 = mem64[stack + frame.rv]
+                                a0 = 1
+                                op = mem64[stack + frame.lbl_h]
+                                a1 = mem32[op + defs.Sym.type_id]
+                                invoke emit_shift_t0
+                                goto .ident_store
+                            end
+                        end
                         a0 := s_aux2
                         invoke classify_simple_rhs
                         mem64[stack + frame.rk] = r0
@@ -3878,6 +4033,7 @@ emit_stmt:
                             invoke emit_compound_op
                         end
                     end
+                .ident_store:
                     op = mem64[stack + frame.lbl_h]
                     a0 = mem32[op + defs.Sym.slot]
                     invoke emit_store_slot_t0
@@ -3910,37 +4066,46 @@ emit_stmt:
                         a1 := s_depth
                         a1 += 1
                         invoke emit_expr
-                    elseif s_aux3 == defs.TK_SHL_EQ then
-                        addr.near @a0, s_reload_t0_e
-                        invoke sys.out_cstr
-                        a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, s_rbrack_nl
-                        invoke sys.out_cstr
-                        a0 = mem64[stack + frame.lbl_h]
-                        invoke emit_load_typed_t0
-                        a0 := s_aux2
-                        invoke get_const_shift
-                        a2 := r0
-                        a0 = 0
-                        a1 = mem64[stack + frame.lbl_h]
-                        invoke emit_shift_t0
-                    elseif s_aux3 == defs.TK_SHR_EQ then
-                        addr.near @a0, s_reload_t0_e
-                        invoke sys.out_cstr
-                        a0 := s_depth
-                        invoke sys.out_u64
-                        addr.near @a0, s_rbrack_nl
-                        invoke sys.out_cstr
-                        a0 = mem64[stack + frame.lbl_h]
-                        invoke emit_load_typed_t0
-                        a0 := s_aux2
-                        invoke get_const_shift
-                        a2 := r0
-                        a0 = 1
-                        a1 = mem64[stack + frame.lbl_h]
-                        invoke emit_shift_t0
                     else
+                        if s_aux3 == defs.TK_SHL_EQ then
+                            a0 := s_aux2
+                            invoke get_const_shift
+                            if r1 ~= 0 then
+                                mem64[stack + frame.rv] = r0
+                                addr.near @a0, s_reload_t0_e
+                                invoke sys.out_cstr
+                                a0 := s_depth
+                                invoke sys.out_u64
+                                addr.near @a0, s_rbrack_nl
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.lbl_h]
+                                invoke emit_load_typed_t0
+                                a2 = mem64[stack + frame.rv]
+                                a0 = 0
+                                a1 = mem64[stack + frame.lbl_h]
+                                invoke emit_shift_t0
+                                goto .mem_store
+                            end
+                        elseif s_aux3 == defs.TK_SHR_EQ then
+                            a0 := s_aux2
+                            invoke get_const_shift
+                            if r1 ~= 0 then
+                                mem64[stack + frame.rv] = r0
+                                addr.near @a0, s_reload_t0_e
+                                invoke sys.out_cstr
+                                a0 := s_depth
+                                invoke sys.out_u64
+                                addr.near @a0, s_rbrack_nl
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.lbl_h]
+                                invoke emit_load_typed_t0
+                                a2 = mem64[stack + frame.rv]
+                                a0 = 1
+                                a1 = mem64[stack + frame.lbl_h]
+                                invoke emit_shift_t0
+                                goto .mem_store
+                            end
+                        end
                         a0 := s_aux2
                         invoke classify_simple_rhs
                         mem64[stack + frame.rk] = r0
@@ -4052,6 +4217,7 @@ emit_stmt:
                         end
                     end
 
+                .mem_store:
                     addr.near @a0, s_reload_t1_e
                     invoke sys.out_cstr
                     a0 := s_depth
@@ -4562,6 +4728,14 @@ emit_compound_op:
             elseif s_op == defs.TK_CARET_EQ then
                 addr.near @a0, s_t0_xor_t1
                 invoke sys.out_cstr
+            elseif s_op == defs.TK_SHL_EQ then
+                a0 = 0
+                a1 := s_tid
+                invoke emit_var_shift_t0_t1
+            elseif s_op == defs.TK_SHR_EQ then
+                a0 = 1
+                a1 := s_tid
+                invoke emit_var_shift_t0_t1
             end
         .done:
         end
@@ -4729,7 +4903,10 @@ emit_func_contract:
             end
             invoke sys.out_cstr
 
-            // clobbers + stack_net 0 + end (include abi.farg0, abi.farg1 if module uses CPU FP ops)
+            // clobbers + stack_net 0 + end
+            // - Uses CPU FP ops -> abi.volatile, flags
+            // - Directly or transitively calls extern/wide-clobber func -> abi.volatile_gp, flags
+            // - Pure portable Hydro (or calls tight-contract .asm imports) -> tight GP set
             a0 = mem64[state + defs.State.root_node]
             invoke node_ptr
             s_i = mem32[r0 + defs.AstNode.flags]
@@ -4737,7 +4914,13 @@ emit_func_contract:
             if s_i ~= 0 then
                 addr.near @a0, s_clobbers_fp_block
             else
-                addr.near @a0, s_clobbers_block
+                s_i = mem32[s_sym + defs.Sym.flags]
+                s_i &= defs.SFLG_WIDE_CLOBBERS
+                if s_i ~= 0 then
+                    addr.near @a0, s_clobbers_block
+                else
+                    addr.near @a0, s_clobbers_tight_block
+                end
             end
             invoke sys.out_cstr
         end
@@ -5438,8 +5621,390 @@ emit_region:
 
 // ---- String Literal Data Pool Emitter ----
 
-contract emit_strings
+// has_region_decl(head: arg0) -> 1 if module contains any NK_REGION_DECL, else 0
+contract has_region_decl
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+has_region_decl:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let s_cur @ abi.s0, s_np @ abi.s1
+        let kind @ abi.t0, taken @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_cur := a0
+            while s_cur ~= 0 do
+                a0 := s_cur
+                invoke node_ptr
+                s_np := r0
+                kind = mem32[s_np + defs.AstNode.kind]
+                if kind == defs.NK_REGION_DECL then
+                    r0 = 1
+                    goto .done
+                elseif kind == defs.NK_CONST_IF then
+                    taken = mem64[s_np + defs.AstNode.val]
+                    if taken == 1 then
+                        a0 = mem32[s_np + defs.AstNode.b]
+                        invoke has_region_decl
+                        if r0 ~= 0 then
+                            goto .done
+                        end
+                    elseif taken == 2 then
+                        a0 = mem32[s_np + defs.AstNode.c]
+                        invoke has_region_decl
+                        if r0 ~= 0 then
+                            goto .done
+                        end
+                    end
+                end
+                s_cur = mem32[s_np + defs.AstNode.next]
+            end
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// ast_calls_wide(node_id: arg0) -> 1 if AST contains any call to a SFLG_WIDE_CLOBBERS sym
+contract ast_calls_wide
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+ast_calls_wide:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let s_np @ abi.s0, s_cur @ abi.s1
+        let kind @ abi.t0, tmp @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a0 == 0 then
+                r0 = 0
+                goto .done
+            end
+            invoke node_ptr
+            s_np := r0
+            kind = mem32[s_np + defs.AstNode.kind]
+
+            if kind == defs.NK_CALL then
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    tmp = mem32[r0 + defs.Sym.flags]
+                    tmp &= defs.SFLG_WIDE_CLOBBERS
+                    if tmp ~= 0 then
+                        r0 = 1
+                        goto .done
+                    end
+                end
+                s_cur = mem32[s_np + defs.AstNode.b]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke ast_calls_wide
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 := s_cur
+                    invoke node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+                r0 = 0
+                goto .done
+            end
+
+            if kind == defs.NK_BLOCK then
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke ast_calls_wide
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 := s_cur
+                    invoke node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+                r0 = 0
+                goto .done
+            end
+
+            if kind == defs.NK_CONST_FOR then
+                s_cur = mem32[s_np + defs.AstNode.d]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke ast_calls_wide
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 := s_cur
+                    invoke node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+                r0 = 0
+                goto .done
+            end
+
+            if kind == defs.NK_CONST_IF then
+                tmp = mem64[s_np + defs.AstNode.val]
+                if tmp == 1 then
+                    a0 = mem32[s_np + defs.AstNode.b]
+                    invoke ast_calls_wide
+                elseif tmp == 2 then
+                    a0 = mem32[s_np + defs.AstNode.c]
+                    invoke ast_calls_wide
+                else
+                    r0 = 0
+                end
+                goto .done
+            end
+
+            if kind == defs.NK_RECORD_LIT then
+                s_cur = mem32[s_np + defs.AstNode.a]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke ast_calls_wide
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 := s_cur
+                    invoke node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+                r0 = 0
+                goto .done
+            end
+
+            if kind == defs.NK_MATCH then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                s_cur = mem32[s_np + defs.AstNode.b]
+                while s_cur ~= 0 do
+                    a0 := s_cur
+                    invoke ast_calls_wide
+                    if r0 ~= 0 then
+                        goto .done
+                    end
+                    a0 := s_cur
+                    invoke node_ptr
+                    s_cur = mem32[r0 + defs.AstNode.next]
+                end
+                a0 = mem32[s_np + defs.AstNode.c]
+                invoke ast_calls_wide
+                goto .done
+            end
+
+            // Nodes with child .a only: NK_EXPR_STMT, NK_UNARY, NK_CAST, NK_FIELD, NK_RECORD_FIELD
+            if kind == defs.NK_EXPR_STMT then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_UNARY then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_CAST then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_FIELD then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_RECORD_FIELD then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                goto .done
+            end
+
+            // Nodes with child .b only: NK_LOCAL, NK_LOCAL2, NK_WHEN_ARM
+            if kind == defs.NK_LOCAL then
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_LOCAL2 then
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_WHEN_ARM then
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+
+            // Nodes with .a and .b: NK_ASSIGN, NK_WHILE, NK_RETURN, NK_BINARY, NK_INDEX
+            if kind == defs.NK_ASSIGN then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_WHILE then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_RETURN then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_BINARY then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_INDEX then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                goto .done
+            end
+
+            // Nodes with .a, .b, and .c: NK_IF, NK_FOR_RANGE
+            if kind == defs.NK_IF then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.c]
+                invoke ast_calls_wide
+                goto .done
+            end
+            if kind == defs.NK_FOR_RANGE then
+                a0 = mem32[s_np + defs.AstNode.a]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.b]
+                invoke ast_calls_wide
+                if r0 ~= 0 then
+                    goto .done
+                end
+                a0 = mem32[s_np + defs.AstNode.c]
+                invoke ast_calls_wide
+                goto .done
+            end
+
+            r0 = 0
+        .done:
+        end
+        ret
+    end
+
+// Fixed-point propagation of SFLG_WIDE_CLOBBERS across all Hydro functions/methods
+contract compute_wide_clobbers
     inputs    state
+    outputs   none
+    clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+compute_wide_clobbers:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let s_id @ abi.s0, s_cnt @ abi.s1, s_chg @ abi.s2, s_sym @ abi.s3
+        let kind @ abi.t0, flg @ abi.t1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_cnt = mem64[state + defs.State.sym_cnt]
+            s_chg = 1
+            while s_chg ~= 0 do
+                s_chg = 0
+                s_id = 1
+                while s_id <u s_cnt do
+                    a0 := s_id
+                    invoke sym_ptr
+                    s_sym := r0
+                    kind = mem32[s_sym + defs.Sym.kind]
+                    if kind == defs.SYMK_FUNC then
+                        goto .check_fn
+                    end
+                    if kind == defs.SYMK_METHOD then
+                        goto .check_fn
+                    end
+                    goto .next_sym
+
+                .check_fn:
+                    flg = mem32[s_sym + defs.Sym.flags]
+                    kind := flg
+                    kind &= defs.SFLG_WIDE_CLOBBERS
+                    if kind ~= 0 then
+                        goto .next_sym
+                    end
+                    kind := flg
+                    kind &= defs.SFLG_HAS_CALLS
+                    if kind == 0 then
+                        goto .next_sym
+                    end
+                    a0 = mem32[s_sym + defs.Sym.node_id]
+                    if a0 == 0 then
+                        goto .next_sym
+                    end
+                    invoke node_ptr
+                    a0 = mem32[r0 + defs.AstNode.c]
+                    if a0 == 0 then
+                        goto .next_sym
+                    end
+                    invoke ast_calls_wide
+                    if r0 ~= 0 then
+                        flg = mem32[s_sym + defs.Sym.flags]
+                        flg |= defs.SFLG_WIDE_CLOBBERS
+                        mem32[s_sym + defs.Sym.flags] = flg:32
+                        s_chg = 1
+                    end
+
+                .next_sym:
+                    s_id += 1
+                end
+            end
+        end
+        ret
+    end
+
+contract emit_strings
+    inputs    abi.arg0, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
@@ -5450,7 +6015,8 @@ emit_strings:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let s_id @ abi.s0, s_cnt @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_i @ abi.s4
         let cbyte @ abi.t0, nxt @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(wrap: u64), align 16
+            mem64[stack + frame.wrap] = a0
             s_cnt = mem64[state + defs.State.node_cnt]
             s_id = 1
             while s_id <u s_cnt do
@@ -5462,6 +6028,15 @@ emit_strings:
                     if nxt ~= 0 then
                         s_ptr = mem64[r0 + defs.AstNode.ptr]
                         s_len = mem64[r0 + defs.AstNode.len]
+
+                        cbyte = mem64[stack + frame.wrap]
+                        if cbyte == 1 then
+                            addr.near @a0, s_region_rodata
+                            invoke sys.out_cstr
+                            cbyte = 2
+                            mem64[stack + frame.wrap] = cbyte
+                        end
+
                         addr.near @a0, s_hstr_lbl
                         invoke sys.out_cstr
                         a0 := s_id
@@ -5500,6 +6075,11 @@ emit_strings:
                     end
                 end
                 s_id += 1
+            end
+            cbyte = mem64[stack + frame.wrap]
+            if cbyte == 2 then
+                addr.near @a0, s_end_top
+                invoke sys.out_cstr
             end
         end
         ret
@@ -5610,12 +6190,17 @@ emit_module:
             invoke node_ptr
             s_head = mem32[r0 + defs.AstNode.a]
 
+            invoke compute_wide_clobbers
+
             addr.near @a0, s_header
             invoke sys.out_cstr
 
             a0 := s_head
             invoke emit_top_list
 
+            a0 := s_head
+            invoke has_region_decl
+            a0 := r0
             invoke emit_strings
 
             kind = mem64[state + defs.State.err_cnt]
@@ -5636,6 +6221,7 @@ s_import_pfx:     byte "import \"", 0
 s_import_as:      byte "\" as ", 0
 s_emit_pfx:       byte "emit ", 0
 s_region_pfx:     byte "region ", 0
+s_region_rodata:  byte "region rodata", 10, 0
 s_layout_c:       byte ", layout=c", 10, 0
 s_ind4:           byte "    ", 0
 s_colon_sp:       byte ": ", 0
@@ -5659,8 +6245,9 @@ s_abi_arg:        byte "abi.arg", 0
 s_none_nl:        byte "none", 10, 0
 s_ret0_nl:        byte "abi.ret0", 10, 0
 s_ret01_nl:       byte "abi.ret0, abi.ret1", 10, 0
-s_clobbers_block:    byte "    clobbers  abi.volatile_gp, flags", 10, "    stack_net 0", 10, "end", 10, 0
-s_clobbers_fp_block: byte "    clobbers  abi.volatile, flags", 10, "    stack_net 0", 10, "end", 10, 0
+s_clobbers_block:       byte "    clobbers  abi.volatile_gp, flags", 10, "    stack_net 0", 10, "end", 10, 0
+s_clobbers_tight_block: byte "    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags", 10, "    stack_net 0", 10, "end", 10, 0
+s_clobbers_fp_block:    byte "    clobbers  abi.volatile, flags", 10, "    stack_net 0", 10, "end", 10, 0
 s_export_c_cmt:   byte "// export \"c\"", 10, 0
 s_align4:         byte "align 4", 10, 0
 s_fn_hdr_pfx:     byte "    do", 10, "        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5", 10, "        let r0 @ abi.ret0, r1 @ abi.ret1", 10, "        let t0 @ abi.t0, t1 @ abi.t1", 10, 0
@@ -5753,6 +6340,14 @@ s_t0_shl3:        byte "            t0 <<= 3", 10, 0
 s_t0_shl:         byte "            t0 <<= ", 0
 s_t0_shr:         byte "            t0 >>= ", 0
 s_t0_sar:         byte "            t0 >>>= ", 0
+s_t1_and_31:      byte "            t1 &= 31", 10, 0
+s_t1_and_63:      byte "            t1 &= 63", 10, 0
+s_if_t1_geu:      byte "            if t1 >=u ", 0
+s_then_nl:        byte " then", 10, 0
+s_bsh_shl:        byte "                t0 <<= ", 0
+s_bsh_shr:        byte "                t0 >>= ", 0
+s_bsh_sar:        byte "                t0 >>>= ", 0
+s_bsh_t1_sub:     byte "                t1 -= ", 0
 
 s_cmp_eq:         byte "            if t0 == t1 then", 10, "                t0 = 1", 10, "            else", 10, "                t0 = 0", 10, "            end", 10, 0
 s_cmp_neq:        byte "            if t0 ~= t1 then", 10, "                t0 = 1", 10, "            else", 10, "                t0 = 0", 10, "            end", 10, 0

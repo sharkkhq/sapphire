@@ -385,8 +385,9 @@ SFLG_EXTERN_C   = 2
 SFLG_EXTERN_ASM = 4
 SFLG_INIT       = 8     // definite-initialization bit for locals
 SFLG_READONLY   = 16    // read-only loop induction variable (for i in lo ..< hi)
-SFLG_ADDR_TAKEN = 32    // local had &x taken
-SFLG_HAS_CALLS  = 64    // function makes calls
+SFLG_ADDR_TAKEN    = 32    // local had &x taken
+SFLG_HAS_CALLS     = 64    // function makes calls
+SFLG_WIDE_CLOBBERS = 128   // function may clobber beyond tight portable GP set (needs abi.volatile_gp)
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.
