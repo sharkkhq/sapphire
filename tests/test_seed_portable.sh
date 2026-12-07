@@ -765,6 +765,85 @@ for abi in aapcs64 sysv_x64; do
     check_pos "$SELF" ce "xarch_label_do.asm ($abi)" --target "$abi" "$TMP/xarch_label_do.asm"
 done
 
+echo "=== 10. Bitwise XOR assignment (^= and d = d ^ rhs) Parity (#59) ==="
+cat > "$TMP/xor_caret.asm" <<'ASM'
+if_arch x86
+    bits 64
+end
+xor_ops:
+    do
+        let dst @ abi.arg0, src @ abi.arg1, r0 @ abi.ret0
+        dst ^= src
+        dst:32 ^= src:32
+        dst ^= 1
+        dst ^= 0xff
+        dst:32 ^= 0x55555555
+        dst = dst ^ src
+        dst = dst ^ 1
+        dst:32 = dst:32 ^ src:32
+        dst:32 = dst:32 ^ 0x55555555
+        r0 := dst
+        ret
+    end
+ASM
+cat > "$TMP/xor_tilde.asm" <<'ASM'
+if_arch x86
+    bits 64
+end
+xor_ops:
+    do
+        let dst @ abi.arg0, src @ abi.arg1, r0 @ abi.ret0
+        dst ~= src
+        dst:32 ~= src:32
+        dst ~= 1
+        dst ~= 0xff
+        dst:32 ~= 0x55555555
+        dst = dst ~ src
+        dst = dst ~ 1
+        dst:32 = dst:32 ~ src:32
+        dst:32 = dst:32 ~ 0x55555555
+        r0 := dst
+        ret
+    end
+ASM
+cat > "$TMP/xor_neg_m1.asm" <<'ASM'
+f:
+    do
+        let dst @ abi.arg0
+        dst ^= -1
+        ret
+    end
+ASM
+cat > "$TMP/xor_neg_badimm.asm" <<'ASM'
+f:
+    do
+        let dst @ abi.arg0
+        dst ^= 0x12345
+        ret
+    end
+ASM
+cat > "$TMP/xor_neg_twoaddr.asm" <<'ASM'
+f:
+    do
+        let dst @ abi.arg0, src @ abi.arg1
+        dst = src ^ 1
+        ret
+    end
+ASM
+for abi in aapcs64 sysv_x64; do
+    check_pos "$SELF" ce "xor_caret.asm ($abi)" --target "$abi" "$TMP/xor_caret.asm"
+    "$SEED" build --target "$abi" "$TMP/xor_caret.asm" -o "$TMP/xor_c_seed_${abi}.bin"
+    "$SEED" build --target "$abi" "$TMP/xor_tilde.asm" -o "$TMP/xor_t_seed_${abi}.bin"
+    "$SELF" build --target "$abi" "$TMP/xor_caret.asm" -o "$TMP/xor_c_self_${abi}.bin"
+    "$SELF" build --target "$abi" "$TMP/xor_tilde.asm" -o "$TMP/xor_t_self_${abi}.bin"
+    cmp "$TMP/xor_c_seed_${abi}.bin" "$TMP/xor_t_seed_${abi}.bin"
+    cmp "$TMP/xor_c_self_${abi}.bin" "$TMP/xor_t_self_${abi}.bin"
+    echo "  PASS (xor ^= vs ~= identity): $abi ($(wc -c < "$TMP/xor_c_self_${abi}.bin") bytes)"
+    check_neg_exact "$SELF" ce "xor_neg_m1.asm ($abi)" --target "$abi" "$TMP/xor_neg_m1.asm"
+    check_neg_exact "$SELF" ce "xor_neg_badimm.asm ($abi)" --target "$abi" "$TMP/xor_neg_badimm.asm"
+    check_neg_enc "$SELF" "xor_neg_twoaddr.asm ($abi)" --target "$abi" "$TMP/xor_neg_twoaddr.asm"
+done
+
 M1_TOT=$((M1_POS + M1_NEG_EXACT + M1_NEG_ENC))
 AD_TOT=$((AD_POS + AD_NEG_EXACT))
 M2_TOT=$((M2_POS + M2_NEG_EXACT + M2_ADV))

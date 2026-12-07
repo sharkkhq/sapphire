@@ -844,4 +844,101 @@ EOF
 test "$(grep -c '2 proven, 0 violated, 0 unproven, 0 findings' "$TMP/wide_cb.out")" -eq 2
 echo "  PASS: portable addr / addr.page / addr.far verified (>2 MiB flat, ELF64 obj relocs, callback-slot PROVEN on both targets)"
 
+echo "=== 19. Bitwise XOR assignment (^= and d = d ^ rhs) in portable do...end (#59) ==="
+cat > "$TMP/xor_caret.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+contract xor_ops
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
+    stack_max 0
+    stack_net 0
+end
+xor_ops:
+    do
+        let dst @ abi.arg0, src @ abi.arg1, r0 @ abi.ret0
+        dst ^= src
+        dst:32 ^= src:32
+        dst ^= 1
+        dst ^= 0xff
+        dst:32 ^= 0x55555555
+        dst = dst ^ src
+        dst = dst ^ 1
+        dst:32 = dst:32 ^ src:32
+        dst:32 = dst:32 ^ 0x55555555
+        r0 := dst
+        ret
+    end
+EOF
+cat > "$TMP/xor_tilde.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+contract xor_ops
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
+    stack_max 0
+    stack_net 0
+end
+xor_ops:
+    do
+        let dst @ abi.arg0, src @ abi.arg1, r0 @ abi.ret0
+        dst ~= src
+        dst:32 ~= src:32
+        dst ~= 1
+        dst ~= 0xff
+        dst:32 ~= 0x55555555
+        dst = dst ~ src
+        dst = dst ~ 1
+        dst:32 = dst:32 ~ src:32
+        dst:32 = dst:32 ~ 0x55555555
+        r0 := dst
+        ret
+    end
+EOF
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/xor_caret.asm" > "$TMP/xor_chk.out"
+test "$(grep -c '1 proven, 0 violated, 0 unproven, 0 findings' "$TMP/xor_chk.out")" -eq 2
+for prof in sysv_x64 aapcs64; do
+    "$KY" build --target "$prof" "$TMP/xor_caret.asm" -o "$TMP/xor_caret_${prof}.bin"
+    "$KY" build --target "$prof" "$TMP/xor_tilde.asm" -o "$TMP/xor_tilde_${prof}.bin"
+    cmp "$TMP/xor_caret_${prof}.bin" "$TMP/xor_tilde_${prof}.bin"
+    echo "  PASS: ^= / d = d ^ rhs matches ~= / d = d ~ rhs byte-for-byte on $prof ($(wc -c < "$TMP/xor_caret_${prof}.bin") bytes)"
+done
+
+cat > "$TMP/xor_neg_m1.asm" <<'EOF'
+f:
+    do
+        let dst @ abi.arg0
+        dst ^= -1
+        ret
+    end
+EOF
+cat > "$TMP/xor_neg_badimm.asm" <<'EOF'
+f:
+    do
+        let dst @ abi.arg0
+        dst ^= 0x12345
+        ret
+    end
+EOF
+cat > "$TMP/xor_neg_twoaddr.asm" <<'EOF'
+f:
+    do
+        let dst @ abi.arg0, src @ abi.arg1
+        dst = src ^ 1
+        ret
+    end
+EOF
+for prof in sysv_x64 aapcs64; do
+    expect_fail "xor ^= -1 invalid AArch64 logical imm ($prof)" "logical immediate cannot be encoded on AArch64" \
+        "$KY" build --target "$prof" "$TMP/xor_neg_m1.asm"
+    expect_fail "xor ^= 0x12345 invalid AArch64 logical imm ($prof)" "logical immediate cannot be encoded on AArch64" \
+        "$KY" build --target "$prof" "$TMP/xor_neg_badimm.asm"
+    expect_fail "xor d = s ^ 1 two-address rule ($prof)" "binary operation.*destination" \
+        "$KY" build --target "$prof" "$TMP/xor_neg_twoaddr.asm"
+done
+
 echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B, fwdref & copy-elide tests succeeded!"

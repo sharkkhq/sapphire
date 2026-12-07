@@ -697,8 +697,9 @@ enum Tok
     STAREQ
     ASHREQ
     COLONEQ
+    CARETEQ
 end
-assert Tok.COUNT == 45
+assert Tok.COUNT == 46
 
 TOK_EOF       = Tok.EOF
 TOK_NEWLINE   = Tok.NEWLINE
@@ -745,6 +746,7 @@ TOK_RBRACE    = Tok.RBRACE
 TOK_STAREQ    = Tok.STAREQ
 TOK_ASHREQ    = Tok.ASHREQ
 TOK_COLONEQ   = Tok.COLONEQ
+TOK_CARETEQ   = Tok.CARETEQ
 
 struct Token
     kind: u64

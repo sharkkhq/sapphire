@@ -1985,6 +1985,8 @@ ext_compound_to_binop:
             r0 = kyogre.TOK_PIPE
         elseif a0 == kyogre.TOK_NEQ then
             r0 = kyogre.TOK_TILDE
+        elseif a0 == kyogre.TOK_CARETEQ then
+            r0 = kyogre.TOK_TILDE
         elseif a0 == kyogre.TOK_SHLEQ then
             r0 = kyogre.TOK_SHL
         elseif a0 == kyogre.TOK_SHREQ then
@@ -6422,6 +6424,9 @@ ext_parse_assign:
             end
             t0 = mem64[stack + frame.uop]
             t0 = mem64[t0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_CARET then
+                t0 = kyogre.TOK_TILDE
+            end
             mem64[stack + frame.uop] = t0
             if t0 ~= kyogre.TOK_PLUS then
                 if t0 ~= kyogre.TOK_MINUS then
@@ -12199,7 +12204,7 @@ align 4
 ext_x64_reg_tbl:
     byte "rax",0, "rcx",0, "rdx",0, "rbx",0, "rsp",0, "rbp",0, "rsi",0, "rdi",0
     byte "r8",0,0, "r9",0,0, "r10",0, "r11",0, "r12",0, "r13",0, "r14",0, "r15",0
-ext_m_port_abi:   byte "'do' requires --target aapcs64 or --target sysv_x64 (use 'do native' for arch-specific scoped blocks)", 0
+ext_m_port_abi:   byte "'do' requires --target aapcs64 or --target sysv_x64 (or darwin_a64; use 'do native' for arch-specific scoped blocks)", 0
 ext_m_port_role:  byte "unavailable or unsupported ABI role in portable block", 0
 ext_m_port_phys:  byte "physical register not allowed in portable block outside native arm", 0
 ext_m_port_flag:  byte "flag guards ('flags.*') are not allowed in portable blocks", 0

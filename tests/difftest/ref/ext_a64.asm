@@ -467,6 +467,8 @@ ext_compound_to_binop:
     b.eq .c_or
     cmp x0, kyogre.TOK_NEQ
     b.eq .c_xor
+    cmp x0, kyogre.TOK_CARETEQ
+    b.eq .c_xor
     cmp x0, kyogre.TOK_SHLEQ
     b.eq .c_shl
     cmp x0, kyogre.TOK_SHREQ

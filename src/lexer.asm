@@ -405,7 +405,7 @@ lex_source:
                 goto .chk_punct
             end
 
-            // Compound assignment: +=, -=, *=, &=, |=
+            // Compound assignment: +=, -=, *=, &=, |=, ^=, :=
             a1 = pos
             a1 += 1
             if a1 <s slen then
@@ -429,6 +429,10 @@ lex_source:
                         goto .emit_tok_simple
                     elseif a0:32 == '|' then
                         a0 = kyogre.TOK_PIPEEQ
+                        pos += 2
+                        goto .emit_tok_simple
+                    elseif a0:32 == '^' then
+                        a0 = kyogre.TOK_CARETEQ
                         pos += 2
                         goto .emit_tok_simple
                     elseif a0:32 == ':' then
