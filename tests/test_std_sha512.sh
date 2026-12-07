@@ -3,7 +3,13 @@
 set -euo pipefail
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
+if [ -z "${QEMU_X64+x}" ]; then
+    if [ "$(uname -m)" = "x86_64" ]; then
+        QEMU_X64=""
+    else
+        QEMU_X64="$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
+    fi
+fi
 TMP=$(mktemp -d /tmp/opencode/kyogre_sha512_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_sha512_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -53,8 +59,8 @@ if [ "$SUM_COUNT" -ne 2 ]; then
     exit 1
 fi
 PROVEN_TOTAL=$(echo "$OUT" | grep -c "^\[PROVEN" || true)
-if [ "$PROVEN_TOTAL" -lt 16 ]; then
-    echo "FAIL: expected >=16 PROVEN entries across both targets (got $PROVEN_TOTAL)"
+if [ "$PROVEN_TOTAL" -lt 24 ]; then
+    echo "FAIL: expected >=24 PROVEN entries across both targets (got $PROVEN_TOTAL)"
     exit 1
 fi
 echo "PASS: contracts 100% PROVEN on sysv_x64 and aapcs64 ($PROVEN_TOTAL total proven, 0 violated, 0 unproven, 0 findings)"
@@ -156,6 +162,32 @@ hkdf_a_okm  = hkdf_expand(hkdf_a_prk, hkdf_a_info, 100)
 hkdf_b_prk  = hkdf_extract(b"", hkdf_a_ikm)
 hkdf_b_okm  = hkdf_expand(hkdf_b_prk, b"", 100)
 
+# Official FIPS 180-4 SHA-384 vectors
+d384_empty = hashlib.sha384(b"").digest()
+assert d384_empty.hex() == (
+    "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da"
+    "274edebfe76f65fbd51ad2f14898b95b"
+)
+
+d384_abc = hashlib.sha384(b"abc").digest()
+assert d384_abc.hex() == (
+    "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
+    "8086072ba1e7cc2358baeca134c825a7"
+)
+
+d384_112 = hashlib.sha384(msg_112).digest()
+assert d384_112.hex() == (
+    "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712"
+    "fcc7c71a557e2db966c3e9fa91746039"
+)
+
+msg_111 = bytes((i * 7 + 3) & 0xff for i in range(111))
+d384_111 = hashlib.sha384(msg_111).digest()
+msg_113 = bytes((i * 11 + 5) & 0xff for i in range(113))
+d384_113 = hashlib.sha384(msg_113).digest()
+d384_128 = hashlib.sha384(msg_128).digest()
+canary16 = bytes([0xa5, 0x5a, 0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0x13, 0x37, 0x42, 0x24, 0x99, 0x66, 0x0f, 0xf0])
+
 with open(sys.argv[1], "w") as f:
     f.write(emit_bytes("exp_empty", d_empty))
     f.write(emit_bytes("msg_abc", b"abc"))
@@ -166,6 +198,15 @@ with open(sys.argv[1], "w") as f:
     f.write(emit_bytes("exp_128", d_128))
     f.write(emit_bytes("msg_129", msg_129))
     f.write(emit_bytes("exp_129", d_129))
+    f.write(emit_bytes("exp384_empty", d384_empty))
+    f.write(emit_bytes("exp384_abc", d384_abc))
+    f.write(emit_bytes("exp384_112", d384_112))
+    f.write(emit_bytes("msg_111", msg_111))
+    f.write(emit_bytes("exp384_111", d384_111))
+    f.write(emit_bytes("msg_113", msg_113))
+    f.write(emit_bytes("exp384_113", d384_113))
+    f.write(emit_bytes("exp384_128", d384_128))
+    f.write(emit_bytes("canary16_ref", canary16))
     f.write(emit_bytes("tc1_key", tc1_key))
     f.write(emit_bytes("tc1_msg", tc1_msg))
     f.write(emit_bytes("tc1_exp", tc1_mac))
@@ -576,6 +617,203 @@ _start:
                 invoke exit_code
             end
 
+            // ---- Test 15: SHA-384("") + 16-byte canary overrun check ----
+            a0 = 0
+            a1 = 0
+            addr.near @a2, out48_buf
+            invoke s512.sha384_hash
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_empty
+            a2 = s512.SHA384_DIGEST_LEN
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 21
+                invoke exit_code
+            end
+            addr.near @a0, out48_canary
+            addr.near @a1, canary16_ref
+            a2 = 16
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 22
+                invoke exit_code
+            end
+
+            // ---- Test 16: SHA-384("abc") + canary check ----
+            addr.near @a0, msg_abc
+            a1 = 3
+            addr.near @a2, out48_buf
+            invoke s512.sha384_hash
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_abc
+            a2 = 48
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 23
+                invoke exit_code
+            end
+            addr.near @a0, out48_canary
+            addr.near @a1, canary16_ref
+            a2 = 16
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 24
+                invoke exit_code
+            end
+
+            // ---- Test 17: SHA-384(896-bit / 112-byte NIST two-block message) ----
+            addr.near @a0, msg_112
+            a1 = 112
+            addr.near @a2, out48_buf
+            invoke s512.sha384_hash
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_112
+            a2 = 48
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 25
+                invoke exit_code
+            end
+
+            // ---- Test 18: SHA-384 padding boundary 111B (streaming 37 + 74) ----
+            addr_stack @a0, frame.ctx
+            invoke s512.sha384_init
+            addr.near @p, msg_111
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a2 = 37
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 37
+            a2 = 74
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            addr.near @a1, out48_buf
+            invoke s512.sha384_final
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_111
+            a2 = 48
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 26
+                invoke exit_code
+            end
+            addr.near @a0, out48_canary
+            addr.near @a1, canary16_ref
+            a2 = 16
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 27
+                invoke exit_code
+            end
+
+            // ---- Test 19: SHA-384 padding boundary 112B (streaming 1 + 110 + 1) ----
+            addr_stack @a0, frame.ctx
+            invoke s512.sha384_init
+            addr.near @p, msg_112
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a2 = 1
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 1
+            a2 = 110
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 111
+            a2 = 1
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            addr.near @a1, out48_buf
+            invoke s512.sha384_final
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_112
+            a2 = 48
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 28
+                invoke exit_code
+            end
+            addr.near @a0, out48_canary
+            addr.near @a1, canary16_ref
+            a2 = 16
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 29
+                invoke exit_code
+            end
+
+            // ---- Test 20: SHA-384 padding boundary 113B (streaming 64 + 48 + 1) ----
+            addr_stack @a0, frame.ctx
+            invoke s512.sha384_init
+            addr.near @p, msg_113
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a2 = 64
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 64
+            a2 = 48
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 112
+            a2 = 1
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            addr.near @a1, out48_buf
+            invoke s512.sha384_final
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_113
+            a2 = 48
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 30
+                invoke exit_code
+            end
+
+            // ---- Test 21: SHA-384 full block 128B (streaming 111 + 1 + 16) + canary ----
+            addr_stack @a0, frame.ctx
+            invoke s512.sha384_init
+            addr.near @p, msg_128
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a2 = 111
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 111
+            a2 = 1
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            a1 = p
+            a1 += 112
+            a2 = 16
+            invoke s512.sha384_update
+            addr_stack @a0, frame.ctx
+            addr.near @a1, out48_buf
+            invoke s512.sha384_final
+            addr.near @a0, out48_buf
+            addr.near @a1, exp384_128
+            a2 = 48
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 31
+                invoke exit_code
+            end
+            addr.near @a0, out48_canary
+            addr.near @a1, canary16_ref
+            a2 = 16
+            invoke mem_eq
+            if rv ~= 1 then
+                a0 = 32
+                invoke exit_code
+            end
+
             a0 = 0
             invoke exit_code
         end
@@ -597,6 +835,10 @@ rw_start:
 out_buf: fill 128, 0
 prk_buf: fill 64, 0
 okm_buf: fill 128, 0
+out48_buf: fill 48, 0
+out48_canary:
+    byte 0xa5, 0x5a, 0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe
+    byte 0x13, 0x37, 0x42, 0x24, 0x99, 0x66, 0x0f, 0xf0
 file_end:
 mem_end:
 EOF
@@ -604,11 +846,15 @@ EOF
 "$KYOGRE" build --target aapcs64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (SHA-512 FIPS 180-4 + streaming + boundaries + RFC 4231 HMAC + RFC 5869 HKDF)"
+echo "PASS: aapcs64 W^X ELF64 runtime (SHA-512 + SHA-384 FIPS 180-4 + streaming + boundaries + canary + RFC 4231 HMAC + RFC 5869 HKDF)"
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
-echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (SHA-512 FIPS 180-4 + streaming + boundaries + RFC 4231 HMAC + RFC 5869 HKDF)"
+if [ -n "$QEMU_X64" ]; then
+    "$QEMU_X64" "$TMP/test_x64"
+else
+    "$TMP/test_x64"
+fi
+echo "PASS: sysv_x64 W^X ELF64 runtime (SHA-512 + SHA-384 FIPS 180-4 + streaming + boundaries + canary + RFC 4231 HMAC + RFC 5869 HKDF)"
 
 echo "ALL TESTS PASSED!"

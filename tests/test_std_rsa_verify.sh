@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # tests/test_std_rsa_verify.sh — Dual-Arch (aapcs64 + sysv_x64) RFC 8017 RSA-2048/4096 Verification Suite
-# Tests RSASSA-PSS (SHA-256 & SHA-512, MGF1, sLen=hLen) and strict RSASSA-PKCS1-v1_5 (SHA-256).
+# Tests RSASSA-PSS (SHA-256, SHA-384 & SHA-512, MGF1, sLen=hLen) and strict RSASSA-PKCS1-v1_5 (SHA-256, SHA-384 & SHA-512).
 set -euo pipefail
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
+if [ -z "${QEMU_X64+x}" ]; then
+    if [ "$(uname -m)" = "x86_64" ]; then
+        QEMU_X64=""
+    else
+        QEMU_X64="$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
+    fi
+fi
 TMP=$(mktemp -d /tmp/opencode/kyogre_rsa_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_rsa_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -57,8 +63,8 @@ if [ "$SUM_COUNT" -ne 2 ]; then
     exit 1
 fi
 PROVEN_TOTAL=$(echo "$OUT" | grep -c "^\[PROVEN" || true)
-if [ "$PROVEN_TOTAL" -lt 26 ]; then
-    echo "FAIL: expected >=26 PROVEN entries across both targets (got $PROVEN_TOTAL)"
+if [ "$PROVEN_TOTAL" -lt 76 ]; then
+    echo "FAIL: expected >=76 PROVEN entries across both targets (got $PROVEN_TOTAL)"
     exit 1
 fi
 echo "PASS: contracts 100% PROVEN on sysv_x64 and aapcs64 ($PROVEN_TOTAL total proven, 0 violated, 0 unproven, 0 findings)"
@@ -158,43 +164,67 @@ n2048_even[-1] &= 0xFE
 n2048_even = bytes(n2048_even)
 
 sig2048_pss256 = openssl_sign_pss(pem2048, msg, "sha256", 32)
+sig2048_pss384 = openssl_sign_pss(pem2048, msg, "sha384", 48)
 sig2048_pss512 = openssl_sign_pss(pem2048, msg, "sha512", 64)
 sig2048_pkcs1  = openssl_sign_pkcs1(pem2048, msg, "sha256")
-assert len(sig2048_pss256) == 256 and len(sig2048_pss512) == 256 and len(sig2048_pkcs1) == 256
+sig2048_pkcs1_384 = openssl_sign_pkcs1(pem2048, msg, "sha384")
+sig2048_pkcs1_512 = openssl_sign_pkcs1(pem2048, msg, "sha512")
+assert all(len(s) == 256 for s in (sig2048_pss256, sig2048_pss384, sig2048_pss512, sig2048_pkcs1, sig2048_pkcs1_384, sig2048_pkcs1_512))
 
 # Expected EM for direct rsa_modexp_pub verification
 em2048_pkcs1_exp = pow(int.from_bytes(sig2048_pkcs1, "big"), e2048, n2048).to_bytes(256, "big")
 
-# Bit-flipped signature
-sig2048_pss256_flip = bytearray(sig2048_pss256)
-sig2048_pss256_flip[100] ^= 0x80
-sig2048_pss256_flip = bytes(sig2048_pss256_flip)
+# Bit-flipped signatures
+def flip_sig(s: bytes) -> bytes:
+    b = bytearray(s)
+    b[100] ^= 0x80
+    return bytes(b)
+
+sig2048_pss256_flip    = flip_sig(sig2048_pss256)
+sig2048_pss384_flip    = flip_sig(sig2048_pss384)
+sig2048_pkcs1_384_flip = flip_sig(sig2048_pkcs1_384)
+sig2048_pkcs1_512_flip = flip_sig(sig2048_pkcs1_512)
 
 # Bad 0xBC trailer (signed with real d2048 so RSA decrypts cleanly to trailer 0xBD)
 em_bad_bc = emsa_pss_encode(msg, 2047, hashlib.sha256, 32, trailer=0xBD)
 sig2048_bad_bc = pow(int.from_bytes(em_bad_bc, "big"), d2048, n2048).to_bytes(256, "big")
 
-# Wrong salt length (sLen = 20 instead of 32, signed with real d2048)
+em_bad_bc_384 = emsa_pss_encode(msg, 2047, hashlib.sha384, 48, trailer=0xBD)
+sig2048_pss384_bad_bc = pow(int.from_bytes(em_bad_bc_384, "big"), d2048, n2048).to_bytes(256, "big")
+
+# Wrong salt length (signed with real d2048)
 em_bad_slen = emsa_pss_encode(msg, 2047, hashlib.sha256, 20, trailer=0xBC)
 sig2048_bad_slen = pow(int.from_bytes(em_bad_slen, "big"), d2048, n2048).to_bytes(256, "big")
 
-# Bleichenbacher trailing-garbage PKCS#1 block (valid DigestInfo + hash placed early, followed by garbage!)
+em_bad_slen_384 = emsa_pss_encode(msg, 2047, hashlib.sha384, 32, trailer=0xBC)
+sig2048_pss384_bad_slen = pow(int.from_bytes(em_bad_slen_384, "big"), d2048, n2048).to_bytes(256, "big")
+
+# Bleichenbacher trailing-garbage PKCS#1 blocks (valid DigestInfo + hash placed early, followed by garbage!)
 digest_info_sha256 = bytes.fromhex("3031300d060960864801650304020105000420")
-mhash256 = hashlib.sha256(msg).digest()
-t_der = digest_info_sha256 + mhash256
-# 0x00 || 0x01 || 0xFF*8 || 0x00 || DigestInfo || hash || 0xAA*(remaining)
-em_bleich = b"\x00\x01" + (b"\xff" * 8) + b"\x00" + t_der + (b"\xaa" * (256 - 2 - 8 - 1 - len(t_der)))
-assert len(em_bleich) == 256
-sig2048_bleich = pow(int.from_bytes(em_bleich, "big"), d2048, n2048).to_bytes(256, "big")
+digest_info_sha384 = bytes.fromhex("3041300d060960864801650304020205000430")
+digest_info_sha512 = bytes.fromhex("3051300d060960864801650304020305000440")
+
+def make_bleich_sig(di: bytes, mh: bytes) -> bytes:
+    t_der = di + mh
+    em = b"\x00\x01" + (b"\xff" * 8) + b"\x00" + t_der + (b"\xaa" * (256 - 2 - 8 - 1 - len(t_der)))
+    assert len(em) == 256
+    return pow(int.from_bytes(em, "big"), d2048, n2048).to_bytes(256, "big")
+
+sig2048_bleich     = make_bleich_sig(digest_info_sha256, hashlib.sha256(msg).digest())
+sig2048_bleich_384 = make_bleich_sig(digest_info_sha384, hashlib.sha384(msg).digest())
+sig2048_bleich_512 = make_bleich_sig(digest_info_sha512, hashlib.sha512(msg).digest())
 
 # 2. Real RSA-4096 key (e = 65537)
 pem4096, n4096, e4096, d4096 = gen_rsa_key(4096, "rsa4096")
 assert e4096 == 65537
 n4096_bytes = n4096.to_bytes(512, "big")
 
-sig4096_pss256 = openssl_sign_pss(pem4096, msg, "sha256", 32)
-sig4096_pkcs1  = openssl_sign_pkcs1(pem4096, msg, "sha256")
-assert len(sig4096_pss256) == 512 and len(sig4096_pkcs1) == 512
+sig4096_pss256    = openssl_sign_pss(pem4096, msg, "sha256", 32)
+sig4096_pss384    = openssl_sign_pss(pem4096, msg, "sha384", 48)
+sig4096_pkcs1     = openssl_sign_pkcs1(pem4096, msg, "sha256")
+sig4096_pkcs1_384 = openssl_sign_pkcs1(pem4096, msg, "sha384")
+sig4096_pkcs1_512 = openssl_sign_pkcs1(pem4096, msg, "sha512")
+assert all(len(s) == 512 for s in (sig4096_pss256, sig4096_pss384, sig4096_pkcs1, sig4096_pkcs1_384, sig4096_pkcs1_512))
 
 with open(out_inc, "w") as f:
     f.write(f"MSG_LEN = {len(msg)}\n")
@@ -204,15 +234,28 @@ with open(out_inc, "w") as f:
     f.write(emit_bytes("n2048_even", n2048_even))
     f.write(emit_bytes("sig2048_pss256", sig2048_pss256))
     f.write(emit_bytes("sig2048_pss256_flip", sig2048_pss256_flip))
+    f.write(emit_bytes("sig2048_pss384", sig2048_pss384))
+    f.write(emit_bytes("sig2048_pss384_flip", sig2048_pss384_flip))
     f.write(emit_bytes("sig2048_pss512", sig2048_pss512))
     f.write(emit_bytes("sig2048_pkcs1", sig2048_pkcs1))
+    f.write(emit_bytes("sig2048_pkcs1_384", sig2048_pkcs1_384))
+    f.write(emit_bytes("sig2048_pkcs1_384_flip", sig2048_pkcs1_384_flip))
+    f.write(emit_bytes("sig2048_pkcs1_512", sig2048_pkcs1_512))
+    f.write(emit_bytes("sig2048_pkcs1_512_flip", sig2048_pkcs1_512_flip))
     f.write(emit_bytes("em2048_pkcs1_exp", em2048_pkcs1_exp))
     f.write(emit_bytes("sig2048_bad_bc", sig2048_bad_bc))
+    f.write(emit_bytes("sig2048_pss384_bad_bc", sig2048_pss384_bad_bc))
     f.write(emit_bytes("sig2048_bad_slen", sig2048_bad_slen))
+    f.write(emit_bytes("sig2048_pss384_bad_slen", sig2048_pss384_bad_slen))
     f.write(emit_bytes("sig2048_bleich", sig2048_bleich))
+    f.write(emit_bytes("sig2048_bleich_384", sig2048_bleich_384))
+    f.write(emit_bytes("sig2048_bleich_512", sig2048_bleich_512))
     f.write(emit_bytes("n4096", n4096_bytes))
     f.write(emit_bytes("sig4096_pss256", sig4096_pss256))
+    f.write(emit_bytes("sig4096_pss384", sig4096_pss384))
     f.write(emit_bytes("sig4096_pkcs1", sig4096_pkcs1))
+    f.write(emit_bytes("sig4096_pkcs1_384", sig4096_pkcs1_384))
+    f.write(emit_bytes("sig4096_pkcs1_512", sig4096_pkcs1_512))
 
 print("PASS: Generated real RSA-2048 & RSA-4096 keys and OpenSSL-verified signatures")
 PYEOF
@@ -509,6 +552,209 @@ _start:
                 invoke exit_code
             end
 
+            // Restore e = 65537, n2048, msg_valid
+            movi @tmp, 65537
+            mem64[pp + rsa.RsaVerifyParams.exp_e] = tmp
+
+            // ---- Test 16: Valid RSA-2048 rsa_pss_verify_sha384 -> 1 ----
+            addr.near @tmp, sig2048_pss384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 1 then
+                a0 = 19
+                invoke exit_code
+            end
+
+            // ---- Test 17: Valid RSA-2048 rsa_pkcs1_verify_sha384 -> 1 ----
+            addr.near @tmp, sig2048_pkcs1_384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha384
+            if rv ~= 1 then
+                a0 = 20
+                invoke exit_code
+            end
+
+            // ---- Test 18: Valid RSA-2048 rsa_pkcs1_verify_sha512 -> 1 ----
+            addr.near @tmp, sig2048_pkcs1_512
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha512
+            if rv ~= 1 then
+                a0 = 21
+                invoke exit_code
+            end
+
+            // ---- Test 19: Valid RSA-4096 PSS-SHA384, PKCS1-SHA384, PKCS1-SHA512 -> 1 ----
+            addr.near @tmp, n4096
+            mem64[pp + rsa.RsaVerifyParams.mod_n] = tmp
+            tmp = 512
+            mem64[pp + rsa.RsaVerifyParams.mod_len] = tmp
+            mem64[pp + rsa.RsaVerifyParams.sig_len] = tmp
+
+            addr.near @tmp, sig4096_pss384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 1 then
+                a0 = 22
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig4096_pkcs1_384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha384
+            if rv ~= 1 then
+                a0 = 23
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig4096_pkcs1_512
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha512
+            if rv ~= 1 then
+                a0 = 24
+                invoke exit_code
+            end
+
+            // Restore n2048
+            addr.near @tmp, n2048
+            mem64[pp + rsa.RsaVerifyParams.mod_n] = tmp
+            tmp = 256
+            mem64[pp + rsa.RsaVerifyParams.mod_len] = tmp
+            mem64[pp + rsa.RsaVerifyParams.sig_len] = tmp
+
+            // ---- Negative Test 20: Bit-flipped message -> 0 (PSS-384, PKCS1-384, PKCS1-512) ----
+            addr.near @tmp, msg_flip
+            mem64[pp + rsa.RsaVerifyParams.msg] = tmp
+
+            addr.near @tmp, sig2048_pss384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 0 then
+                a0 = 25
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pkcs1_384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha384
+            if rv ~= 0 then
+                a0 = 26
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pkcs1_512
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha512
+            if rv ~= 0 then
+                a0 = 27
+                invoke exit_code
+            end
+
+            // Restore valid message
+            addr.near @tmp, msg_valid
+            mem64[pp + rsa.RsaVerifyParams.msg] = tmp
+
+            // ---- Negative Test 21: Bit-flipped signatures -> 0 (PSS-384, PKCS1-384, PKCS1-512) ----
+            addr.near @tmp, sig2048_pss384_flip
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 0 then
+                a0 = 28
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pkcs1_384_flip
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha384
+            if rv ~= 0 then
+                a0 = 29
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pkcs1_512_flip
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha512
+            if rv ~= 0 then
+                a0 = 30
+                invoke exit_code
+            end
+
+            // ---- Negative Test 22: Tampered padding (PSS-384 bad 0xBC, bad sLen; PKCS1-384/512 Bleichenbacher) -> 0 ----
+            addr.near @tmp, sig2048_pss384_bad_bc
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 0 then
+                a0 = 31
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pss384_bad_slen
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 0 then
+                a0 = 32
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_bleich_384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha384
+            if rv ~= 0 then
+                a0 = 33
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_bleich_512
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha512
+            if rv ~= 0 then
+                a0 = 34
+                invoke exit_code
+            end
+
+            // ---- Negative Test 23: Cross-algorithm rejection -> 0 ----
+            addr.near @tmp, sig2048_pkcs1_384
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha512
+            if rv ~= 0 then
+                a0 = 35
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pkcs1_512
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pkcs1_verify_sha384
+            if rv ~= 0 then
+                a0 = 36
+                invoke exit_code
+            end
+
+            addr.near @tmp, sig2048_pss512
+            mem64[pp + rsa.RsaVerifyParams.sig] = tmp
+            a0 = pp
+            invoke rsa.rsa_pss_verify_sha384
+            if rv ~= 0 then
+                a0 = 37
+                invoke exit_code
+            end
+
             a0 = 0
             invoke exit_code
         end
@@ -538,11 +784,15 @@ EOF
 "$KYOGRE" build --target aapcs64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
 "$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (RSA-2048 & RSA-4096 PSS-SHA256, PSS-SHA512, PKCS1-SHA256 + all 9 negative security tests)"
+echo "PASS: aapcs64 W^X ELF64 runtime (RSA-2048 & RSA-4096 PSS-SHA256/384/512, PKCS1-SHA256/384/512 + all negative security tests)"
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
-echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (RSA-2048 & RSA-4096 PSS-SHA256, PSS-SHA512, PKCS1-SHA256 + all 9 negative security tests)"
+if [ -n "$QEMU_X64" ]; then
+    "$QEMU_X64" "$TMP/test_x64"
+else
+    "$TMP/test_x64"
+fi
+echo "PASS: sysv_x64 W^X ELF64 runtime (RSA-2048 & RSA-4096 PSS-SHA256/384/512, PKCS1-SHA256/384/512 + all negative security tests)"
 
 echo "ALL TESTS PASSED!"

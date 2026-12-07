@@ -1,4 +1,4 @@
-// std/crypto/sha512.asm — Layer 1: Dual-Arch FIPS 180-4 SHA-512, RFC 4231 HMAC-SHA512 & RFC 5869 HKDF-SHA512
+// std/crypto/sha512.asm — Layer 1: Dual-Arch FIPS 180-4 SHA-512, SHA-384, RFC 4231 HMAC-SHA512 & RFC 5869 HKDF-SHA512
 // Dependencies: none (freestanding, zero OS, zero heap, zero hidden mutable globals)
 // Emits 0 bytes on import. 100% pure portable `do ... end` (only PC-relative `addr` uses arch arms).
 // Supports both AArch64 (--target aapcs64) and x86-64 (--target sysv_x64).
@@ -12,6 +12,8 @@ end
 // ============================================================================
 SHA512_DIGEST_SIZE = 64
 SHA512_BLOCK_SIZE  = 128
+SHA384_DIGEST_LEN  = 48
+SHA384_DIGEST_SIZE = 48
 
 struct Sha512Ctx, layout=c
     state:    u64[8]            // +0..63    h0..h7 chaining state
@@ -76,6 +78,42 @@ contract sha512_hash
     stack_net 0
 end
 
+// hydro: function sha384_init(ctx: *Sha512Ctx)
+contract sha384_init
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg1, abi.arg2, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+// hydro: function sha384_update(ctx: *Sha512Ctx, data: *const u8, len: usize)
+contract sha384_update
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 800
+    stack_net 0
+end
+
+// hydro: function sha384_final(ctx: *Sha512Ctx, out48: *u8)
+contract sha384_final
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 912
+    stack_net 0
+end
+
+// hydro: function sha384_hash(data: *const u8, len: usize, out48: *u8)
+contract sha384_hash
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 1184
+    stack_net 0
+end
+
 // hydro: function hmac_sha512(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out64: *u8)
 contract hmac_sha512
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
@@ -112,6 +150,11 @@ sha512_iv:
     qword 0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1
     qword 0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179
 assert $ - sha512_iv == 64
+
+sha384_iv:
+    qword 0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939
+    qword 0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4
+assert $ - sha384_iv == 64
 
 sha512_k:
     qword 0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc
@@ -628,6 +671,110 @@ sha512_hash:
             addr_stack @a0, frame.ctx
             a1 = out_p
             invoke sha512_final
+
+            // Scrub local Sha512Ctx (216 bytes = 27 qwords)
+            addr_stack @ptr, frame.ctx
+            idx = 0
+            zero = 0
+            while idx <u 27 do
+                mem64[ptr + idx * 8] = zero
+                idx += 1
+            end
+        end
+        ret
+    end
+
+// sha384_init(ctx: *Sha512Ctx)
+align 16
+sha384_init:
+    do
+        let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
+        if_arch aarch64
+            addr @iv_p, sha384_iv
+        elseif_arch x86
+            lea @iv_p, [rel sha384_iv]
+        end
+        idx = 0
+        while idx <u 8 do
+            tmp = mem64[iv_p + idx * 8]
+            mem64[ctx + idx * 8] = tmp
+            idx += 1
+        end
+        tmp = 0
+        mem64[ctx + Sha512Ctx.count_lo] = tmp
+        mem64[ctx + Sha512Ctx.count_hi] = tmp
+        mem64[ctx + Sha512Ctx.buf_len] = tmp
+        ret
+    end
+
+// sha384_update(ctx: *Sha512Ctx, data: *const u8, len: usize)
+align 16
+sha384_update:
+    do
+        tail_invoke sha512_update
+    end
+
+// sha384_final(ctx: *Sha512Ctx, out48: *u8)
+align 16
+sha384_final:
+    do
+        let ctx_in @ abi.arg0, out_in @ abi.arg1
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let out_p @ abi.s0
+        let ptr @ abi.arg2, idx @ abi.t0, tmp @ abi.t1
+
+        frame save abi.lr, abi.s0, locals(tmp64: u8[64]), align 16
+            out_p = out_in
+
+            // Finalize into 64-byte stack temporary so out48 is never overrun
+            addr_stack @a1, frame.tmp64
+            invoke sha512_final
+
+            // Copy only the first 48 bytes into out48
+            addr_stack @ptr, frame.tmp64
+            idx = 0
+            while idx <u 48 do
+                tmp = mem8[ptr + idx]
+                mem8[out_p + idx] = tmp
+                idx += 1
+            end
+
+            // Scrub tmp64 (8 qwords)
+            idx = 0
+            tmp = 0
+            while idx <u 8 do
+                mem64[ptr + idx * 8] = tmp
+                idx += 1
+            end
+        end
+        ret
+    end
+
+// sha384_hash(data: *const u8, len: usize, out48: *u8)
+align 16
+sha384_hash:
+    do
+        let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let data_p @ abi.s0, len_v @ abi.s1, out_p @ abi.s2
+        let ptr @ abi.arg3, idx @ abi.t0, zero @ abi.t1
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: u8[216]), align 16
+            data_p = data_in
+            len_v = len_in
+            out_p = out_in
+
+            addr_stack @a0, frame.ctx
+            invoke sha384_init
+
+            addr_stack @a0, frame.ctx
+            a1 = data_p
+            a2 = len_v
+            invoke sha512_update
+
+            addr_stack @a0, frame.ctx
+            a1 = out_p
+            invoke sha384_final
 
             // Scrub local Sha512Ctx (216 bytes = 27 qwords)
             addr_stack @ptr, frame.ctx
