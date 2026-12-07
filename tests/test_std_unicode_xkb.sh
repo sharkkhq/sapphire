@@ -64,13 +64,13 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
     exit 1
 fi
-SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '21 proven, 0 violated, 0 unproven, 0 findings' || true)
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '25 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUMMARY_OK" -ne 2 ]; then
     printf '%s\n' "$OUT"
-    echo "FAIL: expected '21 proven, 0 violated, 0 unproven, 0 findings' on BOTH sysv_x64 and aapcs64"
+    echo "FAIL: expected '25 proven, 0 violated, 0 unproven, 0 findings' on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 21/21 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: kyogre check (sysv_x64+aapcs64) -> 25/25 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Runtime Fixture ==="
 cat > "$TMP/test_unicode_xkb.asm" <<'EOF'
@@ -293,9 +293,61 @@ check_bounded_reject:
         ret
     end
 
+// Helper: fill_canary(buf: arg0, len: arg1)
+fill_canary:
+    do
+        let buf @ abi.arg0, len @ abi.arg1
+        let idx @ abi.t0, val @ abi.t1
+        idx = 0
+        val = 0xA5
+        while idx <u len do
+            mem8[buf + idx] = val
+            idx += 1
+        end
+        ret
+    end
+
+// Helper: check_canary(buf: arg0, from: arg1, total: arg2, err_code: arg3)
+check_canary:
+    do
+        let buf @ abi.arg0, idx @ abi.arg1, total @ abi.arg2, err @ abi.arg3
+        let val @ abi.t0
+        while idx <u total do
+            val = mem8[buf + idx]
+            if val ~= 0xA5 then
+                buf = err
+                invoke fail_code
+            end
+            idx += 1
+        end
+        ret
+    end
+
+// Helper: check_bytes_eq(got_ptr: arg0, got_len: arg1, exp_ptr: arg2, exp_len: arg3, err_code: arg4)
+check_bytes_eq:
+    do
+        let gp @ abi.arg0, gl @ abi.arg1, ep @ abi.arg2, el @ abi.arg3, err @ abi.arg4
+        let idx @ abi.t0, c1 @ abi.t1, c2 @ abi.arg5
+        if gl ~= el then
+            gp = err
+            invoke fail_code
+        end
+        idx = 0
+        while idx <u el do
+            c1 = mem8[gp + idx]
+            c2 = mem8[ep + idx]
+            if c1 ~= c2 then
+                gp = err
+                invoke fail_code
+            end
+            idx += 1
+        end
+        ret
+    end
+
 _start:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
@@ -566,6 +618,655 @@ _start:
             end
             sv2 += 1
         end
+
+        // 1.9: UTF-16LE / UTF-16BE <-> UTF-8 transcoding tests
+        // 1.9.1: Empty / NULL safety for all 3 routines
+        addr.near @a0, rw_tx_buf
+        a1 = 64
+        invoke fill_canary
+
+        a0 = 0
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        if r0 ~= 0 then
+            a0 = 120
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u16le
+        a1 = 0
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        if r0 ~= 0 then
+            a0 = 121
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u16le
+        a1 = 18
+        a2 = 0
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        if r0 ~= 0 then
+            a0 = 122
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u16le
+        a1 = 18
+        addr.near @a2, rw_tx_buf
+        a3 = 0
+        invoke uni.utf16le_to_utf8
+        if r0 ~= 0 then
+            a0 = 123
+            invoke fail_code
+        end
+
+        a0 = 0
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        if r0 ~= 0 then
+            a0 = 124
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u16be
+        a1 = 18
+        a2 = 0
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        if r0 ~= 0 then
+            a0 = 125
+            invoke fail_code
+        end
+
+        a0 = 0
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        if r0 ~= 0 then
+            a0 = 126
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u8
+        a1 = 0
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        if r0 ~= 0 then
+            a0 = 127
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u8
+        a1 = 19
+        a2 = 0
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        if r0 ~= 0 then
+            a0 = 128
+            invoke fail_code
+        end
+
+        addr.near @a0, vec_mix_u8
+        a1 = 19
+        addr.near @a2, rw_tx_buf
+        a3 = 0
+        invoke uni.utf8_to_utf16le
+        if r0 ~= 0 then
+            a0 = 129
+            invoke fail_code
+        end
+
+        addr.near @a0, rw_tx_buf
+        a1 = 0
+        a2 = 64
+        a3 = 130
+        invoke check_canary
+
+        // 1.9.2: Full-spectrum ASCII + 2B (é, Ω) + 3B (中, €) + 4B astral (😀, 𝄞)
+        // UTF-8 -> UTF-16LE
+        addr.near @a0, rw_tx_buf
+        a1 = 64
+        invoke fill_canary
+
+        addr.near @a0, vec_mix_u8
+        movi @a1, vec_mix_u8_end - vec_mix_u8
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        sv0 = r0
+
+        addr.near @a0, rw_tx_buf
+        a1 = sv0
+        addr.near @a2, vec_mix_u16le
+        movi @a3, vec_mix_u16le_end - vec_mix_u16le
+        a4 = 131
+        invoke check_bytes_eq
+
+        addr.near @a0, rw_tx_buf
+        a1 = sv0
+        a2 = 64
+        a3 = 132
+        invoke check_canary
+
+        // Round-trip UTF-16LE -> UTF-8
+        addr.near @a0, rw_tx_buf2
+        a1 = 64
+        invoke fill_canary
+
+        addr.near @a0, rw_tx_buf
+        a1 = sv0
+        addr.near @a2, rw_tx_buf2
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        sv1 = r0
+
+        addr.near @a0, rw_tx_buf2
+        a1 = sv1
+        addr.near @a2, vec_mix_u8
+        movi @a3, vec_mix_u8_end - vec_mix_u8
+        a4 = 133
+        invoke check_bytes_eq
+
+        addr.near @a0, rw_tx_buf2
+        a1 = sv1
+        a2 = 64
+        a3 = 134
+        invoke check_canary
+
+        // UTF-16BE -> UTF-8
+        addr.near @a0, rw_tx_buf2
+        a1 = 64
+        invoke fill_canary
+
+        addr.near @a0, vec_mix_u16be
+        movi @a1, vec_mix_u16be_end - vec_mix_u16be
+        addr.near @a2, rw_tx_buf2
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        sv1 = r0
+
+        addr.near @a0, rw_tx_buf2
+        a1 = sv1
+        addr.near @a2, vec_mix_u8
+        movi @a3, vec_mix_u8_end - vec_mix_u8
+        a4 = 135
+        invoke check_bytes_eq
+
+        addr.near @a0, rw_tx_buf2
+        a1 = sv1
+        a2 = 64
+        a3 = 136
+        invoke check_canary
+
+        // 1.9.3: BOM handling (leading strip, BOM-only, double BOM, mid-stream U+FEFF, opposite-endian BOM)
+        // Leading LE BOM + 'A' -> "A"
+        addr.near @a0, vec_bom_le_a
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a
+        a3 = 1
+        a4 = 140
+        invoke check_bytes_eq
+
+        // Leading BE BOM + 'A' -> "A"
+        addr.near @a0, vec_bom_be_a
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a
+        a3 = 1
+        a4 = 141
+        invoke check_bytes_eq
+
+        // BOM-only LE -> 0 bytes
+        addr.near @a0, vec_bom_le_a
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        if r0 ~= 0 then
+            a0 = 142
+            invoke fail_code
+        end
+
+        // BOM-only BE -> 0 bytes
+        addr.near @a0, vec_bom_be_a
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        if r0 ~= 0 then
+            a0 = 143
+            invoke fail_code
+        end
+
+        // Double leading LE BOM -> strips only first, encodes second as EF BB BF
+        addr.near @a0, vec_bom_le_double
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_bom_u8
+        a3 = 3
+        a4 = 144
+        invoke check_bytes_eq
+
+        // Mid-stream U+FEFF preserved (LE & BE)
+        addr.near @a0, vec_mid_bom_le
+        a1 = 6
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_mid_bom_u8
+        a3 = 5
+        a4 = 145
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_mid_bom_be
+        a1 = 6
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_mid_bom_u8
+        a3 = 5
+        a4 = 146
+        invoke check_bytes_eq
+
+        // Opposite-endian BOM NOT stripped (encoded as U+FFFE -> EF BF BE)
+        addr.near @a0, vec_bom_be_in_le
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffe_a_u8
+        a3 = 4
+        a4 = 147
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_bom_le_in_be
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffe_a_u8
+        a3 = 4
+        a4 = 148
+        invoke check_bytes_eq
+
+        // 1.9.4: Surrogate & trailing odd byte edge cases
+        // Isolated high surrogate at EOF (LE & BE)
+        addr.near @a0, vec_hi_eof_le
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_u8
+        a3 = 3
+        a4 = 150
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_hi_eof_be
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_u8
+        a3 = 3
+        a4 = 151
+        invoke check_bytes_eq
+
+        // Isolated high surrogate followed by 'A' -> U+FFFD + 'A' (LE & BE)
+        addr.near @a0, vec_hi_a_le
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_a_u8
+        a3 = 4
+        a4 = 152
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_hi_a_be
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_a_u8
+        a3 = 4
+        a4 = 153
+        invoke check_bytes_eq
+
+        // Isolated high surrogate followed by valid surrogate pair 😀 -> U+FFFD + 😀 (LE & BE)
+        addr.near @a0, vec_hi_pair_le
+        a1 = 6
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_emoji_u8
+        a3 = 7
+        a4 = 154
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_hi_pair_be
+        a1 = 6
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_emoji_u8
+        a3 = 7
+        a4 = 155
+        invoke check_bytes_eq
+
+        // Isolated low surrogate followed by 'A' -> U+FFFD + 'A' (LE & BE)
+        addr.near @a0, vec_lo_a_le
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_a_u8
+        a3 = 4
+        a4 = 156
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_lo_a_be
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_a_u8
+        a3 = 4
+        a4 = 157
+        invoke check_bytes_eq
+
+        // Trailing odd byte (1 byte alone, and 'A' + odd byte, and high-surrogate + odd byte)
+        addr.near @a0, vec_odd1
+        a1 = 1
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_u8
+        a3 = 3
+        a4 = 158
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_odd1
+        a1 = 1
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_u8
+        a3 = 3
+        a4 = 159
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_a_odd_le
+        a1 = 3
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a_fffd_u8
+        a3 = 4
+        a4 = 160
+        invoke check_bytes_eq
+
+        addr.near @a0, vec_hi_odd_le
+        a1 = 3
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd2_u8
+        a3 = 6
+        a4 = 161
+        invoke check_bytes_eq
+
+        // 1.9.5: Truncation / small dst_cap (no partial UTF-8 and no lone high surrogate!)
+        // 'A' + 😀 in UTF-16LE -> UTF-8 with dst_cap = 4: only 'A' (1 byte) written, canary untouched
+        addr.near @a0, rw_tx_buf
+        a1 = 16
+        invoke fill_canary
+
+        addr.near @a0, vec_a_emoji_u16le
+        a1 = 6
+        addr.near @a2, rw_tx_buf
+        a3 = 4
+        invoke uni.utf16le_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a
+        a3 = 1
+        a4 = 165
+        invoke check_bytes_eq
+
+        addr.near @a0, rw_tx_buf
+        a1 = 1
+        a2 = 16
+        a3 = 166
+        invoke check_canary
+
+        // 😀 + 'A' in UTF-16LE -> UTF-8 with dst_cap = 3: stops immediately (0 bytes), does NOT write 'A'
+        addr.near @a0, rw_tx_buf
+        a1 = 16
+        invoke fill_canary
+
+        addr.near @a0, vec_emoji_a_u16le
+        a1 = 6
+        addr.near @a2, rw_tx_buf
+        a3 = 3
+        invoke uni.utf16le_to_utf8
+        if r0 ~= 0 then
+            a0 = 167
+            invoke fail_code
+        end
+
+        addr.near @a0, rw_tx_buf
+        a1 = 0
+        a2 = 16
+        a3 = 168
+        invoke check_canary
+
+        // 'A' + '€' in UTF-16BE -> UTF-8 with dst_cap = 3: only 'A' (1 byte) written, canary untouched
+        addr.near @a0, rw_tx_buf
+        a1 = 16
+        invoke fill_canary
+
+        addr.near @a0, vec_a_euro_u16be
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 3
+        invoke uni.utf16be_to_utf8
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a
+        a3 = 1
+        a4 = 180
+        invoke check_bytes_eq
+
+        addr.near @a0, rw_tx_buf
+        a1 = 1
+        a2 = 16
+        a3 = 181
+        invoke check_canary
+
+        // 'A' + 😀 in UTF-8 -> UTF-16LE with dst_cap = 5: only 'A' (2 bytes) written, NO lone high surrogate!
+        addr.near @a0, rw_tx_buf
+        a1 = 16
+        invoke fill_canary
+
+        addr.near @a0, vec_a_emoji_u8
+        a1 = 5
+        addr.near @a2, rw_tx_buf
+        a3 = 5
+        invoke uni.utf8_to_utf16le
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a_u16le
+        a3 = 2
+        a4 = 169
+        invoke check_bytes_eq
+
+        addr.near @a0, rw_tx_buf
+        a1 = 2
+        a2 = 16
+        a3 = 170
+        invoke check_canary
+
+        // 'A' in UTF-8 -> UTF-16LE with dst_cap = 1: 0 bytes written, canary untouched
+        addr.near @a0, rw_tx_buf
+        a1 = 16
+        invoke fill_canary
+
+        addr.near @a0, exp_a
+        a1 = 1
+        addr.near @a2, rw_tx_buf
+        a3 = 1
+        invoke uni.utf8_to_utf16le
+        if r0 ~= 0 then
+            a0 = 171
+            invoke fail_code
+        end
+
+        addr.near @a0, rw_tx_buf
+        a1 = 0
+        a2 = 16
+        a3 = 172
+        invoke check_canary
+
+        // Truncated UTF-8 E2 82 -> UTF-16LE with dst_cap = 1: flush must not write partial byte
+        addr.near @a0, rw_tx_buf
+        a1 = 16
+        invoke fill_canary
+
+        addr.near @a0, vec_u8_trunc_eof
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 1
+        invoke uni.utf8_to_utf16le
+        if r0 ~= 0 then
+            a0 = 173
+            invoke fail_code
+        end
+
+        addr.near @a0, rw_tx_buf
+        a1 = 0
+        a2 = 16
+        a3 = 174
+        invoke check_canary
+
+        // 1.9.6: Invalid UTF-8 input to utf8_to_utf16le (overlong, surrogate, truncated, bad continuation resync)
+        // Overlong C0 80 -> FD FF FD FF
+        addr.near @a0, inv_c0_80
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd2_u16le
+        a3 = 4
+        a4 = 175
+        invoke check_bytes_eq
+
+        // Surrogate ED A0 80 -> 3x U+FFFD (WHATWG resync)
+        addr.near @a0, inv_ed_a0_80
+        a1 = 3
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd3_u16le
+        a3 = 6
+        a4 = 176
+        invoke check_bytes_eq
+
+        // Truncated 'A' + E2 82 at EOF -> 'A' + U+FFFD
+        addr.near @a0, vec_u8_a_trunc
+        a1 = 3
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_a_fffd_u16le
+        a3 = 4
+        a4 = 177
+        invoke check_bytes_eq
+
+        // Bad continuation C3 'A' -> U+FFFD + 'A' (resync preserves 'A')
+        addr.near @a0, vec_u8_bad_cont
+        a1 = 2
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd_a_u16le
+        a3 = 4
+        a4 = 178
+        invoke check_bytes_eq
+
+        // Out-of-range F4 90 80 80 -> 4x U+FFFD
+        addr.near @a0, inv_f4_90_80_80
+        a1 = 4
+        addr.near @a2, rw_tx_buf
+        a3 = 64
+        invoke uni.utf8_to_utf16le
+        a1 = r0
+        addr.near @a0, rw_tx_buf
+        addr.near @a2, exp_fffd4_u16le
+        a3 = 8
+        a4 = 179
+        invoke check_bytes_eq
 
         // ====================================================================
         // PART 2: std/os/xkb.asm
@@ -1134,6 +1835,82 @@ inv_ff:          byte 0xFF
 inv_80:          byte 0x80
 inv_bf:          byte 0xBF
 
+// UTF-16 <-> UTF-8 transcoding test vectors
+// Mixed: 'A' (U+0041), 'é' (U+00E9), 'Ω' (U+03A9), '中' (U+4E2D), '€' (U+20AC), '😀' (U+1F600), '𝄞' (U+1D11E)
+vec_mix_u8:
+    byte 0x41
+    byte 0xC3, 0xA9
+    byte 0xCE, 0xA9
+    byte 0xE4, 0xB8, 0xAD
+    byte 0xE2, 0x82, 0xAC
+    byte 0xF0, 0x9F, 0x98, 0x80
+    byte 0xF0, 0x9D, 0x84, 0x9E
+vec_mix_u8_end:
+
+vec_mix_u16le:
+    byte 0x41, 0x00
+    byte 0xE9, 0x00
+    byte 0xA9, 0x03
+    byte 0x2D, 0x4E
+    byte 0xAC, 0x20
+    byte 0x3D, 0xD8, 0x00, 0xDE
+    byte 0x34, 0xD8, 0x1E, 0xDD
+vec_mix_u16le_end:
+
+vec_mix_u16be:
+    byte 0x00, 0x41
+    byte 0x00, 0xE9
+    byte 0x03, 0xA9
+    byte 0x4E, 0x2D
+    byte 0x20, 0xAC
+    byte 0xD8, 0x3D, 0xDE, 0x00
+    byte 0xD8, 0x34, 0xDD, 0x1E
+vec_mix_u16be_end:
+
+vec_bom_le_a:       byte 0xFF, 0xFE, 0x41, 0x00
+vec_bom_be_a:       byte 0xFE, 0xFF, 0x00, 0x41
+vec_bom_le_double:  byte 0xFF, 0xFE, 0xFF, 0xFE
+vec_mid_bom_le:     byte 0x41, 0x00, 0xFF, 0xFE, 0x42, 0x00
+vec_mid_bom_be:     byte 0x00, 0x41, 0xFE, 0xFF, 0x00, 0x42
+vec_bom_be_in_le:   byte 0xFE, 0xFF, 0x41, 0x00
+vec_bom_le_in_be:   byte 0xFF, 0xFE, 0x00, 0x41
+
+vec_hi_eof_le:      byte 0x00, 0xD8
+vec_hi_eof_be:      byte 0xD8, 0x00
+vec_hi_a_le:        byte 0x00, 0xD8, 0x41, 0x00
+vec_hi_a_be:        byte 0xD8, 0x00, 0x00, 0x41
+vec_hi_pair_le:     byte 0x00, 0xD8, 0x3D, 0xD8, 0x00, 0xDE
+vec_hi_pair_be:     byte 0xD8, 0x00, 0xD8, 0x3D, 0xDE, 0x00
+vec_lo_a_le:        byte 0x00, 0xDC, 0x41, 0x00
+vec_lo_a_be:        byte 0xDC, 0x00, 0x00, 0x41
+vec_odd1:           byte 0x41
+vec_a_odd_le:       byte 0x41, 0x00, 0x99
+vec_hi_odd_le:      byte 0x00, 0xD8, 0x99
+
+vec_a_emoji_u16le:  byte 0x41, 0x00, 0x3D, 0xD8, 0x00, 0xDE
+vec_emoji_a_u16le:  byte 0x3D, 0xD8, 0x00, 0xDE, 0x41, 0x00
+vec_a_euro_u16be:   byte 0x00, 0x41, 0x20, 0xAC
+vec_a_emoji_u8:     byte 0x41, 0xF0, 0x9F, 0x98, 0x80
+vec_u8_trunc_eof:   byte 0xE2, 0x82
+vec_u8_a_trunc:     byte 0x41, 0xE2, 0x82
+vec_u8_bad_cont:    byte 0xC3, 0x41
+
+exp_a:              byte 0x41
+exp_bom_u8:         byte 0xEF, 0xBB, 0xBF
+exp_mid_bom_u8:     byte 0x41, 0xEF, 0xBB, 0xBF, 0x42
+exp_fffe_a_u8:      byte 0xEF, 0xBF, 0xBE, 0x41
+exp_fffd_u8:        byte 0xEF, 0xBF, 0xBD
+exp_fffd2_u8:       byte 0xEF, 0xBF, 0xBD, 0xEF, 0xBF, 0xBD
+exp_fffd_a_u8:      byte 0xEF, 0xBF, 0xBD, 0x41
+exp_a_fffd_u8:      byte 0x41, 0xEF, 0xBF, 0xBD
+exp_fffd_emoji_u8:  byte 0xEF, 0xBF, 0xBD, 0xF0, 0x9F, 0x98, 0x80
+exp_a_u16le:        byte 0x41, 0x00
+exp_fffd2_u16le:    byte 0xFD, 0xFF, 0xFD, 0xFF
+exp_fffd3_u16le:    byte 0xFD, 0xFF, 0xFD, 0xFF, 0xFD, 0xFF
+exp_fffd4_u16le:    byte 0xFD, 0xFF, 0xFD, 0xFF, 0xFD, 0xFF, 0xFD, 0xFF
+exp_a_fffd_u16le:   byte 0x41, 0x00, 0xFD, 0xFF
+exp_fffd_a_u16le:   byte 0xFD, 0xFF, 0x41, 0x00
+
 align 4
 tbl_wcwidth:
     // Width 0
@@ -1378,6 +2155,10 @@ align 8
 rw_u8st:    fill 8, 0
 align 8
 rw_enc_buf: fill 8, 0
+align 8
+rw_tx_buf:  fill 64, 0
+align 8
+rw_tx_buf2: fill 64, 0
 align 8
 rw_km:      fill 19976, 0
 file_end:

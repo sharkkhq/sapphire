@@ -1,6 +1,6 @@
-// std/unicode.asm — Layer 1: Freestanding Streaming UTF-8 (RFC 3629) & Unicode wcwidth (Unicode 15.0.0)
+// std/unicode.asm — Layer 1: Freestanding Streaming UTF-8 (RFC 3629), UTF-16LE/BE <-> UTF-8 Transcoding & Unicode wcwidth (Unicode 15.0.0)
 // Dependencies: none (genuinely freestanding, 0 bytes emitted on import)
-// Portable dual-arch (`aapcs64`, `sysv_x64`), all routines are 0-stack leaves.
+// Portable dual-arch (`aapcs64`, `sysv_x64`), bounded-stack / 0-stack freestanding routines.
 // Regions: rodata, text
 
 if_arch x86
@@ -92,6 +92,41 @@ contract unicode_wcwidth
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
+    stack_net 0
+end
+
+// hydro: function utf16le_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+contract utf16le_to_utf8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function utf16be_to_utf8(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+contract utf16be_to_utf8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract _utf16_to_utf8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+// hydro: function utf8_to_utf16le(src: *const u8, src_bytes: usize, dst: *u8, dst_cap: usize): usize
+contract utf8_to_utf16le
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 80
     stack_net 0
 end
 
@@ -788,6 +823,280 @@ unicode_wcwidth:
         end
 
         r0 = 1
+        ret
+    end
+
+// Transcode UTF-16LE bytes to UTF-8 bytes (no implicit NUL).
+// Strips a single leading LE BOM (0xFF 0xFE) only; preserves mid-stream U+FEFF.
+utf16le_to_utf8:
+    do
+        let is_be @ abi.arg4
+        is_be = 0
+        tail_invoke _utf16_to_utf8
+    end
+
+// Transcode UTF-16BE bytes to UTF-8 bytes (no implicit NUL).
+// Strips a single leading BE BOM (0xFE 0xFF) only; preserves mid-stream U+FEFF.
+utf16be_to_utf8:
+    do
+        let is_be @ abi.arg4
+        is_be = 1
+        tail_invoke _utf16_to_utf8
+    end
+
+// Shared UTF-16LE/BE -> UTF-8 transcoder (is_be: 0 = LE, 1 = BE).
+// Replaces isolated surrogates and trailing odd byte with U+FFFD; never writes partial UTF-8.
+_utf16_to_utf8:
+    do
+        let src_in @ abi.arg0, rem_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3, be_in @ abi.arg4
+        let src @ abi.s0, rem @ abi.s1, dst @ abi.s2, cap @ abi.s3, written @ abi.s4, is_be @ abi.s5
+        let cp @ abi.arg0, u2 @ abi.arg1, a2 @ abi.arg2
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0
+
+        if src_in == 0 then
+            r0 = 0
+            ret
+        end
+        if rem_in == 0 then
+            r0 = 0
+            ret
+        end
+        if dst_in == 0 then
+            r0 = 0
+            ret
+        end
+        if cap_in == 0 then
+            r0 = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, align 16
+            src = src_in
+            rem = rem_in
+            dst = dst_in
+            cap = cap_in
+            written = 0
+            is_be = be_in
+
+            // Strip a single leading matching BOM (U+FEFF) at stream start only
+            if rem >=u 2 then
+                if is_be == 0 then
+                    t0 = mem8[src]
+                    t1 = mem8[src + 1]
+                    t1 <<= 8
+                    t0 |= t1
+                else
+                    t0 = mem8[src]
+                    t0 <<= 8
+                    t1 = mem8[src + 1]
+                    t0 |= t1
+                end
+                movi @t1, 0xFEFF
+                if t0 == t1 then
+                    src += 2
+                    rem -= 2
+                end
+            end
+
+            while rem ~= 0 do
+                if rem <u 2 then
+                    // Trailing odd byte -> U+FFFD
+                    movi @cp, 0xFFFD
+                    src += 1
+                    rem -= 1
+                else
+                    if is_be == 0 then
+                        cp = mem8[src]
+                        t0 = mem8[src + 1]
+                        t0 <<= 8
+                        cp |= t0
+                    else
+                        cp = mem8[src]
+                        cp <<= 8
+                        t0 = mem8[src + 1]
+                        cp |= t0
+                    end
+                    src += 2
+                    rem -= 2
+
+                    // Surrogate check: high = 0xD800..0xDBFF (>>10 == 0x36), low = 0xDC00..0xDFFF (>>10 == 0x37)
+                    t0 = cp
+                    t0 >>= 10
+                    if t0 == 0x36 then
+                        if rem >=u 2 then
+                            if is_be == 0 then
+                                u2 = mem8[src]
+                                t1 = mem8[src + 1]
+                                t1 <<= 8
+                                u2 |= t1
+                            else
+                                u2 = mem8[src]
+                                u2 <<= 8
+                                t1 = mem8[src + 1]
+                                u2 |= t1
+                            end
+                            t1 = u2
+                            t1 >>= 10
+                            if t1 == 0x37 then
+                                src += 2
+                                rem -= 2
+                                movi @t0, 0xD800
+                                cp -= t0
+                                cp <<= 10
+                                movi @t0, 0xDC00
+                                u2 -= t0
+                                cp += u2
+                                movi @t0, 0x10000
+                                cp += t0
+                            else
+                                // Isolated high surrogate: emit U+FFFD and reprocess u2
+                                movi @cp, 0xFFFD
+                            end
+                        else
+                            movi @cp, 0xFFFD
+                        end
+                    elseif t0 == 0x37 then
+                        // Isolated low surrogate
+                        movi @cp, 0xFFFD
+                    end
+                end
+
+                // cp is already in abi.arg0; encode bounded (never writes partial UTF-8)
+                u2 = dst
+                a2 = cap
+                invoke utf8_encode_bounded
+                if r0 == 0 then
+                    break
+                end
+                dst += r0
+                cap -= r0
+                written += r0
+            end
+
+            r0 = written
+        end
+        ret
+    end
+
+// Transcode UTF-8 bytes to UTF-16LE bytes (no implicit NUL).
+// Uses strict RFC 3629 / WHATWG resync decoding; invalid/truncated sequences emit U+FFFD (0xFD 0xFF).
+// Never writes a partial code unit or lone high surrogate.
+utf8_to_utf16le:
+    do
+        let src_in @ abi.arg0, rem_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
+        let src @ abi.s0, rem @ abi.s1, dst @ abi.s2, cap @ abi.s3, written @ abi.s4, stopped @ abi.s5
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+
+        if src_in == 0 then
+            r0 = 0
+            ret
+        end
+        if rem_in == 0 then
+            r0 = 0
+            ret
+        end
+        if dst_in == 0 then
+            r0 = 0
+            ret
+        end
+        if cap_in == 0 then
+            r0 = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(st: u8[8]), align 16
+            src = src_in
+            rem = rem_in
+            dst = dst_in
+            cap = cap_in
+            written = 0
+            stopped = 0
+
+            addr_stack @a0, frame.st
+            invoke utf8_init
+
+            while rem ~= 0 do
+                addr_stack @a0, frame.st
+                a1 = mem8[src]
+                invoke utf8_feed_resync
+                if r1 ~= 0 then
+                    src += 1
+                    rem -= 1
+                end
+
+                movi @t0, -1
+                if r0 ~= t0 then
+                    movi @t0, 0x10000
+                    if r0 <u t0 then
+                        if cap <u 2 then
+                            stopped = 1
+                            break
+                        end
+                        t0 = r0
+                        t0 &= 0xFF
+                        mem8[dst] = t0
+                        t0 = r0
+                        t0 >>= 8
+                        t0 &= 0xFF
+                        mem8[dst + 1] = t0
+                        dst += 2
+                        cap -= 2
+                        written += 2
+                    else
+                        if cap <u 4 then
+                            stopped = 1
+                            break
+                        end
+                        r0 -= t0
+                        t0 = r0
+                        t0 >>= 10
+                        movi @t1, 0xD800
+                        t0 |= t1
+                        t1 = t0
+                        t1 &= 0xFF
+                        mem8[dst] = t1
+                        t0 >>= 8
+                        t0 &= 0xFF
+                        mem8[dst + 1] = t0
+
+                        t0 = r0
+                        movi @t1, 0x3FF
+                        t0 &= t1
+                        movi @t1, 0xDC00
+                        t0 |= t1
+                        t1 = t0
+                        t1 &= 0xFF
+                        mem8[dst + 2] = t1
+                        t0 >>= 8
+                        t0 &= 0xFF
+                        mem8[dst + 3] = t0
+                        dst += 4
+                        cap -= 4
+                        written += 4
+                    end
+                end
+            end
+
+            if stopped == 0 then
+                addr_stack @a0, frame.st
+                invoke utf8_flush
+                movi @t0, -1
+                if r0 ~= t0 then
+                    if cap >=u 2 then
+                        t0 = 0xFD
+                        mem8[dst] = t0
+                        t0 = 0xFF
+                        mem8[dst + 1] = t0
+                        written += 2
+                    end
+                end
+            end
+
+            r0 = written
+        end
         ret
     end
 
