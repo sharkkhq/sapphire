@@ -13,19 +13,29 @@ import "../gfx/spirv.asm" as spv
 import "shader_ir.asm" as shir
 
 // Additional SPIR-V 1.0 constants (complementing std/gfx/spirv.asm)
-SPV_CAP_GEOMETRY         = 2
-SPV_MODE_LOCAL_SIZE      = 17
-SPV_DEC_BUFFER_BLOCK     = 3
-SPV_DEC_ARRAY_STRIDE     = 6
-SPV_DEC_FLAT             = 14
-SPV_DEC_BINDING          = 33
-SPV_DEC_DESC_SET         = 34
-SPV_BUILTIN_PRIMITIVE_ID = 7
-SPV_BUILTIN_WG_ID        = 26
-SPV_BUILTIN_LOCAL_ID     = 27
-SPV_BUILTIN_GLOBAL_ID    = 28
+SPV_CAP_GEOMETRY             = 2
+SPV_CAP_COMPUTE_DERIV_QUADS  = 5288     // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupQuadsKHR
+SPV_CAP_COMPUTE_DERIV_LINEAR = 5350     // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupLinearKHR
+SPV_MODE_LOCAL_SIZE          = 17
+SPV_MODE_DERIV_GROUP_QUADS   = 5289     // SPV_KHR_compute_shader_derivatives: DerivativeGroupQuadsKHR
+SPV_MODE_DERIV_GROUP_LINEAR  = 5290     // SPV_KHR_compute_shader_derivatives: DerivativeGroupLinearKHR
+SPV_DEC_BUFFER_BLOCK         = 3
+SPV_DEC_ARRAY_STRIDE         = 6
+SPV_DEC_FLAT                 = 14
+SPV_DEC_BINDING              = 33
+SPV_DEC_DESC_SET             = 34
+SPV_BUILTIN_PRIMITIVE_ID     = 7
+SPV_BUILTIN_WG_ID            = 26
+SPV_BUILTIN_LOCAL_ID         = 27
+SPV_BUILTIN_GLOBAL_ID        = 28
 
-OP_TYPE_BOOL             = 20
+// Opt-in compute shader derivative modes for spirv_lower_shader_ir_ext(ext_flags)
+SPV_COMPUTE_DERIV_NONE       = 0        // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
+SPV_COMPUTE_DERIV_QUADS      = 1        // SPV_KHR_compute_shader_derivatives (DerivativeGroupQuadsKHR)
+SPV_COMPUTE_DERIV_LINEAR     = 2        // SPV_KHR_compute_shader_derivatives (DerivativeGroupLinearKHR)
+
+OP_EXTENSION                 = 10
+OP_TYPE_BOOL                 = 20
 OP_TYPE_IMAGE            = 25
 OP_TYPE_SAMPLED_IMAGE    = 27
 OP_TYPE_ARRAY            = 28
@@ -168,7 +178,7 @@ struct SpvCfEntry
 end
 assert SpvCfEntry.SIZE == 32
 
-// Internal lowering state on stack (128 bytes)
+// Internal lowering state on stack (136 bytes)
 struct SpvCtx
     out_buf:    u64                 // u32* output buffer
     out_words:  u64                 // emitted u32 count
@@ -196,8 +206,10 @@ struct SpvCtx
     cur_flags:  u32                 // current SHPROV_FLG_*
     mrt_cfg:    u32                 // bits[3:0]=FS MRT mask, [23:8]=4x4b fmts, bit24=prim_id, bit25=f32_atom
     cas_tmp_id: u32                 // function-scope u32 temp OpVariable ID for SH_OP_ATOMIC_ADD_F32
+    compute_deriv_mode: u32         // SPV_COMPUTE_DERIV_{NONE,QUADS,LINEAR}
+    has_compute_deriv:  u32         // 1 if compute shader contains SH_OP_DDX/SH_OP_DDY
 end
-assert SpvCtx.SIZE == 128
+assert SpvCtx.SIZE == 136
 
 // ============================================================================
 // Machine-Checkable Contracts & Portable Implementation
@@ -322,6 +334,14 @@ contract spv_emit_preamble
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.ret0, flags
     stack_max 128
+    stack_net 0
+end
+
+contract spirv_lower_shader_ir_ext
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 2816
     stack_net 0
 end
 
@@ -827,12 +847,13 @@ align 4
 // Internal helper: spv_pass0(arg0=SpvCtx*, arg1=ShaderIr*, arg2=num_bufs) -> ret0=1 ok / 0 fail
 spv_pass0:
     do
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op_cnt: u64, num_bufs: u32), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir_ptr: u64, op_cnt: u64, num_bufs: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, op @ abi.arg2, dst @ abi.arg3, src0 @ abi.arg4, src1 @ abi.arg5
             let imm @ abi.t0, tmp @ abi.t1, res @ abi.ret0
             let ctx @ abi.s0, ops @ abi.s1, op_idx @ abi.s2, max_vreg @ abi.s3, saw_end @ abi.s4
 
             ctx = a0
+            mem64[stack + frame.ir_ptr] = a1
             mem32[stack + frame.num_bufs] = op:32
             ops = mem64[a1 + shir.ShaderIr.ops]
             tmp = mem64[a1 + shir.ShaderIr.count]
@@ -1104,10 +1125,54 @@ spv_pass0:
 
         .p0_ddxy:
             tmp:32 = mem32[ctx + SpvCtx.stage]
-            if tmp:32 ~= shir.SH_STAGE_FRAGMENT then
+            if tmp:32 == shir.SH_STAGE_FRAGMENT then
+                goto .p0_nx
+            end
+            if tmp:32 ~= shir.SH_STAGE_COMPUTE then
                 goto .p0_fail
             end
-            goto .p0_nx
+            tmp:32 = mem32[ctx + SpvCtx.compute_deriv_mode]
+            if tmp:32 == SPV_COMPUTE_DERIV_QUADS then
+                a0 = mem64[stack + frame.ir_ptr]
+                a1:32 = mem32[a0 + shir.ShaderIr.local_x]
+                if a1:32 <u 2 then
+                    goto .p0_fail
+                end
+                a1:32 &= 1
+                if a1:32 ~= 0 then
+                    goto .p0_fail
+                end
+                a1:32 = mem32[a0 + shir.ShaderIr.local_y]
+                if a1:32 <u 2 then
+                    goto .p0_fail
+                end
+                a1:32 &= 1
+                if a1:32 ~= 0 then
+                    goto .p0_fail
+                end
+                tmp:32 = 1
+                mem32[ctx + SpvCtx.has_compute_deriv] = tmp:32
+                goto .p0_nx
+            end
+            if tmp:32 == SPV_COMPUTE_DERIV_LINEAR then
+                a0 = mem64[stack + frame.ir_ptr]
+                a1:32 = mem32[a0 + shir.ShaderIr.local_x]
+                imm:32 = mem32[a0 + shir.ShaderIr.local_y]
+                a1:32 *= imm:32
+                imm:32 = mem32[a0 + shir.ShaderIr.local_z]
+                a1:32 *= imm:32
+                if a1:32 == 0 then
+                    goto .p0_fail
+                end
+                a1:32 &= 3
+                if a1:32 ~= 0 then
+                    goto .p0_fail
+                end
+                tmp:32 = 1
+                mem32[ctx + SpvCtx.has_compute_deriv] = tmp:32
+                goto .p0_nx
+            end
+            goto .p0_fail
 
         .p0_store:
             tmp:32 = mem32[stack + frame.num_bufs]
@@ -1590,7 +1655,7 @@ spv_emit_preamble:
             a1:32 = 0
             invoke spv_w
 
-            // ---- 2. OpCapability Shader (+ Geometry if FS uses prim_id) ----
+            // ---- 2. OpCapability Shader (+ Geometry if FS uses prim_id, + ComputeDerivativeGroup*KHR) ----
             a0 = ctx
             a1:32 = spv.OP_CAPABILITY
             a2:32 = 2
@@ -1607,6 +1672,54 @@ spv_emit_preamble:
                 invoke spv_hdr
                 a0 = ctx
                 a1:32 = SPV_CAP_GEOMETRY
+                invoke spv_w
+            end
+            t0:32 = mem32[ctx + SpvCtx.has_compute_deriv]
+            if t0:32 ~= 0 then
+                a0 = ctx
+                a1:32 = spv.OP_CAPABILITY
+                a2:32 = 2
+                invoke spv_hdr
+                a0 = ctx
+                t1:32 = mem32[ctx + SpvCtx.compute_deriv_mode]
+                if t1:32 == SPV_COMPUTE_DERIV_QUADS then
+                    movi @a1:32, SPV_CAP_COMPUTE_DERIV_QUADS
+                else
+                    movi @a1:32, SPV_CAP_COMPUTE_DERIV_LINEAR
+                end
+                invoke spv_w
+
+                // ---- 2b. OpExtension "SPV_KHR_compute_shader_derivatives" (10 words) ----
+                a0 = ctx
+                a1:32 = OP_EXTENSION
+                a2:32 = 10
+                invoke spv_hdr
+                a0 = ctx
+                movi @a1:32, 0x5f565053     // "SPV_"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x5f52484b     // "KHR_"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x706d6f63     // "comp"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x5f657475     // "ute_"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x64616873     // "shad"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x645f7265     // "er_d"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x76697265     // "eriv"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x76697461     // "ativ"
+                invoke spv_w
+                a0 = ctx
+                movi @a1:32, 0x00007365     // "es\0\0"
                 invoke spv_w
             end
 
@@ -1694,6 +1807,26 @@ spv_emit_preamble:
                 a0 = ctx
                 a1:32 = mem32[pv2 + shir.ShaderIr.local_z]
                 invoke spv_w
+
+                t0:32 = mem32[ctx + SpvCtx.has_compute_deriv]
+                if t0:32 ~= 0 then
+                    // OpExecutionMode %main DerivativeGroup{Quads,Linear}KHR
+                    a0 = ctx
+                    a1:32 = spv.OP_EXECUTION_MODE
+                    a2:32 = 3
+                    invoke spv_hdr
+                    a0 = ctx
+                    a1:32 = mem32[ctx + SpvCtx.main_id]
+                    invoke spv_w
+                    a0 = ctx
+                    t1:32 = mem32[ctx + SpvCtx.compute_deriv_mode]
+                    if t1:32 == SPV_COMPUTE_DERIV_QUADS then
+                        movi @a1:32, SPV_MODE_DERIV_GROUP_QUADS
+                    else
+                        movi @a1:32, SPV_MODE_DERIV_GROUP_LINEAR
+                    end
+                    invoke spv_w
+                end
                 goto .dec_stage
             end
 
@@ -3149,13 +3282,22 @@ align 4
 // spirv_lower_shader_ir(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art) -> ret0=1 ok / 0 fail
 spirv_lower_shader_ir:
     do
-        let prov_arg @ abi.arg4
+        let prov_arg @ abi.arg4, ext_arg @ abi.arg5
         prov_arg = 0
-        tail_invoke spirv_lower_shader_ir_prov
+        ext_arg = 0
+        tail_invoke spirv_lower_shader_ir_ext
     end
 
 // spirv_lower_shader_ir_prov(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0) -> ret0=1/0
 spirv_lower_shader_ir_prov:
+    do
+        let ext_arg @ abi.arg5
+        ext_arg = 0
+        tail_invoke spirv_lower_shader_ir_ext
+    end
+
+// spirv_lower_shader_ir_ext(arg0=ShaderIr*, arg1=u32* out_words, arg2=out_cap_words, arg3=ShaderArtifact* out_art, arg4=ShaderProvSink*_or_0, arg5=ext_flags) -> ret0=1/0
+spirv_lower_shader_ir_ext:
     do
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH], ir_ptr: u64, art_ptr: u64, ops_cnt: u64, num_bufs: u32, src1: u32, imm: u32, t0: u32, t1: u32, t2: u32, t3: u32, t4: u32), align 16
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3174,11 +3316,17 @@ spirv_lower_shader_ir_prov:
             if a2 <u 64 then
                 goto .fail
             end
+            if a5 >u SPV_COMPUTE_DERIV_LINEAR then
+                goto .fail
+            end
 
             mem64[stack + frame.ir_ptr] = a0
             mem64[stack + frame.art_ptr] = a3
             addr_stack @ctx, frame.ctx
             mem64[ctx + SpvCtx.prov] = a4
+            mem32[ctx + SpvCtx.compute_deriv_mode] = a5:32
+            t0:32 = 0
+            mem32[ctx + SpvCtx.has_compute_deriv] = t0:32
             movi @t0:32, shir.SHPROV_NONE
             mem32[ctx + SpvCtx.cur_op] = t0:32
             t0:32 = shir.SHPROV_FLG_GENERATED

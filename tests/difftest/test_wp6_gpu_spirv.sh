@@ -36,19 +36,20 @@ for abi in aapcs64 sysv_x64; do
     ./bootstrap/kyogre advise --target "$abi" --contracts "$TMP/wp6_contracts.asm" > "$TMP/adv_c_${abi}.txt"
     cmp "$TMP/adv_sh_${abi}.txt" "$TMP/adv_c_${abi}.txt"
     cnt="$(grep -c '^\[PROVEN  \]' "$TMP/adv_strict_${abi}.txt")"
-    if [ "$cnt" -ne 17 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
+    if [ "$cnt" -ne 18 ] || ! grep -q '0 violated, 0 unproven, 0 findings' "$TMP/adv_strict_${abi}.txt"; then
         echo "FAIL: WP6 strict contracts on $abi (proven=$cnt)"
         cat "$TMP/adv_strict_${abi}.txt"
         exit 1
     fi
-    echo "  PASS: advise --abi $abi --contracts --strict -> 17/17 PROVEN, 0 findings (selfhost == seed)"
+    echo "  PASS: advise --abi $abi --contracts --strict -> 18/18 PROVEN, 0 findings (selfhost == seed)"
 done
 
-# 2. Portable wrapper exporting spirv_lower_shader_ir(_prov)
+# 2. Portable wrapper exporting spirv_lower_shader_ir(_prov|_ext)
 cat > "$TMP/wp6_wrap_port.asm" << 'EOF'
 import "std/gpu/spirv.asm" as gspv
 export k_spirv_lower
 export k_spirv_lower_prov
+export k_spirv_lower_ext
 
 region text, alloc, exec, align=16
 k_spirv_lower:
@@ -58,6 +59,10 @@ k_spirv_lower:
 k_spirv_lower_prov:
     do
         tail_invoke gspv.spirv_lower_shader_ir_prov
+    end
+k_spirv_lower_ext:
+    do
+        tail_invoke gspv.spirv_lower_shader_ir_ext
     end
 emit gspv.text
 end
@@ -89,6 +94,9 @@ typedef struct {
 
 extern uint64_t k_spirv_lower(const ShaderIr*, uint32_t*, uint64_t, ShaderArtifact*);
 extern uint64_t k_spirv_lower_prov(const ShaderIr*, uint32_t*, uint64_t, ShaderArtifact*, ShaderProvSink*);
+#ifdef TEST_EXT
+extern uint64_t k_spirv_lower_ext(const ShaderIr*, uint32_t*, uint64_t, ShaderArtifact*, ShaderProvSink*, uint64_t);
+#endif
 
 static void ir_init(ShaderIr *ir, ShaderIrOp *buf, uint64_t cap,
                     uint32_t lx, uint32_t ly, uint32_t lz, uint32_t num_bufs, uint32_t stage) {
@@ -150,9 +158,59 @@ static void run_case(FILE *f, const char *spv_dir, uint32_t tag, ShaderIr *ir, i
     }
 }
 
+#ifdef TEST_EXT
+static uint64_t run_case_ext(FILE *f, const char *spv_dir, uint32_t tag, ShaderIr *ir, int use_prov, uint64_t cap_words, uint64_t ext_flags) {
+    uint32_t words[4096];
+    ShaderArtifact art;
+    ShaderProvRec recs[2048];
+    ShaderRegRec  regs[64];
+    ShaderProvSink sink;
+    memset(words, 0xaa, sizeof(words));
+    memset(&art, 0x55, sizeof(art));
+    memset(recs, 0xcc, sizeof(recs));
+    memset(regs, 0xdd, sizeof(regs));
+    sink.recs = recs; sink.rec_cnt = 0; sink.rec_cap = 2048;
+    sink.regs = regs; sink.reg_cnt = 0; sink.reg_cap = 64;
+
+    uint64_t ok = k_spirv_lower_ext(ir, words, cap_words, &art, use_prov ? &sink : NULL, ext_flags);
+
+    write_u64(f, tag);
+    write_u64(f, ok);
+    if (ok) {
+        assert(art.code_bytes >= 20 && (art.code_bytes & 3) == 0 && art.code_bytes <= sizeof(words));
+        assert(art.instr_units == art.code_bytes / 4);
+        assert(words[0] == 0x07230203u);
+        assert(fwrite(&art, sizeof(art), 1, f) == 1);
+        assert(fwrite(words, 1, art.code_bytes, f) == art.code_bytes);
+        if (spv_dir && spv_dir[0]) {
+            char path[512];
+            snprintf(path, sizeof(path), "%s/case_%u.spv", spv_dir, tag);
+            FILE *sf = fopen(path, "wb");
+            assert(sf != NULL);
+            assert(fwrite(words, 1, art.code_bytes, sf) == art.code_bytes);
+            fclose(sf);
+        }
+        if (use_prov) {
+            write_u64(f, sink.rec_cnt);
+            write_u64(f, sink.reg_cnt);
+            if (sink.rec_cnt > 0)
+                assert(fwrite(recs, sizeof(ShaderProvRec), sink.rec_cnt, f) == sink.rec_cnt);
+            if (sink.reg_cnt > 0)
+                assert(fwrite(regs, sizeof(ShaderRegRec), sink.reg_cnt, f) == sink.reg_cnt);
+        }
+    }
+    return ok;
+}
+#endif
+
 int main(int argc, char **argv) {
+#ifdef TEST_EXT
+    assert(argc == 3 || argc == 4);
+    const char *spv_dir = (argc == 4) ? argv[3] : NULL;
+#else
     assert(argc == 2 || argc == 3);
     const char *spv_dir = (argc == 3) ? argv[2] : NULL;
+#endif
     FILE *out = fopen(argv[1], "wb");
     assert(out != NULL);
 
@@ -353,6 +411,45 @@ int main(int argc, char **argv) {
     run_case(out, NULL, 609, &ir, 0, 4096);
 
     fclose(out);
+
+#ifdef TEST_EXT
+    FILE *ext_out = fopen(argv[2], "wb");
+    assert(ext_out != NULL);
+
+    /* 6j: Compute shader with local=(8,8,1) using DDX + DDY with SPV_COMPUTE_DERIV_QUADS (1) -> ok = 1 */
+    ir_init(&ir, ops, 256, 8, 8, 1, 1, 0);
+    ir_emit(&ir, 3, 0, 6, 0, 0);           /* MOV_SYS GLOBAL_ID_X */
+    ir_emit(&ir, 30, 1, 0, 0, 0);          /* U32_TO_F32 */
+    ir_emit(&ir, 56, 2, 1, 0, 0);          /* DDX */
+    ir_emit(&ir, 57, 3, 1, 0, 0);          /* DDY */
+    ir_emit(&ir, 18, 4, 2, 3, 0);          /* FADD */
+    ir_emit(&ir, 15, 0, 0, 4, 0);          /* STORE_U32 buf0 */
+    ir_emit(&ir, 0, 0, 0, 0, 0);           /* END */
+    assert(run_case_ext(ext_out, spv_dir, 610, &ir, 1, 4096, 1) == 1);
+
+    /* 6k: Compute shader with local=(4,1,1) using DDX with SPV_COMPUTE_DERIV_LINEAR (2) -> ok = 1 */
+    ir_init(&ir, ops, 256, 4, 1, 1, 1, 0);
+    ir_emit(&ir, 3, 0, 6, 0, 0);           /* MOV_SYS GLOBAL_ID_X */
+    ir_emit(&ir, 30, 1, 0, 0, 0);          /* U32_TO_F32 */
+    ir_emit(&ir, 56, 2, 1, 0, 0);          /* DDX */
+    ir_emit(&ir, 15, 0, 0, 2, 0);          /* STORE_U32 buf0 */
+    ir_emit(&ir, 0, 0, 0, 0, 0);           /* END */
+    assert(run_case_ext(ext_out, spv_dir, 611, &ir, 1, 4096, 2) == 1);
+
+    /* 6l: Compute shader with odd local=(3,4,1) with SPV_COMPUTE_DERIV_QUADS (1) -> rejected (ok = 0) */
+    ir_init(&ir, ops, 256, 3, 4, 1, 1, 0);
+    ir_emit(&ir, 56, 0, 0, 0, 0);          /* DDX */
+    ir_emit(&ir, 0, 0, 0, 0, 0);           /* END */
+    assert(run_case_ext(ext_out, NULL, 612, &ir, 0, 4096, 1) == 0);
+
+    /* 6m: Compute shader with local=(3,1,1) with SPV_COMPUTE_DERIV_LINEAR (2) -> rejected (ok = 0) */
+    ir_init(&ir, ops, 256, 3, 1, 1, 1, 0);
+    ir_emit(&ir, 56, 0, 0, 0, 0);          /* DDX */
+    ir_emit(&ir, 0, 0, 0, 0, 0);           /* END */
+    assert(run_case_ext(ext_out, NULL, 613, &ir, 0, 4096, 2) == 0);
+
+    fclose(ext_out);
+#endif
     return 0;
 }
 EOF
@@ -360,10 +457,11 @@ EOF
 # 4. Build & run native x86-64 (--abi sysv_x64) + dump SPIR-V modules for spirv-val
 mkdir -p "$TMP/spv_mods"
 "$KY" build --target sysv_x64 --emit obj "$TMP/wp6_wrap_port.asm" -o "$TMP/wp6_x64.o"
-gcc -O2 "$TMP/wp6_driver.c" "$TMP/wp6_x64.o" -o "$TMP/wp6_drv_x64"
-"$TMP/wp6_drv_x64" "$TMP/out_x64.bin" "$TMP/spv_mods"
+gcc -O2 -DTEST_EXT "$TMP/wp6_driver.c" "$TMP/wp6_x64.o" -o "$TMP/wp6_drv_x64"
+"$TMP/wp6_drv_x64" "$TMP/out_x64.bin" "$TMP/ext_x64.bin" "$TMP/spv_mods"
 sz_x64="$(wc -c < "$TMP/out_x64.bin")"
-echo "  RUN:  sysv_x64 [NATIVE]   -> ${sz_x64} bytes"
+sz_ext_x64="$(wc -c < "$TMP/ext_x64.bin")"
+echo "  RUN:  sysv_x64 [NATIVE]   -> ${sz_x64} bytes (core), ${sz_ext_x64} bytes (ext)"
 
 if command -v spirv-val >/dev/null 2>&1; then
     mod_cnt=0
@@ -371,18 +469,24 @@ if command -v spirv-val >/dev/null 2>&1; then
         spirv-val "$spv_f"
         mod_cnt=$((mod_cnt + 1))
     done
-    echo "  PASS: spirv-val validated ${mod_cnt}/6 generated SPIR-V 1.0 modules"
+    if [ "$mod_cnt" -ne 8 ]; then
+        echo "FAIL: expected 8 generated SPIR-V modules, got ${mod_cnt}" >&2
+        exit 1
+    fi
+    echo "  PASS: spirv-val validated ${mod_cnt}/8 generated SPIR-V modules (6 core + 2 compute-deriv KHR)"
 fi
 
 # 5. Build & run emulated AArch64 (--target aapcs64)
 if [ "$A64_CAN_RUN" = "1" ]; then
     "$KY" build --target aapcs64 --emit obj "$TMP/wp6_wrap_port.asm" -o "$TMP/wp6_a64.o"
-    $A64_CC -O2 "$TMP/wp6_driver.c" "$TMP/wp6_a64.o" -o "$TMP/wp6_drv_a64"
-    run_a64 "$TMP/wp6_drv_a64" "$TMP/out_a64.bin"
+    $A64_CC -O2 -DTEST_EXT "$TMP/wp6_driver.c" "$TMP/wp6_a64.o" -o "$TMP/wp6_drv_a64"
+    run_a64 "$TMP/wp6_drv_a64" "$TMP/out_a64.bin" "$TMP/ext_a64.bin"
     sz_a64="$(wc -c < "$TMP/out_a64.bin")"
-    echo "  RUN:  aapcs64  [EMULATED] -> ${sz_a64} bytes"
+    sz_ext_a64="$(wc -c < "$TMP/ext_a64.bin")"
+    echo "  RUN:  aapcs64  [EMULATED] -> ${sz_a64} bytes (core), ${sz_ext_a64} bytes (ext)"
     cmp "$TMP/out_x64.bin" "$TMP/out_a64.bin"
-    echo "  PASS: sysv_x64 (NATIVE) == aapcs64 (EMULATED) byte-for-byte (${sz_x64} bytes)"
+    cmp "$TMP/ext_x64.bin" "$TMP/ext_a64.bin"
+    echo "  PASS: sysv_x64 (NATIVE) == aapcs64 (EMULATED) byte-for-byte (${sz_x64} core + ${sz_ext_x64} ext bytes)"
 
     # 6. Reference mode vs preserved pre-WP6 native AArch64 lowerer
     if [ -f tests/difftest/ref/std/gpu/spirv.asm ]; then
