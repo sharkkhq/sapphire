@@ -3,7 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="$ROOT/kyogre"
-QEMU_X64="/usr/local/bin/qemu-x86_64"
+QEMU_X64="$(command -v qemu-x86_64 || echo /usr/local/bin/qemu-x86_64)"
+QEMU_A64="$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_sync_proc.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -1167,12 +1168,22 @@ echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
-echo "=== 5. Execute Natively (aapcs64) ==="
-"$TMP/test_a64"
-echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+echo "=== 5. Execute aapcs64 ==="
+if [ "$HOST_TARGET" = "aapcs64" ]; then
+    "$TMP/test_a64"
+    echo "PASS: Native aapcs64 execution succeeded (exit 0)."
+else
+    "$QEMU_A64" "$TMP/test_a64"
+    echo "PASS: Emulated aapcs64 execution succeeded (exit 0)."
+fi
 
-echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="
-"$QEMU_X64" "$TMP/test_x64"
-echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+echo "=== 6. Execute sysv_x64 ==="
+if [ "$HOST_TARGET" = "sysv_x64" ]; then
+    "$TMP/test_x64"
+    echo "PASS: Native sysv_x64 execution succeeded (exit 0)."
+else
+    "$QEMU_X64" "$TMP/test_x64"
+    echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
+fi
 
 echo "=== ALL TESTS PASSED ==="

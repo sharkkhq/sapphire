@@ -154,6 +154,15 @@ contract spawn_capture
     stack_net 0
 end
 
+// hydro: function proc_find_on_path(name_cstr: *const u8, envp: **const u8, dst_buf: *u8, cap: usize): usize
+contract proc_find_on_path
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    stack_max 384
+    stack_net 0
+end
+
 region text
 
 align 4
@@ -659,5 +668,283 @@ spawn_capture:
 _sc_dev_null:
     byte "/dev/null", 0
 align 4
+
+// proc_find_on_path(arg0=name_cstr, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len (> 0 && < cap) or 0
+// Resolves an executable on POSIX PATH (or directly when name_cstr contains '/').
+// Empty PATH components (leading ':', trailing ':', or '::') map to '.' per POSIX.
+// Rejects directories and non-regular files (via statx S_IFREG) and checks X_OK via faccessat.
+// Never returns a truncated path; writes dst_buf[0] = 0 on failure when dst_buf != NULL && cap >= 1.
+proc_find_on_path:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let name_s @ abi.s0, envp_s @ abi.s1, dst_s @ abi.s2, cap_s @ abi.s3, nlen_s @ abi.s4, path_cur @ abi.s5
+
+        if a2 ~= 0 then
+            if a3 >=u 1 then
+                t0 = 0
+                mem8[a2] = t0
+            end
+        end
+
+        if a0 == 0 then
+            res = 0
+            ret
+        end
+        if a2 == 0 then
+            res = 0
+            ret
+        end
+        if a3 <=u 1 then
+            res = 0
+            ret
+        end
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(stx: u8[256], end_p: u64, is_last: u64, cand_len: u64, found_len: u64), align 16
+            name_s = a0
+            envp_s = a1
+            dst_s = a2
+            cap_s = a3
+            t0 = 0
+            mem64[stack + frame.found_len] = t0
+
+            // Compute name_len and detect '/'
+            nlen_s = 0
+            a5 = 0
+            a4 = mem8[name_s]
+            while a4 ~= 0 do
+                if a4:32 == '/' then
+                    a5 = 1
+                end
+                nlen_s += 1
+                a4 = mem8[name_s + nlen_s]
+            end
+
+            if nlen_s ~= 0 then
+                if a5 ~= 0 then
+                    // Name contains '/': check directly without searching PATH
+                    a0 = nlen_s
+                    a0 += 1
+                    if a0 <=u cap_s then
+                        movi @a0, sys.AT_FDCWD
+                        a1 = name_s
+                        a2 = 0
+                        addr_stack @a4, frame.stx
+                        if_arch x86
+                            mov r10d, 1
+                            sys_trap sys.SYS_STATX
+                        elseif_arch aarch64
+                            mov @a3, 1
+                            sys_trap sys.SYS_STATX
+                        end
+                        if res == 0 then
+                            a0 = mem16[stack + frame.stx + 28]
+                            movi @a1, sys.S_IFMT
+                            a0 &= a1
+                            movi @a1, sys.S_IFREG
+                            if a0 == a1 then
+                                movi @a0, sys.AT_FDCWD
+                                a1 = name_s
+                                a2 = 1
+                                if_arch x86
+                                    xor r10d, r10d
+                                    sys_trap sys.SYS_FACCESSAT
+                                elseif_arch aarch64
+                                    mov @a3, 0
+                                    sys_trap sys.SYS_FACCESSAT
+                                end
+                                if res == 0 then
+                                    a0 = 0
+                                    while a0 <u nlen_s do
+                                        a1 = mem8[name_s + a0]
+                                        mem8[dst_s + a0] = a1
+                                        a0 += 1
+                                    end
+                                    a1 = 0
+                                    mem8[dst_s + nlen_s] = a1
+                                    mem64[stack + frame.found_len] = nlen_s
+                                end
+                            end
+                        end
+                    end
+                else
+                    // Scan envp for "PATH="
+                    path_cur = 0
+                    if envp_s ~= 0 then
+                        a0 = mem64[envp_s]
+                        while a0 ~= 0 do
+                            a1 = mem8[a0]
+                            if a1:32 == 'P' then
+                                a1 = mem8[a0 + 1]
+                                if a1:32 == 'A' then
+                                    a1 = mem8[a0 + 2]
+                                    if a1:32 == 'T' then
+                                        a1 = mem8[a0 + 3]
+                                        if a1:32 == 'H' then
+                                            a1 = mem8[a0 + 4]
+                                            if a1:32 == '=' then
+                                                path_cur = a0
+                                                path_cur += 5
+                                                break
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            envp_s += 8
+                            a0 = mem64[envp_s]
+                        end
+                    end
+
+                    if path_cur ~= 0 then
+                        a0 = mem8[path_cur]
+                        if a0 ~= 0 then
+                            a0 = 0
+                            mem64[stack + frame.is_last] = a0
+                            while a0 == 0 do
+                                // Find next ':' or NUL
+                                t0 = path_cur
+                                t1 = mem8[t0]
+                                while t1 ~= 0 do
+                                    if t1:32 == ':' then
+                                        break
+                                    end
+                                    t0 += 1
+                                    t1 = mem8[t0]
+                                end
+                                mem64[stack + frame.end_p] = t0
+                                if t1 == 0 then
+                                    a1 = 1
+                                else
+                                    a1 = 0
+                                end
+                                mem64[stack + frame.is_last] = a1
+
+                                a2 = t0
+                                a2 -= path_cur          // dir_len
+                                a3 = 0                  // fit_ok
+
+                                if a2 == 0 then
+                                    // Empty PATH component -> "./<name>"
+                                    a4 = nlen_s
+                                    a4 += 2
+                                    a5 = a4
+                                    a5 += 1
+                                    if a5 <=u cap_s then
+                                        t0 = '.'
+                                        mem8[dst_s] = t0
+                                        t0 = '/'
+                                        mem8[dst_s + 1] = t0
+                                        a0 = 0
+                                        while a0 <u nlen_s do
+                                            t0 = mem8[name_s + a0]
+                                            a1 = a0
+                                            a1 += 2
+                                            mem8[dst_s + a1] = t0
+                                            a0 += 1
+                                        end
+                                        t0 = 0
+                                        mem8[dst_s + a4] = t0
+                                        mem64[stack + frame.cand_len] = a4
+                                        a3 = 1
+                                    end
+                                else
+                                    // Non-empty PATH component -> "<dir>/<name>" (avoid double '/')
+                                    a5 = 1
+                                    t1 = a2
+                                    t1 -= 1
+                                    t1 = mem8[path_cur + t1]
+                                    if t1:32 == '/' then
+                                        a5 = 0
+                                    end
+                                    a4 = a2
+                                    a4 += a5
+                                    a4 += nlen_s
+                                    t1 = a4
+                                    t1 += 1
+                                    if t1 <=u cap_s then
+                                        a0 = 0
+                                        while a0 <u a2 do
+                                            t0 = mem8[path_cur + a0]
+                                            mem8[dst_s + a0] = t0
+                                            a0 += 1
+                                        end
+                                        if a5 ~= 0 then
+                                            t0 = '/'
+                                            mem8[dst_s + a0] = t0
+                                            a0 += 1
+                                        end
+                                        a1 = 0
+                                        while a1 <u nlen_s do
+                                            t0 = mem8[name_s + a1]
+                                            mem8[dst_s + a0] = t0
+                                            a0 += 1
+                                            a1 += 1
+                                        end
+                                        t0 = 0
+                                        mem8[dst_s + a0] = t0
+                                        mem64[stack + frame.cand_len] = a4
+                                        a3 = 1
+                                    end
+                                end
+
+                                if a3 ~= 0 then
+                                    movi @a0, sys.AT_FDCWD
+                                    a1 = dst_s
+                                    a2 = 0
+                                    addr_stack @a4, frame.stx
+                                    if_arch x86
+                                        mov r10d, 1
+                                        sys_trap sys.SYS_STATX
+                                    elseif_arch aarch64
+                                        mov @a3, 1
+                                        sys_trap sys.SYS_STATX
+                                    end
+                                    if res == 0 then
+                                        a0 = mem16[stack + frame.stx + 28]
+                                        movi @a1, sys.S_IFMT
+                                        a0 &= a1
+                                        movi @a1, sys.S_IFREG
+                                        if a0 == a1 then
+                                            movi @a0, sys.AT_FDCWD
+                                            a1 = dst_s
+                                            a2 = 1
+                                            if_arch x86
+                                                xor r10d, r10d
+                                                sys_trap sys.SYS_FACCESSAT
+                                            elseif_arch aarch64
+                                                mov @a3, 0
+                                                sys_trap sys.SYS_FACCESSAT
+                                            end
+                                            if res == 0 then
+                                                t0 = mem64[stack + frame.cand_len]
+                                                mem64[stack + frame.found_len] = t0
+                                                break
+                                            end
+                                        end
+                                    end
+                                end
+
+                                a0 = mem64[stack + frame.is_last]
+                                if a0 == 0 then
+                                    path_cur = mem64[stack + frame.end_p]
+                                    path_cur += 1
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            t0 = mem64[stack + frame.found_len]
+            if t0 == 0 then
+                t1 = 0
+                mem8[dst_s] = t1
+            end
+            res = t0
+        end
+        ret
+    end
 
 end

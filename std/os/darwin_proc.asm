@@ -75,6 +75,14 @@ contract pipe_create
     stack_net 0
 end
 
+contract proc_find_on_path
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1, x2, x3, x9, x10, x11, x12, x13, x14, x15, x16, flags
+    stack_max 256
+    stack_net 0
+end
+
 region text, align=16
 
 // fork_proc() -> x0 = 0 in child, child_pid (>0) in parent, or -errno on error
@@ -169,6 +177,219 @@ pipe_create:
     ret
 .err:
     neg x0, x0
+    ret
+
+// proc_find_on_path(x0=name_cstr, x1=envp, x2=dst_buf, x3=cap) -> x0=len (> 0 && < cap) or 0
+// Resolves executable on POSIX PATH (or directly when name_cstr contains '/').
+// Empty PATH components (leading ':', trailing ':', or '::') map to '.' per POSIX.
+// Rejects directories/non-regular files via SYS_STAT64 (S_IFREG) and checks X_OK via SYS_ACCESS.
+align 4
+proc_find_on_path:
+    cbz x2, .pfp_early0
+    cbz x3, .pfp_early0
+    strb wzr, [x2]
+    cmp x3, 1
+    b.ls .pfp_early0
+    cbz x0, .pfp_early0
+
+    frame save x19, x20, x21, x22, x23, x24, x25, x26, locals(st: u8[dar.STAT64_SIZE]), align 16
+        mov x19, x0                     // name_cstr
+        mov x20, x1                     // envp
+        mov x21, x2                     // dst_buf
+        mov x22, x3                     // cap
+
+        // Compute name_len (x23) and detect '/' (w24)
+        mov x23, 0
+        mov w24, 0
+    .pfp_len_lp:
+        ldrb w9, [x19, x23]
+        cbz w9, .pfp_len_done
+        cmp w9, '/'
+        b.ne .pfp_len_nx
+        mov w24, 1
+    .pfp_len_nx:
+        add x23, x23, 1
+        b .pfp_len_lp
+    .pfp_len_done:
+        cbz x23, .pfp_fail
+
+        cbz w24, .pfp_search_path
+
+        // Slash-containing name: check directly without searching PATH
+        add x9, x23, 1
+        cmp x9, x22
+        b.hi .pfp_fail
+
+        mov x0, x19
+        add x1, sp, frame.st
+        mov x16, dar.SYS_STAT64
+        svc 0x80
+        b.cs .pfp_fail
+        ldrh w9, [sp, frame.st + dar.STAT64_OFF_MODE]
+        and w9, w9, dar.S_IFMT
+        cmp w9, dar.S_IFREG
+        b.ne .pfp_fail
+
+        mov x0, x19
+        mov x1, 1                       // X_OK
+        mov x16, dar.SYS_ACCESS
+        svc 0x80
+        b.cs .pfp_fail
+
+        mov x9, 0
+    .pfp_cp_direct:
+        cmp x9, x23
+        b.hs .pfp_cp_direct_done
+        ldrb w10, [x19, x9]
+        strb w10, [x21, x9]
+        add x9, x9, 1
+        b .pfp_cp_direct
+    .pfp_cp_direct_done:
+        strb wzr, [x21, x23]
+        mov x0, x23
+        b .pfp_done
+
+    .pfp_search_path:
+        // Scan envp for "PATH="
+        cbz x20, .pfp_fail
+        mov x24, 0                      // path_cur
+    .pfp_env_lp:
+        ldr x9, [x20], 8
+        cbz x9, .pfp_env_done
+        ldrb w10, [x9, 0]
+        cmp w10, 'P'
+        b.ne .pfp_env_lp
+        ldrb w10, [x9, 1]
+        cmp w10, 'A'
+        b.ne .pfp_env_lp
+        ldrb w10, [x9, 2]
+        cmp w10, 'T'
+        b.ne .pfp_env_lp
+        ldrb w10, [x9, 3]
+        cmp w10, 'H'
+        b.ne .pfp_env_lp
+        ldrb w10, [x9, 4]
+        cmp w10, '='
+        b.ne .pfp_env_lp
+        add x24, x9, 5
+    .pfp_env_done:
+        cbz x24, .pfp_fail
+        ldrb w9, [x24]
+        cbz w9, .pfp_fail
+
+    .pfp_comp_lp:
+        // Scan component end -> x25 = end_p, w26 = delim (0 or ':')
+        mov x25, x24
+    .pfp_scan_c:
+        ldrb w26, [x25]
+        cbz w26, .pfp_scan_done
+        cmp w26, ':'
+        b.eq .pfp_scan_done
+        add x25, x25, 1
+        b .pfp_scan_c
+    .pfp_scan_done:
+        sub x9, x25, x24                // dir_len
+        cbnz x9, .pfp_nonempty_dir
+
+        // Empty PATH component -> "./<name>"
+        add x12, x23, 2                 // cand_len
+        add x13, x12, 1
+        cmp x13, x22
+        b.hi .pfp_next_comp
+        mov w10, '.'
+        strb w10, [x21, 0]
+        mov w10, '/'
+        strb w10, [x21, 1]
+        mov x10, 0
+    .pfp_cp_dot:
+        cmp x10, x23
+        b.hs .pfp_cp_dot_done
+        ldrb w11, [x19, x10]
+        add x14, x10, 2
+        strb w11, [x21, x14]
+        add x10, x10, 1
+        b .pfp_cp_dot
+    .pfp_cp_dot_done:
+        strb wzr, [x21, x12]
+        b .pfp_probe
+
+    .pfp_nonempty_dir:
+        // Non-empty component -> "<dir>/<name>" (avoid double '/')
+        mov x11, 1                      // need_slash
+        sub x10, x9, 1
+        ldrb w14, [x24, x10]
+        cmp w14, '/'
+        b.ne .pfp_calc_len
+        mov x11, 0
+    .pfp_calc_len:
+        add x12, x9, x11
+        add x12, x12, x23               // cand_len
+        add x13, x12, 1
+        cmp x13, x22
+        b.hi .pfp_next_comp
+
+        mov x10, 0
+    .pfp_cp_dir:
+        cmp x10, x9
+        b.hs .pfp_cp_dir_done
+        ldrb w14, [x24, x10]
+        strb w14, [x21, x10]
+        add x10, x10, 1
+        b .pfp_cp_dir
+    .pfp_cp_dir_done:
+        cbz x11, .pfp_cp_nm_init
+        mov w14, '/'
+        strb w14, [x21, x10]
+        add x10, x10, 1
+    .pfp_cp_nm_init:
+        mov x14, 0
+    .pfp_cp_nm:
+        cmp x14, x23
+        b.hs .pfp_cp_nm_done
+        ldrb w15, [x19, x14]
+        strb w15, [x21, x10]
+        add x10, x10, 1
+        add x14, x14, 1
+        b .pfp_cp_nm
+    .pfp_cp_nm_done:
+        strb wzr, [x21, x10]
+
+    .pfp_probe:
+        // x12 holds cand_len (preserved across syscalls? No — save in x9? Actually save in stack or x20 since envp no longer needed!)
+        mov x20, x12                    // cand_len (callee-saved)
+        mov x0, x21
+        add x1, sp, frame.st
+        mov x16, dar.SYS_STAT64
+        svc 0x80
+        b.cs .pfp_next_comp
+        ldrh w9, [sp, frame.st + dar.STAT64_OFF_MODE]
+        and w9, w9, dar.S_IFMT
+        cmp w9, dar.S_IFREG
+        b.ne .pfp_next_comp
+
+        mov x0, x21
+        mov x1, 1                       // X_OK
+        mov x16, dar.SYS_ACCESS
+        svc 0x80
+        b.cs .pfp_next_comp
+
+        mov x0, x20
+        b .pfp_done
+
+    .pfp_next_comp:
+        cbz w26, .pfp_fail
+        add x24, x25, 1
+        b .pfp_comp_lp
+
+    .pfp_fail:
+        strb wzr, [x21]
+        mov x0, 0
+    .pfp_done:
+    end
+    ret
+
+.pfp_early0:
+    mov x0, 0
     ret
 
 end

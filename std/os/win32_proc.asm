@@ -136,6 +136,22 @@ contract iat_GetCurrentThreadId
     stack_max 0
     stack_net 0
 end
+contract iat_SearchPathA
+    callback
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
+contract iat_GetFileAttributesA
+    callback
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_max 0
+    stack_net 0
+end
 
 // ---- Public Routine Contracts ----
 contract pipe_create
@@ -241,6 +257,16 @@ contract wait_multiple
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
+    stack_net 0
+end
+// proc_find_on_path(name_cstr: *const u8, dst_buf: *u8, cap_u32: u32) -> u64
+// Resolves executable on Windows PATH via SearchPathA (with ".exe" fallback when name has no '.').
+// Rejects directories and buffer overflows; returns > 0 && < cap_u32 on match, or 0 on failure.
+contract proc_find_on_path
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile, abi.lr, flags
+    stack_max 96
     stack_net 0
 end
 
@@ -472,6 +498,86 @@ thread_id:
 align 4
 wait_multiple:
     tail [iat_WaitForMultipleObjects] using x8
+
+// proc_find_on_path(x0=name_cstr, x1=dst_buf, w2=cap_u32) -> x0=len (> 0 && < cap) or 0
+// Searches PATH via SearchPathA (retrying with ".exe" when name has no '.').
+// Rejects directories and buffer overflows; always NUL-terminates dst_buf when cap >= 1.
+align 4
+proc_find_on_path:
+    frame save x29, x30, x19, x20, x21, x22 align 16
+        mov x19, x0                     // name_cstr
+        mov x20, x1                     // dst_buf
+        mov w21, w2                     // cap_u32
+
+        cbz x20, .pfp_fail_no_buf
+        cbz w21, .pfp_fail_no_buf
+        strb wzr, [x20]
+        cmp w21, 1
+        b.ls .pfp_fail
+        cbz x19, .pfp_fail
+        ldrb w9, [x19]
+        cbz w9, .pfp_fail
+
+        // Attempt 1: SearchPathA(NULL, name_cstr, NULL, cap_u32, dst_buf, NULL)
+        mov x0, 0
+        mov x1, x19
+        mov x2, 0
+        mov w3, w21
+        mov x4, x20
+        mov x5, 0
+        call [iat_SearchPathA] using x8
+        cbz w0, .pfp_try_exe
+        cmp w0, w21
+        b.hs .pfp_fail                  // buffer too small
+        mov w22, w0
+
+        mov x0, x20
+        call [iat_GetFileAttributesA] using x8
+        cmn w0, 1                       // INVALID_FILE_ATTRIBUTES
+        b.eq .pfp_try_exe
+        tst w0, w32.FILE_ATTRIBUTE_DIRECTORY
+        b.ne .pfp_try_exe
+        mov w0, w22
+        b .pfp_ret
+
+    .pfp_try_exe:
+        mov x9, x19
+    .pfp_dot_lp:
+        ldrb w10, [x9], 1
+        cbz w10, .pfp_do_exe
+        cmp w10, '.'
+        b.eq .pfp_fail
+        b .pfp_dot_lp
+
+    .pfp_do_exe:
+        mov x0, 0
+        mov x1, x19
+        addr x2, _wproc_ext_exe
+        mov w3, w21
+        mov x4, x20
+        mov x5, 0
+        call [iat_SearchPathA] using x8
+        cbz w0, .pfp_fail
+        cmp w0, w21
+        b.hs .pfp_fail
+        mov w22, w0
+
+        mov x0, x20
+        call [iat_GetFileAttributesA] using x8
+        cmn w0, 1
+        b.eq .pfp_fail
+        tst w0, w32.FILE_ATTRIBUTE_DIRECTORY
+        b.ne .pfp_fail
+        mov w0, w22
+        b .pfp_ret
+
+    .pfp_fail:
+        strb wzr, [x20]
+    .pfp_fail_no_buf:
+        mov x0, 0
+    .pfp_ret:
+    end
+    ret
 
 elseif_arch x86_64
 
@@ -727,6 +833,93 @@ wait_multiple:
     end
     ret
 
+// proc_find_on_path(rcx=name_cstr, rdx=dst_buf, r8d=cap_u32) -> rax=len (> 0 && < cap) or 0
+// Searches PATH via SearchPathA (retrying with ".exe" when name has no '.').
+// Rejects directories and buffer overflows; always NUL-terminates dst_buf when cap >= 1.
+align 16
+proc_find_on_path:
+    frame save rbx, r12, r13, r14, outargs 48 align 16
+        mov rbx, rcx                    // name_cstr
+        mov r12, rdx                    // dst_buf
+        mov r13d, r8d                   // cap_u32
+
+        test r12, r12
+        jz .pfp_fail_no_buf
+        test r13d, r13d
+        jz .pfp_fail_no_buf
+        mov byte [r12], 0
+        cmp r13d, 1
+        jbe .pfp_fail
+        test rbx, rbx
+        jz .pfp_fail
+        cmp byte [rbx], 0
+        je .pfp_fail
+
+        // Attempt 1: SearchPathA(NULL, name_cstr, NULL, cap_u32, dst_buf, NULL)
+        xor ecx, ecx
+        mov rdx, rbx
+        xor r8d, r8d
+        mov r9d, r13d
+        mov [rsp + 32], r12
+        mov qword [rsp + 40], 0
+        call [iat_SearchPathA] // advise:contract iat_SearchPathA
+        test eax, eax
+        jz .pfp_try_exe
+        cmp eax, r13d
+        jae .pfp_fail                   // buffer too small
+        mov r14d, eax
+
+        mov rcx, r12
+        call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
+        cmp eax, -1
+        je .pfp_try_exe
+        test eax, w32.FILE_ATTRIBUTE_DIRECTORY
+        jnz .pfp_try_exe
+        mov eax, r14d
+        jmp .pfp_ret
+
+    .pfp_try_exe:
+        mov rax, rbx
+    .pfp_dot_lp:
+        mov cl, [rax]
+        test cl, cl
+        jz .pfp_do_exe
+        cmp cl, '.'
+        je .pfp_fail
+        add rax, 1
+        jmp .pfp_dot_lp
+
+    .pfp_do_exe:
+        xor ecx, ecx
+        mov rdx, rbx
+        lea r8, [rel _wproc_ext_exe]
+        mov r9d, r13d
+        mov [rsp + 32], r12
+        mov qword [rsp + 40], 0
+        call [iat_SearchPathA] // advise:contract iat_SearchPathA
+        test eax, eax
+        jz .pfp_fail
+        cmp eax, r13d
+        jae .pfp_fail
+        mov r14d, eax
+
+        mov rcx, r12
+        call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
+        cmp eax, -1
+        je .pfp_fail
+        test eax, w32.FILE_ATTRIBUTE_DIRECTORY
+        jnz .pfp_fail
+        mov eax, r14d
+        jmp .pfp_ret
+
+    .pfp_fail:
+        mov byte [r12], 0
+    .pfp_fail_no_buf:
+        xor eax, eax
+    .pfp_ret:
+    end
+    ret
+
 else
     assert 0
 end
@@ -749,6 +942,8 @@ iat_GetEnvironmentVariableA: qword hn_GetEnvironmentVariableA
 iat_SetEnvironmentVariableA: qword hn_SetEnvironmentVariableA
 iat_CreateThread:            qword hn_CreateThread
 iat_GetCurrentThreadId:      qword hn_GetCurrentThreadId
+iat_SearchPathA:             qword hn_SearchPathA
+iat_GetFileAttributesA:      qword hn_GetFileAttributesA
                              qword 0
 end
 
@@ -762,9 +957,11 @@ ilt_wproc:
     qword hn_WaitForSingleObject, hn_WaitForMultipleObjects
     qword hn_GetExitCodeProcess, hn_TerminateProcess, hn_CloseHandle
     qword hn_GetStdHandle, hn_GetEnvironmentVariableA, hn_SetEnvironmentVariableA
-    qword hn_CreateThread, hn_GetCurrentThreadId, 0
+    qword hn_CreateThread, hn_GetCurrentThreadId
+    qword hn_SearchPathA, hn_GetFileAttributesA, 0
 
 dll_wproc: cstr "KERNEL32.dll"
+_wproc_ext_exe: cstr ".exe"
 
 align 2
 hn_CreatePipe:              word 0
@@ -805,4 +1002,10 @@ hn_CreateThread:            word 0
 align 2
 hn_GetCurrentThreadId:      word 0
     cstr "GetCurrentThreadId"
+align 2
+hn_SearchPathA:             word 0
+    cstr "SearchPathA"
+align 2
+hn_GetFileAttributesA:      word 0
+    cstr "GetFileAttributesA"
 end

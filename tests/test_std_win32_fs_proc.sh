@@ -17,10 +17,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "=== 1. Zero-Byte Import & 37/37 Dual-Arch Contract Verification ==="
+echo "=== 1. Zero-Byte Import & 40/40 Dual-Arch Contract Verification ==="
 cat > "$TMP/imp_fp.asm" <<'EOF'
 import "std/os/win32_fs.asm" as wfs
 import "std/os/win32_proc.asm" as wproc
+import "std/os/config_dir.asm" as cfg
 EOF
 for t in win64_a64 win64_x64; do
     "$KY" build --target "$t" "$TMP/imp_fp.asm" -o "$TMP/imp_${t}.bin"
@@ -36,8 +37,10 @@ end
 org 0x1000
 import "std/os/win32_fs.asm" as wfs
 import "std/os/win32_proc.asm" as wproc
+import "std/os/config_dir.asm" as cfg
 emit wfs.text
 emit wproc.text
+emit cfg.text
 emit wfs.iat
 emit wproc.iat
 emit wfs.idt
@@ -46,7 +49,7 @@ emit wfs.rdata
 emit wproc.rdata
 EOF
 "$KY" check --target win64_a64,win64_x64 --contracts "$TMP/chk_fp.asm"
-echo "PASS: 0-byte import & 37/37 contracts PROVEN on win64_a64 & win64_x64."
+echo "PASS: 0-byte import & 40/40 contracts PROVEN on win64_a64 & win64_x64."
 
 echo "=== 2. Build Dual-Arch Win32 FS + Process/Pipe + Thread Test Executable ==="
 cat > "$TMP/win32_fp_test.asm" <<'EOF'
@@ -62,6 +65,7 @@ import "std/cli.asm" as cli
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_fs.asm" as wfs
 import "std/os/win32_proc.asm" as wproc
+import "std/os/config_dir.asm" as cfg
 
 emit peexe.headers(machine=pe.PE_HOST_MACHINE, entry=main_entry, text_start=text_start, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=0x2000, import_rva=idt_start, import_size=idt_end - idt_start, iat_rva=iat_start, iat_size=iat_end - iat_start)
 
@@ -70,6 +74,7 @@ emit cli.text
 emit wio.text
 emit wfs.text
 emit wproc.text
+emit cfg.text
 
 if_arch aarch64
     // Worker thread: writes 0xDEADBEEFCAFE1234 to *(u64*)arg, returns 0
@@ -536,6 +541,49 @@ if_arch aarch64
             mov w0, 45
             bl fail
         .ok45:
+            // 8. PATH lookup (proc_find_on_path) & config_dir_resolve
+            addr x0, s_cmd_bare
+            add x1, sp, frame.tmpb
+            mov w2, 260
+            bl wproc.proc_find_on_path
+            cbnz x0, .ok46
+            mov w0, 46
+            bl fail
+        .ok46:
+            addr x0, s_cmd_miss
+            add x1, sp, frame.tmpb
+            mov w2, 260
+            bl wproc.proc_find_on_path
+            cbz x0, .ok47
+            mov w0, 47
+            bl fail
+        .ok47:
+            addr x0, s_cmd_bare
+            add x1, sp, frame.tmpb
+            mov w2, 4
+            bl wproc.proc_find_on_path
+            cbz x0, .ok48
+            mov w0, 48
+            bl fail
+        .ok48:
+            addr x0, s_cfg_bad
+            mov x1, 0
+            add x2, sp, frame.tmpb
+            mov x3, 260
+            bl cfg.config_dir_resolve
+            cbz x0, .ok49
+            mov w0, 49
+            bl fail
+        .ok49:
+            addr x0, s_cfg_app
+            mov x1, 0
+            add x2, sp, frame.tmpb
+            mov x3, 260
+            bl cfg.config_dir_resolve
+            cbnz x0, .ok50
+            mov w0, 50
+            bl fail
+        .ok50:
             mov x0, x19
             addr x1, s_pass
             bl wio.con_puts
@@ -1010,6 +1058,54 @@ elseif_arch x86_64
             mov ecx, 45
             call fail
         .ok45:
+            // 8. PATH lookup (proc_find_on_path) & config_dir_resolve
+            lea rcx, [rel s_cmd_bare]
+            lea rdx, [rsp + frame.tmpb]
+            mov r8d, 260
+            call wproc.proc_find_on_path
+            test rax, rax
+            jnz .ok46
+            mov ecx, 46
+            call fail
+        .ok46:
+            lea rcx, [rel s_cmd_miss]
+            lea rdx, [rsp + frame.tmpb]
+            mov r8d, 260
+            call wproc.proc_find_on_path
+            test rax, rax
+            jz .ok47
+            mov ecx, 47
+            call fail
+        .ok47:
+            lea rcx, [rel s_cmd_bare]
+            lea rdx, [rsp + frame.tmpb]
+            mov r8d, 4
+            call wproc.proc_find_on_path
+            test rax, rax
+            jz .ok48
+            mov ecx, 48
+            call fail
+        .ok48:
+            lea rcx, [rel s_cfg_bad]
+            xor edx, edx
+            lea r8, [rsp + frame.tmpb]
+            mov r9d, 260
+            call cfg.config_dir_resolve
+            test rax, rax
+            jz .ok49
+            mov ecx, 49
+            call fail
+        .ok49:
+            lea rcx, [rel s_cfg_app]
+            xor edx, edx
+            lea r8, [rsp + frame.tmpb]
+            mov r9d, 260
+            call cfg.config_dir_resolve
+            test rax, rax
+            jnz .ok50
+            mov ecx, 50
+            call fail
+        .ok50:
             mov rcx, rbx
             lea rdx, [rel s_pass]
             call wio.con_puts
@@ -1049,6 +1145,10 @@ s_ov_lo:     byte "HEAD"
 s_env_k:     cstr "KYOGRE_WIN32_TEST"
 s_env_v:     cstr "VAL_42"
 s_child_cmd: cstr "cmd.exe /c echo CHILD_PIPE_42 && exit 7"
+s_cmd_bare:  cstr "cmd"
+s_cmd_miss:  cstr "kyogre_nonexistent_bin_999"
+s_cfg_bad:   cstr "../evil"
+s_cfg_app:   cstr "kyogre_test"
 s_pass:      cstr "WIN32_FS_PROC_OK\n"
 align 0x1000
 rdata_end:
