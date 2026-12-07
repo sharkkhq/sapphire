@@ -26,7 +26,7 @@ PFA_EVS  = 56
 PFA_CS   = 64
 PFA_SIZE = 72
 
-// ContractCheckCtx (1200 bytes, stack-allocated in check_contracts)
+// ContractCheckCtx (1248 bytes, stack-allocated in check_contracts)
 CCC_CTX          = 0            // AdviseCtx*
 CCC_CONTRACTS    = 8            // ST_CONTRACTS
 CCC_CONTRACT_LEN = 16           // ST_CONTRACT_LEN
@@ -68,9 +68,14 @@ CCC_PRIOR_MREGS  = 296          // prior modified GP mask
 CCC_PRIOR_MVECS  = 304          // prior modified vec mask
 CCC_TAIL_CALLEE  = 312          // callee ContractDecl* for tail call
 CCC_CUR          = 320          // cur ContractState (advise.CS_SIZE = 864 B)
-CCC_CT_HT        = 1184         // open-addressed (mod_idx, name) hash table (u64* of 1 + ci)
-CCC_CT_HT_MASK   = 1192         // hash table mask (cap - 1)
-CCC_SIZE         = 1200
+CCC_CT_HT          = 1184       // open-addressed (mod_idx, name) hash table (u64* of 1 + ci)
+CCC_CT_HT_MASK     = 1192       // hash table mask (cap - 1)
+CCC_CLOB_STATES    = 1200       // ClobOrigin* array (512 B per stmt: 32 * {st, callee})
+CCC_CUR_CLOB       = 1208       // current ClobOrigin* (512 B, heap-allocated once)
+CCC_READ_VIOL_IDX  = 1216       // first violating read stmt_idx
+CCC_READ_VIOL_ST   = 1224       // first violating read Stmt* (0 = none)
+CCC_READ_VIOL_MASK = 1232       // violating GPR bitmask (0 = none)
+CCC_SIZE           = 1248
 
 // Step helper return codes
 CC_ACT_PROP = 0                 // propagate cur state
@@ -2478,13 +2483,14 @@ align 4
 // cc_enqueue_merge(arg0=ContractCheckCtx*, arg1=target_stmt_idx)
 cc_enqueue_merge:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let ccc @ abi.s0, tgt @ abi.s1
+        let ccc @ abi.s0, tgt @ abi.s1, first_v @ abi.s2, chg @ abi.s3
         assert_distinct t0, r1
         assert_distinct t1, r1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             ccc = a0
             tgt = a1
             t0 = advise.CS_SIZE
@@ -2492,10 +2498,73 @@ cc_enqueue_merge:
             a0 *= t0
             t1 = mem64[ccc + CCC_STATES]
             a0 += t1
+            t0 = mem64[a0 + advise.CS_VISITED]
+            t1 = mem64[ccc + CCC_CUR + advise.CS_VISITED]
+            if t0 ~= t1 then
+                first_v = 1
+            else
+                first_v = 0
+            end
             a1 = ccc
             a1 += CCC_CUR
             invoke cstate_merge
-            if r0 ~= 0 then
+            chg = r0
+            if r1 ~= 0 then
+                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                if t0 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                    mem64[ccc + CCC_UNPROV_STMT] = tgt
+                    addr.near @t0, d_s_ct_sconf
+                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                end
+                goto .cem_done
+            end
+            // Merge CCC_CUR_CLOB (masked by CCC_CUR.CS_UNSP_GP) into CCC_CLOB_STATES[tgt]
+            a2 = tgt
+            a2 <<= 9
+            t0 = mem64[ccc + CCC_CLOB_STATES]
+            a2 += t0
+            a3 = mem64[ccc + CCC_CUR_CLOB]
+            a4 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
+            a5 = 32
+            while a5 ~= 0 do
+                t0 = a4
+                t0 &= 1
+                if t0 ~= 0 then
+                    a0 = mem64[a3]
+                    a1 = mem64[a3 + 8]
+                else
+                    a0 = 0
+                    a1 = 0
+                end
+                if first_v ~= 0 then
+                    mem64[a2] = a0
+                    mem64[a2 + 8] = a1
+                else
+                    if a0 ~= 0 then
+                        t0 = mem64[a2]
+                        if t0 == 0 then
+                            mem64[a2] = a0
+                            mem64[a2 + 8] = a1
+                            chg = 1
+                        elseif t0 ~= 1 then
+                            if t0 ~= a0 then
+                                t0 = 1
+                                mem64[a2] = t0
+                                t0 = 0
+                                mem64[a2 + 8] = t0
+                                chg = 1
+                            end
+                        end
+                    end
+                end
+                a2 += 16
+                a3 += 16
+                a4 >>= 1
+                a5 -= 1
+            end
+            if chg ~= 0 then
                 t0 = mem64[ccc + CCC_WL]
                 t1 = mem64[ccc + CCC_WL_TAIL]
                 mem64[t0 + t1 * 8] = tgt
@@ -2506,16 +2575,7 @@ cc_enqueue_merge:
                 end
                 mem64[ccc + CCC_WL_TAIL] = t1
             end
-            if r1 ~= 0 then
-                t0 = mem64[ccc + CCC_ANY_UNPROV]
-                if t0 == 0 then
-                    t0 = 1
-                    mem64[ccc + CCC_ANY_UNPROV] = t0
-                    mem64[ccc + CCC_UNPROV_STMT] = tgt
-                    addr.near @t0, d_s_ct_sconf
-                    mem64[ccc + CCC_UNPROV_RSN] = t0
-                end
-            end
+        .cem_done:
         end
         ret
     end
@@ -2530,6 +2590,7 @@ align 4
 cc_apply_call_effects:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let ccc @ abi.s0, ct @ abi.s1, mode @ abi.s2, flg @ abi.s3
@@ -2543,12 +2604,45 @@ cc_apply_call_effects:
             invoke apply_callee_state
             r0 |= r1
             if r0 ~= 0 then
-                if mode == 4 then
-                    t0 = 1
-                else
-                    t0 = 2
+                t1 = mem64[ccc + CCC_VAL_ERR]
+                if t1 == 0 then
+                    if mode == 4 then
+                        t0 = 1
+                    else
+                        t0 = 2
+                    end
+                    mem64[ccc + CCC_VAL_ERR] = t0
                 end
-                mem64[ccc + CCC_VAL_ERR] = t0
+            end
+            // Update CCC_CUR_CLOB for callee clobbers (st, callee_name) and outputs (0, 0)
+            a0 = mem64[ct + kyogre.CT_CLOB_MASK]
+            a1 = mem64[ct + kyogre.CT_OUT_MASK]
+            t0 = a1
+            t0 = ~t0
+            a0 &= t0
+            a2 = mem64[ccc + CCC_CUR_CLOB]
+            a3 = mem64[ccc + CCC_ST]
+            a4 = mem64[ct + kyogre.CT_NAME]
+            a5 = 32
+            while a5 ~= 0 do
+                t0 = a0
+                t0 &= 1
+                if t0 ~= 0 then
+                    mem64[a2] = a3
+                    mem64[a2 + 8] = a4
+                else
+                    t1 = a1
+                    t1 &= 1
+                    if t1 ~= 0 then
+                        t0 = 0
+                        mem64[a2] = t0
+                        mem64[a2 + 8] = t0
+                    end
+                end
+                a2 += 16
+                a0 >>= 1
+                a1 >>= 1
+                a5 -= 1
             end
             t0 = mem64[ct + kyogre.CT_OUT_MASK]
             t1 = mem64[ct + kyogre.CT_CLOB_MASK]
@@ -6245,14 +6339,90 @@ cc_eval_and_report:
                 t0 = mem64[ccc + CCC_VAL_ERR]
                 if t0 == 1 then
                     addr.near @a0, d_s_ct_read_unspec
+                    invoke advise.sb_cstr
+                    t0 = mem64[ccc + CCC_READ_VIOL_MASK]
+                    if t0 ~= 0 then
+                        a0 = ' '
+                        invoke advise.sb_ch
+                        a0 = mem64[ccc + CCC_READ_VIOL_MASK]
+                        a1 = 0
+                        a2 = 0
+                        invoke advise.sb_reg_mask
+                    end
+                    det = mem64[ccc + CCC_READ_VIOL_ST]
+                    if det ~= 0 then
+                        addr.near @a0, d_s_ct_at
+                        invoke advise.sb_cstr
+                        a0 = mem64[det + kyogre.SN_FILE]
+                        if a0 ~= 0 then
+                            invoke advise.sb_cstr
+                        end
+                        a0 = ':'
+                        invoke advise.sb_ch
+                        a0 = mem64[det + kyogre.SN_LINE]
+                        invoke advise.sb_u64
+                        // Check if all violating registers share a single unambiguous clobbering callee
+                        a0 = mem64[ccc + CCC_READ_VIOL_MASK]
+                        a1 = mem64[ccc + CCC_READ_VIOL_IDX]
+                        a1 <<= 9
+                        t0 = mem64[ccc + CCC_CLOB_STATES]
+                        a1 += t0
+                        det = 0
+                        mod_nm = 0
+                        a2 = 1
+                        a3 = 32
+                        while a3 ~= 0 do
+                            t0 = a0
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                t0 = mem64[a1]
+                                if t0 <=u 1 then
+                                    a2 = 0
+                                    goto .cer_clob_done
+                                end
+                                if det == 0 then
+                                    det = t0
+                                    mod_nm = mem64[a1 + 8]
+                                elseif det ~= t0 then
+                                    a2 = 0
+                                    goto .cer_clob_done
+                                end
+                            end
+                            a0 >>= 1
+                            a1 += 16
+                            a3 -= 1
+                        end
+                    .cer_clob_done:
+                        if a2 ~= 0 then
+                            if det ~= 0 then
+                                if mod_nm ~= 0 then
+                                    t0:32 = mem8[mod_nm]
+                                    if t0 ~= 0 then
+                                        addr.near @a0, d_s_ct_clob1
+                                        invoke advise.sb_cstr
+                                        a0 = mod_nm
+                                        invoke advise.sb_cstr
+                                        addr.near @a0, d_s_ct_clob2
+                                        invoke advise.sb_cstr
+                                        a0 = mem64[det + kyogre.SN_LINE]
+                                        invoke advise.sb_u64
+                                        a0 = ')'
+                                        invoke advise.sb_ch
+                                    end
+                                end
+                            end
+                        end
+                    end
                 elseif t0 == 2 then
                     addr.near @a0, d_s_ct_call_input
+                    invoke advise.sb_cstr
                 elseif t0 == 3 then
                     addr.near @a0, d_s_ct_output_missing
+                    invoke advise.sb_cstr
                 else
                     addr.near @a0, d_s_ct_cb_viol
+                    invoke advise.sb_cstr
                 end
-                invoke advise.sb_cstr
             end
             a0 = sb
             invoke advise.sb_end
@@ -6440,7 +6610,7 @@ check_contracts:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1200], pcla: u8[56]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1248], pcla: u8[56]), align 16
             addr_stack @ccc, frame.ctx_buf
             mem64[ccc + CCC_CTX] = a0
             t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -6464,6 +6634,17 @@ check_contracts:
             a0 *= t0
             invoke sys.alloc
             mem64[ccc + CCC_STATES] = r0
+
+            // Pre-allocate reusable clob_states[stmt_len+1] (512 B each) and cur_clob (512 B)
+            a0 = mem64[ccc + CCC_STMT_LEN]
+            a0 += 1
+            a0 <<= 9
+            invoke sys.alloc
+            mem64[ccc + CCC_CLOB_STATES] = r0
+
+            a0 = 512
+            invoke sys.alloc
+            mem64[ccc + CCC_CUR_CLOB] = r0
 
             t0 = mem64[ccc + CCC_STMT_LEN]
             t0 <<= 2
@@ -6675,6 +6856,22 @@ check_contracts:
                     a2 -= 32
                 end
 
+                // Zero single entry clob_states[entry_idx] (512 = 16 * 32 bytes); preserve a0!
+                a1 = cur_idx
+                a1 <<= 9
+                t1 = mem64[ccc + CCC_CLOB_STATES]
+                a1 += t1
+                a2 = 512
+                t0 = 0
+                while a2 ~= 0 do
+                    mem64[a1] = t0
+                    mem64[a1 + 8] = t0
+                    mem64[a1 + 16] = t0
+                    mem64[a1 + 24] = t0
+                    a1 += 32
+                    a2 -= 32
+                end
+
                 // Mark states[entry_idx].visited = ci + 1; seed inputs; push on wl
                 t0 = mem64[ccc + CCC_CI]
                 t0 += 1
@@ -6705,6 +6902,9 @@ check_contracts:
                 mem64[ccc + CCC_RET_IN_NR] = t0
                 mem64[ccc + CCC_STEPS] = t0
                 mem64[ccc + CCC_VAL_ERR] = t0
+                mem64[ccc + CCC_READ_VIOL_IDX] = t0
+                mem64[ccc + CCC_READ_VIOL_ST] = t0
+                mem64[ccc + CCC_READ_VIOL_MASK] = t0
                 mem64[ccc + CCC_UNPROV_STMT] = cur_idx
                 t1 = mem64[cd + kyogre.CT_FLAGS]
                 t1 &= kyogre.CT_FLG_HAS_SNET
@@ -6747,6 +6947,26 @@ check_contracts:
                 t1 = mem64[ccc + CCC_STATES]
                 a1 += t1
                 invoke cstate_copy
+                // cur_clob = clob_states[cur_idx] (512 = 16 * 32 bytes)
+                a0 = mem64[ccc + CCC_CUR_CLOB]
+                a1 = cur_idx
+                a1 <<= 9
+                t1 = mem64[ccc + CCC_CLOB_STATES]
+                a1 += t1
+                a2 = 512
+                while a2 ~= 0 do
+                    t0 = mem64[a1]
+                    mem64[a0] = t0
+                    t0 = mem64[a1 + 8]
+                    mem64[a0 + 8] = t0
+                    t0 = mem64[a1 + 16]
+                    mem64[a0 + 16] = t0
+                    t0 = mem64[a1 + 24]
+                    mem64[a0 + 24] = t0
+                    a0 += 32
+                    a1 += 32
+                    a2 -= 32
+                end
                 t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
                 t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
                 mem64[ccc + CCC_PRIOR_MREGS] = t0
@@ -6845,8 +7065,21 @@ check_contracts:
                     a1 = sb
                     invoke check_unsp_a64_reads
                     if r0 ~= 0 then
-                        t0 = 1
-                        mem64[ccc + CCC_VAL_ERR] = t0
+                        t0 = mem64[ccc + CCC_VAL_ERR]
+                        if t0 == 0 then
+                            t0 = 1
+                            mem64[ccc + CCC_VAL_ERR] = t0
+                            mem64[ccc + CCC_READ_VIOL_IDX] = cur_idx
+                            mem64[ccc + CCC_READ_VIOL_ST] = st
+                            mem64[ccc + CCC_READ_VIOL_MASK] = r0
+                        elseif t0 == 1 then
+                            t1 = mem64[ccc + CCC_READ_VIOL_ST]
+                            if t1 == st then
+                                t0 = mem64[ccc + CCC_READ_VIOL_MASK]
+                                t0 |= r0
+                                mem64[ccc + CCC_READ_VIOL_MASK] = t0
+                            end
+                        end
                     end
                 .ca_after_rd:
                     a0 = ccc
@@ -6887,8 +7120,21 @@ check_contracts:
                     a1 = sb
                     invoke check_unsp_x86_reads
                     if r0 ~= 0 then
-                        t0 = 1
-                        mem64[ccc + CCC_VAL_ERR] = t0
+                        t0 = mem64[ccc + CCC_VAL_ERR]
+                        if t0 == 0 then
+                            t0 = 1
+                            mem64[ccc + CCC_VAL_ERR] = t0
+                            mem64[ccc + CCC_READ_VIOL_IDX] = cur_idx
+                            mem64[ccc + CCC_READ_VIOL_ST] = st
+                            mem64[ccc + CCC_READ_VIOL_MASK] = r0
+                        elseif t0 == 1 then
+                            t1 = mem64[ccc + CCC_READ_VIOL_ST]
+                            if t1 == st then
+                                t0 = mem64[ccc + CCC_READ_VIOL_MASK]
+                                t0 |= r0
+                                mem64[ccc + CCC_READ_VIOL_MASK] = t0
+                            end
+                        end
                     end
                     a0 = ccc
                     invoke cc_step_x86_ctrl
@@ -7045,6 +7291,9 @@ d_s_ct_vsn1:  byte "net stack displacement ", 0
 d_s_ct_vsn2:  byte " != expected ", 0
 d_s_ct_vnr:   byte "noreturn routine reaches `ret`", 0
 d_s_ct_read_unspec: byte "meaningful read of undefined or unspecified register", 0
+d_s_ct_at:    byte " at ", 0
+d_s_ct_clob1: byte " (clobbered by ", 0
+d_s_ct_clob2: byte " at line ", 0
 d_s_ct_call_input: byte "call reads an unavailable contract input", 0
 d_s_ct_output_missing: byte "contract output lacks a defined or preserved value on return", 0
 d_s_ct_cb_viol: byte "callback contract mismatch when populating callback slot", 0

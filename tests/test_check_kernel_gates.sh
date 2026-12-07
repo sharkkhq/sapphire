@@ -876,6 +876,7 @@ if "$KY" check --target sysv_x64 --contracts "$TMP/pv_unspec.asm" > "$TMP/pv_uns
     echo "FAIL: expected unspecified read of rdx on stack-reset to be VIOLATED"; exit 1
 fi
 grep -q 'meaningful read of undefined or unspecified register' "$TMP/pv_unspec.out"
+grep -q "meaningful read of undefined or unspecified register rdx at $TMP/pv_unspec.asm:22 (clobbered by clob_rdx at line 21)" "$TMP/pv_unspec.out"
 
 echo "PASS: explicit // advise:stack-reset [N] verified on sysv_x64 & aapcs64 (SYSCALL, boot kstack, context switch, slot invalidation, fail-closed rejections)."
 
@@ -1049,4 +1050,169 @@ test "$(grep -c '\[alias-clobber\]' "$TMP/al_clean.out" || true)" -eq 0
 test "$(grep -c '\[alias-clobber\]' "$TMP/al_hide.out" || true)" -eq 0
 
 echo "PASS: [alias-clobber] caught all 5 pre-#41 aapcs64 (x0) patterns, aapcs64 (x1), and sysv_x64 (rdx) with 0 false positives."
-echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39, #40, #42) TESTS PASSED ==="
+
+echo "=== 7. Contract Unspecified-Read Exact Line, Register & Clobber Attribution (#53) ==="
+BOOT="$ROOT/bootstrap/kyogre"
+
+# 7a. Portable invoke clobber attribution on both sysv_x64 and aapcs64 (both ./kyogre and ./bootstrap/kyogre)
+cat > "$TMP/unspec_port.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+org 0x400000
+contract clob_t0
+    inputs    none
+    outputs   none
+    clobbers  abi.t0
+    stack_max 0
+    stack_net 0
+end
+clob_t0:
+    ret
+contract caller_port
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.t0, flags
+    stack_max 32
+    stack_net 0
+end
+caller_port:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        frame save abi.lr, align 16
+            invoke clob_t0
+            r0 = t0
+        end
+        ret
+    end
+EOF
+
+# 7b. Asymmetric diamond with two different clobbering callees (must NOT misattribute a single callee)
+cat > "$TMP/unspec_diamond_x64.asm" <<'EOF'
+bits 64
+org 0x400000
+contract clob_a
+    inputs    none
+    outputs   none
+    clobbers  rdx
+    stack_max 0
+    stack_net 0
+end
+clob_a:
+    ret
+contract clob_b
+    inputs    none
+    outputs   none
+    clobbers  rdx
+    stack_max 0
+    stack_net 0
+end
+clob_b:
+    ret
+contract diamond_x64
+    inputs    rdi
+    outputs   rax
+    clobbers  rdx, flags
+    stack_max 8
+    stack_net 0
+end
+diamond_x64:
+    test rdi, rdi
+    jz .rhs
+    call clob_a
+    jmp .join
+.rhs:
+    nop
+    nop
+    call clob_b
+.join:
+    mov rax, rdx
+    ret
+EOF
+
+cat > "$TMP/unspec_diamond_a64.asm" <<'EOF'
+org 0x400000
+contract clob_a
+    inputs    none
+    outputs   none
+    clobbers  x1
+    stack_max 0
+    stack_net 0
+end
+clob_a:
+    ret
+contract clob_b
+    inputs    none
+    outputs   none
+    clobbers  x1
+    stack_max 0
+    stack_net 0
+end
+clob_b:
+    ret
+contract diamond_a64
+    inputs    x0
+    outputs   x0
+    clobbers  x1, x30
+    stack_max 16
+    stack_net 0
+end
+diamond_a64:
+    stp x29, x30, [sp, -16]!
+    cbz x0, .rhs
+    bl clob_a
+    b .join
+.rhs:
+    nop
+    nop
+    bl clob_b
+.join:
+    add x0, x0, x1
+    ldp x29, x30, [sp], 16
+    ret
+EOF
+
+for bin_tag in selfhost boot; do
+    if [ "$bin_tag" = "selfhost" ]; then
+        BIN="$KY"
+    else
+        BIN="$BOOT"
+    fi
+
+    # 7a: sysv_x64 exact register + file:line + clobbering invoke attribution
+    if "$BIN" check --target sysv_x64 --contracts "$TMP/unspec_port.asm" > "$TMP/unspec_port_x64_${bin_tag}.out" 2>&1; then
+        echo "FAIL [$bin_tag]: expected unspec_port.asm (sysv_x64) to be VIOLATED"; exit 1
+    fi
+    grep -Fq "meaningful read of undefined or unspecified register r10 at $TMP/unspec_port.asm:26 (clobbered by clob_t0 at line 25)" "$TMP/unspec_port_x64_${bin_tag}.out"
+
+    # 7a: aapcs64 exact register + file:line + clobbering invoke attribution
+    if "$BIN" check --target aapcs64 --contracts "$TMP/unspec_port.asm" > "$TMP/unspec_port_a64_${bin_tag}.out" 2>&1; then
+        echo "FAIL [$bin_tag]: expected unspec_port.asm (aapcs64) to be VIOLATED"; exit 1
+    fi
+    grep -Fq "meaningful read of undefined or unspecified register x9 at $TMP/unspec_port.asm:26 (clobbered by clob_t0 at line 25)" "$TMP/unspec_port_a64_${bin_tag}.out"
+
+    # 7b: sysv_x64 diamond branch — exact reg + file:line, NO bogus callee attribution
+    if "$BIN" check --target sysv_x64 --contracts "$TMP/unspec_diamond_x64.asm" > "$TMP/unspec_dia_x64_${bin_tag}.out" 2>&1; then
+        echo "FAIL [$bin_tag]: expected unspec_diamond_x64.asm to be VIOLATED"; exit 1
+    fi
+    grep -Fq "meaningful read of undefined or unspecified register rdx at $TMP/unspec_diamond_x64.asm:38" "$TMP/unspec_dia_x64_${bin_tag}.out"
+    if grep -Fq "clobbered by" "$TMP/unspec_dia_x64_${bin_tag}.out"; then
+        echo "FAIL [$bin_tag]: diamond branch on sysv_x64 misattributed a single clobbering callee"
+        cat "$TMP/unspec_dia_x64_${bin_tag}.out"
+        exit 1
+    fi
+
+    # 7b: aapcs64 diamond branch — exact reg + file:line, NO bogus callee attribution
+    if "$BIN" check --target aapcs64 --contracts "$TMP/unspec_diamond_a64.asm" > "$TMP/unspec_dia_a64_${bin_tag}.out" 2>&1; then
+        echo "FAIL [$bin_tag]: expected unspec_diamond_a64.asm to be VIOLATED"; exit 1
+    fi
+    grep -Fq "meaningful read of undefined or unspecified register x1 at $TMP/unspec_diamond_a64.asm:37" "$TMP/unspec_dia_a64_${bin_tag}.out"
+    if grep -Fq "clobbered by" "$TMP/unspec_dia_a64_${bin_tag}.out"; then
+        echo "FAIL [$bin_tag]: diamond branch on aapcs64 misattributed a single clobbering callee"
+        cat "$TMP/unspec_dia_a64_${bin_tag}.out"
+        exit 1
+    fi
+done
+
+echo "PASS: unspecified-read diagnostics report exact register, file:line, and unambiguous clobber attribution on sysv_x64 & aapcs64 (./kyogre & ./bootstrap/kyogre parity)."
+echo "=== ALL KYOGRE CHECK KERNEL GATES (#34, #39, #40, #42, #53) TESTS PASSED ==="
