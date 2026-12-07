@@ -3,7 +3,9 @@
 set -euo pipefail
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
+HOST_ARCH="$(uname -m)"
+QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
+QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || ([ -x /usr/local/bin/qemu-aarch64 ] && echo /usr/local/bin/qemu-aarch64) || true)}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_tls13_https_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_tls13_https_XXXXXX)
 BG_PIDS=()
 
@@ -62,6 +64,7 @@ import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/crypto/x25519.asm" as x25519
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -82,6 +85,7 @@ org 0x400000
 emit sha512.rodata
 emit aes.rodata
 emit p256.rodata
+emit p384.rodata
 emit ed25519.rodata
 emit rsa.rodata
 emit x509.rodata
@@ -96,6 +100,7 @@ emit aes.text
 emit cc.text
 emit x25519.text
 emit p256.text
+emit p384.text
 emit ed25519.text
 emit rsa.text
 emit x509.text
@@ -182,6 +187,50 @@ openssl x509 -req -in "$TMP/pki/leaf_rsa.csr" -CA "$TMP/pki/root.pem" -CAkey "$T
     -CAcreateserial -days 30 -sha256 -extfile "$TMP/pki/ext_leaf.cnf" -out "$TMP/pki/leaf_rsa.pem" 2>/dev/null
 openssl x509 -in "$TMP/pki/leaf_rsa.pem" -outform DER -out "$TMP/pki/leaf_rsa.der"
 
+# Trusted Root CA 2 (ECDSA P-384 + SHA-384) & Leaf 4 (ECDSA P-384)
+openssl ecparam -name secp384r1 -genkey -noout -out "$TMP/pki/root_p384.key" 2>/dev/null
+openssl req -new -x509 -sha384 -key "$TMP/pki/root_p384.key" -days 30 \
+    -subj "/CN=Kyogre Test P384 Root CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$TMP/pki/root_p384.pem" 2>/dev/null
+openssl x509 -in "$TMP/pki/root_p384.pem" -outform DER -out "$TMP/pki/root_p384.der"
+
+openssl ecparam -name secp384r1 -genkey -noout -out "$TMP/pki/leaf_p384.key" 2>/dev/null
+openssl req -new -sha384 -key "$TMP/pki/leaf_p384.key" -subj "/CN=localhost" -out "$TMP/pki/leaf_p384.csr" 2>/dev/null
+openssl x509 -req -in "$TMP/pki/leaf_p384.csr" -CA "$TMP/pki/root_p384.pem" -CAkey "$TMP/pki/root_p384.key" \
+    -CAcreateserial -days 30 -sha384 -extfile "$TMP/pki/ext_leaf.cnf" -out "$TMP/pki/leaf_p384.pem" 2>/dev/null
+openssl x509 -in "$TMP/pki/leaf_p384.pem" -outform DER -out "$TMP/pki/leaf_p384.der"
+
+# Trusted Root CA 3 (RSA-2048 + SHA-384) & Leaf 5 (RSA-2048 + SHA-384 with large SAN list > 2048 B DER!)
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TMP/pki/root_rsa.key" 2>/dev/null
+openssl req -new -x509 -sha384 -key "$TMP/pki/root_rsa.key" -days 30 \
+    -subj "/CN=Kyogre Test RSA384 Root CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$TMP/pki/root_rsa.pem" 2>/dev/null
+openssl x509 -in "$TMP/pki/root_rsa.pem" -outform DER -out "$TMP/pki/root_rsa.der"
+
+{
+    echo "basicConstraints = critical, CA:FALSE"
+    echo "keyUsage = critical, digitalSignature"
+    echo "extendedKeyUsage = serverAuth"
+    printf "subjectAltName = DNS:localhost"
+    for i in $(seq -w 1 65); do
+        printf ", DNS:san%s.large-cert-test.kyogre.local" "$i"
+    done
+    echo ""
+} > "$TMP/pki/ext_leaf_big_san.cnf"
+
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TMP/pki/leaf_rsa_big.key" 2>/dev/null
+openssl req -new -sha384 -key "$TMP/pki/leaf_rsa_big.key" -subj "/CN=localhost" -out "$TMP/pki/leaf_rsa_big.csr" 2>/dev/null
+openssl x509 -req -in "$TMP/pki/leaf_rsa_big.csr" -CA "$TMP/pki/root_rsa.pem" -CAkey "$TMP/pki/root_rsa.key" \
+    -CAcreateserial -days 30 -sha384 -extfile "$TMP/pki/ext_leaf_big_san.cnf" -out "$TMP/pki/leaf_rsa_big.pem" 2>/dev/null
+openssl x509 -in "$TMP/pki/leaf_rsa_big.pem" -outform DER -out "$TMP/pki/leaf_rsa_big.der"
+
+BIG_DER_SZ=$(wc -c < "$TMP/pki/leaf_rsa_big.der")
+if [ "$BIG_DER_SZ" -le 2048 ] || [ "$BIG_DER_SZ" -gt 4096 ]; then
+    echo "FAIL: expected large-SAN RSA-SHA384 leaf DER size in (2048, 4096], got $BIG_DER_SZ"
+    exit 1
+fi
+echo "PASS: Large-SAN RSA-SHA384 leaf DER is $BIG_DER_SZ bytes (> 2048 B, <= 4096 B)"
+
 # Extract raw keys & emit assembly include file with DER certs + raw keys + current Unix time
 python3 - "$TMP/pki" "$TMP/pki_data.inc" <<'PYEOF'
 import os, re, subprocess, sys, time
@@ -223,6 +272,8 @@ with open(out_path, "w") as f:
     f.write(f"TEST_NOW_UNIX = {int(time.time())}\n\n")
     for name, fn in [
         ("CERT_ROOT_DER", "root.der"),
+        ("CERT_ROOT_P384_DER", "root_p384.der"),
+        ("CERT_ROOT_RSA_DER", "root_rsa.der"),
         ("CERT_BAD_ROOT_DER", "bad_root.der"),
         ("CERT_LEAF_P256_DER", "leaf_p256.der"),
         ("CERT_LEAF_ED_DER", "leaf_ed.der"),
@@ -250,6 +301,7 @@ import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/crypto/x25519.asm" as x25519
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -270,6 +322,7 @@ align 16
 emit sha512.rodata
 emit aes.rodata
 emit p256.rodata
+emit p384.rodata
 emit ed25519.rodata
 emit rsa.rodata
 emit x509.rodata
@@ -314,6 +367,7 @@ emit aes.text
 emit cc.text
 emit x25519.text
 emit p256.text
+emit p384.text
 emit ed25519.text
 emit rsa.text
 emit x509.text
@@ -441,8 +495,13 @@ run_case:
                 addr.near @t0, sni_bad
                 t1 = SNI_BAD_LEN
             else
-                addr.near @t0, sni_ok
-                t1 = SNI_OK_LEN
+                if neg_s == 6 then
+                    addr.near @t0, sni_ok
+                    t1 = 0
+                else
+                    addr.near @t0, sni_ok
+                    t1 = SNI_OK_LEN
+                end
             end
             mem64[stack + frame.ccfg + tls.Tls13ClientCfg.sni_ptr] = t0
             mem64[stack + frame.ccfg + tls.Tls13ClientCfg.sni_len] = t1
@@ -492,6 +551,11 @@ run_case:
             a0 = cconn
             addr_stack @a1, frame.ccfg
             invoke tls.tls13_client_init
+            if neg_s == 6 then
+                if rv0 == 0 then
+                    ok_s = 1
+                end
+            else
             if rv0 ~= 0 then
                 a0 = sconn
                 addr_stack @a1, frame.scfg
@@ -686,6 +750,7 @@ run_case:
                     end
                 end
             end
+            end
             rv0 = ok_s
         end
         ret
@@ -786,6 +851,16 @@ _start:
             invoke linux.exit
         end
 
+        // 1j: Empty sni_len == 0 -> client_init MUST fail closed
+        a0 = tls.TLS_AES_128_GCM_SHA256
+        a1 = x509.X509_KEY_P256
+        a2 = 6
+        invoke run_case
+        if rv == 0 then
+            a0 = 20
+            invoke linux.exit
+        end
+
         a0 = 0
         invoke linux.exit
     end
@@ -824,6 +899,7 @@ import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/crypto/x25519.asm" as x25519
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -848,6 +924,7 @@ align 16
 emit sha512.rodata
 emit aes.rodata
 emit p256.rodata
+emit p384.rodata
 emit ed25519.rodata
 emit rsa.rodata
 emit x509.rodata
@@ -884,6 +961,7 @@ emit aes.text
 emit cc.text
 emit x25519.text
 emit p256.text
+emit p384.text
 emit ed25519.text
 emit rsa.text
 emit x509.text
@@ -943,7 +1021,7 @@ client_main:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let port_s @ abi.s0, cs_s @ abi.s1, bad_s @ abi.s2, fd_s @ abi.s3, conn_s @ abi.s4, tot_s @ abi.s5
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ccfg: tls.Tls13ClientCfg, resp: http.HttpResponse, seed32: u8[32], root_der: u64, root_len: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(ccfg: tls.Tls13ClientCfg, resp: http.HttpResponse, seed32: u8[32], root_ders: u64[3], root_lens: u64[3]), align 16
             port_s = a0
             cs_s = a1
             bad_s = a2
@@ -958,9 +1036,17 @@ client_main:
                 rv = 2
             else
                 addr.near @t0, CERT_ROOT_DER
-                mem64[stack + frame.root_der] = t0
+                mem64[stack + frame.root_ders + 0] = t0
                 movi @t0, CERT_ROOT_DER_LEN
-                mem64[stack + frame.root_len] = t0
+                mem64[stack + frame.root_lens + 0] = t0
+                addr.near @t0, CERT_ROOT_P384_DER
+                mem64[stack + frame.root_ders + 8] = t0
+                movi @t0, CERT_ROOT_P384_DER_LEN
+                mem64[stack + frame.root_lens + 8] = t0
+                addr.near @t0, CERT_ROOT_RSA_DER
+                mem64[stack + frame.root_ders + 16] = t0
+                movi @t0, CERT_ROOT_RSA_DER_LEN
+                mem64[stack + frame.root_lens + 16] = t0
 
                 if bad_s ~= 0 then
                     addr.near @t0, sni_bad
@@ -971,11 +1057,11 @@ client_main:
                 end
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.sni_ptr] = t0
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.sni_len] = t1
-                addr_stack @t0, frame.root_der
+                addr_stack @t0, frame.root_ders
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.roots_ders] = t0
-                addr_stack @t0, frame.root_len
+                addr_stack @t0, frame.root_lens
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.roots_lens] = t0
-                t0 = 1
+                t0 = 3
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.roots_count] = t0
                 movi @t0, TEST_NOW_UNIX
                 mem64[stack + frame.ccfg + tls.Tls13ClientCfg.now_unix] = t0
@@ -1169,6 +1255,7 @@ import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/crypto/x25519.asm" as x25519
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -1193,6 +1280,7 @@ align 16
 emit sha512.rodata
 emit aes.rodata
 emit p256.rodata
+emit p384.rodata
 emit ed25519.rodata
 emit rsa.rodata
 emit x509.rodata
@@ -1217,6 +1305,7 @@ emit aes.text
 emit cc.text
 emit x25519.text
 emit p256.text
+emit p384.text
 emit ed25519.text
 emit rsa.text
 emit x509.text
@@ -1503,9 +1592,17 @@ done
 
 for tgt in aapcs64 sysv_x64; do
     if [ "$tgt" = "aapcs64" ]; then
-        RUN_PFX=""
+        if [ "$HOST_ARCH" = "aarch64" ]; then
+            RUN_PFX=""
+        else
+            RUN_PFX="$QEMU_A64"
+        fi
     else
-        RUN_PFX="$QEMU_X64"
+        if [ "$HOST_ARCH" = "x86_64" ]; then
+            RUN_PFX=""
+        else
+            RUN_PFX="$QEMU_X64"
+        fi
     fi
 
     echo "=== 4 [$tgt]. Build Freestanding W^X ELF64 Binaries ==="
@@ -1516,23 +1613,36 @@ for tgt in aapcs64 sysv_x64; do
 
     echo "=== 5 [$tgt]. Test 1: Pure-Kyogre Sans-IO Client <-> Server + Negative Security Suite ==="
     timeout 15 $RUN_PFX "$TMP/test_sansio_${tgt}"
-    echo "PASS [$tgt]: Pure-Kyogre sans-IO (0x1301 & 0x1303, Ed25519 & P-256, 5 negative security checks)"
+    echo "PASS [$tgt]: Pure-Kyogre sans-IO (0x1301 & 0x1303, Ed25519 & P-256, 6 negative security checks incl. sni_len==0 fail-closed)"
 
     echo "=== 6 [$tgt]. Test 2: LIVE OpenSSL 3.5.8 s_server <-> Pure-Kyogre HTTPS Client ==="
-    for cert_mode in p256 rsa; do
+    for cert_mode in p256 rsa p384 rsa_big_sha384 rsa_pss_sha512; do
+        EXTRA_S_ARGS=()
         if [ "$cert_mode" = "p256" ]; then
             CERT_PEM="$TMP/pki/leaf_p256.pem"
             KEY_PEM="$TMP/pki/leaf_p256.key"
+        elif [ "$cert_mode" = "rsa" ]; then
+            CERT_PEM="$TMP/pki/leaf_rsa.pem"
+            KEY_PEM="$TMP/pki/leaf_rsa.key"
+        elif [ "$cert_mode" = "p384" ]; then
+            CERT_PEM="$TMP/pki/leaf_p384.pem"
+            KEY_PEM="$TMP/pki/leaf_p384.key"
+            EXTRA_S_ARGS=(-sigalgs "ecdsa_secp384r1_sha384")
+        elif [ "$cert_mode" = "rsa_big_sha384" ]; then
+            CERT_PEM="$TMP/pki/leaf_rsa_big.pem"
+            KEY_PEM="$TMP/pki/leaf_rsa_big.key"
+            EXTRA_S_ARGS=(-sigalgs "rsa_pss_rsae_sha384")
         else
             CERT_PEM="$TMP/pki/leaf_rsa.pem"
             KEY_PEM="$TMP/pki/leaf_rsa.key"
+            EXTRA_S_ARGS=(-sigalgs "rsa_pss_rsae_sha512")
         fi
         for cs_pair in "TLS_AES_128_GCM_SHA256:4865" "TLS_CHACHA20_POLY1305_SHA256:4867"; do
             CS_NAME="${cs_pair%%:*}"
             CS_NUM="${cs_pair##*:}"
             PORT=$(pick_port)
             (cd "$TMP/www" && exec openssl s_server -accept "127.0.0.1:$PORT" -tls1_3 \
-                -ciphersuites "$CS_NAME" -cert "$CERT_PEM" -key "$KEY_PEM" -WWW -quiet) >/dev/null 2>&1 &
+                -ciphersuites "$CS_NAME" "${EXTRA_S_ARGS[@]}" -cert "$CERT_PEM" -key "$KEY_PEM" -WWW -quiet) >/dev/null 2>&1 &
             SPID=$!
             BG_PIDS+=("$SPID")
             wait_listen_port "$PORT"

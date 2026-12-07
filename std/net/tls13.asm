@@ -1,5 +1,5 @@
 // std/net/tls13.asm — Layer 1: Freestanding Dual-Arch RFC 8446 TLS 1.3 Client & Server Engine
-// Dependencies: Layer 1 only (tls13_record, sha256, x25519, p256, ed25519, rsa_verify, x509, csprng, asn1).
+// Dependencies: Layer 1 only (tls13_record, sha256, sha512, x25519, p256, p384, ed25519, rsa_verify, x509, csprng, asn1).
 // Zero OS dependencies, zero syscalls/svc, zero libc, zero heap, zero hidden mutable globals.
 // Emits 0 bytes on import. 100% pure portable `do ... end` (`aapcs64`, `sysv_x64`).
 // Caller-owned state (`Tls13Conn`) and caller-owned I/O buffers (`Tls13Io`) — sans-IO state machine.
@@ -7,8 +7,10 @@
 
 import "std/net/tls13_record.asm" as rec
 import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha512.asm" as sha512
 import "std/crypto/x25519.asm" as x25519
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -73,11 +75,13 @@ TLS_EXT_SIG_ALGS           = 0x000D
 TLS_EXT_SUPPORTED_VERSIONS = 0x002B
 TLS_EXT_KEY_SHARE          = 0x0033
 
-// Named groups & signature schemes
+// Named groups & signature schemes (RFC 8446 §4.2.3)
 TLS_GROUP_X25519               = 0x001D
 TLS_SIG_ECDSA_SECP256R1_SHA256 = 0x0403
+TLS_SIG_ECDSA_SECP384R1_SHA384 = 0x0503
 TLS_SIG_RSA_PSS_RSAE_SHA256    = 0x0804
-TLS_SIG_RSA_PSS_RSAE_SHA512    = 0x0805
+TLS_SIG_RSA_PSS_RSAE_SHA384    = 0x0805
+TLS_SIG_RSA_PSS_RSAE_SHA512    = 0x0806
 TLS_SIG_ED25519                = 0x0807
 
 // Alerts
@@ -86,7 +90,7 @@ TLS_ALERT_FATAL        = 2
 TLS_ALERT_CLOSE_NOTIFY = 0
 
 // Internal buffer sizes in Tls13Conn
-TLS_LEAF_DER_CAP = 2048
+TLS_LEAF_DER_CAP = 4096
 TLS_HS_BUF_CAP   = 12288
 TLS_RX_TMP_CAP   = 16640
 
@@ -173,11 +177,11 @@ struct Tls13Conn, layout=c
     tx:             rec.Tls13Traffic    // +552  96 bytes -> +648
     rx:             rec.Tls13Traffic    // +648  96 bytes -> +744
     peer_cert:      x509.X509Cert       // +744  152 bytes -> +896
-    peer_leaf_der:  u8[2048]            // +896  2048 bytes -> +2944
-    hs_buf:         u8[12288]           // +2944 12288 bytes -> +15232
-    rx_tmp:         u8[16640]           // +15232 16640 bytes -> +31872
+    peer_leaf_der:  u8[4096]            // +896  4096 bytes -> +4992
+    hs_buf:         u8[12288]           // +4992 12288 bytes -> +17280
+    rx_tmp:         u8[16640]           // +17280 16640 bytes -> +33920
 end
-assert Tls13Conn.SIZE == 31872
+assert Tls13Conn.SIZE == 33920
 assert Tls13Conn.role == 0
 assert Tls13Conn.state == 4
 assert Tls13Conn.cipher == 8
@@ -197,8 +201,8 @@ assert Tls13Conn.tx == 552
 assert Tls13Conn.rx == 648
 assert Tls13Conn.peer_cert == 744
 assert Tls13Conn.peer_leaf_der == 896
-assert Tls13Conn.hs_buf == 2944
-assert Tls13Conn.rx_tmp == 15232
+assert Tls13Conn.hs_buf == 4992
+assert Tls13Conn.rx_tmp == 17280
 
 // ============================================================================
 // Contracts & Hydro Typed Signatures
@@ -310,6 +314,14 @@ contract tls13_verify_ecdsa_der
     stack_net 0
 end
 
+contract tls13_verify_ecdsa_p384_der
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 2560
+    stack_net 0
+end
+
 contract tls13_client_handle_sh
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
@@ -389,16 +401,17 @@ tls13_dummy_ccs:
     byte 0x14, 0x03, 0x03, 0x00, 0x01, 0x01
 assert $ - tls13_dummy_ccs == 6
 
-// Static ClientHello extensions (groups, sig_algs, supported_versions) — 25 bytes
+// Static ClientHello extensions (groups, sig_algs, supported_versions) — 33 bytes
 tls13_ch_static_exts:
-    // supported_groups (0x000A): x25519 (0x001D)
+    // supported_groups (0x000A): x25519 (0x001D) — 8 bytes
     byte 0x00, 0x0a, 0x00, 0x04, 0x00, 0x02, 0x00, 0x1d
-    // signature_algorithms (0x000D): ecdsa_secp256r1_sha256, ed25519, rsa_pss_rsae_sha256, rsa_pss_rsae_sha512
-    byte 0x00, 0x0d, 0x00, 0x0a, 0x00, 0x08
-    byte 0x04, 0x03, 0x08, 0x07, 0x08, 0x04, 0x08, 0x05
-    // supported_versions (0x002B): TLS 1.3 (0x0304)
+    // signature_algorithms (0x000D): ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384,
+    //   rsa_pss_rsae_sha256, rsa_pss_rsae_sha384, rsa_pss_rsae_sha512, ed25519 — 18 bytes
+    byte 0x00, 0x0d, 0x00, 0x0e, 0x00, 0x0c
+    byte 0x04, 0x03, 0x05, 0x03, 0x08, 0x04, 0x08, 0x05, 0x08, 0x06, 0x08, 0x07
+    // supported_versions (0x002B): TLS 1.3 (0x0304) — 7 bytes
     byte 0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04
-assert $ - tls13_ch_static_exts == 29
+assert $ - tls13_ch_static_exts == 33
 
 end
 
@@ -698,6 +711,118 @@ tls13_verify_ecdsa_der:
         ret
     end
 
+// ---- Internal: tls13_verify_ecdsa_p384_der(pub97, msg130, sig_der, sig_len) -> bool ----
+// Verifies DER-encoded ECDSA-P384-SHA384 signature over 130-byte msg130.
+align 16
+tls13_verify_ecdsa_p384_der:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let rv0 @ abi.ret0, rv1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let pub_s @ abi.s0, msg_s @ abi.s1, cur_s @ abi.s2, rem_s @ abi.s3, ok_s @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seq_el: asn1.Asn1Elem, r_el: asn1.Asn1Elem, s_el: asn1.Asn1Elem, sig96: u8[96], tmp48: u8[48], hash48: u8[48]), align 16
+            pub_s = a0
+            msg_s = a1
+            cur_s = a2
+            rem_s = a3
+            ok_s = 0
+
+            // Expect outer SEQUENCE spanning entire sig_der
+            a0 = cur_s
+            a1 = rem_s
+            a2 = asn1.ASN1_SEQ
+            addr_stack @a3, frame.seq_el
+            invoke asn1.asn1_expect_tag
+            if rv0 ~= 0 then
+                t0 = mem64[stack + frame.seq_el + asn1.Asn1Elem.total_len]
+                if t0 == rem_s then
+                    cur_s = mem64[stack + frame.seq_el + asn1.Asn1Elem.val_ptr]
+                    rem_s = mem64[stack + frame.seq_el + asn1.Asn1Elem.val_len]
+
+                    a0 = cur_s
+                    a1 = rem_s
+                    a2 = asn1.ASN1_INT
+                    addr_stack @a3, frame.r_el
+                    invoke asn1.asn1_expect_tag
+                    if rv0 ~= 0 then
+                        t0 = mem64[stack + frame.r_el + asn1.Asn1Elem.total_len]
+                        cur_s += t0
+                        rem_s -= t0
+
+                        a0 = cur_s
+                        a1 = rem_s
+                        a2 = asn1.ASN1_INT
+                        addr_stack @a3, frame.s_el
+                        invoke asn1.asn1_expect_tag
+                        if rv0 ~= 0 then
+                            t0 = mem64[stack + frame.s_el + asn1.Asn1Elem.total_len]
+                            if t0 == rem_s then
+                                // Zero sig96
+                                addr_stack @a0, frame.sig96
+                                t0 = 0
+                                t1 = 0
+                                while t1 <u 96 do
+                                    mem64[a0 + t1] = t0
+                                    t1 += 8
+                                end
+
+                                // Read r -> right-aligned sig96[0..48) (up to 49B DER int with canonical 0x00)
+                                addr_stack @a0, frame.r_el
+                                addr_stack @a1, frame.tmp48
+                                a2 = 48
+                                invoke asn1.asn1_read_uint_bytes
+                                if rv1 ~= 0 then
+                                    if rv0 >=u 1 then
+                                        rem_s = rv0
+                                        t0 = 48
+                                        t0 -= rem_s
+                                        addr_stack @a0, frame.sig96
+                                        a0 += t0
+                                        addr_stack @a1, frame.tmp48
+                                        a2 = rem_s
+                                        invoke tls13_memcpy
+
+                                        // Read s -> right-aligned sig96[48..96)
+                                        addr_stack @a0, frame.s_el
+                                        addr_stack @a1, frame.tmp48
+                                        a2 = 48
+                                        invoke asn1.asn1_read_uint_bytes
+                                        if rv1 ~= 0 then
+                                            if rv0 >=u 1 then
+                                                rem_s = rv0
+                                                t0 = 96
+                                                t0 -= rem_s
+                                                addr_stack @a0, frame.sig96
+                                                a0 += t0
+                                                addr_stack @a1, frame.tmp48
+                                                a2 = rem_s
+                                                invoke tls13_memcpy
+
+                                                // Hash 130-byte msg with SHA-384 and verify ECDSA P-384
+                                                a0 = msg_s
+                                                a1 = 130
+                                                addr_stack @a2, frame.hash48
+                                                invoke sha512.sha384_hash
+
+                                                a0 = pub_s
+                                                addr_stack @a1, frame.hash48
+                                                addr_stack @a2, frame.sig96
+                                                invoke p384.p384_ecdsa_verify
+                                                ok_s = rv0
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            rv0 = ok_s
+        end
+        ret
+    end
+
 // ---- Public: tls13_client_init(conn: *Tls13Conn, cfg: *const Tls13ClientCfg): bool ----
 align 16
 tls13_client_init:
@@ -713,48 +838,57 @@ tls13_client_init:
                 if cfg_s ~= 0 then
                     t0 = mem64[cfg_s + Tls13ClientCfg.seed32]
                     if t0 ~= 0 then
-                        // Zero header fields up to peer_leaf_der (896 bytes)
-                        t0 = 0
-                        t1 = 0
-                        while t1 <u Tls13Conn.peer_leaf_der do
-                            mem64[conn_s + t1] = t0
-                            t1 += 8
+                        // Fail closed if SNI / expected hostname is missing or exceeds RFC 6066 253B limit
+                        t0 = mem64[cfg_s + Tls13ClientCfg.sni_ptr]
+                        t1 = mem64[cfg_s + Tls13ClientCfg.sni_len]
+                        if t0 ~= 0 then
+                            if t1 ~= 0 then
+                                if t1 <=u 253 then
+                                    // Zero header fields up to peer_leaf_der (896 bytes)
+                                    t0 = 0
+                                    t1 = 0
+                                    while t1 <u Tls13Conn.peer_leaf_der do
+                                        mem64[conn_s + t1] = t0
+                                        t1 += 8
+                                    end
+
+                                    t0 = TLS_ROLE_CLIENT
+                                    mem32[conn_s + Tls13Conn.role] = t0:32
+                                    t0 = TLS_ST_INIT
+                                    mem32[conn_s + Tls13Conn.state] = t0:32
+                                    mem64[conn_s + Tls13Conn.cfg_ptr] = cfg_s
+
+                                    // Init CSPRNG
+                                    a0 = conn_s
+                                    a0 += Tls13Conn.rng
+                                    a1 = mem64[cfg_s + Tls13ClientCfg.seed32]
+                                    invoke csprng.csprng_init
+
+                                    // Init transcript SHA-256 & key schedule
+                                    a0 = conn_s
+                                    a0 += Tls13Conn.hs_hash
+                                    invoke sha.sha256_init
+
+                                    a0 = conn_s
+                                    a0 += Tls13Conn.ks
+                                    invoke rec.tls13_ks_init
+
+                                    // Generate ephemeral X25519 keypair
+                                    a0 = conn_s
+                                    a0 += Tls13Conn.rng
+                                    a1 = conn_s
+                                    a1 += Tls13Conn.e_priv
+                                    a2 = 32
+                                    invoke csprng.csprng_fill
+
+                                    a0 = conn_s
+                                    a0 += Tls13Conn.e_pub
+                                    a1 = conn_s
+                                    a1 += Tls13Conn.e_priv
+                                    invoke x25519.x25519_base
+                                end
+                            end
                         end
-
-                        t0 = TLS_ROLE_CLIENT
-                        mem32[conn_s + Tls13Conn.role] = t0:32
-                        t0 = TLS_ST_INIT
-                        mem32[conn_s + Tls13Conn.state] = t0:32
-                        mem64[conn_s + Tls13Conn.cfg_ptr] = cfg_s
-
-                        // Init CSPRNG
-                        a0 = conn_s
-                        a0 += Tls13Conn.rng
-                        a1 = mem64[cfg_s + Tls13ClientCfg.seed32]
-                        invoke csprng.csprng_init
-
-                        // Init transcript SHA-256 & key schedule
-                        a0 = conn_s
-                        a0 += Tls13Conn.hs_hash
-                        invoke sha.sha256_init
-
-                        a0 = conn_s
-                        a0 += Tls13Conn.ks
-                        invoke rec.tls13_ks_init
-
-                        // Generate ephemeral X25519 keypair
-                        a0 = conn_s
-                        a0 += Tls13Conn.rng
-                        a1 = conn_s
-                        a1 += Tls13Conn.e_priv
-                        a2 = 32
-                        invoke csprng.csprng_fill
-
-                        a0 = conn_s
-                        a0 += Tls13Conn.e_pub
-                        a1 = conn_s
-                        a1 += Tls13Conn.e_priv
-                        invoke x25519.x25519_base
                     end
                 end
             end
@@ -845,13 +979,28 @@ tls13_client_start:
             ok_s = 0
             pos_s = 0
 
-            // Require client in INIT state and out_cap >= 512
+            // Require client in INIT state, valid non-empty SNI (1..253B), and out_cap >= 512
             t0 = mem32[conn_s + Tls13Conn.role]
             t1 = mem32[conn_s + Tls13Conn.state]
             if t0 == TLS_ROLE_CLIENT then
                 if t1 == TLS_ST_INIT then
                     if a2 >=u 512 then
                         cfg_s = mem64[conn_s + Tls13Conn.cfg_ptr]
+                        t0 = mem64[cfg_s + Tls13ClientCfg.sni_ptr]
+                        t1 = mem64[cfg_s + Tls13ClientCfg.sni_len]
+                        if t0 ~= 0 then
+                            if t1 >=u 1 then
+                                if t1 <=u 253 then
+                                    ok_s = 1
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            if ok_s ~= 0 then
+                        ok_s = 0
 
                         // Outer TLS record header (5B): 0x16, 0x03, 0x01, len16 (patched later)
                         t0 = TLS_CT_HANDSHAKE
@@ -1014,13 +1163,13 @@ tls13_client_start:
                             end
                         end
 
-                        // 2..4. Static extensions: supported_groups, signature_algorithms, supported_versions (29B)
+                        // 2..4. Static extensions: supported_groups, signature_algorithms, supported_versions (33B)
                         a0 = out_s
                         a0 += pos_s
                         addr.near @a1, tls13_ch_static_exts
-                        a2 = 29
+                        a2 = 33
                         invoke tls13_memcpy
-                        pos_s += 29
+                        pos_s += 33
 
                         // 5. key_share extension (0x0033): 10B header + 32B x25519 pubkey
                         t0 = 0x00
@@ -1103,8 +1252,6 @@ tls13_client_start:
                         t0 = TLS_ST_WAIT_SH
                         mem32[conn_s + Tls13Conn.state] = t0:32
                         ok_s = 1
-                    end
-                end
             end
 
             rv0 = pos_s
@@ -1473,7 +1620,7 @@ tls13_client_handle_cert:
 
                         if ok_s ~= 0 then
                             if count_s >=u 1 then
-                                // Copy leaf DER into conn.peer_leaf_der (must fit in 2048B)
+                                // Copy leaf DER into conn.peer_leaf_der (must fit in 4096B)
                                 a2 = mem64[stack + frame.lens + 0]
                                 t0 = TLS_LEAF_DER_CAP
                                 if a2 <=u t0 then
@@ -1509,6 +1656,8 @@ tls13_client_handle_cert:
                                         mem64[stack + frame.vreq + x509.X509VerifyReq.host] = t0
                                         t0 = mem64[t1 + Tls13ClientCfg.sni_len]
                                         mem64[stack + frame.vreq + x509.X509VerifyReq.host_len] = t0
+                                        t0 = 0
+                                        mem64[stack + frame.vreq + x509.X509VerifyReq.flags] = t0
 
                                         addr_stack @a0, frame.vreq
                                         invoke x509.x509_verify_chain
@@ -1577,29 +1726,45 @@ tls13_client_handle_cv:
 
                     if alg_s == TLS_SIG_ECDSA_SECP256R1_SHA256 then
                         if t0 == x509.X509_KEY_P256 then
-                            a0 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                            addr_stack @a1, frame.msg130
-                            a2 = msg_s
-                            a2 += 8
-                            a3 = sig_len_s
-                            invoke tls13_verify_ecdsa_der
-                            ok_s = rv
+                            t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
+                            if t1 == 65 then
+                                a0 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
+                                addr_stack @a1, frame.msg130
+                                a2 = msg_s
+                                a2 += 8
+                                a3 = sig_len_s
+                                invoke tls13_verify_ecdsa_der
+                                ok_s = rv
+                            end
                         end
                     else
-                        if alg_s == TLS_SIG_ED25519 then
-                            if t0 == x509.X509_KEY_ED25519 then
-                                if sig_len_s == 64 then
-                                    a0 = msg_s
-                                    a0 += 8
+                        if alg_s == TLS_SIG_ECDSA_SECP384R1_SHA384 then
+                            if t0 == x509.X509_KEY_P384 then
+                                t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
+                                if t1 == 97 then
+                                    a0 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
                                     addr_stack @a1, frame.msg130
-                                    a2 = 130
-                                    a3 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                                    invoke ed25519.ed25519_verify
+                                    a2 = msg_s
+                                    a2 += 8
+                                    a3 = sig_len_s
+                                    invoke tls13_verify_ecdsa_p384_der
                                     ok_s = rv
                                 end
                             end
                         else
-                            if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA256 then
+                            if alg_s == TLS_SIG_ED25519 then
+                                if t0 == x509.X509_KEY_ED25519 then
+                                    if sig_len_s == 64 then
+                                        a0 = msg_s
+                                        a0 += 8
+                                        addr_stack @a1, frame.msg130
+                                        a2 = 130
+                                        a3 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
+                                        invoke ed25519.ed25519_verify
+                                        ok_s = rv
+                                    end
+                                end
+                            else
                                 if t0 == x509.X509_KEY_RSA then
                                     t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
                                     mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_n] = t1
@@ -1617,30 +1782,19 @@ tls13_client_handle_cv:
                                     mem64[stack + frame.rp + rsa.RsaVerifyParams.msg_len] = t1
 
                                     addr_stack @a0, frame.rp
-                                    invoke rsa.rsa_pss_verify_sha256
-                                    ok_s = rv
-                                end
-                            else
-                                if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA512 then
-                                    if t0 == x509.X509_KEY_RSA then
-                                        t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_n] = t1
-                                        t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_len]
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.mod_len] = t1
-                                        t1 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.rsa_exp]
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.exp_e] = t1
-                                        t1 = msg_s
-                                        t1 += 8
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.sig] = t1
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.sig_len] = sig_len_s
-                                        addr_stack @t1, frame.msg130
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.msg] = t1
-                                        t1 = 130
-                                        mem64[stack + frame.rp + rsa.RsaVerifyParams.msg_len] = t1
-
-                                        addr_stack @a0, frame.rp
-                                        invoke rsa.rsa_pss_verify_sha512
+                                    if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA256 then
+                                        invoke rsa.rsa_pss_verify_sha256
                                         ok_s = rv
+                                    else
+                                        if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA384 then
+                                            invoke rsa.rsa_pss_verify_sha384
+                                            ok_s = rv
+                                        else
+                                            if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA512 then
+                                                invoke rsa.rsa_pss_verify_sha512
+                                                ok_s = rv
+                                            end
+                                        end
                                     end
                                 end
                             end

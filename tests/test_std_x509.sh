@@ -3,7 +3,9 @@
 set -euo pipefail
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
+HOST_ARCH="$(uname -m)"
+QEMU_X64="${QEMU_X64:-$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)}"
+QEMU_A64="${QEMU_A64:-$(command -v qemu-aarch64 || ([ -x /usr/local/bin/qemu-aarch64 ] && echo /usr/local/bin/qemu-aarch64) || true)}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_x509_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_x509_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -36,6 +38,7 @@ import "std/crypto/sha256.asm" as sha256
 import "std/crypto/sha512.asm" as sha512
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -47,6 +50,7 @@ org 0x400000
 
 emit sha512.rodata
 emit p256.rodata
+emit p384.rodata
 emit ed25519.rodata
 emit rsa.rodata
 emit x509.rodata
@@ -56,6 +60,7 @@ emit sha256.text
 emit sha512.text
 emit fe.text
 emit p256.text
+emit p384.text
 emit ed25519.text
 emit rsa.text
 emit x509.text
@@ -117,6 +122,31 @@ EOF
 cat > ext_leaf_pss.cnf <<'EOF'
 basicConstraints = critical, CA:FALSE
 subjectAltName = DNS:pss.kyogre.dev
+EOF
+
+cat > ext_leaf_p384.cnf <<'EOF'
+basicConstraints = critical, CA:FALSE
+subjectAltName = DNS:p384.kyogre.dev
+EOF
+
+cat > ext_leaf_mixed.cnf <<'EOF'
+basicConstraints = critical, CA:FALSE
+subjectAltName = DNS:mixed.kyogre.dev
+EOF
+
+cat > ext_leaf_rsa384.cnf <<'EOF'
+basicConstraints = critical, CA:FALSE
+subjectAltName = DNS:rsa384.kyogre.dev
+EOF
+
+cat > ext_leaf_rsa512.cnf <<'EOF'
+basicConstraints = critical, CA:FALSE
+subjectAltName = DNS:rsa512.kyogre.dev
+EOF
+
+cat > ext_leaf_pss384.cnf <<'EOF'
+basicConstraints = critical, CA:FALSE
+subjectAltName = DNS:pss384.kyogre.dev
 EOF
 
 # --- Chain 1: ECDSA P-256 (Root -> Inter -> Leaf) ---
@@ -181,17 +211,77 @@ openssl x509 -req -in pss_leaf.csr -CA pss_inter.pem -CAkey pss_inter.key -CAcre
     -sha256 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 -sigopt rsa_mgf1_md:sha256 \
     -days 365 -extfile ext_leaf_pss.cnf -out pss_leaf.pem 2>/dev/null
 
-# Sanity-verify all 4 valid chains with OpenSSL itself
+# --- Chain 5: ECDSA P-384 (secp384r1) + SHA-384 (Root -> Inter -> Leaf) ---
+openssl ecparam -name secp384r1 -genkey -noout -out p384_root.key 2>/dev/null
+openssl req -x509 -new -key p384_root.key -sha384 -days 3650 \
+    -subj "/CN=Kyogre P384 Root CA" -addext "basicConstraints=critical,CA:TRUE,pathlen:1" \
+    -out p384_root.pem 2>/dev/null
+openssl ecparam -name secp384r1 -genkey -noout -out p384_inter.key 2>/dev/null
+openssl req -new -key p384_inter.key -subj "/CN=Kyogre P384 Inter CA" -out p384_inter.csr 2>/dev/null
+openssl x509 -req -in p384_inter.csr -CA p384_root.pem -CAkey p384_root.key -CAcreateserial \
+    -sha384 -days 1825 -extfile ext_inter.cnf -out p384_inter.pem 2>/dev/null
+openssl ecparam -name secp384r1 -genkey -noout -out p384_leaf.key 2>/dev/null
+openssl req -new -key p384_leaf.key -subj "/CN=p384.kyogre.dev" -out p384_leaf.csr 2>/dev/null
+openssl x509 -req -in p384_leaf.csr -CA p384_inter.pem -CAkey p384_inter.key -CAcreateserial \
+    -sha384 -days 365 -extfile ext_leaf_p384.cnf -out p384_leaf.pem 2>/dev/null
+
+# --- Chain 6: Mixed-Curve Let's Encrypt-style (P-384 Root -> P-384 Inter -> P-256 Leaf signed with ecdsa-with-SHA384) ---
+openssl ecparam -name prime256v1 -genkey -noout -out mixed_leaf.key 2>/dev/null
+openssl req -new -key mixed_leaf.key -subj "/CN=mixed.kyogre.dev" -out mixed_leaf.csr 2>/dev/null
+openssl x509 -req -in mixed_leaf.csr -CA p384_inter.pem -CAkey p384_inter.key -CAcreateserial \
+    -sha384 -days 365 -extfile ext_leaf_mixed.cnf -out mixed_leaf.pem 2>/dev/null
+
+# --- Chain 7: RSA-2048 PKCS#1 v1.5 SHA-384 (RSA Root -> RSA384 Inter -> RSA384 Leaf) ---
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa384_inter.key 2>/dev/null
+openssl req -new -key rsa384_inter.key -subj "/CN=Kyogre RSA384 Inter CA" -out rsa384_inter.csr 2>/dev/null
+openssl x509 -req -in rsa384_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
+    -sha384 -days 1825 -extfile ext_inter.cnf -out rsa384_inter.pem 2>/dev/null
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa384_leaf.key 2>/dev/null
+openssl req -new -key rsa384_leaf.key -subj "/CN=rsa384.kyogre.dev" -out rsa384_leaf.csr 2>/dev/null
+openssl x509 -req -in rsa384_leaf.csr -CA rsa384_inter.pem -CAkey rsa384_inter.key -CAcreateserial \
+    -sha384 -days 365 -extfile ext_leaf_rsa384.cnf -out rsa384_leaf.pem 2>/dev/null
+
+# --- Chain 8: RSA-2048 PKCS#1 v1.5 SHA-512 (RSA Root -> RSA512 Inter -> RSA512 Leaf) ---
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa512_inter.key 2>/dev/null
+openssl req -new -key rsa512_inter.key -subj "/CN=Kyogre RSA512 Inter CA" -out rsa512_inter.csr 2>/dev/null
+openssl x509 -req -in rsa512_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
+    -sha512 -days 1825 -extfile ext_inter.cnf -out rsa512_inter.pem 2>/dev/null
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out rsa512_leaf.key 2>/dev/null
+openssl req -new -key rsa512_leaf.key -subj "/CN=rsa512.kyogre.dev" -out rsa512_leaf.csr 2>/dev/null
+openssl x509 -req -in rsa512_leaf.csr -CA rsa512_inter.pem -CAkey rsa512_inter.key -CAcreateserial \
+    -sha512 -days 365 -extfile ext_leaf_rsa512.cnf -out rsa512_leaf.pem 2>/dev/null
+
+# --- Chain 9: RSA-2048 RSASSA-PSS SHA-384 (RSA Root -> PSS384 Inter -> PSS384 Leaf) ---
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out pss384_inter.key 2>/dev/null
+openssl req -new -key pss384_inter.key -subj "/CN=Kyogre RSA-PSS-384 Inter CA" -out pss384_inter.csr 2>/dev/null
+openssl x509 -req -in pss384_inter.csr -CA rsa_root.pem -CAkey rsa_root.key -CAcreateserial \
+    -sha384 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:48 -sigopt rsa_mgf1_md:sha384 \
+    -days 1825 -extfile ext_inter.cnf -out pss384_inter.pem 2>/dev/null
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out pss384_leaf.key 2>/dev/null
+openssl req -new -key pss384_leaf.key -subj "/CN=pss384.kyogre.dev" -out pss384_leaf.csr 2>/dev/null
+openssl x509 -req -in pss384_leaf.csr -CA pss384_inter.pem -CAkey pss384_inter.key -CAcreateserial \
+    -sha384 -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:48 -sigopt rsa_mgf1_md:sha384 \
+    -days 365 -extfile ext_leaf_pss384.cnf -out pss384_leaf.pem 2>/dev/null
+
+# Sanity-verify all 9 valid chains with OpenSSL itself
 openssl verify -CAfile p256_root.pem -untrusted p256_inter.pem p256_leaf.pem
 openssl verify -CAfile ed_root.pem -untrusted ed_inter.pem ed_leaf.pem
 openssl verify -CAfile rsa_root.pem -untrusted rsa_inter.pem rsa_leaf.pem
 openssl verify -CAfile rsa_root.pem -untrusted pss_inter.pem pss_leaf.pem
+openssl verify -CAfile p384_root.pem -untrusted p384_inter.pem p384_leaf.pem
+openssl verify -CAfile p384_root.pem -untrusted p384_inter.pem mixed_leaf.pem
+openssl verify -CAfile rsa_root.pem -untrusted rsa384_inter.pem rsa384_leaf.pem
+openssl verify -CAfile rsa_root.pem -untrusted rsa512_inter.pem rsa512_leaf.pem
+openssl verify -CAfile rsa_root.pem -untrusted pss384_inter.pem pss384_leaf.pem
 
 # Convert all certs to DER and generate assembly include file
 for c in p256_root p256_inter p256_leaf p256_nonca p256_leaf_badca \
          ed_root ed_inter ed_leaf \
          rsa_root rsa_inter rsa_leaf \
-         pss_inter pss_leaf; do
+         pss_inter pss_leaf \
+         p384_root p384_inter p384_leaf mixed_leaf \
+         rsa384_inter rsa384_leaf rsa512_inter rsa512_leaf \
+         pss384_inter pss384_leaf; do
     openssl x509 -in "${c}.pem" -outform DER -out "${c}.der"
 done
 
@@ -207,6 +297,9 @@ names = [
     "ed_root", "ed_inter", "ed_leaf",
     "rsa_root", "rsa_inter", "rsa_leaf",
     "pss_inter", "pss_leaf",
+    "p384_root", "p384_inter", "p384_leaf", "mixed_leaf",
+    "rsa384_inter", "rsa384_leaf", "rsa512_inter", "rsa512_leaf",
+    "pss384_inter", "pss384_leaf",
 ]
 
 lines = [
@@ -233,6 +326,10 @@ for name in names:
         flipped = bytearray(data)
         flipped[20] ^= 0x01
         emit_bytes("P256_LEAF_FLIPPED", bytes(flipped))
+    elif name == "p384_leaf":
+        flipped = bytearray(data)
+        flipped[20] ^= 0x01
+        emit_bytes("P384_LEAF_FLIPPED", bytes(flipped))
 
 with open(out_path, "w") as f:
     f.write("\n".join(lines))
@@ -246,6 +343,7 @@ import "std/crypto/sha256.asm" as sha256
 import "std/crypto/sha512.asm" as sha512
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/p256.asm" as p256
+import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
@@ -260,6 +358,7 @@ ehdr:
 
 emit sha512.rodata
 emit p256.rodata
+emit p384.rodata
 emit ed25519.rodata
 emit rsa.rodata
 emit x509.rodata
@@ -269,6 +368,7 @@ emit sha256.text
 emit sha512.text
 emit fe.text
 emit p256.text
+emit p384.text
 emit ed25519.text
 emit rsa.text
 emit x509.text
@@ -297,6 +397,16 @@ HOST_DBL:       byte "a.b.wild.kyogre.dev"
 HOST_DBL_LEN    = 19
 HOST_CN_BLK:    byte "cn-blocked.kyogre.dev"
 HOST_CN_BLK_LEN = 21
+HOST_P384:      byte "p384.kyogre.dev"
+HOST_P384_LEN   = 15
+HOST_MIXED:     byte "mixed.kyogre.dev"
+HOST_MIXED_LEN  = 16
+HOST_RSA384:    byte "rsa384.kyogre.dev"
+HOST_RSA384_LEN = 17
+HOST_RSA512:    byte "rsa512.kyogre.dev"
+HOST_RSA512_LEN = 17
+HOST_PSS384:    byte "pss384.kyogre.dev"
+HOST_PSS384_LEN = 17
 
 // Chain & root descriptor tables
 align 8
@@ -323,6 +433,26 @@ RSA_ROOT_LENS:   qword RSA_ROOT_LEN
 
 PSS_CHAIN_DERS:  qword PSS_LEAF, PSS_INTER
 PSS_CHAIN_LENS:  qword PSS_LEAF_LEN, PSS_INTER_LEN
+
+P384_CHAIN_DERS: qword P384_LEAF, P384_INTER
+P384_CHAIN_LENS: qword P384_LEAF_LEN, P384_INTER_LEN
+P384_ROOT_DERS:  qword P384_ROOT
+P384_ROOT_LENS:  qword P384_ROOT_LEN
+
+P384_FLIP_DERS:  qword P384_LEAF_FLIPPED, P384_INTER
+P384_FLIP_LENS:  qword P384_LEAF_FLIPPED_LEN, P384_INTER_LEN
+
+MIXED_CHAIN_DERS: qword MIXED_LEAF, P384_INTER
+MIXED_CHAIN_LENS: qword MIXED_LEAF_LEN, P384_INTER_LEN
+
+RSA384_CHAIN_DERS: qword RSA384_LEAF, RSA384_INTER
+RSA384_CHAIN_LENS: qword RSA384_LEAF_LEN, RSA384_INTER_LEN
+
+RSA512_CHAIN_DERS: qword RSA512_LEAF, RSA512_INTER
+RSA512_CHAIN_LENS: qword RSA512_LEAF_LEN, RSA512_INTER_LEN
+
+PSS384_CHAIN_DERS: qword PSS384_LEAF, PSS384_INTER
+PSS384_CHAIN_LENS: qword PSS384_LEAF_LEN, PSS384_INTER_LEN
 
 // Helper: exit_code(code @ abi.arg0)
 align 16
@@ -368,6 +498,8 @@ _start:
             mem64[req + x509.X509VerifyReq.host] = u0
             u0 = HOST_API_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
+            u0 = 0
+            mem64[req + x509.X509VerifyReq.flags] = u0
             a0 = req
             invoke x509.x509_verify_chain
             if rv0 ~= 1 then
@@ -589,7 +721,140 @@ _start:
                 invoke sys_exit
             end
 
-            // All 15 tests passed!
+            // ---- Test 16: ECDSA P-384 + SHA-384 3-cert chain -> MUST PASS (1) ----
+            addr.near @u0, P384_CHAIN_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, P384_CHAIN_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            addr.near @u0, P384_ROOT_DERS
+            mem64[req + x509.X509VerifyReq.root_ders] = u0
+            addr.near @u0, P384_ROOT_LENS
+            mem64[req + x509.X509VerifyReq.root_lens] = u0
+            addr.near @u0, HOST_P384
+            mem64[req + x509.X509VerifyReq.host] = u0
+            u0 = HOST_P384_LEN
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 1 then
+                a0 = 16
+                invoke sys_exit
+            end
+
+            // ---- Test 17: Mixed-curve Let's Encrypt-style (P-384 Inter -> P-256 Leaf, ecdsa-with-SHA384) -> MUST PASS (1) ----
+            addr.near @u0, MIXED_CHAIN_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, MIXED_CHAIN_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            addr.near @u0, HOST_MIXED
+            mem64[req + x509.X509VerifyReq.host] = u0
+            u0 = HOST_MIXED_LEN
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 1 then
+                a0 = 17
+                invoke sys_exit
+            end
+
+            // ---- Test 18: RSA-2048 PKCS#1 v1.5 SHA-384 3-cert chain -> MUST PASS (1) ----
+            addr.near @u0, RSA384_CHAIN_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, RSA384_CHAIN_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            addr.near @u0, RSA_ROOT_DERS
+            mem64[req + x509.X509VerifyReq.root_ders] = u0
+            addr.near @u0, RSA_ROOT_LENS
+            mem64[req + x509.X509VerifyReq.root_lens] = u0
+            addr.near @u0, HOST_RSA384
+            mem64[req + x509.X509VerifyReq.host] = u0
+            u0 = HOST_RSA384_LEN
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 1 then
+                a0 = 18
+                invoke sys_exit
+            end
+
+            // ---- Test 19: RSA-2048 PKCS#1 v1.5 SHA-512 3-cert chain -> MUST PASS (1) ----
+            addr.near @u0, RSA512_CHAIN_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, RSA512_CHAIN_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            addr.near @u0, HOST_RSA512
+            mem64[req + x509.X509VerifyReq.host] = u0
+            u0 = HOST_RSA512_LEN
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 1 then
+                a0 = 19
+                invoke sys_exit
+            end
+
+            // ---- Test 20: RSA-2048 RSASSA-PSS SHA-384 3-cert chain -> MUST PASS (1) ----
+            addr.near @u0, PSS384_CHAIN_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, PSS384_CHAIN_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            addr.near @u0, HOST_PSS384
+            mem64[req + x509.X509VerifyReq.host] = u0
+            u0 = HOST_PSS384_LEN
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 1 then
+                a0 = 20
+                invoke sys_exit
+            end
+
+            // ---- Negative Test 21: Bit-flipped P-384 / SHA-384 TBS byte -> MUST FAIL (0) ----
+            addr.near @u0, P384_FLIP_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, P384_FLIP_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            addr.near @u0, P384_ROOT_DERS
+            mem64[req + x509.X509VerifyReq.root_ders] = u0
+            addr.near @u0, P384_ROOT_LENS
+            mem64[req + x509.X509VerifyReq.root_lens] = u0
+            addr.near @u0, HOST_P384
+            mem64[req + x509.X509VerifyReq.host] = u0
+            u0 = HOST_P384_LEN
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 0 then
+                a0 = 21
+                invoke sys_exit
+            end
+
+            // ---- Negative Test 22: host_len == 0 with flags == 0 -> MUST FAIL CLOSED (0) ----
+            addr.near @u0, P384_CHAIN_DERS
+            mem64[req + x509.X509VerifyReq.chain_ders] = u0
+            addr.near @u0, P384_CHAIN_LENS
+            mem64[req + x509.X509VerifyReq.chain_lens] = u0
+            u0 = 0
+            mem64[req + x509.X509VerifyReq.host_len] = u0
+            mem64[req + x509.X509VerifyReq.flags] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 0 then
+                a0 = 22
+                invoke sys_exit
+            end
+
+            // ---- Test 23: host_len == 0 with explicit X509_VERIFY_SKIP_HOSTNAME -> MUST PASS (1) ----
+            u0 = x509.X509_VERIFY_SKIP_HOSTNAME
+            mem64[req + x509.X509VerifyReq.flags] = u0
+            a0 = req
+            invoke x509.x509_verify_chain
+            if rv0 ~= 1 then
+                a0 = 23
+                invoke sys_exit
+            end
+
+            // All 23 tests passed!
             a0 = 0
             invoke sys_exit
         end
@@ -606,12 +871,22 @@ EOF
 
 "$KYOGRE" build --target aapcs64 "$TMP/driver.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 binary passed all 15 X.509 v3 tests (P-256, Ed25519, RSA-PKCS1, RSA-PSS + 9 negative security tests)"
+if [ "$HOST_ARCH" = "aarch64" ]; then
+    "$TMP/test_a64"
+elif [ -n "$QEMU_A64" ]; then
+    "$QEMU_A64" "$TMP/test_a64"
+else
+    "$TMP/test_a64"
+fi
+echo "PASS: aapcs64 W^X ELF64 binary passed all 23 X.509 v3 tests (P-256, P-384, mixed P-384->P-256, Ed25519, RSA-PKCS1-SHA256/384/512, RSA-PSS-SHA256/384 + 11 negative security tests)"
 
 "$KYOGRE" build --target sysv_x64 "$TMP/driver.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
-echo "PASS: sysv_x64 (qemu-x86_64) W^X ELF64 binary passed all 15 X.509 v3 tests (P-256, Ed25519, RSA-PKCS1, RSA-PSS + 9 negative security tests)"
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    "$TMP/test_x64"
+else
+    "$QEMU_X64" "$TMP/test_x64"
+fi
+echo "PASS: sysv_x64 W^X ELF64 binary passed all 23 X.509 v3 tests (P-256, P-384, mixed P-384->P-256, Ed25519, RSA-PKCS1-SHA256/384/512, RSA-PSS-SHA256/384 + 11 negative security tests)"
 
 echo "ALL X.509 v3 DUAL-ARCH TESTS PASSED!"
