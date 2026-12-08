@@ -9520,6 +9520,11 @@ parse_block:
             mem64[a0 + frames.MA_BITS] = t0
             invoke frames.try_expand_mech_insn
             if r0 ~= 0 then
+                t0 = mem64[ctx + EC_PORTABLE]
+                if t0 ~= 0 then
+                    a0 = ctx
+                    invoke al_clear
+                end
                 goto .stmt_loop
             end
 
