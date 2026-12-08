@@ -425,13 +425,31 @@ end
 
 ## 8. Interop with Kyogre Assembly, Regions, Pins, and Shaders
 
-### 8.1 Modules, Exports, and External Declarations
+### 8.1 Modules, Exports, Type Aliases, Namespaces, and External Declarations
 
 ```lua
-import "std/types.asm" as types         // imports Kyogre structs & constants directly
-import "src/lexer.hydro" as lexer       // imports another Hydro module
+import "std/types.asm" as types         // imports Kyogre structs & top-level constants (`types.CONST`)
+import "src/lexer.hydro" as lexer       // direct .hydro import (separate compilation; emits `import "src/lexer.asm" as lexer`)
 
-const EXPR_INT: u64 = 1
+type Token = lexer.Token                // contextual transparent type alias (same layout & methods; 0 codegen)
+
+export const EXPR_INT: u64 = 1
+
+export struct Span
+    lo: *const u8
+    hi: *const u8
+end
+
+export function Span.len(self: *const Span): usize
+    return (self.hi as usize) - (self.lo as usize)
+end
+
+namespace ui                            // contextual single-level lexical namespace (lowers to `ui__*` labels)
+    const ST_HOVER: u32 = 1
+    function push_button(): u32
+        return ST_HOVER                 // sibling lookup unqualified inside `namespace`; `ui.push_button()` / `ui.ST_HOVER` outside
+    end
+end
 
 pin state: *AsmState @ sysv_x64:r15, aapcs64:x28
 
@@ -443,6 +461,10 @@ export "c" function kyogre_sum(ptr: *const u64, n: usize): u64
     return acc
 end
 ```
+
+- **Module visibility (`export`):** Prefix `function`, `Type.method`, `struct`, `enum`, `const`, or `type` with `export` to expose it across module boundaries (reusing the `export` keyword; unexported declarations remain module-private). Exported functions/methods auto-emit `// hydro: function ...` directly above their Kyogre `contract`, exported structs preserve exact Hydro field types (`*T`, `*const T`, `i*`, `bool`, enums, `[N]T`) via trailing `// hydro: <Type>` comments, and exported enums emit `// hydro: enum Name: IntType` ... `// hydro: end` blocks. Exported signatures referencing non-exported local types are rejected at compile time.
+- **Direct `.hydro` imports:** `import "path/to/mod.hydro" as mod` checks the imported module's exported interface directly (with canonical diamond type identity and cycle detection) so `hydro check` requires no prebuilt `.asm` files, while `hydro compile` emits `import "path/to/mod.asm" as mod` preserving Kyogre's zero-byte-on-import separate compilation model.
+- **Contextual `type` and `namespace`:** Both `type Alias = Target` and single-level non-reopenable `namespace <name> ... end` are contextual at top-level declaration position, preserving Hydro's 34 reserved keywords. Namespace members lower deterministically to `<ns>__<member>` Kyogre labels (with explicit collision rejection against top-level `<ns>__<member>` symbols).
 
 At the `.asm` call boundary, **both a type signature and a Kyogre contract are required** (types distinguish `*Parser` from `u64`; contracts specify clobbers, `pin` usage, and stack bounds):
 

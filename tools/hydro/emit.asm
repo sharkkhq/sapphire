@@ -545,20 +545,7 @@ emit_kyogre_type:
                 invoke sys.out_ch
             elseif s_kind == defs.TY_STRUCT then
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
-                invoke sym_ptr
-                s_sz := r0
-                a0 = mem32[s_sz + defs.Sym.slot]
-                if a0 ~= 0 then
-                    invoke sym_ptr
-                    a1 = mem64[r0 + defs.Sym.name_len]
-                    a0 = mem64[r0 + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
-                    a0 = 46 // '.'
-                    invoke sys.out_ch
-                end
-                a1 = mem64[s_sz + defs.Sym.name_len]
-                a0 = mem64[s_sz + defs.Sym.name_ptr]
-                invoke sys.out_bytes
+                invoke emit_sym_name
             elseif s_kind == defs.TY_BOOL then
                 addr.near @a0, s_ty_u8
                 invoke sys.out_cstr
@@ -629,20 +616,7 @@ emit_hydro_type:
             elseif s_kind == defs.TY_ENUM then
             .named_ty:
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
-                invoke sym_ptr
-                s_sz := r0
-                a0 = mem32[s_sz + defs.Sym.slot]
-                if a0 ~= 0 then
-                    invoke sym_ptr
-                    a1 = mem64[r0 + defs.Sym.name_len]
-                    a0 = mem64[r0 + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
-                    a0 = 46 // '.'
-                    invoke sys.out_ch
-                end
-                a1 = mem64[s_sz + defs.Sym.name_len]
-                a0 = mem64[s_sz + defs.Sym.name_ptr]
-                invoke sys.out_bytes
+                invoke emit_sym_name
             elseif s_kind == defs.TY_FLOAT then
                 if s_sz == 4 then
                     addr.near @a0, s_hty_f32
@@ -2544,8 +2518,8 @@ align 4
 emit_sym_name:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_sym @ abi.s0, kind @ abi.t0
-        frame save abi.lr, abi.s0, align 16
+        let s_sym @ abi.s0, s_own @ abi.s1, kind @ abi.t0
+        frame save abi.lr, abi.s0, abi.s1, align 16
             invoke sym_ptr
             s_sym := r0
             kind = mem32[s_sym + defs.Sym.kind]
@@ -2560,25 +2534,51 @@ emit_sym_name:
             elseif kind == defs.SYMK_METHOD then
                 a0 = mem32[s_sym + defs.Sym.slot]
                 invoke sym_ptr
-                // If owner type is imported (owner.slot == mod_sym_id != 0), prefix `<alias>.`
-                kind := r0
-                a0 = mem32[kind + defs.Sym.slot]
+                s_own := r0
+                a0 = mem32[s_own + defs.Sym.slot]
                 if a0 ~= 0 then
                     invoke sym_ptr
-                    a1 = mem64[r0 + defs.Sym.name_len]
-                    a0 = mem64[r0 + defs.Sym.name_ptr]
-                    invoke sys.out_bytes
-                    a0 = 46 // '.'
-                    invoke sys.out_ch
-                    a0 = mem32[s_sym + defs.Sym.slot]
-                    invoke sym_ptr
                     kind := r0
+                    a1 = mem64[kind + defs.Sym.name_len]
+                    a0 = mem64[kind + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                    a0 = mem32[s_own + defs.Sym.slot]
+                    invoke sym_ptr
+                    kind = mem32[r0 + defs.Sym.kind]
+                    if kind == defs.SYMK_MODULE then
+                        a0 = 46 // '.'
+                        invoke sys.out_ch
+                    else
+                        addr.near @a0, s_dunder
+                        invoke sys.out_cstr
+                    end
                 end
-                a1 = mem64[kind + defs.Sym.name_len]
-                a0 = mem64[kind + defs.Sym.name_ptr]
+                a1 = mem64[s_own + defs.Sym.name_len]
+                a0 = mem64[s_own + defs.Sym.name_ptr]
                 invoke sys.out_bytes
                 addr.near @a0, s_dunder
                 invoke sys.out_cstr
+            else
+                // SYMK_FUNC, SYMK_STRUCT, SYMK_ENUM, SYMK_CONST: prefix if owned by module ('.') or namespace ('__')
+                a0 = mem32[s_sym + defs.Sym.slot]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    s_own := r0
+                    kind = mem32[s_own + defs.Sym.kind]
+                    if kind == defs.SYMK_MODULE then
+                        a1 = mem64[s_own + defs.Sym.name_len]
+                        a0 = mem64[s_own + defs.Sym.name_ptr]
+                        invoke sys.out_bytes
+                        a0 = 46 // '.'
+                        invoke sys.out_ch
+                    elseif kind == defs.SYMK_NAMESPACE then
+                        a1 = mem64[s_own + defs.Sym.name_len]
+                        a0 = mem64[s_own + defs.Sym.name_ptr]
+                        invoke sys.out_bytes
+                        addr.near @a0, s_dunder
+                        invoke sys.out_cstr
+                    end
+                end
             end
             a1 = mem64[s_sym + defs.Sym.name_len]
             a0 = mem64[s_sym + defs.Sym.name_ptr]
@@ -4916,9 +4916,8 @@ emit_struct:
             // struct <Name>, layout=c
             addr.near @a0, s_struct_pfx
             invoke sys.out_cstr
-            a0 = mem64[s_sym + defs.Sym.name_ptr]
-            a1 = mem64[s_sym + defs.Sym.name_len]
-            invoke sys.out_bytes
+            a0 = mem32[s_np + defs.AstNode.d]
+            invoke emit_sym_name
             addr.near @a0, s_layout_c
             invoke sys.out_cstr
 
@@ -4970,9 +4969,8 @@ emit_struct:
             // assert <Name>.SIZE == <size>
             addr.near @a0, s_assert_pfx
             invoke sys.out_cstr
-            a0 = mem64[s_sym + defs.Sym.name_ptr]
-            a1 = mem64[s_sym + defs.Sym.name_len]
-            invoke sys.out_bytes
+            a0 = mem32[s_np + defs.AstNode.d]
+            invoke emit_sym_name
             addr.near @a0, s_dot_size_eq
             invoke sys.out_cstr
             a0 = mem32[s_td + defs.TypeDesc.size]
@@ -4987,9 +4985,8 @@ emit_struct:
                 s_fp := r0
                 addr.near @a0, s_assert_pfx
                 invoke sys.out_cstr
-                a0 = mem64[s_sym + defs.Sym.name_ptr]
-                a1 = mem64[s_sym + defs.Sym.name_len]
-                invoke sys.out_bytes
+                a0 = mem32[s_np + defs.AstNode.d]
+                invoke emit_sym_name
                 a0 = 46 // '.'
                 invoke sys.out_ch
                 a0 = mem64[s_fp + defs.AstNode.ptr]
@@ -5695,9 +5692,8 @@ emit_enum:
             if a0 ~= 0 then
                 addr.near @a0, s_hydro_enum_pfx
                 invoke sys.out_cstr
-                a0 = mem64[s_sym + defs.Sym.name_ptr]
-                a1 = mem64[s_sym + defs.Sym.name_len]
-                invoke sys.out_bytes
+                a0 = mem32[s_np + defs.AstNode.d]
+                invoke emit_sym_name
                 addr.near @a0, s_colon_sp
                 invoke sys.out_cstr
                 a0 := s_vp
@@ -5710,9 +5706,8 @@ emit_enum:
                 a0 := s_cur
                 invoke node_ptr
                 s_vp := r0
-                a0 = mem64[s_sym + defs.Sym.name_ptr]
-                a1 = mem64[s_sym + defs.Sym.name_len]
-                invoke sys.out_bytes
+                a0 = mem32[s_np + defs.AstNode.d]
+                invoke emit_sym_name
                 addr.near @a0, s_dunder
                 invoke sys.out_cstr
                 a0 = mem64[s_vp + defs.AstNode.ptr]
@@ -5766,9 +5761,8 @@ emit_region_p1:
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke sym_ptr
                     s_sym := r0
-                    a0 = mem64[s_sym + defs.Sym.name_ptr]
-                    a1 = mem64[s_sym + defs.Sym.name_len]
-                    invoke sys.out_bytes
+                    a0 = mem32[s_np + defs.AstNode.d]
+                    invoke emit_sym_name
                     addr.near @a0, s_sp_eq_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
@@ -5796,6 +5790,9 @@ emit_region_p1:
                         a0 := s_cur
                         invoke emit_func_contract
                     end
+                elseif kind == defs.NK_NAMESPACE then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke emit_region_p1
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then
@@ -5848,6 +5845,9 @@ emit_region_p2:
                 elseif kind == defs.NK_SHADER_EMIT then
                     a0 := s_cur
                     invoke sh.emit_shader_emit
+                elseif kind == defs.NK_NAMESPACE then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke emit_region_p2
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then
@@ -6409,9 +6409,8 @@ emit_top_list:
                     a0 = mem32[s_np + defs.AstNode.d]
                     invoke sym_ptr
                     s_sym := r0
-                    a0 = mem64[s_sym + defs.Sym.name_ptr]
-                    a1 = mem64[s_sym + defs.Sym.name_len]
-                    invoke sys.out_bytes
+                    a0 = mem32[s_np + defs.AstNode.d]
+                    invoke emit_sym_name
                     addr.near @a0, s_sp_eq_sp
                     invoke sys.out_cstr
                     a0 = mem32[s_sym + defs.Sym.type_id]
@@ -6441,6 +6440,9 @@ emit_top_list:
                         a0 := s_cur
                         invoke emit_func
                     end
+                elseif kind == defs.NK_NAMESPACE then
+                    a0 = mem32[s_np + defs.AstNode.a]
+                    invoke emit_top_list
                 elseif kind == defs.NK_CONST_IF then
                     body = mem64[s_np + defs.AstNode.val]
                     if body == 1 then

@@ -591,4 +591,159 @@ function f(s: *const a.Surface): u32
 end
 ' "unknown method" -I "$TMP/m3"
 
+echo "=== 4. Contextual Single-Level Namespace Blocks (#67) ==="
+mkdir -p "$TMP/m4"
+cat > "$TMP/m4/ns_app.hydro" << 'EOF'
+const GLOBAL_BASE: u32 = 2
+
+region text
+namespace ui
+    const ST_HOVER: u32 = 10
+
+    enum State: u32
+        Idle  = 0
+        Hover = 1
+    end
+
+    struct Button
+        x:  i32
+        st: State
+    end
+
+    function Button.move(self: *Button, dx: i32)
+        self.x += dx
+    end
+
+    function helper(v: u32): u32
+        return v + ST_HOVER + GLOBAL_BASE
+    end
+
+    function push_button(b: *Button): u32
+        b:move(4)
+        local extra: u32 = 0
+        match b.st
+        when .Hover then
+            extra = helper(3)      // 3 + 10 + 2 = 15
+        else
+            extra = 0
+        end
+        return (b.x as u32) + extra
+    end
+end
+
+namespace vec
+    const ST_HOVER: u32 = 7        // same short name as ui.ST_HOVER — zero collision!
+
+    struct Button
+        w: u32
+    end
+
+    function push(b: *Button): u32
+        return b.w + ST_HOVER
+    end
+end
+
+// Verify `namespace` remains a valid identifier (contextual, 0 new reserved keywords!)
+function id_with_ns_param(namespace: u32): u32
+    return namespace
+end
+
+export function run_ns(): u64
+    local ub: ui.Button = { x = 5, st = ui.State.Hover }
+    ui.Button.move(&ub, 1)         // ub.x = 6
+    local r1 = ui.push_button(&ub) // ub.x = 10; r1 = 10 + 15 = 25
+
+    local vb: vec.Button = { w = 3 }
+    local r2 = vec.push(&vb)       // 3 + 7 = 10
+
+    local r3 = id_with_ns_param(vec.ST_HOVER) // 7
+    if ui.ST_HOVER ~= 10 then
+        return 1
+    end
+    // 25 + 10 + 7 = 42
+    return (r1 + r2 + r3) as u64
+end
+end
+EOF
+
+run_hydro_both "$TMP/m4/ns_app.hydro" "$TMP/m4/ns_app.asm"
+grep -q '^ui__ST_HOVER = 10$' "$TMP/m4/ns_app.asm"
+grep -q '^vec__ST_HOVER = 7$' "$TMP/m4/ns_app.asm"
+grep -q '^struct ui__Button, layout=c$' "$TMP/m4/ns_app.asm"
+grep -q '^struct vec__Button, layout=c$' "$TMP/m4/ns_app.asm"
+grep -q '^contract ui__push_button$' "$TMP/m4/ns_app.asm"
+grep -q '^contract ui__Button__move$' "$TMP/m4/ns_app.asm"
+grep -q '^ui__State__Hover = 1$' "$TMP/m4/ns_app.asm"
+
+cat > "$TMP/m4/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "ns_app.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_ns
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m4/harness.asm" 42 "m4_ns" -I "$TMP/m4"
+echo "  PASS: contextual namespaces (ui.*, vec.*, sibling lookup, mangled labels & dual-arch execution exit 42)"
+
+check_neg "neg_nested_ns" '
+namespace a
+    namespace b
+        const X: u32 = 1
+    end
+end
+' "nested namespace is not allowed"
+
+check_neg "neg_dup_ns" '
+namespace ui
+    const A: u32 = 1
+end
+namespace ui
+    const B: u32 = 2
+end
+' "duplicate top-level declaration"
+
+check_neg "neg_ns_mangle_collision" '
+function ui__push(): u32
+    return 1
+end
+namespace ui
+    function push(): u32
+        return 2
+    end
+end
+' "namespace member collides with top-level mangled symbol"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="

@@ -219,6 +219,7 @@ s_abi_c:      byte "c", 0
 s_abi_asm:    byte "asm", 0
 s_compute:    byte "compute", 0
 s_type_kw:    byte "type", 0
+s_ns_kw:      byte "namespace", 0
 s_max_vregs:  byte "max_vregs", 0
 s_shared:     byte "shared", 0
 s_uniform:    byte "uniform", 0
@@ -3949,9 +3950,87 @@ parse_top_decl:
                 goto .ret
             end
 
-            // Contextual `type <Name> = <Type>`  |  `<lbl>: emit <shader_name> as <target>`
+            // Contextual `namespace <Name> ... end`, `type <Name> = <Type>`, or `<lbl>: emit ...`
             invoke peek_kind
             if r0 == defs.TK_IDENT then
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_ns_kw
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem64[state + defs.State.tok_pos]
+                    t0 += 1
+                    t1 = mem64[state + defs.State.tok_cnt]
+                    if t0 <u t1 then
+                        t0 <<= 6
+                        t1 = mem64[state + defs.State.toks]
+                        t0 += t1
+                        t1:32 = mem32[t0 + defs.Token.kind]
+                        if t1 == defs.TK_IDENT then
+                            a0 := s_line
+                            invoke enter_depth
+                            if r0 == 0 then
+                                goto .ret
+                            end
+                            invoke advance          // consume 'namespace'
+                            invoke cur_tok
+                            t0 := r0
+                            t1 = mem64[t0 + defs.Token.ptr]
+                            mem64[stack + frame.ptr] = t1
+                            t1:32 = mem32[t0 + defs.Token.len]
+                            mem64[stack + frame.len] = t1
+                            invoke advance          // consume ns name
+                            s_a = 0
+                            s_b = 0
+                        .ns_loop:
+                            invoke skip_semis
+                            invoke peek_kind
+                            if r0 == defs.TK_EOF then
+                                goto .ns_done
+                            end
+                            invoke peek_kw
+                            if r0 == defs.KW_END then
+                                goto .ns_done
+                            end
+                            invoke parse_top_decl
+                            s_c := r0
+                            if s_c ~= 0 then
+                                if s_a == 0 then
+                                    s_a := s_c
+                                    s_b := s_c
+                                else
+                                    a0 := s_b
+                                    invoke node_ptr
+                                    mem32[r0 + defs.AstNode.next] = s_c:32
+                                    s_b := s_c
+                                end
+                            end
+                            goto .ns_loop
+                        .ns_done:
+                            a0 = defs.KW_END
+                            addr.near @a1, m_exp_end
+                            invoke expect_kw
+                            a0 = defs.NK_NAMESPACE
+                            a1 := s_line
+                            invoke alloc_node
+                            s_nid := r0
+                            if s_nid ~= 0 then
+                                a0 := s_nid
+                                invoke node_ptr
+                                mem32[r0 + defs.AstNode.a] = s_a:32
+                                t0 = mem64[stack + frame.ptr]
+                                mem64[r0 + defs.AstNode.ptr] = t0
+                                t0 = mem64[stack + frame.len]
+                                mem64[r0 + defs.AstNode.len] = t0
+                            end
+                            invoke leave_depth
+                            r0 := s_nid
+                            goto .ret
+                        end
+                    end
+                end
                 invoke cur_tok
                 t0 := r0
                 a0 = mem64[t0 + defs.Token.ptr]
