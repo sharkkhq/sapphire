@@ -259,12 +259,10 @@ dev_close:
     ret
 
 // slab_alloc(rdi=GpuDevice*, rsi=bytes, edx=flags, rcx=GpuSlab* out) -> rax=GPU_OK/-err
-slab_alloc:
-    jmp amdgpu.amdgpu_bo_alloc
+alias slab_alloc = amdgpu.amdgpu_bo_alloc
 
 // slab_free(rdi=GpuDevice*, rsi=GpuSlab*) -> rax=GPU_OK/-err
-slab_free:
-    jmp amdgpu.amdgpu_bo_free
+alias slab_free = amdgpu.amdgpu_bo_free
 
 // slab_sync_host(rdi=GpuDevice*, rsi=GpuSlab*, rdx=offset, rcx=len) -> rax=GPU_OK/-err
 // Host-coherent GTT mapping: mfence ensures CPU/WC visibility ordering.

@@ -19,6 +19,7 @@ import "types.asm" as gt
 import "backend.asm" as gpu
 
 SWAP_MAX_SLOTS = 4
+SWAP_PITCH_PX  = gpu.TEX_PITCH_ALIGN >> 2
 
 // Caller-owned N-slot zero-copy Mailbox swapchain state (400 bytes)
 struct GpuSwapchain
@@ -266,12 +267,12 @@ swap_rebind:
 
         mov [rbx + GpuSwapchain.win_w], ecx
         mov [rbx + GpuSwapchain.win_h], r8d
-        // gpu_w = align_up(win_w, 64) for 256B linear CB/DMA-BUF pitch
-        lea eax, [rcx + 63]
-        and eax, -64
-        cmp eax, 64
+        // gpu_w = align_up(win_w, SWAP_PITCH_PX) for gpu.TEX_PITCH_ALIGN linear CB/DMA-BUF pitch
+        lea eax, [rcx + SWAP_PITCH_PX - 1]
+        and eax, -SWAP_PITCH_PX
+        cmp eax, SWAP_PITCH_PX
         jae .gw_ok
-        mov eax, 64
+        mov eax, SWAP_PITCH_PX
     .gw_ok:
         mov [rbx + GpuSwapchain.gpu_w], eax
         mov r14d, eax               // gpu_w

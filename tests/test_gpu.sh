@@ -1688,14 +1688,14 @@ PYEOF
     echo "==> 16. Track 4: Bare-Metal A7xx Hardware 3D Rasterizer + shader vertex/fragment (Adreno X1-85)"
     "$SELFHOST" advise --target aarch64 --contracts examples/gpu/adreno_hw_3d_cube.asm > "$TMP/t4_adv_sh.txt"
     t4_proven=$(grep -c '^\[PROVEN  \]' "$TMP/t4_adv_sh.txt")
-    if [ "$t4_proven" -lt 126 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t4_adv_sh.txt"; then
-        echo "FAIL: expected 126/126 PROVEN contracts in adreno_hw_3d_cube.asm (got $t4_proven)"
+    if [ "$t4_proven" -lt 123 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t4_adv_sh.txt"; then
+        echo "FAIL: expected 123/123 PROVEN contracts in adreno_hw_3d_cube.asm (got $t4_proven)"
         cat "$TMP/t4_adv_sh.txt"
         exit 1
     fi
     test -z "$("$SELFHOST" advise --target aarch64 examples/gpu/adreno_hw_3d_cube.asm)"
     "$SELFHOST" build --target aarch64 examples/gpu/adreno_hw_3d_cube.asm -o "$TMP/adreno_t4_sh"
-    echo "    OK: adreno_hw_3d_cube ($(wc -c < "$TMP/adreno_t4_sh") B, ${t4_proven}/126 contracts PROVEN, 0 findings)"
+    echo "    OK: adreno_hw_3d_cube ($(wc -c < "$TMP/adreno_t4_sh") B, ${t4_proven}/123 contracts PROVEN, 0 findings)"
     # Stage/target negative checks + cslot>=16 widening + aarch64==x86 cross-arch parity
     for neg_case in \
         $'shader compute c_bary, local=(1,1,1)\n v0 = bary(0)\n end_shader\nend\norg 0x400000\nemit c_bary as adreno_a7xx' \

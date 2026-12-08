@@ -258,8 +258,7 @@ dxg_close_adapter:
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXCLOSEADAPTER
         add x2, sp, frame.arg
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -272,8 +271,7 @@ dxg_enum_adapters3:
         str x2,  [sp, frame.req + dxg.D3dkmtEnumAdapters3.adapters]
         movi w1, dxg.LX_DXENUMADAPTERS3
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
         mov x1, x0
         cmp x0, 0
         b.lt .fail
@@ -299,8 +297,7 @@ dxg_query_adapter_type:
         str wzr, [sp, frame.req + dxg.D3dkmtQueryAdapterInfo._pad0]
         movi w1, dxg.LX_DXQUERYADAPTERINFO
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
         mov x1, x0
         cmp x0, 0
         b.lt .fail
@@ -390,8 +387,7 @@ dxg_destroy_device:
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYDEVICE
         add x2, sp, frame.arg
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -418,8 +414,7 @@ dxg_destroy_paging_queue:
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYPAGINGQUEUE
         add x2, sp, frame.arg
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -438,8 +433,7 @@ dxg_create_context:
         str wzr, [sp, frame.req + dxg.D3dkmtCreateContextVirtual._pad0]
         movi w1, dxg.LX_DXCREATECONTEXTVIRTUAL
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
         mov x1, x0
         cmp x0, 0
         b.lt .fail
@@ -457,8 +451,7 @@ dxg_destroy_context:
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYCONTEXT
         add x2, sp, frame.arg
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -491,8 +484,7 @@ dxg_destroy_syncobj:
         str w1, [sp, frame.arg]
         movi w1, dxg.LX_DXDESTROYSYNCHRONIZATIONOBJECT
         add x2, sp, frame.arg
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -512,8 +504,7 @@ dxg_destroy_alloc:
         str wzr, [sp, frame.req + dxg.D3dkmtDestroyAllocation2.flags]
         movi w1, dxg.LX_DXDESTROYALLOCATION2
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -527,8 +518,7 @@ dxg_lock2:
         str xzr, [sp, frame.req + dxg.D3dkmtLock2.data]
         movi w1, dxg.LX_DXLOCK2
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
         cmp x0, 0
         b.lt .done
         ldr x4, [sp, frame.req + dxg.D3dkmtLock2.data]
@@ -544,8 +534,7 @@ dxg_unlock2:
         str w2, [sp, frame.req + dxg.D3dkmtUnlock2.allocation]
         movi w1, dxg.LX_DXUNLOCK2
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -562,8 +551,7 @@ dxg_make_resident:
         str xzr, [sp, frame.req + dxg.D3dddiMakeResident.num_bytes_to_trim]
         movi w1, dxg.LX_DXMAKERESIDENT
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
         cmp x0, 0
         b.lt .done
         cbz x4, .done
@@ -671,8 +659,7 @@ dxg_invalidate_cache:
         str x4, [sp, frame.req + dxg.D3dkmtInvalidateCache.length]
         movi w1, dxg.LX_DXINVALIDATECACHE
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -687,8 +674,7 @@ dxg_evict:
         str xzr, [sp, frame.req + dxg.D3dkmtEvict.num_bytes_to_trim]
         movi w1, dxg.LX_DXEVICT
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 
@@ -701,8 +687,7 @@ dxg_free_gpu_va:
         str x3,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.size]
         movi w1, dxg.LX_DXFREEGPUVIRTUALADDRESS
         add x2, sp, frame.req
-        mov x8, sys.SYS_IOCTL
-        svc 0
+        sys_trap sys.SYS_IOCTL
     end
     ret
 

@@ -85,78 +85,6 @@ contract slab_sync_host
     stack_net 0
 end
 
-contract pipeline_create
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x12, flags
-    stack_max 176
-    stack_net 0
-end
-
-contract cmd_begin
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x2..x5, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract cmd_dispatch
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x1..x15, flags
-    stack_max 352
-    stack_net 0
-end
-
-contract cmd_barrier
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x1..x12, flags
-    stack_max 80
-    stack_net 0
-end
-
-contract cmd_write32
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x12, flags
-    stack_max 80
-    stack_net 0
-end
-
-contract cmd_write64
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x12, flags
-    stack_max 80
-    stack_net 0
-end
-
-contract cmd_timestamp
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x1..x12, flags
-    stack_max 80
-    stack_net 0
-end
-
-contract cmd_marker32
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x12, flags
-    stack_max 80
-    stack_net 0
-end
-
-contract cmd_end
-    inputs    x0
-    outputs   x0
-    clobbers  x1, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract submit
     inputs    x0, x1, x2
     outputs   x0
@@ -730,16 +658,16 @@ slab_sync_host:
     end
     ret
 
-// Zero-cost tail-call re-exports of OS-independent Adreno A7xx pipeline & command encoder
-pipeline_create: b acmd.adreno_pipeline_create
-cmd_begin:       b acmd.adreno_cmd_begin
-cmd_dispatch:    b acmd.adreno_cmd_dispatch
-cmd_barrier:     b acmd.adreno_cmd_barrier
-cmd_write32:     b acmd.adreno_cmd_write32
-cmd_write64:     b acmd.adreno_cmd_write64
-cmd_timestamp:   b acmd.adreno_cmd_timestamp
-cmd_marker32:    b acmd.adreno_cmd_marker32
-cmd_end:         b acmd.adreno_cmd_end
+// Zero-byte canonical aliases of OS-independent Adreno A7xx pipeline & command encoder
+alias pipeline_create = acmd.adreno_pipeline_create
+alias cmd_begin       = acmd.adreno_cmd_begin
+alias cmd_dispatch    = acmd.adreno_cmd_dispatch
+alias cmd_barrier     = acmd.adreno_cmd_barrier
+alias cmd_write32     = acmd.adreno_cmd_write32
+alias cmd_write64     = acmd.adreno_cmd_write64
+alias cmd_timestamp   = acmd.adreno_cmd_timestamp
+alias cmd_marker32    = acmd.adreno_cmd_marker32
+alias cmd_end         = acmd.adreno_cmd_end
 
 // submit(x0=GpuDevice*, x1=GpuCmdBuf*, x2=GpuFence* out_fence) -> x0=GPU_OK / -err
 submit:

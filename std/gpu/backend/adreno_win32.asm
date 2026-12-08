@@ -461,17 +461,17 @@ slab_sync_host:
     end
     ret
 
-// Zero-cost tail-call re-exports of OS-independent Adreno A7xx pipeline & command encoder + GDI blit
-pipeline_create: b acmd.adreno_pipeline_create
-cmd_begin:       b acmd.adreno_cmd_begin
-cmd_dispatch:    b acmd.adreno_cmd_dispatch
-cmd_barrier:     b acmd.adreno_cmd_barrier
-cmd_write32:     b acmd.adreno_cmd_write32
-cmd_write64:     b acmd.adreno_cmd_write64
-cmd_timestamp:   b acmd.adreno_cmd_timestamp
-cmd_marker32:    b acmd.adreno_cmd_marker32
-cmd_end:         b acmd.adreno_cmd_end
-gdi_blit_bgra:   b dxgw.gdi_blit_bgra
+// Zero-byte canonical aliases of OS-independent Adreno A7xx pipeline & command encoder + GDI blit
+alias pipeline_create = acmd.adreno_pipeline_create
+alias cmd_begin       = acmd.adreno_cmd_begin
+alias cmd_dispatch    = acmd.adreno_cmd_dispatch
+alias cmd_barrier     = acmd.adreno_cmd_barrier
+alias cmd_write32     = acmd.adreno_cmd_write32
+alias cmd_write64     = acmd.adreno_cmd_write64
+alias cmd_timestamp   = acmd.adreno_cmd_timestamp
+alias cmd_marker32    = acmd.adreno_cmd_marker32
+alias cmd_end         = acmd.adreno_cmd_end
+alias gdi_blit_bgra   = dxgw.gdi_blit_bgra
 
 // submit(x0=GpuDevice*, x1=GpuCmdBuf*, x2=GpuFence* out_fence) -> x0=GPU_OK / -err
 align 4
