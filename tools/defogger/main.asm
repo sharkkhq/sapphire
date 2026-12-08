@@ -7908,7 +7908,7 @@ _live_rec_start:
     // Open KTR output file
     lea rdi, [g_live_rec_path]
     mov esi, 1                      // O_RDWR | O_CREAT | O_TRUNC
-    call kio.ktr_linux_open
+    call kio.open
     test rax, rax
     js .lrs_err
     mov qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd], rax
@@ -7931,7 +7931,7 @@ _live_rec_start:
     mov dword [rsp + ktrw.KtrWriterCfg.codec_mode], kfmt.KTR_CODEC_COLUMNAR
     lea rdi, [rbx + aud.AuditState.ktr_writer]
     mov rsi, rsp
-    call ktrw.ktr_writer_init
+    call ktrw.init
     test rax, rax
     js .lrs_err_close
 
@@ -8155,7 +8155,7 @@ _live_rec_step:
     mov qword [rsp + ev.KtrEvent.value], rax
     lea rdi, [rbx + aud.AuditState.ktr_writer]
     mov rsi, rsp
-    call ktrw.ktr_writer_append_event
+    call ktrw.append_event
 .lrs_mp_nx:
     inc r14d
     jmp .lrs_mp_lp
@@ -8200,7 +8200,7 @@ _live_rec_step:
     mov qword [rsp + ev.KtrEvent.pc], rax
     lea rdi, [rbx + aud.AuditState.ktr_writer]
     mov rsi, rsp
-    call ktrw.ktr_writer_append_event
+    call ktrw.append_event
 
     inc qword [rbx + aud.AuditState.step_idx]
 
@@ -8229,7 +8229,7 @@ _live_rec_stop:
     mov rdi, rbx
     call aud.audit_flush_deltas
     lea rdi, [rbx + aud.AuditState.ktr_writer]
-    call ktrw.ktr_writer_finish
+    call ktrw.finish
     mov rdi, qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd]
     call linux.close
     mov dword [g_live_rec_active], 0
@@ -9355,7 +9355,7 @@ cmd_tui:
     lea rcx, [g_live_model]
     lea r8, [g_tui_lod]
     lea r9, [mlive.live_cmd_table]
-    call tui.tui_init
+    call tui.init
 
     mov rax, qword [g_live_model + mlive.LiveModel.cur_pc]
     mov qword [g_tui_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
@@ -9379,7 +9379,7 @@ cmd_tui:
 
 .tui_draw:
     lea rdi, [g_tui_app]
-    call tui.tui_render_frame
+    call tui.render_frame
     lea rdi, [g_tui_grid]
     lea rsi, [g_work_arena + 1048576]
     mov edx, 524288
@@ -9434,7 +9434,7 @@ cmd_tui:
 
     lea rdi, [g_tui_app]
     lea rsi, [rsp + 64]
-    call tui.tui_handle_key
+    call tui.handle_key
     or r14d, eax
 
     // Execute any deferred live target action requested from TUI ':' command line

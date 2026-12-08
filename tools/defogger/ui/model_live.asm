@@ -826,7 +826,7 @@ live_get_source_row:
     mov rdx, rax
     mov rcx, -1
     mov r8d, 43
-    call pe.ui_elide_path
+    call pe.elide
     mov dword [r13 + mdl.UiSourceRow.file_len], eax
 
 .lsr_ok:
@@ -986,7 +986,7 @@ live_query_timeline:
     test rax, rax
     jz .lqt_none
     mov rdi, rax
-    call idx.kidx_lod_query
+    call idx.lod_query
     ret
 .lqt_none:
     mov rax, -1
@@ -1016,7 +1016,7 @@ live_load_event_block:
 
     mov rdi, qword [rbx + LiveModel.ktr]
     mov rsi, r14
-    call rdr.ktr_reader_read_skip_table
+    call rdr.read_skip_table
     test rax, rax
     jle .lleb_err
 
@@ -1042,7 +1042,7 @@ live_load_event_block:
     mov rdx, rax
     mov rcx, qword [rbx + LiveModel.ev_cache_buf]
     mov r8d, 0x7FF
-    call rdr.ktr_reader_decode_skip_block
+    call rdr.decode_skip_block
     test rax, rax
     jle .lleb_err
     mov rdx, qword [rsp + 0]
@@ -1246,7 +1246,7 @@ live_seek_time:
     mov rcx, r12
     mov r8, qword [rbx + LiveModel.ev_cache_buf]
     mov r9, rsp
-    call idx.kidx_seek_time
+    call idx.seek_time
     test rax, rax
     js .lst_err
 
@@ -1335,7 +1335,7 @@ live_cmd_si:
     mov qword [rax + LiveModel.pending_arg], 1
     lea rsi, [rel s_lst_si]
     mov edx, 11
-    call tui.tui_set_status
+    call tui.set_status
     xor eax, eax
     ret
 
@@ -1345,7 +1345,7 @@ live_cmd_c:
     mov qword [rax + LiveModel.pending_arg], 0
     lea rsi, [rel s_lst_c]
     mov edx, 13
-    call tui.tui_set_status
+    call tui.set_status
     xor eax, eax
     ret
 
@@ -1363,7 +1363,7 @@ live_cmd_b:
     mov rdi, rbx
     lea rsi, [rel s_lst_b]
     mov edx, 21
-    call tui.tui_set_status
+    call tui.set_status
     xor eax, eax
     pop rbx
     ret
@@ -1371,7 +1371,7 @@ live_cmd_b:
     mov rdi, rbx
     lea rsi, [rel s_lst_badarg]
     mov edx, 12
-    call tui.tui_set_status
+    call tui.set_status
     mov rax, -1
     pop rbx
     ret
@@ -1390,7 +1390,7 @@ live_cmd_bd:
     mov rdi, rbx
     lea rsi, [rel s_lst_bd]
     mov edx, 22
-    call tui.tui_set_status
+    call tui.set_status
     xor eax, eax
     pop rbx
     ret
@@ -1398,7 +1398,7 @@ live_cmd_bd:
     mov rdi, rbx
     lea rsi, [rel s_lst_badarg]
     mov edx, 12
-    call tui.tui_set_status
+    call tui.set_status
     mov rax, -1
     pop rbx
     ret
@@ -1409,7 +1409,7 @@ live_cmd_rsi:
     mov qword [rax + LiveModel.pending_arg], 1
     lea rsi, [rel s_lst_rsi]
     mov edx, 19
-    call tui.tui_set_status
+    call tui.set_status
     xor eax, eax
     ret
 
@@ -1419,7 +1419,7 @@ live_cmd_rc:
     mov qword [rax + LiveModel.pending_arg], 0
     lea rsi, [rel s_lst_rc]
     mov edx, 21
-    call tui.tui_set_status
+    call tui.set_status
     xor eax, eax
     ret
 
@@ -1442,7 +1442,7 @@ live_cmd_mem:
     mov rdi, rbx
     lea rsi, [rel s_lst_badarg]
     mov edx, 12
-    call tui.tui_set_status
+    call tui.set_status
     mov rax, -1
     pop rbx
     ret

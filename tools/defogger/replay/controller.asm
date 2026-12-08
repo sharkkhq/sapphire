@@ -188,7 +188,7 @@ if_arch x86_64
         // Open .ktr file read-write (O_RDWR = 0)
         mov rdi, r12
         xor esi, esi
-        call kio.ktr_linux_open
+        call kio.open
         test rax, rax
         js .co_io_err
         mov qword [rbx + RevSession.ktr_file + kio.KtrLinuxFile.fd], rax
@@ -228,7 +228,7 @@ if_arch x86_64
         lea rcx, [r13 + 5242880]
         mov r8d, 2097152
         mov r9, qword [rbx + RevSession.ev_buf]
-        call kidx.kidx_build
+        call kidx.build
         test rax, rax
         js .co_ok                       // non-fatal if KIDX empty
 
@@ -237,7 +237,7 @@ if_arch x86_64
         lea rdx, [rbx + RevSession.kidx_mem]
         lea rcx, [r13 + 4194304]
         mov r8d, 1048576
-        call kidx.kidx_open
+        call kidx.open
         test rax, rax
         js .co_ok
         mov dword [rbx + RevSession.kidx_ready], 1
@@ -248,7 +248,7 @@ if_arch x86_64
     .co_fail_close:
         push rax
         mov rdi, qword [rbx + RevSession.ktr_file + kio.KtrLinuxFile.fd]
-        call kio.ktr_linux_close
+        call kio.close
         mov qword [rbx + RevSession.ktr_file + kio.KtrLinuxFile.fd], -1
         pop rax
         jmp .co_ret
@@ -270,7 +270,7 @@ if_arch x86_64
         test rax, rax
         js .cc_done
         mov rdi, rax
-        call kio.ktr_linux_close
+        call kio.close
     .cc_done:
         ret
 end

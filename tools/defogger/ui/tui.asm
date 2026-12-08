@@ -77,7 +77,7 @@ end
 assert TuiApp.SIZE == 1704
 
 // ---- Contracts ----
-contract tui_init
+contract init
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -85,7 +85,7 @@ contract tui_init
     stack_net 0
 end
 
-contract tui_set_layout
+contract set_layout
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, r8..r11, flags
@@ -93,7 +93,7 @@ contract tui_set_layout
     stack_net 0
 end
 
-contract tui_compute_rects
+contract compute_rects
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, r8..r11, flags
@@ -101,7 +101,7 @@ contract tui_compute_rects
     stack_net 0
 end
 
-contract tui_set_status
+contract set_status
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, flags
@@ -109,7 +109,7 @@ contract tui_set_status
     stack_net 0
 end
 
-contract tui_render_frame
+contract render_frame
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -117,7 +117,7 @@ contract tui_render_frame
     stack_net 0
 end
 
-contract tui_handle_key
+contract handle_key
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -125,7 +125,7 @@ contract tui_handle_key
     stack_net 0
 end
 
-contract tui_cmd_complete
+contract complete_cmd
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -133,7 +133,7 @@ contract tui_cmd_complete
     stack_net 0
 end
 
-contract tui_cmd_execute
+contract exec_cmd
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -377,8 +377,8 @@ tui_parse_u64:
     xor edx, edx
     ret
 
-// tui_set_status(rdi=TuiApp*, rsi=str_ptr, rdx=str_len)
-tui_set_status:
+// set_status(rdi=TuiApp*, rsi=str_ptr, rdx=str_len)
+set_status:
     cmp rdx, TUI_STATUS_CAP
     jbe .ss_ok
     mov edx, TUI_STATUS_CAP
@@ -395,8 +395,8 @@ tui_set_status:
 .ss_done:
     ret
 
-// tui_init(rdi=TuiApp*, rsi=TermGrid*, rdx=UiModelVtable*, rcx=model_ctx, r8=lod_buf, r9=UiCmdTable* or 0)
-tui_init:
+// init(rdi=TuiApp*, rsi=TermGrid*, rdx=UiModelVtable*, rcx=model_ctx, r8=lod_buf, r9=UiCmdTable* or 0)
+init:
     push rbx
     push r12
     mov rbx, rdi
@@ -457,19 +457,19 @@ tui_init:
 .ti_layout:
     mov rdi, rbx
     mov esi, LAYOUT_OVERVIEW
-    call tui_set_layout
+    call set_layout
 
     mov rdi, rbx
     lea rsi, [rel s_hint_bar]
     mov edx, S_HINT_BAR_LEN
-    call tui_set_status
+    call set_status
 
     pop r12
     pop rbx
     ret
 
-// tui_set_layout(rdi=TuiApp*, rsi=layout_id 0..3)
-tui_set_layout:
+// set_layout(rdi=TuiApp*, rsi=layout_id 0..3)
+set_layout:
     and esi, 3
     mov dword [rdi + TuiApp.layout_id], esi
     mov dword [rdi + TuiApp.zoomed], 0
@@ -506,12 +506,12 @@ tui_set_layout:
     mov dword [rdi + TuiApp.panes + 1*PaneState.SIZE + PaneState.view_id], mdl.VIEW_PACKETS
 
 .tl_rects:
-    call tui_compute_rects
+    call compute_rects
     ret
 
-// tui_compute_rects(rdi=TuiApp*)
+// compute_rects(rdi=TuiApp*)
 // Computes tiling Rect(x,y,w,h) for each active pane inside [0..cols, 1..rows-2].
-tui_compute_rects:
+compute_rects:
     mov rax, qword [rdi + TuiApp.grid]
     mov r8d, dword [rax + term.TermGrid.cols]       // W
     mov r9d, dword [rax + term.TermGrid.rows]       // H
@@ -624,9 +624,9 @@ tui_compute_rects:
     mov dword [rdi + TuiApp.panes + rcx + PaneState.rect + wid.Rect.h], r9d
     ret
 
-// tui_render_frame(rdi=TuiApp*)
+// render_frame(rdi=TuiApp*)
 // Pure model->cells frame build into grid.back_buf. Does NOT perform any OS I/O.
-tui_render_frame:
+render_frame:
     push rbx
     push rbp
     push r12
@@ -636,7 +636,7 @@ tui_render_frame:
     sub rsp, 256
     // [rsp+0..87]=ViewRenderCtx (88B), [rsp+96..255]=tmp_bar_buf (160B)
     mov rbx, rdi
-    call tui_compute_rects
+    call compute_rects
 
     mov r12, qword [rbx + TuiApp.grid]
     mov r13d, dword [r12 + term.TermGrid.cols]
@@ -693,7 +693,7 @@ tui_render_frame:
     jb .trf_ev_s
     lea rdi, [r15 + rbp]
     mov rsi, qword [rbx + TuiApp.summary + mdl.UiSummary.total_events]
-    call wid.wid_fmt_u64
+    call wid.fmt_u64
     add ebp, eax
     // " | t="
     lea r8, [rel s_top_t]
@@ -708,7 +708,7 @@ tui_render_frame:
     jb .trf_t_s
     lea rdi, [r15 + rbp]
     mov rsi, qword [rbx + TuiApp.cursor + mdl.UiCursor.cursor_time]
-    call wid.wid_fmt_u64
+    call wid.fmt_u64
     add ebp, eax
     // " | seq="
     lea r8, [rel s_top_seq]
@@ -723,7 +723,7 @@ tui_render_frame:
     jb .trf_seq_s
     lea rdi, [r15 + rbp]
     mov rsi, qword [rbx + TuiApp.cursor + mdl.UiCursor.cursor_seq]
-    call wid.wid_fmt_u64
+    call wid.fmt_u64
     add ebp, eax
     // " | L<N>"
     lea r8, [rel s_top_lay]
@@ -824,28 +824,28 @@ tui_render_frame:
     je .trf_v_ev
     cmp eax, mdl.VIEW_COUNTERS
     je .trf_v_cnt
-    call wid.wid_render_contract
+    call wid.render_contract
     jmp .trf_pane_next
 .trf_v_src:
-    call wid.wid_render_source
+    call wid.render_source
     jmp .trf_pane_next
 .trf_v_reg:
-    call wid.wid_render_regs
+    call wid.render_regs
     jmp .trf_pane_next
 .trf_v_mem:
-    call wid.wid_render_mem
+    call wid.render_mem
     jmp .trf_pane_next
 .trf_v_pkt:
-    call wid.wid_render_packets
+    call wid.render_packets
     jmp .trf_pane_next
 .trf_v_tl:
-    call wid.wid_render_timeline
+    call wid.render_timeline
     jmp .trf_pane_next
 .trf_v_ev:
-    call wid.wid_render_events
+    call wid.render_events
     jmp .trf_pane_next
 .trf_v_cnt:
-    call wid.wid_render_counters
+    call wid.render_counters
 
 .trf_pane_next:
     inc ebp
@@ -928,8 +928,8 @@ tui_render_frame:
 // Command Line Completion & Execution (fed by UiCmdTable)
 // ============================================================================
 
-// tui_cmd_complete(rdi=TuiApp*) -> rax=1 if completed, 0 if no match
-tui_cmd_complete:
+// complete_cmd(rdi=TuiApp*) -> rax=1 if completed, 0 if no match
+complete_cmd:
     push rbx
     push r12
     push r13
@@ -981,7 +981,7 @@ tui_cmd_complete:
     mov rdi, rbx
     mov rsi, qword [r11 + mdl.UiCmdEntry.help_ptr]
     mov rdx, qword [r11 + mdl.UiCmdEntry.help_len]
-    call tui_set_status
+    call set_status
     mov eax, 1
     pop r13
     pop r12
@@ -997,8 +997,8 @@ tui_cmd_complete:
     pop rbx
     ret
 
-// tui_cmd_execute(rdi=TuiApp*) -> rax=0 ok, <0 err
-tui_cmd_execute:
+// exec_cmd(rdi=TuiApp*) -> rax=0 ok, <0 err
+exec_cmd:
     push rbx
     push r12
     push r13
@@ -1092,7 +1092,7 @@ tui_cmd_execute:
     mov rdi, rbx
     lea rsi, [rel s_unk_cmd]
     mov edx, S_UNK_CMD_LEN
-    call tui_set_status
+    call set_status
 
 .tce_done:
     mov dword [rbx + TuiApp.cmd_len], 0
@@ -1125,7 +1125,7 @@ cmd_seek:
     mov rdi, rbx
     lea rsi, [rel s_seek_ok]
     mov edx, S_SEEK_OK_LEN
-    call tui_set_status
+    call set_status
     xor eax, eax
     pop rbx
     ret
@@ -1133,7 +1133,7 @@ cmd_seek:
     mov rdi, rbx
     lea rsi, [rel s_seek_err]
     mov edx, S_SEEK_ERR_LEN
-    call tui_set_status
+    call set_status
     mov rax, -1
     pop rbx
     ret
@@ -1156,7 +1156,7 @@ cmd_seq:
     mov rdi, rbx
     lea rsi, [rel s_seek_ok]
     mov edx, S_SEEK_OK_LEN
-    call tui_set_status
+    call set_status
     xor eax, eax
     pop rbx
     ret
@@ -1164,7 +1164,7 @@ cmd_seq:
     mov rdi, rbx
     lea rsi, [rel s_seek_err]
     mov edx, S_SEEK_ERR_LEN
-    call tui_set_status
+    call set_status
     mov rax, -1
     pop rbx
     ret
@@ -1226,7 +1226,7 @@ cmd_layout:
     and eax, 3
     mov rdi, rbx
     mov esi, eax
-    call tui_set_layout
+    call set_layout
 .cl_done:
     xor eax, eax
     pop rbx
@@ -1346,7 +1346,7 @@ cmd_color:
 cmd_help:
     lea rsi, [rel s_help_msg]
     mov edx, S_HELP_MSG_LEN
-    call tui_set_status
+    call set_status
     xor eax, eax
     ret
 
@@ -1358,8 +1358,8 @@ cmd_quit:
 // ============================================================================
 // Input Dispatcher (Keyboard + SGR 1006 Mouse + Bracketed Paste)
 // ============================================================================
-// tui_handle_key(rdi=TuiApp*, rsi=KeyEvent*) -> rax = 1 if redraw needed, 0 otherwise
-tui_handle_key:
+// handle_key(rdi=TuiApp*, rsi=KeyEvent*) -> rax = 1 if redraw needed, 0 otherwise
+handle_key:
     push rbx
     push r12
     push r13
@@ -1368,12 +1368,14 @@ tui_handle_key:
     mov r12, rsi                    // KeyEvent*
 
     mov eax, dword [r12 + term.KeyEvent.kind]
-    test eax, eax
-    je .thk_noop
-    cmp eax, term.KEY_PASTE
-    je .thk_paste
-    cmp eax, term.KEY_MOUSE
-    je .thk_mouse
+    do native
+        let ev_kind @ rax
+        match ev_kind
+        when 0 goto .thk_noop
+        when term.KEY_PASTE goto .thk_paste
+        when term.KEY_MOUSE goto .thk_mouse
+        end
+    end
 
     // Ignore raw pasted chars outside command mode, except ESC/Ctrl-C which reset paste state
     cmp dword [rbx + TuiApp.in_paste], 0
@@ -1410,96 +1412,73 @@ tui_handle_key:
     test edx, term.MOD_CTRL
     jnz .thk_ctrl
 
-    cmp cl, 'q'
-    je .thk_quit
-    cmp cl, ':'
-    je .thk_enter_cmd
-    cmp cl, '1'
-    je .thk_l1
-    cmp cl, '2'
-    je .thk_l2
-    cmp cl, '3'
-    je .thk_l3
-    cmp cl, '4'
-    je .thk_l4
-    cmp cl, 'v'
-    je .thk_cycle_view
-    cmp cl, 'z'
-    je .thk_toggle_zoom
-    cmp cl, 'j'
-    je .thk_down
-    cmp cl, 'k'
-    je .thk_up
-    cmp cl, 'h'
-    je .thk_pan_left
-    cmp cl, 'l'
-    je .thk_pan_right
-    cmp cl, 'g'
-    je .thk_home
-    cmp cl, 'G'
-    je .thk_end
-    cmp cl, '+'
-    je .thk_zoom_in
-    cmp cl, '='
-    je .thk_zoom_in
-    cmp cl, '-'
-    je .thk_zoom_out
-    cmp cl, '_'
-    je .thk_zoom_out
-    cmp cl, 'f'
-    je .thk_fmt_cycle
-    cmp cl, 'a'
-    je .thk_space_cycle
-    cmp cl, 'i'
-    je .thk_isa_toggle
-    cmp cl, 's'
-    je .thk_pkt_sym
-    cmp cl, 'b'
-    je .thk_pkt_bit
-    cmp cl, 'r'
-    je .thk_pkt_raw
-    cmp cl, 'p'
-    je .thk_pkt_proto
-    cmp cl, '?'
-    je .thk_help
-    jmp .thk_noop
+    and ecx, 0xff
+    do native
+        let key_ch @ rcx
+        match key_ch
+        when 'q' goto .thk_quit
+        when ':' goto .thk_enter_cmd
+        when '1' goto .thk_l1
+        when '2' goto .thk_l2
+        when '3' goto .thk_l3
+        when '4' goto .thk_l4
+        when 'v' goto .thk_cycle_view
+        when 'z' goto .thk_toggle_zoom
+        when 'j' goto .thk_down
+        when 'k' goto .thk_up
+        when 'h' goto .thk_pan_left
+        when 'l' goto .thk_pan_right
+        when 'g' goto .thk_home
+        when 'G' goto .thk_end
+        when '+', '=' goto .thk_zoom_in
+        when '-', '_' goto .thk_zoom_out
+        when 'f' goto .thk_fmt_cycle
+        when 'a' goto .thk_space_cycle
+        when 'i' goto .thk_isa_toggle
+        when 's' goto .thk_pkt_sym
+        when 'b' goto .thk_pkt_bit
+        when 'r' goto .thk_pkt_raw
+        when 'p' goto .thk_pkt_proto
+        when '?' goto .thk_help
+        else
+            jmp .thk_noop
+        end
+    end
 
 .thk_ctrl:
-    cmp cl, 'c'
-    je .thk_quit
-    cmp cl, 'l'
-    je .thk_full_redraw
-    cmp cl, 'w'
-    je .thk_next_pane
-    cmp cl, 'd'
-    je .thk_pgdn
-    cmp cl, 'u'
-    je .thk_pgup
-    jmp .thk_noop
+    and ecx, 0xff
+    do native
+        let ctrl_ch @ rcx
+        match ctrl_ch
+        when 'c' goto .thk_quit
+        when 'l' goto .thk_full_redraw
+        when 'w' goto .thk_next_pane
+        when 'd' goto .thk_pgdn
+        when 'u' goto .thk_pgup
+        else
+            jmp .thk_noop
+        end
+    end
 
 .thk_special:
     mov ecx, dword [r12 + term.KeyEvent.code]
-    cmp ecx, term.SP_TAB
-    je .thk_next_pane
-    cmp ecx, term.SP_BTAB
-    je .thk_prev_pane
-    cmp ecx, term.SP_DOWN
-    je .thk_down
-    cmp ecx, term.SP_UP
-    je .thk_up
-    cmp ecx, term.SP_LEFT
-    je .thk_pan_left
-    cmp ecx, term.SP_RIGHT
-    je .thk_pan_right
-    cmp ecx, term.SP_PGDN
-    je .thk_pgdn
-    cmp ecx, term.SP_PGUP
-    je .thk_pgup
-    cmp ecx, term.SP_HOME
-    je .thk_home
-    cmp ecx, term.SP_END
-    je .thk_end
-    jmp .thk_noop
+    do native
+        let sp_code @ rcx
+        match sp_code
+        when term.SP_TAB goto .thk_next_pane
+        when term.SP_BTAB goto .thk_prev_pane
+        when term.SP_DOWN goto .thk_down
+        when term.SP_UP goto .thk_up
+        when term.SP_LEFT goto .thk_pan_left
+        when term.SP_RIGHT goto .thk_pan_right
+        when term.SP_PGDN goto .thk_pgdn
+        when term.SP_PGUP goto .thk_pgup
+        when term.SP_HOME goto .thk_home
+        when term.SP_END goto .thk_end
+        else
+            jmp .thk_noop
+        end
+    end
 
 .thk_paste:
     mov eax, dword [r12 + term.KeyEvent.code]
@@ -1524,22 +1503,22 @@ tui_handle_key:
 .thk_l1:
     mov rdi, rbx
     mov esi, LAYOUT_OVERVIEW
-    call tui_set_layout
+    call set_layout
     jmp .thk_redraw
 .thk_l2:
     mov rdi, rbx
     mov esi, LAYOUT_PERF
-    call tui_set_layout
+    call set_layout
     jmp .thk_redraw
 .thk_l3:
     mov rdi, rbx
     mov esi, LAYOUT_MEM_PKT
-    call tui_set_layout
+    call set_layout
     jmp .thk_redraw
 .thk_l4:
     mov rdi, rbx
     mov esi, LAYOUT_SINGLE
-    call tui_set_layout
+    call set_layout
     jmp .thk_redraw
 
 .thk_next_pane:
@@ -1632,7 +1611,7 @@ tui_handle_key:
     mov rdi, rbx
     lea rsi, [rel s_help_msg]
     mov edx, S_HELP_MSG_LEN
-    call tui_set_status
+    call set_status
     jmp .thk_redraw
 
 // ---- Navigation: Down / Up / PgDn / PgUp / Home / End ----
@@ -1972,24 +1951,25 @@ tui_handle_key:
 
 .thk_cmd_sp:
     mov ecx, dword [r12 + term.KeyEvent.code]
-    cmp ecx, term.SP_ESC
-    je .thk_cmd_esc
-    cmp ecx, term.SP_ENTER
-    je .thk_cmd_ent
-    cmp ecx, term.SP_BS
-    je .thk_cmd_bs
-    cmp ecx, term.SP_TAB
-    je .thk_cmd_tab
-    cmp ecx, term.SP_UP
-    je .thk_cmd_hist_up
-    jmp .thk_noop
+    do native
+        let cmd_sp @ rcx
+        match cmd_sp
+        when term.SP_ESC goto .thk_cmd_esc
+        when term.SP_ENTER goto .thk_cmd_ent
+        when term.SP_BS goto .thk_cmd_bs
+        when term.SP_TAB goto .thk_cmd_tab
+        when term.SP_UP goto .thk_cmd_hist_up
+        else
+            jmp .thk_noop
+        end
+    end
 .thk_cmd_esc:
     mov dword [rbx + TuiApp.cmd_mode], 0
     mov dword [rbx + TuiApp.cmd_len], 0
     jmp .thk_redraw
 .thk_cmd_ent:
     mov rdi, rbx
-    call tui_cmd_execute
+    call exec_cmd
     jmp .thk_redraw
 .thk_cmd_bs:
     mov edx, dword [rbx + TuiApp.cmd_len]
@@ -2000,7 +1980,7 @@ tui_handle_key:
     jmp .thk_redraw
 .thk_cmd_tab:
     mov rdi, rbx
-    call tui_cmd_complete
+    call complete_cmd
     jmp .thk_redraw
 .thk_cmd_hist_up:
     mov ecx, dword [rbx + TuiApp.hist_count]

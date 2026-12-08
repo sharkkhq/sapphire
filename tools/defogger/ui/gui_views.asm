@@ -75,7 +75,7 @@ end
 assert GuiViewCtx.SIZE == 88
 
 // ---- Contracts ----
-contract gview_draw_frame
+contract draw_frame
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -83,7 +83,7 @@ contract gview_draw_frame
     stack_net 0
 end
 
-contract gview_render_source
+contract render_source
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -91,7 +91,7 @@ contract gview_render_source
     stack_net 0
 end
 
-contract gview_render_regs
+contract render_regs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -99,7 +99,7 @@ contract gview_render_regs
     stack_net 0
 end
 
-contract gview_render_mem
+contract render_mem
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -107,7 +107,7 @@ contract gview_render_mem
     stack_net 0
 end
 
-contract gview_render_packets
+contract render_packets
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -115,7 +115,7 @@ contract gview_render_packets
     stack_net 0
 end
 
-contract gview_render_timeline
+contract render_timeline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -123,7 +123,7 @@ contract gview_render_timeline
     stack_net 0
 end
 
-contract gview_render_events
+contract render_events
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -131,7 +131,7 @@ contract gview_render_events
     stack_net 0
 end
 
-contract gview_render_counters
+contract render_counters
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -139,7 +139,7 @@ contract gview_render_counters
     stack_net 0
 end
 
-contract gview_render_contract
+contract render_contract
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -236,9 +236,9 @@ end
 
 region text, align=16
 
-// gview_draw_frame(rdi=FbView*, rsi=GuiRect*, rdx=title_ptr, rcx=title_len, r8d=active)
+// draw_frame(rdi=FbView*, rsi=GuiRect*, rdx=title_ptr, rcx=title_len, r8d=active)
 // Draws pane background, header bar, title, border, and sets clip to interior.
-gview_draw_frame:
+draw_frame:
     frame save rbx, r12, r13, r14, r15, align 16
         mov rbx, rdi                // FbView*
         mov r12, rsi                // GuiRect*
@@ -252,7 +252,7 @@ gview_draw_frame:
         mov edx, [r12 + GuiRect.y]
         mov ecx, [r12 + GuiRect.w]
         mov r8d, [r12 + GuiRect.h]
-        call rast.rast_set_clip
+        call rast.set_clip
 
         // Fill pane background
         mov rdi, rbx
@@ -261,7 +261,7 @@ gview_draw_frame:
         mov ecx, [r12 + GuiRect.w]
         mov r8d, [r12 + GuiRect.h]
         mov r9d, COL_PANEL_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // Header bar
         mov r9d, COL_HEADER_BG
@@ -274,7 +274,7 @@ gview_draw_frame:
         mov edx, [r12 + GuiRect.y]
         mov ecx, [r12 + GuiRect.w]
         mov r8d, GUI_HDR_H
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // Header title text
         mov rdi, rbx
@@ -289,7 +289,7 @@ gview_draw_frame:
         jz .ttl_col
         mov r9d, COL_CYAN
     .ttl_col:
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // Pane border
         mov r9d, COL_BORDER
@@ -302,7 +302,7 @@ gview_draw_frame:
         mov edx, [r12 + GuiRect.y]
         mov ecx, [r12 + GuiRect.w]
         mov r8d, [r12 + GuiRect.h]
-        call rast.rast_draw_rect
+        call rast.draw_rect
 
         // Header bottom separator line
         mov rdi, rbx
@@ -311,7 +311,7 @@ gview_draw_frame:
         add edx, GUI_HDR_H
         mov ecx, [r12 + GuiRect.w]
         mov r8d, COL_BORDER
-        call rast.rast_hline
+        call rast.hline
 
         // Set interior clip rect: (x+2, y+GUI_HDR_H+1, w-4, h-GUI_HDR_H-3)
         mov rdi, rbx
@@ -323,15 +323,15 @@ gview_draw_frame:
         sub ecx, 4
         mov r8d, [r12 + GuiRect.h]
         sub r8d, GUI_HDR_H + 3
-        call rast.rast_set_clip
+        call rast.set_clip
     end
     ret
 
 // ============================================================================
 // 1. VIEW_SOURCE: Source + Disassembly with .defogger Provenance Highlighting
 // ============================================================================
-// gview_render_source(rdi=FbView*, rsi=GuiRect*, rdx=UiModelVtable*, rcx=model_ctx, r8=GuiViewCtx*)
-gview_render_source:
+// render_source(rdi=FbView*, rsi=GuiRect*, rdx=UiModelVtable*, rcx=model_ctx, r8=GuiViewCtx*)
+render_source:
     frame save rbx, r12, r13, r14, r15, locals(row: mdl.UiSourceRow, tmp: u8[64], vt: u64, mctx: u64, vctx: u64, cur_y: i32, y_end: i32, row_idx: u64), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -342,7 +342,7 @@ gview_render_source:
         lea rdx, [rel gv_t_source]
         mov ecx, GV_T_SOURCE_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         mov eax, [r12 + GuiRect.y]
         add eax, GUI_HDR_H + 2
@@ -399,7 +399,7 @@ gview_render_source:
         mov ecx, [r12 + GuiRect.w]
         sub ecx, 4
         mov r8d, GUI_ROW_H
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         mov r14d, [r12 + GuiRect.x]
         add r14d, 6
@@ -414,14 +414,14 @@ gview_render_source:
         lea rcx, [rel gv_s_gt]
         mov r8d, 1
         mov r9d, COL_GREEN
-        call rast.rast_draw_text
+        call rast.draw_text
     .skip_arrow:
         add r14d, 12
 
         // Address: 0x + 8..16 hex chars (compact: last 8 hex chars if upper 32b == 0)
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.row + mdl.UiSourceRow.addr]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -429,7 +429,7 @@ gview_render_source:
         lea rcx, [rsp + frame.tmp + 8]
         mov r8d, 8
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 72
 
         // Raw instruction bytes (up to 6 bytes)
@@ -447,7 +447,7 @@ gview_render_source:
         add rdi, rax
         movzx esi, byte [rsp + frame.row + mdl.UiSourceRow.raw_bytes + rcx]
         push rcx
-        call rast.rast_fmt_hex8
+        call rast.fmt_hex8
         pop rcx
         lea rax, [rcx + rcx * 2]
         mov byte [rsp + frame.tmp + rax + 2], ' '
@@ -461,7 +461,7 @@ gview_render_source:
         lea rcx, [rsp + frame.tmp]
         lea r8d, [r15d + r15d * 2]
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 152
 
         // Disassembly text
@@ -472,7 +472,7 @@ gview_render_source:
         lea rcx, [rsp + frame.row + mdl.UiSourceRow.disasm]
         mov r8d, [rsp + frame.row + mdl.UiSourceRow.disasm_len]
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 224
 
         // Provenance: width-aware left-elided file:line + source text
@@ -501,7 +501,7 @@ gview_render_source:
         mov ecx, [rsp + frame.row + mdl.UiSourceRow.file_len]
         mov r8d, [rsp + frame.row + mdl.UiSourceRow.file_line]
         mov r9d, eax
-        call pe.ui_elide_path_line
+        call pe.elide_line
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -509,7 +509,7 @@ gview_render_source:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_GREEN
-        call rast.rast_draw_text
+        call rast.draw_text
         lea r14d, [eax + 10]
     .draw_src_only:
         mov r8d, [rsp + frame.row + mdl.UiSourceRow.src_len]
@@ -521,7 +521,7 @@ gview_render_source:
         add edx, 1
         lea rcx, [rsp + frame.row + mdl.UiSourceRow.src_text]
         mov r9d, COL_AMBER
-        call rast.rast_draw_text
+        call rast.draw_text
 
     .next_row:
         add dword [rsp + frame.cur_y], GUI_ROW_H
@@ -534,7 +534,7 @@ gview_render_source:
 // ============================================================================
 // 2. VIEW_REGS: Grouped Registers with Changed & Unknown Badges
 // ============================================================================
-gview_render_regs:
+render_regs:
     frame save rbx, r12, r13, r14, r15, locals(row: mdl.UiRegRow, vt: u64, mctx: u64, vctx: u64, cur_y: i32, y_end: i32, row_idx: u64), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -545,7 +545,7 @@ gview_render_regs:
         lea rdx, [rel gv_t_regs]
         mov ecx, GV_T_REGS_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         // Draw format badge in header right
         mov r13, [rsp + frame.vctx]
@@ -560,7 +560,7 @@ gview_render_regs:
         mov edx, [r12 + GuiRect.y]
         mov ecx, [r12 + GuiRect.w]
         mov r8d, [r12 + GuiRect.h]
-        call rast.rast_set_clip
+        call rast.set_clip
 
         mov r13, [rsp + frame.vctx]
         mov eax, [r13 + GuiViewCtx.reg_fmt]
@@ -576,7 +576,7 @@ gview_render_regs:
         add edx, 3
         mov r8d, 5
         mov r9d, COL_AMBER
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // Restore interior clip
         mov rdi, rbx
@@ -588,7 +588,7 @@ gview_render_regs:
         sub ecx, 4
         mov r8d, [r12 + GuiRect.h]
         sub r8d, GUI_HDR_H + 3
-        call rast.rast_set_clip
+        call rast.set_clip
 
         mov eax, [r12 + GuiRect.y]
         add eax, GUI_HDR_H + 2
@@ -640,7 +640,7 @@ gview_render_regs:
         mov ecx, [r12 + GuiRect.w]
         sub ecx, 4
         mov r8d, GUI_ROW_H
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         mov r14d, [r12 + GuiRect.x]
         add r14d, 8
@@ -657,7 +657,7 @@ gview_render_regs:
         add edx, 1
         mov r8d, 3
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 36
 
         // Reg name
@@ -668,7 +668,7 @@ gview_render_regs:
         lea rcx, [rsp + frame.row + mdl.UiRegRow.name]
         mov r8d, [rsp + frame.row + mdl.UiRegRow.name_len]
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 72
 
         // Value or <unknown/unobserved>
@@ -681,7 +681,7 @@ gview_render_regs:
         lea rcx, [rel gv_s_unk]
         mov r8d, GV_S_UNK_LEN
         mov r9d, COL_PURPLE
-        call rast.rast_draw_text
+        call rast.draw_text
         jmp .nxt
     .known_val:
         mov r9d, COL_TEXT
@@ -695,7 +695,7 @@ gview_render_regs:
         add edx, 1
         lea rcx, [rsp + frame.row + mdl.UiRegRow.val_text]
         mov r8d, [rsp + frame.row + mdl.UiRegRow.val_len]
-        call rast.rast_draw_text
+        call rast.draw_text
 
     .nxt:
         add dword [rsp + frame.cur_y], GUI_ROW_H
@@ -708,7 +708,7 @@ gview_render_regs:
 // ============================================================================
 // 3. VIEW_MEM: Address-Space Memory Hex + ASCII with Per-Byte Validity Mask
 // ============================================================================
-gview_render_mem:
+render_mem:
     frame save rbx, r12, r13, r14, r15, locals(row: mdl.UiMemRow, tmp: u8[32], vt: u64, mctx: u64, vctx: u64, cur_y: i32, y_end: i32, row_idx: u64), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -719,7 +719,7 @@ gview_render_mem:
         lea rdx, [rel gv_t_mem]
         mov ecx, GV_T_MEM_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         // Subheader: Space=XXX Base=0x...
         mov r13, [rsp + frame.vctx]
@@ -733,7 +733,7 @@ gview_render_mem:
         lea rcx, [rel gv_s_space]
         mov r8d, 6
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         mov eax, [r13 + GuiViewCtx.addr_space]
@@ -746,7 +746,7 @@ gview_render_mem:
         mov edx, [rsp + frame.cur_y]
         mov r8d, 8
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         mov rdi, rbx
@@ -755,19 +755,19 @@ gview_render_mem:
         lea rcx, [rel gv_s_base]
         mov r8d, 8
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [r13 + GuiViewCtx.mem_base]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
         lea rcx, [rsp + frame.tmp]
         mov r8d, 16
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add dword [rsp + frame.cur_y], GUI_ROW_H + 2
         mov ecx, [r12 + GuiRect.y]
@@ -813,12 +813,12 @@ gview_render_mem:
         mov ecx, [r12 + GuiRect.w]
         sub ecx, 4
         mov r8d, GUI_ROW_H
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // Address
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.row + mdl.UiMemRow.addr]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, rbx
         mov esi, [r12 + GuiRect.x]
         add esi, 8
@@ -827,7 +827,7 @@ gview_render_mem:
         lea rcx, [rsp + frame.tmp]
         mov r8d, 16
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         lea r14d, [eax + 12]
 
         // 16 hex bytes with per-byte known_mask check
@@ -840,7 +840,7 @@ gview_render_mem:
         jnc .b_unk
         lea rdi, [rsp + frame.tmp]
         movzx esi, byte [rsp + frame.row + mdl.UiMemRow.data + r15]
-        call rast.rast_fmt_hex8
+        call rast.fmt_hex8
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -848,7 +848,7 @@ gview_render_mem:
         lea rcx, [rsp + frame.tmp]
         mov r8d, 2
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
         jmp .b_nxt
     .b_unk:
         mov rdi, rbx
@@ -858,7 +858,7 @@ gview_render_mem:
         lea rcx, [rel gv_s_qq]
         mov r8d, 2
         mov r9d, COL_PURPLE
-        call rast.rast_draw_text
+        call rast.draw_text
     .b_nxt:
         add r14d, 22
         cmp r15d, 7
@@ -896,7 +896,7 @@ gview_render_mem:
         mov edx, [rsp + frame.cur_y]
         add edx, 1
         xor r9d, r9d
-        call rast.rast_draw_char
+        call rast.draw_char
         add r14d, font.FONT_W
         add r15d, 1
         jmp .a_lp
@@ -912,7 +912,7 @@ gview_render_mem:
 // ============================================================================
 // 4. VIEW_PACKETS: Tree-Style KHD/PM4 Packet Inspector with Nested IB Guides
 // ============================================================================
-gview_render_packets:
+render_packets:
     frame save rbx, r12, r13, r14, r15, locals(row: mdl.UiPktRow, vt: u64, mctx: u64, vctx: u64, cur_y: i32, y_end: i32, row_idx: u64), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -923,7 +923,7 @@ gview_render_packets:
         lea rdx, [rel gv_t_pkts]
         mov ecx, GV_T_PKTS_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         mov eax, [r12 + GuiRect.y]
         add eax, GUI_HDR_H + 2
@@ -971,7 +971,7 @@ gview_render_packets:
         mov ecx, [r12 + GuiRect.w]
         sub ecx, 4
         mov r8d, GUI_ROW_H
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // Left colored accent pill for packet flags
         mov r15d, [rsp + frame.row + mdl.UiPktRow.flags]
@@ -998,7 +998,7 @@ gview_render_packets:
         add edx, 2
         mov ecx, 3
         mov r8d, GUI_ROW_H - 4
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop r9
 
     .tree_guides:
@@ -1023,7 +1023,7 @@ gview_render_packets:
         mov edx, [rsp + frame.cur_y + 16]
         mov ecx, GUI_ROW_H
         mov r8d, COL_TREE_LINE
-        call rast.rast_vline
+        call rast.vline
         pop rcx
         add ecx, 1
         jmp .tg_lp
@@ -1042,7 +1042,7 @@ gview_render_packets:
         add edx, GUI_ROW_H >> 1
         mov ecx, 10
         mov r8d, COL_TREE_LINE
-        call rast.rast_hline
+        call rast.hline
 
     .draw_txt:
         pop r9
@@ -1056,7 +1056,7 @@ gview_render_packets:
         add edx, 1
         lea rcx, [rsp + frame.row + mdl.UiPktRow.text]
         mov r8d, [rsp + frame.row + mdl.UiPktRow.text_len]
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add dword [rsp + frame.cur_y], GUI_ROW_H
         add qword [rsp + frame.row_idx], 1
@@ -1068,7 +1068,7 @@ gview_render_packets:
 // ============================================================================
 // 5. VIEW_TIMELINE: Per-Pixel LOD Multi-Lane Activity + Flamegraph Call Nesting
 // ============================================================================
-gview_render_timeline:
+render_timeline:
     frame save rbx, r12, r13, r14, r15, locals(evbuf: ev.KtrEvent, tmp: u8[32], vt: u64, mctx: u64, vctx: u64, plot_x: i32, plot_y: i32, plot_w: i32, plot_h: i32, max_cnt: u64, flame_y: i32, flame_h: i32, depth: i32), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1079,7 +1079,7 @@ gview_render_timeline:
         lea rdx, [rel gv_t_tl]
         mov ecx, GV_T_TL_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         // Geometry: left margin 40px for lane labels, top 20px for tick ruler
         mov eax, [r12 + GuiRect.x]
@@ -1124,7 +1124,7 @@ gview_render_timeline:
         mov r13, [rsp + frame.vctx]
         lea rdi, [rsp + frame.tmp]
         mov rsi, [r13 + GuiViewCtx.tl_t0]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, rbx
         mov esi, [rsp + frame.plot_x]
         mov edx, [r12 + GuiRect.y]
@@ -1132,11 +1132,11 @@ gview_render_timeline:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [r13 + GuiViewCtx.tl_t1]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov r8, rax
         mov eax, [rsp + frame.plot_x]
         add eax, [rsp + frame.plot_w]
@@ -1149,7 +1149,7 @@ gview_render_timeline:
         add edx, GUI_HDR_H + 3
         lea rcx, [rsp + frame.tmp]
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // Draw 4 lane background bands + labels (CPU, MEM, GPU, SYS)
         mov r14d, [rsp + frame.plot_h]
@@ -1171,7 +1171,7 @@ gview_render_timeline:
         mov r8d, r14d
         sub r8d, 2
         mov r9d, COL_ROW_ALT
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop rax
         // Lane label
         lea rcx, [rel gv_s_lane_cpu]
@@ -1195,7 +1195,7 @@ gview_render_timeline:
         mov edx, eax
         mov r8d, 3
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         add r15d, 1
         jmp .lane_bg_lp
 
@@ -1283,7 +1283,7 @@ gview_render_timeline:
         mov r9d, COL_BLUE
         push rax
         push r10
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop r10
         pop rax
 
@@ -1304,7 +1304,7 @@ gview_render_timeline:
         mov ecx, 1
         mov r8d, r10d
         mov r9d, COL_GREEN
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop r10
         pop rax
 
@@ -1326,7 +1326,7 @@ gview_render_timeline:
         mov ecx, 1
         mov r8d, r10d
         mov r9d, COL_AMBER
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop r10
         pop rax
 
@@ -1346,7 +1346,7 @@ gview_render_timeline:
         mov ecx, 1
         mov r8d, r10d
         mov r9d, COL_TEAL
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop rax
 
     .chk_loss:
@@ -1360,7 +1360,7 @@ gview_render_timeline:
         mov ecx, 1
         mov r8d, 4
         mov r9d, COL_RED
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
     .col_nxt:
         add r15d, 1
@@ -1378,7 +1378,7 @@ gview_render_timeline:
         lea rcx, [rel gv_s_flame]
         mov r8d, GV_S_FLAME_LEN
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
 
         mov r13, [rsp + frame.vctx]
         mov r14, [r13 + GuiViewCtx.cursor]
@@ -1464,7 +1464,7 @@ gview_render_timeline:
         mov edx, edi
         mov r8d, 12
         mov rdi, rbx
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop rdx
         pop rax
         pop rcx
@@ -1502,7 +1502,7 @@ gview_render_timeline:
         mov edx, [rsp + frame.plot_y]
         mov ecx, [rsp + frame.plot_h]
         mov r8d, COL_AMBER
-        call rast.rast_vline
+        call rast.vline
 
     .done:
     end
@@ -1511,7 +1511,7 @@ gview_render_timeline:
 // ============================================================================
 // 6. VIEW_EVENTS: Virtualized Event Table
 // ============================================================================
-gview_render_events:
+render_events:
     frame save rbx, r12, r13, r14, r15, locals(evbuf: ev.KtrEvent, tmp: u8[32], vt: u64, mctx: u64, vctx: u64, cur_y: i32, y_end: i32, seq_idx: u64), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1522,7 +1522,7 @@ gview_render_events:
         lea rdx, [rel gv_t_events]
         mov ecx, GV_T_EVENTS_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         // Column header
         mov eax, [r12 + GuiRect.y]
@@ -1535,7 +1535,7 @@ gview_render_events:
         lea rcx, [rel gv_s_ev_hdr]
         mov r8d, GV_S_EV_HDR_LEN
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add dword [rsp + frame.cur_y], GUI_ROW_H
         mov ecx, [r12 + GuiRect.y]
@@ -1580,7 +1580,7 @@ gview_render_events:
         mov ecx, [r12 + GuiRect.w]
         sub ecx, 4
         mov r8d, GUI_ROW_H
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         mov r14d, [r12 + GuiRect.x]
         add r14d, 8
@@ -1588,7 +1588,7 @@ gview_render_events:
         // SEQ
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.evbuf + ev.KtrEvent.source_seq]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -1596,13 +1596,13 @@ gview_render_events:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 80
 
         // TICK
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.evbuf + ev.KtrEvent.local_tick]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -1610,7 +1610,7 @@ gview_render_events:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 128
 
         // KIND colored tag
@@ -1647,13 +1647,13 @@ gview_render_events:
         mov edx, [rsp + frame.cur_y]
         add edx, 1
         mov r8d, 4
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 48
 
         // ACTOR
         lea rdi, [rsp + frame.tmp]
         mov esi, [rsp + frame.evbuf + ev.KtrEvent.actor_id]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -1661,13 +1661,13 @@ gview_render_events:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 40
 
         // PC
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.evbuf + ev.KtrEvent.pc]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -1675,13 +1675,13 @@ gview_render_events:
         lea rcx, [rsp + frame.tmp]
         mov r8d, 16
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         add r14d, 136
 
         // ADDR
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.evbuf + ev.KtrEvent.addr]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]
@@ -1689,7 +1689,7 @@ gview_render_events:
         lea rcx, [rsp + frame.tmp]
         mov r8d, 16
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add dword [rsp + frame.cur_y], GUI_ROW_H
         add qword [rsp + frame.seq_idx], 1
@@ -1701,7 +1701,7 @@ gview_render_events:
 // ============================================================================
 // 7. VIEW_COUNTERS: Graphical Multi-Series Line + Area Charts from LOD
 // ============================================================================
-gview_render_counters:
+render_counters:
     frame save rbx, r12, r13, r14, r15, locals(tmp: u8[32], vt: u64, mctx: u64, vctx: u64, gx: i32, gw: i32, gh: i32, g1_y: i32, g2_y: i32, n_pts: i32, max_cnt: u64, max_val: u64, prev_x: i32, prev_y: i32, prev_y2: i32), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1712,7 +1712,7 @@ gview_render_counters:
         lea rdx, [rel gv_t_counters]
         mov ecx, GV_T_COUNTERS_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         mov eax, [r12 + GuiRect.x]
         add eax, 10
@@ -1790,12 +1790,12 @@ gview_render_counters:
         lea rcx, [rel gv_s_c_rate]
         mov r8d, GV_S_C_RATE_LEN
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r15d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.max_cnt]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, rbx
         mov esi, r15d
         mov edx, [rsp + frame.g1_y]
@@ -1803,7 +1803,7 @@ gview_render_counters:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
 
         mov rdi, rbx
         mov esi, [rsp + frame.gx]
@@ -1811,7 +1811,7 @@ gview_render_counters:
         mov ecx, [rsp + frame.gw]
         mov r8d, [rsp + frame.gh]
         mov r9d, COL_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         mov rdi, rbx
         mov esi, [rsp + frame.gx]
@@ -1821,7 +1821,7 @@ gview_render_counters:
         add edx, eax
         mov ecx, [rsp + frame.gw]
         mov r8d, COL_GRID
-        call rast.rast_hline
+        call rast.hline
 
         // Chart 2 label + background + gridline
         mov rdi, rbx
@@ -1831,7 +1831,7 @@ gview_render_counters:
         lea rcx, [rel gv_s_c_val]
         mov r8d, GV_S_C_VAL_LEN
         mov r9d, COL_AMBER
-        call rast.rast_draw_text
+        call rast.draw_text
 
         mov rdi, rbx
         mov esi, [rsp + frame.gx]
@@ -1839,7 +1839,7 @@ gview_render_counters:
         mov ecx, [rsp + frame.gw]
         mov r8d, [rsp + frame.gh]
         mov r9d, COL_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         mov rdi, rbx
         mov esi, [rsp + frame.gx]
@@ -1849,7 +1849,7 @@ gview_render_counters:
         add edx, eax
         mov ecx, [rsp + frame.gw]
         mov r8d, COL_GRID
-        call rast.rast_hline
+        call rast.hline
 
         // Plot polylines + area fills
         xor r15d, r15d              // i = 0..n_pts-1
@@ -1898,7 +1898,7 @@ gview_render_counters:
         mov r8d, eax
         add r8d, 1
         mov r9d, COL_BLUE_DARK
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop rdx
         pop r8
 
@@ -1913,7 +1913,7 @@ gview_render_counters:
         mov r8d, edx
         mov edx, [rsp + frame.prev_y + 16]
         mov r9d, COL_CYAN
-        call rast.rast_draw_line
+        call rast.draw_line
         pop rdx
         pop r8
 
@@ -1940,7 +1940,7 @@ gview_render_counters:
         mov r8d, edx
         mov edx, [rsp + frame.prev_y2 + 8]
         mov r9d, COL_AMBER
-        call rast.rast_draw_line
+        call rast.draw_line
         pop rdx
     .pt_save:
         mov [rsp + frame.prev_x], r14d
@@ -1954,7 +1954,7 @@ gview_render_counters:
 // ============================================================================
 // 8. VIEW_CONTRACT: Contract Status Card & GP/VEC Register Bitmask Grid
 // ============================================================================
-gview_render_contract:
+render_contract:
     frame save rbx, r12, r13, r14, r15, locals(info: mdl.UiContractInfo, tmp: u8[32], vt: u64, mctx: u64, vctx: u64, cy: i32), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1965,7 +1965,7 @@ gview_render_contract:
         lea rdx, [rel gv_t_contract]
         mov ecx, GV_T_CONTRACT_LEN
         mov r8d, [r8 + GuiViewCtx.active]
-        call gview_draw_frame
+        call draw_frame
 
         mov r13, [rsp + frame.vctx]
         mov rax, [r13 + GuiViewCtx.cursor]
@@ -2020,7 +2020,7 @@ gview_render_contract:
         mov edx, [rsp + frame.cy + 8]
         mov ecx, 108
         mov r8d, 22
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop r8
         mov rdi, rbx
         mov esi, [r12 + GuiRect.x]
@@ -2029,7 +2029,7 @@ gview_render_contract:
         add edx, 3
         mov rcx, r15
         mov r9d, r14d
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // Symbol name next to status pill
         cmp dword [rsp + frame.info + mdl.UiContractInfo.has_contract], 0
@@ -2042,7 +2042,7 @@ gview_render_contract:
         lea rcx, [rsp + frame.info + mdl.UiContractInfo.sym_name]
         mov r8d, [rsp + frame.info + mdl.UiContractInfo.sym_name_len]
         mov r9d, COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add dword [rsp + frame.cy], 30
 
@@ -2054,19 +2054,19 @@ gview_render_contract:
         lea rcx, [rel gv_s_addr]
         mov r8d, 10
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.info + mdl.UiContractInfo.sym_addr]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cy]
         lea rcx, [rsp + frame.tmp]
         mov r8d, 16
         mov r9d, COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add dword [rsp + frame.cy], 22
         // stack_max=N  stack_net=N
@@ -2077,19 +2077,19 @@ gview_render_contract:
         lea rcx, [rel gv_s_smax]
         mov r8d, 10
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.info + mdl.UiContractInfo.stack_max]
-        call rast.rast_fmt_i64
+        call rast.fmt_i64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cy]
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_AMBER
-        call rast.rast_draw_text
+        call rast.draw_text
         lea r14d, [eax + 20]
 
         mov rdi, rbx
@@ -2098,19 +2098,19 @@ gview_render_contract:
         lea rcx, [rel gv_s_snet]
         mov r8d, 10
         mov r9d, COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rsp + frame.info + mdl.UiContractInfo.stack_net]
-        call rast.rast_fmt_i64
+        call rast.fmt_i64
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cy]
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, COL_GREEN
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // GP Register bitmask grid (IN=green, OUT=cyan, CLOB=amber)
         add dword [rsp + frame.cy], 28
@@ -2156,7 +2156,7 @@ gview_render_contract:
         mov esi, r14d
         mov ecx, 50
         mov r8d, 20
-        call rast.rast_fill_rect
+        call rast.fill_rect
         pop r9                      // fg color
         pop rdx
         mov eax, r15d
@@ -2167,7 +2167,7 @@ gview_render_contract:
         lea esi, [r14d + 8]
         add edx, 2
         mov r8d, 4
-        call rast.rast_draw_text
+        call rast.draw_text
 
         add r15d, 1
         jmp .rg_lp

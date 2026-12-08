@@ -241,7 +241,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, rsp
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .rrc_io
 
@@ -257,7 +257,7 @@ if_arch x86_64
         mov rdx, r13
         mov rcx, r8
         push r8
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         pop r8
         cmp rax, r8
         jne .rrc_io
@@ -988,14 +988,14 @@ if_arch x86_64
         mov rdx, qword [rsp + 120]
         mov rcx, qword [rbx + RevCtx.scratch_buf]
         mov r8d, REV_BLOB_CACHE_CAP
-        call rdr.ktr_reader_open
+        call rdr.open
         test rax, rax
         js .ro_corrupt
 
         // Validate ALL chunks without truncating: any torn/corrupt chunk => exactness REFUSED!
         lea rdi, [rbx + RevCtx.ktr_reader]
         xor esi, esi                    // do_truncate = 0
-        call rdr.ktr_reader_validate_and_recover
+        call rdr.validate_and_recover
         test rax, rax
         js .ro_corrupt
         mov rax, qword [rbx + RevCtx.ktr_reader + rdr.KtrReader.valid_end_off]
@@ -1019,7 +1019,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, rsp
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .ro_corrupt
 
@@ -1052,7 +1052,7 @@ if_arch x86_64
         lea rsi, [r12 + fmt.KtrChunkHeader.SIZE]
         mov rdx, qword [rbx + RevCtx.scratch_buf]
         mov ecx, ev.KtrSnapshotRegHdr.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, ev.KtrSnapshotRegHdr.SIZE
         jne .ro_corrupt
         mov ecx, dword [rbx + RevCtx.kf_count]
@@ -1083,7 +1083,7 @@ if_arch x86_64
         lea rsi, [r12 + fmt.KtrChunkHeader.SIZE]
         mov rdx, qword [rbx + RevCtx.scratch_buf]
         mov ecx, ev.KtrSnapshotPageHdr.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, ev.KtrSnapshotPageHdr.SIZE
         jne .ro_corrupt
         mov ecx, dword [rbx + RevCtx.kf_page_count]
@@ -1163,7 +1163,7 @@ if_arch x86_64
         xor edx, edx
         mov rcx, qword [rbx + RevCtx.blob_cache]
         mov r8d, 4096
-        call rdr.ktr_reader_read_chunk_at
+        call rdr.read_chunk
         mov qword [rbx + RevCtx.cached_blob_off], 0     // invalidate blob_cache
         test rax, rax
         js .ro_corrupt
@@ -1661,7 +1661,7 @@ if_arch x86_64
         ret
 
     // rev_last_write(rdi=RevCtx*, rsi=KidxReader*, rdx=addr, rcx=ev_buf, r8=out_event_64, r9=out_step_u64*) -> rax=REV_OK or err
-    // Uses KIDX kidx_last_write before cur_step!
+    // Uses KIDX last_write before cur_step!
     rev_last_write:
         push rbx
         push r12
@@ -1676,7 +1676,7 @@ if_arch x86_64
         cmp dword [rbx + RevCtx.exact], 0
         je .lw_inexact
 
-        // Determine (before_chunk, before_ev) corresponding to cur_step via kidx_seek_time(cur_step)
+        // Determine (before_chunk, before_ev) corresponding to cur_step via seek_time(cur_step)
         mov eax, dword [r12 + kidx.KidxReader.chunk_count]
         mov qword [rsp + 32 + kidx.KidxPos.chunk_id], rax
         mov qword [rsp + 32 + kidx.KidxPos.ev_idx], 0
@@ -1692,7 +1692,7 @@ if_arch x86_64
         // rcx already ev_buf
         xor r8d, r8d
         lea r9, [rsp + 32 + 16]
-        call kidx.kidx_seek_time
+        call kidx.seek_time
         pop rcx
         pop rdx
 
@@ -1711,7 +1711,7 @@ if_arch x86_64
         // rcx = ev_buf
         mov r8, r13
         lea r9, [rsp + 32]
-        call kidx.kidx_last_write
+        call kidx.last_write
         test rax, rax
         js .lw_nf
 

@@ -33,7 +33,7 @@ end
 assert FbView.SIZE == 64
 
 // ---- Contracts ----
-contract rast_init
+contract init
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rdx, r8, r9, r10, flags
@@ -41,7 +41,7 @@ contract rast_init
     stack_net 0
 end
 
-contract rast_set_ttf
+contract set_ttf
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -49,7 +49,7 @@ contract rast_set_ttf
     stack_net 0
 end
 
-contract rast_set_clip
+contract set_clip
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rdx, rsi, r9, r10, flags
@@ -57,7 +57,7 @@ contract rast_set_clip
     stack_net 0
 end
 
-contract rast_reset_clip
+contract reset_clip
     inputs    rdi
     outputs   none
     clobbers  rax, flags
@@ -65,7 +65,7 @@ contract rast_reset_clip
     stack_net 0
 end
 
-contract rast_fill_rect
+contract fill_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -73,7 +73,7 @@ contract rast_fill_rect
     stack_net 0
 end
 
-contract rast_draw_rect
+contract draw_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -81,7 +81,7 @@ contract rast_draw_rect
     stack_net 0
 end
 
-contract rast_hline
+contract hline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -89,7 +89,7 @@ contract rast_hline
     stack_net 0
 end
 
-contract rast_vline
+contract vline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -97,7 +97,7 @@ contract rast_vline
     stack_net 0
 end
 
-contract rast_put_px
+contract put_pixel
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -105,7 +105,7 @@ contract rast_put_px
     stack_net 0
 end
 
-contract rast_draw_line
+contract draw_line
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -113,7 +113,7 @@ contract rast_draw_line
     stack_net 0
 end
 
-contract rast_draw_char
+contract draw_char
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -121,7 +121,7 @@ contract rast_draw_char
     stack_net 0
 end
 
-contract rast_draw_text
+contract draw_text
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -129,7 +129,7 @@ contract rast_draw_text
     stack_net 0
 end
 
-contract rast_fmt_u64
+contract fmt_u64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -137,7 +137,7 @@ contract rast_fmt_u64
     stack_net 0
 end
 
-contract rast_fmt_i64
+contract fmt_i64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -145,7 +145,7 @@ contract rast_fmt_i64
     stack_net 0
 end
 
-contract rast_fmt_hex64
+contract fmt_hex64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8, flags
@@ -153,7 +153,7 @@ contract rast_fmt_hex64
     stack_net 0
 end
 
-contract rast_fmt_hex8
+contract fmt_hex8
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, flags
@@ -169,10 +169,10 @@ end
 
 region text, align=16
 
-// rast_init(rdi=FbView*, rsi=pixels, edx=logical_w, ecx=logical_h, r8d=scale_or_scale120)
+// init(rdi=FbView*, rsi=pixels, edx=logical_w, ecx=logical_h, r8d=scale_or_scale120)
 // If r8d <= 4: treated as integer scale 1..4 (scale120 = r8d * 120).
 // If r8d >= 60: treated as fractional scale in 120ths (clamped to 120..480).
-rast_init:
+init:
     cmp r8d, 60
     jae .is_frac
     cmp r8d, 1
@@ -228,14 +228,14 @@ rast_init:
     mov dword [rdi + FbView.pad0], 0
     ret
 
-// rast_set_ttf(rdi=FbView*, rsi=TtfFont* or 0)
-rast_set_ttf:
+// set_ttf(rdi=FbView*, rsi=TtfFont* or 0)
+set_ttf:
     mov [rdi + FbView.ttf_font], rsi
     ret
 
-// rast_set_clip(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h)
+// set_clip(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h)
 // Intersects requested logical clip rect with [0..width, 0..height].
-rast_set_clip:
+set_clip:
     mov r9d, esi
     add r9d, ecx                // x1
     mov r10d, edx
@@ -272,8 +272,8 @@ rast_set_clip:
     mov [rdi + FbView.clip_h], r10d
     ret
 
-// rast_reset_clip(rdi=FbView*)
-rast_reset_clip:
+// reset_clip(rdi=FbView*)
+reset_clip:
     mov dword [rdi + FbView.clip_x], 0
     mov dword [rdi + FbView.clip_y], 0
     mov eax, [rdi + FbView.width]
@@ -282,9 +282,9 @@ rast_reset_clip:
     mov [rdi + FbView.clip_h], eax
     ret
 
-// rast_fill_rect(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h, r9d=color)
+// fill_rect(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h, r9d=color)
 // Fast clipped solid rectangle fill using rep stosd per physical scanline.
-rast_fill_rect:
+fill_rect:
     frame save rbx, r12, r13, locals(surf: blit.BlitSurface), align 16
         cmp qword [rdi + FbView.pixels], 0
         je .done
@@ -393,27 +393,27 @@ rast_fill_rect:
     end
     ret
 
-// rast_hline(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=color)
-rast_hline:
+// hline(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=color)
+hline:
     frame align 16
         mov r9d, r8d
         mov r8d, 1
-        call rast_fill_rect
+        call fill_rect
     end
     ret
 
-// rast_vline(rdi=FbView*, esi=x, edx=y, ecx=h, r8d=color)
-rast_vline:
+// vline(rdi=FbView*, esi=x, edx=y, ecx=h, r8d=color)
+vline:
     frame align 16
         mov r9d, r8d
         mov r8d, ecx
         mov ecx, 1
-        call rast_fill_rect
+        call fill_rect
     end
     ret
 
-// rast_draw_rect(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h, r9d=color)
-rast_draw_rect:
+// draw_rect(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h, r9d=color)
+draw_rect:
     frame save rbx, r12, r13, r14, r15, locals(col: u32), align 16
         test ecx, ecx
         jle .done
@@ -433,7 +433,7 @@ rast_draw_rect:
         mov ecx, r14d
         mov r8d, 1
         mov r9d, [rsp + frame.col]
-        call rast_fill_rect
+        call fill_rect
 
         // Bottom
         cmp r15d, 1
@@ -444,7 +444,7 @@ rast_draw_rect:
         mov ecx, r14d
         mov r8d, 1
         mov r9d, [rsp + frame.col]
-        call rast_fill_rect
+        call fill_rect
 
         // Left
         mov rdi, rbx
@@ -453,7 +453,7 @@ rast_draw_rect:
         mov ecx, 1
         mov r8d, r15d
         mov r9d, [rsp + frame.col]
-        call rast_fill_rect
+        call fill_rect
 
         // Right
         cmp r14d, 1
@@ -464,24 +464,24 @@ rast_draw_rect:
         mov ecx, 1
         mov r8d, r15d
         mov r9d, [rsp + frame.col]
-        call rast_fill_rect
+        call fill_rect
     .done:
     end
     ret
 
-// rast_put_px(rdi=FbView*, esi=x, edx=y, ecx=color)
-rast_put_px:
+// put_pixel(rdi=FbView*, esi=x, edx=y, ecx=color)
+put_pixel:
     frame align 16
         mov r9d, ecx
         mov ecx, 1
         mov r8d, 1
-        call rast_fill_rect
+        call fill_rect
     end
     ret
 
-// rast_draw_line(rdi=FbView*, esi=x0, edx=y0, ecx=x1, r8d=y1, r9d=color)
+// draw_line(rdi=FbView*, esi=x0, edx=y0, ecx=x1, r8d=y1, r9d=color)
 // Bresenham integer line in logical pixel space.
-rast_draw_line:
+draw_line:
     frame save rbx, r12, r13, r14, r15, locals(fb: u64, x1: i32, y1: i32, sx: i32, sy: i32, dx: i32, dy: i32, col: u32, steps: i32), align 16
         mov [rsp + frame.fb], rdi
         mov r12d, esi           // x0
@@ -594,7 +594,7 @@ rast_draw_line:
         mov esi, r12d
         mov edx, r13d
         mov ecx, [rsp + frame.col]
-        call rast_put_px
+        call put_pixel
 
         cmp r12d, [rsp + frame.x1]
         jne .cont
@@ -619,11 +619,11 @@ rast_draw_line:
     end
     ret
 
-// rast_draw_char(rdi=FbView*, esi=x, edx=y, ecx=codepoint, r8d=fg, r9d=bg)
+// draw_char(rdi=FbView*, esi=x, edx=y, ecx=codepoint, r8d=fg, r9d=bg)
 // Draws a glyph at logical (x, y). Uses TTF scanline AA glyph cache if FbView.ttf_font != 0,
 // else falls back to embedded 8x16 ASCII bitmap (and tofu box for missing/non-ASCII).
 // bg == 0 means transparent background (blends over existing framebuffer pixels).
-rast_draw_char:
+draw_char:
     frame save rbx, r12, r13, r14, r15, locals(fb: u64, x0: i32, y0: i32, fg: u32, bg: u32, scale: u32, cp: u32, px_x0: i32, px_y0: i32, pgw: i32, pgh: i32, cpx0: i32, cpx1: i32, cpy0: i32, cpy1: i32, pad0: i32), align 16
         cmp qword [rdi + FbView.pixels], 0
         je .done
@@ -1032,9 +1032,9 @@ rast_draw_char:
     end
     ret
 
-// rast_draw_text(rdi=FbView*, esi=x, edx=y, rcx=str_ptr, r8=str_len, r9=fg|(bg<<32)) -> rax=end_x
+// draw_text(rdi=FbView*, esi=x, edx=y, rcx=str_ptr, r8=str_len, r9=fg|(bg<<32)) -> rax=end_x
 // Full UTF-8 decoder (1-, 2-, 3-, and 4-byte sequences; invalid bytes -> U+FFFD tofu box).
-rast_draw_text:
+draw_text:
     frame save rbx, r12, r13, r14, r15, locals(y0: i32, fg: u32, bg: u32, x_lim: i32), align 16
         mov rbx, rdi            // FbView*
         mov r12d, esi           // cur_x
@@ -1135,7 +1135,7 @@ rast_draw_text:
         mov edx, [rsp + frame.y0]
         mov r8d, [rsp + frame.fg]
         mov r9d, [rsp + frame.bg]
-        call rast_draw_char
+        call draw_char
         add r12d, font.FONT_W
         jmp .lp
     .done:
@@ -1143,20 +1143,20 @@ rast_draw_text:
     end
     ret
 
-// rast_fmt_u64(rdi=buf, rsi=val) -> rax=len
-rast_fmt_u64:
+// fmt_u64(rdi=buf, rsi=val) -> rax=len
+fmt_u64:
     mov rdx, rsi
     mov esi, 24
     jmp fmt.u64_dec
 
-// rast_fmt_i64(rdi=buf, rsi=val) -> rax=len
-rast_fmt_i64:
+// fmt_i64(rdi=buf, rsi=val) -> rax=len
+fmt_i64:
     mov rdx, rsi
     mov esi, 24
     jmp fmt.i64_dec
 
-// rast_fmt_hex64(rdi=buf, rsi=val) -> rax=16
-rast_fmt_hex64:
+// fmt_hex64(rdi=buf, rsi=val) -> rax=16
+fmt_hex64:
     lea r8, [rel rast_hex_digits]
     mov ecx, 16
 .lp:
@@ -1171,8 +1171,8 @@ rast_fmt_hex64:
     mov eax, 16
     ret
 
-// rast_fmt_hex8(rdi=buf, rsi=byte_val)
-rast_fmt_hex8:
+// fmt_hex8(rdi=buf, rsi=byte_val)
+fmt_hex8:
     lea rcx, [rel rast_hex_digits]
     mov rax, rsi
     shr eax, 4

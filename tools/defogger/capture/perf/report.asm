@@ -428,7 +428,7 @@ if_arch x86_64
         mov rsi, rsp
         mov rdx, qword [rsp + 416]
         mov rcx, qword [rsp + 424]
-        call rdr.ktr_reader_next_chunk
+        call rdr.next_chunk
         cmp rax, fmt.KTR_ERR_EOF
         je .rr_aggregate
         test rax, rax

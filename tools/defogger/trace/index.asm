@@ -104,84 +104,84 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
-    contract kidx_build
+    contract build
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1200
         stack_net 0
     end
-    contract kidx_open
+    contract open
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract kidx_seek_time
+    contract seek_time
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 640
         stack_net 0
     end
-    contract kidx_seek_pos
+    contract seek_pos
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 640
         stack_net 0
     end
-    contract kidx_find_next
+    contract find_next
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 664
         stack_net 0
     end
-    contract kidx_find_prev
+    contract find_prev
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 640
         stack_net 0
     end
-    contract kidx_last_write
+    contract last_write
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 664
         stack_net 0
     end
-    contract kidx_lod_query
+    contract lod_query
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    contract kidx_pager_open
+    contract pager_open
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract kidx_pager_read
+    contract pager_read
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 160
         stack_net 0
     end
-    contract kidx_pager_seek_time
+    contract pager_seek_time
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 384
         stack_net 0
     end
-    contract kidx_pager_seek_pos
+    contract pager_seek_pos
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -202,14 +202,14 @@ if_arch x86_64
         stack_max 560
         stack_net 0
     end
-    contract kidx_pager_find_next
+    contract pager_find_next
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 664
         stack_net 0
     end
-    contract kidx_pager_last_write
+    contract pager_last_write
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -341,8 +341,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_build ----
-    // kidx_build(rdi=KtrReader*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=work_buf, r8=work_cap, r9=ev_scratch) -> rax=KTR_OK or err
+    // ---- build ----
+    // build(rdi=KtrReader*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=work_buf, r8=work_cap, r9=ev_scratch) -> rax=KTR_OK or err
     // work_buf layout (carved dynamically from work_buf[0..work_cap)):
     //   1. dedup_pc_keys  : 2048 * 8 = 16384B (key) + 2048 * 4 = 8192B (epoch tag)
     //   2. dedup_addr_keys: 2048 * 8 = 16384B (key) + 2048 * 4 = 8192B (epoch tag) + 2048 * 4 = 8192B (posting idx)
@@ -350,7 +350,7 @@ if_arch x86_64
     //   4. lod_l0_buckets : l0_count * 64B (plus higher levels ~ l0_count/3 * 64B)
     //   5. pc_postings    : half of remaining work_buf
     //   6. addr_postings  : other half of remaining work_buf
-    kidx_build:
+    build:
         push rbx
         push rbp
         push r12
@@ -427,7 +427,7 @@ if_arch x86_64
         mov rsi, r12
         lea rdx, [rsp + 176]
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .kb_p1_done
 
@@ -573,7 +573,7 @@ if_arch x86_64
         jnz .kb_p2_have_cap
         mov ecx, 65536
     .kb_p2_have_cap:
-        call rdr.ktr_reader_next_chunk
+        call rdr.next_chunk
         test rax, rax
         js .kb_ret
         mov r14, rax                    // decoded_count (or stored_bytes for meta)
@@ -1068,7 +1068,7 @@ if_arch x86_64
         push r9
         push r11
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         pop r13
         pop r11
         pop r9
@@ -1084,7 +1084,7 @@ if_arch x86_64
         push r9
         push r11
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         pop r13
         pop r11
         pop r9
@@ -1100,7 +1100,7 @@ if_arch x86_64
         mov rdx, r11
         push r11
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         pop r13
         pop r11
         cmp rax, r11
@@ -1114,7 +1114,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 144]
         mov rdx, r13
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         pop r13
         cmp rax, r13
         jne .kb_io_err
@@ -1126,7 +1126,7 @@ if_arch x86_64
         mov rdi, qword [rsp + 16]
         lea rsi, [rsp + 368]
         push rdx
-        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         pop rdx
         cmp rax, rdx
         jne .kb_io_err
@@ -1137,13 +1137,13 @@ if_arch x86_64
         mov rdi, qword [rsp + 16]
         mov rsi, qword [rsp + 112]
         mov rdx, rbx
-        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         cmp rax, rbx
         jne .kb_io_err
 
     .kb_wr_sync:
         mov rdi, qword [rsp + 16]
-        call qword [rbp + io.KtrIoVtable.sync]  // advise:contract io.ktr_io_sync
+        call qword [rbp + io.KtrIoVtable.sync]  // advise:contract io.sync
         test rax, rax
         js .kb_io_err
         xor eax, eax
@@ -1164,9 +1164,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_open ----
-    // kidx_open(rdi=KidxReader*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=mem_buf, r8=mem_cap) -> rax=KTR_OK or err
-    kidx_open:
+    // ---- open ----
+    // open(rdi=KidxReader*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=mem_buf, r8=mem_cap) -> rax=KTR_OK or err
+    open:
         push rbx
         push r12
         push r13
@@ -1178,7 +1178,7 @@ if_arch x86_64
 
         mov rdi, r13
         push r8
-        call qword [r12 + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
+        call qword [r12 + io.KtrIoVtable.size]  // advise:contract io.size
         pop r8
         test rax, rax
         js .ko_io_err
@@ -1194,7 +1194,7 @@ if_arch x86_64
         xor esi, esi
         mov rdx, r14
         mov rcx, rax
-        call qword [r12 + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [r12 + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, qword [rbx + KidxReader.mem_size]
         jne .ko_io_err
 
@@ -1275,9 +1275,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_seek_time ----
-    // kidx_seek_time(rdi=KidxReader*, rsi=KtrReader*, rdx=source_id, rcx=target_tick, r8=ev_buf, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_seek_time:
+    // ---- seek_time ----
+    // seek_time(rdi=KidxReader*, rsi=KtrReader*, rdx=source_id, rcx=target_tick, r8=ev_buf, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    seek_time:
         push rbx
         push rbp
         push r12
@@ -1343,7 +1343,7 @@ if_arch x86_64
         mov rdi, rbp
         mov rsi, qword [r15 + rdx + fmt.KidxChunkEntry.file_offset]
         mov edx, fmt.KTR_COL_TICK
-        call rdr.ktr_reader_seek_chunk_u64
+        call rdr.seek_chunk_u64
         test rax, rax
         jns .st_fast_hit
         cmp rax, fmt.KTR_ERR_NOT_FOUND
@@ -1361,7 +1361,7 @@ if_arch x86_64
         jnz .st_read_c
         mov r8d, 65536
     .st_read_c:
-        call rdr.ktr_reader_read_chunk_at
+        call rdr.read_chunk
         test rax, rax
         jle .st_next_c
 
@@ -1411,9 +1411,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_seek_pos ----
-    // kidx_seek_pos(rdi=KidxReader*, rsi=KtrReader*, rdx=source_id, rcx=target_seq, r8=ev_buf, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_seek_pos:
+    // ---- seek_pos ----
+    // seek_pos(rdi=KidxReader*, rsi=KtrReader*, rdx=source_id, rcx=target_seq, r8=ev_buf, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    seek_pos:
         push rbx
         push rbp
         push r12
@@ -1474,7 +1474,7 @@ if_arch x86_64
         mov rdi, rbp
         mov rsi, qword [r15 + rdx + fmt.KidxChunkEntry.file_offset]
         mov edx, fmt.KTR_COL_SEQ
-        call rdr.ktr_reader_seek_chunk_u64
+        call rdr.seek_chunk_u64
         test rax, rax
         jns .spos_fast_hit
         cmp rax, fmt.KTR_ERR_NOT_FOUND
@@ -1492,7 +1492,7 @@ if_arch x86_64
         jnz .spos_read
         mov r8d, 65536
     .spos_read:
-        call rdr.ktr_reader_read_chunk_at
+        call rdr.read_chunk
         test rax, rax
         jle .spos_next
 
@@ -1541,9 +1541,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_find_next ----
-    // kidx_find_next(rdi=KidxReader*, rsi=KtrReader*, rdx=KidxQuery*, rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_find_next:
+    // ---- find_next ----
+    // find_next(rdi=KidxReader*, rsi=KtrReader*, rdx=KidxQuery*, rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    find_next:
         push rbx
         push rbp
         push r12
@@ -1620,9 +1620,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_find_prev ----
-    // kidx_find_prev(rdi=KidxReader*, rsi=KtrReader*, rdx=KidxQuery*, rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_find_prev:
+    // ---- find_prev ----
+    // find_prev(rdi=KidxReader*, rsi=KtrReader*, rdx=KidxQuery*, rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    find_prev:
         push rbx
         push rbp
         push r12
@@ -1677,7 +1677,7 @@ if_arch x86_64
         jnz .fp_read
         mov r8d, 65536
     .fp_read:
-        call rdr.ktr_reader_read_chunk_at
+        call rdr.read_chunk
         test rax, rax
         jle .fp_prev_chunk
 
@@ -1788,10 +1788,10 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_last_write ----
+    // ---- last_write ----
     // Uses sorted Address-Page Posting Index for O(log P) lookup of candidate chunks!
-    // kidx_last_write(rdi=KidxReader*, rsi=KtrReader*, rdx=KidxLastWriteReq*, rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_last_write:
+    // last_write(rdi=KidxReader*, rsi=KtrReader*, rdx=KidxLastWriteReq*, rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    last_write:
         push rbx
         push rbp
         push r12
@@ -1960,10 +1960,10 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_lod_query ----
+    // ---- lod_query ----
     // O(log B + width_px) multi-resolution LOD query!
-    // kidx_lod_query(rdi=KidxReader*, rsi=t0, rdx=t1, rcx=width_px, r8=KidxLodBucket* out_buckets) -> rax=buckets_scanned or err
-    kidx_lod_query:
+    // lod_query(rdi=KidxReader*, rsi=t0, rdx=t1, rcx=width_px, r8=KidxLodBucket* out_buckets) -> rax=buckets_scanned or err
+    lod_query:
         push rbx
         push rbp
         push r12
@@ -2160,10 +2160,10 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_pager_open ----
+    // ---- pager_open ----
     // Windowed KIDX pager: O(win_cap) bounded memory for arbitrarily large .kidx files.
-    // kidx_pager_open(rdi=KidxPager*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=win_buf, r8=win_cap) -> rax=KTR_OK or err
-    kidx_pager_open:
+    // pager_open(rdi=KidxPager*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=win_buf, r8=win_cap) -> rax=KTR_OK or err
+    pager_open:
         push rbx
         push r12
         push r13
@@ -2184,7 +2184,7 @@ if_arch x86_64
         mov qword [rbx + KidxPager.pages_loaded], 0
 
         mov rdi, r13
-        call qword [r12 + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
+        call qword [r12 + io.KtrIoVtable.size]  // advise:contract io.size
         test rax, rax
         js .kpo_io_err
         cmp rax, fmt.KidxHeader.SIZE
@@ -2196,7 +2196,7 @@ if_arch x86_64
         xor esi, esi
         mov rdx, rsp
         mov ecx, fmt.KidxHeader.SIZE
-        call qword [r12 + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [r12 + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, fmt.KidxHeader.SIZE
         jne .kpo_io_err
 
@@ -2267,9 +2267,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_pager_read ----
-    // kidx_pager_read(rdi=KidxPager*, rsi=file_off, rdx=len) -> rax=ptr inside win_buf, or 0 on error
-    kidx_pager_read:
+    // ---- pager_read ----
+    // pager_read(rdi=KidxPager*, rsi=file_off, rdx=len) -> rax=ptr inside win_buf, or 0 on error
+    pager_read:
         push rbx
         push r12
         push r13
@@ -2323,7 +2323,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, qword [rbx + KidxPager.win_buf]
         push rcx
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         pop rcx
         cmp rax, rcx
         jne .kpr_fail
@@ -2346,9 +2346,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_pager_seek_time ----
-    // kidx_pager_seek_time(rdi=KidxPager*, rsi=KtrReader*, rdx=source_id, rcx=target_tick, r8=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_pager_seek_time:
+    // ---- pager_seek_time ----
+    // pager_seek_time(rdi=KidxPager*, rsi=KtrReader*, rdx=source_id, rcx=target_tick, r8=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    pager_seek_time:
         push rbx
         push rbp
         push r12
@@ -2379,7 +2379,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.chunk_dir_off]
         mov rdi, rbx
         mov edx, fmt.KidxChunkEntry.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kpst_nf
         cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
@@ -2401,7 +2401,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.chunk_dir_off]
         mov rdi, rbx
         mov edx, fmt.KidxChunkEntry.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kpst_nf
         cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
@@ -2419,7 +2419,7 @@ if_arch x86_64
         mov rdi, rbp
         mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
         mov edx, fmt.KTR_COL_TICK
-        call rdr.ktr_reader_seek_chunk_u64
+        call rdr.seek_chunk_u64
         test rax, rax
         js .kpst_nx
         mov rdi, qword [rsp + 16]
@@ -2442,9 +2442,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_pager_seek_pos ----
-    // kidx_pager_seek_pos(rdi=KidxPager*, rsi=KtrReader*, rdx=source_id, rcx=target_seq, r8=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_pager_seek_pos:
+    // ---- pager_seek_pos ----
+    // pager_seek_pos(rdi=KidxPager*, rsi=KtrReader*, rdx=source_id, rcx=target_seq, r8=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    pager_seek_pos:
         push rbx
         push rbp
         push r12
@@ -2475,7 +2475,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.chunk_dir_off]
         mov rdi, rbx
         mov edx, fmt.KidxChunkEntry.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kpsp_nf
         cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
@@ -2497,7 +2497,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.chunk_dir_off]
         mov rdi, rbx
         mov edx, fmt.KidxChunkEntry.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kpsp_nf
         cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
@@ -2515,7 +2515,7 @@ if_arch x86_64
         mov rdi, rbp
         mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
         mov edx, fmt.KTR_COL_SEQ
-        call rdr.ktr_reader_seek_chunk_u64
+        call rdr.seek_chunk_u64
         test rax, rax
         js .kpsp_nx
         mov rdi, qword [rsp + 16]
@@ -2560,7 +2560,7 @@ if_arch x86_64
         mov qword [rsp + 40], r9        // out_event_64
 
         // Load chunk into KtrReader.scratch_buf in 1 read_at syscall
-        call rdr.ktr_reader_read_skip_table
+        call rdr.read_skip_table
         test rax, rax
         jle .scfn_fallback
         mov r10, qword [rsp + 0]
@@ -2643,7 +2643,7 @@ if_arch x86_64
         mov rdx, r13
         mov rcx, qword [rsp + 32]
         mov r8, qword [rsp + 64]        // filter_col_mask
-        call rdr.ktr_reader_decode_skip_block
+        call rdr.decode_skip_block
         test rax, rax
         jle .scfn_next_blk
         mov qword [rsp + 72], rax       // blk_cnt
@@ -2709,7 +2709,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 8]
         mov rdx, r13
         mov rcx, qword [rsp + 32]
-        call rdr.ktr_reader_decode_skip_block
+        call rdr.decode_skip_block
         test rax, rax
         js .scfn_nf
     .scfn_copy_out:
@@ -2759,7 +2759,7 @@ if_arch x86_64
         jnz .scfn_fb_rd
         mov r8d, 65536
     .scfn_fb_rd:
-        call rdr.ktr_reader_read_chunk_at
+        call rdr.read_chunk
         test rax, rax
         jle .scfn_nf
         mov qword [rsp + 72], rax
@@ -2872,7 +2872,7 @@ if_arch x86_64
         test rax, rax
         jz .sclw_nf
 
-        call rdr.ktr_reader_read_skip_table
+        call rdr.read_skip_table
         test rax, rax
         jle .sclw_fallback
         mov r10, qword [rsp + 0]
@@ -2944,7 +2944,7 @@ if_arch x86_64
         mov rdx, r13
         mov rcx, qword [rsp + 32]
         mov r8d, 0x2a3
-        call rdr.ktr_reader_decode_skip_block
+        call rdr.decode_skip_block
         test rax, rax
         jle .sclw_prev_blk
 
@@ -2993,7 +2993,7 @@ if_arch x86_64
         mov rdx, r13
         mov rcx, qword [rsp + 32]
         mov r8d, 0x55c
-        call rdr.ktr_reader_decode_skip_block
+        call rdr.decode_skip_block
         test rax, rax
         js .sclw_nf
 
@@ -3045,7 +3045,7 @@ if_arch x86_64
         jnz .sclw_fb_rd
         mov r8d, 65536
     .sclw_fb_rd:
-        call rdr.ktr_reader_read_chunk_at
+        call rdr.read_chunk
         test rax, rax
         jle .sclw_nf
         mov rcx, qword [rsp + 24]
@@ -3117,10 +3117,10 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_pager_find_next ----
-    // kidx_pager_find_next(rdi=KidxPager*, rsi=KtrReader*, rdx=KidxQuery*,
+    // ---- pager_find_next ----
+    // pager_find_next(rdi=KidxPager*, rsi=KtrReader*, rdx=KidxQuery*,
     //                      rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_pager_find_next:
+    pager_find_next:
         push rbx
         push rbp
         push r12
@@ -3147,7 +3147,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.chunk_dir_off]
         mov rdi, rbx
         mov edx, fmt.KidxChunkEntry.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kpfn_nf
         cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
@@ -3199,10 +3199,10 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ---- kidx_pager_last_write ----
-    // kidx_pager_last_write(rdi=KidxPager*, rsi=KtrReader*, rdx=KidxLastWriteReq*,
+    // ---- pager_last_write ----
+    // pager_last_write(rdi=KidxPager*, rsi=KtrReader*, rdx=KidxLastWriteReq*,
     //                       rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
-    kidx_pager_last_write:
+    pager_last_write:
         push rbx
         push rbp
         push r12
@@ -3264,7 +3264,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.addr_post_off]
         mov rdi, rbx
         mov edx, fmt.KidxPosting.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kplw_nf
         mov rcx, qword [rsp + 32]
@@ -3287,7 +3287,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.addr_post_off]
         mov rdi, rbx
         mov edx, fmt.KidxPosting.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kplw_nf
         mov rcx, qword [rsp + 32]
@@ -3343,7 +3343,7 @@ if_arch x86_64
         add rsi, qword [rbx + KidxPager.chunk_dir_off]
         mov rdi, rbx
         mov edx, fmt.KidxChunkEntry.SIZE
-        call kidx_pager_read
+        call pager_read
         test rax, rax
         jz .kplw_nf
         mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]

@@ -85,7 +85,7 @@ if_arch x86_64
         // Open output .ktr file
         mov rdi, r13
         mov esi, 1
-        call kio.ktr_linux_open
+        call kio.open
         test rax, rax
         js .qi_close_in
         mov qword [rsp + 128 + kio.KtrLinuxFile.fd], rax
@@ -110,7 +110,7 @@ if_arch x86_64
         mov qword [rsp + 0 + ktrw.KtrWriterCfg.session_id_hi], 0x0000000000000001
         lea rdi, [rsp + 144]
         lea rsi, [rsp + 0]
-        call ktrw.ktr_writer_init
+        call ktrw.init
         test rax, rax
         js .qi_close_both
 
@@ -222,14 +222,14 @@ if_arch x86_64
 
         lea rdi, [rsp + 144]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
         test rax, rax
         js .qi_close_both
         jmp .qi_loop
 
     .qi_eof:
         lea rdi, [rsp + 144]
-        call ktrw.ktr_writer_finish
+        call ktrw.finish
 
         mov r15, qword [rsp + 328]
         mov eax, dword [rsp + 336]
@@ -238,7 +238,7 @@ if_arch x86_64
         mov qword [r15 + QemuIngestStats.bytes_written], rax
 
         mov rdi, qword [rsp + 128 + kio.KtrLinuxFile.fd]
-        call kio.ktr_linux_close
+        call kio.close
         mov rdi, qword [rsp + 320]
         mov eax, sys.SYS_CLOSE
         syscall
@@ -247,7 +247,7 @@ if_arch x86_64
 
     .qi_close_both:
         mov rdi, qword [rsp + 128 + kio.KtrLinuxFile.fd]
-        call kio.ktr_linux_close
+        call kio.close
     .qi_close_in:
         mov rdi, qword [rsp + 320]
         mov eax, sys.SYS_CLOSE

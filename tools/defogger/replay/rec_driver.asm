@@ -928,7 +928,7 @@ if_arch x86_64
 
         // Allocate 2 MiB arena
         mov edi, 2097152
-        call kio.ktr_linux_mmap_anon
+        call kio.mmap_anon
         test rax, rax
         js .exit_fail
         mov qword [rel g_audit_cfg + aud.AuditCfg.work_buf], rax
@@ -1024,7 +1024,7 @@ if_arch x86_64
         cmp r12, 3
         jb .usage_exit
         mov edi, ctrl.CTRL_MIN_ARENA
-        call kio.ktr_linux_mmap_anon
+        call kio.mmap_anon
         test rax, rax
         js .exit_fail
         mov r15, rax                    // arena
@@ -1085,7 +1085,7 @@ if_arch x86_64
         cmp r12, 4
         jb .usage_exit
         mov edi, 1048576
-        call kio.ktr_linux_mmap_anon
+        call kio.mmap_anon
         test rax, rax
         js .exit_fail
         mov rdx, rax

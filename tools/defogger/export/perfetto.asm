@@ -803,7 +803,7 @@ if_arch x86_64
         mov rsi, rsp                    // KtrChunkHeader*
         mov rdx, qword [rsp + 96]       // ev_buf
         mov rcx, qword [rsp + 104]      // ev_cap
-        call rdr.ktr_reader_next_chunk
+        call rdr.next_chunk
         cmp rax, fmt.KTR_ERR_EOF
         je .ep_done
         test rax, rax
@@ -961,7 +961,7 @@ if_arch x86_64
         mov rsi, rsp
         mov rdx, qword [rsp + 352]
         mov rcx, qword [rsp + 360]
-        call rdr.ktr_reader_next_chunk
+        call rdr.next_chunk
         cmp rax, fmt.KTR_ERR_EOF
         je .ej_finish
         test rax, rax

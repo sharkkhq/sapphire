@@ -90,7 +90,7 @@ assert GpuImgDiffStats.SIZE == 32
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract gpuimg_bpp
+contract bytes_per_pixel
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -98,7 +98,7 @@ contract gpuimg_bpp
     stack_net 0
 end
 
-contract gpuimg_addr
+contract pixel_addr
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, r8..r11, flags
@@ -106,7 +106,7 @@ contract gpuimg_addr
     stack_net 0
 end
 
-contract gpuimg_f32_to_u8
+contract f32_to_u8
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, flags
@@ -114,7 +114,7 @@ contract gpuimg_f32_to_u8
     stack_net 0
 end
 
-contract gpuimg_f16_to_u8
+contract f16_to_u8
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rdi, flags
@@ -122,7 +122,7 @@ contract gpuimg_f16_to_u8
     stack_net 0
 end
 
-contract gpuimg_read_pixel
+contract read_pixel
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -130,7 +130,7 @@ contract gpuimg_read_pixel
     stack_net 0
 end
 
-contract gpuimg_decode_xrgb
+contract decode_xrgb
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -138,7 +138,7 @@ contract gpuimg_decode_xrgb
     stack_net 0
 end
 
-contract gpuimg_diff_surfaces
+contract diff_surfaces
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -146,7 +146,7 @@ contract gpuimg_diff_surfaces
     stack_net 0
 end
 
-contract gpuimg_find_last_writer
+contract find_last_writer
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -160,8 +160,8 @@ end
 
 region text, align=16
 
-// gpuimg_bpp(edi=format) -> eax=bytes per pixel (4 or 8)
-gpuimg_bpp:
+// bytes_per_pixel(edi=format) -> eax=bytes per pixel (4 or 8)
+bytes_per_pixel:
     cmp edi, GPUIMG_FMT_RGBA16F
     je .bpp8
     mov eax, 4
@@ -170,7 +170,7 @@ gpuimg_bpp:
     mov eax, 8
     ret
 
-// gpuimg_addr(rdi=GpuImgDesc*, esi=x, edx=y) -> rax=byte offset, or -1 if OOB / unsupported swizzle
+// pixel_addr(rdi=GpuImgDesc*, esi=x, edx=y) -> rax=byte offset, or -1 if OOB / unsupported swizzle
 // Implements exact Mesa GFX10.3 addrlib 2D equations:
 //   SW_LINEAR:    y * pitch + x * bpp
 //   SW_256B_S/D:  4Bpp 8x8 tile NIBBLE01[2] = [0,0, X0, X1, Y0, Y1, Y2, X2]
@@ -181,7 +181,7 @@ gpuimg_bpp:
 //   SW_64KB_S/D:  4Bpp 128x128: NIBBLE01[2] + NIBBLE2[3] (Y3,X3,Y4,X4) + (Y5,X5,Y6,X6)
 //                 8Bpp 128x64:  NIBBLE01[3/7] + NIBBLE2[4] (Y2,X3,Y3,X4) + (Y4,X5,Y5,X6)
 //   SW_64KB_Z_X:  SW_64KB_Z ^ ((pipe_xor & 0xff) << 8)
-gpuimg_addr:
+pixel_addr:
     test rdi, rdi
     jz .addr_fail
     cmp esi, dword [rdi + GpuImgDesc.width]
@@ -545,9 +545,9 @@ gpuimg_addr:
     ja .addr_fail
     ret
 
-// gpuimg_f32_to_u8(edi=IEEE-754 binary32 bits) -> eax=clamped u8 [0..255]
+// f32_to_u8(edi=IEEE-754 binary32 bits) -> eax=clamped u8 [0..255]
 // Pure integer IEEE-754 conversion (zero FP/XMM clobbers, NaN/neg -> 0, >=1.0 -> 255).
-gpuimg_f32_to_u8:
+f32_to_u8:
     test edi, 0x80000000
     jnz .f32_zero                   // negative -> 0
     mov ecx, edi
@@ -586,8 +586,8 @@ gpuimg_f32_to_u8:
 .f32_ret:
     ret
 
-// gpuimg_f16_to_u8(edi=IEEE-754 binary16 bits) -> eax=clamped u8 [0..255]
-gpuimg_f16_to_u8:
+// f16_to_u8(edi=IEEE-754 binary16 bits) -> eax=clamped u8 [0..255]
+f16_to_u8:
     test edi, 0x8000
     jnz .f16_zero
     mov ecx, edi
@@ -605,7 +605,7 @@ gpuimg_f16_to_u8:
     shl edx, 13
     mov edi, ecx
     or edi, edx
-    call gpuimg_f32_to_u8
+    call f32_to_u8
     ret
 .f16_inf_nan:
     test edx, edx
@@ -616,8 +616,8 @@ gpuimg_f16_to_u8:
     xor eax, eax
     ret
 
-// gpuimg_read_pixel(rdi=GpuImgDesc*, esi=x, edx=y, rcx=GpuPixelVal* out) -> eax=status
-gpuimg_read_pixel:
+// read_pixel(rdi=GpuImgDesc*, esi=x, edx=y, rcx=GpuPixelVal* out) -> eax=status
+read_pixel:
     frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .rp_bad
@@ -642,7 +642,7 @@ gpuimg_read_pixel:
         je .rp_oob
 
         // Compute byte offset via swizzle-aware addressing
-        call gpuimg_addr
+        call pixel_addr
         test rax, rax
         js .rp_oob
 
@@ -684,16 +684,16 @@ gpuimg_read_pixel:
         mov eax, dword [r13 + 4]
         mov dword [r12 + GpuPixelVal.raw_hi], eax
         movzx edi, word [r13 + 0]
-        call gpuimg_f16_to_u8
+        call f16_to_u8
         mov r14d, eax               // R
         movzx edi, word [r13 + 2]
-        call gpuimg_f16_to_u8
+        call f16_to_u8
         push rax                    // G
         movzx edi, word [r13 + 4]
-        call gpuimg_f16_to_u8
+        call f16_to_u8
         push rax                    // B
         movzx edi, word [r13 + 6]
-        call gpuimg_f16_to_u8
+        call f16_to_u8
         mov r9d, eax                // A
         pop r8                      // B
         pop rdx                     // G
@@ -702,7 +702,7 @@ gpuimg_read_pixel:
 
     .fmt_r32f:
         mov edi, eax
-        call gpuimg_f32_to_u8
+        call f32_to_u8
         mov ecx, eax                // R=G=B=gray
         mov edx, eax
         mov r8d, eax
@@ -753,10 +753,10 @@ gpuimg_read_pixel:
     end
     ret
 
-// gpuimg_decode_xrgb(rdi=GpuImgDesc*, rsi=u32* out_xrgb, edx=out_stride_px) -> eax=status
+// decode_xrgb(rdi=GpuImgDesc*, rsi=u32* out_xrgb, edx=out_stride_px) -> eax=status
 // Decodes entire surface into XRGB8888 buffer. For DCC-compressed surfaces, fills a distinct
 // diagonal purple hatch pattern and returns GPUIMG_ST_DCC_UNAVAIL (never fabricates image data).
-gpuimg_decode_xrgb:
+decode_xrgb:
     frame save rbx, r12, r13, r14, r15, locals(px: GpuPixelVal, stride: u32, w: u32, h: u32), align 16
         test rdi, rdi
         jz .dx_bad
@@ -868,7 +868,7 @@ gpuimg_decode_xrgb:
         mov esi, r14d
         mov edx, r13d
         lea rcx, [rsp + frame.px]
-        call gpuimg_read_pixel
+        call read_pixel
         mov eax, dword [rsp + frame.px + GpuPixelVal.xrgb]
         mov r15d, r13d
         imul r15d, [rsp + frame.stride]
@@ -919,9 +919,9 @@ gpuimg_decode_xrgb:
     end
     ret
 
-// gpuimg_diff_surfaces(rdi=GpuImgDesc* a, rsi=GpuImgDesc* b, rdx=u32* diff_xrgb nullable,
+// diff_surfaces(rdi=GpuImgDesc* a, rsi=GpuImgDesc* b, rdx=u32* diff_xrgb nullable,
 //                      ecx=stride_px, r8=GpuImgDiffStats* out) -> eax=status
-gpuimg_diff_surfaces:
+diff_surfaces:
     frame save rbx, r12, r13, r14, r15, locals(pa: GpuPixelVal, pb: GpuPixelVal, diff_buf: u64, stats: u64, stride: u32, w: u32, h: u32), align 16
         test rdi, rdi
         jz .df_bad
@@ -968,13 +968,13 @@ gpuimg_diff_surfaces:
         mov esi, r14d
         mov edx, r13d
         lea rcx, [rsp + frame.pa]
-        call gpuimg_read_pixel
+        call read_pixel
 
         mov rdi, r12
         mov esi, r14d
         mov edx, r13d
         lea rcx, [rsp + frame.pb]
-        call gpuimg_read_pixel
+        call read_pixel
 
         mov r15, [rsp + frame.stats]
         inc dword [r15 + GpuImgDiffStats.total_pixels]
@@ -1077,9 +1077,9 @@ gpuimg_diff_surfaces:
     end
     ret
 
-// gpuimg_find_last_writer(rdi=GpuImgDesc* snaps, esi=snap_cnt, edx=x, ecx=y, r8=GpuPixelVal* out) -> eax=draw_id (-1 if none)
+// find_last_writer(rdi=GpuImgDesc* snaps, esi=snap_cnt, edx=x, ecx=y, r8=GpuPixelVal* out) -> eax=draw_id (-1 if none)
 // Scans per-draw RT snapshots [0..snap_cnt-1] backward to find the exact last draw that modified (x, y).
-gpuimg_find_last_writer:
+find_last_writer:
     frame save rbx, r12, r13, r14, r15, locals(pcur: GpuPixelVal, pprev: GpuPixelVal, px: u32, py: u32, out_p: u64), align 16
         test rdi, rdi
         jz .lw_none
@@ -1102,7 +1102,7 @@ gpuimg_find_last_writer:
         mov esi, [rsp + frame.px]
         mov edx, [rsp + frame.py]
         lea rcx, [rsp + frame.pcur]
-        call gpuimg_read_pixel
+        call read_pixel
         test eax, eax
         jnz .lw_prev
 
@@ -1113,7 +1113,7 @@ gpuimg_find_last_writer:
         mov esi, [rsp + frame.px]
         mov edx, [rsp + frame.py]
         lea rcx, [rsp + frame.pprev]
-        call gpuimg_read_pixel
+        call read_pixel
         test eax, eax
         jnz .lw_prev
 
@@ -1134,7 +1134,7 @@ gpuimg_find_last_writer:
         mov esi, [rsp + frame.px]
         mov edx, [rsp + frame.py]
         lea rcx, [rsp + frame.pcur]
-        call gpuimg_read_pixel
+        call read_pixel
         test eax, eax
         jnz .lw_none
         xor r13d, r13d

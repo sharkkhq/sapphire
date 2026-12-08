@@ -19,77 +19,77 @@ end
 assert KtrLinuxFile.SIZE == 16
 
 if_arch x86_64
-    contract ktr_linux_open
+    contract open
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r10, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_close
+    contract close
         inputs    rdi
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_read_at
+    contract read_at
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 48
         stack_net 0
     end
-    contract ktr_linux_write_append
+    contract write_append
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 56
         stack_net 0
     end
-    contract ktr_linux_sync
+    contract sync
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdi, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_size
+    contract size
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_truncate
+    contract truncate
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdi, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_now_ns
+    contract now_ns
         inputs    none
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r11, flags
         stack_max 32
         stack_net 0
     end
-    contract ktr_linux_mmap_anon
+    contract mmap_anon
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_munmap
+    contract munmap
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract ktr_linux_unlink
+    contract unlink
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r11, flags
@@ -100,19 +100,19 @@ end
 
 region rodata, align=8
 ktr_linux_io_vtable:  // advise:vtable io.KtrIoVtable
-    qword ktr_linux_read_at
-    qword ktr_linux_write_append
-    qword ktr_linux_sync
-    qword ktr_linux_size
-    qword ktr_linux_truncate
+    qword read_at
+    qword write_append
+    qword sync
+    qword size
+    qword truncate
 end
 
 region text, align=16
 emit lfs.text
 
 if_arch x86_64
-    // ktr_linux_open(rdi=path_cstr, rsi=create_trunc: 1=O_RDWR|O_CREAT|O_TRUNC, 0=O_RDWR) -> rax=fd or -errno
-    ktr_linux_open:
+    // open(rdi=path_cstr, rsi=create_trunc: 1=O_RDWR|O_CREAT|O_TRUNC, 0=O_RDWR) -> rax=fd or -errno
+    open:
         mov edx, sys.O_RDWR
         test rsi, rsi
         jz .lo_do
@@ -123,12 +123,12 @@ if_arch x86_64
         mov ecx, 0x1a4                  // 0644
         jmp linux.openat
 
-    // ktr_linux_close(rdi=fd) -> rax=0 or -errno
-    ktr_linux_close:
+    // close(rdi=fd) -> rax=0 or -errno
+    close:
         jmp linux.close
 
-    // ktr_linux_read_at(rdi=KtrLinuxFile*, rsi=offset, rdx=buf, rcx=len) -> rax=bytes_read or -errno
-    ktr_linux_read_at:
+    // read_at(rdi=KtrLinuxFile*, rsi=offset, rdx=buf, rcx=len) -> rax=bytes_read or -errno
+    read_at:
         mov r8, qword [rdi + KtrLinuxFile.fd]
         mov r9, rsi                     // cur_off
         mov r10, rdx                    // cur_buf
@@ -168,8 +168,8 @@ if_arch x86_64
     .lr_err:
         ret
 
-    // ktr_linux_write_append(rdi=KtrLinuxFile*, rsi=buf, rdx=len) -> rax=bytes_written or -errno
-    ktr_linux_write_append:
+    // write_append(rdi=KtrLinuxFile*, rsi=buf, rdx=len) -> rax=bytes_written or -errno
+    write_append:
         push rbx
         mov rbx, rdi                    // KtrLinuxFile*
         mov r8, qword [rbx + KtrLinuxFile.fd]
@@ -213,29 +213,29 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_linux_sync(rdi=KtrLinuxFile*) -> rax=0 or -errno
-    ktr_linux_sync:
+    // sync(rdi=KtrLinuxFile*) -> rax=0 or -errno
+    sync:
         mov rdi, qword [rdi + KtrLinuxFile.fd]
         jmp lfs.fsync
 
-    // ktr_linux_size(rdi=KtrLinuxFile*) -> rax=file_size or -errno
-    ktr_linux_size:
+    // size(rdi=KtrLinuxFile*) -> rax=file_size or -errno
+    size:
         mov rdi, qword [rdi + KtrLinuxFile.fd]
         xor esi, esi
         mov edx, sys.SEEK_END
         jmp lfs.lseek
 
-    // ktr_linux_truncate(rdi=KtrLinuxFile*, rsi=new_size) -> rax=0 or -errno
+    // truncate(rdi=KtrLinuxFile*, rsi=new_size) -> rax=0 or -errno
     // (linux.ftruncate lives in linux.ipc, which not all trace/ drivers emit)
-    ktr_linux_truncate:
+    truncate:
         mov rdi, qword [rdi + KtrLinuxFile.fd]
         mov eax, sys.SYS_FTRUNCATE
         syscall
         ret
 
-    // ktr_linux_now_ns() -> rax=CLOCK_MONOTONIC nanoseconds
+    // now_ns() -> rax=CLOCK_MONOTONIC nanoseconds
     // (linux.clock_gettime lives in linux.ipc, which not all trace/ drivers emit)
-    ktr_linux_now_ns:
+    now_ns:
         sub rsp, 24
         mov edi, sys.CLOCK_MONOTONIC
         mov rsi, rsp
@@ -247,17 +247,17 @@ if_arch x86_64
         add rsp, 24
         ret
 
-    // ktr_linux_mmap_anon(rdi=len) -> rax=ptr or -errno
-    ktr_linux_mmap_anon:
+    // mmap_anon(rdi=len) -> rax=ptr or -errno
+    mmap_anon:
         mov esi, sys.PROT_READ | sys.PROT_WRITE
         jmp linux.mmap_anon
 
-    // ktr_linux_munmap(rdi=ptr, rsi=len) -> rax=0 or -errno
-    ktr_linux_munmap:
+    // munmap(rdi=ptr, rsi=len) -> rax=0 or -errno
+    munmap:
         jmp linux.munmap
 
-    // ktr_linux_unlink(rdi=path_cstr) -> rax=0 or -errno
-    ktr_linux_unlink:
+    // unlink(rdi=path_cstr) -> rax=0 or -errno
+    unlink:
         mov rsi, rdi
         mov rdi, sys.AT_FDCWD
         xor edx, edx

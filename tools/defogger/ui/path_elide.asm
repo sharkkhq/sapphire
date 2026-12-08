@@ -11,7 +11,7 @@ end
 bits 64
 
 // ---- Contracts ----
-contract ui_elide_path
+contract elide
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -19,7 +19,7 @@ contract ui_elide_path
     stack_net 0
 end
 
-contract ui_elide_path_line
+contract elide_line
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -29,11 +29,11 @@ end
 
 region text, align=16
 
-// ui_elide_path(rdi=dst, rsi=dst_cap, rdx=src, rcx=src_len, r8=max_cols) -> rax=out_bytes
+// elide(rdi=dst, rsi=dst_cap, rdx=src, rcx=src_len, r8=max_cols) -> rax=out_bytes
 // If rcx == -1 (0xFFFFFFFFFFFFFFFF), computes C-string length of src (up to 4096).
 // Preserves the rightmost '/dir/file.asm' components that fit in max_cols (display columns)
 // and dst_cap (bytes), prefixed with UTF-8 '…' (0xE2 0x80 0xA6, 1 display col).
-ui_elide_path:
+elide:
     push rbx
     push r12
     push r13
@@ -201,10 +201,10 @@ ui_elide_path:
     pop rbx
     ret
 
-// ui_elide_path_line(rdi=dst, rsi=dst_cap, rdx=path_ptr, rcx=path_len, r8=line_num, r9=max_cols) -> rax=out_bytes
+// elide_line(rdi=dst, rsi=dst_cap, rdx=path_ptr, rcx=path_len, r8=line_num, r9=max_cols) -> rax=out_bytes
 // Elides path_ptr from the left and appends ":<line_num>" (if line_num != 0),
 // strictly respecting both max_cols (display columns) and dst_cap (bytes).
-ui_elide_path_line:
+elide_line:
     push rbx
     push r12
     push r13
@@ -278,7 +278,7 @@ ui_elide_path_line:
     mov rcx, r15
     mov r8, rbx
     sub r8, r10
-    call ui_elide_path
+    call elide
 
     // Append suffix
     mov r10, qword [rsp + 32]

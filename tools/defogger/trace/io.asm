@@ -11,11 +11,11 @@
 //   truncate(rdi=ctx, rsi=new_size)                -> rax=0 or -errno (<0)
 
 struct KtrIoVtable
-    read_at:      u64  // advise:callback ktr_io_read_at
-    write_append: u64  // advise:callback ktr_io_write_append
-    sync:         u64  // advise:callback ktr_io_sync
-    size:         u64  // advise:callback ktr_io_size
-    truncate:     u64  // advise:callback ktr_io_truncate
+    read_at:      u64  // advise:callback read_at
+    write_append: u64  // advise:callback write_append
+    sync:         u64  // advise:callback sync
+    size:         u64  // advise:callback size
+    truncate:     u64  // advise:callback truncate
 end
 assert KtrIoVtable.SIZE == 40
 assert KtrIoVtable.read_at == 0
@@ -25,7 +25,7 @@ assert KtrIoVtable.size == 24
 assert KtrIoVtable.truncate == 32
 
 if_arch x86_64
-    contract ktr_io_read_at
+    contract read_at
         callback
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
@@ -33,7 +33,7 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
-    contract ktr_io_write_append
+    contract write_append
         callback
         inputs    rdi, rsi, rdx
         outputs   rax
@@ -41,7 +41,7 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
-    contract ktr_io_sync
+    contract sync
         callback
         inputs    rdi
         outputs   rax
@@ -49,7 +49,7 @@ if_arch x86_64
         stack_max 16
         stack_net 0
     end
-    contract ktr_io_size
+    contract size
         callback
         inputs    rdi
         outputs   rax
@@ -57,7 +57,7 @@ if_arch x86_64
         stack_max 16
         stack_net 0
     end
-    contract ktr_io_truncate
+    contract truncate
         callback
         inputs    rdi, rsi
         outputs   rax

@@ -456,7 +456,7 @@ blit_xrgb_scaled:
         mov edx, [rsp + frame.dy]
         dec edx
         mov r9d, COL_BORDER
-        call rast.rast_draw_rect
+        call rast.draw_rect
 
         xor r12d, r12d              // sy = 0
     .by_lp:
@@ -482,7 +482,7 @@ blit_xrgb_scaled:
         mov rdi, [rsp + frame.fb]
         mov ecx, r15d
         mov r8d, r15d
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         inc r13d
         jmp .bx_lp
@@ -514,7 +514,7 @@ blit_xrgb_scaled:
         mov r8d, 3
     .bc_go:
         mov r9d, COL_AMBER
-        call rast.rast_draw_rect
+        call rast.draw_rect
     .b_done:
     end
     ret
@@ -535,7 +535,7 @@ render_frame:
         mov ecx, [rsp + frame.win_w]
         mov r8d, [rsp + frame.win_h]
         mov r9d, COL_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // 2. Top status bar (y=0, h=24)
         mov rdi, rbx
@@ -544,7 +544,7 @@ render_frame:
         mov ecx, [rsp + frame.win_w]
         mov r8d, 24
         mov r9d, COL_BAR_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         lea rdi, [rsp + frame.line]
         xor esi, esi
@@ -665,13 +665,13 @@ render_frame:
         lea rcx, [rsp + frame.line]
         mov r8, rax
         mov r9, COL_CYAN | (COL_BAR_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // 3. Decode Surface A (and B + diff if diff_mode)
         lea rdi, [rel g_desc_a]
         lea rsi, [rel g_xrgb_a]
         mov edx, dword [rel g_desc_a + gimg.GpuImgDesc.width]
-        call gimg.gpuimg_decode_xrgb
+        call gimg.decode_xrgb
 
         mov r12d, dword [rel g_desc_a + gimg.GpuImgDesc.width]
         mov r13d, dword [rel g_desc_a + gimg.GpuImgDesc.height]
@@ -689,7 +689,7 @@ render_frame:
         lea rcx, [rel s_lbl_a]
         mov r8d, 9
         mov r9, COL_TEXT | (COL_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
 
         mov rdi, rbx
         lea rsi, [rel g_xrgb_a]
@@ -707,7 +707,7 @@ render_frame:
         lea rcx, [rel s_dcc_banner]
         mov r8d, 43
         mov r9, COL_PURPLE | (COL_BAR_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
         jmp .rf_timeline
 
     .rf_diff:
@@ -715,14 +715,14 @@ render_frame:
         lea rdi, [rel g_desc_b]
         lea rsi, [rel g_xrgb_b]
         mov edx, dword [rel g_desc_b + gimg.GpuImgDesc.width]
-        call gimg.gpuimg_decode_xrgb
+        call gimg.decode_xrgb
 
         lea rdi, [rel g_desc_a]
         lea rsi, [rel g_desc_b]
         lea rdx, [rel g_xrgb_d]
         mov ecx, dword [rel g_desc_a + gimg.GpuImgDesc.width]
         lea r8, [rel g_diff_stats]
-        call gimg.gpuimg_diff_surfaces
+        call gimg.diff_surfaces
 
         // Compute pane x spacing = width*zoom + 24
         mov r15d, dword [rel g_desc_a + gimg.GpuImgDesc.width]
@@ -736,7 +736,7 @@ render_frame:
         lea rcx, [rel s_lbl_a]
         mov r8d, 9
         mov r9, COL_TEXT | (COL_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
         mov rdi, rbx
         lea rsi, [rel g_xrgb_a]
         mov edx, 16
@@ -754,7 +754,7 @@ render_frame:
         lea rcx, [rel s_lbl_b]
         mov r8d, 9
         mov r9, COL_TEXT | (COL_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
         pop rax
         mov rdi, rbx
         lea rsi, [rel g_xrgb_b]
@@ -773,7 +773,7 @@ render_frame:
         lea rcx, [rel s_lbl_d]
         mov r8d, 12
         mov r9, COL_AMBER | (COL_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
         pop rax
         mov rdi, rbx
         lea rsi, [rel g_xrgb_d]
@@ -798,7 +798,7 @@ render_frame:
         mov ecx, [rsp + frame.win_w]
         mov r8d, 88
         mov r9d, COL_TL_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // Timeline header
         lea rdi, [rsp + frame.line]
@@ -818,7 +818,7 @@ render_frame:
         lea rcx, [rsp + frame.line]
         mov r8, rax
         mov r9, COL_AMBER | (COL_TL_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // Draw bars for draws 0..min(draw_cnt, 12)-1
         mov r13d, r12d
@@ -853,7 +853,7 @@ render_frame:
         mov r9d, COL_AMBER
     .tl_col_ok:
         mov rdi, rbx
-        call rast.rast_fill_rect
+        call rast.fill_rect
         inc r15d
         jmp .tl_bar_lp
 
@@ -916,7 +916,7 @@ render_frame:
         lea rcx, [rsp + frame.line]
         mov r8, rax
         mov r9, COL_TEXT | (COL_TL_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
 
     .rf_bottom:
         // 5. Bottom pixel inspector bar (h=24)
@@ -928,14 +928,14 @@ render_frame:
         mov ecx, [rsp + frame.win_w]
         mov r8d, 24
         mov r9d, COL_BAR_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
         // Read inspected pixel + optional last-writer attribution
         lea rdi, [rel g_desc_a]
         mov esi, dword [rel g_cur_x]
         mov edx, dword [rel g_cur_y]
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
 
         cmp dword [rel g_snap_cnt], 0
         je .bot_fmt
@@ -944,7 +944,7 @@ render_frame:
         mov edx, dword [rel g_cur_x]
         mov ecx, dword [rel g_cur_y]
         lea r8, [rsp + frame.px]
-        call gimg.gpuimg_find_last_writer
+        call gimg.find_last_writer
 
     .bot_fmt:
         lea rdi, [rsp + frame.line]
@@ -1064,7 +1064,7 @@ render_frame:
         lea rcx, [rsp + frame.line]
         mov r8, rax
         mov r9, COL_GREEN | (COL_BAR_BG << 32)
-        call rast.rast_draw_text
+        call rast.draw_text
     end
     ret
 
@@ -1091,7 +1091,7 @@ run_selftest:
         xor edx, edx
         mov r14d, 1
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         test eax, eax
         jnz .st_err
         cmp byte [rsp + frame.px + gimg.GpuPixelVal.r8], 0x20
@@ -1106,7 +1106,7 @@ run_selftest:
         xor esi, esi
         xor edx, edx
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         test eax, eax
         jnz .st_err
         cmp byte [rsp + frame.px + gimg.GpuPixelVal.r8], 0x80
@@ -1126,7 +1126,7 @@ run_selftest:
         xor esi, esi
         xor edx, edx
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         test eax, eax
         jnz .st_err
         cmp byte [rsp + frame.px + gimg.GpuPixelVal.r8], 255
@@ -1144,7 +1144,7 @@ run_selftest:
         xor esi, esi
         xor edx, edx
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         test eax, eax
         jnz .st_err
         cmp byte [rsp + frame.px + gimg.GpuPixelVal.r8], 127
@@ -1158,7 +1158,7 @@ run_selftest:
         xor esi, esi
         xor edx, edx
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         test eax, eax
         jnz .st_err
         cmp byte [rsp + frame.px + gimg.GpuPixelVal.r8], 255
@@ -1190,7 +1190,7 @@ run_selftest:
         lea rdi, [rsp + frame.d1]
         mov esi, r13d
         mov edx, r12d
-        call gimg.gpuimg_addr
+        call gimg.pixel_addr
         test rax, rax
         js .st_err
         shr rax, 2
@@ -1213,7 +1213,7 @@ run_selftest:
         xor esi, esi
         xor edx, edx
         lea rcx, [rsp + frame.px]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         cmp eax, gimg.GPUIMG_ST_DCC_UNAVAIL
         jne .st_err
         mov dword [rsp + frame.d1 + gimg.GpuImgDesc.dcc_en], 0
@@ -1248,7 +1248,7 @@ run_selftest:
         xor edx, edx
         mov ecx, 8
         lea r8, [rsp + frame.ds]
-        call gimg.gpuimg_diff_surfaces
+        call gimg.diff_surfaces
         cmp dword [rsp + frame.ds + gimg.GpuImgDiffStats.diff_pixels], 1
         jne .st_err
         cmp dword [rsp + frame.ds + gimg.GpuImgDiffStats.first_diff_x], 3
@@ -1269,7 +1269,7 @@ run_selftest:
         mov edx, 3
         xor ecx, ecx
         lea r8, [rsp + frame.px]
-        call gimg.gpuimg_find_last_writer
+        call gimg.find_last_writer
         cmp eax, 1
         jne .st_err
         cmp dword [rsp + frame.px + gimg.GpuPixelVal.last_draw_ev], gimg.GPUIMG_EV_EXACT
@@ -1842,7 +1842,7 @@ _start:
     mov edx, dword [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov ecx, dword [rel g_wl_win + gwl.GuiWlWindow.logical_h]
     mov r8d, dword [rel g_wl_win + gwl.GuiWlWindow.scale120]
-    call rast.rast_init
+    call rast.init
 
     lea rdi, [rel g_fb_view]
     call render_frame

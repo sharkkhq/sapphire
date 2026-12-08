@@ -390,7 +390,7 @@ cmp_files:
     mov rbx, rsi                    // path_b
 
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .cf_no
     mov qword [rsp + 0], rax        // fd_a
@@ -398,17 +398,17 @@ cmp_files:
 
     mov rdi, rbx
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .cf_close_a_no
     mov qword [rsp + 16], rax       // fd_b
     mov qword [rsp + 24], 0
 
     lea rdi, [rsp + 0]
-    call lio.ktr_linux_size
+    call lio.size
     mov r15, rax                    // size_a
     lea rdi, [rsp + 16]
-    call lio.ktr_linux_size
+    call lio.size
     cmp rax, r15
     jne .cf_close_both_no
     cmp r15, r14
@@ -418,7 +418,7 @@ cmp_files:
     xor esi, esi
     mov rdx, r12
     mov rcx, r15
-    call lio.ktr_linux_read_at
+    call lio.read_at
     cmp rax, r15
     jne .cf_close_both_no
 
@@ -426,7 +426,7 @@ cmp_files:
     xor esi, esi
     mov rdx, r13
     mov rcx, r15
-    call lio.ktr_linux_read_at
+    call lio.read_at
     cmp rax, r15
     jne .cf_close_both_no
 
@@ -436,18 +436,18 @@ cmp_files:
     call mem.eq
     push rax
     mov rdi, qword [rsp + 8]
-    call lio.ktr_linux_close
+    call lio.close
     mov rdi, qword [rsp + 24]
-    call lio.ktr_linux_close
+    call lio.close
     pop rax
     jmp .cf_ret
 
 .cf_close_both_no:
     mov rdi, qword [rsp + 16]
-    call lio.ktr_linux_close
+    call lio.close
 .cf_close_a_no:
     mov rdi, qword [rsp + 0]
-    call lio.ktr_linux_close
+    call lio.close
 .cf_no:
     xor eax, eax
 .cf_ret:
@@ -878,7 +878,7 @@ test_codecs:
 
 .tlz_bcol:
     // Measure COLUMNAR encode (10x 4096 events = 2621440 raw bytes)
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov r12, rax
     xor ebx, ebx
 .tlz_ce_lp:
@@ -894,12 +894,12 @@ test_codecs:
     inc ebx
     jmp .tlz_ce_lp
 .tlz_ce_dn:
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, r12
     mov qword [rsp + 16], rax       // col_enc_ns
 
     // Measure COLUMNAR decode (10x)
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov r12, rax
     xor ebx, ebx
 .tlz_cd_lp:
@@ -915,7 +915,7 @@ test_codecs:
     inc ebx
     jmp .tlz_cd_lp
 .tlz_cd_dn:
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, r12
     mov qword [rsp + 24], rax       // col_dec_ns
 
@@ -926,7 +926,7 @@ test_codecs:
     call print_u64
 
     // Measure LZ4 encode (10x)
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov r12, rax
     xor ebx, ebx
 .tlz_le_lp:
@@ -942,12 +942,12 @@ test_codecs:
     inc ebx
     jmp .tlz_le_lp
 .tlz_le_dn:
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, r12
     push rax                        // save lz4_enc_ns
 
     // Measure LZ4 decode (10x)
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov r12, rax
     xor ebx, ebx
 .tlz_ld_lp:
@@ -963,7 +963,7 @@ test_codecs:
     inc ebx
     jmp .tlz_ld_lp
 .tlz_ld_dn:
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, r12
     mov r12, rax                    // lz4_dec_ns
 
@@ -1126,7 +1126,7 @@ write_sample_trace:
     // [rsp+280]      = rng
 
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .wst_err
     mov qword [rsp + 192 + lio.KtrLinuxFile.fd], rax
@@ -1152,7 +1152,7 @@ write_sample_trace:
 
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 128]
-    call wr.ktr_writer_init
+    call wr.init
     test rax, rax
     js .wst_err
 
@@ -1170,7 +1170,7 @@ write_sample_trace:
     mov edx, 1
     lea rcx, [rsp + 208]
     mov r8d, ev.KtrClockCal.SIZE
-    call wr.ktr_writer_write_meta
+    call wr.write_metadata
     test rax, rax
     js .wst_err
 
@@ -1188,7 +1188,7 @@ write_sample_trace:
     mov edx, 1
     lea rcx, [rsp + 208]
     mov r8d, ev.KtrLossRecord.SIZE
-    call wr.ktr_writer_write_meta
+    call wr.write_metadata
     test rax, rax
     js .wst_err
 
@@ -1208,7 +1208,7 @@ write_sample_trace:
     call gen_event
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 208]
-    call wr.ktr_writer_append_event
+    call wr.append_event
     test rax, rax
     js .wst_err
     inc ebx
@@ -1228,17 +1228,17 @@ write_sample_trace:
     mov edx, 1
     lea rcx, [rsp + 208]
     mov r8d, ev.KtrSnapshotRegHdr.SIZE
-    call wr.ktr_writer_write_meta
+    call wr.write_metadata
     test rax, rax
     js .wst_err
 
     lea rdi, [rsp + 0]
-    call wr.ktr_writer_finish
+    call wr.finish
     test rax, rax
     js .wst_err
 
     mov rdi, qword [rsp + 192 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     xor eax, eax
     jmp .wst_ret
 .wst_err:
@@ -1296,7 +1296,7 @@ test_roundtrip_and_determinism:
     // Open trace_a and verify every single event matches fresh deterministic generation
     lea rdi, [rel g_path_a]
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .trt_fail4
     mov qword [rsp + 192 + lio.KtrLinuxFile.fd], rax
@@ -1307,7 +1307,7 @@ test_roundtrip_and_determinism:
     lea rdx, [rsp + 192]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .trt_fail5
 
@@ -1322,7 +1322,7 @@ test_roundtrip_and_determinism:
     lea rsi, [rsp + 96]
     mov rdx, qword [rel g_ev_a]
     mov ecx, 128
-    call rdr.ktr_reader_next_chunk
+    call rdr.next_chunk
     cmp rax, fmt.KTR_ERR_EOF
     je .trt_eof
     test rax, rax
@@ -1362,7 +1362,7 @@ test_roundtrip_and_determinism:
 
 .trt_eof:
     mov rdi, qword [rsp + 192 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     cmp rbx, 2000
     jne .trt_fail8
     cmp r12, 3
@@ -1443,7 +1443,7 @@ test_torn_tail:
 
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 128]
-    call wr.ktr_writer_init
+    call wr.init
     test rax, rax
     js .ttt_fail1
 
@@ -1468,7 +1468,7 @@ test_torn_tail:
     call gen_event
     lea rdi, [rsp + 0]
     mov rsi, qword [rel g_ev_a]
-    call wr.ktr_writer_append_event
+    call wr.append_event
     test rax, rax
     js .ttt_fail1
     inc ebx
@@ -1482,12 +1482,12 @@ test_torn_tail:
     lea rdx, [rsp + 192]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .ttt_fail2
     lea rdi, [rsp + 240]
     xor esi, esi
-    call rdr.ktr_reader_validate_and_recover
+    call rdr.validate_and_recover
     cmp rax, 3
     jne .ttt_fail3
     cmp rdx, r13
@@ -1516,13 +1516,13 @@ test_torn_tail:
     lea rdx, [rsp + 216]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .ttt_fail4
 
     lea rdi, [rsp + 240]
     mov esi, 1                      // do_truncate = 1
-    call rdr.ktr_reader_validate_and_recover
+    call rdr.validate_and_recover
     cmp rax, 2
     jne .ttt_fail5
     cmp rdx, r12
@@ -1588,7 +1588,7 @@ test_malformed:
     lea rdx, [rsp + 0]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     cmp rax, fmt.KTR_ERR_TRUNCATED
     jne .tm_fail1
 
@@ -1606,7 +1606,7 @@ test_malformed:
     lea rdx, [rsp + 0]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     cmp rax, fmt.KTR_ERR_BAD_MAGIC
     jne .tm_fail2
     xor byte [rbx + 0], 0xff
@@ -1618,7 +1618,7 @@ test_malformed:
     lea rdx, [rsp + 0]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     cmp rax, fmt.KTR_ERR_BAD_VERSION
     jne .tm_fail3
     mov word [rbx + fmt.KtrFileHeader.version_major], 1
@@ -1630,7 +1630,7 @@ test_malformed:
     lea rdx, [rsp + 0]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     cmp rax, fmt.KTR_ERR_BAD_CRC
     jne .tm_fail4
     xor byte [rbx + 24], 0x01
@@ -1647,13 +1647,13 @@ test_malformed:
     lea rdx, [rsp + 0]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .tm_fail5
     lea rdi, [rsp + 24]
     mov esi, 128
     xor edx, edx
-    call rdr.ktr_reader_validate_chunk_at
+    call rdr.validate_chunk
     cmp rax, fmt.KTR_ERR_BAD_CRC
     jne .tm_fail5
 
@@ -1663,7 +1663,7 @@ test_malformed:
     lea rdi, [rsp + 24]
     mov esi, 128
     xor edx, edx
-    call rdr.ktr_reader_validate_chunk_at
+    call rdr.validate_chunk
     cmp rax, fmt.KTR_ERR_BAD_CRC
     jne .tm_fail6
 
@@ -1728,7 +1728,7 @@ test_index_and_queries:
     // Open trace_a.ktr (2000 events + 3 metadata chunks from test 3)
     lea rdi, [rel g_path_a]
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .ti_fail1
     mov qword [rsp + 200 + lio.KtrLinuxFile.fd], rax
@@ -1739,14 +1739,14 @@ test_index_and_queries:
     lea rdx, [rsp + 200]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 1048576
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .ti_fail1
 
     // Build idx_a.kidx
     lea rdi, [rel g_path_c]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .ti_fail2
     mov qword [rsp + 216 + lio.KtrLinuxFile.fd], rax
@@ -1758,16 +1758,16 @@ test_index_and_queries:
     mov rcx, qword [rel g_work_buf]
     mov r8d, 16777216
     mov r9, qword [rel g_ev_b]
-    call idx.kidx_build
+    call idx.build
     test rax, rax
     js .ti_fail2
     mov rdi, qword [rsp + 216 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     // Build idx_b.kidx (second build to verify determinism)
     lea rdi, [rel g_path_d]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .ti_fail3
     mov qword [rsp + 216 + lio.KtrLinuxFile.fd], rax
@@ -1779,11 +1779,11 @@ test_index_and_queries:
     mov rcx, qword [rel g_work_buf]
     mov r8d, 16777216
     mov r9, qword [rel g_ev_b]
-    call idx.kidx_build
+    call idx.build
     test rax, rax
     js .ti_fail3
     mov rdi, qword [rsp + 216 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     // Assert idx_a.kidx == idx_b.kidx byte-for-byte
     lea rdi, [rel g_path_c]
@@ -1799,7 +1799,7 @@ test_index_and_queries:
     // Open idx_a.kidx into g_idx_mem
     lea rdi, [rel g_path_c]
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .ti_fail5
     mov qword [rsp + 216 + lio.KtrLinuxFile.fd], rax
@@ -1810,11 +1810,11 @@ test_index_and_queries:
     lea rdx, [rsp + 216]
     mov rcx, qword [rel g_idx_mem]
     mov r8d, 16777216
-    call idx.kidx_open
+    call idx.open
     test rax, rax
     js .ti_fail5
     mov rdi, qword [rsp + 216 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     // Generate the exact 2000 reference events into g_ev_a for brute-force oracle comparisons
     mov qword [rsp + 408], 1000
@@ -1846,7 +1846,7 @@ test_index_and_queries:
     mov rdx, r13
     mov ecx, 64
     mov r8, qword [rel g_work_buf]
-    call idx.kidx_lod_query
+    call idx.lod_query
     test rax, rax
     jle .ti_fail6
 
@@ -1926,7 +1926,7 @@ test_index_and_queries:
     mov rcx, r12
     mov r8, qword [rel g_ev_b]
     lea r9, [rsp + 232]
-    call idx.kidx_seek_pos
+    call idx.seek_pos
     test rax, rax
     js .ti_fail7
     // Read returned chunk and verify g_ev_b[pos.ev_idx].source_seq == r12
@@ -1938,7 +1938,7 @@ test_index_and_queries:
     xor edx, edx
     mov rcx, qword [rel g_ev_b]
     mov r8d, 4096
-    call rdr.ktr_reader_read_chunk_at
+    call rdr.read_chunk
     test rax, rax
     jle .ti_fail7
     mov rax, qword [rsp + 232 + idx.KidxPos.ev_idx]
@@ -1954,7 +1954,7 @@ test_index_and_queries:
     mov rcx, r13
     mov r8, qword [rel g_ev_b]
     lea r9, [rsp + 232]
-    call idx.kidx_seek_time
+    call idx.seek_time
     test rax, rax
     js .ti_fail8
     mov rax, qword [rsp + 232 + idx.KidxPos.chunk_id]
@@ -1965,7 +1965,7 @@ test_index_and_queries:
     xor edx, edx
     mov rcx, qword [rel g_ev_b]
     mov r8d, 4096
-    call rdr.ktr_reader_read_chunk_at
+    call rdr.read_chunk
     test rax, rax
     jle .ti_fail8
     mov rax, qword [rsp + 232 + idx.KidxPos.ev_idx]
@@ -1990,7 +1990,7 @@ test_index_and_queries:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 344]
     lea r9, [rsp + 232]
-    call idx.kidx_find_next
+    call idx.find_next
     test rax, rax
     js .ti_fail9
 
@@ -2010,7 +2010,7 @@ test_index_and_queries:
     cmp qword [rsp + 344 + ev.KtrEvent.source_seq], rcx
     jne .ti_fail9
 
-    // Find last EVT_SYSCALL using kidx_find_prev from (chunk=999, ev=999)
+    // Find last EVT_SYSCALL using find_prev from (chunk=999, ev=999)
     mov qword [rsp + 248 + idx.KidxQuery.start_chunk], 999
     mov qword [rsp + 248 + idx.KidxQuery.start_ev], 999
     lea rdi, [rsp + 96]
@@ -2019,7 +2019,7 @@ test_index_and_queries:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 344]
     lea r9, [rsp + 232]
-    call idx.kidx_find_prev
+    call idx.find_prev
     test rax, rax
     js .ti_fail10
 
@@ -2078,7 +2078,7 @@ test_index_and_queries:
     dec r14
     jmp .ti_lw_bf
 .ti_lw_bf_found:
-    // Query kidx_last_write with before_chunk = UINT64_MAX
+    // Query last_write with before_chunk = UINT64_MAX
     mov dword [rsp + 312 + idx.KidxLastWriteReq.addr_space], ev.ADDR_SPACE_CPU_VIRT
     mov dword [rsp + 312 + idx.KidxLastWriteReq.reserved], 0
     mov qword [rsp + 312 + idx.KidxLastWriteReq.target_addr], r13
@@ -2090,7 +2090,7 @@ test_index_and_queries:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 344]
     lea r9, [rsp + 232]
-    call idx.kidx_last_write
+    call idx.last_write
     test rax, rax
     js .ti_fail11
     cmp qword [rsp + 344 + ev.KtrEvent.source_seq], r14
@@ -2116,12 +2116,12 @@ test_index_and_queries:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 344]
     lea r9, [rsp + 232]
-    call idx.kidx_last_write
+    call idx.last_write
     cmp rax, fmt.KTR_ERR_NOT_FOUND
     jne .ti_fail12
 
     mov rdi, qword [rsp + 200 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     lea rdi, [rel s_pass_idx]
     call print_cstr
@@ -2221,7 +2221,7 @@ run_scale_bench:
     // Open scale.ktr
     lea rdi, [rel g_path_a]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .sb_fail1
     mov qword [rsp + 392 + lio.KtrLinuxFile.fd], rax
@@ -2245,12 +2245,12 @@ run_scale_bench:
     mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 4096
     mov dword [rsp + 128 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov qword [rsp + 504], rax
 
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 128]
-    call wr.ktr_writer_init
+    call wr.init
     test rax, rax
     js .sb_fail1
 
@@ -2270,7 +2270,7 @@ run_scale_bench:
     call gen_event
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 424]
-    call wr.ktr_writer_append_event
+    call wr.append_event
     test rax, rax
     js .sb_fail1
     inc rbx
@@ -2278,11 +2278,11 @@ run_scale_bench:
 
 .sb_wr_fin:
     lea rdi, [rsp + 0]
-    call wr.ktr_writer_finish
+    call wr.finish
     test rax, rax
     js .sb_fail1
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, qword [rsp + 504]
     test rax, rax
     jnz .sb_wns_ok
@@ -2298,19 +2298,19 @@ run_scale_bench:
     lea rdx, [rsp + 392]
     mov rcx, qword [rel g_scratch_buf]
     mov r8d, 2097152
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .sb_fail2
 
     lea rdi, [rel g_path_c]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .sb_fail3
     mov qword [rsp + 408 + lio.KtrLinuxFile.fd], rax
     mov qword [rsp + 408 + lio.KtrLinuxFile.write_pos], 0
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov qword [rsp + 504], rax
 
     lea rdi, [rsp + 192]
@@ -2319,16 +2319,16 @@ run_scale_bench:
     mov rcx, qword [rel g_work_buf]
     mov r8d, 536870912
     mov r9, qword [rel g_ev_b]
-    call idx.kidx_build
+    call idx.build
     test rax, rax
     js .sb_fail3
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, qword [rsp + 504]
     mov qword [rsp + 544], rax      // idx_ns
 
     lea rdi, [rsp + 408]
-    call lio.ktr_linux_size
+    call lio.size
     mov qword [rsp + 552], rax      // kidx_bytes
 
     // Open scale.kidx into g_idx_mem
@@ -2337,7 +2337,7 @@ run_scale_bench:
     lea rdx, [rsp + 408]
     mov rcx, qword [rel g_idx_mem]
     mov r8d, 536870912
-    call idx.kidx_open
+    call idx.open
     test rax, rax
     js .sb_fail4
 
@@ -2362,7 +2362,7 @@ run_scale_bench:
     div r14
     lea r15, [r13 + rdx]            // target_tick
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov rbp, rax
 
     lea rdi, [rsp + 288]
@@ -2371,11 +2371,11 @@ run_scale_bench:
     mov rcx, r15
     mov r8, qword [rel g_ev_b]
     lea r9, [rsp + 488]
-    call idx.kidx_seek_time
+    call idx.seek_time
     test rax, rax
     js .sb_fail5
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, rbp
     mov rdi, qword [rel g_work_buf]
     mov qword [rdi + rbx * 8], rax
@@ -2408,7 +2408,7 @@ run_scale_bench:
     xor edx, edx
     div rcx                         // rdx = target_seq
     mov rbp, rdx
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov qword [rsp + 504], rax
 
     lea rdi, [rsp + 288]
@@ -2417,11 +2417,11 @@ run_scale_bench:
     mov rcx, rbp
     mov r8, qword [rel g_ev_b]
     lea r9, [rsp + 488]
-    call idx.kidx_seek_pos
+    call idx.seek_pos
     test rax, rax
     js .sb_fail5
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, qword [rsp + 504]
     mov rdi, qword [rel g_work_buf]
     mov qword [rdi + rbx * 8], rax
@@ -2459,7 +2459,7 @@ run_scale_bench:
     div rcx
     mov qword [rsp + 616 + idx.KidxQuery.start_chunk], rdx
     mov qword [rsp + 616 + idx.KidxQuery.start_ev], 0
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov qword [rsp + 504], rax
 
     lea rdi, [rsp + 288]
@@ -2468,9 +2468,9 @@ run_scale_bench:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 424]
     lea r9, [rsp + 488]
-    call idx.kidx_find_next
+    call idx.find_next
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, qword [rsp + 504]
     mov rdi, qword [rel g_work_buf]
     mov qword [rdi + rbx * 8], rax
@@ -2507,7 +2507,7 @@ run_scale_bench:
     dec eax
     mov qword [rsp + 680 + idx.KidxLastWriteReq.before_chunk], rax
     mov qword [rsp + 680 + idx.KidxLastWriteReq.before_ev], 4096
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov qword [rsp + 504], rax
 
     lea rdi, [rsp + 288]
@@ -2516,9 +2516,9 @@ run_scale_bench:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 424]
     lea r9, [rsp + 488]
-    call idx.kidx_last_write
+    call idx.last_write
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, qword [rsp + 504]
     mov rdi, qword [rel g_work_buf]
     mov qword [rdi + rbx * 8], rax
@@ -2559,7 +2559,7 @@ run_scale_bench:
     lea r9, [rbp + r8]              // t1 = t0 + span/2
 
     push r9
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov qword [rsp + 512], rax      // save t_ns (note +8 offset? use rsp+504+8=512!)
     pop r9
 
@@ -2569,14 +2569,14 @@ run_scale_bench:
     mov ecx, 1024
     mov r8, qword [rel g_work_buf]
     add r8, 65536
-    call idx.kidx_lod_query
+    call idx.lod_query
     test rax, rax
     js .sb_fail6
     cmp rax, qword [rsp + 560]
     jbe .sb_lod_t
     mov qword [rsp + 560], rax
 .sb_lod_t:
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, qword [rsp + 504]
     mov rdi, qword [rel g_work_buf]
     mov qword [rdi + rbx * 8], rax
@@ -2725,7 +2725,7 @@ run_scale_bench:
     lea rdx, [rsp + 408]
     mov rcx, qword [rel g_work_buf]
     mov r8d, 8192
-    call idx.kidx_pager_open
+    call idx.pager_open
     test rax, rax
     js .sb_fail6
 
@@ -2745,7 +2745,7 @@ run_scale_bench:
     mov rcx, rbp
     mov r8, qword [rel g_ev_b]
     lea r9, [rsp + 488]
-    call idx.kidx_seek_time
+    call idx.seek_time
     test rax, rax
     js .sb_fail6
 
@@ -2754,7 +2754,7 @@ run_scale_bench:
     mov edx, 1
     mov rcx, rbp
     lea r8, [rsp + 848]
-    call idx.kidx_pager_seek_time
+    call idx.pager_seek_time
     test rax, rax
     js .sb_fail6
     mov rax, qword [rsp + 488 + idx.KidxPos.chunk_id]
@@ -2777,7 +2777,7 @@ run_scale_bench:
     mov rcx, rbp
     mov r8, qword [rel g_ev_b]
     lea r9, [rsp + 488]
-    call idx.kidx_seek_pos
+    call idx.seek_pos
     test rax, rax
     js .sb_fail6
 
@@ -2786,7 +2786,7 @@ run_scale_bench:
     mov edx, 1
     mov rcx, rbp
     lea r8, [rsp + 848]
-    call idx.kidx_pager_seek_pos
+    call idx.pager_seek_pos
     test rax, rax
     js .sb_fail6
     mov rax, qword [rsp + 488 + idx.KidxPos.chunk_id]
@@ -2816,7 +2816,7 @@ run_scale_bench:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 424]
     lea r9, [rsp + 488]
-    call idx.kidx_find_next
+    call idx.find_next
     mov rbp, rax
 
     lea rdi, [rsp + 712]
@@ -2825,7 +2825,7 @@ run_scale_bench:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 424]
     lea r9, [rsp + 848]
-    call idx.kidx_pager_find_next
+    call idx.pager_find_next
     cmp rax, rbp
     jne .sb_fail6
     test rax, rax
@@ -2857,7 +2857,7 @@ run_scale_bench:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 424]
     lea r9, [rsp + 488]
-    call idx.kidx_last_write
+    call idx.last_write
     mov rbp, rax
 
     lea rdi, [rsp + 712]
@@ -2866,7 +2866,7 @@ run_scale_bench:
     mov rcx, qword [rel g_ev_b]
     lea r8, [rsp + 424]
     lea r9, [rsp + 848]
-    call idx.kidx_pager_last_write
+    call idx.pager_last_write
     cmp rax, rbp
     jne .sb_fail6
     test rax, rax
@@ -2887,13 +2887,13 @@ run_scale_bench:
 
     // Close & unlink scale files
     mov rdi, qword [rsp + 392 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     mov rdi, qword [rsp + 408 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     lea rdi, [rel g_path_a]
-    call lio.ktr_linux_unlink
+    call lio.unlink
     lea rdi, [rel g_path_c]
-    call lio.ktr_linux_unlink
+    call lio.unlink
 
     add rsp, 928
     pop r15
@@ -2989,27 +2989,27 @@ _start:
 .args_done:
     // Allocate anonymous buffers via mmap
     mov edi, 2097152                // 2 MiB g_ev_a (up to 32768 events)
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_ev_a], rax
 
     mov edi, 2097152                // 2 MiB g_ev_b
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_ev_b], rax
 
     mov edi, 2097152                // 2 MiB g_enc_buf
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_enc_buf], rax
 
     mov edi, 2097152                // 2 MiB g_scratch_buf
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_scratch_buf], rax
 
     mov edi, 536870912              // 512 MiB g_work_buf (virtual; touched lazily for 1e8 bench)
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_work_buf], rax
 
     mov edi, 536870912              // 512 MiB g_idx_mem (loaded KIDX image)
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_idx_mem], rax
 
     // Run full test suite

@@ -44,7 +44,7 @@ end
 assert ViewRenderCtx.SIZE == 88
 
 // ---- Contracts ----
-contract wid_fmt_u64
+contract fmt_u64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, r9, flags
@@ -52,7 +52,7 @@ contract wid_fmt_u64
     stack_net 0
 end
 
-contract wid_fmt_hex64
+contract fmt_hex64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8, flags
@@ -60,7 +60,7 @@ contract wid_fmt_hex64
     stack_net 0
 end
 
-contract wid_fmt_hex8
+contract fmt_hex8
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, flags
@@ -68,7 +68,7 @@ contract wid_fmt_hex8
     stack_net 0
 end
 
-contract wid_draw_box
+contract draw_box
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -76,7 +76,7 @@ contract wid_draw_box
     stack_net 0
 end
 
-contract wid_render_source
+contract render_source
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -84,7 +84,7 @@ contract wid_render_source
     stack_net 0
 end
 
-contract wid_render_regs
+contract render_regs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -92,7 +92,7 @@ contract wid_render_regs
     stack_net 0
 end
 
-contract wid_render_mem
+contract render_mem
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -100,7 +100,7 @@ contract wid_render_mem
     stack_net 0
 end
 
-contract wid_render_packets
+contract render_packets
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -108,7 +108,7 @@ contract wid_render_packets
     stack_net 0
 end
 
-contract wid_render_timeline
+contract render_timeline
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -116,7 +116,7 @@ contract wid_render_timeline
     stack_net 0
 end
 
-contract wid_render_events
+contract render_events
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -124,7 +124,7 @@ contract wid_render_events
     stack_net 0
 end
 
-contract wid_render_counters
+contract render_counters
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -132,7 +132,7 @@ contract wid_render_counters
     stack_net 0
 end
 
-contract wid_render_contract
+contract render_contract
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -228,8 +228,8 @@ end
 
 region text, align=16
 
-// wid_fmt_u64(rdi=buf, rsi=val) -> rax=len (1..20)
-wid_fmt_u64:
+// fmt_u64(rdi=buf, rsi=val) -> rax=len (1..20)
+fmt_u64:
     sub rsp, 24
     mov rax, rsi
     xor ecx, ecx
@@ -256,8 +256,8 @@ wid_fmt_u64:
     add rsp, 24
     ret
 
-// wid_fmt_hex64(rdi=buf, rsi=val) -> rax=18
-wid_fmt_hex64:
+// fmt_hex64(rdi=buf, rsi=val) -> rax=18
+fmt_hex64:
     mov byte [rdi + 0], '0'
     mov byte [rdi + 1], 'x'
     lea r8, [rel wid_hex_chars]
@@ -274,8 +274,8 @@ wid_fmt_hex64:
     mov eax, 18
     ret
 
-// wid_fmt_hex8(rdi=buf, rsi=val)
-wid_fmt_hex8:
+// fmt_hex8(rdi=buf, rsi=val)
+fmt_hex8:
     lea rcx, [rel wid_hex_chars]
     mov eax, esi
     shr eax, 4
@@ -288,8 +288,8 @@ wid_fmt_hex8:
     mov byte [rdi + 1], al
     ret
 
-// wid_draw_box(rdi=TermGrid*, rsi=Rect*, rdx=title_ptr, rcx=title_len, r8=active)
-wid_draw_box:
+// draw_box(rdi=TermGrid*, rsi=Rect*, rdx=title_ptr, rcx=title_len, r8=active)
+draw_box:
     push rbx
     push rbp
     push r12
@@ -482,8 +482,8 @@ wid_draw_box:
 // ============================================================================
 // VIEW 0: Source + Provenance-Linked Disassembly (x86 + A64)
 // ============================================================================
-// wid_render_source(rdi=grid, rsi=vtable, rdx=model_ctx, rcx=Rect*, r8=ViewRenderCtx*)
-wid_render_source:
+// render_source(rdi=grid, rsi=vtable, rdx=model_ctx, rcx=Rect*, r8=ViewRenderCtx*)
+render_source:
     push rbx
     push rbp
     push r12
@@ -504,7 +504,7 @@ wid_render_source:
     lea rdx, [rel s_vt_source]
     mov ecx, S_VT_SOURCE_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -593,7 +593,7 @@ wid_render_source:
     // Format address (low 32 or full 64 hex) into [rsp+320]
     lea rdi, [rsp + 320]
     mov rsi, qword [rsp + 64 + mdl.UiSourceRow.addr]
-    call wid_fmt_hex64
+    call fmt_hex64
     // Emit address at x+2 (use last 10 chars "0x00401000" to keep compact)
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
@@ -664,14 +664,14 @@ wid_render_source:
     lea rdx, [rsp + 64 + mdl.UiSourceRow.file_name]
     mov r8d, dword [rsp + 64 + mdl.UiSourceRow.file_line]
     mov r9, rax
-    call pe.ui_elide_path_line
+    call pe.elide_line
     add eax, 1
     jmp .wrs_prov_sp
 .wrs_short_prov:
     mov byte [rdi + 1], 'L'
     lea rdi, [rsp + 322]
     mov esi, dword [rsp + 64 + mdl.UiSourceRow.file_line]
-    call wid_fmt_u64
+    call fmt_u64
     add eax, 2
 .wrs_prov_sp:
     mov byte [rsp + 320 + rax], ' '
@@ -725,7 +725,7 @@ wid_render_source:
 // ============================================================================
 // VIEW 1: Registers (change highlighting + SIMD lane formats + unknown badge)
 // ============================================================================
-wid_render_regs:
+render_regs:
     push rbx
     push r12
     push r13
@@ -744,7 +744,7 @@ wid_render_regs:
     lea rdx, [rel s_vt_regs]
     mov ecx, S_VT_REGS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -890,7 +890,7 @@ wid_render_regs:
 // ============================================================================
 // VIEW 2: Memory (hex/ASCII/u32/u64 + address spaces + distinct unknown bytes)
 // ============================================================================
-wid_render_mem:
+render_mem:
     push rbx
     push rbp
     push r12
@@ -911,7 +911,7 @@ wid_render_mem:
     lea rdx, [rel s_vt_mem]
     mov ecx, S_VT_MEM_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -997,7 +997,7 @@ wid_render_mem:
     // Format address
     lea rdi, [rsp + 128]
     mov rsi, qword [rsp + 64 + mdl.UiMemRow.addr]
-    call wid_fmt_hex64
+    call fmt_hex64
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
     add eax, r12d
@@ -1021,7 +1021,7 @@ wid_render_mem:
     jae .wrm_ascii
     mov ebp, r13d
     imul ebp, 3
-    add ebp, 11                     // col offset (callee-saved across wid_fmt_hex8)
+    add ebp, 11                     // col offset (callee-saved across fmt_hex8)
     lea ecx, [ebp + 2]
     cmp ecx, dword [rsp + 48]
     ja .wrm_next_row
@@ -1030,7 +1030,7 @@ wid_render_mem:
     jnc .wrm_b_unk
     lea rdi, [rsp + 128]
     movzx esi, byte [rsp + 64 + mdl.UiMemRow.data + r13]
-    call wid_fmt_hex8
+    call fmt_hex8
     mov r8d, term.COL_FG
     xor r15d, r15d
     jmp .wrm_b_put
@@ -1113,7 +1113,7 @@ wid_render_mem:
 // ============================================================================
 // VIEW 3: Packet Inspector (KHD/PM4 symbolic/bitfield/raw/proto + nested IB)
 // ============================================================================
-wid_render_packets:
+render_packets:
     push rbx
     push r12
     push r13
@@ -1131,7 +1131,7 @@ wid_render_packets:
     lea rdx, [rel s_vt_pkts]
     mov ecx, S_VT_PKTS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -1245,7 +1245,7 @@ wid_render_packets:
 // ============================================================================
 // VIEW 4: Timeline (KTR LOD query per pixel column across tracks + cursor)
 // ============================================================================
-wid_render_timeline:
+render_timeline:
     push rbx
     push rbp
     push r12
@@ -1266,7 +1266,7 @@ wid_render_timeline:
     lea rdx, [rel s_vt_tl]
     mov ecx, S_VT_TL_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -1333,7 +1333,7 @@ wid_render_timeline:
     lea rdi, [rsp + 74]
     mov r8, qword [rsp + 32]
     mov rsi, qword [r8 + ViewRenderCtx.tl_t0]
-    call wid_fmt_u64
+    call fmt_u64
     lea r12, [rax + 2]
     mov byte [rsp + 72 + r12], ' '
     mov byte [rsp + 72 + r12 + 1], '@'
@@ -1342,7 +1342,7 @@ wid_render_timeline:
     mov r8, qword [rsp + 32]
     mov r9, qword [r8 + ViewRenderCtx.cursor]
     mov rsi, qword [r9 + mdl.UiCursor.cursor_time]
-    call wid_fmt_u64
+    call fmt_u64
     add r12, rax
     mov byte [rsp + 72 + r12], ' '
     mov byte [rsp + 72 + r12 + 1], '-'
@@ -1350,7 +1350,7 @@ wid_render_timeline:
     lea rdi, [rsp + 72 + r12]
     mov r8, qword [rsp + 32]
     mov rsi, qword [r8 + ViewRenderCtx.tl_t1]
-    call wid_fmt_u64
+    call fmt_u64
     add r12, rax
 
     mov rdi, qword [rsp + 0]
@@ -1497,7 +1497,7 @@ wid_render_timeline:
 // ============================================================================
 // VIEW 5: Event List (virtual scroll over billions of events via seek/cache)
 // ============================================================================
-wid_render_events:
+render_events:
     push rbx
     push r12
     push r13
@@ -1517,7 +1517,7 @@ wid_render_events:
     lea rdx, [rel s_vt_events]
     mov ecx, S_VT_EVENTS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -1581,11 +1581,11 @@ wid_render_events:
     // Col 0: seq
     mov rdi, r14
     mov rsi, qword [rsp + 64 + ev.KtrEvent.source_seq]
-    call wid_fmt_u64
+    call fmt_u64
     // Col 9: tick
     lea rdi, [r14 + 9]
     mov rsi, qword [rsp + 64 + ev.KtrEvent.local_tick]
-    call wid_fmt_u64
+    call fmt_u64
     // Col 20: kind (4 chars)
     movzx eax, word [rsp + 64 + ev.KtrEvent.kind]
     cmp eax, ev.EVT_KIND_MAX
@@ -1598,19 +1598,19 @@ wid_render_events:
     // Col 25: actor
     lea rdi, [r14 + 25]
     mov esi, dword [rsp + 64 + ev.KtrEvent.actor_id]
-    call wid_fmt_u64
+    call fmt_u64
     // Col 29: pc (hex)
     lea rdi, [r14 + 29]
     mov rsi, qword [rsp + 64 + ev.KtrEvent.pc]
-    call wid_fmt_hex64
+    call fmt_hex64
     // Col 48: addr (hex)
     lea rdi, [r14 + 48]
     mov rsi, qword [rsp + 64 + ev.KtrEvent.addr]
-    call wid_fmt_hex64
+    call fmt_hex64
     // Col 67: value (hex)
     lea rdi, [r14 + 67]
     mov rsi, qword [rsp + 64 + ev.KtrEvent.value]
-    call wid_fmt_hex64
+    call fmt_hex64
 
     // Selected row highlight
     mov r13d, term.COL_BG
@@ -1654,7 +1654,7 @@ wid_render_events:
 // ============================================================================
 // VIEW 6: Counters (sparklines from LOD buckets + min/max/cur)
 // ============================================================================
-wid_render_counters:
+render_counters:
     push rbx
     push rbp
     push r12
@@ -1672,7 +1672,7 @@ wid_render_counters:
     lea rdx, [rel s_vt_counters]
     mov ecx, S_VT_COUNTERS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -1804,7 +1804,7 @@ wid_render_counters:
     // Print peak value on right
     lea rdi, [rsp + 72]
     mov rsi, qword [rsp + 64]
-    call wid_fmt_u64
+    call fmt_u64
     mov ecx, eax
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
@@ -1838,7 +1838,7 @@ wid_render_counters:
 // ============================================================================
 // VIEW 7: Contract Panel (.defogger contract of current function + check status)
 // ============================================================================
-wid_render_contract:
+render_contract:
     push rbx
     push r12
     push r13
@@ -1856,7 +1856,7 @@ wid_render_contract:
     lea rdx, [rel s_vt_contract]
     mov ecx, S_VT_CONTRACT_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
-    call wid_draw_box
+    call draw_box
 
     mov rcx, qword [rsp + 24]
     mov eax, dword [rcx + Rect.w]
@@ -2000,7 +2000,7 @@ wid_render_contract:
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.in_gp]
-    call wid_fmt_hex64
+    call fmt_hex64
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
     add eax, 2
@@ -2038,7 +2038,7 @@ wid_render_contract:
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.out_gp]
-    call wid_fmt_hex64
+    call fmt_hex64
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
     add eax, 3
@@ -2076,7 +2076,7 @@ wid_render_contract:
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.clob_gp]
-    call wid_fmt_hex64
+    call fmt_hex64
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
     add eax, 4
@@ -2114,7 +2114,7 @@ wid_render_contract:
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.stack_max]
-    call wid_fmt_u64
+    call fmt_u64
     mov ecx, eax
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]

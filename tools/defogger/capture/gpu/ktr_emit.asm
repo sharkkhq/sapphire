@@ -128,7 +128,7 @@ if_arch x86_64
 
         mov rdi, r12
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         jmp .eq_ret
     .eq_ok:
         xor eax, eax
@@ -185,7 +185,7 @@ if_arch x86_64
 
         mov rdi, r12
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         test rax, rax
         jnz .es_ret
 
@@ -214,7 +214,7 @@ if_arch x86_64
 
         mov rdi, r12
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         jmp .es_ret
     .es_ok:
         xor eax, eax
@@ -272,7 +272,7 @@ if_arch x86_64
 
         mov rdi, r12
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         test rax, rax
         jnz .ei_ret
 
@@ -285,7 +285,7 @@ if_arch x86_64
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov ecx, dword [r13 + gst.GpuIbRef.pool_off]
         add rcx, qword [rbx + gst.GpuCapSession.ib_pool_ptr]
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         jmp .ei_ret
     .ei_ok:
         xor eax, eax
@@ -326,7 +326,7 @@ if_arch x86_64
 
         mov rdi, r12
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         jmp .esy_ret
     .esy_ok:
         xor eax, eax
@@ -373,7 +373,7 @@ if_arch x86_64
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov rcx, rsp
         mov r8d, ev.KtrClockCal.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         test rax, rax
         jnz .ec_ret
 
@@ -400,7 +400,7 @@ if_arch x86_64
 
         mov rsi, rdi
         mov rdi, r12
-        call wr.ktr_writer_append_event
+        call wr.append_event
         jmp .ec_ret
     .ec_ok:
         xor eax, eax
@@ -445,7 +445,7 @@ if_arch x86_64
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov rcx, rsp
         mov r8d, rsch.KgrpBlobHdr.SIZE + rsch.KgrpDeviceRec.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         jmp .kd_ret
     .kd_ok:
         xor eax, eax
@@ -484,7 +484,7 @@ if_arch x86_64
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov rcx, rsp
         mov r8d, rsch.KgrpBlobHdr.SIZE + rsch.KgrpBoRec.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         jmp .kb_ret
     .kb_ok:
         xor eax, eax
@@ -524,7 +524,7 @@ if_arch x86_64
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov rcx, rsp
         mov r8d, rsch.KgrpBlobHdr.SIZE + rsch.KgrpVaRec.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         jmp .kv_ret
     .kv_ok:
         xor eax, eax
@@ -596,7 +596,7 @@ if_arch x86_64
         mov esi, kfmt.KTR_CHUNK_BLOB
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov rcx, rsp
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         jmp .ki_ret
     .ki_ok:
         xor eax, eax
@@ -662,7 +662,7 @@ if_arch x86_64
         mov esi, kfmt.KTR_CHUNK_BLOB
         mov edx, dabi.GPU_KTR_SOURCE_ID
         mov rcx, rsp
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         jmp .ks_ret
     .ks_ok:
         xor eax, eax

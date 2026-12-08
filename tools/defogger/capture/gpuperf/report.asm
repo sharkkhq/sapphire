@@ -552,7 +552,7 @@ gpuperf_report_ktr:
 
     mov rdi, r12
     xor esi, esi                    // read-only
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .rk_err
     mov qword [rsp + 96 + lio.KtrLinuxFile.fd], rax
@@ -563,7 +563,7 @@ gpuperf_report_ktr:
     lea rdx, [rsp + 96]
     mov rcx, r13
     mov r8d, 16384
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     jnz .rk_close_err
 
@@ -572,7 +572,7 @@ gpuperf_report_ktr:
     lea rsi, [rsp + 352]
     lea rdx, [r13 + 16384]
     mov ecx, 256
-    call rdr.ktr_reader_next_chunk
+    call rdr.next_chunk
     cmp rax, kfmt.KTR_ERR_EOF
     je .rk_eof
     test rax, rax
@@ -625,7 +625,7 @@ gpuperf_report_ktr:
 
 .rk_eof:
     mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     lea rdi, [rel s_ktr_hdr]
     call io.write_cstr
@@ -677,7 +677,7 @@ gpuperf_report_ktr:
     ret
 .rk_close_err:
     mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 .rk_err:
     mov rax, -1
     add rsp, 512
@@ -928,7 +928,7 @@ gpuperf_export_perfetto:
     // 4. Open KTR file and stream chunks into Perfetto TracePackets
     mov rdi, qword [rsp + 224]
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .epf_err
     mov qword [rsp + 96 + lio.KtrLinuxFile.fd], rax
@@ -939,7 +939,7 @@ gpuperf_export_perfetto:
     lea rdx, [rsp + 96]
     mov rcx, qword [rsp + 232]
     mov r8d, 16384
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     jnz .epf_close_err
 
@@ -949,7 +949,7 @@ gpuperf_export_perfetto:
     mov rdx, qword [rsp + 232]
     add rdx, 16384
     mov ecx, 256
-    call rdr.ktr_reader_next_chunk
+    call rdr.next_chunk
     cmp rax, kfmt.KTR_ERR_EOF
     je .epf_ok_close
     test rax, rax
@@ -1037,7 +1037,7 @@ gpuperf_export_perfetto:
 
 .epf_ok_close:
     mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     xor eax, eax
     add rsp, 256
     pop rbp
@@ -1049,7 +1049,7 @@ gpuperf_export_perfetto:
     ret
 .epf_close_err:
     mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 .epf_err:
     mov rax, -1
     add rsp, 256

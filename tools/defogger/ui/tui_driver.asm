@@ -270,7 +270,7 @@ print_u64:
     sub rsp, 32
     mov rsi, rdi
     mov rdi, rsp
-    call wid.wid_fmt_u64
+    call wid.fmt_u64
     mov edx, eax
     mov edi, sys.STDOUT
     mov rsi, rsp
@@ -307,7 +307,7 @@ load_entire_file:
 
     // mmap_anon(file_size + 4096)
     lea rdi, [r13 + 4096]
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     test rax, rax
     js .lef_close_fail
     mov r14, rax                    // buf
@@ -401,7 +401,7 @@ run_bench:
     call term.term_grid_resize
     mov rdi, rbx
     mov esi, tui.LAYOUT_SINGLE
-    call tui.tui_set_layout
+    call tui.set_layout
 
     // ---- Benchmark each of the 8 views (frame build + diff) ----
     xor r13d, r13d                  // view_id = 0..7
@@ -414,7 +414,7 @@ run_bench:
     mov r14d, 3
 .rb_vwarm:
     mov rdi, rbx
-    call tui.tui_render_frame
+    call tui.render_frame
     mov rdi, qword [rbx + tui.TuiApp.grid]
     mov rsi, r12
     mov edx, OUT_BUF_CAP
@@ -430,15 +430,15 @@ run_bench:
     // Mark full redraw every iter to measure worst-case diff + build
     mov rax, qword [rbx + tui.TuiApp.grid]
     mov dword [rax + term.TermGrid.full_redraw], 1
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov r15, rax
     mov rdi, rbx
-    call tui.tui_render_frame
+    call tui.render_frame
     mov rdi, qword [rbx + tui.TuiApp.grid]
     mov rsi, r12
     mov edx, OUT_BUF_CAP
     call term.term_diff_flush
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, r15
     mov qword [rsp + r14*8], rax
     inc r14d
@@ -483,10 +483,10 @@ run_bench:
 .rb_nav:
     mov rdi, rbx
     mov esi, tui.LAYOUT_OVERVIEW
-    call tui.tui_set_layout
+    call tui.set_layout
     // Warmup overview
     mov rdi, rbx
-    call tui.tui_render_frame
+    call tui.render_frame
     mov rdi, qword [rbx + tui.TuiApp.grid]
     mov rsi, r12
     mov edx, OUT_BUF_CAP
@@ -502,7 +502,7 @@ run_bench:
 .rb_niter:
     cmp r14d, BENCH_ITERS
     jae .rb_nstat
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     mov r15, rax
 
     // Zero KeyEvent at [rsp+800]
@@ -556,17 +556,17 @@ run_bench:
     mov dword [rsp + 800 + term.KeyEvent.code], eax
     mov rdi, rbx
     lea rsi, [rsp + 800]
-    call tui.tui_handle_key
+    call tui.handle_key
 
 .rb_n_render:
     mov rdi, rbx
-    call tui.tui_render_frame
+    call tui.render_frame
     mov rdi, qword [rbx + tui.TuiApp.grid]
     mov rsi, r12
     mov edx, OUT_BUF_CAP
     call term.term_diff_flush
 
-    call lio.ktr_linux_now_ns
+    call lio.now_ns
     sub rax, r15
     mov qword [rsp + r14*8], rax
     inc r14d
@@ -649,19 +649,19 @@ run_gen_ktr:
 
     // Allocate buffers: ev_buf (1 MiB = 16384 events), enc_buf (2 MiB), work_buf (64 MiB for up to 1e8 events!)
     mov edi, 1048576
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rsp + 408], rax
     mov edi, 2097152
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rsp + 416], rax
     mov edi, 67108864
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rsp + 424], rax
 
     // Open KTR file for create+trunc
     mov rdi, qword [rsp + 384]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .gk_err
     mov qword [rsp + 256 + lio.KtrLinuxFile.fd], rax
@@ -686,7 +686,7 @@ run_gen_ktr:
 
     mov rdi, rsp
     lea rsi, [rsp + 128]
-    call wr.ktr_writer_init
+    call wr.init
     test rax, rax
     js .gk_err
 
@@ -763,7 +763,7 @@ run_gen_ktr:
 
     mov rdi, rsp
     lea rsi, [rsp + 192]
-    call wr.ktr_writer_append_event
+    call wr.append_event
     test rax, rax
     js .gk_err
 
@@ -772,7 +772,7 @@ run_gen_ktr:
 
 .gk_finish:
     mov rdi, rsp
-    call wr.ktr_writer_finish
+    call wr.finish
     test rax, rax
     js .gk_err
 
@@ -782,14 +782,14 @@ run_gen_ktr:
     lea rdx, [rsp + 256]
     mov rcx, qword [rsp + 416]
     mov r8d, 2097152
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .gk_err
 
     // Open KIDX output file
     mov rdi, qword [rsp + 392]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .gk_err
     mov qword [rsp + 272 + lio.KtrLinuxFile.fd], rax
@@ -802,15 +802,15 @@ run_gen_ktr:
     mov rcx, qword [rsp + 424]
     mov r8d, 67108864
     mov r9, qword [rsp + 408]
-    call idx.kidx_build
+    call idx.build
     test rax, rax
     js .gk_err
 
     // Close files
     mov rdi, qword [rsp + 256 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     mov rdi, qword [rsp + 272 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     xor eax, eax
     add rsp, 464
@@ -1013,27 +1013,27 @@ _start:
     // ---- Allocate runtime buffers via mmap_anon ----
     // Grid front + back: 2 * 256 * 128 * 16 = 1 MiB
     mov edi, 1048576
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_front_buf], rax
     add rax, 524288
     mov qword [rel g_back_buf], rax
 
     // Output diff buffer (512 KiB)
     mov edi, OUT_BUF_CAP
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_out_buf], rax
 
     // KTR scratch (2 MiB) + event cache (2 MiB) + pkt text (64 KiB)
     mov edi, KTR_SCRATCH_CAP
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_ktr_scratch], rax
 
     mov edi, EV_CACHE_CAP * ev.KtrEvent.SIZE
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_ev_cache], rax
 
     mov edi, PKT_TEXT_CAP
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov qword [rel g_pkt_text], rax
 
     // ---- Open optional KTR + KIDX ----
@@ -1044,10 +1044,10 @@ _start:
     test rcx, rcx
     jz .skip_ktr
 
-    // Open KTR file (read-only/rdwr via ktr_linux_open)
+    // Open KTR file (read-only/rdwr via open)
     mov rdi, rax
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .skip_ktr
     mov qword [rel g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -1058,26 +1058,26 @@ _start:
     lea rdx, [rel g_ktr_file]
     mov rcx, qword [rel g_ktr_scratch]
     mov r8d, KTR_SCRATCH_CAP
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .skip_ktr
 
     // Open KIDX file and size buffer dynamically
     mov rdi, qword [rel g_path_kidx]
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .skip_ktr
     mov qword [rel g_kidx_file + lio.KtrLinuxFile.fd], rax
     mov qword [rel g_kidx_file + lio.KtrLinuxFile.write_pos], 0
 
     lea rdi, [rel g_kidx_file]
-    call lio.ktr_linux_size
+    call lio.size
     test rax, rax
     jle .skip_ktr
     mov r15, rax                    // kidx_size
     lea rdi, [r15 + 4096]
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     test rax, rax
     js .skip_ktr
     mov r14, rax
@@ -1087,7 +1087,7 @@ _start:
     lea rdx, [rel g_kidx_file]
     mov rcx, r14
     lea r8, [r15 + 4096]
-    call idx.kidx_open
+    call idx.open
     test rax, rax
     js .skip_ktr
     mov dword [rel g_ktr_ok], 1
@@ -1256,7 +1256,7 @@ _start:
     lea rcx, [rel g_off_model]
     lea r8, [rel g_lod_buf]
     xor r9d, r9d                    // default UiCmdTable
-    call tui.tui_init
+    call tui.init
 
     // Align mem_base & cursor_pc with code_base if DFGR loaded
     mov rax, qword [rbx + off.OfflineModel.x86_code_base]
@@ -1294,7 +1294,7 @@ _start:
 
     // Render and emit initial frame (single write)
     lea rdi, [rel g_app]
-    call tui.tui_render_frame
+    call tui.render_frame
     lea rdi, [rel g_grid]
     mov rsi, qword [rel g_out_buf]
     mov edx, OUT_BUF_CAP
@@ -1351,7 +1351,7 @@ _start:
 
     lea rdi, [rel g_app]
     lea rsi, [rel g_key_ev]
-    call tui.tui_handle_key
+    call tui.handle_key
     or r14d, eax
     cmp dword [rel g_app + tui.TuiApp.quit_flag], 0
     jne .ev_exit
@@ -1363,7 +1363,7 @@ _start:
 
 .ev_redraw:
     lea rdi, [rel g_app]
-    call tui.tui_render_frame
+    call tui.render_frame
     lea rdi, [rel g_grid]
     mov rsi, qword [rel g_out_buf]
     mov edx, OUT_BUF_CAP

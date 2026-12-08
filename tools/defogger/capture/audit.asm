@@ -1101,7 +1101,7 @@ if_arch x86_64
         mov edx, dword [rbx + AuditState.cur_source_id]
         mov rcx, qword [rbx + AuditState.lz4_buf]
         lea r8, [rax + sch.KdbrDeltaChunkHdr.SIZE]
-        call ktrw.ktr_writer_write_meta
+        call ktrw.write_metadata
         jmp .fd_after
 
     .fd_raw:
@@ -1110,7 +1110,7 @@ if_arch x86_64
         mov edx, dword [rbx + AuditState.cur_source_id]
         mov rcx, r12
         mov r8, qword [rbx + AuditState.delta_len]
-        call ktrw.ktr_writer_write_meta
+        call ktrw.write_metadata
 
     .fd_after:
         test rax, rax
@@ -1189,7 +1189,7 @@ if_arch x86_64
         mov edx, dword [rbx + AuditState.cur_source_id]
         mov rcx, r12
         lea r8, [r13 + 56 + pt.UserRegsX64.SIZE]
-        call ktrw.ktr_writer_write_meta
+        call ktrw.write_metadata
         test rax, rax
         js .wk_ret
 
@@ -1249,7 +1249,7 @@ if_arch x86_64
         mov esi, fmt.KTR_CHUNK_PAGE_IMAGE
         mov edx, dword [rbx + AuditState.cur_source_id]
         mov rcx, r12
-        call ktrw.ktr_writer_write_meta
+        call ktrw.write_metadata
         test rax, rax
         js .wk_ret
     .wk_page_next:
@@ -1288,7 +1288,7 @@ if_arch x86_64
         mov qword [rsp + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         mov rsi, rsp
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
         test rax, rax
         js .wk_ret
         inc qword [rbx + AuditState.snap_epoch]
@@ -1412,7 +1412,7 @@ if_arch x86_64
         // Open output .ktr file
         mov rdi, qword [r12 + AuditCfg.out_ktr_path]
         mov esi, 1                      // O_RDWR | O_CREAT | O_TRUNC
-        call kio.ktr_linux_open
+        call kio.open
         test rax, rax
         js .ar_err_io
         mov qword [rbx + AuditState.ktr_file + kio.KtrLinuxFile.fd], rax
@@ -1438,7 +1438,7 @@ if_arch x86_64
         mov qword [rsp + 0 + ktrw.KtrWriterCfg.session_id_hi], 0x0000000000000001
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 0]
-        call ktrw.ktr_writer_init
+        call ktrw.init
         test rax, rax
         js .ar_close_err
 
@@ -1502,7 +1502,7 @@ if_arch x86_64
 
     .ar_init_kf:
         // Record start timestamp
-        call kio.ktr_linux_now_ns
+        call kio.now_ns
         mov qword [rbx + AuditState.start_ns], rax
 
         // Emit keyframe 0 (initial state before step 0)
@@ -1589,7 +1589,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
 
         // Pre-read output buffer for known memory-writing syscalls
         mov rax, qword [rsp + 368]
@@ -1921,7 +1921,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
     .ar_post_mem_next:
         inc r13d
         jmp .ar_post_mem
@@ -2058,7 +2058,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
         jmp .ar_ps_known_nomem
 
     .ar_ps_mmap:
@@ -2128,7 +2128,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
 
     .ar_post_xstate:
         // 3. If SIMD instruction (or step 0, where Linux materializes post-execve PKRU in XSAVE)
@@ -2236,7 +2236,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
 
         // Advance regs_prev = regs_curr, step_idx++, total_steps_all++
         lea rdi, [rbx + AuditState.regs_prev]
@@ -2357,7 +2357,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
 
         // Emit EVT_SIGNAL
         mov rdi, rsp
@@ -2388,7 +2388,7 @@ if_arch x86_64
         mov qword [rsp + 64 + ev.KtrEvent.aux], rax
         lea rdi, [rbx + AuditState.ktr_writer]
         lea rsi, [rsp + 64]
-        call ktrw.ktr_writer_append_event
+        call ktrw.append_event
 
         inc qword [rbx + AuditState.step_idx]
         inc qword [rbx + AuditState.total_steps_all]
@@ -2451,9 +2451,9 @@ if_arch x86_64
         mov rdi, rbx
         call audit_flush_deltas
         lea rdi, [rbx + AuditState.ktr_writer]
-        call ktrw.ktr_writer_finish
+        call ktrw.finish
 
-        call kio.ktr_linux_now_ns
+        call kio.now_ns
         sub rax, qword [rbx + AuditState.start_ns]
         mov rdi, qword [rsp + 392]
         mov qword [rdi + AuditStats.elapsed_ns], rax
@@ -2471,7 +2471,7 @@ if_arch x86_64
         mov dword [rdi + AuditStats.threads_recorded], eax
 
         mov rdi, qword [rbx + AuditState.ktr_file + kio.KtrLinuxFile.fd]
-        call kio.ktr_linux_close
+        call kio.close
         xor eax, eax
         add rsp, 416
         pop r15
@@ -2514,7 +2514,7 @@ if_arch x86_64
         call psys.wait4
     .ar_close_err:
         mov rdi, qword [rbx + AuditState.ktr_file + kio.KtrLinuxFile.fd]
-        call kio.ktr_linux_close
+        call kio.close
     .ar_err_io:
         mov rax, sch.REV_ERR_IO
         jmp .ar_ret_err

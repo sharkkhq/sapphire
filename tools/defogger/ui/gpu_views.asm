@@ -34,7 +34,7 @@ struct GpuShaderViewCfg
 end
 assert GpuShaderViewCfg.SIZE == 72
 
-contract gpu_ui_index_rdna
+contract index_rdna
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -42,7 +42,7 @@ contract gpu_ui_index_rdna
     stack_net 0
 end
 
-contract gpu_ui_get_shader_row
+contract shader_row
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -52,8 +52,8 @@ end
 
 region text, align=16
 
-// gpu_ui_index_rdna(code_ptr=rdi, code_len=rsi, out_offs=rdx, max_insns=ecx) -> rax = insn_count
-gpu_ui_index_rdna:
+// index_rdna(code_ptr=rdi, code_len=rsi, out_offs=rdx, max_insns=ecx) -> rax = insn_count
+index_rdna:
     frame save rbx, r12, r13, r14, r15, locals(dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn), align 16
         mov rbx, rdi                // code_ptr
         mov r12, rsi                // code_len
@@ -104,9 +104,9 @@ gpu_ui_index_rdna:
     end
     ret
 
-// gpu_ui_get_shader_row(cfg=rdi, row_idx=rsi, out_row=rdx) -> rax (1=ok, 0=eof)
+// shader_row(cfg=rdi, row_idx=rsi, out_row=rdx) -> rax (1=ok, 0=eof)
 // Populates UiSourceRow with RDNA2 disassembly + .defogger SHADER_RANGES file:line + source text.
-gpu_ui_get_shader_row:
+shader_row:
     frame save rbx, r12, r13, r14, locals(dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn), align 16
         mov rbx, rdi                // GpuShaderViewCfg*
         mov r12, rsi                // row_idx
@@ -213,13 +213,13 @@ gpu_ui_get_shader_row:
         call sidecar.get_string
         test rax, rax
         jz .src_line
-        // ui_elide_path(rdi=dst, rsi=dst_cap, rdx=src, rcx=src_len=-1, r8=max_cols)
+        // elide(rdi=dst, rsi=dst_cap, rdx=src, rcx=src_len=-1, r8=max_cols)
         lea rdi, [r14 + mdl.UiSourceRow.file_name]
         mov esi, 43
         mov rdx, rax
         mov rcx, -1
         mov r8d, 43
-        call pe.ui_elide_path
+        call pe.elide
         mov dword [r14 + mdl.UiSourceRow.file_len], eax
 
     .src_line:

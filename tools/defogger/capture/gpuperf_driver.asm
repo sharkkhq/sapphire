@@ -1430,7 +1430,7 @@ _start:
     test rdi, rdi
     jz .bn_close_ok
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .bn_close_err
     mov qword [g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -1451,7 +1451,7 @@ _start:
     mov dword [g_ktr_cfg + wr.KtrWriterCfg.codec_mode], 1
     lea rdi, [g_ktr_wr]
     lea rsi, [g_ktr_cfg]
-    call wr.ktr_writer_init
+    call wr.init
     lea rdi, [g_ktr_ctx]
     lea rsi, [g_ktr_wr]
     mov edx, 10
@@ -1476,9 +1476,9 @@ _start:
     call gpktr.gpuperf_ktr_emit_spm
 .bn_ktr_fin:
     lea rdi, [g_ktr_wr]
-    call wr.ktr_writer_finish
+    call wr.finish
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
 .bn_close_ok:
     lea rdi, [g_live_dev]

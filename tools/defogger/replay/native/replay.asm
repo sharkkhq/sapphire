@@ -361,7 +361,7 @@ if_arch x86_64
         mov rsi, r12
         xor edx, edx
         xor ecx, ecx
-        call rdr.ktr_reader_next_chunk
+        call rdr.next_chunk
         cmp rax, fmt.KTR_ERR_EOF
         je .nr_eof
         test rax, rax
@@ -388,7 +388,7 @@ if_arch x86_64
         mov rsi, r12
         xor edx, edx
         xor ecx, ecx
-        call rdr.ktr_reader_next_chunk
+        call rdr.next_chunk
         test rax, rax
         js .nb_ret
         cmp word [r12 + fmt.KtrChunkHeader.kind], fmt.KTR_CHUNK_BLOB
@@ -597,7 +597,7 @@ if_arch x86_64
         call tio.join_path
         lea rdi, [rbx + RrRepState.path_buf]
         xor esi, esi                    // O_RDWR (read existing)
-        call lio.ktr_linux_open
+        call lio.open
         test rax, rax
         js .chk_bad_ktr
         mov qword [rbx + RrRepState.kfile + lio.KtrLinuxFile.fd], rax
@@ -608,19 +608,19 @@ if_arch x86_64
         lea rdx, [rbx + RrRepState.kfile]
         mov rcx, qword [rbx + RrRepState.scratch_buf]
         mov r8d, RR_RDR_SCRATCH_CAP
-        call rdr.ktr_reader_open
+        call rdr.open
         test rax, rax
         js .chk_close_ktr
 
         lea rdi, [rbx + RrRepState.reader]
         xor esi, esi                    // do_truncate = 0 (read-only check)
-        call rdr.ktr_reader_validate_and_recover
+        call rdr.validate_and_recover
         // Verify valid_end_off == file_size (no torn tail / corruption)
         cmp rdx, qword [rbx + RrRepState.reader + rdr.KtrReader.file_size]
         jne .chk_close_ktr
 
         mov rdi, qword [rbx + RrRepState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
 
         // Print summary
         lea rdi, [rel s_chk_ok]
@@ -658,7 +658,7 @@ if_arch x86_64
 
     .chk_close_ktr:
         mov rdi, qword [rbx + RrRepState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
     .chk_bad_ktr:
         lea rdi, [rel s_chk_bad_ktr]
         call pio.write_cstr
@@ -690,7 +690,7 @@ if_arch x86_64
         mov r12, rsi                    // trace_dir
         mov qword [rbx + RrRepState.stop_at_ev], rdx
 
-        call lio.ktr_linux_now_ns
+        call lio.now_ns
         mov qword [rbx + RrRepState.start_ns], rax
 
         // Init state
@@ -780,7 +780,7 @@ if_arch x86_64
         call tio.join_path
         lea rdi, [rbx + RrRepState.path_buf]
         xor esi, esi
-        call lio.ktr_linux_open
+        call lio.open
         test rax, rax
         js .rep_bad_ktr
         mov qword [rbx + RrRepState.kfile + lio.KtrLinuxFile.fd], rax
@@ -791,7 +791,7 @@ if_arch x86_64
         lea rdx, [rbx + RrRepState.kfile]
         mov rcx, qword [rbx + RrRepState.scratch_buf]
         mov r8d, RR_RDR_SCRATCH_CAP
-        call rdr.ktr_reader_open
+        call rdr.open
         test rax, rax
         js .rep_close_ktr
 
@@ -2414,9 +2414,9 @@ if_arch x86_64
         jmp .rep_ok_clean
     .rep_ok_cl2:
         mov rdi, qword [rbx + RrRepState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
 
-        call lio.ktr_linux_now_ns
+        call lio.now_ns
         sub rax, qword [rbx + RrRepState.start_ns]
         mov r12, rax                    // elapsed_ns
 
@@ -2512,7 +2512,7 @@ if_arch x86_64
         call psys.wait4
     .rep_close_ktr:
         mov rdi, qword [rbx + RrRepState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
     .rep_bad_ktr:
         mov eax, 1
         jmp .rep_ret

@@ -414,7 +414,7 @@ _gr_load_ktr_plan:
     lea rdx, [rsp + 96]
     mov rcx, qword [rbx + GpuRepCliCtx.ktr_scratch]
     mov r8, qword [rbx + GpuRepCliCtx.ktr_scratch_cap]
-    call krd.ktr_reader_open
+    call krd.open
     test rax, rax
     jnz .lkp_close_err
 

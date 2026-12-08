@@ -304,7 +304,7 @@ if_arch x86_64
         // Append KtrEvent
         mov rdi, rbx
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         test rax, rax
         js .re_ret
 
@@ -337,7 +337,7 @@ if_arch x86_64
         mov esi, fmt.KTR_CHUNK_NONDET_INPUT
         mov edx, 1
         mov rcx, r14
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
 
     .re_ret:
         add rsp, 72
@@ -354,7 +354,7 @@ if_arch x86_64
         mov rcx, rsi
         mov esi, fmt.KTR_CHUNK_BLOB
         mov edx, 1
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         ret
 end
 end

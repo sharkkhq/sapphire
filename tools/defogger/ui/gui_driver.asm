@@ -353,7 +353,7 @@ print_u64:
     frame locals(buf: u8[32]), align 16
         mov rsi, rdi
         lea rdi, [rsp + frame.buf]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov edx, eax
         mov edi, sys.STDOUT
         lea rsi, [rsp + frame.buf]
@@ -384,7 +384,7 @@ report_font:
         jae .hx_done
         lea rdi, [rsp + frame.hex + r12 * 2]
         movzx esi, byte [rsp + frame.digest + r12]
-        call rast.rast_fmt_hex8
+        call rast.fmt_hex8
         add r12d, 1
         jmp .hx_lp
     .hx_done:
@@ -481,7 +481,7 @@ run_ttf_probe:
         jae .phx_done
         lea rdi, [rsp + frame.hex + r14 * 2]
         movzx esi, byte [rsp + frame.digest + r14]
-        call rast.rast_fmt_hex8
+        call rast.fmt_hex8
         add r14d, 1
         jmp .phx_lp
     .phx_done:
@@ -543,7 +543,7 @@ load_entire_file:
         mov r13, rax
 
         lea rdi, [r13 + 4096]
-        call lio.ktr_linux_mmap_anon
+        call lio.mmap_anon
         test rax, rax
         js .lef_close_fail
         mov r14, rax
@@ -609,7 +609,7 @@ run_bench:
 
         // Allocate 1920x1080x4 XRGB8888 framebuffer
         mov edi, BENCH_W * BENCH_H * 4
-        call lio.ktr_linux_mmap_anon
+        call lio.mmap_anon
         test rax, rax
         js .done
         mov [rsp + frame.pix], rax
@@ -619,19 +619,19 @@ run_bench:
         mov edx, BENCH_W
         mov ecx, BENCH_H
         mov r8d, 1
-        call rast.rast_init
+        call rast.init
         cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
         je .b_no_ttf
         lea rdi, [rsp + frame.fb]
         lea rsi, [rel g_ttf_font]
-        call rast.rast_set_ttf
+        call rast.set_ttf
     .b_no_ttf:
 
         mov rdi, rbx
         mov esi, BENCH_W
         mov edx, BENCH_H
         mov ecx, 1
-        call gui.gui_resize
+        call gui.resize
 
         // Print header
         lea rdi, [rel s_b_hdr]
@@ -644,7 +644,7 @@ run_bench:
         // Single-pane layout for full-screen 1920x1080 per-view benchmarks
         mov rdi, rbx
         mov esi, gui.GUI_LAYOUT_SINGLE
-        call gui.gui_set_layout
+        call gui.set_layout
 
         xor r13d, r13d              // view_id = 0..7
     .vloop:
@@ -657,12 +657,12 @@ run_bench:
     .vwarm:
         mov rdi, rbx
         mov esi, gui.DIRTY_ALL
-        call gui.gui_mark_dirty
+        call gui.mark_dirty
         mov rdi, rbx
         lea rsi, [rsp + frame.fb]
         xor edx, edx
         lea rcx, [rsp + frame.dmg]
-        call gui.gui_render
+        call gui.render
         sub r14d, 1
         jnz .vwarm
 
@@ -673,15 +673,15 @@ run_bench:
         jae .vstat
         mov rdi, rbx
         mov esi, gui.DIRTY_ALL
-        call gui.gui_mark_dirty
-        call lio.ktr_linux_now_ns
+        call gui.mark_dirty
+        call lio.now_ns
         mov r15, rax
         mov rdi, rbx
         lea rsi, [rsp + frame.fb]
         xor edx, edx
         lea rcx, [rsp + frame.dmg]
-        call gui.gui_render
-        call lio.ktr_linux_now_ns
+        call gui.render
+        call lio.now_ns
         sub rax, r15
         mov [rsp + frame.samples + r14 * 8], rax
         add r14d, 1
@@ -725,12 +725,12 @@ run_bench:
         // 4-pane Overview layout: benchmark damage-limited 1-pane redraw + zoom/pan/seek/scroll
         mov rdi, rbx
         mov esi, gui.GUI_LAYOUT_OVERVIEW
-        call gui.gui_set_layout
+        call gui.set_layout
         mov rdi, rbx
         lea rsi, [rsp + frame.fb]
         xor edx, edx
         lea rcx, [rsp + frame.dmg]
-        call gui.gui_render
+        call gui.render
 
         // 5 ops: 0=dmg1pane, 1=zoom, 2=pan, 3=seek, 4=scroll
         xor r13d, r13d
@@ -742,7 +742,7 @@ run_bench:
     .niter:
         cmp r14d, BENCH_ITERS
         jae .nstat
-        call lio.ktr_linux_now_ns
+        call lio.now_ns
         mov r15, rax
 
         test r13d, r13d
@@ -750,7 +750,7 @@ run_bench:
         // Damage-limited single-pane redraw (only pane 3 dirty)
         mov rdi, rbx
         mov esi, gui.DIRTY_PANE3
-        call gui.gui_mark_dirty
+        call gui.mark_dirty
         jmp .n_render
     .n_not_dmg:
         cmp r13d, 3
@@ -783,7 +783,7 @@ run_bench:
         mov [rsp + frame.ev + gwl.GuiInputEvent.aux], eax
         mov rdi, rbx
         lea rsi, [rsp + frame.ev]
-        call gui.gui_handle_event
+        call gui.handle_event
         jmp .n_render
     .n_seek:
         mov rax, [rbx + gui.GuiApp.summary + mdl.UiSummary.tick_max]
@@ -801,16 +801,16 @@ run_bench:
         call rax // advise:contract mdl.ui_vfn_seek_time
         mov rdi, rbx
         mov esi, gui.DIRTY_ALL
-        call gui.gui_mark_dirty
+        call gui.mark_dirty
 
     .n_render:
         mov rdi, rbx
         lea rsi, [rsp + frame.fb]
         xor edx, edx
         lea rcx, [rsp + frame.dmg]
-        call gui.gui_render
+        call gui.render
 
-        call lio.ktr_linux_now_ns
+        call lio.now_ns
         sub rax, r15
         mov [rsp + frame.samples + r14 * 8], rax
         add r14d, 1
@@ -884,18 +884,18 @@ run_gen_ktr:
         mov [rsp + frame.nev], rdx
 
         mov edi, 1048576
-        call lio.ktr_linux_mmap_anon
+        call lio.mmap_anon
         mov [rsp + frame.b_ev], rax
         mov edi, 2097152
-        call lio.ktr_linux_mmap_anon
+        call lio.mmap_anon
         mov [rsp + frame.b_enc], rax
         mov edi, 67108864
-        call lio.ktr_linux_mmap_anon
+        call lio.mmap_anon
         mov [rsp + frame.b_wrk], rax
 
         mov rdi, [rsp + frame.kp]
         mov esi, 1
-        call lio.ktr_linux_open
+        call lio.open
         test rax, rax
         js .gk_err
         mov [rsp + frame.fk + lio.KtrLinuxFile.fd], rax
@@ -919,7 +919,7 @@ run_gen_ktr:
 
         lea rdi, [rsp + frame.kw]
         lea rsi, [rsp + frame.cfg]
-        call wr.ktr_writer_init
+        call wr.init
         test rax, rax
         js .gk_err
 
@@ -992,7 +992,7 @@ run_gen_ktr:
 
         lea rdi, [rsp + frame.kw]
         lea rsi, [rsp + frame.evbuf]
-        call wr.ktr_writer_append_event
+        call wr.append_event
         test rax, rax
         js .gk_err
         add r12, 1
@@ -1000,7 +1000,7 @@ run_gen_ktr:
 
     .gk_finish:
         lea rdi, [rsp + frame.kw]
-        call wr.ktr_writer_finish
+        call wr.finish
         test rax, rax
         js .gk_err
 
@@ -1009,13 +1009,13 @@ run_gen_ktr:
         lea rdx, [rsp + frame.fk]
         mov rcx, [rsp + frame.b_enc]
         mov r8d, 2097152
-        call rdr.ktr_reader_open
+        call rdr.open
         test rax, rax
         js .gk_err
 
         mov rdi, [rsp + frame.ip]
         mov esi, 1
-        call lio.ktr_linux_open
+        call lio.open
         test rax, rax
         js .gk_err
         mov [rsp + frame.fi + lio.KtrLinuxFile.fd], rax
@@ -1027,7 +1027,7 @@ run_gen_ktr:
         mov rcx, [rsp + frame.b_wrk]
         mov r8d, 67108864
         mov r9, [rsp + frame.b_ev]
-        call idx.kidx_build
+        call idx.build
         push rax
         mov edi, [rsp + frame.fk + lio.KtrLinuxFile.fd]
         call linux.close
@@ -1346,15 +1346,15 @@ _start:
 .args_done:
     // Allocate offline model dynamic buffers
     mov edi, EV_CACHE_CAP * ev.KtrEvent.SIZE
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov [rel g_ev_cache], rax
 
     mov edi, KTR_SCRATCH_CAP
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov [rel g_ktr_scratch], rax
 
     mov edi, PKT_TEXT_CAP
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     mov [rel g_pkt_text], rax
 
     // Open KTR + KIDX first so we can pass them into off_model_init
@@ -1362,7 +1362,7 @@ _start:
     test rdi, rdi
     jz .init_model
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .init_model
     mov [rel g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -1373,7 +1373,7 @@ _start:
     lea rdx, [rel g_ktr_file]
     mov rcx, [rel g_ktr_scratch]
     mov r8d, KTR_SCRATCH_CAP
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .init_model
 
@@ -1381,19 +1381,19 @@ _start:
     test rdi, rdi
     jz .init_model
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .init_model
     mov [rel g_kidx_file + lio.KtrLinuxFile.fd], rax
     mov qword [rel g_kidx_file + lio.KtrLinuxFile.write_pos], 0
 
     lea rdi, [rel g_kidx_file]
-    call lio.ktr_linux_size
+    call lio.size
     test rax, rax
     jle .init_model
     mov r15, rax
     lea rdi, [r15 + 4096]
-    call lio.ktr_linux_mmap_anon
+    call lio.mmap_anon
     test rax, rax
     js .init_model
     mov r14, rax
@@ -1403,7 +1403,7 @@ _start:
     lea rdx, [rel g_kidx_file]
     mov rcx, r14
     lea r8, [r15 + 4096]
-    call idx.kidx_open
+    call idx.open
     test rax, rax
     js .init_model
     mov dword [rel g_ktr_ok], 1
@@ -1630,7 +1630,7 @@ _start:
     lea rcx, [rel g_lod_buf]
     mov r8d, [rel g_win_w]
     mov r9d, [rel g_win_h]
-    call gui.gui_init
+    call gui.init
 
     // Benchmark mode?
     cmp dword [rel g_bench_mode], 0
@@ -1662,7 +1662,7 @@ _start:
     mov esi, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
     mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale120]
-    call gui.gui_resize
+    call gui.resize
 
     // ---- Main Event + Damage-Limited Render Loop ----
 .main_lp:
@@ -1684,7 +1684,7 @@ _start:
     mov esi, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
     mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale120]
-    call gui.gui_resize
+    call gui.resize
 
 .drain_ev:
     // 2. Drain queued Wayland keyboard/pointer events
@@ -1695,7 +1695,7 @@ _start:
     jz .try_render
     lea rdi, [rel g_gui_app]
     lea rsi, [rel g_cur_ev]
-    call gui.gui_handle_event
+    call gui.handle_event
     jmp .drain_ev
 
 .try_render:
@@ -1723,12 +1723,12 @@ _start:
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov ecx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
     mov r8d, [rel g_wl_win + gwl.GuiWlWindow.scale120]
-    call rast.rast_init
+    call rast.init
     cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
     je .r_no_ttf
     lea rdi, [rel g_fb_view]
     lea rsi, [rel g_ttf_font]
-    call rast.rast_set_ttf
+    call rast.set_ttf
 .r_no_ttf:
 
     // Damage-limited render
@@ -1736,7 +1736,7 @@ _start:
     lea rsi, [rel g_fb_view]
     mov edx, r12d
     lea rcx, [rel g_dmg_rects]
-    call gui.gui_render
+    call gui.render
     test eax, eax
     jz .do_poll
 

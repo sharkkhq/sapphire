@@ -585,7 +585,7 @@ gpurep_plan_load_ktr:
     mov rdi, r12
     mov rsi, r13
     mov rdx, rsp
-    call krd.ktr_reader_validate_chunk_at
+    call krd.validate_chunk
     test rax, rax
     jle .lk_done                // stop cleanly at EOF/torn tail
     add r13, rax

@@ -1949,7 +1949,7 @@ gfx_fmt_image:
         push rdx
         lea rdi, [rsp + frame.desc + 16]
         lea rcx, [rsp + frame.px + 16]
-        call gimg.gpuimg_read_pixel
+        call gimg.read_pixel
         pop rdx
         pop rsi
         test eax, eax

@@ -49,35 +49,35 @@ end
 assert KtrWriter.SIZE == 128
 
 if_arch x86_64
-    contract ktr_writer_init
+    contract init
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract ktr_writer_flush
+    contract flush
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4608
         stack_net 0
     end
-    contract ktr_writer_append_event
+    contract append_event
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4672
         stack_net 0
     end
-    contract ktr_writer_write_meta
+    contract write_metadata
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4736
         stack_net 0
     end
-    contract ktr_writer_finish
+    contract finish
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -88,8 +88,8 @@ end
 
 region text, align=16
 if_arch x86_64
-    // ktr_writer_init(rdi=KtrWriter*, rsi=KtrWriterCfg*) -> rax=KTR_OK or err
-    ktr_writer_init:
+    // init(rdi=KtrWriter*, rsi=KtrWriterCfg*) -> rax=KTR_OK or err
+    init:
         push rbx
         push r12
         sub rsp, 144                    // 128B KtrFileHeader + 16B align
@@ -162,7 +162,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, rsp
         mov edx, fmt.KtrFileHeader.SIZE
-        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         cmp rax, fmt.KtrFileHeader.SIZE
         jne .wi_io_err
 
@@ -177,8 +177,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_writer_flush(rdi=KtrWriter*) -> rax=KTR_OK or err
-    ktr_writer_flush:
+    // flush(rdi=KtrWriter*) -> rax=KTR_OK or err
+    flush:
         push rbx
         push r12
         push r13
@@ -283,7 +283,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, r13
         mov rdx, r9
-        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         cmp rax, qword [rsp + 8]
         jne .wf_io_err
 
@@ -310,8 +310,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_writer_append_event(rdi=KtrWriter*, rsi=KtrEvent*) -> rax=KTR_OK or err
-    ktr_writer_append_event:
+    // append_event(rdi=KtrWriter*, rsi=KtrEvent*) -> rax=KTR_OK or err
+    append_event:
         push rbx
         push r12
         mov rbx, rdi
@@ -326,7 +326,7 @@ if_arch x86_64
         cmp ecx, dword [rbx + KtrWriter.source_id]
         je .wa_update_bounds
         mov rdi, rbx
-        call ktr_writer_flush
+        call flush
         test rax, rax
         js .wa_ret
 
@@ -389,7 +389,7 @@ if_arch x86_64
         jb .wa_ok
 
         mov rdi, rbx
-        call ktr_writer_flush
+        call flush
         jmp .wa_ret
     .wa_ok:
         xor eax, eax
@@ -398,8 +398,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_writer_write_meta(rdi=KtrWriter*, rsi=chunk_kind, rdx=source_id, rcx=payload_ptr, r8=payload_len) -> rax=KTR_OK or err
-    ktr_writer_write_meta:
+    // write_metadata(rdi=KtrWriter*, rsi=chunk_kind, rdx=source_id, rcx=payload_ptr, r8=payload_len) -> rax=KTR_OK or err
+    write_metadata:
         push rbx
         push r12
         push r13
@@ -414,7 +414,7 @@ if_arch x86_64
 
         // Flush any buffered events first
         mov rdi, rbx
-        call ktr_writer_flush
+        call flush
         test rax, rax
         js .wm_ret
 
@@ -499,7 +499,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, r13
         mov rdx, r9
-        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.write_append
         cmp rax, qword [rsp + 24]
         jne .wm_io_err
 
@@ -522,16 +522,16 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_writer_finish(rdi=KtrWriter*) -> rax=KTR_OK or err
-    ktr_writer_finish:
+    // finish(rdi=KtrWriter*) -> rax=KTR_OK or err
+    finish:
         push rbx
         mov rbx, rdi
-        call ktr_writer_flush
+        call flush
         test rax, rax
         js .wfin_ret
         mov rax, qword [rbx + KtrWriter.io_vtable]
         mov rdi, qword [rbx + KtrWriter.io_ctx]
-        call qword [rax + io.KtrIoVtable.sync]  // advise:contract io.ktr_io_sync
+        call qword [rax + io.KtrIoVtable.sync]  // advise:contract io.sync
         test rax, rax
         js .wfin_io_err
         xor eax, eax

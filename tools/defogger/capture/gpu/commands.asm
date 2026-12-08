@@ -239,7 +239,7 @@ if_arch x86_64
         mov rbx, rdi
         mov rdi, rsi
         mov esi, 1                  // create_trunc
-        call lio.ktr_linux_open
+        call lio.open
         test rax, rax
         js .ko_fail
         mov rcx, qword [rbx + GpuCliCtx.ktr_file]
@@ -263,7 +263,7 @@ if_arch x86_64
 
         mov rdi, qword [rbx + GpuCliCtx.ktr_writer]
         mov rsi, rsp
-        call wr.ktr_writer_init
+        call wr.init
         test rax, rax
         jnz .ko_fail
 
@@ -289,10 +289,10 @@ if_arch x86_64
         cmp dword [rbx + GpuCliCtx.ktr_open], 0
         je .kc_done
         mov rdi, qword [rbx + GpuCliCtx.ktr_writer]
-        call wr.ktr_writer_finish
+        call wr.finish
         mov rcx, qword [rbx + GpuCliCtx.ktr_file]
         mov rdi, qword [rcx + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
         mov rcx, qword [rbx + GpuCliCtx.session]
         mov qword [rcx + gst.GpuCapSession.ktr_writer], 0
         mov dword [rbx + GpuCliCtx.ktr_open], 0

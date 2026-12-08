@@ -1290,7 +1290,7 @@ gui_wl_dispatch_one:
         mov eax, 8
         jmp .kbd_emit
     .kbd_xkb_ch:
-        // Character codepoint from XKB: clear evdev so gui_handle_event uses mapped char
+        // Character codepoint from XKB: clear evdev so handle_event uses mapped char
         xor edx, edx
         cmp eax, 0xFF
         jbe .kbd_emit

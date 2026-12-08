@@ -32,56 +32,56 @@ end
 assert KtrReader.SIZE == 96
 
 if_arch x86_64
-    contract ktr_reader_open
+    contract open
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract ktr_reader_validate_chunk_at
+    contract validate_chunk
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract ktr_reader_validate_and_recover
+    contract validate_and_recover
         inputs    rdi, rsi
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
         stack_max 384
         stack_net 0
     end
-    contract ktr_reader_read_chunk_at
+    contract read_chunk
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 400
         stack_net 0
     end
-    contract ktr_reader_next_chunk
+    contract next_chunk
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 512
         stack_net 0
     end
-    contract ktr_reader_seek_chunk_u64
+    contract seek_chunk_u64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 192
         stack_net 0
     end
-    contract ktr_reader_read_skip_table
+    contract read_skip_table
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    contract ktr_reader_decode_skip_block
+    contract decode_skip_block
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -92,8 +92,8 @@ end
 
 region text, align=16
 if_arch x86_64
-    // ktr_reader_open(rdi=KtrReader*, rsi=io_vtable, rdx=io_ctx, rcx=scratch_buf, r8=scratch_cap) -> rax=KTR_OK or err
-    ktr_reader_open:
+    // open(rdi=KtrReader*, rsi=io_vtable, rdx=io_ctx, rcx=scratch_buf, r8=scratch_cap) -> rax=KTR_OK or err
+    open:
         push rbx
         push r12
         sub rsp, 144                    // 128B KtrFileHeader + 16B align
@@ -116,7 +116,7 @@ if_arch x86_64
 
         // Query file size
         mov rdi, rdx
-        call qword [rsi + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
+        call qword [rsi + io.KtrIoVtable.size]  // advise:contract io.size
         test rax, rax
         js .ro_io_err
         cmp rax, fmt.KtrFileHeader.SIZE
@@ -129,7 +129,7 @@ if_arch x86_64
         xor esi, esi
         mov rdx, rsp
         mov ecx, fmt.KtrFileHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, fmt.KtrFileHeader.SIZE
         jne .ro_io_err
 
@@ -195,9 +195,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_validate_chunk_at(rdi=KtrReader*, rsi=file_offset, rdx=out_hdr_96_or_null) -> rax=total_chunk_bytes or err
+    // validate_chunk(rdi=KtrReader*, rsi=file_offset, rdx=out_hdr_96_or_null) -> rax=total_chunk_bytes or err
     // Side effect on success: raw stored payload is left in r->scratch_buf[0..stored_bytes).
-    ktr_reader_validate_chunk_at:
+    validate_chunk:
         push rbx
         push r12
         push r13
@@ -221,7 +221,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, rsp
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .vc_io_err
 
@@ -271,7 +271,7 @@ if_arch x86_64
         lea rsi, [r12 + fmt.KtrChunkHeader.SIZE]
         mov rdx, qword [rbx + KtrReader.scratch_buf]
         mov rcx, r15
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, r15
         jne .vc_io_err
 
@@ -341,8 +341,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_validate_and_recover(rdi=KtrReader*, rsi=do_truncate) -> rax=valid_chunks, rdx=valid_end_off
-    ktr_reader_validate_and_recover:
+    // validate_and_recover(rdi=KtrReader*, rsi=do_truncate) -> rax=valid_chunks, rdx=valid_end_off
+    validate_and_recover:
         push rbx
         push r12
         push r13
@@ -358,7 +358,7 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, r13
         xor edx, edx
-        call ktr_reader_validate_chunk_at
+        call validate_chunk
         test rax, rax
         jle .vr_done
         add r13, rax
@@ -376,12 +376,12 @@ if_arch x86_64
         jae .vr_ret
         // Truncate torn tail via io_vtable->truncate
         mov rax, qword [rbx + KtrReader.io_vtable]
-        mov rcx, qword [rax + io.KtrIoVtable.truncate]  // advise:contract io.ktr_io_truncate
+        mov rcx, qword [rax + io.KtrIoVtable.truncate]  // advise:contract io.truncate
         test rcx, rcx
         jz .vr_ret
         mov rdi, qword [rbx + KtrReader.io_ctx]
         mov rsi, r13
-        call rcx  // advise:contract io.ktr_io_truncate
+        call rcx  // advise:contract io.truncate
         test rax, rax
         js .vr_ret
         mov qword [rbx + KtrReader.file_size], r13
@@ -395,8 +395,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_read_chunk_at(rdi=KtrReader*, rsi=file_offset, rdx=out_hdr_96, rcx=out_events, r8=max_events) -> rax=count_or_bytes or err
-    ktr_reader_read_chunk_at:
+    // read_chunk(rdi=KtrReader*, rsi=file_offset, rdx=out_hdr_96, rcx=out_events, r8=max_events) -> rax=count_or_bytes or err
+    read_chunk:
         push rbx
         push r12
         push r13
@@ -413,7 +413,7 @@ if_arch x86_64
 
         mov rdi, rbx
         mov rdx, r12
-        call ktr_reader_validate_chunk_at
+        call validate_chunk
         test rax, rax
         js .rc_ret
 
@@ -442,8 +442,8 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_next_chunk(rdi=KtrReader*, rsi=out_hdr_96, rdx=out_events, rcx=max_events) -> rax=count_or_bytes or KTR_ERR_EOF/err
-    ktr_reader_next_chunk:
+    // next_chunk(rdi=KtrReader*, rsi=out_hdr_96, rdx=out_events, rcx=max_events) -> rax=count_or_bytes or KTR_ERR_EOF/err
+    next_chunk:
         push rbx
         push r12
         push r13
@@ -464,7 +464,7 @@ if_arch x86_64
 
         mov rdi, rbx
         mov rdx, r12
-        call ktr_reader_validate_chunk_at
+        call validate_chunk
         test rax, rax
         js .nc_ret
 
@@ -497,9 +497,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_seek_chunk_u64(rdi=KtrReader*, rsi=file_offset, rdx=col_id (SEQ=2 or TICK=3), rcx=target_val)
+    // seek_chunk_u64(rdi=KtrReader*, rsi=file_offset, rdx=col_id (SEQ=2 or TICK=3), rcx=target_val)
     //   -> rax = ev_idx in chunk (>=0), KTR_ERR_NOT_FOUND (-8), or KTR_ERR_BAD_CODEC (-6, caller falls back to full decode)
-    ktr_reader_seek_chunk_u64:
+    seek_chunk_u64:
         push rbx
         push rbp
         push r12
@@ -534,7 +534,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrReader.io_ctx]
         mov rdx, qword [rbx + KtrReader.scratch_buf]
         mov rcx, r12
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, r12
         jne .sk_fallback
         mov qword [rsp + 24], r12
@@ -581,7 +581,7 @@ if_arch x86_64
         mov rdx, rbp
         add rdx, qword [rsp + 24]
         mov rcx, r13
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, r13
         jne .sk_fallback
         add qword [rsp + 24], r13
@@ -698,7 +698,7 @@ if_arch x86_64
         add rsi, rdx                    // file_offset + 96 + col_off + blk_off
         mov rdx, rbp                    // scratch_buf
         mov rcx, qword [rsp + 0]        // slice_len
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         pop rsi
         pop r11
         pop r9
@@ -744,11 +744,11 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_read_skip_table(rdi=KtrReader*, rsi=chunk_file_offset)
+    // read_skip_table(rdi=KtrReader*, rsi=chunk_file_offset)
     //   -> rax = skip_count (>=1) if columnar chunk has skip table loaded in KtrReader.scratch_buf,
-    //            0 if no skip table (caller falls back to ktr_reader_read_chunk_at)
+    //            0 if no skip table (caller falls back to read_chunk)
     // Loads the chunk header + payload into KtrReader.scratch_buf in a single read_at (<=128 KiB).
-    ktr_reader_read_skip_table:
+    read_skip_table:
         push rbx
         push rbp
         push r12
@@ -778,7 +778,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrReader.io_ctx]
         mov rsi, rbp
         mov rdx, r12
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, 272
         jl .rst_fallback
         mov r14, rax                    // bytes_read
@@ -834,7 +834,7 @@ if_arch x86_64
         lea rdx, [r12 + r14]
         mov rax, qword [rbx + KtrReader.io_vtable]
         mov rdi, qword [rbx + KtrReader.io_ctx]
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         pop r8                          // skip_count
         test rax, rax
         jle .rst_fallback
@@ -855,13 +855,13 @@ if_arch x86_64
         pop rbx
         ret
 
-    // ktr_reader_decode_skip_block(rdi=KtrReader*, rsi=chunk_file_offset, rdx=blk_idx,
+    // decode_skip_block(rdi=KtrReader*, rsi=chunk_file_offset, rdx=blk_idx,
     //                              rcx=out_events_128, r8=col_mask)
     //   -> rax = blk_cnt (1..restart_stride) or <0 on error
     // For v1.2 block-interleaved chunks: loads the single ~2.5 KiB block in 1 read_at into
     // scratch_buf + 8192 (cached across consecutive calls for the same (chunk, blk_idx)),
     // then decodes ONLY columns in col_mask (bits 0..9). Sets source_id if bit 10 set.
-    ktr_reader_decode_skip_block:
+    decode_skip_block:
         push rbx
         push rbp
         push r12
@@ -963,7 +963,7 @@ if_arch x86_64
         mov rcx, r15                    // blk_len (~2.5 KiB)
         mov rax, qword [r10 + KtrReader.io_vtable]
         mov rdi, qword [r10 + KtrReader.io_ctx]
-        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.read_at
         cmp rax, r15
         jne .dsb_err
         mov rax, qword [rsp + 8]

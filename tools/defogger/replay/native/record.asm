@@ -734,7 +734,7 @@ if_arch x86_64
         mov r14, rcx                    // prog_argc
 
         // Start timer
-        call lio.ktr_linux_now_ns
+        call lio.now_ns
         mov qword [rbx + RrRecState.start_ns], rax
 
         // Initialize scalar state
@@ -856,7 +856,7 @@ if_arch x86_64
         call tio.join_path
         lea rdi, [rbx + RrRecState.path_buf]
         mov esi, 1                      // create_trunc
-        call lio.ktr_linux_open
+        call lio.open
         test rax, rax
         js .rec_io_fail
         mov qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd], rax
@@ -881,7 +881,7 @@ if_arch x86_64
 
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rsp + 16]
-        call wr.ktr_writer_init
+        call wr.init
         test rax, rax
         js .rec_io_fail
 
@@ -2516,9 +2516,9 @@ if_arch x86_64
     .rec_finish:
         // Finalize KTR writer & close events.ktr
         lea rdi, [rbx + RrRecState.writer]
-        call wr.ktr_writer_finish
+        call wr.finish
         mov rdi, qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
 
         // Close any remaining task perf fds
         mov rdi, rbx
@@ -2539,7 +2539,7 @@ if_arch x86_64
     .rec_cls_done:
 
         // Record duration & total_events in manifest and write manifest.bin
-        call lio.ktr_linux_now_ns
+        call lio.now_ns
         sub rax, qword [rbx + RrRecState.start_ns]
         mov qword [rbx + RrRecState.manifest + abi.RrManifest.record_ns], rax
         mov rax, qword [rbx + RrRecState.ev_index]
@@ -2619,7 +2619,7 @@ if_arch x86_64
         call linux.close
     .rec_ref_ret:
         mov rdi, qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
         mov eax, 2
         jmp .rec_ret
 
@@ -2637,7 +2637,7 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRecState.perf_fd]
         call linux.close
         mov rdi, qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd]
-        call lio.ktr_linux_close
+        call lio.close
         mov eax, 2
         jmp .rec_ret
 

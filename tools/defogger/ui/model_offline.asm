@@ -689,7 +689,7 @@ off_model_set_gpu_shader:
     mov rsi, rdx
     mov rdx, r9
     mov ecx, gvw.GPU_UI_MAX_INSNS
-    call gvw.gpu_ui_index_rdna
+    call gvw.index_rdna
     mov dword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.insn_cnt], eax
     test eax, eax
     jz .ms_done
@@ -713,7 +713,7 @@ off_get_source_row:
 .gsr_gpu:
     lea rdi, [rdi + OfflineModel.gpu_shader]
     mov rdx, rcx
-    jmp gvw.gpu_ui_get_shader_row
+    jmp gvw.shader_row
 
 .gsr_cpu:
     push rbx
@@ -864,7 +864,7 @@ off_get_source_row:
     mov rdx, rax
     mov rcx, -1
     mov r8d, 43
-    call pe.ui_elide_path
+    call pe.elide
     mov dword [r14 + mdl.UiSourceRow.file_len], eax
 
     // Extract 1-based source line from src_buf if provided
@@ -1642,7 +1642,7 @@ off_query_timeline:
     test rax, rax
     jz .oqt_none
     mov rdi, rax
-    call idx.kidx_lod_query
+    call idx.lod_query
     ret
 .oqt_none:
     mov rax, -1
@@ -1675,7 +1675,7 @@ off_load_chunk_cached:
     mov rdx, rsp                    // KtrChunkHeader*
     mov rcx, qword [rbx + OfflineModel.ev_cache_buf]
     mov r8, qword [rbx + OfflineModel.ev_cache_cap]
-    call rdr.ktr_reader_read_chunk_at
+    call rdr.read_chunk
     mov r10, qword [rsp + 96]
     mov r11, qword [rsp + 104]
     test rax, rax
@@ -1725,7 +1725,7 @@ off_load_event_block:
     // Try v1.1/v1.2 skip table (fast single-block decode)
     mov rdi, qword [rbx + OfflineModel.ktr]
     mov rsi, r14
-    call rdr.ktr_reader_read_skip_table
+    call rdr.read_skip_table
     test rax, rax
     jle .oleb_fallback
 
@@ -1752,7 +1752,7 @@ off_load_event_block:
     mov rdx, rax                    // blk_idx
     mov rcx, qword [rbx + OfflineModel.ev_cache_buf]
     mov r8d, 0x7FF                  // all 10 columns + source_id
-    call rdr.ktr_reader_decode_skip_block
+    call rdr.decode_skip_block
     test rax, rax
     jle .oleb_fallback
     mov rdx, qword [rsp + 0]        // in_blk
@@ -1985,7 +1985,7 @@ off_get_contract_info:
     mov rdx, rax
     mov rcx, -1
     mov r8d, 55
-    call pe.ui_elide_path
+    call pe.elide
     mov dword [r13 + mdl.UiContractInfo.file_name_len], eax
 
 .gci_ok:
@@ -2022,7 +2022,7 @@ off_seek_time:
     mov rcx, r12                    // target_tick
     mov r8, qword [rbx + OfflineModel.ev_cache_buf]
     mov r9, rsp                     // KidxPos*
-    call idx.kidx_seek_time
+    call idx.seek_time
     test rax, rax
     js .ost_err
 

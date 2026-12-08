@@ -136,7 +136,7 @@ if_arch x86_64
         mov edx, pabi.SRC_PERF_STAT
         lea rcx, [rsp + 32]
         mov r8d, ev.KtrClockCal.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         test rax, rax
         js .cc_ret
 
@@ -160,7 +160,7 @@ if_arch x86_64
         mov qword [rsp + 96 + ev.KtrEvent.aux], 1           // method=1
         mov rdi, r12
         lea rsi, [rsp + 96]
-        call wr.ktr_writer_append_event
+        call wr.append_event
         test rax, rax
         js .cc_ret
 
@@ -187,7 +187,7 @@ if_arch x86_64
         mov edx, pabi.SRC_PERF_STAT
         mov rcx, rsp
         mov r8d, pabi.PerfLoadBiasRec.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
         add rsp, 40
         ret
 
@@ -244,7 +244,7 @@ if_arch x86_64
 
         mov rdi, r14
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         test rax, rax
         js .es_ret
 
@@ -317,7 +317,7 @@ if_arch x86_64
 
         mov rdi, rbp
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         inc qword [r12 + PerfKtrEmitCtx.pmc_samples]
 
         // Check if BRANCH_STACK is present
@@ -382,7 +382,7 @@ if_arch x86_64
         mov qword [rsp + 72], r9
         mov rdi, rbp
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         mov r8, qword [rsp + 64]
         mov r9, qword [rsp + 72]
 
@@ -415,7 +415,7 @@ if_arch x86_64
         mov qword [rsp + ev.KtrEvent.aux], ev.LOSS_REASON_RING_FULL
         mov rdi, rbp
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
 
         // Also emit KTR_CHUNK_LOSS metadata record
         mov eax, dword [r13 + pabi.PerfRing.source_id]
@@ -433,7 +433,7 @@ if_arch x86_64
         mov edx, dword [r13 + pabi.PerfRing.source_id]
         lea rcx, [rsp + 64]
         mov r8d, ev.KtrLossRecord.SIZE
-        call wr.ktr_writer_write_meta
+        call wr.write_metadata
 
     .pm_done:
         xor eax, eax
@@ -521,7 +521,7 @@ if_arch x86_64
 
         mov rdi, qword [r12 + PerfKtrEmitCtx.writer]
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         inc qword [r12 + PerfKtrEmitCtx.ibs_op_samples]
         jmp .io_done
 
@@ -546,7 +546,7 @@ if_arch x86_64
         mov qword [rsp + ev.KtrEvent.aux], ev.LOSS_REASON_RING_FULL
         mov rdi, qword [r12 + PerfKtrEmitCtx.writer]
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
 
     .io_done:
         xor eax, eax
@@ -613,7 +613,7 @@ if_arch x86_64
 
         mov rdi, qword [r12 + PerfKtrEmitCtx.writer]
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
         inc qword [r12 + PerfKtrEmitCtx.ibs_fet_samples]
         jmp .if_done
 
@@ -638,7 +638,7 @@ if_arch x86_64
         mov qword [rsp + ev.KtrEvent.aux], ev.LOSS_REASON_RING_FULL
         mov rdi, qword [r12 + PerfKtrEmitCtx.writer]
         mov rsi, rsp
-        call wr.ktr_writer_append_event
+        call wr.append_event
 
     .if_done:
         xor eax, eax

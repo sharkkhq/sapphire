@@ -878,7 +878,7 @@ cmd_stat:
     test rdi, rdi
     jz .cs_cleanup
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .cs_cleanup
     mov qword [g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -901,7 +901,7 @@ cmd_stat:
 
     lea rdi, [g_ktr_writer]
     lea rsi, [rsp + 40]
-    call wr.ktr_writer_init
+    call wr.init
     lea rdi, [g_emit_ctx]
     lea rsi, [g_ktr_writer]
     call pkemit.perf_ktr_init
@@ -914,9 +914,9 @@ cmd_stat:
     mov rdx, r15
     call pkemit.perf_ktr_emit_stat_group
     lea rdi, [g_ktr_writer]
-    call wr.ktr_writer_finish
+    call wr.finish
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
 .cs_cleanup:
     lea rdi, [g_stat_grp]
@@ -1050,7 +1050,7 @@ cmd_record:
     // Open KTR output file
     mov rdi, qword [rsp + 584]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .cr_io_err
     mov qword [g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -1073,7 +1073,7 @@ cmd_record:
 
     lea rdi, [g_ktr_writer]
     lea rsi, [rsp + 128]
-    call wr.ktr_writer_init
+    call wr.init
     test rax, rax
     js .cr_io_err
 
@@ -1339,9 +1339,9 @@ cmd_record:
 
     // Finish KTR file
     lea rdi, [g_ktr_writer]
-    call wr.ktr_writer_finish
+    call wr.finish
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     // Close all perf rings and stat group
     xor ebx, ebx
@@ -1500,7 +1500,7 @@ cmd_report:
     jz .rp_bad
 
     xor esi, esi                        // O_RDWR (read existing)
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .rp_io_err
     mov qword [g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -1511,7 +1511,7 @@ cmd_report:
     lea rdx, [g_ktr_file]
     lea rcx, [g_enc_buf]
     mov r8d, 262144
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .rp_io_err
 
@@ -1561,7 +1561,7 @@ cmd_report:
     call prep.perf_report_run
 
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
     xor eax, eax
     jmp .rp_ret
 
@@ -1659,7 +1659,7 @@ cmd_export:
     // Open input KTR
     mov rdi, qword [rsp + 0]
     xor esi, esi
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .ex_io_err
     mov qword [g_ktr_file + lio.KtrLinuxFile.fd], rax
@@ -1670,14 +1670,14 @@ cmd_export:
     lea rdx, [g_ktr_file]
     lea rcx, [g_enc_buf]
     mov r8d, 262144
-    call rdr.ktr_reader_open
+    call rdr.open
     test rax, rax
     js .ex_io_err
 
     // Open output file
     mov rdi, qword [rsp + 8]
     mov esi, 1
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .ex_io_err
     mov qword [rsp + 24], rax           // out_fd
@@ -1706,9 +1706,9 @@ cmd_export:
     mov r14, rax                        // propagate flush error (<0)
 .ex_close:
     mov rdi, qword [rsp + 24]
-    call lio.ktr_linux_close
+    call lio.close
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     test r14, r14
     js .ex_io_err

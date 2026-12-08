@@ -474,7 +474,7 @@ gpuperf_dispatch_argv:
     // Write KTR trace to out_path
     mov rdi, qword [rsp + 776]
     mov esi, 1                      // create_trunc
-    call lio.ktr_linux_open
+    call lio.open
     test rax, rax
     js .gd_err_out
     mov qword [rsp + 736 + lio.KtrLinuxFile.fd], rax
@@ -497,7 +497,7 @@ gpuperf_dispatch_argv:
 
     lea rdi, [rsp + 544]
     lea rsi, [rsp + 480]
-    call wr.ktr_writer_init
+    call wr.init
     test rax, rax
     jnz .gd_err_out
 
@@ -513,9 +513,9 @@ gpuperf_dispatch_argv:
     call gpktr.gpuperf_ktr_emit_counters
 
     lea rdi, [rsp + 544]
-    call wr.ktr_writer_finish
+    call wr.finish
     mov rdi, qword [rsp + 736 + lio.KtrLinuxFile.fd]
-    call lio.ktr_linux_close
+    call lio.close
 
     lea rdi, [rel s_msg_rec_ok]
     call io.write_cstr

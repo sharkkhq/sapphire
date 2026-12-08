@@ -96,7 +96,7 @@ end
 assert GuiApp.SIZE == 664
 
 // ---- Contracts ----
-contract gui_init
+contract init
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -104,7 +104,7 @@ contract gui_init
     stack_net 0
 end
 
-contract gui_mark_dirty
+contract mark_dirty
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -112,7 +112,7 @@ contract gui_mark_dirty
     stack_net 0
 end
 
-contract gui_set_layout
+contract set_layout
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -120,7 +120,7 @@ contract gui_set_layout
     stack_net 0
 end
 
-contract gui_compute_rects
+contract compute_rects
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, r8..r11, flags
@@ -128,7 +128,7 @@ contract gui_compute_rects
     stack_net 0
 end
 
-contract gui_resize
+contract resize
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -136,7 +136,7 @@ contract gui_resize
     stack_net 0
 end
 
-contract gui_render
+contract render
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -144,7 +144,7 @@ contract gui_render
     stack_net 0
 end
 
-contract gui_handle_event
+contract handle_event
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -160,7 +160,7 @@ contract gui_parse_u64
     stack_net 0
 end
 
-contract gui_exec_cmd
+contract exec_cmd
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -183,15 +183,15 @@ end
 
 region text, align=16
 
-// gui_mark_dirty(rdi=GuiApp*, esi=bits)
-gui_mark_dirty:
+// mark_dirty(rdi=GuiApp*, esi=bits)
+mark_dirty:
     or [rdi + GuiApp.dirty_mask + 0], esi
     or [rdi + GuiApp.dirty_mask + 4], esi
     or [rdi + GuiApp.dirty_mask + 8], esi
     ret
 
-// gui_init(rdi=GuiApp*, rsi=UiModelVtable*, rdx=model_ctx, rcx=lod_buf, r8d=width, r9d=height)
-gui_init:
+// init(rdi=GuiApp*, rsi=UiModelVtable*, rdx=model_ctx, rcx=lod_buf, r8d=width, r9d=height)
+init:
     frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi
         mov r12, rsi
@@ -248,12 +248,12 @@ gui_init:
         // Default layout 0 (Overview)
         mov rdi, rbx
         xor esi, esi
-        call gui_set_layout
+        call set_layout
     end
     ret
 
-// gui_set_layout(rdi=GuiApp*, esi=layout_id 0..3)
-gui_set_layout:
+// set_layout(rdi=GuiApp*, esi=layout_id 0..3)
+set_layout:
     frame save rbx, align 16
         mov rbx, rdi
         and esi, 3
@@ -288,16 +288,16 @@ gui_set_layout:
         mov dword [rbx + GuiApp.pane_count], 1
     .recalc:
         mov rdi, rbx
-        call gui_compute_rects
+        call compute_rects
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
     end
     ret
 
-// gui_compute_rects(rdi=GuiApp*)
+// compute_rects(rdi=GuiApp*)
 // Computes logical pixel rectangles for all panes between topbar and statusbar.
-gui_compute_rects:
+compute_rects:
     mov r8d, [rdi + GuiApp.width]
     mov r9d, [rdi + GuiApp.height]
     sub r9d, GUI_TOPBAR_H + GUI_STATUS_H
@@ -405,23 +405,23 @@ gui_compute_rects:
     mov [rdi + GuiApp.panes + rax + GuiPane.rect + gv.GuiRect.h], r9d
     ret
 
-// gui_resize(rdi=GuiApp*, esi=w, edx=h, ecx=scale)
-gui_resize:
+// resize(rdi=GuiApp*, esi=w, edx=h, ecx=scale)
+resize:
     frame save rbx, align 16
         mov rbx, rdi
         mov [rbx + GuiApp.width], esi
         mov [rbx + GuiApp.height], edx
         mov [rbx + GuiApp.scale], ecx
-        call gui_compute_rects
+        call compute_rects
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
     end
     ret
 
-// gui_render(rdi=GuiApp*, rsi=FbView*, edx=buf_slot, rcx=GuiDamageRect* out_rects) -> rax=rect_count
+// render(rdi=GuiApp*, rsi=FbView*, edx=buf_slot, rcx=GuiDamageRect* out_rects) -> rax=rect_count
 // Renders only dirty regions for buf_slot, outputting exact damage rectangles.
-gui_render:
+render:
     frame save rbx, r12, r13, r14, r15, locals(vctx: gv.GuiViewCtx, tmp: u8[32], out_rects: u64, slot: u32, dmask: u32, n_rects: u32), align 16
         mov rbx, rdi                // GuiApp*
         mov r12, rsi                // FbView*
@@ -443,34 +443,34 @@ gui_render:
         test r13d, DIRTY_CLEAR
         jz .chk_top
         mov rdi, r12
-        call rast.rast_reset_clip
+        call rast.reset_clip
         mov rdi, r12
         xor esi, esi
         xor edx, edx
         mov ecx, [rbx + GuiApp.width]
         mov r8d, [rbx + GuiApp.height]
         mov r9d, gv.COL_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
 
     .chk_top:
         // 1. Top toolbar
         test r13d, DIRTY_TOPBAR
         jz .chk_panes
         mov rdi, r12
-        call rast.rast_reset_clip
+        call rast.reset_clip
         mov rdi, r12
         xor esi, esi
         xor edx, edx
         mov ecx, [rbx + GuiApp.width]
         mov r8d, GUI_TOPBAR_H
         mov r9d, gv.COL_HEADER_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
         mov rdi, r12
         xor esi, esi
         mov edx, GUI_TOPBAR_H - 1
         mov ecx, [rbx + GuiApp.width]
         mov r8d, gv.COL_BORDER
-        call rast.rast_hline
+        call rast.hline
 
         // Brand + events + tick + pc + scale
         mov rdi, r12
@@ -479,7 +479,7 @@ gui_render:
         lea rcx, [rel gui_s_brand]
         mov r8d, GUI_S_BRAND_LEN
         mov r9d, gv.COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         mov rdi, r12
@@ -488,19 +488,19 @@ gui_render:
         lea rcx, [rel gui_s_ev]
         mov r8d, 9
         mov r9d, gv.COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rbx + GuiApp.summary + mdl.UiSummary.total_events]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, r12
         mov esi, r14d
         mov edx, 5
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, gv.COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         mov rdi, r12
@@ -509,19 +509,19 @@ gui_render:
         lea rcx, [rel gui_s_tick]
         mov r8d, 7
         mov r9d, gv.COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rbx + GuiApp.cursor + mdl.UiCursor.cursor_time]
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         mov rdi, r12
         mov esi, r14d
         mov edx, 5
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, gv.COL_AMBER
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         mov rdi, r12
@@ -530,19 +530,19 @@ gui_render:
         lea rcx, [rel gui_s_pc]
         mov r8d, 7
         mov r9d, gv.COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         lea rdi, [rsp + frame.tmp]
         mov rsi, [rbx + GuiApp.cursor + mdl.UiCursor.cursor_pc]
-        call rast.rast_fmt_hex64
+        call rast.fmt_hex64
         mov rdi, r12
         mov esi, r14d
         mov edx, 5
         lea rcx, [rsp + frame.tmp + 8]
         mov r8d, 8
         mov r9d, gv.COL_GREEN
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         mov rdi, r12
@@ -551,7 +551,7 @@ gui_render:
         lea rcx, [rel gui_s_scale]
         mov r8d, 8
         mov r9d, gv.COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
         mov r14d, eax
 
         // Format scale (handles integer 1..4 or fractional scale120 e.g. 120->1, 150->1.25, 180->1.5, 210->1.75, 240->2)
@@ -560,7 +560,7 @@ gui_render:
         jae .fmt_sc120
         lea rdi, [rsp + frame.tmp]
         mov esi, eax
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         jmp .draw_sc
     .fmt_sc120:
         xor edx, edx
@@ -569,7 +569,7 @@ gui_render:
         push rdx
         lea rdi, [rsp + frame.tmp + 8]
         mov esi, eax
-        call rast.rast_fmt_u64
+        call rast.fmt_u64
         pop rdx
         test edx, edx
         jz .draw_sc
@@ -603,7 +603,7 @@ gui_render:
         lea rcx, [rsp + frame.tmp]
         mov r8, rax
         mov r9d, gv.COL_CYAN
-        call rast.rast_draw_text
+        call rast.draw_text
 
         // Append topbar damage rect
         mov r8, [rsp + frame.out_rects]
@@ -695,28 +695,28 @@ gui_render:
         je .v_ev
         cmp eax, mdl.VIEW_COUNTERS
         je .v_cnt
-        call gv.gview_render_contract
+        call gv.render_contract
         jmp .pane_dmg
     .v_src:
-        call gv.gview_render_source
+        call gv.render_source
         jmp .pane_dmg
     .v_regs:
-        call gv.gview_render_regs
+        call gv.render_regs
         jmp .pane_dmg
     .v_mem:
-        call gv.gview_render_mem
+        call gv.render_mem
         jmp .pane_dmg
     .v_pkts:
-        call gv.gview_render_packets
+        call gv.render_packets
         jmp .pane_dmg
     .v_tl:
-        call gv.gview_render_timeline
+        call gv.render_timeline
         jmp .pane_dmg
     .v_ev:
-        call gv.gview_render_events
+        call gv.render_events
         jmp .pane_dmg
     .v_cnt:
-        call gv.gview_render_counters
+        call gv.render_counters
 
     .pane_dmg:
         // Record pane damage rect
@@ -740,7 +740,7 @@ gui_render:
         test dword [rsp + frame.dmask], DIRTY_STATUS
         jz .done
         mov rdi, r12
-        call rast.rast_reset_clip
+        call rast.reset_clip
         mov r14d, [rbx + GuiApp.height]
         sub r14d, GUI_STATUS_H
         mov rdi, r12
@@ -749,13 +749,13 @@ gui_render:
         mov ecx, [rbx + GuiApp.width]
         mov r8d, GUI_STATUS_H
         mov r9d, gv.COL_HEADER_BG
-        call rast.rast_fill_rect
+        call rast.fill_rect
         mov rdi, r12
         xor esi, esi
         mov edx, r14d
         mov ecx, [rbx + GuiApp.width]
         mov r8d, gv.COL_BORDER
-        call rast.rast_hline
+        call rast.hline
 
         cmp dword [rbx + GuiApp.cmd_mode], 0
         je .st_hint
@@ -765,14 +765,14 @@ gui_render:
         lea rcx, [rel gui_s_colon]
         mov r8d, 1
         mov r9d, gv.COL_AMBER
-        call rast.rast_draw_text
+        call rast.draw_text
         mov rdi, r12
         mov esi, 16
         lea edx, [r14d + 4]
         lea rcx, [rbx + GuiApp.cmd_buf]
         mov r8d, [rbx + GuiApp.cmd_len]
         mov r9d, gv.COL_TEXT
-        call rast.rast_draw_text
+        call rast.draw_text
         jmp .st_dmg
     .st_hint:
         mov rdi, r12
@@ -781,7 +781,7 @@ gui_render:
         lea rcx, [rel gui_s_hint]
         mov r8d, GUI_S_HINT_LEN
         mov r9d, gv.COL_TEXT_DIM
-        call rast.rast_draw_text
+        call rast.draw_text
     .st_dmg:
         mov r8, [rsp + frame.out_rects]
         test r8, r8
@@ -797,7 +797,7 @@ gui_render:
 
     .done:
         mov rdi, r12
-        call rast.rast_reset_clip
+        call rast.reset_clip
         mov eax, [rsp + frame.n_rects]
         jmp .ret_out
     .done_zero:
@@ -885,8 +885,8 @@ gui_parse_u64:
 .done:
     ret
 
-// gui_exec_cmd(rdi=GuiApp*)
-gui_exec_cmd:
+// exec_cmd(rdi=GuiApp*)
+exec_cmd:
     frame save rbx, r12, align 16
         mov rbx, rdi
         mov ecx, [rbx + GuiApp.cmd_len]
@@ -912,7 +912,7 @@ gui_exec_cmd:
         mov [rbx + GuiApp.mem_base], rax
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .done
     .chk_s:
         // "seek <tick>" or "seq <n>"
@@ -937,7 +937,7 @@ gui_exec_cmd:
         call rax // advise:contract mdl.ui_vfn_seek_time
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .done
     .do_seq:
         lea rdi, [rbx + GuiApp.cmd_buf + 3]
@@ -953,7 +953,7 @@ gui_exec_cmd:
         call rax // advise:contract mdl.ui_vfn_seek_seq
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .done
     .chk_l:
         // "layout <1..4>"
@@ -971,30 +971,33 @@ gui_exec_cmd:
         sub eax, 1
         mov rdi, rbx
         mov esi, eax
-        call gui_set_layout
+        call set_layout
     .done:
         mov dword [rbx + GuiApp.cmd_mode], 0
         mov dword [rbx + GuiApp.cmd_len], 0
         mov rdi, rbx
         mov esi, DIRTY_STATUS
-        call gui_mark_dirty
+        call mark_dirty
     end
     ret
 
-// gui_handle_event(rdi=GuiApp*, rsi=GuiInputEvent*) -> rax=1 if state changed
-gui_handle_event:
+// handle_event(rdi=GuiApp*, rsi=GuiInputEvent*) -> rax=1 if state changed
+handle_event:
     frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi
         mov r12, rsi
         mov eax, [r12 + gwl.GuiInputEvent.ev_type]
-        cmp eax, gwl.GEV_KEY
-        je .on_key
-        cmp eax, gwl.GEV_BTN
-        je .on_btn
-        cmp eax, gwl.GEV_SCROLL
-        je .on_scroll
-        xor eax, eax
-        jmp .done
+        do native
+            let ev_type @ rax
+            match ev_type
+            when gwl.GEV_KEY goto .on_key
+            when gwl.GEV_BTN goto .on_btn
+            when gwl.GEV_SCROLL goto .on_scroll
+            else
+                xor eax, eax
+                jmp .done
+            end
+        end
 
     .on_key:
         mov r13d, [r12 + gwl.GuiInputEvent.code]    // evdev keycode
@@ -1004,31 +1007,36 @@ gui_handle_event:
         // Command mode handling
         cmp dword [rbx + GuiApp.cmd_mode], 0
         je .normal_key
-        cmp r13d, EV_KEY_ESC
-        jne .cmd_enter
+        do native
+            let cmd_key @ r13
+            match cmd_key
+            when EV_KEY_ESC goto .cmd_esc
+            when EV_KEY_ENTER goto .cmd_enter
+            when EV_KEY_BS goto .cmd_bs
+            else
+                jmp .cmd_char
+            end
+        end
+    .cmd_esc:
         mov dword [rbx + GuiApp.cmd_mode], 0
         mov dword [rbx + GuiApp.cmd_len], 0
         mov rdi, rbx
         mov esi, DIRTY_STATUS
-        call gui_mark_dirty
+        call mark_dirty
         mov eax, 1
         jmp .done
     .cmd_enter:
-        cmp r13d, EV_KEY_ENTER
-        jne .cmd_bs
         mov rdi, rbx
-        call gui_exec_cmd
+        call exec_cmd
         mov eax, 1
         jmp .done
     .cmd_bs:
-        cmp r13d, EV_KEY_BS
-        jne .cmd_char
         cmp dword [rbx + GuiApp.cmd_len], 0
         je .ret1
         sub dword [rbx + GuiApp.cmd_len], 1
         mov rdi, rbx
         mov esi, DIRTY_STATUS
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
     .cmd_char:
         cmp r14b, 0x20
@@ -1042,34 +1050,54 @@ gui_handle_event:
         add dword [rbx + GuiApp.cmd_len], 1
         mov rdi, rbx
         mov esi, DIRTY_STATUS
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
     .normal_key:
-        // Quit: 'q' or Esc
-        cmp r14b, 'q'
-        je .do_quit
-        cmp r13d, EV_KEY_ESC
-        jne .k_layouts
+        do native
+            let keycode @ r13
+            match keycode
+            when EV_KEY_ESC goto .do_quit
+            when EV_KEY_TAB goto .k_tab
+            when EV_KEY_DOWN goto .do_dn
+            when EV_KEY_UP goto .do_up
+            when EV_KEY_LEFT goto .do_pan_l
+            when EV_KEY_RIGHT goto .do_pan_r
+            end
+            let key_ch @ r14
+            match key_ch
+            when 'q' goto .do_quit
+            when '1', '2', '3', '4' goto .k_layouts
+            when 'v' goto .k_v
+            when 'z' goto .k_z
+            when ':' goto .k_colon
+            when 'j' goto .do_dn
+            when 'k' goto .do_up
+            when 'h' goto .do_pan_l
+            when 'l' goto .do_pan_r
+            when '+', '=' goto .do_zi
+            when '-', '_' goto .do_zo
+            when 'f' goto .k_fmt
+            when 'a' goto .k_space
+            when 'i' goto .k_isa
+            else
+                jmp .ret0
+            end
+        end
+
     .do_quit:
         mov dword [rbx + GuiApp.quit_flag], 1
         jmp .ret1
 
     .k_layouts:
         // '1'..'4' layouts
-        cmp r14b, '1'
-        jb .k_tab
-        cmp r14b, '4'
-        ja .k_tab
         mov esi, r14d
         sub esi, '1'
         mov rdi, rbx
-        call gui_set_layout
+        call set_layout
         jmp .ret1
 
     .k_tab:
-        cmp r13d, EV_KEY_TAB
-        jne .k_v
         mov eax, [rbx + GuiApp.focus_pane]
         mov ecx, 1
         shl ecx, cl                 // old pane dirty
@@ -1087,13 +1115,11 @@ gui_handle_event:
         shl esi, cl
         or esi, edx                 // only old + new focused panes dirty!
         mov rdi, rbx
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
     .k_v:
         // 'v' cycle view in focused pane
-        cmp r14b, 'v'
-        jne .k_z
         mov eax, [rbx + GuiApp.focus_pane]
         imul eax, GuiPane.SIZE
         mov ecx, [rbx + GuiApp.panes + rax + GuiPane.view_id]
@@ -1109,36 +1135,27 @@ gui_handle_event:
         mov esi, 1
         shl esi, cl
         mov rdi, rbx
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
     .k_z:
         // 'z' toggle zoom
-        cmp r14b, 'z'
-        jne .k_colon
         xor dword [rbx + GuiApp.zoomed], 1
         mov rdi, rbx
-        call gui_compute_rects
+        call compute_rects
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
     .k_colon:
-        cmp r14b, ':'
-        jne .k_scroll_dn
         mov dword [rbx + GuiApp.cmd_mode], 1
         mov dword [rbx + GuiApp.cmd_len], 0
         mov rdi, rbx
         mov esi, DIRTY_STATUS
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
-    .k_scroll_dn:
-        cmp r14b, 'j'
-        je .do_dn
-        cmp r13d, EV_KEY_DOWN
-        jne .k_scroll_up
     .do_dn:
         mov eax, [rbx + GuiApp.focus_pane]
         imul eax, GuiPane.SIZE
@@ -1160,14 +1177,9 @@ gui_handle_event:
         call rax // advise:contract mdl.ui_vfn_seek_seq
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
-    .k_scroll_up:
-        cmp r14b, 'k'
-        je .do_up
-        cmp r13d, EV_KEY_UP
-        jne .k_pan_l
     .do_up:
         mov eax, [rbx + GuiApp.focus_pane]
         imul eax, GuiPane.SIZE
@@ -1189,16 +1201,11 @@ gui_handle_event:
         call rax // advise:contract mdl.ui_vfn_seek_seq
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
-    .k_pan_l:
-        // 'h' / Left: pan timeline left by 10%
-        cmp r14b, 'h'
-        je .do_pan_l
-        cmp r13d, EV_KEY_LEFT
-        jne .k_pan_r
     .do_pan_l:
+        // 'h' / Left: pan timeline left by 10%
         mov rax, [rbx + GuiApp.tl_t1]
         sub rax, [rbx + GuiApp.tl_t0]
         shr rax, 3
@@ -1228,16 +1235,11 @@ gui_handle_event:
         call rax // advise:contract mdl.ui_vfn_seek_time
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
-    .k_pan_r:
-        // 'l' / Right: pan timeline right by 10%
-        cmp r14b, 'l'
-        je .do_pan_r
-        cmp r13d, EV_KEY_RIGHT
-        jne .k_zoom_in
     .do_pan_r:
+        // 'l' / Right: pan timeline right by 10%
         mov rax, [rbx + GuiApp.tl_t1]
         sub rax, [rbx + GuiApp.tl_t0]
         shr rax, 3
@@ -1258,14 +1260,9 @@ gui_handle_event:
         call rax // advise:contract mdl.ui_vfn_seek_time
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
-    .k_zoom_in:
-        cmp r14b, '+'
-        je .do_zi
-        cmp r14b, '='
-        jne .k_zoom_out
     .do_zi:
         mov rax, [rbx + GuiApp.tl_t1]
         sub rax, [rbx + GuiApp.tl_t0]
@@ -1276,14 +1273,9 @@ gui_handle_event:
         sub [rbx + GuiApp.tl_t1], rax
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
-    .k_zoom_out:
-        cmp r14b, '-'
-        je .do_zo
-        cmp r14b, '_'
-        jne .k_fmt
     .do_zo:
         mov rax, [rbx + GuiApp.tl_t1]
         sub rax, [rbx + GuiApp.tl_t0]
@@ -1303,12 +1295,10 @@ gui_handle_event:
         add [rbx + GuiApp.tl_t1], rax
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
 
     .k_fmt:
-        cmp r14b, 'f'
-        jne .k_space
         mov eax, [rbx + GuiApp.reg_fmt]
         add eax, 1
         and eax, 3
@@ -1316,8 +1306,6 @@ gui_handle_event:
         jmp .dirty_focus
 
     .k_space:
-        cmp r14b, 'a'
-        jne .k_isa
         mov eax, [rbx + GuiApp.cursor + mdl.UiCursor.addr_space]
         add eax, 1
         and eax, 7
@@ -1325,8 +1313,6 @@ gui_handle_event:
         jmp .dirty_focus
 
     .k_isa:
-        cmp r14b, 'i'
-        jne .ret0
         xor dword [rbx + GuiApp.cursor + mdl.UiCursor.isa_mode], 1
         jmp .dirty_focus
 
@@ -1388,7 +1374,7 @@ gui_handle_event:
     .hit_dirty:
         mov rdi, rbx
         mov esi, DIRTY_ALL
-        call gui_mark_dirty
+        call mark_dirty
         jmp .ret1
     .hit_nxt:
         add ecx, 1
@@ -1407,7 +1393,7 @@ gui_handle_event:
         mov esi, 1
         shl esi, cl
         mov rdi, rbx
-        call gui_mark_dirty
+        call mark_dirty
     .ret1:
         mov eax, 1
         jmp .done
