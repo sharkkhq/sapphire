@@ -1126,104 +1126,37 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for USER32.dll (shared by ARM64 & AMD64) ----
+dll_import u32, "USER32.dll"
+    RegisterClassExA
+    AdjustWindowRect
+    CreateWindowExA
+    DestroyWindow
+    ShowWindow
+    SetWindowTextA
+    GetClientRect
+    PeekMessageA
+    GetMessageA
+    TranslateMessage
+    DispatchMessageA
+    DefWindowProcA
+    PostQuitMessage
+    SendMessageA
+    PostMessageA
+    SetWindowLongPtrA
+    GetWindowLongPtrA
+    LoadCursorA
+    GetDC
+    ReleaseDC
+end
+
 region iat, align=8
-iat_u32_start:
-iat_RegisterClassExA:  qword hn_RegisterClassExA
-iat_AdjustWindowRect:  qword hn_AdjustWindowRect
-iat_CreateWindowExA:   qword hn_CreateWindowExA
-iat_DestroyWindow:     qword hn_DestroyWindow
-iat_ShowWindow:        qword hn_ShowWindow
-iat_SetWindowTextA:    qword hn_SetWindowTextA
-iat_GetClientRect:     qword hn_GetClientRect
-iat_PeekMessageA:      qword hn_PeekMessageA
-iat_GetMessageA:       qword hn_GetMessageA
-iat_TranslateMessage:  qword hn_TranslateMessage
-iat_DispatchMessageA:  qword hn_DispatchMessageA
-iat_DefWindowProcA:    qword hn_DefWindowProcA
-iat_PostQuitMessage:   qword hn_PostQuitMessage
-iat_SendMessageA:      qword hn_SendMessageA
-iat_PostMessageA:      qword hn_PostMessageA
-iat_SetWindowLongPtrA: qword hn_SetWindowLongPtrA
-iat_GetWindowLongPtrA: qword hn_GetWindowLongPtrA
-iat_LoadCursorA:       qword hn_LoadCursorA
-iat_GetDC:             qword hn_GetDC
-iat_ReleaseDC:         qword hn_ReleaseDC
-                       qword 0
+    emit u32_iat
 end
 
 region idt, align=4
-    dword ilt_u32, 0, 0, dll_u32, iat_u32_start
+    emit u32_idt
 end
 
 region rdata, align=8
-ilt_u32:
-    qword hn_RegisterClassExA, hn_AdjustWindowRect, hn_CreateWindowExA
-    qword hn_DestroyWindow, hn_ShowWindow, hn_SetWindowTextA, hn_GetClientRect
-    qword hn_PeekMessageA, hn_GetMessageA, hn_TranslateMessage
-    qword hn_DispatchMessageA, hn_DefWindowProcA, hn_PostQuitMessage
-    qword hn_SendMessageA, hn_PostMessageA, hn_SetWindowLongPtrA
-    qword hn_GetWindowLongPtrA, hn_LoadCursorA, hn_GetDC, hn_ReleaseDC, 0
-
-dll_u32: cstr "USER32.dll"
-
-align 2
-hn_RegisterClassExA:  word 0
-    cstr "RegisterClassExA"
-align 2
-hn_AdjustWindowRect:  word 0
-    cstr "AdjustWindowRect"
-align 2
-hn_CreateWindowExA:   word 0
-    cstr "CreateWindowExA"
-align 2
-hn_DestroyWindow:     word 0
-    cstr "DestroyWindow"
-align 2
-hn_ShowWindow:        word 0
-    cstr "ShowWindow"
-align 2
-hn_SetWindowTextA:    word 0
-    cstr "SetWindowTextA"
-align 2
-hn_GetClientRect:     word 0
-    cstr "GetClientRect"
-align 2
-hn_PeekMessageA:      word 0
-    cstr "PeekMessageA"
-align 2
-hn_GetMessageA:       word 0
-    cstr "GetMessageA"
-align 2
-hn_TranslateMessage:  word 0
-    cstr "TranslateMessage"
-align 2
-hn_DispatchMessageA:  word 0
-    cstr "DispatchMessageA"
-align 2
-hn_DefWindowProcA:    word 0
-    cstr "DefWindowProcA"
-align 2
-hn_PostQuitMessage:   word 0
-    cstr "PostQuitMessage"
-align 2
-hn_SendMessageA:      word 0
-    cstr "SendMessageA"
-align 2
-hn_PostMessageA:      word 0
-    cstr "PostMessageA"
-align 2
-hn_SetWindowLongPtrA: word 0
-    cstr "SetWindowLongPtrA"
-align 2
-hn_GetWindowLongPtrA: word 0
-    cstr "GetWindowLongPtrA"
-align 2
-hn_LoadCursorA:       word 0
-    cstr "LoadCursorA"
-align 2
-hn_GetDC:             word 0
-    cstr "GetDC"
-align 2
-hn_ReleaseDC:         word 0
-    cstr "ReleaseDC"
+    emit u32_rdata
 end

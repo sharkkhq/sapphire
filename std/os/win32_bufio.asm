@@ -889,29 +889,20 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for KERNEL32.dll ----
+dll_import wbio, "KERNEL32.dll"
+    WriteFile
+    ReadFile
+    GetLastError
+end
+
 region iat, align=8
-iat_wbio_start:
-iat_WriteFile:    qword hn_WriteFile
-iat_ReadFile:     qword hn_ReadFile
-iat_GetLastError: qword hn_GetLastError
-                  qword 0
+    emit wbio_iat
 end
 
 region idt, align=4
-    dword ilt_wbio, 0, 0, dll_wbio, iat_wbio_start
+    emit wbio_idt
 end
 
 region rdata, align=8
-ilt_wbio:
-    qword hn_WriteFile, hn_ReadFile, hn_GetLastError, 0
-dll_wbio: cstr "KERNEL32.dll"
-align 2
-hn_WriteFile: word 0
-    cstr "WriteFile"
-align 2
-hn_ReadFile: word 0
-    cstr "ReadFile"
-align 2
-hn_GetLastError: word 0
-    cstr "GetLastError"
+    emit wbio_rdata
 end

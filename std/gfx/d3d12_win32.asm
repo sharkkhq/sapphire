@@ -710,50 +710,38 @@ end_frame:
 end
 
 // ---- Composable PE32+ Import Regions for d3d12.dll, dxgi.dll & d3dcompiler_47.dll ----
+dll_import d3d12, "d3d12.dll"
+    D3D12CreateDevice
+    D3D12SerializeRootSignature
+end
+
+dll_import dxgi, "dxgi.dll"
+    CreateDXGIFactory1
+end
+
+dll_import d3dc, "d3dcompiler_47.dll"
+    D3DCompile
+end
+
 region iat, align=8
-iat_d3d12_start:
-iat_D3D12CreateDevice:           qword hn_D3D12CreateDevice
-iat_D3D12SerializeRootSignature: qword hn_D3D12SerializeRootSignature
-                                 qword 0
-iat_dxgi_start:
-iat_CreateDXGIFactory1:          qword hn_CreateDXGIFactory1
-                                 qword 0
-iat_d3dc_start:
-iat_D3DCompile:                  qword hn_D3DCompile
-                                 qword 0
+    emit d3d12_iat
+    emit dxgi_iat
+    emit d3dc_iat
 end
 
 region idt, align=4
-    dword ilt_d3d12, 0, 0, dll_d3d12, iat_d3d12_start
-    dword ilt_dxgi,  0, 0, dll_dxgi,  iat_dxgi_start
-    dword ilt_d3dc,  0, 0, dll_d3dc,  iat_d3dc_start
+    emit d3d12_idt
+    emit dxgi_idt
+    emit d3dc_idt
 end
 
 region rdata, align=8
-ilt_d3d12: qword hn_D3D12CreateDevice, hn_D3D12SerializeRootSignature, 0
-ilt_dxgi:  qword hn_CreateDXGIFactory1, 0
-ilt_d3dc:  qword hn_D3DCompile, 0
-
-dll_d3d12: cstr "d3d12.dll"
-dll_dxgi:  cstr "dxgi.dll"
-dll_d3dc:  cstr "d3dcompiler_47.dll"
-
+    emit d3d12_rdata
+    emit dxgi_rdata
+    emit d3dc_rdata
 s_d12_pos: cstr "POSITION"
 s_d12_nrm: cstr "NORMAL"
 s_d12_col: cstr "COLOR"
-
-align 2
-hn_D3D12CreateDevice:           word 0
-    cstr "D3D12CreateDevice"
-align 2
-hn_D3D12SerializeRootSignature: word 0
-    cstr "D3D12SerializeRootSignature"
-align 2
-hn_CreateDXGIFactory1:          word 0
-    cstr "CreateDXGIFactory1"
-align 2
-hn_D3DCompile:                  word 0
-    cstr "D3DCompile"
 end
 
 end

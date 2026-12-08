@@ -1175,249 +1175,75 @@ shutdown:
 end
 
 // ---- Composable PE32+ Import Regions for vulkan-1.dll ----
+dll_import vk, "vulkan-1.dll"
+    vkCreateInstance
+    vkEnumeratePhysicalDevices
+    vkGetPhysicalDeviceQueueFamilyProperties
+    vkGetPhysicalDeviceMemoryProperties
+    vkGetPhysicalDeviceSurfaceCapabilitiesKHR
+    vkGetPhysicalDeviceSurfaceFormatsKHR
+    vkCreateWin32SurfaceKHR
+    vkCreateDevice
+    vkGetDeviceQueue
+    vkCreateSwapchainKHR
+    vkGetSwapchainImagesKHR
+    vkAcquireNextImageKHR
+    vkQueuePresentKHR
+    vkCreateShaderModule
+    vkCreateImage
+    vkGetImageMemoryRequirements
+    vkAllocateMemory
+    vkBindImageMemory
+    vkCreateImageView
+    vkCreateBuffer
+    vkGetBufferMemoryRequirements
+    vkBindBufferMemory
+    vkMapMemory
+    vkCreateRenderPass
+    vkCreateFramebuffer
+    vkCreatePipelineLayout
+    vkCreateGraphicsPipelines
+    vkCreateCommandPool
+    vkAllocateCommandBuffers
+    vkCreateSemaphore
+    vkCreateFence
+    vkWaitForFences
+    vkResetFences
+    vkResetCommandBuffer
+    vkBeginCommandBuffer
+    vkEndCommandBuffer
+    vkCmdBeginRenderPass
+    vkCmdEndRenderPass
+    vkCmdBindPipeline
+    vkCmdBindVertexBuffers
+    vkCmdBindIndexBuffer
+    vkCmdPushConstants
+    vkCmdDrawIndexed
+    vkCmdPipelineBarrier
+    vkCmdCopyImageToBuffer
+    vkQueueSubmit
+    vkDeviceWaitIdle
+    vkDestroySwapchainKHR
+    vkDestroyDevice
+    vkDestroySurfaceKHR
+    vkDestroyInstance
+end
+
 region iat, align=8
-iat_vk_start:
-iat_vkCreateInstance:                         qword hn_vkCreateInstance
-iat_vkEnumeratePhysicalDevices:               qword hn_vkEnumeratePhysicalDevices
-iat_vkGetPhysicalDeviceQueueFamilyProperties: qword hn_vkGetPhysicalDeviceQueueFamilyProperties
-iat_vkGetPhysicalDeviceMemoryProperties:      qword hn_vkGetPhysicalDeviceMemoryProperties
-iat_vkGetPhysicalDeviceSurfaceCapabilitiesKHR:qword hn_vkGetPhysicalDeviceSurfaceCapabilitiesKHR
-iat_vkGetPhysicalDeviceSurfaceFormatsKHR:     qword hn_vkGetPhysicalDeviceSurfaceFormatsKHR
-iat_vkCreateWin32SurfaceKHR:                  qword hn_vkCreateWin32SurfaceKHR
-iat_vkCreateDevice:                           qword hn_vkCreateDevice
-iat_vkGetDeviceQueue:                         qword hn_vkGetDeviceQueue
-iat_vkCreateSwapchainKHR:                     qword hn_vkCreateSwapchainKHR
-iat_vkGetSwapchainImagesKHR:                  qword hn_vkGetSwapchainImagesKHR
-iat_vkAcquireNextImageKHR:                    qword hn_vkAcquireNextImageKHR
-iat_vkQueuePresentKHR:                        qword hn_vkQueuePresentKHR
-iat_vkCreateShaderModule:                     qword hn_vkCreateShaderModule
-iat_vkCreateImage:                            qword hn_vkCreateImage
-iat_vkGetImageMemoryRequirements:             qword hn_vkGetImageMemoryRequirements
-iat_vkAllocateMemory:                         qword hn_vkAllocateMemory
-iat_vkBindImageMemory:                        qword hn_vkBindImageMemory
-iat_vkCreateImageView:                        qword hn_vkCreateImageView
-iat_vkCreateBuffer:                           qword hn_vkCreateBuffer
-iat_vkGetBufferMemoryRequirements:            qword hn_vkGetBufferMemoryRequirements
-iat_vkBindBufferMemory:                       qword hn_vkBindBufferMemory
-iat_vkMapMemory:                              qword hn_vkMapMemory
-iat_vkCreateRenderPass:                       qword hn_vkCreateRenderPass
-iat_vkCreateFramebuffer:                      qword hn_vkCreateFramebuffer
-iat_vkCreatePipelineLayout:                   qword hn_vkCreatePipelineLayout
-iat_vkCreateGraphicsPipelines:                qword hn_vkCreateGraphicsPipelines
-iat_vkCreateCommandPool:                      qword hn_vkCreateCommandPool
-iat_vkAllocateCommandBuffers:                 qword hn_vkAllocateCommandBuffers
-iat_vkCreateSemaphore:                        qword hn_vkCreateSemaphore
-iat_vkCreateFence:                            qword hn_vkCreateFence
-iat_vkWaitForFences:                          qword hn_vkWaitForFences
-iat_vkResetFences:                            qword hn_vkResetFences
-iat_vkResetCommandBuffer:                     qword hn_vkResetCommandBuffer
-iat_vkBeginCommandBuffer:                     qword hn_vkBeginCommandBuffer
-iat_vkEndCommandBuffer:                       qword hn_vkEndCommandBuffer
-iat_vkCmdBeginRenderPass:                     qword hn_vkCmdBeginRenderPass
-iat_vkCmdEndRenderPass:                       qword hn_vkCmdEndRenderPass
-iat_vkCmdBindPipeline:                        qword hn_vkCmdBindPipeline
-iat_vkCmdBindVertexBuffers:                   qword hn_vkCmdBindVertexBuffers
-iat_vkCmdBindIndexBuffer:                     qword hn_vkCmdBindIndexBuffer
-iat_vkCmdPushConstants:                       qword hn_vkCmdPushConstants
-iat_vkCmdDrawIndexed:                         qword hn_vkCmdDrawIndexed
-iat_vkCmdPipelineBarrier:                     qword hn_vkCmdPipelineBarrier
-iat_vkCmdCopyImageToBuffer:                   qword hn_vkCmdCopyImageToBuffer
-iat_vkQueueSubmit:                            qword hn_vkQueueSubmit
-iat_vkDeviceWaitIdle:                         qword hn_vkDeviceWaitIdle
-iat_vkDestroySwapchainKHR:                    qword hn_vkDestroySwapchainKHR
-iat_vkDestroyDevice:                          qword hn_vkDestroyDevice
-iat_vkDestroySurfaceKHR:                      qword hn_vkDestroySurfaceKHR
-iat_vkDestroyInstance:                        qword hn_vkDestroyInstance
-                                              qword 0
+    emit vk_iat
 end
 
 region idt, align=4
-    dword ilt_vk, 0, 0, dll_vk, iat_vk_start
+    emit vk_idt
 end
 
 region rdata, align=8
-ilt_vk:
-    qword hn_vkCreateInstance, hn_vkEnumeratePhysicalDevices
-    qword hn_vkGetPhysicalDeviceQueueFamilyProperties, hn_vkGetPhysicalDeviceMemoryProperties
-    qword hn_vkGetPhysicalDeviceSurfaceCapabilitiesKHR, hn_vkGetPhysicalDeviceSurfaceFormatsKHR
-    qword hn_vkCreateWin32SurfaceKHR, hn_vkCreateDevice, hn_vkGetDeviceQueue
-    qword hn_vkCreateSwapchainKHR, hn_vkGetSwapchainImagesKHR
-    qword hn_vkAcquireNextImageKHR, hn_vkQueuePresentKHR
-    qword hn_vkCreateShaderModule, hn_vkCreateImage, hn_vkGetImageMemoryRequirements
-    qword hn_vkAllocateMemory, hn_vkBindImageMemory, hn_vkCreateImageView
-    qword hn_vkCreateBuffer, hn_vkGetBufferMemoryRequirements, hn_vkBindBufferMemory
-    qword hn_vkMapMemory, hn_vkCreateRenderPass, hn_vkCreateFramebuffer
-    qword hn_vkCreatePipelineLayout, hn_vkCreateGraphicsPipelines
-    qword hn_vkCreateCommandPool, hn_vkAllocateCommandBuffers
-    qword hn_vkCreateSemaphore, hn_vkCreateFence, hn_vkWaitForFences, hn_vkResetFences
-    qword hn_vkResetCommandBuffer, hn_vkBeginCommandBuffer, hn_vkEndCommandBuffer
-    qword hn_vkCmdBeginRenderPass, hn_vkCmdEndRenderPass, hn_vkCmdBindPipeline
-    qword hn_vkCmdBindVertexBuffers, hn_vkCmdBindIndexBuffer, hn_vkCmdPushConstants
-    qword hn_vkCmdDrawIndexed, hn_vkCmdPipelineBarrier, hn_vkCmdCopyImageToBuffer
-    qword hn_vkQueueSubmit, hn_vkDeviceWaitIdle
-    qword hn_vkDestroySwapchainKHR, hn_vkDestroyDevice
-    qword hn_vkDestroySurfaceKHR, hn_vkDestroyInstance, 0
-
-dll_vk:         cstr "vulkan-1.dll"
+    emit vk_rdata
 s_vk_app:       cstr "KyogreVulkan"
 s_vk_main:      cstr "main"
 s_vk_ext_surf:  cstr "VK_KHR_surface"
 s_vk_ext_win32: cstr "VK_KHR_win32_surface"
 s_vk_ext_sc:    cstr "VK_KHR_swapchain"
-
-align 2
-hn_vkCreateInstance:                          word 0
-    cstr "vkCreateInstance"
-align 2
-hn_vkEnumeratePhysicalDevices:                word 0
-    cstr "vkEnumeratePhysicalDevices"
-align 2
-hn_vkGetPhysicalDeviceQueueFamilyProperties:  word 0
-    cstr "vkGetPhysicalDeviceQueueFamilyProperties"
-align 2
-hn_vkGetPhysicalDeviceMemoryProperties:       word 0
-    cstr "vkGetPhysicalDeviceMemoryProperties"
-align 2
-hn_vkGetPhysicalDeviceSurfaceCapabilitiesKHR: word 0
-    cstr "vkGetPhysicalDeviceSurfaceCapabilitiesKHR"
-align 2
-hn_vkGetPhysicalDeviceSurfaceFormatsKHR:      word 0
-    cstr "vkGetPhysicalDeviceSurfaceFormatsKHR"
-align 2
-hn_vkCreateWin32SurfaceKHR:                   word 0
-    cstr "vkCreateWin32SurfaceKHR"
-align 2
-hn_vkCreateDevice:                            word 0
-    cstr "vkCreateDevice"
-align 2
-hn_vkGetDeviceQueue:                          word 0
-    cstr "vkGetDeviceQueue"
-align 2
-hn_vkCreateSwapchainKHR:                      word 0
-    cstr "vkCreateSwapchainKHR"
-align 2
-hn_vkGetSwapchainImagesKHR:                   word 0
-    cstr "vkGetSwapchainImagesKHR"
-align 2
-hn_vkAcquireNextImageKHR:                     word 0
-    cstr "vkAcquireNextImageKHR"
-align 2
-hn_vkQueuePresentKHR:                         word 0
-    cstr "vkQueuePresentKHR"
-align 2
-hn_vkCreateShaderModule:                      word 0
-    cstr "vkCreateShaderModule"
-align 2
-hn_vkCreateImage:                             word 0
-    cstr "vkCreateImage"
-align 2
-hn_vkGetImageMemoryRequirements:              word 0
-    cstr "vkGetImageMemoryRequirements"
-align 2
-hn_vkAllocateMemory:                          word 0
-    cstr "vkAllocateMemory"
-align 2
-hn_vkBindImageMemory:                         word 0
-    cstr "vkBindImageMemory"
-align 2
-hn_vkCreateImageView:                         word 0
-    cstr "vkCreateImageView"
-align 2
-hn_vkCreateBuffer:                            word 0
-    cstr "vkCreateBuffer"
-align 2
-hn_vkGetBufferMemoryRequirements:             word 0
-    cstr "vkGetBufferMemoryRequirements"
-align 2
-hn_vkBindBufferMemory:                        word 0
-    cstr "vkBindBufferMemory"
-align 2
-hn_vkMapMemory:                               word 0
-    cstr "vkMapMemory"
-align 2
-hn_vkCreateRenderPass:                        word 0
-    cstr "vkCreateRenderPass"
-align 2
-hn_vkCreateFramebuffer:                       word 0
-    cstr "vkCreateFramebuffer"
-align 2
-hn_vkCreatePipelineLayout:                    word 0
-    cstr "vkCreatePipelineLayout"
-align 2
-hn_vkCreateGraphicsPipelines:                 word 0
-    cstr "vkCreateGraphicsPipelines"
-align 2
-hn_vkCreateCommandPool:                       word 0
-    cstr "vkCreateCommandPool"
-align 2
-hn_vkAllocateCommandBuffers:                  word 0
-    cstr "vkAllocateCommandBuffers"
-align 2
-hn_vkCreateSemaphore:                         word 0
-    cstr "vkCreateSemaphore"
-align 2
-hn_vkCreateFence:                             word 0
-    cstr "vkCreateFence"
-align 2
-hn_vkWaitForFences:                           word 0
-    cstr "vkWaitForFences"
-align 2
-hn_vkResetFences:                             word 0
-    cstr "vkResetFences"
-align 2
-hn_vkResetCommandBuffer:                      word 0
-    cstr "vkResetCommandBuffer"
-align 2
-hn_vkBeginCommandBuffer:                      word 0
-    cstr "vkBeginCommandBuffer"
-align 2
-hn_vkEndCommandBuffer:                        word 0
-    cstr "vkEndCommandBuffer"
-align 2
-hn_vkCmdBeginRenderPass:                      word 0
-    cstr "vkCmdBeginRenderPass"
-align 2
-hn_vkCmdEndRenderPass:                        word 0
-    cstr "vkCmdEndRenderPass"
-align 2
-hn_vkCmdBindPipeline:                         word 0
-    cstr "vkCmdBindPipeline"
-align 2
-hn_vkCmdBindVertexBuffers:                    word 0
-    cstr "vkCmdBindVertexBuffers"
-align 2
-hn_vkCmdBindIndexBuffer:                      word 0
-    cstr "vkCmdBindIndexBuffer"
-align 2
-hn_vkCmdPushConstants:                        word 0
-    cstr "vkCmdPushConstants"
-align 2
-hn_vkCmdDrawIndexed:                          word 0
-    cstr "vkCmdDrawIndexed"
-align 2
-hn_vkCmdPipelineBarrier:                      word 0
-    cstr "vkCmdPipelineBarrier"
-align 2
-hn_vkCmdCopyImageToBuffer:                    word 0
-    cstr "vkCmdCopyImageToBuffer"
-align 2
-hn_vkQueueSubmit:                             word 0
-    cstr "vkQueueSubmit"
-align 2
-hn_vkDeviceWaitIdle:                          word 0
-    cstr "vkDeviceWaitIdle"
-align 2
-hn_vkDestroySwapchainKHR:                     word 0
-    cstr "vkDestroySwapchainKHR"
-align 2
-hn_vkDestroyDevice:                           word 0
-    cstr "vkDestroyDevice"
-align 2
-hn_vkDestroySurfaceKHR:                       word 0
-    cstr "vkDestroySurfaceKHR"
-align 2
-hn_vkDestroyInstance:                         word 0
-    cstr "vkDestroyInstance"
 end
 
 end

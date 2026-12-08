@@ -1070,103 +1070,37 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for ws2_32.dll ----
+dll_import wnet, "ws2_32.dll"
+    WSAStartup
+    WSACleanup
+    WSAGetLastError
+    socket
+    closesocket
+    setsockopt
+    bind
+    listen
+    accept
+    connect
+    getsockname
+    send
+    recv
+    sendto
+    recvfrom
+    shutdown
+    ioctlsocket
+    WSAPoll
+    getaddrinfo
+    freeaddrinfo
+end
+
 region iat, align=8
-iat_wnet_start:
-iat_WSAStartup:      qword hn_WSAStartup
-iat_WSACleanup:      qword hn_WSACleanup
-iat_WSAGetLastError: qword hn_WSAGetLastError
-iat_socket:          qword hn_socket
-iat_closesocket:     qword hn_closesocket
-iat_setsockopt:      qword hn_setsockopt
-iat_bind:            qword hn_bind
-iat_listen:          qword hn_listen
-iat_accept:          qword hn_accept
-iat_connect:         qword hn_connect
-iat_getsockname:     qword hn_getsockname
-iat_send:            qword hn_send
-iat_recv:            qword hn_recv
-iat_sendto:          qword hn_sendto
-iat_recvfrom:        qword hn_recvfrom
-iat_shutdown:        qword hn_shutdown
-iat_ioctlsocket:     qword hn_ioctlsocket
-iat_WSAPoll:         qword hn_WSAPoll
-iat_getaddrinfo:     qword hn_getaddrinfo
-iat_freeaddrinfo:    qword hn_freeaddrinfo
-                     qword 0
+    emit wnet_iat
 end
 
 region idt, align=4
-    dword ilt_wnet, 0, 0, dll_wnet, iat_wnet_start
+    emit wnet_idt
 end
 
 region rdata, align=8
-ilt_wnet:
-    qword hn_WSAStartup, hn_WSACleanup, hn_WSAGetLastError
-    qword hn_socket, hn_closesocket, hn_setsockopt, hn_bind, hn_listen
-    qword hn_accept, hn_connect, hn_getsockname, hn_send, hn_recv
-    qword hn_sendto, hn_recvfrom, hn_shutdown, hn_ioctlsocket
-    qword hn_WSAPoll, hn_getaddrinfo, hn_freeaddrinfo, 0
-
-dll_wnet: cstr "ws2_32.dll"
-
-align 2
-hn_WSAStartup:      word 0
-    cstr "WSAStartup"
-align 2
-hn_WSACleanup:      word 0
-    cstr "WSACleanup"
-align 2
-hn_WSAGetLastError: word 0
-    cstr "WSAGetLastError"
-align 2
-hn_socket:          word 0
-    cstr "socket"
-align 2
-hn_closesocket:     word 0
-    cstr "closesocket"
-align 2
-hn_setsockopt:      word 0
-    cstr "setsockopt"
-align 2
-hn_bind:            word 0
-    cstr "bind"
-align 2
-hn_listen:          word 0
-    cstr "listen"
-align 2
-hn_accept:          word 0
-    cstr "accept"
-align 2
-hn_connect:         word 0
-    cstr "connect"
-align 2
-hn_getsockname:     word 0
-    cstr "getsockname"
-align 2
-hn_send:            word 0
-    cstr "send"
-align 2
-hn_recv:            word 0
-    cstr "recv"
-align 2
-hn_sendto:          word 0
-    cstr "sendto"
-align 2
-hn_recvfrom:        word 0
-    cstr "recvfrom"
-align 2
-hn_shutdown:        word 0
-    cstr "shutdown"
-align 2
-hn_ioctlsocket:     word 0
-    cstr "ioctlsocket"
-align 2
-hn_WSAPoll:         word 0
-    cstr "WSAPoll"
-align 2
-hn_getaddrinfo:     word 0
-    cstr "getaddrinfo"
-align 2
-hn_freeaddrinfo:    word 0
-    cstr "freeaddrinfo"
+    emit wnet_rdata
 end

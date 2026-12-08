@@ -1165,109 +1165,38 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for KERNEL32.dll ----
+dll_import wfs, "KERNEL32.dll"
+    CreateFileA
+    CloseHandle
+    ReadFile
+    WriteFile
+    SetFilePointerEx
+    FlushFileBuffers
+    GetFileSizeEx
+    CreateEventA
+    GetOverlappedResult
+    GetLastError
+    GetFileAttributesA
+    DeleteFileA
+    MoveFileExA
+    CreateDirectoryA
+    RemoveDirectoryA
+    GetCurrentDirectoryA
+    SetCurrentDirectoryA
+    GetTempPathA
+    FindFirstFileA
+    FindNextFileA
+    FindClose
+end
+
 region iat, align=8
-iat_wfs_start:
-iat_CreateFileA:          qword hn_CreateFileA
-iat_CloseHandle:          qword hn_CloseHandle
-iat_ReadFile:             qword hn_ReadFile
-iat_WriteFile:            qword hn_WriteFile
-iat_SetFilePointerEx:     qword hn_SetFilePointerEx
-iat_FlushFileBuffers:     qword hn_FlushFileBuffers
-iat_GetFileSizeEx:        qword hn_GetFileSizeEx
-iat_CreateEventA:         qword hn_CreateEventA
-iat_GetOverlappedResult:  qword hn_GetOverlappedResult
-iat_GetLastError:         qword hn_GetLastError
-iat_GetFileAttributesA:   qword hn_GetFileAttributesA
-iat_DeleteFileA:          qword hn_DeleteFileA
-iat_MoveFileExA:          qword hn_MoveFileExA
-iat_CreateDirectoryA:     qword hn_CreateDirectoryA
-iat_RemoveDirectoryA:     qword hn_RemoveDirectoryA
-iat_GetCurrentDirectoryA: qword hn_GetCurrentDirectoryA
-iat_SetCurrentDirectoryA: qword hn_SetCurrentDirectoryA
-iat_GetTempPathA:         qword hn_GetTempPathA
-iat_FindFirstFileA:       qword hn_FindFirstFileA
-iat_FindNextFileA:        qword hn_FindNextFileA
-iat_FindClose:            qword hn_FindClose
-                          qword 0
+    emit wfs_iat
 end
 
 region idt, align=4
-    dword ilt_wfs, 0, 0, dll_wfs, iat_wfs_start
+    emit wfs_idt
 end
 
 region rdata, align=8
-ilt_wfs:
-    qword hn_CreateFileA, hn_CloseHandle, hn_ReadFile, hn_WriteFile
-    qword hn_SetFilePointerEx, hn_FlushFileBuffers, hn_GetFileSizeEx
-    qword hn_CreateEventA, hn_GetOverlappedResult, hn_GetLastError
-    qword hn_GetFileAttributesA, hn_DeleteFileA, hn_MoveFileExA
-    qword hn_CreateDirectoryA, hn_RemoveDirectoryA
-    qword hn_GetCurrentDirectoryA, hn_SetCurrentDirectoryA, hn_GetTempPathA
-    qword hn_FindFirstFileA, hn_FindNextFileA, hn_FindClose, 0
-
-dll_wfs: cstr "KERNEL32.dll"
-
-align 2
-hn_CreateFileA:          word 0
-    cstr "CreateFileA"
-align 2
-hn_CloseHandle:          word 0
-    cstr "CloseHandle"
-align 2
-hn_ReadFile:             word 0
-    cstr "ReadFile"
-align 2
-hn_WriteFile:            word 0
-    cstr "WriteFile"
-align 2
-hn_SetFilePointerEx:     word 0
-    cstr "SetFilePointerEx"
-align 2
-hn_FlushFileBuffers:     word 0
-    cstr "FlushFileBuffers"
-align 2
-hn_GetFileSizeEx:        word 0
-    cstr "GetFileSizeEx"
-align 2
-hn_CreateEventA:         word 0
-    cstr "CreateEventA"
-align 2
-hn_GetOverlappedResult:  word 0
-    cstr "GetOverlappedResult"
-align 2
-hn_GetLastError:         word 0
-    cstr "GetLastError"
-align 2
-hn_GetFileAttributesA:   word 0
-    cstr "GetFileAttributesA"
-align 2
-hn_DeleteFileA:          word 0
-    cstr "DeleteFileA"
-align 2
-hn_MoveFileExA:          word 0
-    cstr "MoveFileExA"
-align 2
-hn_CreateDirectoryA:     word 0
-    cstr "CreateDirectoryA"
-align 2
-hn_RemoveDirectoryA:     word 0
-    cstr "RemoveDirectoryA"
-align 2
-hn_GetCurrentDirectoryA: word 0
-    cstr "GetCurrentDirectoryA"
-align 2
-hn_SetCurrentDirectoryA: word 0
-    cstr "SetCurrentDirectoryA"
-align 2
-hn_GetTempPathA:         word 0
-    cstr "GetTempPathA"
-align 2
-hn_FindFirstFileA:       word 0
-    cstr "FindFirstFileA"
-align 2
-hn_FindNextFileA:        word 0
-    cstr "FindNextFileA"
-align 2
-hn_FindClose:            word 0
-    cstr "FindClose"
+    emit wfs_rdata
 end

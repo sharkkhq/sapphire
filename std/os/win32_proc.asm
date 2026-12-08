@@ -927,85 +927,33 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for KERNEL32.dll ----
+dll_import wproc, "KERNEL32.dll"
+    CreatePipe
+    SetHandleInformation
+    CreateProcessA
+    WaitForSingleObject
+    WaitForMultipleObjects
+    GetExitCodeProcess
+    TerminateProcess
+    CloseHandle
+    GetStdHandle
+    GetEnvironmentVariableA
+    SetEnvironmentVariableA
+    CreateThread
+    GetCurrentThreadId
+    SearchPathA
+    GetFileAttributesA
+end
+
 region iat, align=8
-iat_wproc_start:
-iat_CreatePipe:              qword hn_CreatePipe
-iat_SetHandleInformation:    qword hn_SetHandleInformation
-iat_CreateProcessA:          qword hn_CreateProcessA
-iat_WaitForSingleObject:     qword hn_WaitForSingleObject
-iat_WaitForMultipleObjects:  qword hn_WaitForMultipleObjects
-iat_GetExitCodeProcess:      qword hn_GetExitCodeProcess
-iat_TerminateProcess:        qword hn_TerminateProcess
-iat_CloseHandle:             qword hn_CloseHandle
-iat_GetStdHandle:            qword hn_GetStdHandle
-iat_GetEnvironmentVariableA: qword hn_GetEnvironmentVariableA
-iat_SetEnvironmentVariableA: qword hn_SetEnvironmentVariableA
-iat_CreateThread:            qword hn_CreateThread
-iat_GetCurrentThreadId:      qword hn_GetCurrentThreadId
-iat_SearchPathA:             qword hn_SearchPathA
-iat_GetFileAttributesA:      qword hn_GetFileAttributesA
-                             qword 0
+    emit wproc_iat
 end
 
 region idt, align=4
-    dword ilt_wproc, 0, 0, dll_wproc, iat_wproc_start
+    emit wproc_idt
 end
 
 region rdata, align=8
-ilt_wproc:
-    qword hn_CreatePipe, hn_SetHandleInformation, hn_CreateProcessA
-    qword hn_WaitForSingleObject, hn_WaitForMultipleObjects
-    qword hn_GetExitCodeProcess, hn_TerminateProcess, hn_CloseHandle
-    qword hn_GetStdHandle, hn_GetEnvironmentVariableA, hn_SetEnvironmentVariableA
-    qword hn_CreateThread, hn_GetCurrentThreadId
-    qword hn_SearchPathA, hn_GetFileAttributesA, 0
-
-dll_wproc: cstr "KERNEL32.dll"
+    emit wproc_rdata
 _wproc_ext_exe: cstr ".exe"
-
-align 2
-hn_CreatePipe:              word 0
-    cstr "CreatePipe"
-align 2
-hn_SetHandleInformation:    word 0
-    cstr "SetHandleInformation"
-align 2
-hn_CreateProcessA:          word 0
-    cstr "CreateProcessA"
-align 2
-hn_WaitForSingleObject:     word 0
-    cstr "WaitForSingleObject"
-align 2
-hn_WaitForMultipleObjects:  word 0
-    cstr "WaitForMultipleObjects"
-align 2
-hn_GetExitCodeProcess:      word 0
-    cstr "GetExitCodeProcess"
-align 2
-hn_TerminateProcess:        word 0
-    cstr "TerminateProcess"
-align 2
-hn_CloseHandle:             word 0
-    cstr "CloseHandle"
-align 2
-hn_GetStdHandle:            word 0
-    cstr "GetStdHandle"
-align 2
-hn_GetEnvironmentVariableA: word 0
-    cstr "GetEnvironmentVariableA"
-align 2
-hn_SetEnvironmentVariableA: word 0
-    cstr "SetEnvironmentVariableA"
-align 2
-hn_CreateThread:            word 0
-    cstr "CreateThread"
-align 2
-hn_GetCurrentThreadId:      word 0
-    cstr "GetCurrentThreadId"
-align 2
-hn_SearchPathA:             word 0
-    cstr "SearchPathA"
-align 2
-hn_GetFileAttributesA:      word 0
-    cstr "GetFileAttributesA"
 end

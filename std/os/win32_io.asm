@@ -1484,125 +1484,44 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for KERNEL32.dll (shared by ARM64 & AMD64) ----
+dll_import k32, "KERNEL32.dll"
+    GetStdHandle
+    WriteFile
+    ReadFile
+    ExitProcess
+    GetModuleHandleA
+    GetCommandLineA
+    CreateEventA
+    WaitForSingleObject
+    CreateFileA
+    CloseHandle
+    VirtualAlloc
+    VirtualFree
+    VirtualProtect
+    QueryPerformanceCounter
+    QueryPerformanceFrequency
+    Sleep
+    GetLastError
+    GetCurrentProcessId
+    GetConsoleMode
+    SetConsoleMode
+    GetConsoleScreenBufferInfo
+    LoadLibraryA
+    GetProcAddress
+    FreeLibrary
+end
+
 region iat, align=8
-iat_k32_start:
-iat_GetStdHandle:                 qword hn_GetStdHandle
-iat_WriteFile:                    qword hn_WriteFile
-iat_ReadFile:                     qword hn_ReadFile
-iat_ExitProcess:                  qword hn_ExitProcess
-iat_GetModuleHandleA:             qword hn_GetModuleHandleA
-iat_GetCommandLineA:              qword hn_GetCommandLineA
-iat_CreateEventA:                 qword hn_CreateEventA
-iat_WaitForSingleObject:          qword hn_WaitForSingleObject
-iat_CreateFileA:                  qword hn_CreateFileA
-iat_CloseHandle:                  qword hn_CloseHandle
-iat_VirtualAlloc:                 qword hn_VirtualAlloc
-iat_VirtualFree:                  qword hn_VirtualFree
-iat_VirtualProtect:               qword hn_VirtualProtect
-iat_QueryPerformanceCounter:      qword hn_QueryPerformanceCounter
-iat_QueryPerformanceFrequency:    qword hn_QueryPerformanceFrequency
-iat_Sleep:                        qword hn_Sleep
-iat_GetLastError:                 qword hn_GetLastError
-iat_GetCurrentProcessId:          qword hn_GetCurrentProcessId
-iat_GetConsoleMode:               qword hn_GetConsoleMode
-iat_SetConsoleMode:               qword hn_SetConsoleMode
-iat_GetConsoleScreenBufferInfo:   qword hn_GetConsoleScreenBufferInfo
-iat_LoadLibraryA:                 qword hn_LoadLibraryA
-iat_GetProcAddress:               qword hn_GetProcAddress
-iat_FreeLibrary:                  qword hn_FreeLibrary
-                                  qword 0
+    emit k32_iat
 end
 
 region idt, align=4
-    dword ilt_k32, 0, 0, dll_k32, iat_k32_start
+    emit k32_idt
 end
 
 region rdata, align=8
-ilt_k32:
-    qword hn_GetStdHandle, hn_WriteFile, hn_ReadFile, hn_ExitProcess
-    qword hn_GetModuleHandleA, hn_GetCommandLineA, hn_CreateEventA
-    qword hn_WaitForSingleObject, hn_CreateFileA, hn_CloseHandle
-    qword hn_VirtualAlloc, hn_VirtualFree, hn_VirtualProtect
-    qword hn_QueryPerformanceCounter, hn_QueryPerformanceFrequency
-    qword hn_Sleep, hn_GetLastError, hn_GetCurrentProcessId
-    qword hn_GetConsoleMode, hn_SetConsoleMode, hn_GetConsoleScreenBufferInfo
-    qword hn_LoadLibraryA, hn_GetProcAddress, hn_FreeLibrary, 0
-
-dll_k32:     cstr "KERNEL32.dll"
+    emit k32_rdata
 s_wio_minus: cstr "-"
 s_wio_rc:    cstr " rc="
 s_wio_nl:    cstr "\n"
-
-align 2
-hn_GetStdHandle:                 word 0
-    cstr "GetStdHandle"
-align 2
-hn_WriteFile:                    word 0
-    cstr "WriteFile"
-align 2
-hn_ReadFile:                     word 0
-    cstr "ReadFile"
-align 2
-hn_ExitProcess:                  word 0
-    cstr "ExitProcess"
-align 2
-hn_GetModuleHandleA:             word 0
-    cstr "GetModuleHandleA"
-align 2
-hn_GetCommandLineA:              word 0
-    cstr "GetCommandLineA"
-align 2
-hn_CreateEventA:                 word 0
-    cstr "CreateEventA"
-align 2
-hn_WaitForSingleObject:          word 0
-    cstr "WaitForSingleObject"
-align 2
-hn_CreateFileA:                  word 0
-    cstr "CreateFileA"
-align 2
-hn_CloseHandle:                  word 0
-    cstr "CloseHandle"
-align 2
-hn_VirtualAlloc:                 word 0
-    cstr "VirtualAlloc"
-align 2
-hn_VirtualFree:                  word 0
-    cstr "VirtualFree"
-align 2
-hn_VirtualProtect:               word 0
-    cstr "VirtualProtect"
-align 2
-hn_QueryPerformanceCounter:      word 0
-    cstr "QueryPerformanceCounter"
-align 2
-hn_QueryPerformanceFrequency:    word 0
-    cstr "QueryPerformanceFrequency"
-align 2
-hn_Sleep:                        word 0
-    cstr "Sleep"
-align 2
-hn_GetLastError:                 word 0
-    cstr "GetLastError"
-align 2
-hn_GetCurrentProcessId:          word 0
-    cstr "GetCurrentProcessId"
-align 2
-hn_GetConsoleMode:               word 0
-    cstr "GetConsoleMode"
-align 2
-hn_SetConsoleMode:               word 0
-    cstr "SetConsoleMode"
-align 2
-hn_GetConsoleScreenBufferInfo:   word 0
-    cstr "GetConsoleScreenBufferInfo"
-align 2
-hn_LoadLibraryA:                 word 0
-    cstr "LoadLibraryA"
-align 2
-hn_GetProcAddress:               word 0
-    cstr "GetProcAddress"
-align 2
-hn_FreeLibrary:                  word 0
-    cstr "FreeLibrary"
 end

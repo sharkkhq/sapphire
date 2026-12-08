@@ -797,137 +797,44 @@ end
 end
 
 // ---- Composable PE32+ Import Regions for KERNEL32.dll ----
+dll_import wsync, "KERNEL32.dll"
+    InitializeSRWLock
+    AcquireSRWLockExclusive
+    TryAcquireSRWLockExclusive
+    ReleaseSRWLockExclusive
+    AcquireSRWLockShared
+    ReleaseSRWLockShared
+    InitializeConditionVariable
+    SleepConditionVariableSRW
+    WakeConditionVariable
+    WakeAllConditionVariable
+    InitOnceInitialize
+    InitOnceBeginInitialize
+    InitOnceComplete
+    CreateEventA
+    SetEvent
+    ResetEvent
+    CreateSemaphoreA
+    ReleaseSemaphore
+    WaitForSingleObject
+    CloseHandle
+end
+
 region iat, align=8
-iat_wsync_start:
-iat_InitializeSRWLock:           qword hn_InitializeSRWLock
-iat_AcquireSRWLockExclusive:     qword hn_AcquireSRWLockExclusive
-iat_TryAcquireSRWLockExclusive:  qword hn_TryAcquireSRWLockExclusive
-iat_ReleaseSRWLockExclusive:     qword hn_ReleaseSRWLockExclusive
-iat_AcquireSRWLockShared:        qword hn_AcquireSRWLockShared
-iat_ReleaseSRWLockShared:        qword hn_ReleaseSRWLockShared
-iat_InitializeConditionVariable: qword hn_InitializeConditionVariable
-iat_SleepConditionVariableSRW:   qword hn_SleepConditionVariableSRW
-iat_WakeConditionVariable:       qword hn_WakeConditionVariable
-iat_WakeAllConditionVariable:    qword hn_WakeAllConditionVariable
-iat_InitOnceInitialize:          qword hn_InitOnceInitialize
-iat_InitOnceBeginInitialize:     qword hn_InitOnceBeginInitialize
-iat_InitOnceComplete:            qword hn_InitOnceComplete
-iat_CreateEventA:                qword hn_CreateEventA
-iat_SetEvent:                    qword hn_SetEvent
-iat_ResetEvent:                  qword hn_ResetEvent
-iat_CreateSemaphoreA:            qword hn_CreateSemaphoreA
-iat_ReleaseSemaphore:            qword hn_ReleaseSemaphore
-iat_WaitForSingleObject:         qword hn_WaitForSingleObject
-iat_CloseHandle:                 qword hn_CloseHandle
-                                 qword 0
+    emit wsync_iat
 end
 
 region idt, align=4
-    dword ilt_wsync, 0, 0, dll_wsync, iat_wsync_start
+    emit wsync_idt
 end
 
 region rdata, align=8
-ilt_wsync:
-    qword hn_InitializeSRWLock, hn_AcquireSRWLockExclusive
-    qword hn_TryAcquireSRWLockExclusive, hn_ReleaseSRWLockExclusive
-    qword hn_AcquireSRWLockShared, hn_ReleaseSRWLockShared
-    qword hn_InitializeConditionVariable, hn_SleepConditionVariableSRW
-    qword hn_WakeConditionVariable, hn_WakeAllConditionVariable
-    qword hn_InitOnceInitialize, hn_InitOnceBeginInitialize, hn_InitOnceComplete
-    qword hn_CreateEventA, hn_SetEvent, hn_ResetEvent
-    qword hn_CreateSemaphoreA, hn_ReleaseSemaphore
-    qword hn_WaitForSingleObject, hn_CloseHandle, 0
-
-dll_wsync: cstr "KERNEL32.dll"
-
-align 2
-hn_InitializeSRWLock:           word 0
-    cstr "InitializeSRWLock"
-align 2
-hn_AcquireSRWLockExclusive:     word 0
-    cstr "AcquireSRWLockExclusive"
-align 2
-hn_TryAcquireSRWLockExclusive:  word 0
-    cstr "TryAcquireSRWLockExclusive"
-align 2
-hn_ReleaseSRWLockExclusive:     word 0
-    cstr "ReleaseSRWLockExclusive"
-align 2
-hn_AcquireSRWLockShared:        word 0
-    cstr "AcquireSRWLockShared"
-align 2
-hn_ReleaseSRWLockShared:        word 0
-    cstr "ReleaseSRWLockShared"
-align 2
-hn_InitializeConditionVariable: word 0
-    cstr "InitializeConditionVariable"
-align 2
-hn_SleepConditionVariableSRW:   word 0
-    cstr "SleepConditionVariableSRW"
-align 2
-hn_WakeConditionVariable:       word 0
-    cstr "WakeConditionVariable"
-align 2
-hn_WakeAllConditionVariable:    word 0
-    cstr "WakeAllConditionVariable"
-align 2
-hn_InitOnceInitialize:          word 0
-    cstr "InitOnceInitialize"
-align 2
-hn_InitOnceBeginInitialize:     word 0
-    cstr "InitOnceBeginInitialize"
-align 2
-hn_InitOnceComplete:            word 0
-    cstr "InitOnceComplete"
-align 2
-hn_CreateEventA:                word 0
-    cstr "CreateEventA"
-align 2
-hn_SetEvent:                    word 0
-    cstr "SetEvent"
-align 2
-hn_ResetEvent:                  word 0
-    cstr "ResetEvent"
-align 2
-hn_CreateSemaphoreA:            word 0
-    cstr "CreateSemaphoreA"
-align 2
-hn_ReleaseSemaphore:            word 0
-    cstr "ReleaseSemaphore"
-align 2
-hn_WaitForSingleObject:         word 0
-    cstr "WaitForSingleObject"
-align 2
-hn_CloseHandle:                 word 0
-    cstr "CloseHandle"
+    emit wsync_rdata
 end
 
 // ---- Optional PE32+ Import Regions for api-ms-win-core-synch-l1-2-0.dll (WaitOnAddress) ----
-region futex_iat, align=8
-iat_wfutex_start:
-iat_WaitOnAddress:       qword hn_WaitOnAddress
-iat_WakeByAddressSingle: qword hn_WakeByAddressSingle
-iat_WakeByAddressAll:    qword hn_WakeByAddressAll
-                         qword 0
-end
-
-region futex_idt, align=4
-    dword ilt_wfutex, 0, 0, dll_wfutex, iat_wfutex_start
-end
-
-region futex_rdata, align=8
-ilt_wfutex:
-    qword hn_WaitOnAddress, hn_WakeByAddressSingle, hn_WakeByAddressAll, 0
-
-dll_wfutex: cstr "api-ms-win-core-synch-l1-2-0.dll"
-
-align 2
-hn_WaitOnAddress:       word 0
-    cstr "WaitOnAddress"
-align 2
-hn_WakeByAddressSingle: word 0
-    cstr "WakeByAddressSingle"
-align 2
-hn_WakeByAddressAll:    word 0
-    cstr "WakeByAddressAll"
+dll_import futex, "api-ms-win-core-synch-l1-2-0.dll"
+    WaitOnAddress
+    WakeByAddressSingle
+    WakeByAddressAll
 end
