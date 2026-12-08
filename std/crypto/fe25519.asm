@@ -26,8 +26,8 @@ assert Fe25519.v == 0
 // Contracts
 // ============================================================================
 
-// hydro: function fe_zero(out: *Fe25519)
-contract fe_zero
+// hydro: function zero(out: *Fe25519)
+contract zero
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0
@@ -35,8 +35,8 @@ contract fe_zero
     stack_net 0
 end
 
-// hydro: function fe_one(out: *Fe25519)
-contract fe_one
+// hydro: function one(out: *Fe25519)
+contract one
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0
@@ -44,8 +44,8 @@ contract fe_one
     stack_net 0
 end
 
-// hydro: function fe_copy(out: *Fe25519, a: *const Fe25519)
-contract fe_copy
+// hydro: function copy(out: *Fe25519, a: *const Fe25519)
+contract copy
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.t0
@@ -53,8 +53,8 @@ contract fe_copy
     stack_net 0
 end
 
-// hydro: function fe_frombytes(out: *Fe25519, in32: *const u8)
-contract fe_frombytes
+// hydro: function from_bytes(out: *Fe25519, in32: *const u8)
+contract from_bytes
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -62,8 +62,8 @@ contract fe_frombytes
     stack_net 0
 end
 
-// hydro: function fe_tobytes(out32: *u8, a: *const Fe25519)
-contract fe_tobytes
+// hydro: function to_bytes(out32: *u8, a: *const Fe25519)
+contract to_bytes
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -71,8 +71,8 @@ contract fe_tobytes
     stack_net 0
 end
 
-// hydro: function fe_add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-contract fe_add
+// hydro: function add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
+contract add
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -80,8 +80,8 @@ contract fe_add
     stack_net 0
 end
 
-// hydro: function fe_sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-contract fe_sub
+// hydro: function sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
+contract sub
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -89,8 +89,8 @@ contract fe_sub
     stack_net 0
 end
 
-// hydro: function fe_neg(out: *Fe25519, a: *const Fe25519)
-contract fe_neg
+// hydro: function neg(out: *Fe25519, a: *const Fe25519)
+contract neg
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -98,8 +98,8 @@ contract fe_neg
     stack_net 0
 end
 
-// hydro: function fe_mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
-contract fe_mul
+// hydro: function mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
+contract mul
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -107,8 +107,8 @@ contract fe_mul
     stack_net 0
 end
 
-// hydro: function fe_sq(out: *Fe25519, a: *const Fe25519)
-contract fe_sq
+// hydro: function square(out: *Fe25519, a: *const Fe25519)
+contract square
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -116,8 +116,8 @@ contract fe_sq
     stack_net 0
 end
 
-// hydro: function fe_mul_a24(out: *Fe25519, a: *const Fe25519)
-contract fe_mul_a24
+// hydro: function mul_a24(out: *Fe25519, a: *const Fe25519)
+contract mul_a24
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -125,8 +125,8 @@ contract fe_mul_a24
     stack_net 0
 end
 
-// hydro: function fe_cswap(a: *Fe25519, b: *Fe25519, swap: u64)
-contract fe_cswap
+// hydro: function cswap(a: *Fe25519, b: *Fe25519, swap: u64)
+contract cswap
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -134,8 +134,8 @@ contract fe_cswap
     stack_net 0
 end
 
-// hydro: function fe_cmov(dst: *Fe25519, src: *const Fe25519, cond: u64)
-contract fe_cmov
+// hydro: function cmov(dst: *Fe25519, src: *const Fe25519, cond: u64)
+contract cmov
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -143,7 +143,7 @@ contract fe_cmov
     stack_net 0
 end
 
-contract fe_sq_n
+contract square_n
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -151,7 +151,7 @@ contract fe_sq_n
     stack_net 0
 end
 
-contract fe_pow250m1
+contract pow250m1
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -159,8 +159,8 @@ contract fe_pow250m1
     stack_net 0
 end
 
-// hydro: function fe_invert(out: *Fe25519, z: *const Fe25519)
-contract fe_invert
+// hydro: function invert(out: *Fe25519, z: *const Fe25519)
+contract invert
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -168,8 +168,8 @@ contract fe_invert
     stack_net 0
 end
 
-// hydro: function fe_pow22523(out: *Fe25519, z: *const Fe25519)
-contract fe_pow22523
+// hydro: function pow22523(out: *Fe25519, z: *const Fe25519)
+contract pow22523
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -177,8 +177,8 @@ contract fe_pow22523
     stack_net 0
 end
 
-// hydro: function fe_iszero(a: *const Fe25519): bool
-contract fe_iszero
+// hydro: function is_zero(a: *const Fe25519): bool
+contract is_zero
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -186,8 +186,8 @@ contract fe_iszero
     stack_net 0
 end
 
-// hydro: function fe_isnegative(a: *const Fe25519): bool
-contract fe_isnegative
+// hydro: function is_negative(a: *const Fe25519): bool
+contract is_negative
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -201,9 +201,9 @@ end
 
 region text, align=16
 
-// ---- fe_zero(out: *Fe25519) ----
+// ---- zero(out: *Fe25519) ----
 align 4
-fe_zero:
+zero:
     do
         let out @ abi.arg0, z @ abi.t0
         z = 0
@@ -215,9 +215,9 @@ fe_zero:
         ret
     end
 
-// ---- fe_one(out: *Fe25519) ----
+// ---- one(out: *Fe25519) ----
 align 4
-fe_one:
+one:
     do
         let out @ abi.arg0, v @ abi.t0
         v = 1
@@ -230,9 +230,9 @@ fe_one:
         ret
     end
 
-// ---- fe_copy(out: *Fe25519, a: *const Fe25519) ----
+// ---- copy(out: *Fe25519, a: *const Fe25519) ----
 align 4
-fe_copy:
+copy:
     do
         let out @ abi.arg0, a @ abi.arg1, v @ abi.t0
         v = mem64[a + 0]
@@ -248,10 +248,10 @@ fe_copy:
         ret
     end
 
-// ---- fe_frombytes(out: *Fe25519, in32: *const u8) ----
+// ---- from_bytes(out: *Fe25519, in32: *const u8) ----
 // Loads 32 little-endian bytes into 5x51-bit limbs and clears bit 255 (RFC 7748 / RFC 8032).
 align 4
-fe_frombytes:
+from_bytes:
     do
         let out @ abi.arg0, in32 @ abi.arg1
         let dw0 @ abi.arg2, dw1 @ abi.arg3, dw2 @ abi.arg4, dw3 @ abi.arg5
@@ -305,10 +305,10 @@ fe_frombytes:
         ret
     end
 
-// ---- fe_tobytes(out32: *u8, a: *const Fe25519) ----
+// ---- to_bytes(out32: *u8, a: *const Fe25519) ----
 // Canonical constant-time reduction mod (2^255 - 19) into [0, p-1] and little-endian pack.
 align 4
-fe_tobytes:
+to_bytes:
     do
         let out32 @ abi.arg0, a @ abi.arg1
         let c @ abi.arg2, q @ abi.arg3, t2 @ abi.arg4, c19 @ abi.arg5
@@ -451,10 +451,10 @@ fe_tobytes:
         ret
     end
 
-// ---- fe_add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519) ----
+// ---- add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519) ----
 // In-place safe; performs one carry pass so output limbs stay < 2^51 + 76.
 align 4
-fe_add:
+add:
     do
         let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
         let c @ abi.arg3, c19 @ abi.arg4
@@ -520,10 +520,10 @@ fe_add:
         ret
     end
 
-// ---- fe_sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519) ----
+// ---- sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519) ----
 // In-place safe; adds 4*p bias so limbs never underflow, then carries back to < 2^51 + 76.
 align 4
-fe_sub:
+sub:
     do
         let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
         let c @ abi.arg3, c19 @ abi.arg4, bias1 @ abi.arg5
@@ -596,10 +596,10 @@ fe_sub:
         ret
     end
 
-// ---- fe_neg(out: *Fe25519, a: *const Fe25519) ----
+// ---- neg(out: *Fe25519, a: *const Fe25519) ----
 // In-place safe; computes (4*p - a) mod p with carry reduction.
 align 4
-fe_neg:
+neg:
     do
         let out @ abi.arg0, a @ abi.arg1
         let c @ abi.arg2, c19 @ abi.arg3, bias1 @ abi.arg4
@@ -666,11 +666,11 @@ fe_neg:
         ret
     end
 
-// ---- fe_mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519) ----
+// ---- mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519) ----
 // Constant-time schoolbook 5x51-bit multiplication mod (2^255 - 19).
 // In-place safe: out may alias a and/or b.
 align 4
-fe_mul:
+mul:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let p_lo @ abi.arg3, p_hi @ abi.arg4, carry @ abi.arg5
@@ -784,20 +784,20 @@ fe_mul:
         ret
     end
 
-// ---- fe_sq(out: *Fe25519, a: *const Fe25519) ----
-// In-place safe: tail-calls fe_mul(out, a, a).
+// ---- square(out: *Fe25519, a: *const Fe25519) ----
+// In-place safe: tail-calls mul(out, a, a).
 align 4
-fe_sq:
+square:
     do
         let out @ abi.arg0, a @ abi.arg1, b @ abi.arg2
         b = a
-        tail_invoke fe_mul
+        tail_invoke mul
     end
 
-// ---- fe_mul_a24(out: *Fe25519, a: *const Fe25519) ----
+// ---- mul_a24(out: *Fe25519, a: *const Fe25519) ----
 // Multiplies a by a24 = 121665 mod (2^255 - 19). In-place safe.
 align 4
-fe_mul_a24:
+mul_a24:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let p_lo @ abi.arg3, p_hi @ abi.arg4, carry @ abi.arg5
@@ -864,10 +864,10 @@ fe_mul_a24:
         ret
     end
 
-// ---- fe_cswap(a: *Fe25519, b: *Fe25519, swap: u64) ----
+// ---- cswap(a: *Fe25519, b: *Fe25519, swap: u64) ----
 // Constant-time conditional swap when (swap & 1) == 1.
 align 4
-fe_cswap:
+cswap:
     do
         let pa @ abi.arg0, pb @ abi.arg1, mask @ abi.arg2
         let off @ abi.arg3, va @ abi.t0, vb @ abi.t1, diff @ abi.arg4
@@ -889,10 +889,10 @@ fe_cswap:
         ret
     end
 
-// ---- fe_cmov(dst: *Fe25519, src: *const Fe25519, cond: u64) ----
+// ---- cmov(dst: *Fe25519, src: *const Fe25519, cond: u64) ----
 // Constant-time conditional move when (cond & 1) == 1.
 align 4
-fe_cmov:
+cmov:
     do
         let dst @ abi.arg0, src @ abi.arg1, mask @ abi.arg2
         let off @ abi.arg3, vd @ abi.t0, vs @ abi.t1, diff @ abi.arg4
@@ -912,32 +912,32 @@ fe_cmov:
         ret
     end
 
-// ---- Internal helper: fe_sq_n(out: *Fe25519, a: *const Fe25519, n: u64) ----
+// ---- Internal helper: square_n(out: *Fe25519, a: *const Fe25519, n: u64) ----
 // Computes a^(2^n) for n >= 1. In-place safe.
 align 4
-fe_sq_n:
+square_n:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let out_s @ abi.s0, cnt_s @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
             out_s = a0
             cnt_s = a2
-            invoke fe_sq
+            invoke square
             cnt_s -= 1
             while cnt_s ~= 0 do
                 a0 = out_s
                 a1 = out_s
-                invoke fe_sq
+                invoke square
                 cnt_s -= 1
             end
         end
         ret
     end
 
-// ---- Internal helper: fe_pow250m1(t1_out: *Fe25519, t0_out: *Fe25519, z: *const Fe25519) ----
+// ---- Internal helper: pow250m1(t1_out: *Fe25519, t0_out: *Fe25519, z: *const Fe25519) ----
 // Shared addition chain computing t0_out = z^11 and t1_out = z^(2^250 - 1).
 align 4
-fe_pow250m1:
+pow250m1:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let p_t1 @ abi.s0, p_t0 @ abi.s1, p_z @ abi.s2
@@ -949,128 +949,128 @@ fe_pow250m1:
             // t0 = z^2
             a0 = p_t0
             a1 = p_z
-            invoke fe_sq
+            invoke square
 
             // t1 = t0^(2^2) = z^8
             a0 = p_t1
             a1 = p_t0
             a2 = 2
-            invoke fe_sq_n
+            invoke square_n
 
             // t1 = t1 * z = z^9
             a0 = p_t1
             a1 = p_t1
             a2 = p_z
-            invoke fe_mul
+            invoke mul
 
             // t0 = t0 * t1 = z^11
             a0 = p_t0
             a1 = p_t0
             a2 = p_t1
-            invoke fe_mul
+            invoke mul
 
             // t2 = t0^2 = z^22
             addr_stack @a0, frame.t2
             a1 = p_t0
-            invoke fe_sq
+            invoke square
 
             // t1 = t1 * t2 = z^31 = z^(2^5 - 1)
             a0 = p_t1
             a1 = p_t1
             addr_stack @a2, frame.t2
-            invoke fe_mul
+            invoke mul
 
             // t2 = t1^(2^5) = z^(2^10 - 2^5)
             addr_stack @a0, frame.t2
             a1 = p_t1
             a2 = 5
-            invoke fe_sq_n
+            invoke square_n
 
             // t1 = t2 * t1 = z^(2^10 - 1)
             a0 = p_t1
             addr_stack @a1, frame.t2
             a2 = p_t1
-            invoke fe_mul
+            invoke mul
 
             // t2 = t1^(2^10) = z^(2^20 - 2^10)
             addr_stack @a0, frame.t2
             a1 = p_t1
             a2 = 10
-            invoke fe_sq_n
+            invoke square_n
 
             // t2 = t2 * t1 = z^(2^20 - 1)
             addr_stack @a0, frame.t2
             addr_stack @a1, frame.t2
             a2 = p_t1
-            invoke fe_mul
+            invoke mul
 
             // t3 = t2^(2^20) = z^(2^40 - 2^20)
             addr_stack @a0, frame.t3
             addr_stack @a1, frame.t2
             a2 = 20
-            invoke fe_sq_n
+            invoke square_n
 
             // t2 = t3 * t2 = z^(2^40 - 1)
             addr_stack @a0, frame.t2
             addr_stack @a1, frame.t3
             addr_stack @a2, frame.t2
-            invoke fe_mul
+            invoke mul
 
             // t2 = t2^(2^10) = z^(2^50 - 2^10)
             addr_stack @a0, frame.t2
             addr_stack @a1, frame.t2
             a2 = 10
-            invoke fe_sq_n
+            invoke square_n
 
             // t1 = t2 * t1 = z^(2^50 - 1)
             a0 = p_t1
             addr_stack @a1, frame.t2
             a2 = p_t1
-            invoke fe_mul
+            invoke mul
 
             // t2 = t1^(2^50) = z^(2^100 - 2^50)
             addr_stack @a0, frame.t2
             a1 = p_t1
             a2 = 50
-            invoke fe_sq_n
+            invoke square_n
 
             // t2 = t2 * t1 = z^(2^100 - 1)
             addr_stack @a0, frame.t2
             addr_stack @a1, frame.t2
             a2 = p_t1
-            invoke fe_mul
+            invoke mul
 
             // t3 = t2^(2^100) = z^(2^200 - 2^100)
             addr_stack @a0, frame.t3
             addr_stack @a1, frame.t2
             a2 = 100
-            invoke fe_sq_n
+            invoke square_n
 
             // t2 = t3 * t2 = z^(2^200 - 1)
             addr_stack @a0, frame.t2
             addr_stack @a1, frame.t3
             addr_stack @a2, frame.t2
-            invoke fe_mul
+            invoke mul
 
             // t2 = t2^(2^50) = z^(2^250 - 2^50)
             addr_stack @a0, frame.t2
             addr_stack @a1, frame.t2
             a2 = 50
-            invoke fe_sq_n
+            invoke square_n
 
             // t1 = t2 * t1 = z^(2^250 - 1)
             a0 = p_t1
             addr_stack @a1, frame.t2
             a2 = p_t1
-            invoke fe_mul
+            invoke mul
         end
         ret
     end
 
-// ---- fe_invert(out: *Fe25519, z: *const Fe25519) ----
+// ---- invert(out: *Fe25519, z: *const Fe25519) ----
 // Computes z^(p - 2) = z^(2^255 - 21) via 254 squarings + 11 muls. In-place safe.
 align 4
-fe_invert:
+invert:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let out_s @ abi.s0
@@ -1079,27 +1079,27 @@ fe_invert:
             a2 = a1
             addr_stack @a0, frame.t1
             addr_stack @a1, frame.t0
-            invoke fe_pow250m1
+            invoke pow250m1
 
             // t1 = t1^(2^5) = z^(2^255 - 32)
             addr_stack @a0, frame.t1
             addr_stack @a1, frame.t1
             a2 = 5
-            invoke fe_sq_n
+            invoke square_n
 
             // out = t1 * t0 = z^(2^255 - 21)
             a0 = out_s
             addr_stack @a1, frame.t1
             addr_stack @a2, frame.t0
-            invoke fe_mul
+            invoke mul
         end
         ret
     end
 
-// ---- fe_pow22523(out: *Fe25519, z: *const Fe25519) ----
+// ---- pow22523(out: *Fe25519, z: *const Fe25519) ----
 // Computes z^((p - 5) / 8) = z^(2^252 - 3) for Ed25519 decompression. In-place safe.
 align 4
-fe_pow22523:
+pow22523:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let out_s @ abi.s0, z_s @ abi.s1
@@ -1109,34 +1109,34 @@ fe_pow22523:
             a2 = z_s
             addr_stack @a0, frame.t1
             addr_stack @a1, frame.t0
-            invoke fe_pow250m1
+            invoke pow250m1
 
             // t1 = t1^(2^2) = z^(2^252 - 4)
             addr_stack @a0, frame.t1
             addr_stack @a1, frame.t1
             a2 = 2
-            invoke fe_sq_n
+            invoke square_n
 
             // out = t1 * z = z^(2^252 - 3)
             a0 = out_s
             addr_stack @a1, frame.t1
             a2 = z_s
-            invoke fe_mul
+            invoke mul
         end
         ret
     end
 
-// ---- fe_iszero(a: *const Fe25519): bool ----
+// ---- is_zero(a: *const Fe25519): bool ----
 // Canonical constant-time zero check (1 if a == 0 mod p, 0 otherwise).
 align 4
-fe_iszero:
+is_zero:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         frame save abi.lr, locals(buf: u8[32]), align 16
             a1 = a0
             addr_stack @a0, frame.buf
-            invoke fe_tobytes
+            invoke to_bytes
 
             t0 = mem64[stack + frame.buf + 0]
             t1 = mem64[stack + frame.buf + 8]
@@ -1157,17 +1157,17 @@ fe_iszero:
         ret
     end
 
-// ---- fe_isnegative(a: *const Fe25519): bool ----
-// Returns LSB of canonical fe_tobytes(a) (1 if odd, 0 if even).
+// ---- is_negative(a: *const Fe25519): bool ----
+// Returns LSB of canonical to_bytes(a) (1 if odd, 0 if even).
 align 4
-fe_isnegative:
+is_negative:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let rv @ abi.ret0, t0 @ abi.t0
         frame save abi.lr, locals(buf: u8[32]), align 16
             a1 = a0
             addr_stack @a0, frame.buf
-            invoke fe_tobytes
+            invoke to_bytes
 
             t0 = mem8[stack + frame.buf + 0]
             t0 &= 1

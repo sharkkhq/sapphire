@@ -420,7 +420,7 @@ feed_stream:
                 a0 = conn_s
                 a2 = t0
                 a3 = io_s
-                invoke tls.tls13_feed_record
+                invoke tls.feed_record
                 st_s = rv
                 if st_s <s 0 then
                     break
@@ -544,7 +544,7 @@ run_case:
             // Init client & server
             a0 = cconn
             addr_stack @a1, frame.ccfg
-            invoke tls.tls13_client_init
+            invoke tls.client_init
             if neg_s == 6 then
                 if rv0 == 0 then
                     ok_s = 1
@@ -553,13 +553,13 @@ run_case:
             if rv0 ~= 0 then
                 a0 = sconn
                 addr_stack @a1, frame.scfg
-                invoke tls.tls13_server_init
+                invoke tls.server_init
                 if rv0 ~= 0 then
                     // 1. Client emits ClientHello -> g_buf_c2s
                     a0 = cconn
                     addr.near @a1, g_buf_c2s
                     a2 = 16384
-                    invoke tls.tls13_client_start
+                    invoke tls.client_start
                     if rv1 ~= 0 then
                         // 2. Server consumes ClientHello, emits ServerHello + CCS + encrypted flight -> g_buf_s2c
                         addr.near @t0, g_buf_s2c
@@ -651,7 +651,7 @@ run_case:
                                                     a2 = MSG_C2S_LEN
                                                     addr.near @a3, g_buf_c2s
                                                     a4 = 16384
-                                                    invoke tls.tls13_write_app
+                                                    invoke tls.write_app
                                                     if rv1 ~= 0 then
                                                         a2 = rv0
                                                         if neg_s == 4 then
@@ -672,7 +672,7 @@ run_case:
                                                         a0 = sconn
                                                         addr.near @a1, g_buf_c2s
                                                         addr_stack @a3, frame.io
-                                                        invoke tls.tls13_feed_record
+                                                        invoke tls.feed_record
 
                                                         if neg_s == 4 then
                                                             if rv0 <s 0 then
@@ -693,7 +693,7 @@ run_case:
                                                                         a2 = MSG_S2C_LEN
                                                                         addr.near @a3, g_buf_s2c
                                                                         a4 = 16384
-                                                                        invoke tls.tls13_write_app
+                                                                        invoke tls.write_app
                                                                         if rv1 ~= 0 then
                                                                             a2 = rv0
                                                                             t0 = 0
@@ -701,7 +701,7 @@ run_case:
                                                                             a0 = cconn
                                                                             addr.near @a1, g_buf_s2c
                                                                             addr_stack @a3, frame.io
-                                                                            invoke tls.tls13_feed_record
+                                                                            invoke tls.feed_record
                                                                             if rv0 == tls.TLS_ESTABLISHED then
                                                                                 t0 = mem64[stack + frame.io + tls.Tls13Io.app_len]
                                                                                 if t0 == MSG_S2C_LEN then
@@ -714,13 +714,13 @@ run_case:
                                                                                         a0 = cconn
                                                                                         addr.near @a1, g_buf_c2s
                                                                                         a2 = 16384
-                                                                                        invoke tls.tls13_write_close_notify
+                                                                                        invoke tls.close_notify
                                                                                         if rv1 ~= 0 then
                                                                                             a2 = rv0
                                                                                             a0 = sconn
                                                                                             addr.near @a1, g_buf_c2s
                                                                                             addr_stack @a3, frame.io
-                                                                                            invoke tls.tls13_feed_record
+                                                                                            invoke tls.feed_record
                                                                                             if rv0 == tls.TLS_CLOSED then
                                                                                                 ok_s = 1
                                                                                             end
@@ -1064,7 +1064,7 @@ client_main:
 
                 a0 = conn_s
                 addr_stack @a1, frame.ccfg
-                invoke tls.tls13_client_init
+                invoke tls.client_init
                 if rv == 0 then
                     rv = 3
                 else
@@ -1080,7 +1080,7 @@ client_main:
                         a1 = fd_s
                         addr.near @a2, g_io_buf
                         movi @a3, 36864
-                        invoke https.https_handshake_fd
+                        invoke https.handshake
                         if rv == 0 then
                             a0 = fd_s
                             invoke linux.close
@@ -1093,7 +1093,7 @@ client_main:
                             a3 = HTTP_REQ_LEN
                             addr.near @a4, g_io_buf
                             a5 = 16645
-                            invoke https.https_send_fd
+                            invoke https.send
                             if rv <s 0 then
                                 a0 = fd_s
                                 invoke linux.close
@@ -1110,7 +1110,7 @@ client_main:
                                     a3 -= tot_s
                                     addr.near @a4, g_io_buf
                                     a5 = 16645
-                                    invoke https.https_recv_fd
+                                    invoke https.recv
                                     if rv <=s 0 then
                                         break
                                     end
@@ -1122,7 +1122,7 @@ client_main:
                                 a1 = fd_s
                                 addr.near @a2, g_io_buf
                                 a3 = 16645
-                                invoke https.https_close_fd
+                                invoke https.close
                                 a0 = fd_s
                                 invoke linux.close
 
@@ -1130,7 +1130,7 @@ client_main:
                                 addr.near @a0, g_http_buf
                                 a1 = tot_s
                                 addr_stack @a2, frame.resp
-                                invoke http.http_parse_response
+                                invoke http.parse_response
                                 if rv <s 0 then
                                     rv = 7
                                 else
@@ -1393,7 +1393,7 @@ server_main:
 
                 a0 = conn_s
                 addr_stack @a1, frame.scfg
-                invoke tls.tls13_server_init
+                invoke tls.server_init
                 if rv == 0 then
                     rv = 3
                 else
@@ -1419,7 +1419,7 @@ server_main:
                             a1 = cfd_s
                             addr.near @a2, g_io_buf
                             movi @a3, 36864
-                            invoke https.https_handshake_fd
+                            invoke https.handshake
                             if rv == 0 then
                                 a0 = cfd_s
                                 invoke linux.close
@@ -1434,14 +1434,14 @@ server_main:
                                 a3 = 4096
                                 addr.near @a4, g_io_buf
                                 a5 = 16645
-                                invoke https.https_recv_fd
+                                invoke https.recv
                                 if rv <=s 0 then
                                     rv = 7
                                 else
                                     a1 = rv
                                     addr.near @a0, g_http_buf
                                     addr_stack @a2, frame.req
-                                    invoke http.http_parse_request
+                                    invoke http.parse_request
                                     if rv <s 0 then
                                         rv = 8
                                     else
@@ -1452,7 +1452,7 @@ server_main:
                                         addr.near @a3, ctype_json
                                         addr.near @a4, resp_body
                                         a5 = RESP_BODY_LEN
-                                        invoke http.http_build_response
+                                        invoke http.build_response
                                         if rv <=s 0 then
                                             rv = 9
                                         else
@@ -1463,7 +1463,7 @@ server_main:
                                             a3 = rlen_s
                                             addr.near @a4, g_io_buf
                                             a5 = 16645
-                                            invoke https.https_send_fd
+                                            invoke https.send
                                             if rv <s 0 then
                                                 rv = 10
                                             else
@@ -1471,7 +1471,7 @@ server_main:
                                                 a1 = cfd_s
                                                 addr.near @a2, g_io_buf
                                                 a3 = 16645
-                                                invoke https.https_close_fd
+                                                invoke https.close
                                                 rv = 0
                                             end
                                         end

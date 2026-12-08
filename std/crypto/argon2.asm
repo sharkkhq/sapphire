@@ -72,7 +72,7 @@ contract argon2_hprime
     stack_net 0
 end
 
-contract argon2_hash
+contract hash
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -96,7 +96,7 @@ contract argon2_compress_avx2
     stack_net 0
 end
 
-contract argon2_hash_avx2
+contract hash_avx2
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm5, ymm12..ymm14, flags
@@ -324,20 +324,20 @@ argon2_hprime:
         mov esi, r12d
         xor edx, edx
         xor ecx, ecx
-        call b2b.blake2b_init
+        call b2b.init
         test eax, eax
         jz .fail
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.le_tau]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         mov edx, r14d
-        call b2b.blake2b_update
+        call b2b.update
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
-        call b2b.blake2b_final
+        call b2b.finish
         mov eax, 1
         jmp .done
 
@@ -347,18 +347,18 @@ argon2_hprime:
         mov esi, 64
         xor edx, edx
         xor ecx, ecx
-        call b2b.blake2b_init
+        call b2b.init
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.le_tau]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         mov edx, r14d
-        call b2b.blake2b_update
+        call b2b.update
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.vbuf]
-        call b2b.blake2b_final
+        call b2b.finish
 
         // Emit first 32 bytes of V_1
         xor ecx, ecx
@@ -378,7 +378,7 @@ argon2_hprime:
         mov esi, 64
         lea rdx, [rsp + frame.vbuf]
         mov ecx, 64
-        call b2b.blake2b_hash
+        call b2b.hash
         xor ecx, ecx
     .cp_m:
         mov rax, [rsp + frame.vbuf + rcx * 8]
@@ -395,7 +395,7 @@ argon2_hprime:
         mov esi, 64
         mov rdx, rbx
         mov ecx, r12d
-        call b2b.blake2b_hash
+        call b2b.hash
         mov eax, 1
         jmp .done
     .fail:
@@ -404,10 +404,10 @@ argon2_hprime:
     end
     ret
 
-// argon2_hash(rdi=Argon2Params*, rsi=u8* work_mem, rdx=work_bytes) -> rax=1 ok / 0 err
+// hash(rdi=Argon2Params*, rsi=u8* work_mem, rdx=work_bytes) -> rax=1 ok / 0 err
 // Full RFC 9106 Argon2id / Argon2i / Argon2d (v0x13) password hashing & KDF!
 align 16
-argon2_hash:
+hash:
     frame save rbx, r12, r13, r14, r15, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], par: u64, mem_b: u64, prev_p: u64, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, tmp32: u32), align 16
         test rdi, rdi
         jz .fail
@@ -462,7 +462,7 @@ argon2_hash:
         mov esi, 64
         xor edx, edx
         xor ecx, ecx
-        call b2b.blake2b_init
+        call b2b.init
 
         // Feed 6 u32 header words: lanes, out_len, m_cost, t_cost, version(0x13), type
         mov eax, [rbx + Argon2Params.lanes]
@@ -470,41 +470,41 @@ argon2_hash:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.out_len]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.m_cost]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.t_cost]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov dword [rsp + frame.tmp32], ARGON2_VERSION
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.type]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         // LE32(pwd_len) || pwd
         mov eax, [rbx + Argon2Params.pwd_len]
@@ -512,13 +512,13 @@ argon2_hash:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.pwd_len]
         test edx, edx
         jz .h0_salt
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.pwd]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_salt:
         mov eax, [rbx + Argon2Params.salt_len]
@@ -526,13 +526,13 @@ argon2_hash:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.salt_len]
         test edx, edx
         jz .h0_sec
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.salt]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_sec:
         mov eax, [rbx + Argon2Params.secret_len]
@@ -540,13 +540,13 @@ argon2_hash:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.secret_len]
         test edx, edx
         jz .h0_ad
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.secret]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_ad:
         mov eax, [rbx + Argon2Params.ad_len]
@@ -554,18 +554,18 @@ argon2_hash:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.ad_len]
         test edx, edx
         jz .h0_fin
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.ad]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_fin:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.h0]
-        call b2b.blake2b_final
+        call b2b.finish
 
         // 2. Fill initial blocks B[lane][0] and B[lane][1] for lane = 0..p-1
         xor r12d, r12d
@@ -1087,9 +1087,9 @@ argon2_compress_avx2:
     end
     ret
 
-// argon2_hash_avx2(rdi=Argon2Params*, rsi=u8* work_mem, rdx=work_bytes) -> rax=1 ok / 0 err
+// hash_avx2(rdi=Argon2Params*, rsi=u8* work_mem, rdx=work_bytes) -> rax=1 ok / 0 err
 align 16
-argon2_hash_avx2:
+hash_avx2:
     frame save rbx, r12, r13, r14, r15, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], par: u64, mem_b: u64, prev_p: u64, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, tmp32: u32), align 16
         test rdi, rdi
         jz .fail
@@ -1140,61 +1140,61 @@ argon2_hash_avx2:
         mov esi, 64
         xor edx, edx
         xor ecx, ecx
-        call b2b.blake2b_init
+        call b2b.init
 
         mov eax, [rbx + Argon2Params.lanes]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.out_len]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.m_cost]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.t_cost]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov dword [rsp + frame.tmp32], ARGON2_VERSION
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.type]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
 
         mov eax, [rbx + Argon2Params.pwd_len]
         mov [rsp + frame.tmp32], eax
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.pwd_len]
         test edx, edx
         jz .h0_salt
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.pwd]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_salt:
         mov eax, [rbx + Argon2Params.salt_len]
@@ -1202,13 +1202,13 @@ argon2_hash_avx2:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.salt_len]
         test edx, edx
         jz .h0_sec
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.salt]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_sec:
         mov eax, [rbx + Argon2Params.secret_len]
@@ -1216,13 +1216,13 @@ argon2_hash_avx2:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.secret_len]
         test edx, edx
         jz .h0_ad
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.secret]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_ad:
         mov eax, [rbx + Argon2Params.ad_len]
@@ -1230,18 +1230,18 @@ argon2_hash_avx2:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.tmp32]
         mov edx, 4
-        call b2b.blake2b_update
+        call b2b.update
         mov edx, [rbx + Argon2Params.ad_len]
         test edx, edx
         jz .h0_fin
         lea rdi, [rsp + frame.ctx]
         mov rsi, [rbx + Argon2Params.ad]
-        call b2b.blake2b_update
+        call b2b.update
 
     .h0_fin:
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.h0]
-        call b2b.blake2b_final
+        call b2b.finish
 
         xor r12d, r12d
     .init_lane:
@@ -1607,7 +1607,7 @@ contract argon2_hprime
     stack_net 0
 end
 
-contract argon2_hash
+contract hash
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x17, x30, flags
@@ -1812,19 +1812,19 @@ argon2_hprime:
         mov w1, w20
         mov x2, 0
         mov w3, 0
-        bl b2b.blake2b_init
+        bl b2b.init
         cbz x0, .fail
         add x0, sp, frame.ctx
         add x1, sp, frame.le_tau
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
         add x0, sp, frame.ctx
         mov x1, x21
         mov x2, x22
-        bl b2b.blake2b_update
+        bl b2b.update
         add x0, sp, frame.ctx
         mov x1, x19
-        bl b2b.blake2b_final
+        bl b2b.finish
         mov x0, 1
         b .done
 
@@ -1833,18 +1833,18 @@ argon2_hprime:
         mov w1, 64
         mov x2, 0
         mov w3, 0
-        bl b2b.blake2b_init
+        bl b2b.init
         add x0, sp, frame.ctx
         add x1, sp, frame.le_tau
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
         add x0, sp, frame.ctx
         mov x1, x21
         mov x2, x22
-        bl b2b.blake2b_update
+        bl b2b.update
         add x0, sp, frame.ctx
         add x1, sp, frame.vbuf
-        bl b2b.blake2b_final
+        bl b2b.finish
 
         add x4, sp, frame.vbuf
         ldp x5, x6, [x4, 0]
@@ -1861,7 +1861,7 @@ argon2_hprime:
         mov x1, 64
         add x2, sp, frame.vbuf
         mov w3, 64
-        bl b2b.blake2b_hash
+        bl b2b.hash
         add x4, sp, frame.vbuf
         ldp x5, x6, [x4, 0]
         stp x5, x6, [x19, 0]
@@ -1876,7 +1876,7 @@ argon2_hprime:
         mov x1, 64
         mov x2, x19
         mov w3, w20
-        bl b2b.blake2b_hash
+        bl b2b.hash
         mov x0, 1
         b .done
     .fail:
@@ -1885,9 +1885,9 @@ argon2_hprime:
     end
     ret
 
-// argon2_hash(x0=Argon2Params*, x1=work_mem, x2=work_bytes) -> x0=1/0
+// hash(x0=Argon2Params*, x1=work_mem, x2=work_bytes) -> x0=1/0
 align 4
-argon2_hash:
+hash:
     frame save x19..x28, x30, locals(ctx: b2b.Blake2bCtx, h0: u8[72], zero_blk: u64[128], inp_blk: u64[128], addr_blk: u64[128], tmp32: u32, m_prime: u32, lane_len: u32, seg_len: u32, pass_i: u32, slice_i: u32, lane_i: u32, idx_i: u32, addr_ctr: u32, data_indep: u32, pad0: u32), align 16
         cbz x0, .fail
         cbz x1, .fail
@@ -1926,101 +1926,101 @@ argon2_hash:
         mov w1, 64
         mov x2, 0
         mov w3, 0
-        bl b2b.blake2b_init
+        bl b2b.init
 
         ldr w4, [x19, Argon2Params.lanes]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
 
         ldr w4, [x19, Argon2Params.out_len]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
 
         ldr w4, [x19, Argon2Params.m_cost]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
 
         ldr w4, [x19, Argon2Params.t_cost]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
 
         mov w4, ARGON2_VERSION
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
 
         ldr w4, [x19, Argon2Params.type]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
 
         ldr w4, [x19, Argon2Params.pwd_len]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
         ldr w2, [x19, Argon2Params.pwd_len]
         cbz w2, .h0_s
         add x0, sp, frame.ctx
         ldr x1, [x19, Argon2Params.pwd]
-        bl b2b.blake2b_update
+        bl b2b.update
     .h0_s:
         ldr w4, [x19, Argon2Params.salt_len]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
         ldr w2, [x19, Argon2Params.salt_len]
         cbz w2, .h0_k
         add x0, sp, frame.ctx
         ldr x1, [x19, Argon2Params.salt]
-        bl b2b.blake2b_update
+        bl b2b.update
     .h0_k:
         ldr w4, [x19, Argon2Params.secret_len]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
         ldr w2, [x19, Argon2Params.secret_len]
         cbz w2, .h0_a
         add x0, sp, frame.ctx
         ldr x1, [x19, Argon2Params.secret]
-        bl b2b.blake2b_update
+        bl b2b.update
     .h0_a:
         ldr w4, [x19, Argon2Params.ad_len]
         str w4, [sp, frame.tmp32]
         add x0, sp, frame.ctx
         add x1, sp, frame.tmp32
         mov x2, 4
-        bl b2b.blake2b_update
+        bl b2b.update
         ldr w2, [x19, Argon2Params.ad_len]
         cbz w2, .h0_f
         add x0, sp, frame.ctx
         ldr x1, [x19, Argon2Params.ad]
-        bl b2b.blake2b_update
+        bl b2b.update
     .h0_f:
         add x0, sp, frame.ctx
         add x1, sp, frame.h0
-        bl b2b.blake2b_final
+        bl b2b.finish
 
         // 2. Fill B[lane][0..1]
         mov w21, 0

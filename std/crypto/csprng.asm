@@ -31,8 +31,8 @@ assert Csprng._pad == 44
 // Contracts
 // ============================================================================
 
-// hydro: function csprng_init(rng: *Csprng, seed32: *const u8)
-contract csprng_init
+// hydro: function init(rng: *Csprng, seed32: *const u8)
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.t0, flags
@@ -40,8 +40,8 @@ contract csprng_init
     stack_net 0
 end
 
-// hydro: function csprng_reseed(rng: *Csprng, entropy: *const u8, len: usize)
-contract csprng_reseed
+// hydro: function reseed(rng: *Csprng, entropy: *const u8, len: usize)
+contract reseed
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -49,8 +49,8 @@ contract csprng_reseed
     stack_net 0
 end
 
-// hydro: function csprng_fill(rng: *Csprng, dst: *u8, len: usize)
-contract csprng_fill
+// hydro: function fill_bytes(rng: *Csprng, dst: *u8, len: usize)
+contract fill_bytes
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -58,8 +58,8 @@ contract csprng_fill
     stack_net 0
 end
 
-// hydro: function csprng_u64(rng: *Csprng): u64
-contract csprng_u64
+// hydro: function u64(rng: *Csprng): u64
+contract u64
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -67,8 +67,8 @@ contract csprng_u64
     stack_net 0
 end
 
-// hydro: function csprng_u64_range(rng: *Csprng, bound: u64): u64
-contract csprng_u64_range
+// hydro: function u64_range(rng: *Csprng, bound: u64): u64
+contract u64_range
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -78,7 +78,7 @@ end
 
 // Internal helper: returns hardware TRNG capability bitmask
 // (aapcs64: bit 0 = FEAT_RNG; sysv_x64: bit 0 = RDRAND, bit 1 = RDSEED)
-contract csprng_hw_caps
+contract hw_caps
     inputs    none
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -86,8 +86,8 @@ contract csprng_hw_caps
     stack_net 0
 end
 
-// hydro: function csprng_hw_has_rng(): bool
-contract csprng_hw_has_rng
+// hydro: function has_hw_rng(): bool
+contract has_hw_rng
     inputs    none
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -95,8 +95,8 @@ contract csprng_hw_has_rng
     stack_net 0
 end
 
-// hydro: function csprng_hw_entropy(dst: *u8, len: usize): bool
-contract csprng_hw_entropy
+// hydro: function hw_entropy(dst: *u8, len: usize): bool
+contract hw_entropy
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -104,8 +104,8 @@ contract csprng_hw_entropy
     stack_net 0
 end
 
-// hydro: function csprng_init_hw(rng: *Csprng): bool
-contract csprng_init_hw
+// hydro: function init_hw(rng: *Csprng): bool
+contract init_hw
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -123,9 +123,9 @@ align 4
 csprng_reseed_domain:
     byte "KYOGRE-CSPRNG-RESEED"
 
-// ---- csprng_init(rng: *Csprng, seed32: *const u8) ----
+// ---- init(rng: *Csprng, seed32: *const u8) ----
 align 4
-csprng_init:
+init:
     do
         let rng @ abi.arg0, seed @ abi.arg1, t0 @ abi.t0
         t0 = mem64[seed + 0]
@@ -142,10 +142,10 @@ csprng_init:
         ret
     end
 
-// ---- csprng_reseed(rng: *Csprng, entropy: *const u8, len: usize) ----
+// ---- reseed(rng: *Csprng, entropy: *const u8, len: usize) ----
 // Domain-separated SHA-256("KYOGRE-CSPRNG-RESEED" || rng.key[0..32] || entropy[0..len]) -> rng.key
 align 4
-csprng_reseed:
+reseed:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
@@ -156,28 +156,28 @@ csprng_reseed:
             len_s = a2
 
             addr_stack @a0, frame.ctx
-            invoke sha.sha256_init
+            invoke sha.init
 
             addr_stack @a0, frame.ctx
             addr.near @a1, csprng_reseed_domain
             a2 = 20
-            invoke sha.sha256_update
+            invoke sha.update
 
             addr_stack @a0, frame.ctx
             a1 = rng_s
             a2 = 32
-            invoke sha.sha256_update
+            invoke sha.update
 
             if len_s ~= 0 then
                 addr_stack @a0, frame.ctx
                 a1 = ent_s
                 a2 = len_s
-                invoke sha.sha256_update
+                invoke sha.update
             end
 
             addr_stack @a0, frame.ctx
             a1 = rng_s
-            invoke sha.sha256_final
+            invoke sha.finish
 
             // Scrub SHA-256 context on stack (112 bytes = 14 * 8)
             addr_stack @a0, frame.ctx
@@ -191,14 +191,14 @@ csprng_reseed:
         ret
     end
 
-// ---- csprng_fill(rng: *Csprng, dst: *u8, len: usize) ----
+// ---- fill_bytes(rng: *Csprng, dst: *u8, len: usize) ----
 // Canonical DJB fast-key-erasure ChaCha20 CSPRNG:
 //   blk0 = ChaCha20(rng.key, counter=0, rng.nonce)
 //   new_key = blk0[0..32]; emit min(len, 32) bytes from blk0[32..64]
 //   for remaining bytes: ChaCha20(rng.key, counter=1,2,..., rng.nonce)
 //   rng.key = new_key; scrub stack temporaries
 align 4
-csprng_fill:
+fill_bytes:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
@@ -215,7 +215,7 @@ csprng_fill:
             a2 = rng_s
             a2 += Csprng.nonce
             addr_stack @a3, frame.blk
-            invoke cc.chacha20_block
+            invoke cc.block
 
             // Save new_key = blk[0..32]
             t0 = mem64[stack + frame.blk + 0]
@@ -252,7 +252,7 @@ csprng_fill:
                 a2 = rng_s
                 a2 += Csprng.nonce
                 addr_stack @a3, frame.blk
-                invoke cc.chacha20_block
+                invoke cc.block
 
                 ctr_s:32 += 1
 
@@ -299,16 +299,16 @@ csprng_fill:
         ret
     end
 
-// ---- csprng_u64(rng: *Csprng): u64 ----
+// ---- u64(rng: *Csprng): u64 ----
 align 4
-csprng_u64:
+u64:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
         frame save abi.lr, locals(tmp: u64), align 16
             addr_stack @a1, frame.tmp
             a2 = 8
-            invoke csprng_fill
+            invoke fill_bytes
             rv = mem64[stack + frame.tmp]
             t0 = 0
             mem64[stack + frame.tmp] = t0
@@ -316,11 +316,11 @@ csprng_u64:
         ret
     end
 
-// ---- csprng_u64_range(rng: *Csprng, bound: u64): u64 ----
+// ---- u64_range(rng: *Csprng, bound: u64): u64 ----
 // Unbiased uniform integer in [0, bound) via Lemire's nearly-divisionless rejection sampling.
 // Returns 0 if bound <= 1.
 align 4
-csprng_u64_range:
+u64_range:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, lo @ abi.t0, hi @ abi.t1
@@ -332,7 +332,7 @@ csprng_u64_range:
                 rv = 0
             else
                 a0 = rng_s
-                invoke csprng_u64
+                invoke u64
 
                 // (hi, lo) = rv * bound_s (64x64 -> 128 unsigned)
                 if_arch aarch64
@@ -361,7 +361,7 @@ csprng_u64_range:
 
                     while lo <u thresh_s do
                         a0 = rng_s
-                        invoke csprng_u64
+                        invoke u64
                         if_arch aarch64
                             mul   @lo, @rv, @bound_s
                             umulh @hi, @rv, @bound_s
@@ -380,12 +380,12 @@ csprng_u64_range:
         ret
     end
 
-// ---- Internal: csprng_hw_caps() -> bitmask ----
+// ---- Internal: hw_caps() -> bitmask ----
 // Pure CPU probe (zero OS syscalls).
 //   aapcs64: ID_AA64ISAR0_EL1[63:60] >= 1 -> 1 (FEAT_RNG), else 0
 //   sysv_x64: bit 0 = CPUID.1:ECX[30] (RDRAND), bit 1 = CPUID.7.0:EBX[18] (RDSEED)
 align 4
-csprng_hw_caps:
+hw_caps:
     do
         let rv @ abi.ret0, max_leaf @ abi.t0, caps @ abi.t1
         frame save abi.s0, align 16
@@ -423,13 +423,13 @@ csprng_hw_caps:
         ret
     end
 
-// ---- csprng_hw_has_rng(): bool ----
+// ---- has_hw_rng(): bool ----
 align 4
-csprng_hw_has_rng:
+has_hw_rng:
     do
         let rv @ abi.ret0
         frame save abi.lr, align 16
-            invoke csprng_hw_caps
+            invoke hw_caps
             if rv ~= 0 then
                 rv = 1
             end
@@ -437,10 +437,10 @@ csprng_hw_has_rng:
         ret
     end
 
-// ---- csprng_hw_entropy(dst: *u8, len: usize): bool ----
+// ---- hw_entropy(dst: *u8, len: usize): bool ----
 // Direct hardware TRNG fill (zero OS syscalls, fail-closed: returns 0 if unavailable or exhausted).
 align 4
-csprng_hw_entropy:
+hw_entropy:
     do
         let dst @ abi.arg0, len @ abi.arg1
         let rv @ abi.ret0, w @ abi.t0, tries @ abi.t1
@@ -449,7 +449,7 @@ csprng_hw_entropy:
             dst_s = dst
             rem_s = len
 
-            invoke csprng_hw_caps
+            invoke hw_caps
             caps_s = rv
             rv = 0
 
@@ -520,10 +520,10 @@ csprng_hw_entropy:
         ret
     end
 
-// ---- csprng_init_hw(rng: *Csprng): bool ----
+// ---- init_hw(rng: *Csprng): bool ----
 // Seeds Csprng from hardware TRNG, scrubs stack seed buffer. Returns 0 cleanly on failure.
 align 4
-csprng_init_hw:
+init_hw:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let rv @ abi.ret0, t0 @ abi.t0
@@ -533,12 +533,12 @@ csprng_init_hw:
 
             addr_stack @a0, frame.seed
             a1 = 32
-            invoke csprng_hw_entropy
+            invoke hw_entropy
 
             if rv ~= 0 then
                 a0 = rng_s
                 addr_stack @a1, frame.seed
-                invoke csprng_init
+                invoke init
                 rv = 1
             else
                 rv = 0

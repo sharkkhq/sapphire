@@ -96,8 +96,8 @@ assert NoiseState.failed == 324
 // Contracts
 // ============================================================================
 
-// hydro: function noise_cipher_init(cs: *NoiseCipher, key32: *const u8)
-contract noise_cipher_init
+// hydro: function cipher_init(cs: *NoiseCipher, key32: *const u8)
+contract cipher_init
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.t0, flags
@@ -105,8 +105,8 @@ contract noise_cipher_init
     stack_net 0
 end
 
-// hydro: function noise_cipher_encrypt(cs: *NoiseCipher, ad: *const u8, ad_len: usize, pt: *const u8, pt_len: usize, out: *u8): (usize, bool)
-contract noise_cipher_encrypt
+// hydro: function cipher_encrypt(cs: *NoiseCipher, ad: *const u8, ad_len: usize, pt: *const u8, pt_len: usize, out: *u8): (usize, bool)
+contract cipher_encrypt
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -114,8 +114,8 @@ contract noise_cipher_encrypt
     stack_net 0
 end
 
-// hydro: function noise_cipher_decrypt(cs: *NoiseCipher, ad: *const u8, ad_len: usize, ct: *const u8, ct_len: usize, out: *u8): (usize, bool)
-contract noise_cipher_decrypt
+// hydro: function cipher_decrypt(cs: *NoiseCipher, ad: *const u8, ad_len: usize, ct: *const u8, ct_len: usize, out: *u8): (usize, bool)
+contract cipher_decrypt
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -123,8 +123,8 @@ contract noise_cipher_decrypt
     stack_net 0
 end
 
-// hydro: function noise_cipher_rekey(cs: *NoiseCipher)
-contract noise_cipher_rekey
+// hydro: function cipher_rekey(cs: *NoiseCipher)
+contract cipher_rekey
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -173,8 +173,8 @@ contract noise_dh_and_mix
     stack_net 0
 end
 
-// hydro: function noise_init(st: *NoiseState, cfg: *const NoiseConfig): bool
-contract noise_init
+// hydro: function init(st: *NoiseState, cfg: *const NoiseConfig): bool
+contract init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -182,8 +182,8 @@ contract noise_init
     stack_net 0
 end
 
-// hydro: function noise_write_msg(st: *NoiseState, payload: *const u8, payload_len: usize, out: *u8, out_cap: usize): (usize, bool)
-contract noise_write_msg
+// hydro: function write_message(st: *NoiseState, payload: *const u8, payload_len: usize, out: *u8, out_cap: usize): (usize, bool)
+contract write_message
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -191,8 +191,8 @@ contract noise_write_msg
     stack_net 0
 end
 
-// hydro: function noise_read_msg(st: *NoiseState, msg: *const u8, msg_len: usize, out: *u8, out_cap: usize): (usize, bool)
-contract noise_read_msg
+// hydro: function read_message(st: *NoiseState, msg: *const u8, msg_len: usize, out: *u8, out_cap: usize): (usize, bool)
+contract read_message
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -200,8 +200,8 @@ contract noise_read_msg
     stack_net 0
 end
 
-// hydro: function noise_split(st: *NoiseState, tx: *NoiseCipher, rx: *NoiseCipher): bool
-contract noise_split
+// hydro: function split(st: *NoiseState, tx: *NoiseCipher, rx: *NoiseCipher): bool
+contract split
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -209,8 +209,8 @@ contract noise_split
     stack_net 0
 end
 
-// hydro: function noise_remote_static(st: *const NoiseState, out32: *u8): bool
-contract noise_remote_static
+// hydro: function remote_static(st: *const NoiseState, out32: *u8): bool
+contract remote_static
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, flags
@@ -237,9 +237,9 @@ noise_proto_ik:
 noise_proto_ik_end:
 assert noise_proto_ik_end - noise_proto_ik == 32
 
-// ---- Noise §5.1: noise_cipher_init(cs, key32) ----
+// ---- Noise §5.1: cipher_init(cs, key32) ----
 align 4
-noise_cipher_init:
+cipher_init:
     do
         let cstate @ abi.arg0, key @ abi.arg1, t0 @ abi.t0
         t0 = mem64[key + 0]
@@ -257,9 +257,9 @@ noise_cipher_init:
         ret
     end
 
-// ---- Noise §5.1: noise_cipher_encrypt(cs, ad, ad_len, pt, pt_len, out) -> (out_len, ok) ----
+// ---- Noise §5.1: cipher_encrypt(cs, ad, ad_len, pt, pt_len, out) -> (out_len, ok) ----
 align 4
-noise_cipher_encrypt:
+cipher_encrypt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -318,7 +318,7 @@ noise_cipher_encrypt:
                     mem64[stack + frame.ap + cc.AeadParams.tag] = t0
 
                     addr_stack @a0, frame.ap
-                    invoke cc.aead_seal
+                    invoke cc.seal
 
                     // Increment n on success
                     t0 = mem64[cs_s + NoiseCipher.n]
@@ -335,9 +335,9 @@ noise_cipher_encrypt:
         ret
     end
 
-// ---- Noise §5.1: noise_cipher_decrypt(cs, ad, ad_len, ct, ct_len, out) -> (out_len, ok) ----
+// ---- Noise §5.1: cipher_decrypt(cs, ad, ad_len, ct, ct_len, out) -> (out_len, ok) ----
 align 4
-noise_cipher_decrypt:
+cipher_decrypt:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -402,7 +402,7 @@ noise_cipher_decrypt:
                         mem64[stack + frame.ap + cc.AeadParams.tag] = t0
 
                         addr_stack @a0, frame.ap
-                        invoke cc.aead_open
+                        invoke cc.open
 
                         if rv0 == 0 then
                             // Auth failed: do NOT advance nonce n!
@@ -422,10 +422,10 @@ noise_cipher_decrypt:
         ret
     end
 
-// ---- Noise §4.2: noise_cipher_rekey(cs) ----
+// ---- Noise §4.2: cipher_rekey(cs) ----
 // Replaces k with first 32 bytes of ENCRYPT(k, 2^64-1, "", 0^32); does NOT modify n.
 align 4
-noise_cipher_rekey:
+cipher_rekey:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -456,7 +456,7 @@ noise_cipher_rekey:
                 addr_stack @a3, frame.buf
                 addr_stack @a4, frame.buf
                 a5 = 32
-                invoke cc.chacha20_xor
+                invoke cc.stream_xor
 
                 // Copy new key into cs.k and scrub stack buffer
                 t0 = mem64[stack + frame.buf + 0]
@@ -491,25 +491,25 @@ noise_mix_hash:
             len_s = a2
 
             addr_stack @a0, frame.ctx
-            invoke sha.sha256_init
+            invoke sha.init
 
             addr_stack @a0, frame.ctx
             a1 = st_s
             a1 += NoiseState.h
             a2 = 32
-            invoke sha.sha256_update
+            invoke sha.update
 
             if len_s ~= 0 then
                 addr_stack @a0, frame.ctx
                 a1 = data_s
                 a2 = len_s
-                invoke sha.sha256_update
+                invoke sha.update
             end
 
             addr_stack @a0, frame.ctx
             a1 = st_s
             a1 += NoiseState.h
-            invoke sha.sha256_final
+            invoke sha.finish
         end
         ret
     end
@@ -534,7 +534,7 @@ noise_mix_key:
             a2 = ikm_s
             a3 = len_s
             addr_stack @a4, frame.prk
-            invoke sha.hkdf_sha256_extract
+            invoke sha.hkdf_extract
 
             // okm[0..64) = HKDF-Expand(prk, "", 64)
             addr_stack @a0, frame.prk
@@ -542,7 +542,7 @@ noise_mix_key:
             a2 = 0
             addr_stack @a3, frame.okm
             a4 = 64
-            invoke sha.hkdf_sha256_expand
+            invoke sha.hkdf_expand
 
             // st.ck = okm[0..32)
             t0 = mem64[stack + frame.okm + 0]
@@ -557,7 +557,7 @@ noise_mix_key:
             // cs.InitializeKey(okm[32..64))
             a0 = st_s
             addr_stack @a1, frame.okm + 32
-            invoke noise_cipher_init
+            invoke cipher_init
 
             // Scrub PRK and OKM on stack
             t0 = 0
@@ -595,7 +595,7 @@ noise_encrypt_and_hash:
             a1 = st_s
             a1 += NoiseState.h
             a2 = 32
-            invoke noise_cipher_encrypt
+            invoke cipher_encrypt
 
             if rv1 == 0 then
                 rv0 = 0
@@ -632,7 +632,7 @@ noise_decrypt_and_hash:
             a1 = st_s
             a1 += NoiseState.h
             a2 = 32
-            invoke noise_cipher_decrypt
+            invoke cipher_decrypt
 
             if rv1 == 0 then
                 rv0 = 0
@@ -660,7 +660,7 @@ noise_dh_and_mix:
         frame save abi.lr, abi.s0, abi.s1, locals(dh_out: u8[32]), align 16
             st_s = a0
             addr_stack @a0, frame.dh_out
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             ok_s = rv
 
             if ok_s ~= 0 then
@@ -682,9 +682,9 @@ noise_dh_and_mix:
         ret
     end
 
-// ---- Noise §5.3: noise_init(st, cfg) -> bool ----
+// ---- Noise §5.3: init(st, cfg) -> bool ----
 align 4
-noise_init:
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -783,7 +783,7 @@ noise_init:
                 a0 += NoiseState.s_pub
                 a1 = st_s
                 a1 += NoiseState.s_priv
-                invoke x25519.x25519_base
+                invoke x25519.pubkey
                 if rv == 0 then
                     rv = 0
                     goto .done
@@ -805,7 +805,7 @@ noise_init:
             a0 += NoiseState.e_pub
             a1 = st_s
             a1 += NoiseState.e_priv
-            invoke x25519.x25519_base
+            invoke x25519.pubkey
             if rv == 0 then
                 rv = 0
                 goto .done
@@ -852,9 +852,9 @@ noise_init:
         ret
     end
 
-// ---- Noise §5.3: noise_write_msg(st, payload, payload_len, out, out_cap) -> (written, ok) ----
+// ---- Noise §5.3: write_message(st, payload, payload_len, out, out_cap) -> (written, ok) ----
 align 4
-noise_write_msg:
+write_message:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let rv0 @ abi.ret0, rv1 @ abi.ret1
@@ -1325,9 +1325,9 @@ noise_write_msg:
         ret
     end
 
-// ---- Noise §5.3: noise_read_msg(st, msg, msg_len, out, out_cap) -> (pt_len, ok) ----
+// ---- Noise §5.3: read_message(st, msg, msg_len, out, out_cap) -> (pt_len, ok) ----
 align 4
-noise_read_msg:
+read_message:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let rv0 @ abi.ret0, rv1 @ abi.ret1
@@ -1820,10 +1820,10 @@ noise_read_msg:
         ret
     end
 
-// ---- Noise §5.2: noise_split(st, tx, rx) -> bool ----
+// ---- Noise §5.2: split(st, tx, rx) -> bool ----
 // Valid only after handshake completes; derives (c1, c2) = HKDF(ck, "") and scrubs secrets in st.
 align 4
-noise_split:
+split:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1865,32 +1865,32 @@ noise_split:
             addr_stack @a2, frame.prk
             a3 = 0
             addr_stack @a4, frame.prk
-            invoke sha.hkdf_sha256_extract
+            invoke sha.hkdf_extract
 
             addr_stack @a0, frame.prk
             addr_stack @a1, frame.prk
             a2 = 0
             addr_stack @a3, frame.okm
             a4 = 64
-            invoke sha.hkdf_sha256_expand
+            invoke sha.hkdf_expand
 
             t0 = mem32[st_s + NoiseState.is_initiator]
             if t0 == NOISE_INITIATOR then
                 a0 = tx_s
                 addr_stack @a1, frame.okm + 0
-                invoke noise_cipher_init
+                invoke cipher_init
 
                 a0 = rx_s
                 addr_stack @a1, frame.okm + 32
-                invoke noise_cipher_init
+                invoke cipher_init
             else
                 a0 = tx_s
                 addr_stack @a1, frame.okm + 32
-                invoke noise_cipher_init
+                invoke cipher_init
 
                 a0 = rx_s
                 addr_stack @a1, frame.okm + 0
-                invoke noise_cipher_init
+                invoke cipher_init
             end
 
             // Scrub stack HKDF intermediates
@@ -1937,9 +1937,9 @@ noise_split:
         ret
     end
 
-// ---- noise_remote_static(st, out32) -> bool ----
+// ---- remote_static(st, out32) -> bool ----
 align 4
-noise_remote_static:
+remote_static:
     do
         let st @ abi.arg0, out @ abi.arg1
         let rv @ abi.ret0, t0 @ abi.t0

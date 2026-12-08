@@ -71,7 +71,7 @@ import hashlib, hmac, struct, sys
 # ---- Pure-Python RFC 7748 X25519 ----
 P25519 = (1 << 255) - 19
 
-def x25519_scalarmult(k_bytes: bytes, u_bytes: bytes) -> bytes:
+def shared_secret(k_bytes: bytes, u_bytes: bytes) -> bytes:
     k = bytearray(k_bytes)
     k[0] &= 248
     k[31] &= 127
@@ -108,12 +108,12 @@ def x25519_scalarmult(k_bytes: bytes, u_bytes: bytes) -> bytes:
     res = (x_2 * pow(z_2, P25519 - 2, P25519)) % P25519
     return res.to_bytes(32, "little")
 
-def x25519_base(k_bytes: bytes) -> bytes:
-    return x25519_scalarmult(k_bytes, (9).to_bytes(32, "little"))
+def pubkey(k_bytes: bytes) -> bytes:
+    return shared_secret(k_bytes, (9).to_bytes(32, "little"))
 
 # Self-check RFC 7748 §6.1
 _ap = bytes.fromhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
-assert x25519_base(_ap).hex() == "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
+assert pubkey(_ap).hex() == "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
 
 # ---- Pure-Python RFC 8439 ChaCha20-Poly1305 ----
 def _rotl32(v, c):
@@ -125,7 +125,7 @@ def _qround(st, a, b, c, d):
     st[a] = (st[a] + st[b]) & 0xffffffff; st[d] = _rotl32(st[d] ^ st[a], 8)
     st[c] = (st[c] + st[d]) & 0xffffffff; st[b] = _rotl32(st[b] ^ st[c], 7)
 
-def chacha20_block(key: bytes, ctr: int, nonce: bytes) -> bytes:
+def block(key: bytes, ctr: int, nonce: bytes) -> bytes:
     init = list(struct.unpack("<4I8II3I", b"expand 32-byte k" + key + struct.pack("<I", ctr) + nonce))
     w = init[:]
     for _ in range(10):
@@ -135,16 +135,16 @@ def chacha20_block(key: bytes, ctr: int, nonce: bytes) -> bytes:
         _qround(w, 2, 7, 8, 13); _qround(w, 3, 4, 9, 14)
     return struct.pack("<16I", *((w[i] + init[i]) & 0xffffffff for i in range(16)))
 
-def chacha20_xor(key: bytes, ctr: int, nonce: bytes, data: bytes) -> bytes:
+def stream_xor(key: bytes, ctr: int, nonce: bytes, data: bytes) -> bytes:
     out = bytearray()
     for off in range(0, len(data), 64):
-        blk = chacha20_block(key, ctr, nonce)
+        blk = block(key, ctr, nonce)
         ctr += 1
         chunk = data[off:off+64]
         out.extend(a ^ b for a, b in zip(chunk, blk))
     return bytes(out)
 
-def poly1305_mac(key: bytes, msg: bytes) -> bytes:
+def mac(key: bytes, msg: bytes) -> bytes:
     r = int.from_bytes(key[:16], "little") & 0x0ffffffc0ffffffc0ffffffc0fffffff
     s = int.from_bytes(key[16:32], "little")
     acc = 0
@@ -156,23 +156,23 @@ def poly1305_mac(key: bytes, msg: bytes) -> bytes:
     return ((acc + s) & ((1 << 128) - 1)).to_bytes(16, "little")
 
 def aead_encrypt(key: bytes, nonce: bytes, ad: bytes, pt: bytes) -> bytes:
-    otk = chacha20_block(key, 0, nonce)[:32]
-    ct = chacha20_xor(key, 1, nonce, pt)
+    otk = block(key, 0, nonce)[:32]
+    ct = stream_xor(key, 1, nonce, pt)
     pad_ad = b"\x00" * ((-len(ad)) % 16)
     pad_ct = b"\x00" * ((-len(ct)) % 16)
     mac_data = ad + pad_ad + ct + pad_ct + struct.pack("<QQ", len(ad), len(ct))
-    tag = poly1305_mac(otk, mac_data)
+    tag = mac(otk, mac_data)
     return ct + tag
 
 def aead_decrypt(key: bytes, nonce: bytes, ad: bytes, ct_tag: bytes) -> bytes:
     assert len(ct_tag) >= 16
     ct, tag = ct_tag[:-16], ct_tag[-16:]
-    otk = chacha20_block(key, 0, nonce)[:32]
+    otk = block(key, 0, nonce)[:32]
     pad_ad = b"\x00" * ((-len(ad)) % 16)
     pad_ct = b"\x00" * ((-len(ct)) % 16)
     mac_data = ad + pad_ad + ct + pad_ct + struct.pack("<QQ", len(ad), len(ct))
-    assert hmac.compare_digest(poly1305_mac(otk, mac_data), tag)
-    return chacha20_xor(key, 1, nonce, ct)
+    assert hmac.compare_digest(mac(otk, mac_data), tag)
+    return stream_xor(key, 1, nonce, ct)
 
 # ---- Pure-Python Noise Protocol Framework Rev 34 ----
 def noise_hkdf2(ck: bytes, ikm: bytes):
@@ -227,14 +227,14 @@ class SymmetricState:
 
 # Deterministic keys for both XX and IK tests
 init_s_priv = bytes.fromhex("e61ef9919cde45dd5f82166404bd08e38bceb5dfdfded0a34c8df7ed542214d1")
-init_s_pub  = x25519_base(init_s_priv)
+init_s_pub  = pubkey(init_s_priv)
 init_e_priv = bytes.fromhex("893e28b9dc6ca8d611ab664754b8ceb7bac5117349a4439a6b0569da977c464a")
-init_e_pub  = x25519_base(init_e_priv)
+init_e_pub  = pubkey(init_e_priv)
 
 resp_s_priv = bytes.fromhex("4a3acbfdb163dec651dfa3194dece676d437029c62a408b4c5ea9114246e4893")
-resp_s_pub  = x25519_base(resp_s_priv)
+resp_s_pub  = pubkey(resp_s_priv)
 resp_e_priv = bytes.fromhex("bbdb4cdbd309f1a1f2e1456967fe288cadd6f712d65dc7b7793d5e63da6b375b")
-resp_e_pub  = x25519_base(resp_e_priv)
+resp_e_pub  = pubkey(resp_e_priv)
 
 prologue = b"Kyogre-Noise-Rev34-Prologue"
 
@@ -259,24 +259,24 @@ assert xx_r.decrypt_and_hash(xx_m1[32:]) == xx_p1
 # msg 2: <- e, ee, s, es
 xx_m2 = resp_e_pub
 xx_r.mix_hash(resp_e_pub)
-xx_r.mix_key(x25519_scalarmult(resp_e_priv, init_e_pub))
+xx_r.mix_key(shared_secret(resp_e_priv, init_e_pub))
 xx_m2 += xx_r.encrypt_and_hash(resp_s_pub)
-xx_r.mix_key(x25519_scalarmult(resp_s_priv, init_e_pub))
+xx_r.mix_key(shared_secret(resp_s_priv, init_e_pub))
 xx_m2 += xx_r.encrypt_and_hash(xx_p2)
 
 xx_i.mix_hash(xx_m2[:32])
-xx_i.mix_key(x25519_scalarmult(init_e_priv, xx_m2[:32]))
+xx_i.mix_key(shared_secret(init_e_priv, xx_m2[:32]))
 assert xx_i.decrypt_and_hash(xx_m2[32:80]) == resp_s_pub
-xx_i.mix_key(x25519_scalarmult(init_e_priv, resp_s_pub))
+xx_i.mix_key(shared_secret(init_e_priv, resp_s_pub))
 assert xx_i.decrypt_and_hash(xx_m2[80:]) == xx_p2
 
 # msg 3: -> s, se
 xx_m3 = xx_i.encrypt_and_hash(init_s_pub)
-xx_i.mix_key(x25519_scalarmult(init_s_priv, resp_e_pub))
+xx_i.mix_key(shared_secret(init_s_priv, resp_e_pub))
 xx_m3 += xx_i.encrypt_and_hash(xx_p3)
 
 assert xx_r.decrypt_and_hash(xx_m3[:48]) == init_s_pub
-xx_r.mix_key(x25519_scalarmult(resp_e_priv, init_s_pub))
+xx_r.mix_key(shared_secret(resp_e_priv, init_s_pub))
 assert xx_r.decrypt_and_hash(xx_m3[48:]) == xx_p3
 
 assert xx_i.h == xx_r.h
@@ -314,27 +314,27 @@ ik_p2 = b"IK-encrypted-response"
 # msg 1: -> e, es, s, ss
 ik_m1 = init_e_pub
 ik_i.mix_hash(init_e_pub)
-ik_i.mix_key(x25519_scalarmult(init_e_priv, resp_s_pub))
+ik_i.mix_key(shared_secret(init_e_priv, resp_s_pub))
 ik_m1 += ik_i.encrypt_and_hash(init_s_pub)
-ik_i.mix_key(x25519_scalarmult(init_s_priv, resp_s_pub))
+ik_i.mix_key(shared_secret(init_s_priv, resp_s_pub))
 ik_m1 += ik_i.encrypt_and_hash(ik_p1)
 
 ik_r.mix_hash(ik_m1[:32])
-ik_r.mix_key(x25519_scalarmult(resp_s_priv, ik_m1[:32]))
+ik_r.mix_key(shared_secret(resp_s_priv, ik_m1[:32]))
 assert ik_r.decrypt_and_hash(ik_m1[32:80]) == init_s_pub
-ik_r.mix_key(x25519_scalarmult(resp_s_priv, init_s_pub))
+ik_r.mix_key(shared_secret(resp_s_priv, init_s_pub))
 assert ik_r.decrypt_and_hash(ik_m1[80:]) == ik_p1
 
 # msg 2: <- e, ee, se
 ik_m2 = resp_e_pub
 ik_r.mix_hash(resp_e_pub)
-ik_r.mix_key(x25519_scalarmult(resp_e_priv, init_e_pub))
-ik_r.mix_key(x25519_scalarmult(resp_e_priv, init_s_pub))
+ik_r.mix_key(shared_secret(resp_e_priv, init_e_pub))
+ik_r.mix_key(shared_secret(resp_e_priv, init_s_pub))
 ik_m2 += ik_r.encrypt_and_hash(ik_p2)
 
 ik_i.mix_hash(ik_m2[:32])
-ik_i.mix_key(x25519_scalarmult(init_e_priv, ik_m2[:32]))
-ik_i.mix_key(x25519_scalarmult(init_s_priv, ik_m2[:32]))
+ik_i.mix_key(shared_secret(init_e_priv, ik_m2[:32]))
+ik_i.mix_key(shared_secret(init_s_priv, ik_m2[:32]))
 assert ik_i.decrypt_and_hash(ik_m2[32:]) == ik_p2
 
 assert ik_i.h == ik_r.h
@@ -524,7 +524,7 @@ _start:
 
             a0 = st_i
             a1 = cfg_p
-            invoke noise.noise_init
+            invoke noise.init
             if rv0 ~= 1 then
                 a0 = 1
                 invoke exit_code
@@ -542,7 +542,7 @@ _start:
 
             a0 = st_r
             a1 = cfg_p
-            invoke noise.noise_init
+            invoke noise.init
             if rv0 ~= 1 then
                 a0 = 2
                 invoke exit_code
@@ -551,7 +551,7 @@ _start:
             // Before handshake completes: remote_static must return 0, split must return 0
             a0 = st_i
             addr.near @a1, out_key
-            invoke noise.noise_remote_static
+            invoke noise.remote_static
             if rv0 ~= 0 then
                 a0 = 3
                 invoke exit_code
@@ -559,7 +559,7 @@ _start:
             a0 = st_i
             a1 = i_tx
             a2 = i_rx
-            invoke noise.noise_split
+            invoke noise.split
             if rv0 ~= 0 then
                 a0 = 4
                 invoke exit_code
@@ -571,7 +571,7 @@ _start:
             a2 = v_xx_p1_LEN
             addr.near @a3, msg_buf
             a4 = 256
-            invoke noise.noise_write_msg
+            invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 5
                 invoke exit_code
@@ -595,7 +595,7 @@ _start:
             a2 = v_xx_m1_LEN
             addr.near @a3, pt_buf
             a4 = 256
-            invoke noise.noise_read_msg
+            invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 8
                 invoke exit_code
@@ -619,7 +619,7 @@ _start:
             a2 = v_xx_p2_LEN
             addr.near @a3, msg_buf
             a4 = 256
-            invoke noise.noise_write_msg
+            invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 11
                 invoke exit_code
@@ -643,7 +643,7 @@ _start:
             a2 = v_xx_m2_LEN
             addr.near @a3, pt_buf
             a4 = 256
-            invoke noise.noise_read_msg
+            invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 14
                 invoke exit_code
@@ -667,7 +667,7 @@ _start:
             a2 = v_xx_p3_LEN
             addr.near @a3, msg_buf
             a4 = 256
-            invoke noise.noise_write_msg
+            invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 17
                 invoke exit_code
@@ -691,7 +691,7 @@ _start:
             a2 = v_xx_m3_LEN
             addr.near @a3, pt_buf
             a4 = 256
-            invoke noise.noise_read_msg
+            invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 20
                 invoke exit_code
@@ -733,7 +733,7 @@ _start:
             a0 = st_i
             a1 = i_tx
             a2 = i_rx
-            invoke noise.noise_split
+            invoke noise.split
             if rv0 ~= 1 then
                 a0 = 25
                 invoke exit_code
@@ -741,7 +741,7 @@ _start:
             a0 = st_r
             a1 = r_tx
             addr.near @a2, cipher_r_rx
-            invoke noise.noise_split
+            invoke noise.split
             if rv0 ~= 1 then
                 a0 = 26
                 invoke exit_code
@@ -751,7 +751,7 @@ _start:
             a0 = st_i
             a1 = i_tx
             a2 = i_rx
-            invoke noise.noise_split
+            invoke noise.split
             if rv0 ~= 0 then
                 a0 = 27
                 invoke exit_code
@@ -785,7 +785,7 @@ _start:
             // Verify authenticated remote static keys match on BOTH sides AFTER split
             a0 = st_i
             addr.near @a1, out_key
-            invoke noise.noise_remote_static
+            invoke noise.remote_static
             if rv0 ~= 1 then
                 a0 = 31
                 invoke exit_code
@@ -801,7 +801,7 @@ _start:
 
             a0 = st_r
             addr.near @a1, out_key
-            invoke noise.noise_remote_static
+            invoke noise.remote_static
             if rv0 ~= 1 then
                 a0 = 33
                 invoke exit_code
@@ -825,7 +825,7 @@ _start:
             addr.near @a3, v_tx_pt1
             a4 = v_tx_pt1_LEN
             addr.near @a5, msg_buf
-            invoke noise.noise_cipher_encrypt
+            invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 35
                 invoke exit_code
@@ -854,7 +854,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_tx_ct1_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 38
                 invoke exit_code
@@ -879,7 +879,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_tx_ct1_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 40
                 invoke exit_code
@@ -898,7 +898,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = 15
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 42
                 invoke exit_code
@@ -911,7 +911,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_tx_ct1_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 43
                 invoke exit_code
@@ -936,7 +936,7 @@ _start:
             addr.near @a3, v_tx_pt2
             a4 = v_tx_pt2_LEN
             addr.near @a5, msg_buf
-            invoke noise.noise_cipher_encrypt
+            invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 46
                 invoke exit_code
@@ -956,7 +956,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_tx_ct2_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 48
                 invoke exit_code
@@ -972,14 +972,14 @@ _start:
 
             // Rekey i_tx and cipher_r_rx (n must stay 1!)
             a0 = i_tx
-            invoke noise.noise_cipher_rekey
+            invoke noise.cipher_rekey
             t1 = mem64[i_tx + noise.NoiseCipher.n]
             if t1 ~= 1 then
                 a0 = 50
                 invoke exit_code
             end
             addr.near @a0, cipher_r_rx
-            invoke noise.noise_cipher_rekey
+            invoke noise.cipher_rekey
 
             // Post-rekey encrypt & exact match against Python reference!
             a0 = i_tx
@@ -988,7 +988,7 @@ _start:
             addr.near @a3, v_tx_pt3
             a4 = v_tx_pt3_LEN
             addr.near @a5, msg_buf
-            invoke noise.noise_cipher_encrypt
+            invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 51
                 invoke exit_code
@@ -1007,7 +1007,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_tx_ct3_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 53
                 invoke exit_code
@@ -1030,7 +1030,7 @@ _start:
             addr.near @a3, v_tx_pt1
             a4 = v_tx_pt1_LEN
             addr.near @a5, msg_buf
-            invoke noise.noise_cipher_encrypt
+            invoke noise.cipher_encrypt
             if rv1 ~= 0 then
                 a0 = 55
                 invoke exit_code
@@ -1041,7 +1041,7 @@ _start:
             addr.near @a3, v_tx_ct1
             a4 = v_tx_ct1_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 0 then
                 a0 = 56
                 invoke exit_code
@@ -1070,7 +1070,7 @@ _start:
 
             a0 = st_i
             a1 = cfg_p
-            invoke noise.noise_init
+            invoke noise.init
             if rv0 ~= 1 then
                 a0 = 57
                 invoke exit_code
@@ -1089,7 +1089,7 @@ _start:
 
             a0 = st_r
             a1 = cfg_p
-            invoke noise.noise_init
+            invoke noise.init
             if rv0 ~= 1 then
                 a0 = 58
                 invoke exit_code
@@ -1101,7 +1101,7 @@ _start:
             a2 = v_ik_p1_LEN
             addr.near @a3, msg_buf
             a4 = 256
-            invoke noise.noise_write_msg
+            invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 59
                 invoke exit_code
@@ -1125,7 +1125,7 @@ _start:
             a2 = v_ik_m1_LEN
             addr.near @a3, pt_buf
             a4 = 256
-            invoke noise.noise_read_msg
+            invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 62
                 invoke exit_code
@@ -1149,7 +1149,7 @@ _start:
             a2 = v_ik_p2_LEN
             addr.near @a3, msg_buf
             a4 = 256
-            invoke noise.noise_write_msg
+            invoke noise.write_message
             if rv1 ~= 1 then
                 a0 = 65
                 invoke exit_code
@@ -1173,7 +1173,7 @@ _start:
             a2 = v_ik_m2_LEN
             addr.near @a3, pt_buf
             a4 = 256
-            invoke noise.noise_read_msg
+            invoke noise.read_message
             if rv1 ~= 1 then
                 a0 = 68
                 invoke exit_code
@@ -1215,7 +1215,7 @@ _start:
             a0 = st_i
             a1 = i_tx
             a2 = i_rx
-            invoke noise.noise_split
+            invoke noise.split
             if rv0 ~= 1 then
                 a0 = 73
                 invoke exit_code
@@ -1223,7 +1223,7 @@ _start:
             a0 = st_r
             a1 = r_tx
             addr.near @a2, cipher_r_rx
-            invoke noise.noise_split
+            invoke noise.split
             if rv0 ~= 1 then
                 a0 = 74
                 invoke exit_code
@@ -1235,7 +1235,7 @@ _start:
             addr.near @a3, v_ik_tpt1
             a4 = v_ik_tpt1_LEN
             addr.near @a5, msg_buf
-            invoke noise.noise_cipher_encrypt
+            invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 75
                 invoke exit_code
@@ -1254,7 +1254,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_ik_tct1_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 77
                 invoke exit_code
@@ -1274,7 +1274,7 @@ _start:
             addr.near @a3, v_ik_tpt2
             a4 = v_ik_tpt2_LEN
             addr.near @a5, msg_buf
-            invoke noise.noise_cipher_encrypt
+            invoke noise.cipher_encrypt
             if rv1 ~= 1 then
                 a0 = 79
                 invoke exit_code
@@ -1293,7 +1293,7 @@ _start:
             addr.near @a3, msg_buf
             a4 = v_ik_tct2_LEN
             addr.near @a5, pt_buf
-            invoke noise.noise_cipher_decrypt
+            invoke noise.cipher_decrypt
             if rv1 ~= 1 then
                 a0 = 81
                 invoke exit_code
@@ -1325,7 +1325,7 @@ _start:
 
             a0 = st_r
             a1 = cfg_p
-            invoke noise.noise_init
+            invoke noise.init
             if rv0 ~= 1 then
                 a0 = 83
                 invoke exit_code
@@ -1349,7 +1349,7 @@ _start:
             a2 = v_ik_m1_LEN
             addr.near @a3, pt_buf
             a4 = 256
-            invoke noise.noise_read_msg
+            invoke noise.read_message
             if rv1 ~= 0 then
                 a0 = 84
                 invoke exit_code
@@ -1357,7 +1357,7 @@ _start:
             // Remote static must NOT be marked authenticated after failed read!
             a0 = st_r
             addr.near @a1, out_key
-            invoke noise.noise_remote_static
+            invoke noise.remote_static
             if rv0 ~= 0 then
                 a0 = 85
                 invoke exit_code

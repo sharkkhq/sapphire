@@ -322,7 +322,7 @@ if_arch x86_64
         .try_ip:
             // Fast path 2: dotted-quad IPv4
             mov rdi, r12
-            call http.http_parse_ipv4
+            call http.parse_ipv4
             test rax, rax
             jns .ret
 
@@ -331,7 +331,7 @@ if_arch x86_64
             mov esi, 512
             mov edx, 0x4b59                     // TXID "KY"
             mov rcx, r12
-            call dns.dns_build_query_a
+            call dns.build_query_a
             test rax, rax
             js .fail
             mov r13, rax                        // query_len
@@ -387,7 +387,7 @@ if_arch x86_64
             lea rdi, [rsp + frame.resp]
             mov rsi, r13
             mov edx, 0x4b59
-            call dns.dns_parse_response_a
+            call dns.parse_response_a
             jmp .ret
         .fail_close:
             mov rdi, rbx
@@ -579,7 +579,7 @@ elseif_arch aarch64
             b .ret
         .tip:
             mov x0, x19
-            bl http.http_parse_ipv4
+            bl http.parse_ipv4
             cmp x0, 0
             b.ge .ret
 
@@ -587,7 +587,7 @@ elseif_arch aarch64
             mov x1, 512
             movi x2, 0x4b59
             mov x3, x19
-            bl dns.dns_build_query_a
+            bl dns.build_query_a
             cmp x0, 0
             b.lt .fail
             mov x20, x0
@@ -646,7 +646,7 @@ elseif_arch aarch64
             add x0, sp, frame.resp
             mov x1, x20
             movi x2, 0x4b59
-            bl dns.dns_parse_response_a
+            bl dns.parse_response_a
             b .ret
         .fc:
             mov x0, x21

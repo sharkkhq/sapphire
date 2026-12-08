@@ -10,10 +10,9 @@ end
 // ============================================================================
 // Constants & Context Struct (C layout)
 // ============================================================================
-SHA512_DIGEST_SIZE = 64
-SHA512_BLOCK_SIZE  = 128
-SHA384_DIGEST_SIZE = 48
-SHA384_DIGEST_LEN  = SHA384_DIGEST_SIZE
+DIGEST_SIZE = 64
+BLOCK_SIZE  = 128
+DIGEST_SIZE_384 = 48
 
 struct Sha512Ctx, layout=c
     state:    u64[8]            // +0..63    h0..h7 chaining state
@@ -33,8 +32,8 @@ assert Sha512Ctx.buf_len == 208
 // Contracts & Hydro Typed Signatures
 // ============================================================================
 
-// hydro: function sha512_init(ctx: *Sha512Ctx)
-contract sha512_init
+// hydro: function init(ctx: *Sha512Ctx)
+contract init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg1, abi.arg2, abi.t0, flags
@@ -42,8 +41,8 @@ contract sha512_init
     stack_net 0
 end
 
-// hydro: function sha512_compress(state: *u64, block128: *const u8)
-contract sha512_compress
+// hydro: function compress(state: *u64, block128: *const u8)
+contract compress
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -51,8 +50,8 @@ contract sha512_compress
     stack_net 0
 end
 
-// hydro: function sha512_update(ctx: *Sha512Ctx, data: *const u8, len: usize)
-contract sha512_update
+// hydro: function update(ctx: *Sha512Ctx, data: *const u8, len: usize)
+contract update
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -60,8 +59,8 @@ contract sha512_update
     stack_net 0
 end
 
-// hydro: function sha512_final(ctx: *Sha512Ctx, out64: *u8)
-contract sha512_final
+// hydro: function finish(ctx: *Sha512Ctx, out64: *u8)
+contract finish
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -69,8 +68,8 @@ contract sha512_final
     stack_net 0
 end
 
-// hydro: function sha512_hash(data: *const u8, len: usize, out64: *u8)
-contract sha512_hash
+// hydro: function hash(data: *const u8, len: usize, out64: *u8)
+contract hash
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -78,8 +77,8 @@ contract sha512_hash
     stack_net 0
 end
 
-// hydro: function sha384_init(ctx: *Sha512Ctx)
-contract sha384_init
+// hydro: function init_384(ctx: *Sha512Ctx)
+contract init_384
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg1, abi.arg2, abi.t0, flags
@@ -87,8 +86,8 @@ contract sha384_init
     stack_net 0
 end
 
-// hydro: function sha384_update(ctx: *Sha512Ctx, data: *const u8, len: usize)
-contract sha384_update
+// hydro: function update_384(ctx: *Sha512Ctx, data: *const u8, len: usize)
+contract update_384
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -96,8 +95,8 @@ contract sha384_update
     stack_net 0
 end
 
-// hydro: function sha384_final(ctx: *Sha512Ctx, out48: *u8)
-contract sha384_final
+// hydro: function finish_384(ctx: *Sha512Ctx, out48: *u8)
+contract finish_384
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -105,8 +104,8 @@ contract sha384_final
     stack_net 0
 end
 
-// hydro: function sha384_hash(data: *const u8, len: usize, out48: *u8)
-contract sha384_hash
+// hydro: function hash_384(data: *const u8, len: usize, out48: *u8)
+contract hash_384
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -114,8 +113,8 @@ contract sha384_hash
     stack_net 0
 end
 
-// hydro: function hmac_sha512(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out64: *u8)
-contract hmac_sha512
+// hydro: function hmac(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out64: *u8)
+contract hmac
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -123,8 +122,8 @@ contract hmac_sha512
     stack_net 0
 end
 
-// hydro: function hkdf_sha512_extract(salt: *const u8, salt_len: usize, ikm: *const u8, ikm_len: usize, prk64: *u8)
-contract hkdf_sha512_extract
+// hydro: function hkdf_extract(salt: *const u8, salt_len: usize, ikm: *const u8, ikm_len: usize, prk64: *u8)
+contract hkdf_extract
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -132,8 +131,8 @@ contract hkdf_sha512_extract
     stack_net 0
 end
 
-// hydro: function hkdf_sha512_expand(prk64: *const u8, info: *const u8, info_len: usize, okm: *u8, okm_len: usize): bool
-contract hkdf_sha512_expand
+// hydro: function hkdf_expand(prk64: *const u8, info: *const u8, info_len: usize, okm: *u8, okm_len: usize): bool
+contract hkdf_expand
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -186,9 +185,9 @@ end
 // ============================================================================
 region text, align=16
 
-// sha512_init(ctx: *Sha512Ctx)
+// init(ctx: *Sha512Ctx)
 align 16
-sha512_init:
+init:
     do
         let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
         if_arch aarch64
@@ -209,9 +208,9 @@ sha512_init:
         ret
     end
 
-// sha512_compress(state: *u64, block128: *const u8)
+// compress(state: *u64, block128: *const u8)
 align 16
-sha512_compress:
+compress:
     do
         let st_in @ abi.arg0, blk @ abi.arg1
         let idx @ abi.arg2, w_p @ abi.arg3, t1 @ abi.arg4, t2 @ abi.arg5
@@ -447,9 +446,9 @@ sha512_compress:
         ret
     end
 
-// sha512_update(ctx: *Sha512Ctx, data: *const u8, len: usize)
+// update(ctx: *Sha512Ctx, data: *const u8, len: usize)
 align 16
-sha512_update:
+update:
     do
         let ctx_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -502,7 +501,7 @@ sha512_update:
                     a0 = ctx
                     a1 = ctx
                     a1 += Sha512Ctx.buf
-                    invoke sha512_compress
+                    invoke compress
                     blen = 0
                 end
             end
@@ -511,7 +510,7 @@ sha512_update:
             while rem >=u 128 do
                 a0 = ctx
                 a1 = src
-                invoke sha512_compress
+                invoke compress
                 src += 128
                 rem -= 128
             end
@@ -535,9 +534,9 @@ sha512_update:
         ret
     end
 
-// sha512_final(ctx: *Sha512Ctx, out64: *u8)
+// finish(ctx: *Sha512Ctx, out64: *u8)
 align 16
-sha512_final:
+finish:
     do
         let ctx_in @ abi.arg0, out_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -578,7 +577,7 @@ sha512_final:
                 end
                 a0 = ctx
                 a1 = buf_p
-                invoke sha512_compress
+                invoke compress
                 blen = 0
             end
 
@@ -615,7 +614,7 @@ sha512_final:
             // Final block compression
             a0 = ctx
             a1 = buf_p
-            invoke sha512_compress
+            invoke compress
 
             // Serialize state[0..7] as 64 big-endian bytes into out64
             idx = 0
@@ -646,9 +645,9 @@ sha512_final:
         ret
     end
 
-// sha512_hash(data: *const u8, len: usize, out64: *u8)
+// hash(data: *const u8, len: usize, out64: *u8)
 align 16
-sha512_hash:
+hash:
     do
         let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -661,16 +660,16 @@ sha512_hash:
             out_p = out_in
 
             addr_stack @a0, frame.ctx
-            invoke sha512_init
+            invoke init
 
             addr_stack @a0, frame.ctx
             a1 = data_p
             a2 = len_v
-            invoke sha512_update
+            invoke update
 
             addr_stack @a0, frame.ctx
             a1 = out_p
-            invoke sha512_final
+            invoke finish
 
             // Scrub local Sha512Ctx (216 bytes = 27 qwords)
             addr_stack @ptr, frame.ctx
@@ -684,9 +683,9 @@ sha512_hash:
         ret
     end
 
-// sha384_init(ctx: *Sha512Ctx)
+// init_384(ctx: *Sha512Ctx)
 align 16
-sha384_init:
+init_384:
     do
         let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
         if_arch aarch64
@@ -707,16 +706,16 @@ sha384_init:
         ret
     end
 
-// sha384_update(ctx: *Sha512Ctx, data: *const u8, len: usize)
+// update_384(ctx: *Sha512Ctx, data: *const u8, len: usize)
 align 16
-sha384_update:
+update_384:
     do
-        tail_invoke sha512_update
+        tail_invoke update
     end
 
-// sha384_final(ctx: *Sha512Ctx, out48: *u8)
+// finish_384(ctx: *Sha512Ctx, out48: *u8)
 align 16
-sha384_final:
+finish_384:
     do
         let ctx_in @ abi.arg0, out_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -728,7 +727,7 @@ sha384_final:
 
             // Finalize into 64-byte stack temporary so out48 is never overrun
             addr_stack @a1, frame.tmp64
-            invoke sha512_final
+            invoke finish
 
             // Copy only the first 48 bytes into out48
             addr_stack @ptr, frame.tmp64
@@ -750,9 +749,9 @@ sha384_final:
         ret
     end
 
-// sha384_hash(data: *const u8, len: usize, out48: *u8)
+// hash_384(data: *const u8, len: usize, out48: *u8)
 align 16
-sha384_hash:
+hash_384:
     do
         let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -765,16 +764,16 @@ sha384_hash:
             out_p = out_in
 
             addr_stack @a0, frame.ctx
-            invoke sha384_init
+            invoke init_384
 
             addr_stack @a0, frame.ctx
             a1 = data_p
             a2 = len_v
-            invoke sha512_update
+            invoke update
 
             addr_stack @a0, frame.ctx
             a1 = out_p
-            invoke sha384_final
+            invoke finish_384
 
             // Scrub local Sha512Ctx (216 bytes = 27 qwords)
             addr_stack @ptr, frame.ctx
@@ -788,9 +787,9 @@ sha384_hash:
         ret
     end
 
-// hmac_sha512(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out64: *u8)
+// hmac(key: *const u8, key_len: usize, msg: *const u8, msg_len: usize, out64: *u8)
 align 16
-hmac_sha512:
+hmac:
     do
         let key_in @ abi.arg0, klen_in @ abi.arg1, msg_in @ abi.arg2, mlen_in @ abi.arg3, out_in @ abi.arg4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -819,7 +818,7 @@ hmac_sha512:
                 a0 = key_p
                 a1 = klen
                 addr_stack @a2, frame.k_pad
-                invoke sha512_hash
+                invoke hash
             else
                 addr_stack @ptr, frame.k_pad
                 idx = 0
@@ -843,21 +842,21 @@ hmac_sha512:
 
             // Inner hash: SHA-512((K ^ ipad) || msg)
             addr_stack @a0, frame.ctx
-            invoke sha512_init
+            invoke init
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.k_pad
             a2 = 128
-            invoke sha512_update
+            invoke update
 
             addr_stack @a0, frame.ctx
             a1 = msg_p
             a2 = mlen
-            invoke sha512_update
+            invoke update
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.inner
-            invoke sha512_final
+            invoke finish
 
             // Flip k_pad from ipad (0x36) to opad (0x5c): 0x36 ^ 0x5c = 0x6a
             addr_stack @ptr, frame.k_pad
@@ -872,21 +871,21 @@ hmac_sha512:
 
             // Outer hash: SHA-512((K ^ opad) || inner)
             addr_stack @a0, frame.ctx
-            invoke sha512_init
+            invoke init
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.k_pad
             a2 = 128
-            invoke sha512_update
+            invoke update
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.inner
             a2 = 64
-            invoke sha512_update
+            invoke update
 
             addr_stack @a0, frame.ctx
             a1 = out_p
-            invoke sha512_final
+            invoke finish
 
             // Scrub k_pad (16 qwords), inner (8 qwords), ctx (27 qwords)
             addr_stack @ptr, frame.k_pad
@@ -912,9 +911,9 @@ hmac_sha512:
         ret
     end
 
-// hkdf_sha512_extract(salt: *const u8, salt_len: usize, ikm: *const u8, ikm_len: usize, prk64: *u8)
+// hkdf_extract(salt: *const u8, salt_len: usize, ikm: *const u8, ikm_len: usize, prk64: *u8)
 align 16
-hkdf_sha512_extract:
+hkdf_extract:
     do
         let salt @ abi.arg0, salt_len @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1
@@ -922,7 +921,7 @@ hkdf_sha512_extract:
 
         if salt ~= 0 then
             if salt_len ~= 0 then
-                tail_invoke hmac_sha512
+                tail_invoke hmac
             end
         end
 
@@ -936,14 +935,14 @@ hkdf_sha512_extract:
                 idx += 1
             end
             a1 = 64
-            invoke hmac_sha512
+            invoke hmac
         end
         ret
     end
 
-// hkdf_sha512_expand(prk64: *const u8, info: *const u8, info_len: usize, okm: *u8, okm_len: usize): bool
+// hkdf_expand(prk64: *const u8, info: *const u8, info_len: usize, okm: *u8, okm_len: usize): bool
 align 16
-hkdf_sha512_expand:
+hkdf_expand:
     do
         let prk_in @ abi.arg0, info_in @ abi.arg1, ilen_in @ abi.arg2, okm_in @ abi.arg3, olen_in @ abi.arg4
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -988,36 +987,36 @@ hkdf_sha512_expand:
             while okm_rem ~= 0 do
                 // Inner hash: SHA-512((PRK ^ ipad) || T(ctr-1) || info || ctr_byte)
                 addr_stack @a0, frame.ctx
-                invoke sha512_init
+                invoke init
 
                 addr_stack @a0, frame.ctx
                 addr_stack @a1, frame.k_pad
                 a2 = 128
-                invoke sha512_update
+                invoke update
 
                 if ctr >u 1 then
                     addr_stack @a0, frame.ctx
                     addr_stack @a1, frame.t_buf
                     a2 = 64
-                    invoke sha512_update
+                    invoke update
                 end
 
                 if info_l ~= 0 then
                     addr_stack @a0, frame.ctx
                     a1 = info_p
                     a2 = info_l
-                    invoke sha512_update
+                    invoke update
                 end
 
                 mem8[stack + frame.ctr_b] = ctr
                 addr_stack @a0, frame.ctx
                 addr_stack @a1, frame.ctr_b
                 a2 = 1
-                invoke sha512_update
+                invoke update
 
                 addr_stack @a0, frame.ctx
                 addr_stack @a1, frame.inner
-                invoke sha512_final
+                invoke finish
 
                 // Flip k_pad to opad (0x36 ^ 0x5c = 0x6a)
                 addr_stack @ptr, frame.k_pad
@@ -1032,21 +1031,21 @@ hkdf_sha512_expand:
 
                 // Outer hash: T(ctr) = SHA-512((PRK ^ opad) || inner)
                 addr_stack @a0, frame.ctx
-                invoke sha512_init
+                invoke init
 
                 addr_stack @a0, frame.ctx
                 addr_stack @a1, frame.k_pad
                 a2 = 128
-                invoke sha512_update
+                invoke update
 
                 addr_stack @a0, frame.ctx
                 addr_stack @a1, frame.inner
                 a2 = 64
-                invoke sha512_update
+                invoke update
 
                 addr_stack @a0, frame.ctx
                 addr_stack @a1, frame.t_buf
-                invoke sha512_final
+                invoke finish
 
                 // Flip k_pad back to ipad for next block
                 addr_stack @ptr, frame.k_pad

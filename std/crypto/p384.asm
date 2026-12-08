@@ -45,8 +45,8 @@ assert P384Point.z == 96
 
 // ---- Public NIST P-384 ECDSA API ----
 
-// hydro: function p384_pubkey(priv48: *const u8, pub97_out: *u8): u64
-contract p384_pubkey
+// hydro: function pubkey(priv48: *const u8, pub97_out: *u8): u64
+contract pubkey
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -54,8 +54,8 @@ contract p384_pubkey
     stack_net 0
 end
 
-// hydro: function p384_ecdsa_sign_k(priv48: *const u8, hash48: *const u8, k48: *const u8, sig96_out: *u8): u64
-contract p384_ecdsa_sign_k
+// hydro: function sign_k(priv48: *const u8, hash48: *const u8, k48: *const u8, sig96_out: *u8): u64
+contract sign_k
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -63,8 +63,8 @@ contract p384_ecdsa_sign_k
     stack_net 0
 end
 
-// hydro: function p384_ecdsa_verify(pub97: *const u8, msg_hash48: *const u8, sig96: *const u8): u64
-contract p384_ecdsa_verify
+// hydro: function verify(pub97: *const u8, msg_hash48: *const u8, sig96: *const u8): u64
+contract verify
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -230,7 +230,7 @@ end
 
 // ---- Internal P-384 Projective Point Contracts ----
 
-contract p384_point_cswap
+contract point_cswap
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -238,7 +238,7 @@ contract p384_point_cswap
     stack_net 0
 end
 
-contract p384_point_add
+contract point_add
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -246,7 +246,7 @@ contract p384_point_add
     stack_net 0
 end
 
-contract p384_point_double
+contract point_double
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -254,7 +254,7 @@ contract p384_point_double
     stack_net 0
 end
 
-contract p384_point_mul
+contract point_mul
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -262,7 +262,7 @@ contract p384_point_mul
     stack_net 0
 end
 
-contract p384_point_decode
+contract point_decode
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -270,7 +270,7 @@ contract p384_point_decode
     stack_net 0
 end
 
-contract p384_point_to_affine
+contract point_to_affine
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -1411,10 +1411,10 @@ p384_load_gen:
         ret
     end
 
-// ---- p384_point_cswap(p: *P384Point, q: *P384Point, swap: u64) ----
+// ---- point_cswap(p: *P384Point, q: *P384Point, swap: u64) ----
 // Constant-time conditional swap of two 144-byte P384Points when (swap & 1) == 1.
 align 4
-p384_point_cswap:
+point_cswap:
     do
         let pp @ abi.arg0, pq @ abi.arg1, mask @ abi.arg2
         let off @ abi.arg3, diff @ abi.arg4, vp @ abi.t0, vq @ abi.t1
@@ -1436,11 +1436,11 @@ p384_point_cswap:
         ret
     end
 
-// ---- p384_point_add(out: *P384Point, p: *const P384Point, q: *const P384Point) ----
+// ---- point_add(out: *P384Point, p: *const P384Point, q: *const P384Point) ----
 // Renes-Costello-Batina (2015) Algorithm 4: complete projective addition for a = -3.
 // Handles P == Q, P == -Q, P == inf, Q == inf with zero branches. In-place safe.
 align 4
-p384_point_add:
+point_add:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let out_s @ abi.s0, p_s @ abi.s1, q_s @ abi.s2
@@ -1737,11 +1737,11 @@ p384_point_add:
         ret
     end
 
-// ---- p384_point_double(out: *P384Point, p: *const P384Point) ----
+// ---- point_double(out: *P384Point, p: *const P384Point) ----
 // Renes-Costello-Batina (2015) Algorithm 6: complete projective doubling for a = -3.
 // In-place safe.
 align 4
-p384_point_double:
+point_double:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let out_s @ abi.s0, p_s @ abi.s1
@@ -1972,11 +1972,11 @@ p384_point_double:
         ret
     end
 
-// ---- p384_point_mul(out: *P384Point, scalar: *const U384, base: *const P384Point) ----
+// ---- point_mul(out: *P384Point, scalar: *const U384, base: *const P384Point) ----
 // Constant-time 384-bit Montgomery ladder over complete projective coordinates.
 // Scrubs all stack secrets before returning.
 align 4
-p384_point_mul:
+point_mul:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
@@ -2027,18 +2027,18 @@ p384_point_mul:
                     addr_stack @a0, frame.r0
                     addr_stack @a1, frame.r1
                     a2 = swap_s
-                    invoke p384_point_cswap
+                    invoke point_cswap
                     swap_s = bit_s
 
                     // r1 = r0 + r1; r0 = 2 * r0
                     addr_stack @a0, frame.r1
                     addr_stack @a1, frame.r0
                     addr_stack @a2, frame.r1
-                    invoke p384_point_add
+                    invoke point_add
 
                     addr_stack @a0, frame.r0
                     addr_stack @a1, frame.r0
-                    invoke p384_point_double
+                    invoke point_double
 
                     bit_i -= 1
                 end
@@ -2048,7 +2048,7 @@ p384_point_mul:
             addr_stack @a0, frame.r0
             addr_stack @a1, frame.r1
             a2 = swap_s
-            invoke p384_point_cswap
+            invoke point_cswap
 
             // Copy r0 -> out
             a0 = out_s
@@ -2082,12 +2082,12 @@ p384_point_mul:
         ret
     end
 
-// ---- p384_point_decode(out: *P384Point, in97: *const u8): u64 ----
+// ---- point_decode(out: *P384Point, in97: *const u8): u64 ----
 // Strict SEC1 uncompressed point decoding (0x04 || X(48B BE) || Y(48B BE)).
 // Validates prefix == 0x04, X < p, Y < p, and Y^2 == X^3 - 3*X + b (mod p).
 // Outputs Montgomery-domain projective point (X*R : Y*R : R) and returns 1, else 0.
 align 4
-p384_point_decode:
+point_decode:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
@@ -2197,11 +2197,11 @@ p384_point_decode:
         ret
     end
 
-// ---- p384_point_to_affine(x_out: *U384, y_out: *U384, p: *const P384Point): u64 ----
+// ---- point_to_affine(x_out: *U384, y_out: *U384, p: *const P384Point): u64 ----
 // Converts Montgomery projective point p to normal-domain affine (x_out, y_out).
 // Returns 0 if p is the point at infinity (Z == 0), else 1.
 align 4
-p384_point_to_affine:
+point_to_affine:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0
@@ -2263,10 +2263,10 @@ p384_point_to_affine:
 // Public NIST P-384 ECDSA API
 // ============================================================================
 
-// ---- p384_pubkey(priv48: *const u8, pub97_out: *u8): u64 ----
+// ---- pubkey(priv48: *const u8, pub97_out: *u8): u64 ----
 // Validates 1 <= priv < n, computes Q = [priv]G in constant time, writes 0x04 || X || Y.
 align 4
-p384_pubkey:
+pubkey:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
@@ -2293,12 +2293,12 @@ p384_pubkey:
                     addr_stack @a0, frame.q
                     addr_stack @a1, frame.k
                     addr_stack @a2, frame.gen
-                    invoke p384_point_mul
+                    invoke point_mul
 
                     addr_stack @a0, frame.ax
                     addr_stack @a1, frame.ay
                     addr_stack @a2, frame.q
-                    invoke p384_point_to_affine
+                    invoke point_to_affine
                     if rv ~= 0 then
                         t0 = 4
                         mem8[pub_s + 0] = t0
@@ -2334,11 +2334,11 @@ p384_pubkey:
         ret
     end
 
-// ---- p384_ecdsa_sign_k(priv48: *const u8, hash48: *const u8, k48: *const u8, sig96_out: *u8): u64 ----
+// ---- sign_k(priv48: *const u8, hash48: *const u8, k48: *const u8, sig96_out: *u8): u64 ----
 // Computes ECDSA signature (r || s) with caller-supplied nonce 1 <= k < n.
 // Rejects invalid priv/k or r == 0 or s == 0; scrubs stack secrets.
 align 4
-p384_ecdsa_sign_k:
+sign_k:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let rv @ abi.ret0
@@ -2381,12 +2381,12 @@ p384_ecdsa_sign_k:
                             addr_stack @a0, frame.rpt
                             addr_stack @a1, frame.k
                             addr_stack @a2, frame.gen
-                            invoke p384_point_mul
+                            invoke point_mul
 
                             addr_stack @a0, frame.t1
                             addr_stack @a1, frame.t2
                             addr_stack @a2, frame.rpt
-                            invoke p384_point_to_affine
+                            invoke point_to_affine
                             if rv ~= 0 then
                                 // r = R.x mod n
                                 addr_stack @a0, frame.r
@@ -2501,11 +2501,11 @@ p384_ecdsa_sign_k:
         ret
     end
 
-// ---- p384_ecdsa_verify(pub97: *const u8, msg_hash48: *const u8, sig96: *const u8): u64 ----
+// ---- verify(pub97: *const u8, msg_hash48: *const u8, sig96: *const u8): u64 ----
 // Validates pub97 on curve, validates 1 <= r < n and 1 <= s < n,
 // computes R = [hash*s^-1]G + [r*s^-1]Q, verifies R != inf and (R.x mod n) == r.
 align 4
-p384_ecdsa_verify:
+verify:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0
@@ -2519,7 +2519,7 @@ p384_ecdsa_verify:
             // 1. Strictly decode and validate pub97 on curve
             addr_stack @a0, frame.qpt
             a1 = pub_s
-            invoke p384_point_decode
+            invoke point_decode
             if rv ~= 0 then
                 // 2. Decode r, s and validate 1 <= r < n and 1 <= s < n
                 addr_stack @a0, frame.r
@@ -2598,23 +2598,23 @@ p384_ecdsa_verify:
                                 addr_stack @a0, frame.p1
                                 addr_stack @a1, frame.u1
                                 addr_stack @a2, frame.gen
-                                invoke p384_point_mul
+                                invoke point_mul
 
                                 addr_stack @a0, frame.p2
                                 addr_stack @a1, frame.u2
                                 addr_stack @a2, frame.qpt
-                                invoke p384_point_mul
+                                invoke point_mul
 
                                 addr_stack @a0, frame.p1
                                 addr_stack @a1, frame.p1
                                 addr_stack @a2, frame.p2
-                                invoke p384_point_add
+                                invoke point_add
 
                                 // 6. Convert R to affine (rejects infinity) and check (R.x mod n) == r
                                 addr_stack @a0, frame.u1
                                 addr_stack @a1, frame.u2
                                 addr_stack @a2, frame.p1
-                                invoke p384_point_to_affine
+                                invoke point_to_affine
                                 if rv ~= 0 then
                                     addr_stack @a0, frame.u1
                                     addr_stack @a1, frame.u1

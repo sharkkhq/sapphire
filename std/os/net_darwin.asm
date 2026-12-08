@@ -361,7 +361,7 @@ net_resolve_ipv4:
 
     .r_tryip:
         mov x0, x19
-        bl http.http_parse_ipv4
+        bl http.parse_ipv4
         cmp x0, 0
         b.ge .r_done
 
@@ -370,7 +370,7 @@ net_resolve_ipv4:
         mov x1, 512
         mov w2, 0x4b59                  // txid "KY"
         mov x3, x19
-        bl dns.dns_build_query_a
+        bl dns.build_query_a
         cmp x0, 0
         b.lt .r_fail
         mov x20, x0                     // pkt_len
@@ -445,7 +445,7 @@ net_resolve_ipv4:
         add x0, sp, frame.resp
         mov x1, x20
         mov w2, 0x4b59
-        bl dns.dns_parse_response_a
+        bl dns.parse_response_a
         b .r_done
 
     .r_fail_kq:

@@ -299,7 +299,7 @@ _start:
             a0 = 0
             a1 = 0
             addr.near @a2, out_buf
-            invoke s512.sha512_hash
+            invoke s512.hash
             addr.near @a0, out_buf
             addr.near @a1, exp_empty
             a2 = 64
@@ -313,7 +313,7 @@ _start:
             addr.near @a0, msg_abc
             a1 = 3
             addr.near @a2, out_buf
-            invoke s512.sha512_hash
+            invoke s512.hash
             addr.near @a0, out_buf
             addr.near @a1, exp_abc
             a2 = 64
@@ -327,7 +327,7 @@ _start:
             addr.near @a0, msg_112
             a1 = 112
             addr.near @a2, out_buf
-            invoke s512.sha512_hash
+            invoke s512.hash
             addr.near @a0, out_buf
             addr.near @a1, exp_112
             a2 = 64
@@ -339,7 +339,7 @@ _start:
 
             // ---- Test 4: Streaming byte-by-byte SHA-512(msg_112) ----
             addr_stack @a0, frame.ctx
-            invoke s512.sha512_init
+            invoke s512.init
             addr.near @p, msg_112
             i = 0
             while i <u 112 do
@@ -347,17 +347,17 @@ _start:
                 a1 = p
                 a1 += i
                 a2 = 1
-                invoke s512.sha512_update
+                invoke s512.update
                 i += 1
             end
             // Also verify 0-length update is a no-op
             addr_stack @a0, frame.ctx
             a1 = p
             a2 = 0
-            invoke s512.sha512_update
+            invoke s512.update
             addr_stack @a0, frame.ctx
             addr.near @a1, out_buf
-            invoke s512.sha512_final
+            invoke s512.finish
             addr.near @a0, out_buf
             addr.near @a1, exp_112
             a2 = 64
@@ -371,7 +371,7 @@ _start:
             addr.near @a0, msg_128
             a1 = 128
             addr.near @a2, out_buf
-            invoke s512.sha512_hash
+            invoke s512.hash
             addr.near @a0, out_buf
             addr.near @a1, exp_128
             a2 = 64
@@ -385,7 +385,7 @@ _start:
             addr.near @a0, msg_129
             a1 = 129
             addr.near @a2, out_buf
-            invoke s512.sha512_hash
+            invoke s512.hash
             addr.near @a0, out_buf
             addr.near @a1, exp_129
             a2 = 64
@@ -397,41 +397,41 @@ _start:
 
             // ---- Test 7: Chunked streaming (1 + 7 + 13 + 107 + 1 = 129 bytes) ----
             addr_stack @a0, frame.ctx
-            invoke s512.sha512_init
+            invoke s512.init
             addr.near @p, msg_129
 
             addr_stack @a0, frame.ctx
             a1 = p
             a2 = 1
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 1
             a2 = 7
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 8
             a2 = 13
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 21
             a2 = 107
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 128
             a2 = 1
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             addr.near @a1, out_buf
-            invoke s512.sha512_final
+            invoke s512.finish
             addr.near @a0, out_buf
             addr.near @a1, exp_129
             a2 = 64
@@ -447,7 +447,7 @@ _start:
             addr.near @a2, tc1_msg
             a3 = 8
             addr.near @a4, out_buf
-            invoke s512.hmac_sha512
+            invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc1_exp
             a2 = 64
@@ -463,7 +463,7 @@ _start:
             addr.near @a2, tc2_msg
             a3 = 28
             addr.near @a4, out_buf
-            invoke s512.hmac_sha512
+            invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc2_exp
             a2 = 64
@@ -479,7 +479,7 @@ _start:
             addr.near @a2, tc3_msg
             a3 = 50
             addr.near @a4, out_buf
-            invoke s512.hmac_sha512
+            invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc3_exp
             a2 = 64
@@ -495,7 +495,7 @@ _start:
             addr.near @a2, tc6_msg
             a3 = 54
             addr.near @a4, out_buf
-            invoke s512.hmac_sha512
+            invoke s512.hmac
             addr.near @a0, out_buf
             addr.near @a1, tc6_exp
             a2 = 64
@@ -511,7 +511,7 @@ _start:
             addr.near @a2, hkdf_a_ikm
             a3 = 22
             addr.near @a4, prk_buf
-            invoke s512.hkdf_sha512_extract
+            invoke s512.hkdf_extract
             addr.near @a0, prk_buf
             addr.near @a1, hkdf_a_prk
             a2 = 64
@@ -526,7 +526,7 @@ _start:
             a2 = 10
             addr.near @a3, okm_buf
             a4 = 100
-            invoke s512.hkdf_sha512_expand
+            invoke s512.hkdf_expand
             if rv ~= 1 then
                 a0 = 13
                 invoke exit_code
@@ -546,7 +546,7 @@ _start:
             addr.near @a2, hkdf_a_ikm
             a3 = 22
             addr.near @a4, prk_buf
-            invoke s512.hkdf_sha512_extract
+            invoke s512.hkdf_extract
             addr.near @a0, prk_buf
             addr.near @a1, hkdf_b_prk
             a2 = 64
@@ -562,7 +562,7 @@ _start:
             addr.near @a2, hkdf_a_ikm
             a3 = 22
             addr.near @a4, prk_buf
-            invoke s512.hkdf_sha512_extract
+            invoke s512.hkdf_extract
             addr.near @a0, prk_buf
             addr.near @a1, hkdf_b_prk
             a2 = 64
@@ -577,7 +577,7 @@ _start:
             a2 = 0
             addr.near @a3, okm_buf
             a4 = 100
-            invoke s512.hkdf_sha512_expand
+            invoke s512.hkdf_expand
             if rv ~= 1 then
                 a0 = 17
                 invoke exit_code
@@ -597,7 +597,7 @@ _start:
             a2 = 0
             addr.near @a3, okm_buf
             a4 = 16321
-            invoke s512.hkdf_sha512_expand
+            invoke s512.hkdf_expand
             if rv ~= 0 then
                 a0 = 19
                 invoke exit_code
@@ -608,7 +608,7 @@ _start:
             a2 = 0
             addr.near @a3, okm_buf
             a4 = 0
-            invoke s512.hkdf_sha512_expand
+            invoke s512.hkdf_expand
             if rv ~= 1 then
                 a0 = 20
                 invoke exit_code
@@ -618,10 +618,10 @@ _start:
             a0 = 0
             a1 = 0
             addr.near @a2, out48_buf
-            invoke s512.sha384_hash
+            invoke s512.hash_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_empty
-            a2 = s512.SHA384_DIGEST_LEN
+            a2 = s512.DIGEST_SIZE_384
             invoke mem_eq
             if rv ~= 1 then
                 a0 = 21
@@ -640,7 +640,7 @@ _start:
             addr.near @a0, msg_abc
             a1 = 3
             addr.near @a2, out48_buf
-            invoke s512.sha384_hash
+            invoke s512.hash_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_abc
             a2 = 48
@@ -662,7 +662,7 @@ _start:
             addr.near @a0, msg_112
             a1 = 112
             addr.near @a2, out48_buf
-            invoke s512.sha384_hash
+            invoke s512.hash_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_112
             a2 = 48
@@ -674,20 +674,20 @@ _start:
 
             // ---- Test 18: SHA-384 padding boundary 111B (streaming 37 + 74) ----
             addr_stack @a0, frame.ctx
-            invoke s512.sha384_init
+            invoke s512.init_384
             addr.near @p, msg_111
             addr_stack @a0, frame.ctx
             a1 = p
             a2 = 37
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 37
             a2 = 74
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             addr.near @a1, out48_buf
-            invoke s512.sha384_final
+            invoke s512.finish_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_111
             a2 = 48
@@ -707,25 +707,25 @@ _start:
 
             // ---- Test 19: SHA-384 padding boundary 112B (streaming 1 + 110 + 1) ----
             addr_stack @a0, frame.ctx
-            invoke s512.sha384_init
+            invoke s512.init_384
             addr.near @p, msg_112
             addr_stack @a0, frame.ctx
             a1 = p
             a2 = 1
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 1
             a2 = 110
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 111
             a2 = 1
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             addr.near @a1, out48_buf
-            invoke s512.sha384_final
+            invoke s512.finish_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_112
             a2 = 48
@@ -745,25 +745,25 @@ _start:
 
             // ---- Test 20: SHA-384 padding boundary 113B (streaming 64 + 48 + 1) ----
             addr_stack @a0, frame.ctx
-            invoke s512.sha384_init
+            invoke s512.init_384
             addr.near @p, msg_113
             addr_stack @a0, frame.ctx
             a1 = p
             a2 = 64
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 64
             a2 = 48
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 112
             a2 = 1
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             addr.near @a1, out48_buf
-            invoke s512.sha384_final
+            invoke s512.finish_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_113
             a2 = 48
@@ -775,25 +775,25 @@ _start:
 
             // ---- Test 21: SHA-384 full block 128B (streaming 111 + 1 + 16) + canary ----
             addr_stack @a0, frame.ctx
-            invoke s512.sha384_init
+            invoke s512.init_384
             addr.near @p, msg_128
             addr_stack @a0, frame.ctx
             a1 = p
             a2 = 111
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 111
             a2 = 1
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             a1 = p
             a1 += 112
             a2 = 16
-            invoke s512.sha384_update
+            invoke s512.update_384
             addr_stack @a0, frame.ctx
             addr.near @a1, out48_buf
-            invoke s512.sha384_final
+            invoke s512.finish_384
             addr.near @a0, out48_buf
             addr.near @a1, exp384_128
             a2 = 48

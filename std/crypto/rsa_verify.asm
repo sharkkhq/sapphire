@@ -52,8 +52,8 @@ contract rsa_modexp_pub
     stack_net 0
 end
 
-// hydro: function rsa_pss_verify_sha256(p: *const RsaVerifyParams): bool
-contract rsa_pss_verify_sha256
+// hydro: function verify_pss_sha256(p: *const RsaVerifyParams): bool
+contract verify_pss_sha256
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -61,8 +61,8 @@ contract rsa_pss_verify_sha256
     stack_net 0
 end
 
-// hydro: function rsa_pss_verify_sha384(p: *const RsaVerifyParams): bool
-contract rsa_pss_verify_sha384
+// hydro: function verify_pss_sha384(p: *const RsaVerifyParams): bool
+contract verify_pss_sha384
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -70,8 +70,8 @@ contract rsa_pss_verify_sha384
     stack_net 0
 end
 
-// hydro: function rsa_pss_verify_sha512(p: *const RsaVerifyParams): bool
-contract rsa_pss_verify_sha512
+// hydro: function verify_pss_sha512(p: *const RsaVerifyParams): bool
+contract verify_pss_sha512
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -79,8 +79,8 @@ contract rsa_pss_verify_sha512
     stack_net 0
 end
 
-// hydro: function rsa_pkcs1_verify_sha256(p: *const RsaVerifyParams): bool
-contract rsa_pkcs1_verify_sha256
+// hydro: function verify_pkcs1_sha256(p: *const RsaVerifyParams): bool
+contract verify_pkcs1_sha256
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -88,8 +88,8 @@ contract rsa_pkcs1_verify_sha256
     stack_net 0
 end
 
-// hydro: function rsa_pkcs1_verify_sha384(p: *const RsaVerifyParams): bool
-contract rsa_pkcs1_verify_sha384
+// hydro: function verify_pkcs1_sha384(p: *const RsaVerifyParams): bool
+contract verify_pkcs1_sha384
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -97,8 +97,8 @@ contract rsa_pkcs1_verify_sha384
     stack_net 0
 end
 
-// hydro: function rsa_pkcs1_verify_sha512(p: *const RsaVerifyParams): bool
-contract rsa_pkcs1_verify_sha512
+// hydro: function verify_pkcs1_sha512(p: *const RsaVerifyParams): bool
+contract verify_pkcs1_sha512
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -851,11 +851,11 @@ rsa_modexp_pub:
     end
 
 // ============================================================================
-// Public: rsa_pss_verify_sha256(p: *const RsaVerifyParams) -> bool
+// Public: verify_pss_sha256(p: *const RsaVerifyParams) -> bool
 // RFC 8017 Section 8.1.2 / 9.1.2: SHA-256, MGF1-SHA256, sLen = 32
 // ============================================================================
 align 16
-rsa_pss_verify_sha256:
+verify_pss_sha256:
     do
         let p_in @ abi.arg0
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -944,7 +944,7 @@ rsa_pss_verify_sha256:
                         a0 = mem64[p_s + RsaVerifyParams.msg]
                         a1 = mem64[p_s + RsaVerifyParams.msg_len]
                         addr_stack @a2, frame.mhash
-                        invoke s256.sha256_hash
+                        invoke s256.hash
 
                         // Step 5: dbLen = emLen - 32 - 1 = emLen - 33
                         db_len = em_len
@@ -975,22 +975,22 @@ rsa_pss_verify_sha256:
 
                                 // T = SHA-256(H || ctr4)
                                 addr_stack @a0, frame.ctx
-                                invoke s256.sha256_init
+                                invoke s256.init
 
                                 addr_stack @a0, frame.ctx
                                 a1 = em_p
                                 a1 += db_len
                                 a2 = 32
-                                invoke s256.sha256_update
+                                invoke s256.update
 
                                 addr_stack @a0, frame.ctx
                                 addr_stack @a1, frame.ctr4
                                 a2 = 4
-                                invoke s256.sha256_update
+                                invoke s256.update
 
                                 addr_stack @a0, frame.ctx
                                 addr_stack @a1, frame.t_buf
-                                invoke s256.sha256_final
+                                invoke s256.finish
 
                                 // XOR min(32, db_len - off) bytes into em_p[off..]
                                 off = mem64[stack + frame.mgf_off]
@@ -1050,28 +1050,28 @@ rsa_pss_verify_sha256:
                             mem64[stack + frame.zeros8] = tmp0
 
                             addr_stack @a0, frame.ctx
-                            invoke s256.sha256_init
+                            invoke s256.init
 
                             addr_stack @a0, frame.ctx
                             addr_stack @a1, frame.zeros8
                             a2 = 8
-                            invoke s256.sha256_update
+                            invoke s256.update
 
                             addr_stack @a0, frame.ctx
                             addr_stack @a1, frame.mhash
                             a2 = 32
-                            invoke s256.sha256_update
+                            invoke s256.update
 
                             addr_stack @a0, frame.ctx
                             a1 = em_p
                             a1 += db_len
                             a1 -= 32
                             a2 = 32
-                            invoke s256.sha256_update
+                            invoke s256.update
 
                             addr_stack @a0, frame.ctx
                             addr_stack @a1, frame.h_prime
-                            invoke s256.sha256_final
+                            invoke s256.finish
 
                             // Step 14: Constant-time compare H' == H
                             addr_stack @a0, frame.h_prime
@@ -1196,9 +1196,9 @@ rsa_pss_verify_sha512_family:
                         addr_stack @a2, frame.mhash
                         tmp0 = mem64[stack + frame.is_384]
                         if tmp0 ~= 0 then
-                            invoke s512.sha384_hash
+                            invoke s512.hash_384
                         else
-                            invoke s512.sha512_hash
+                            invoke s512.hash
                         end
 
                         // Step 5: dbLen = emLen - hLen - 1
@@ -1234,29 +1234,29 @@ rsa_pss_verify_sha512_family:
                                 addr_stack @a0, frame.ctx
                                 tmp0 = mem64[stack + frame.is_384]
                                 if tmp0 ~= 0 then
-                                    invoke s512.sha384_init
+                                    invoke s512.init_384
                                 else
-                                    invoke s512.sha512_init
+                                    invoke s512.init
                                 end
 
                                 addr_stack @a0, frame.ctx
                                 a1 = em_p
                                 a1 += db_len
                                 a2 = mem64[stack + frame.hlen]
-                                invoke s512.sha512_update
+                                invoke s512.update
 
                                 addr_stack @a0, frame.ctx
                                 addr_stack @a1, frame.ctr4
                                 a2 = 4
-                                invoke s512.sha512_update
+                                invoke s512.update
 
                                 addr_stack @a0, frame.ctx
                                 addr_stack @a1, frame.t_buf
                                 tmp0 = mem64[stack + frame.is_384]
                                 if tmp0 ~= 0 then
-                                    invoke s512.sha384_final
+                                    invoke s512.finish_384
                                 else
-                                    invoke s512.sha512_final
+                                    invoke s512.finish
                                 end
 
                                 // XOR min(hLen, db_len - off) bytes into em_p[off..]
@@ -1322,20 +1322,20 @@ rsa_pss_verify_sha512_family:
                             addr_stack @a0, frame.ctx
                             tmp0 = mem64[stack + frame.is_384]
                             if tmp0 ~= 0 then
-                                invoke s512.sha384_init
+                                invoke s512.init_384
                             else
-                                invoke s512.sha512_init
+                                invoke s512.init
                             end
 
                             addr_stack @a0, frame.ctx
                             addr_stack @a1, frame.zeros8
                             a2 = 8
-                            invoke s512.sha512_update
+                            invoke s512.update
 
                             addr_stack @a0, frame.ctx
                             addr_stack @a1, frame.mhash
                             a2 = mem64[stack + frame.hlen]
-                            invoke s512.sha512_update
+                            invoke s512.update
 
                             addr_stack @a0, frame.ctx
                             a1 = em_p
@@ -1343,15 +1343,15 @@ rsa_pss_verify_sha512_family:
                             tmp0 = mem64[stack + frame.hlen]
                             a1 -= tmp0
                             a2 = tmp0
-                            invoke s512.sha512_update
+                            invoke s512.update
 
                             addr_stack @a0, frame.ctx
                             addr_stack @a1, frame.h_prime
                             tmp0 = mem64[stack + frame.is_384]
                             if tmp0 ~= 0 then
-                                invoke s512.sha384_final
+                                invoke s512.finish_384
                             else
-                                invoke s512.sha512_final
+                                invoke s512.finish
                             end
 
                             // Step 14: Constant-time compare H' == H
@@ -1372,11 +1372,11 @@ rsa_pss_verify_sha512_family:
     end
 
 // ============================================================================
-// Public: rsa_pss_verify_sha384(p: *const RsaVerifyParams) -> bool
+// Public: verify_pss_sha384(p: *const RsaVerifyParams) -> bool
 // RFC 8017 Section 8.1.2 / 9.1.2: SHA-384, MGF1-SHA384, sLen = 48
 // ============================================================================
 align 16
-rsa_pss_verify_sha384:
+verify_pss_sha384:
     do
         let a1 @ abi.arg1
         a1 = 1
@@ -1384,11 +1384,11 @@ rsa_pss_verify_sha384:
     end
 
 // ============================================================================
-// Public: rsa_pss_verify_sha512(p: *const RsaVerifyParams) -> bool
+// Public: verify_pss_sha512(p: *const RsaVerifyParams) -> bool
 // RFC 8017 Section 8.1.2 / 9.1.2: SHA-512, MGF1-SHA512, sLen = 64
 // ============================================================================
 align 16
-rsa_pss_verify_sha512:
+verify_pss_sha512:
     do
         let a1 @ abi.arg1
         a1 = 0
@@ -1496,11 +1496,11 @@ rsa_pkcs1_verify_common:
     end
 
 // ============================================================================
-// Public: rsa_pkcs1_verify_sha256(p: *const RsaVerifyParams) -> bool
+// Public: verify_pkcs1_sha256(p: *const RsaVerifyParams) -> bool
 // RFC 8017 Section 8.2.2: Strict EMSA-PKCS1-v1_5 with SHA-256 DigestInfo (19B)
 // ============================================================================
 align 16
-rsa_pkcs1_verify_sha256:
+verify_pkcs1_sha256:
     do
         let p_in @ abi.arg0
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1512,7 +1512,7 @@ rsa_pkcs1_verify_sha256:
             a0 = mem64[p_s + RsaVerifyParams.msg]
             a1 = mem64[p_s + RsaVerifyParams.msg_len]
             addr_stack @a2, frame.mhash
-            invoke s256.sha256_hash
+            invoke s256.hash
 
             a0 = p_s
             if_arch aarch64
@@ -1528,11 +1528,11 @@ rsa_pkcs1_verify_sha256:
     end
 
 // ============================================================================
-// Public: rsa_pkcs1_verify_sha384(p: *const RsaVerifyParams) -> bool
+// Public: verify_pkcs1_sha384(p: *const RsaVerifyParams) -> bool
 // RFC 8017 Section 8.2.2: Strict EMSA-PKCS1-v1_5 with SHA-384 DigestInfo (19B)
 // ============================================================================
 align 16
-rsa_pkcs1_verify_sha384:
+verify_pkcs1_sha384:
     do
         let p_in @ abi.arg0
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1544,7 +1544,7 @@ rsa_pkcs1_verify_sha384:
             a0 = mem64[p_s + RsaVerifyParams.msg]
             a1 = mem64[p_s + RsaVerifyParams.msg_len]
             addr_stack @a2, frame.mhash
-            invoke s512.sha384_hash
+            invoke s512.hash_384
 
             a0 = p_s
             if_arch aarch64
@@ -1560,11 +1560,11 @@ rsa_pkcs1_verify_sha384:
     end
 
 // ============================================================================
-// Public: rsa_pkcs1_verify_sha512(p: *const RsaVerifyParams) -> bool
+// Public: verify_pkcs1_sha512(p: *const RsaVerifyParams) -> bool
 // RFC 8017 Section 8.2.2: Strict EMSA-PKCS1-v1_5 with SHA-512 DigestInfo (19B)
 // ============================================================================
 align 16
-rsa_pkcs1_verify_sha512:
+verify_pkcs1_sha512:
     do
         let p_in @ abi.arg0
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1576,7 +1576,7 @@ rsa_pkcs1_verify_sha512:
             a0 = mem64[p_s + RsaVerifyParams.msg]
             a1 = mem64[p_s + RsaVerifyParams.msg_len]
             addr_stack @a2, frame.mhash
-            invoke s512.sha512_hash
+            invoke s512.hash
 
             a0 = p_s
             if_arch aarch64

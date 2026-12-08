@@ -79,7 +79,7 @@ _start:
     mov rcx, r13
     mov r8, r15
     mov r9, rbx
-    call http.http_build_request
+    call http.build_request
     test rax, rax
     js .err_conn
 
@@ -107,7 +107,7 @@ _start:
     lea rdi, [rel g_resp_buf]
     mov rsi, r14
     lea rdx, [rel g_resp]
-    call http.http_parse_response
+    call http.parse_response
     test eax, eax                   // HTTP_OK == 0
     jnz .rx_lp
     cmp dword [rel g_resp + http.HttpResponse.has_clen], 1
@@ -121,7 +121,7 @@ _start:
     lea rdi, [rel g_resp_buf]
     mov rsi, r14
     lea rdx, [rel g_resp]
-    call http.http_parse_response
+    call http.parse_response
     test eax, eax                   // HTTP_OK == 0
     jnz .raw_out
 

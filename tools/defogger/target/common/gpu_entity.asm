@@ -630,7 +630,7 @@ if_arch x86_64
             add rdi, r8
             mov esi, ecx
             lea rdx, [rdx + GpuDfgShaderHash.sha256]
-            call sha.sha256_hash
+            call sha.hash
 
             inc dword [rsp + frame.out_cnt]
         .nx:
@@ -803,7 +803,7 @@ if_arch x86_64
             add rdi, r8
             mov rsi, r15
             lea rdx, [rsp + frame.digest + 16]
-            call sha.sha256_hash
+            call sha.hash
 
             lea rdi, [rsp + frame.digest + 16]
             lea rsi, [r14 + GpuDfgShaderHash.sha256]

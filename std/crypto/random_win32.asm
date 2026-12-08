@@ -23,8 +23,8 @@ contract iat_BCryptGenRandom
     stack_net 0
 end
 
-// hydro: function random_fill(dst: *u8, len: usize): isize
-contract random_fill
+// hydro: function fill_bytes(dst: *u8, len: usize): isize
+contract fill_bytes
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -32,8 +32,8 @@ contract random_fill
     stack_net 0
 end
 
-// hydro: function random_u64(out: *u64): bool
-contract random_u64
+// hydro: function u64(out: *u64): bool
+contract u64
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -48,10 +48,10 @@ region text, align=16
 
 if_arch aarch64
 
-// random_fill(x0=dst, x1=len) -> x0=0 on STATUS_SUCCESS, -1 on error
+// fill_bytes(x0=dst, x1=len) -> x0=0 on STATUS_SUCCESS, -1 on error
 // Chunks len into <= 0x40000000-byte ULONG slices for BCryptGenRandom.
 align 4
-random_fill:
+fill_bytes:
     frame save x29, x30, x19, x20, x21 align 16
         cbz x1, .rf_ok
         cbz x0, .rf_err
@@ -80,13 +80,13 @@ random_fill:
     end
     ret
 
-// random_u64(x0=out: *u64) -> x0=1 on success, 0 on failure
+// u64(x0=out: *u64) -> x0=1 on success, 0 on failure
 align 4
-random_u64:
+u64:
     frame save x29, x30 align 16
         cbz x0, .ru_fail
         mov x1, 8
-        bl random_fill
+        bl fill_bytes
         cmp x0, 0
         cset x0, eq
         b .ru_ret
@@ -98,9 +98,9 @@ random_u64:
 
 elseif_arch x86_64
 
-// random_fill(rcx=dst, rdx=len) -> rax=0 on STATUS_SUCCESS, -1 on error
+// fill_bytes(rcx=dst, rdx=len) -> rax=0 on STATUS_SUCCESS, -1 on error
 align 16
-random_fill:
+fill_bytes:
     frame save rbx, r12, r13, outargs 32 align 16
         test rdx, rdx
         jz .rf_ok
@@ -133,14 +133,14 @@ random_fill:
     end
     ret
 
-// random_u64(rcx=out: *u64) -> rax=1 on success, 0 on failure
+// u64(rcx=out: *u64) -> rax=1 on success, 0 on failure
 align 16
-random_u64:
+u64:
     frame outargs 32 align 16
         test rcx, rcx
         jz .ru_fail
         mov edx, 8
-        call random_fill
+        call fill_bytes
         test rax, rax
         sete al
         movzx eax, al

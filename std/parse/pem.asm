@@ -30,7 +30,7 @@ assert PemBlock.next_off == 24
 // ============================================================================
 
 // Internal helper: check ptr[0..5) == "-----"
-contract pem_is_5dashes
+contract _is_5dashes
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, flags
@@ -39,7 +39,7 @@ contract pem_is_5dashes
 end
 
 // Internal helper: check ptr[0..11) == "-----BEGIN "
-contract pem_is_begin_pfx
+contract _is_begin_pfx
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, flags
@@ -48,7 +48,7 @@ contract pem_is_begin_pfx
 end
 
 // Internal helper: check ptr[0..9) == "-----END "
-contract pem_is_end_pfx
+contract _is_end_pfx
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, flags
@@ -57,7 +57,7 @@ contract pem_is_end_pfx
 end
 
 // Internal helper: exact byte equality a[0..len) == b[0..len)
-contract pem_memeq
+contract _memeq
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -65,8 +65,8 @@ contract pem_memeq
     stack_net 0
 end
 
-// hydro: function pem_decode_next(src: *const u8, len: usize, dst_der: *u8, dst_cap: usize, out: *PemBlock): bool
-contract pem_decode_next
+// hydro: function decode_next(src: *const u8, len: usize, dst_der: *u8, dst_cap: usize, out: *PemBlock): bool
+contract decode_next
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -80,7 +80,7 @@ end
 region text, align=16
 
 // Internal: check ptr[0..5) == "-----" -> 1 or 0
-pem_is_5dashes:
+_is_5dashes:
     do
         let ptr @ abi.arg0, idx @ abi.arg1, bv @ abi.t0
         let rv0 @ abi.ret0
@@ -99,7 +99,7 @@ pem_is_5dashes:
     end
 
 // Internal: check ptr[0..11) == "-----BEGIN " -> 1 or 0
-pem_is_begin_pfx:
+_is_begin_pfx:
     do
         let ptr @ abi.arg0, idx @ abi.arg1, bv @ abi.t0
         let rv0 @ abi.ret0
@@ -148,7 +148,7 @@ pem_is_begin_pfx:
     end
 
 // Internal: check ptr[0..9) == "-----END " -> 1 or 0
-pem_is_end_pfx:
+_is_end_pfx:
     do
         let ptr @ abi.arg0, idx @ abi.arg1, bv @ abi.t0
         let rv0 @ abi.ret0
@@ -187,7 +187,7 @@ pem_is_end_pfx:
     end
 
 // Internal: exact byte equality a[0..len) == b[0..len) -> 1 or 0
-pem_memeq:
+_memeq:
     do
         let pa @ abi.arg0, pb @ abi.arg1, len @ abi.arg2
         let idx @ abi.arg3, ba @ abi.t0, bb @ abi.t1
@@ -208,7 +208,7 @@ pem_memeq:
     end
 
 // Decode next PEM block from src[0..len) into dst_der[0..dst_cap) -> 1 on success, 0 on error/EOF
-pem_decode_next:
+decode_next:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3, out_in @ abi.arg4
         let src @ abi.s0, len @ abi.s1, pos @ abi.s2, der_len @ abi.s3, qlen @ abi.s4, at_bol @ abi.s5
@@ -236,7 +236,7 @@ pem_decode_next:
                 if u0 >=u 17 then
                     a0 = src
                     a0 += pos
-                    invoke pem_is_begin_pfx
+                    invoke _is_begin_pfx
                     if rv0 ~= 0 then
                         // Found "-----BEGIN " at pos; scan for non-empty label followed by "-----"
                         u0 = pos
@@ -257,7 +257,7 @@ pem_decode_next:
                                     mem64[stack + frame.scan_p] = u0
                                     a0 = src
                                     a0 += u0
-                                    invoke pem_is_5dashes
+                                    invoke _is_5dashes
                                     u0 = mem64[stack + frame.scan_p]
                                     if rv0 ~= 0 then
                                         break
@@ -277,7 +277,7 @@ pem_decode_next:
                                 mem64[stack + frame.scan_p] = u0
                                 a0 = src
                                 a0 += u0
-                                invoke pem_is_5dashes
+                                invoke _is_5dashes
                                 u0 = mem64[stack + frame.scan_p]
                                 if rv0 ~= 0 then
                                     // Valid label: lbl_ptr = src + pos + 11, lbl_len = u0 - (pos + 11)
@@ -385,7 +385,7 @@ pem_decode_next:
                             // Verify "-----END "
                             a0 = src
                             a0 += pos
-                            invoke pem_is_end_pfx
+                            invoke _is_end_pfx
                             if rv0 == 0 then
                                 u0 = 2
                                 mem64[stack + frame.scan_p] = u0
@@ -398,7 +398,7 @@ pem_decode_next:
                             a0 += 9
                             a1 = mem64[stack + frame.label_ptr]
                             a2 = mem64[stack + frame.label_len]
-                            invoke pem_memeq
+                            invoke _memeq
                             if rv0 == 0 then
                                 u0 = 2
                                 mem64[stack + frame.scan_p] = u0
@@ -411,7 +411,7 @@ pem_decode_next:
                             a0 += 9
                             u0 = mem64[stack + frame.label_len]
                             a0 += u0
-                            invoke pem_is_5dashes
+                            invoke _is_5dashes
                             if rv0 == 0 then
                                 u0 = 2
                                 mem64[stack + frame.scan_p] = u0

@@ -8,9 +8,9 @@
 // ============================================================================
 // Layer 0: Shared BLAKE3 Constants & Context Struct (dual-arch)
 // ============================================================================
-BLAKE3_OUT_LEN   = 32
-BLAKE3_BLOCK_LEN = 64
-BLAKE3_CHUNK_LEN = 1024
+DIGEST_SIZE   = 32
+BLOCK_SIZE = 64
+CHUNK_SIZE = 1024
 
 B3_CHUNK_START   = 1
 B3_CHUNK_END     = 2
@@ -45,7 +45,7 @@ contract blake3_g
     stack_net 0
 end
 
-contract blake3_compress
+contract compress
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -53,7 +53,7 @@ contract blake3_compress
     stack_net 0
 end
 
-contract blake3_init
+contract init
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, r8, flags
@@ -61,7 +61,7 @@ contract blake3_init
     stack_net 0
 end
 
-contract blake3_update
+contract update
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -69,7 +69,7 @@ contract blake3_update
     stack_net 0
 end
 
-contract blake3_final
+contract finish
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -77,7 +77,7 @@ contract blake3_final
     stack_net 0
 end
 
-contract blake3_hash
+contract hash
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -93,7 +93,7 @@ contract b3_transpose8x8_avx2
     stack_net 0
 end
 
-contract blake3_hash8_chunks_avx2
+contract hash8_chunks_avx2
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
@@ -101,7 +101,7 @@ contract blake3_hash8_chunks_avx2
     stack_net 0
 end
 
-contract blake3_update_avx2
+contract update_avx2
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
@@ -109,7 +109,7 @@ contract blake3_update_avx2
     stack_net 0
 end
 
-contract blake3_hash_avx2
+contract hash_avx2
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
@@ -163,9 +163,9 @@ blake3_g:
     mov [rcx], r8d
     ret
 
-// blake3_compress(rdi=u32[8]* cv, rsi=u8[64]* blk, edx=blk_len, rcx=counter64, r8d=flags, r9=u32[16]* out16)
+// compress(rdi=u32[8]* cv, rsi=u8[64]* blk, edx=blk_len, rcx=counter64, r8d=flags, r9=u32[16]* out16)
 align 16
-blake3_compress:
+compress:
     frame save rbx, r12, r13, r14, r15, locals(v: u32[16], cv_p: u64, out_p: u64), align 16
         mov [rsp + frame.cv_p], rdi
         mov [rsp + frame.out_p], r9
@@ -308,9 +308,9 @@ blake3_compress:
     end
     ret
 
-// blake3_init(rdi=Blake3Ctx*)
+// init(rdi=Blake3Ctx*)
 align 16
-blake3_init:
+init:
     lea r8, [rel b3_iv]
     xor ecx, ecx
 .lp:
@@ -325,9 +325,9 @@ blake3_init:
     mov [rdi + Blake3Ctx.buf_len], eax // clears buf_len, blocks_c, cv_stack_n, flags!
     ret
 
-// blake3_update(rdi=Blake3Ctx*, rsi=const u8* data, rdx=len)
+// update(rdi=Blake3Ctx*, rsi=const u8* data, rdx=len)
 align 16
-blake3_update:
+update:
     frame save rbx, r12, r13, r14, r15, locals(out16: u32[16], pblk: u8[64], new_cv: u32[8]), align 16
         test rdx, rdx
         jz .done
@@ -354,7 +354,7 @@ blake3_update:
         movzx r8d, byte [rbx + Blake3Ctx.flags]
         or r8d, B3_CHUNK_END
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
 
         // Copy out16[0..7] -> new_cv[0..7]
         xor ecx, ecx
@@ -396,7 +396,7 @@ blake3_update:
         movzx r8d, byte [rbx + Blake3Ctx.flags]
         or r8d, B3_PARENT
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
         xor ecx, ecx
     .cp_pcv:
         mov eax, [rsp + frame.out16 + rcx * 4]
@@ -449,7 +449,7 @@ blake3_update:
         mov edx, 64
         mov rcx, [rbx + Blake3Ctx.chunk_ctr]
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
         xor ecx, ecx
     .up_cv:
         mov eax, [rsp + frame.out16 + rcx * 4]
@@ -487,10 +487,10 @@ blake3_update:
     end
     ret
 
-// blake3_final(rdi=Blake3Ctx*, rsi=u8* out, rdx=out_len)
+// finish(rdi=Blake3Ctx*, rsi=u8* out, rdx=out_len)
 // Supports arbitrary XOF output length! Does not corrupt ctx if called once.
 align 16
-blake3_final:
+finish:
     frame save rbx, r12, r13, r14, r15, locals(out16: u32[16], rblk: u8[64], rcv: u32[8], rlen: u32, rflg: u32, xof_c: u64), align 16
         test rdx, rdx
         jz .done
@@ -544,7 +544,7 @@ blake3_final:
         mov rcx, [rbx + Blake3Ctx.chunk_ctr]
         mov r8d, [rsp + frame.rflg]
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
 
         // Pop cv_stack entries from top down; last pop forms the root node!
     .pop_lp:
@@ -586,7 +586,7 @@ blake3_final:
         xor ecx, ecx
         mov r8d, [rsp + frame.rflg]
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
         jmp .pop_lp
 
     .emit_xof:
@@ -602,7 +602,7 @@ blake3_final:
         mov r8d, [rsp + frame.rflg]
         or r8d, B3_ROOT
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
 
         mov rax, r13
         cmp rax, 64
@@ -626,24 +626,24 @@ blake3_final:
     end
     ret
 
-// blake3_hash(rdi=data, rsi=len, rdx=out, rcx=out_len)
+// hash(rdi=data, rsi=len, rdx=out, rcx=out_len)
 align 16
-blake3_hash:
+hash:
     frame save rbx, r12, r13, r14, locals(ctx: Blake3Ctx), align 16
         mov rbx, rdi
         mov r12, rsi
         mov r13, rdx
         mov r14, rcx
         lea rdi, [rsp + frame.ctx]
-        call blake3_init
+        call init
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call blake3_update
+        call update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         mov rdx, r14
-        call blake3_final
+        call finish
     end
     ret
 
@@ -716,10 +716,10 @@ b3_transpose8x8_avx2:
     vmovdqu ymmword [rsi + 224], ymm15
     ret
 
-// blake3_hash8_chunks_avx2(rdi=const u8* in_8k, rsi=u64 start_ctr, rdx=u8* out_8cvs_256B)
+// hash8_chunks_avx2(rdi=const u8* in_8k, rsi=u64 start_ctr, rdx=u8* out_8cvs_256B)
 // Compresses 8 contiguous 1,024-byte chunks (8,192 bytes) in 8-way AVX2 lockstep!
 align 16
-blake3_hash8_chunks_avx2:
+hash8_chunks_avx2:
     frame save rbx, r12, r13, r14, r15, locals(cv_v: u32[64], m_v: u32[128], sv: u32[32], ctr_lo: u32[8], ctr_hi: u32[8], out_p: u64, in_p: u64), align 16
         mov [rsp + frame.in_p], rdi
         mov [rsp + frame.out_p], rdx
@@ -1065,10 +1065,10 @@ blake3_hash8_chunks_avx2:
     end
     ret
 
-// blake3_update_avx2(rdi=Blake3Ctx*, rsi=const u8* data, rdx=len)
+// update_avx2(rdi=Blake3Ctx*, rsi=const u8* data, rdx=len)
 // Uses 8-chunk lockstep AVX2 compression whenever chunk-aligned and strictly > 8192 bytes remain!
 align 16
-blake3_update_avx2:
+update_avx2:
     frame save rbx, r12, r13, r14, r15, locals(cvs8: u32[64], new_cv: u32[8], pblk: u8[64], out16: u32[16], ci: u32, pad0: u32), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1093,7 +1093,7 @@ blake3_update_avx2:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r14
-        call blake3_update
+        call update
         add r12, r14
         sub r13, r14
     .flush_cur:
@@ -1105,7 +1105,7 @@ blake3_update_avx2:
         movzx r8d, byte [rbx + Blake3Ctx.flags]
         or r8d, B3_CHUNK_END
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
         xor ecx, ecx
     .fc_cp:
         mov eax, [rsp + frame.out16 + rcx * 4]
@@ -1141,7 +1141,7 @@ blake3_update_avx2:
         movzx r8d, byte [rbx + Blake3Ctx.flags]
         or r8d, B3_PARENT
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
         xor ecx, ecx
     .fc_pc:
         mov eax, [rsp + frame.out16 + rcx * 4]
@@ -1189,7 +1189,7 @@ blake3_update_avx2:
         mov rdi, r12
         mov rsi, [rbx + Blake3Ctx.chunk_ctr]
         lea rdx, [rsp + frame.cvs8]
-        call blake3_hash8_chunks_avx2
+        call hash8_chunks_avx2
 
         // Push & merge all 8 chunk CVs onto the Merkle stack
         mov dword [rsp + frame.ci], 0
@@ -1236,7 +1236,7 @@ blake3_update_avx2:
         movzx r8d, byte [rbx + Blake3Ctx.flags]
         or r8d, B3_PARENT
         lea r9, [rsp + frame.out16]
-        call blake3_compress
+        call compress
         xor ecx, ecx
     .ci_pc:
         mov eax, [rsp + frame.out16 + rcx * 4]
@@ -1275,29 +1275,29 @@ blake3_update_avx2:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call blake3_update
+        call update
     .done:
     end
     ret
 
-// blake3_hash_avx2(rdi=data, rsi=len, rdx=out, rcx=out_len)
+// hash_avx2(rdi=data, rsi=len, rdx=out, rcx=out_len)
 align 16
-blake3_hash_avx2:
+hash_avx2:
     frame save rbx, r12, r13, r14, locals(ctx: Blake3Ctx), align 16
         mov rbx, rdi
         mov r12, rsi
         mov r13, rdx
         mov r14, rcx
         lea rdi, [rsp + frame.ctx]
-        call blake3_init
+        call init
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call blake3_update_avx2
+        call update_avx2
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         mov rdx, r14
-        call blake3_final
+        call finish
     end
     ret
 
@@ -1317,7 +1317,7 @@ contract blake3_g
     stack_net 0
 end
 
-contract blake3_compress
+contract compress
     inputs    x0, x1, x2, x3, x4, x5
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -1325,7 +1325,7 @@ contract blake3_compress
     stack_net 0
 end
 
-contract blake3_init
+contract init
     inputs    x0
     outputs   none
     clobbers  x1..x3, flags
@@ -1333,7 +1333,7 @@ contract blake3_init
     stack_net 0
 end
 
-contract blake3_update
+contract update
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -1341,7 +1341,7 @@ contract blake3_update
     stack_net 0
 end
 
-contract blake3_final
+contract finish
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -1349,7 +1349,7 @@ contract blake3_final
     stack_net 0
 end
 
-contract blake3_hash
+contract hash
     inputs    x0, x1, x2, x3
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -1401,9 +1401,9 @@ blake3_g:
     str w9, [x3]
     ret
 
-// blake3_compress(x0=cv, x1=blk64, w2=blk_len, x3=ctr64, w4=flags, x5=out16)
+// compress(x0=cv, x1=blk64, w2=blk_len, x3=ctr64, w4=flags, x5=out16)
 align 4
-blake3_compress:
+compress:
     frame save x19..x24, x30, locals(v: u32[16]), align 16
         mov x19, x0                 // cv
         mov x20, x1                 // m
@@ -1533,9 +1533,9 @@ blake3_compress:
     end
     ret
 
-// blake3_init(x0=ctx)
+// init(x0=ctx)
 align 4
-blake3_init:
+init:
     adr x1, b3_iv_a64
     mov x2, 0
 .lp:
@@ -1556,9 +1556,9 @@ blake3_init:
     str wzr, [x0, Blake3Ctx.buf_len]
     ret
 
-// blake3_update(x0=ctx, x1=data, x2=len)
+// update(x0=ctx, x1=data, x2=len)
 align 4
-blake3_update:
+update:
     frame save x19..x24, x30, locals(out16: u32[16], pblk: u8[64], new_cv: u32[8]), align 16
         cbz x2, .done
         mov x19, x0
@@ -1580,7 +1580,7 @@ blake3_update:
         ldrb w4, [x19, Blake3Ctx.flags]
         orr w4, w4, B3_CHUNK_END
         add x5, sp, frame.out16
-        bl blake3_compress
+        bl compress
 
         add x6, sp, frame.out16
         add x7, sp, frame.new_cv
@@ -1623,7 +1623,7 @@ blake3_update:
         ldrb w4, [x19, Blake3Ctx.flags]
         orr w4, w4, B3_PARENT
         add x5, sp, frame.out16
-        bl blake3_compress
+        bl compress
 
         add x6, sp, frame.out16
         add x7, sp, frame.new_cv
@@ -1677,7 +1677,7 @@ blake3_update:
         ldr x3, [x19, Blake3Ctx.chunk_ctr]
         mov w4, w6
         add x5, sp, frame.out16
-        bl blake3_compress
+        bl compress
         add x6, sp, frame.out16
         mov x7, 0
     .ucv:
@@ -1717,9 +1717,9 @@ blake3_update:
     end
     ret
 
-// blake3_final(x0=ctx, x1=out, x2=out_len)
+// finish(x0=ctx, x1=out, x2=out_len)
 align 4
-blake3_final:
+finish:
     frame save x19..x25, x30, locals(out16: u32[16], rblk: u8[64], rcv: u32[8]), align 16
         cbz x2, .done
         mov x19, x0
@@ -1766,7 +1766,7 @@ blake3_final:
         ldr x3, [x19, Blake3Ctx.chunk_ctr]
         mov w4, w23
         add x5, sp, frame.out16
-        bl blake3_compress
+        bl compress
 
     .plp:
         sub w24, w24, 1
@@ -1805,7 +1805,7 @@ blake3_final:
         mov x3, 0
         mov w4, w23
         add x5, sp, frame.out16
-        bl blake3_compress
+        bl compress
         b .plp
 
     .xof:
@@ -1818,7 +1818,7 @@ blake3_final:
         mov x3, x25
         orr w4, w23, B3_ROOT
         add x5, sp, frame.out16
-        bl blake3_compress
+        bl compress
 
         mov x6, 64
         cmp x21, x6
@@ -1841,24 +1841,24 @@ blake3_final:
     end
     ret
 
-// blake3_hash(x0=data, x1=len, x2=out, x3=out_len)
+// hash(x0=data, x1=len, x2=out, x3=out_len)
 align 4
-blake3_hash:
+hash:
     frame save x19..x22, x30, locals(ctx: Blake3Ctx), align 16
         mov x19, x0
         mov x20, x1
         mov x21, x2
         mov x22, x3
         add x0, sp, frame.ctx
-        bl blake3_init
+        bl init
         add x0, sp, frame.ctx
         mov x1, x19
         mov x2, x20
-        bl blake3_update
+        bl update
         add x0, sp, frame.ctx
         mov x1, x21
         mov x2, x22
-        bl blake3_final
+        bl finish
     end
     ret
 

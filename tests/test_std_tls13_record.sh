@@ -99,7 +99,7 @@ lib.EVP_EncryptUpdate.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINT
 lib.EVP_EncryptFinal_ex.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_int)]
 lib.EVP_CIPHER_CTX_ctrl.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
 
-def aead_seal(cipher_id: int, key: bytes, nonce: bytes, aad: bytes, pt: bytes) -> bytes:
+def seal(cipher_id: int, key: bytes, nonce: bytes, aad: bytes, pt: bytes) -> bytes:
     ctx = lib.EVP_CIPHER_CTX_new()
     cipher = lib.EVP_aes_128_gcm() if cipher_id == 0x1301 else lib.EVP_chacha20_poly1305()
     assert lib.EVP_EncryptInit_ex(ctx, cipher, None, None, None) == 1
@@ -125,7 +125,7 @@ def tls13_nonce(iv: bytes, seq: int) -> bytes:
 
 def tls13_seal_raw(cipher_id: int, key: bytes, iv: bytes, seq: int, inner_pt: bytes) -> bytes:
     hdr = struct.pack("!BBBH", 0x17, 0x03, 0x03, len(inner_pt) + 16)
-    ct_tag = aead_seal(cipher_id, key, tls13_nonce(iv, seq), hdr, inner_pt)
+    ct_tag = seal(cipher_id, key, tls13_nonce(iv, seq), hdr, inner_pt)
     return hdr + ct_tag
 
 # ---- Official RFC 8448 §3 (Simple 1-RTT Handshake) Exact Vectors ----
@@ -348,7 +348,7 @@ _start:
 
             // ---- Test 1: RFC 8448 §3 early_secret ----
             addr.near @a0, b_ks
-            invoke tls.tls13_ks_init
+            invoke tls.key_schedule_init
 
             addr.near @a0, b_ks
             addr.near @a1, v_early
@@ -364,7 +364,7 @@ _start:
             addr.near @a1, v_shared
             a2 = 32
             addr.near @a3, v_sh_hash
-            invoke tls.tls13_ks_derive_handshake
+            invoke tls.derive_handshake
             if rv0 == 0 then
                 a0 = 2
                 invoke exit_code
@@ -405,7 +405,7 @@ _start:
             a1 = tls.TLS_AES_128_GCM_SHA256
             addr.near @a2, b_ks
             a2 += tls.Tls13KeySched.s_hs_secret
-            invoke tls.tls13_traffic_init
+            invoke tls.traffic_init
             if rv0 == 0 then
                 a0 = 6
                 invoke exit_code
@@ -434,7 +434,7 @@ _start:
             // ---- Test 4: RFC 8448 §3 master_secret, c_ap, s_ap ----
             addr.near @a0, b_ks
             addr.near @a1, v_sf_hash
-            invoke tls.tls13_ks_derive_master
+            invoke tls.derive_master
             if rv0 == 0 then
                 a0 = 9
                 invoke exit_code
@@ -475,7 +475,7 @@ _start:
             a0 += tls.Tls13KeySched.s_hs_secret
             addr.near @a1, v_cv_hash
             addr.near @a2, b_fin
-            invoke tls.tls13_finished_verify_data
+            invoke tls.finished_verify_data
             if rv0 == 0 then
                 a0 = 13
                 invoke exit_code
@@ -495,7 +495,7 @@ _start:
             a1 = tls.TLS_AES_128_GCM_SHA256
             addr.near @a2, b_ks
             a2 += tls.Tls13KeySched.c_ap_secret
-            invoke tls.tls13_traffic_init
+            invoke tls.traffic_init
             if rv0 == 0 then
                 a0 = 15
                 invoke exit_code
@@ -525,7 +525,7 @@ _start:
             a1 = tls.TLS_AES_128_GCM_SHA256
             addr.near @a2, b_ks
             a2 += tls.Tls13KeySched.c_ap_secret
-            invoke tls.tls13_traffic_init
+            invoke tls.traffic_init
             if rv0 == 0 then
                 a0 = 18
                 invoke exit_code
@@ -538,7 +538,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 == 0 then
                 a0 = 19
                 invoke exit_code
@@ -562,7 +562,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 22
                 invoke exit_code
@@ -593,7 +593,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 == 0 then
                 a0 = 26
                 invoke exit_code
@@ -612,7 +612,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 28
                 invoke exit_code
@@ -629,7 +629,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 == 0 then
                 a0 = 30
                 invoke exit_code
@@ -648,7 +648,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 32
                 invoke exit_code
@@ -668,15 +668,15 @@ _start:
                 invoke exit_code
             end
 
-            // ---- Test 7: tls13_traffic_update_key (RFC 8446 §7.2 KeyUpdate) ----
+            // ---- Test 7: traffic_update_key (RFC 8446 §7.2 KeyUpdate) ----
             addr.near @a0, b_tr_tx
-            invoke tls.tls13_traffic_update_key
+            invoke tls.traffic_update_key
             if rv0 == 0 then
                 a0 = 35
                 invoke exit_code
             end
             addr.near @a0, b_tr_rx2
-            invoke tls.tls13_traffic_update_key
+            invoke tls.traffic_update_key
             if rv0 == 0 then
                 a0 = 36
                 invoke exit_code
@@ -723,7 +723,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 == 0 then
                 a0 = 41
                 invoke exit_code
@@ -742,7 +742,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 43
                 invoke exit_code
@@ -757,7 +757,7 @@ _start:
             a1 = tls.TLS_CHACHA20_POLY1305_SHA256
             addr.near @a2, b_ks
             a2 += tls.Tls13KeySched.s_ap_secret
-            invoke tls.tls13_traffic_init
+            invoke tls.traffic_init
             if rv0 == 0 then
                 a0 = 45
                 invoke exit_code
@@ -785,7 +785,7 @@ _start:
             a1 = tls.TLS_CHACHA20_POLY1305_SHA256
             addr.near @a2, b_ks
             a2 += tls.Tls13KeySched.s_ap_secret
-            invoke tls.tls13_traffic_init
+            invoke tls.traffic_init
             if rv0 == 0 then
                 a0 = 48
                 invoke exit_code
@@ -798,7 +798,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 == 0 then
                 a0 = 49
                 invoke exit_code
@@ -817,7 +817,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 51
                 invoke exit_code
@@ -842,7 +842,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 == 0 then
                 a0 = 54
                 invoke exit_code
@@ -861,7 +861,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 56
                 invoke exit_code
@@ -876,7 +876,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 57
                 invoke exit_code
@@ -907,7 +907,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 ~= 0 then
                 a0 = 61
                 invoke exit_code
@@ -934,7 +934,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 ~= 0 then
                 a0 = 63
                 invoke exit_code
@@ -960,7 +960,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 ~= 0 then
                 a0 = 65
                 invoke exit_code
@@ -986,7 +986,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 ~= 0 then
                 a0 = 67
                 invoke exit_code
@@ -1009,7 +1009,7 @@ _start:
             addr.near @a3, b_pt
             a4 = 256
             addr.near @a5, b_itype
-            invoke tls.tls13_record_open
+            invoke tls.open
             if rv1 == 0 then
                 a0 = 69
                 invoke exit_code
@@ -1044,7 +1044,7 @@ _start:
             a3 = 36
             addr.near @a4, b_rec
             a5 = 256
-            invoke tls.tls13_record_seal
+            invoke tls.seal
             if rv1 ~= 0 then
                 a0 = 73
                 invoke exit_code

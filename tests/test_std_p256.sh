@@ -279,7 +279,7 @@ _start:
             // ================================================================
             addr_stack @a0, frame.buf65
             addr.near @a1, v_dA
-            invoke p256.p256_pubkey
+            invoke p256.pubkey
             if rv ~= 1 then
                 a0 = 1
                 invoke exit_code
@@ -298,7 +298,7 @@ _start:
             // ================================================================
             addr_stack @a0, frame.buf65
             addr.near @a1, v_dB
-            invoke p256.p256_pubkey
+            invoke p256.pubkey
             if rv ~= 1 then
                 a0 = 3
                 invoke exit_code
@@ -318,7 +318,7 @@ _start:
             addr_stack @a0, frame.buf32
             addr.near @a1, v_dA
             addr.near @a2, v_QB
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 1 then
                 a0 = 5
                 invoke exit_code
@@ -338,7 +338,7 @@ _start:
             addr_stack @a0, frame.buf32
             addr.near @a1, v_dB
             addr.near @a2, v_QA
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 1 then
                 a0 = 7
                 invoke exit_code
@@ -357,7 +357,7 @@ _start:
             // ================================================================
             addr_stack @a0, frame.buf65
             addr.near @a1, v_ecdsa_x
-            invoke p256.p256_pubkey
+            invoke p256.pubkey
             if rv ~= 1 then
                 a0 = 9
                 invoke exit_code
@@ -378,7 +378,7 @@ _start:
             addr.near @a1, v_h_sample
             addr.near @a2, v_ecdsa_x
             addr.near @a3, v_k_sample
-            invoke p256.p256_ecdsa_sign_k
+            invoke p256.sign_k
             if rv ~= 1 then
                 a0 = 11
                 invoke exit_code
@@ -394,7 +394,7 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr_stack @a2, frame.buf64
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 1 then
                 a0 = 13
                 invoke exit_code
@@ -407,7 +407,7 @@ _start:
             addr.near @a1, v_h_test
             addr.near @a2, v_ecdsa_x
             addr.near @a3, v_k_test
-            invoke p256.p256_ecdsa_sign_k
+            invoke p256.sign_k
             if rv ~= 1 then
                 a0 = 14
                 invoke exit_code
@@ -423,7 +423,7 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_test
             addr_stack @a2, frame.buf64
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 1 then
                 a0 = 16
                 invoke exit_code
@@ -433,34 +433,34 @@ _start:
             // Negative Security Tests (ALL must return 0!)
             // ================================================================
 
-            // N1: p256_pubkey rejects scalar 0, n, n+1
+            // N1: pubkey rejects scalar 0, n, n+1
             addr_stack @a0, frame.buf65
             addr.near @a1, v_zero32
-            invoke p256.p256_pubkey
+            invoke p256.pubkey
             if rv ~= 0 then
                 a0 = 20
                 invoke exit_code
             end
             addr_stack @a0, frame.buf65
             addr.near @a1, v_n32
-            invoke p256.p256_pubkey
+            invoke p256.pubkey
             if rv ~= 0 then
                 a0 = 21
                 invoke exit_code
             end
             addr_stack @a0, frame.buf65
             addr.near @a1, v_np1_32
-            invoke p256.p256_pubkey
+            invoke p256.pubkey
             if rv ~= 0 then
                 a0 = 22
                 invoke exit_code
             end
 
-            // N2: p256_ecdh rejects scalar 0, scalar n, off-curve, bad prefix, X == p
+            // N2: shared_secret rejects scalar 0, scalar n, off-curve, bad prefix, X == p
             addr_stack @a0, frame.buf32
             addr.near @a1, v_zero32
             addr.near @a2, v_QB
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 0 then
                 a0 = 23
                 invoke exit_code
@@ -468,7 +468,7 @@ _start:
             addr_stack @a0, frame.buf32
             addr.near @a1, v_n32
             addr.near @a2, v_QB
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 0 then
                 a0 = 24
                 invoke exit_code
@@ -476,7 +476,7 @@ _start:
             addr_stack @a0, frame.buf32
             addr.near @a1, v_dA
             addr.near @a2, v_off_curve
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 0 then
                 a0 = 25
                 invoke exit_code
@@ -484,7 +484,7 @@ _start:
             addr_stack @a0, frame.buf32
             addr.near @a1, v_dA
             addr.near @a2, v_bad_prefix
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 0 then
                 a0 = 26
                 invoke exit_code
@@ -492,18 +492,18 @@ _start:
             addr_stack @a0, frame.buf32
             addr.near @a1, v_dA
             addr.near @a2, v_x_eq_p
-            invoke p256.p256_ecdh
+            invoke p256.shared_secret
             if rv ~= 0 then
                 a0 = 27
                 invoke exit_code
             end
 
-            // N3: p256_ecdsa_sign_k rejects priv==0, priv==n, k==0, k==n
+            // N3: sign_k rejects priv==0, priv==n, k==0, k==n
             addr_stack @a0, frame.buf64
             addr.near @a1, v_h_sample
             addr.near @a2, v_zero32
             addr.near @a3, v_k_sample
-            invoke p256.p256_ecdsa_sign_k
+            invoke p256.sign_k
             if rv ~= 0 then
                 a0 = 28
                 invoke exit_code
@@ -512,7 +512,7 @@ _start:
             addr.near @a1, v_h_sample
             addr.near @a2, v_n32
             addr.near @a3, v_k_sample
-            invoke p256.p256_ecdsa_sign_k
+            invoke p256.sign_k
             if rv ~= 0 then
                 a0 = 29
                 invoke exit_code
@@ -521,7 +521,7 @@ _start:
             addr.near @a1, v_h_sample
             addr.near @a2, v_ecdsa_x
             addr.near @a3, v_zero32
-            invoke p256.p256_ecdsa_sign_k
+            invoke p256.sign_k
             if rv ~= 0 then
                 a0 = 30
                 invoke exit_code
@@ -530,17 +530,17 @@ _start:
             addr.near @a1, v_h_sample
             addr.near @a2, v_ecdsa_x
             addr.near @a3, v_n32
-            invoke p256.p256_ecdsa_sign_k
+            invoke p256.sign_k
             if rv ~= 0 then
                 a0 = 31
                 invoke exit_code
             end
 
-            // N4: p256_ecdsa_verify rejects r==0, s==0, r==n, s==n
+            // N4: verify rejects r==0, s==0, r==n, s==n
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_r0
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 32
                 invoke exit_code
@@ -548,7 +548,7 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_s0
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 33
                 invoke exit_code
@@ -556,7 +556,7 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_rn
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 34
                 invoke exit_code
@@ -564,17 +564,17 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_sn
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 35
                 invoke exit_code
             end
 
-            // N5: p256_ecdsa_verify rejects off-curve pubkey, bad prefix pubkey, wrong pubkey
+            // N5: verify rejects off-curve pubkey, bad prefix pubkey, wrong pubkey
             addr.near @a0, v_off_curve
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_sample
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 36
                 invoke exit_code
@@ -582,7 +582,7 @@ _start:
             addr.near @a0, v_bad_prefix
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_sample
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 37
                 invoke exit_code
@@ -590,13 +590,13 @@ _start:
             addr.near @a0, v_QA
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_sample
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 38
                 invoke exit_code
             end
 
-            // N6: p256_ecdsa_verify rejects bit-flipped hash
+            // N6: verify rejects bit-flipped hash
             addr_stack @a0, frame.buf32
             addr.near @a1, v_h_sample
             a2 = 32
@@ -607,13 +607,13 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr_stack @a1, frame.buf32
             addr.near @a2, v_sig_sample
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 39
                 invoke exit_code
             end
 
-            // N7: p256_ecdsa_verify rejects bit-flipped sig (r and s)
+            // N7: verify rejects bit-flipped sig (r and s)
             addr_stack @a0, frame.buf64
             addr.near @a1, v_sig_sample
             a2 = 64
@@ -624,7 +624,7 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr_stack @a2, frame.buf64
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 40
                 invoke exit_code
@@ -640,13 +640,13 @@ _start:
             addr.near @a0, v_ecdsa_U
             addr.near @a1, v_h_sample
             addr_stack @a2, frame.buf64
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 41
                 invoke exit_code
             end
 
-            // N8: p256_ecdsa_verify rejects bit-flipped pubkey
+            // N8: verify rejects bit-flipped pubkey
             addr_stack @a0, frame.buf65
             addr.near @a1, v_ecdsa_U
             a2 = 65
@@ -657,7 +657,7 @@ _start:
             addr_stack @a0, frame.buf65
             addr.near @a1, v_h_sample
             addr.near @a2, v_sig_sample
-            invoke p256.p256_ecdsa_verify
+            invoke p256.verify
             if rv ~= 0 then
                 a0 = 42
                 invoke exit_code

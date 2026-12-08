@@ -264,7 +264,7 @@ _start:
         mov x0, x19
         mov x1, x23
         add x2, sp, frame.hreq
-        bl http.http_parse_request
+        bl http.parse_request
         cmp x0, http.HTTP_OK
         b.ne .resp_404
 
@@ -294,7 +294,7 @@ _start:
         adr x3, s_ct_json
         adr x4, s_body_health
         mov x5, s_body_health_end - s_body_health
-        bl http.http_build_response
+        bl http.build_response
         b .send_resp
 
     .chk_png:
@@ -367,7 +367,7 @@ _start:
         adr x3, s_ct_png
         mov x4, x20                     // png_buf
         mov x5, x26                     // PNG length
-        bl http.http_build_response
+        bl http.build_response
         b .send_resp
 
     .resp_404:
@@ -377,7 +377,7 @@ _start:
         adr x3, s_ct_txt
         adr x4, s_body_404
         mov x5, s_body_404_end - s_body_404
-        bl http.http_build_response
+        bl http.build_response
 
     .send_resp:
         cmp x0, 0

@@ -60,8 +60,8 @@ contract chacha20_qround
     stack_net 0
 end
 
-// hydro: function chacha20_block(key32: *const u8, counter: u32, nonce12: *const u8, out64: *u8)
-contract chacha20_block
+// hydro: function block(key32: *const u8, counter: u32, nonce12: *const u8, out64: *u8)
+contract block
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -69,8 +69,8 @@ contract chacha20_block
     stack_net 0
 end
 
-// hydro: function chacha20_xor(key32: *const u8, counter: u32, nonce12: *const u8, src: *const u8, dst: *u8, len: usize)
-contract chacha20_xor
+// hydro: function stream_xor(key32: *const u8, counter: u32, nonce12: *const u8, src: *const u8, dst: *u8, len: usize)
+contract stream_xor
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -110,8 +110,8 @@ contract poly1305_finish
     stack_net 0
 end
 
-// hydro: function poly1305_mac(key32: *const u8, msg: *const u8, len: usize, tag16: *u8)
-contract poly1305_mac
+// hydro: function mac(key32: *const u8, msg: *const u8, len: usize, tag16: *u8)
+contract mac
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -119,8 +119,8 @@ contract poly1305_mac
     stack_net 0
 end
 
-// hydro: function aead_seal(params: *const AeadParams): bool
-contract aead_seal
+// hydro: function seal(params: *const AeadParams): bool
+contract seal
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -128,8 +128,8 @@ contract aead_seal
     stack_net 0
 end
 
-// hydro: function aead_open(params: *const AeadParams): bool
-contract aead_open
+// hydro: function open(params: *const AeadParams): bool
+contract open
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -196,9 +196,9 @@ chacha20_qround:
         ret
     end
 
-// ---- RFC 8439 §2.3: chacha20_block(key32, counter, nonce12, out64) ----
+// ---- RFC 8439 §2.3: block(key32, counter, nonce12, out64) ----
 align 4
-chacha20_block:
+block:
     do
         let key @ abi.arg0, ctr @ abi.arg1, nonce @ abi.arg2, outp @ abi.arg3
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
@@ -323,9 +323,9 @@ chacha20_block:
         ret
     end
 
-// ---- RFC 8439 §2.4: chacha20_xor(key32, counter, nonce12, src, dst, len) ----
+// ---- RFC 8439 §2.4: stream_xor(key32, counter, nonce12, src, dst, len) ----
 align 4
-chacha20_xor:
+stream_xor:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -345,7 +345,7 @@ chacha20_xor:
                 a1:32 = ctr_s:32
                 a2 = nonce_s
                 addr_stack @a3, frame.blk
-                invoke chacha20_block
+                invoke block
 
                 ctr_s:32 += 1
 
@@ -887,9 +887,9 @@ poly1305_finish:
         ret
     end
 
-// ---- RFC 8439 §2.5: poly1305_mac(key32, msg, len, tag16) ----
+// ---- RFC 8439 §2.5: mac(key32, msg, len, tag16) ----
 align 4
-poly1305_mac:
+mac:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
@@ -938,9 +938,9 @@ poly1305_mac:
         ret
     end
 
-// ---- RFC 8439 §2.8: aead_seal(params: *const AeadParams): bool ----
+// ---- RFC 8439 §2.8: seal(params: *const AeadParams): bool ----
 align 4
-aead_seal:
+seal:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -954,7 +954,7 @@ aead_seal:
             a1 = 0
             a2 = mem64[p + AeadParams.nonce]
             addr_stack @a3, frame.otk
-            invoke chacha20_block
+            invoke block
 
             // 2. Encrypt src -> dst starting at block counter 1
             a0 = mem64[p + AeadParams.key]
@@ -963,7 +963,7 @@ aead_seal:
             a3 = mem64[p + AeadParams.src]
             a4 = mem64[p + AeadParams.dst]
             a5 = mem64[p + AeadParams.len]
-            invoke chacha20_xor
+            invoke stream_xor
 
             // 3. Poly1305 over aad || pad16 || ciphertext || pad16 || le64(aad_len) || le64(len)
             addr_stack @a0, frame.pst
@@ -1006,9 +1006,9 @@ aead_seal:
         ret
     end
 
-// ---- RFC 8439 §2.8: aead_open(params: *const AeadParams): bool ----
+// ---- RFC 8439 §2.8: open(params: *const AeadParams): bool ----
 align 4
-aead_open:
+open:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -1022,7 +1022,7 @@ aead_open:
             a1 = 0
             a2 = mem64[p + AeadParams.nonce]
             addr_stack @a3, frame.otk
-            invoke chacha20_block
+            invoke block
 
             // 2. Compute expected tag over aad + ciphertext (src) BEFORE decrypting (in-place safe!)
             addr_stack @a0, frame.pst
@@ -1091,7 +1091,7 @@ aead_open:
                 a3 = mem64[p + AeadParams.src]
                 a4 = mem64[p + AeadParams.dst]
                 a5 = mem64[p + AeadParams.len]
-                invoke chacha20_xor
+                invoke stream_xor
                 rv = 1
             end
         end

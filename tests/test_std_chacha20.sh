@@ -201,7 +201,7 @@ _start:
             a1 = 1
             addr.near @a2, v232_nonce
             addr.near @a3, out_buf
-            invoke cc.chacha20_block
+            invoke cc.block
 
             addr.near @a0, out_buf
             addr.near @a1, v232_exp
@@ -219,7 +219,7 @@ _start:
             addr.near @a3, v242_pt
             addr.near @a4, out_buf
             a5 = 114
-            invoke cc.chacha20_xor
+            invoke cc.stream_xor
 
             addr.near @a0, out_buf
             addr.near @a1, v242_ct
@@ -237,7 +237,7 @@ _start:
             addr.near @a3, out_buf
             addr.near @a4, out_buf
             a5 = 114
-            invoke cc.chacha20_xor
+            invoke cc.stream_xor
 
             addr.near @a0, out_buf
             addr.near @a1, v242_pt
@@ -253,7 +253,7 @@ _start:
             addr.near @a1, v252_msg
             a2 = 34
             addr.near @a3, tag_buf
-            invoke cc.poly1305_mac
+            invoke cc.mac
 
             addr.near @a0, tag_buf
             addr.near @a1, v252_tag
@@ -284,7 +284,7 @@ _start:
             mem64[ap_ptr + cc.AeadParams.tag] = t0
 
             a0 = ap_ptr
-            invoke cc.aead_seal
+            invoke cc.seal
             if rv ~= 1 then
                 a0 = 5
                 invoke exit_code
@@ -314,7 +314,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + cc.AeadParams.dst] = t0
             a0 = ap_ptr
-            invoke cc.aead_open
+            invoke cc.open
             if rv ~= 1 then
                 a0 = 8
                 invoke exit_code
@@ -337,7 +337,7 @@ _start:
             mem64[ap_ptr + cc.AeadParams.src] = t0
             mem64[ap_ptr + cc.AeadParams.dst] = t0
             a0 = ap_ptr
-            invoke cc.aead_open
+            invoke cc.open
             if rv ~= 1 then
                 a0 = 10
                 invoke exit_code
@@ -367,7 +367,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + cc.AeadParams.dst] = t0
             a0 = ap_ptr
-            invoke cc.aead_open
+            invoke cc.open
             if rv ~= 0 then
                 a0 = 12
                 invoke exit_code
@@ -404,7 +404,7 @@ _start:
             addr.near @t0, aad_mut
             mem64[ap_ptr + cc.AeadParams.aad] = t0
             a0 = ap_ptr
-            invoke cc.aead_open
+            invoke cc.open
             if rv ~= 0 then
                 a0 = 14
                 invoke exit_code
@@ -433,7 +433,7 @@ _start:
             invoke mem_fill
 
             a0 = ap_ptr
-            invoke cc.aead_open
+            invoke cc.open
             if rv ~= 0 then
                 a0 = 16
                 invoke exit_code
@@ -447,7 +447,7 @@ _start:
                 invoke exit_code
             end
 
-            // ---- Test 9: random_fill(len=0) & random_fill(len=300) with guard bands ----
+            // ---- Test 9: fill_bytes(len=0) & fill_bytes(len=300) with guard bands ----
             addr.near @a0, rng_guard_pre
             a1 = 0xcc
             a2 = 16
@@ -464,7 +464,7 @@ _start:
             // len = 0
             addr.near @a0, rng_buf
             a1 = 0
-            invoke rng.random_fill
+            invoke rng.fill_bytes
             if rv ~= 0 then
                 a0 = 18
                 invoke exit_code
@@ -481,7 +481,7 @@ _start:
             // len = 300 (> 256 bytes)
             addr.near @a0, rng_buf
             a1 = 300
-            invoke rng.random_fill
+            invoke rng.fill_bytes
             if rv ~= 0 then
                 a0 = 20
                 invoke exit_code
@@ -515,14 +515,14 @@ _start:
                 invoke exit_code
             end
 
-            // ---- Test 10: random_u64() returns (val, 1) ----
-            invoke rng.random_u64
+            // ---- Test 10: u64() returns (val, 1) ----
+            invoke rng.u64
             if r1 ~= 1 then
                 a0 = 24
                 invoke exit_code
             end
             acc_rng = rv
-            invoke rng.random_u64
+            invoke rng.u64
             if r1 ~= 1 then
                 a0 = 25
                 invoke exit_code

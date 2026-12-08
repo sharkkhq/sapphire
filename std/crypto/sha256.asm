@@ -6,8 +6,8 @@
 // ============================================================================
 // Layer 0: Shared Constants & Context Struct (dual-arch)
 // ============================================================================
-SHA256_DIGEST_SIZE = 32
-SHA256_BLOCK_SIZE  = 64
+DIGEST_SIZE = 32
+BLOCK_SIZE  = 64
 
 struct Sha256Ctx
     state:   u32[8]             // +0..31   h0..h7
@@ -24,7 +24,7 @@ assert Sha256Ctx.SIZE == 112
 if_arch x86_64
 bits 64
 
-contract sha256_init
+contract init
     inputs    rdi
     outputs   none
     clobbers  rax, flags
@@ -32,7 +32,7 @@ contract sha256_init
     stack_net 0
 end
 
-contract sha256_compress
+contract compress
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -40,7 +40,7 @@ contract sha256_compress
     stack_net 0
 end
 
-contract sha256_update
+contract update
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -48,7 +48,7 @@ contract sha256_update
     stack_net 0
 end
 
-contract sha256_final
+contract finish
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -56,7 +56,7 @@ contract sha256_final
     stack_net 0
 end
 
-contract sha256_hash
+contract hash
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -64,7 +64,7 @@ contract sha256_hash
     stack_net 0
 end
 
-contract hmac_sha256
+contract hmac
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -72,7 +72,7 @@ contract hmac_sha256
     stack_net 0
 end
 
-contract hkdf_sha256_extract
+contract hkdf_extract
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -80,7 +80,7 @@ contract hkdf_sha256_extract
     stack_net 0
 end
 
-contract hkdf_sha256_expand
+contract hkdf_expand
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -88,7 +88,7 @@ contract hkdf_sha256_expand
     stack_net 0
 end
 
-contract sha256_compress_blocks_shani
+contract compress_blocks_shani
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rsi, rdx, r8, xmm0..xmm11, flags
@@ -96,7 +96,7 @@ contract sha256_compress_blocks_shani
     stack_net 0
 end
 
-contract sha256_update_shani
+contract update_shani
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm11, flags
@@ -104,7 +104,7 @@ contract sha256_update_shani
     stack_net 0
 end
 
-contract sha256_hash_shani
+contract hash_shani
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm11, flags
@@ -125,9 +125,9 @@ sha256_k:
     dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
     dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
 
-// sha256_init(rdi=Sha256Ctx*)
+// init(rdi=Sha256Ctx*)
 align 16
-sha256_init:
+init:
     mov dword [rdi + 0],  0x6a09e667
     mov dword [rdi + 4],  0xbb67ae85
     mov dword [rdi + 8],  0x3c6ef372
@@ -141,9 +141,9 @@ sha256_init:
     mov [rdi + Sha256Ctx.buf_len], eax
     ret
 
-// sha256_compress(rdi=u32[8]* state, rsi=u8[64]* block)
+// compress(rdi=u32[8]* state, rsi=u8[64]* block)
 align 16
-sha256_compress:
+compress:
     frame save rbx, r12, r13, r14, r15, locals(w: u32[64], st_p: u64, pad0: u64), align 16
         mov [rsp + frame.st_p], rdi
 
@@ -267,9 +267,9 @@ sha256_compress:
     end
     ret
 
-// sha256_update(rdi=Sha256Ctx*, rsi=const u8* data, rdx=len)
+// update(rdi=Sha256Ctx*, rsi=const u8* data, rdx=len)
 align 16
-sha256_update:
+update:
     frame save rbx, r12, r13, align 16
         test rdx, rdx
         jz .done
@@ -295,7 +295,7 @@ sha256_update:
         mov dword [rbx + Sha256Ctx.buf_len], 0
         mov rdi, rbx
         lea rsi, [rbx + Sha256Ctx.buf]
-        call sha256_compress
+        call compress
         jmp .full_blks
     .store_blen:
         mov [rbx + Sha256Ctx.buf_len], ecx
@@ -306,7 +306,7 @@ sha256_update:
         jb .tail
         mov rdi, rbx
         mov rsi, r12
-        call sha256_compress
+        call compress
         add r12, 64
         sub r13, 64
         jmp .full_blks
@@ -326,9 +326,9 @@ sha256_update:
     end
     ret
 
-// sha256_final(rdi=Sha256Ctx*, rsi=u8[32]* out)
+// finish(rdi=Sha256Ctx*, rsi=u8[32]* out)
 align 16
-sha256_final:
+finish:
     frame save rbx, r12, align 16
         mov rbx, rdi                // ctx
         mov r12, rsi                // out32
@@ -347,7 +347,7 @@ sha256_final:
     .comp_hi:
         mov rdi, rbx
         lea rsi, [rbx + Sha256Ctx.buf]
-        call sha256_compress
+        call compress
         xor ecx, ecx
     .pad_z:
         cmp ecx, 56
@@ -362,7 +362,7 @@ sha256_final:
         mov [rbx + Sha256Ctx.buf + 56], rax
         mov rdi, rbx
         lea rsi, [rbx + Sha256Ctx.buf]
-        call sha256_compress
+        call compress
 
         // Output 8 big-endian u32 words
         xor ecx, ecx
@@ -376,29 +376,29 @@ sha256_final:
     end
     ret
 
-// sha256_hash(rdi=data, rsi=len, rdx=u8[32]* out)
+// hash(rdi=data, rsi=len, rdx=u8[32]* out)
 align 16
-sha256_hash:
+hash:
     frame save rbx, r12, r13, locals(ctx: Sha256Ctx), align 16
         mov rbx, rdi
         mov r12, rsi
         mov r13, rdx
         lea rdi, [rsp + frame.ctx]
-        call sha256_init
+        call init
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call sha256_update
+        call update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
-        call sha256_final
+        call finish
     end
     ret
 
-// hmac_sha256(rdi=key, rsi=key_len, rdx=msg, rcx=msg_len, r8=u8[32]* out)
+// hmac(rdi=key, rsi=key_len, rdx=msg, rcx=msg_len, r8=u8[32]* out)
 // RFC 4231 HMAC-SHA256 (handles arbitrary key lengths including > 64 bytes).
 align 16
-hmac_sha256:
+hmac:
     frame save rbx, r12, r13, r14, r15, locals(ctx: Sha256Ctx, kblk: u8[64], ipad: u8[64], inner: u8[32]), align 16
         mov rbx, rdi                // key
         mov r12, rsi                // key_len
@@ -430,7 +430,7 @@ hmac_sha256:
         mov rdi, rbx
         mov rsi, r12
         lea rdx, [rsp + frame.kblk]
-        call sha256_hash
+        call hash
 
     .build_pads:
         // Inner hash: SHA256((kblk ^ 0x36) || msg)
@@ -444,18 +444,18 @@ hmac_sha256:
         jb .mk_ip
 
         lea rdi, [rsp + frame.ctx]
-        call sha256_init
+        call init
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.ipad]
         mov edx, 64
-        call sha256_update
+        call update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         mov rdx, r14
-        call sha256_update
+        call update
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.inner]
-        call sha256_final
+        call finish
 
         // Outer hash: SHA256((kblk ^ 0x5c) || inner)
         xor ecx, ecx
@@ -468,25 +468,25 @@ hmac_sha256:
         jb .mk_op
 
         lea rdi, [rsp + frame.ctx]
-        call sha256_init
+        call init
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.ipad]
         mov edx, 64
-        call sha256_update
+        call update
         lea rdi, [rsp + frame.ctx]
         lea rsi, [rsp + frame.inner]
         mov edx, 32
-        call sha256_update
+        call update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r15
-        call sha256_final
+        call finish
     end
     ret
 
-// hkdf_sha256_extract(rdi=salt, rsi=salt_len, rdx=ikm, rcx=ikm_len, r8=u8[32]* prk_out)
+// hkdf_extract(rdi=salt, rsi=salt_len, rdx=ikm, rcx=ikm_len, r8=u8[32]* prk_out)
 // RFC 5869 Section 2.2: PRK = HMAC-SHA256(salt (or 32 zero bytes if salt_len==0), IKM)
 align 16
-hkdf_sha256_extract:
+hkdf_extract:
     frame locals(zsalt: u8[32]), align 16
         test rsi, rsi
         jnz .go
@@ -498,14 +498,14 @@ hkdf_sha256_extract:
         lea rdi, [rsp + frame.zsalt]
         mov esi, 32
     .go:
-        call hmac_sha256
+        call hmac
     end
     ret
 
-// hkdf_sha256_expand(rdi=u8[32]* prk, rsi=info, rdx=info_len, rcx=okm_out, r8=okm_len) -> rax=1 ok / 0 err
+// hkdf_expand(rdi=u8[32]* prk, rsi=info, rdx=info_len, rcx=okm_out, r8=okm_len) -> rax=1 ok / 0 err
 // RFC 5869 Section 2.3: supports okm_len <= 255*32 (8160 bytes) and info_len <= 256.
 align 16
-hkdf_sha256_expand:
+hkdf_expand:
     frame save rbx, r12, r13, r14, r15, locals(t_prev: u8[32], msg: u8[304], rem: u64, ctr: u32, pad0: u32), align 16
         cmp r8, 8160
         ja .fail
@@ -553,7 +553,7 @@ hkdf_sha256_expand:
         mov esi, 32
         mov rdx, r15
         lea r8, [rsp + frame.t_prev]
-        call hmac_sha256
+        call hmac
 
         // Copy min(32, rem) bytes from t_prev to okm
         mov r9, [rsp + frame.rem]
@@ -593,9 +593,9 @@ align 16
 sha256_bswap_mask:
     byte 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12
 
-// sha256_compress_blocks_shani(rdi=Sha256Ctx*, rsi=const u8* blocks, rdx=num_blocks)
+// compress_blocks_shani(rdi=Sha256Ctx*, rsi=const u8* blocks, rdx=num_blocks)
 align 16
-sha256_compress_blocks_shani:
+compress_blocks_shani:
     test rdx, rdx
     jz .done
     lea r8, [rel sha256_k]
@@ -811,9 +811,9 @@ sha256_compress_blocks_shani:
 .done:
     ret
 
-// sha256_update_shani(rdi=Sha256Ctx*, rsi=const u8* data, rdx=len)
+// update_shani(rdi=Sha256Ctx*, rsi=const u8* data, rdx=len)
 align 16
-sha256_update_shani:
+update_shani:
     frame save rbx, r12, r13, align 16
         test rdx, rdx
         jz .done
@@ -839,7 +839,7 @@ sha256_update_shani:
         mov rdi, rbx
         lea rsi, [rbx + Sha256Ctx.buf]
         mov edx, 1
-        call sha256_compress_blocks_shani
+        call compress_blocks_shani
         jmp .full_blks
     .store_blen:
         mov [rbx + Sha256Ctx.buf_len], ecx
@@ -852,7 +852,7 @@ sha256_update_shani:
         jz .tail
         mov rdi, rbx
         mov rsi, r12
-        call sha256_compress_blocks_shani
+        call compress_blocks_shani
         mov rax, r13
         and rax, -64
         add r12, rax
@@ -873,22 +873,22 @@ sha256_update_shani:
     end
     ret
 
-// sha256_hash_shani(rdi=data, rsi=len, rdx=u8[32]* out)
+// hash_shani(rdi=data, rsi=len, rdx=u8[32]* out)
 align 16
-sha256_hash_shani:
+hash_shani:
     frame save rbx, r12, r13, locals(ctx: Sha256Ctx), align 16
         mov rbx, rdi
         mov r12, rsi
         mov r13, rdx
         lea rdi, [rsp + frame.ctx]
-        call sha256_init
+        call init
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call sha256_update_shani
+        call update_shani
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
-        call sha256_final
+        call finish
     end
     ret
 
@@ -900,7 +900,7 @@ end
 // ============================================================================
 if_arch aarch64
 
-contract sha256_init
+contract init
     inputs    x0
     outputs   none
     clobbers  x1, x2
@@ -908,7 +908,7 @@ contract sha256_init
     stack_net 0
 end
 
-contract sha256_compress
+contract compress
     inputs    x0, x1
     outputs   none
     clobbers  x2..x17, flags
@@ -916,7 +916,7 @@ contract sha256_compress
     stack_net 0
 end
 
-contract sha256_update
+contract update
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -924,7 +924,7 @@ contract sha256_update
     stack_net 0
 end
 
-contract sha256_final
+contract finish
     inputs    x0, x1
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -932,7 +932,7 @@ contract sha256_final
     stack_net 0
 end
 
-contract sha256_hash
+contract hash
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -940,7 +940,7 @@ contract sha256_hash
     stack_net 0
 end
 
-contract hmac_sha256
+contract hmac
     inputs    x0, x1, x2, x3, x4
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -948,7 +948,7 @@ contract hmac_sha256
     stack_net 0
 end
 
-contract hkdf_sha256_extract
+contract hkdf_extract
     inputs    x0, x1, x2, x3, x4
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -956,7 +956,7 @@ contract hkdf_sha256_extract
     stack_net 0
 end
 
-contract hkdf_sha256_expand
+contract hkdf_expand
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x17, x30, flags
@@ -982,9 +982,9 @@ sha256_iv_a64:
     dword 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
     dword 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
 
-// sha256_init(x0=Sha256Ctx*)
+// init(x0=Sha256Ctx*)
 align 4
-sha256_init:
+init:
     adr x1, sha256_iv_a64
     ldr x2, [x1, 0]
     str x2, [x0, 0]
@@ -998,9 +998,9 @@ sha256_init:
     str wzr, [x0, Sha256Ctx.buf_len]
     ret
 
-// sha256_compress(x0=u32[8]* state, x1=u8[64]* block)
+// compress(x0=u32[8]* state, x1=u8[64]* block)
 align 4
-sha256_compress:
+compress:
     frame save x19..x28, locals(w: u32[64]), align 16
         add x2, sp, frame.w
         mov x3, 0
@@ -1113,9 +1113,9 @@ sha256_compress:
     end
     ret
 
-// sha256_update(x0=Sha256Ctx*, x1=data, x2=len)
+// update(x0=Sha256Ctx*, x1=data, x2=len)
 align 4
-sha256_update:
+update:
     frame save x19..x22, x30, align 16
         cbz x2, .done
         mov x19, x0                 // ctx
@@ -1139,7 +1139,7 @@ sha256_update:
         str wzr, [x19, Sha256Ctx.buf_len]
         mov x0, x19
         add x1, x19, Sha256Ctx.buf
-        bl sha256_compress
+        bl compress
         b .full_blks
     .st_blen:
         str w22, [x19, Sha256Ctx.buf_len]
@@ -1150,7 +1150,7 @@ sha256_update:
         b.lo .tail
         mov x0, x19
         mov x1, x20
-        bl sha256_compress
+        bl compress
         add x20, x20, 64
         sub x21, x21, 64
         b .full_blks
@@ -1170,9 +1170,9 @@ sha256_update:
     end
     ret
 
-// sha256_final(x0=Sha256Ctx*, x1=u8[32]* out)
+// finish(x0=Sha256Ctx*, x1=u8[32]* out)
 align 4
-sha256_final:
+finish:
     frame save x19..x21, x30, align 16
         mov x19, x0
         mov x20, x1
@@ -1192,7 +1192,7 @@ sha256_final:
     .comp_hi:
         mov x0, x19
         mov x1, x21
-        bl sha256_compress
+        bl compress
         mov w3, 0
     .pad_z:
         cmp w3, 56
@@ -1207,7 +1207,7 @@ sha256_final:
         str x4, [x21, 56]
         mov x0, x19
         mov x1, x21
-        bl sha256_compress
+        bl compress
 
         mov x3, 0
     .out_lp:
@@ -1220,28 +1220,28 @@ sha256_final:
     end
     ret
 
-// sha256_hash(x0=data, x1=len, x2=out32)
+// hash(x0=data, x1=len, x2=out32)
 align 4
-sha256_hash:
+hash:
     frame save x19..x21, x30, locals(ctx: Sha256Ctx), align 16
         mov x19, x0
         mov x20, x1
         mov x21, x2
         add x0, sp, frame.ctx
-        bl sha256_init
+        bl init
         add x0, sp, frame.ctx
         mov x1, x19
         mov x2, x20
-        bl sha256_update
+        bl update
         add x0, sp, frame.ctx
         mov x1, x21
-        bl sha256_final
+        bl finish
     end
     ret
 
-// hmac_sha256(x0=key, x1=key_len, x2=msg, x3=msg_len, x4=out32)
+// hmac(x0=key, x1=key_len, x2=msg, x3=msg_len, x4=out32)
 align 4
-hmac_sha256:
+hmac:
     frame save x19..x24, x30, locals(ctx: Sha256Ctx, kblk: u8[64], ipad: u8[64], inner: u8[32]), align 16
         mov x19, x0                 // key
         mov x20, x1                 // key_len
@@ -1271,7 +1271,7 @@ hmac_sha256:
         mov x0, x19
         mov x1, x20
         add x2, sp, frame.kblk
-        bl sha256_hash
+        bl hash
 
     .pads:
         add x5, sp, frame.kblk
@@ -1287,18 +1287,18 @@ hmac_sha256:
         b.lo .mk_ip
 
         add x0, sp, frame.ctx
-        bl sha256_init
+        bl init
         add x0, sp, frame.ctx
         add x1, sp, frame.ipad
         mov x2, 64
-        bl sha256_update
+        bl update
         add x0, sp, frame.ctx
         mov x1, x21
         mov x2, x22
-        bl sha256_update
+        bl update
         add x0, sp, frame.ctx
         add x1, sp, frame.inner
-        bl sha256_final
+        bl finish
 
         add x5, sp, frame.kblk
         add x6, sp, frame.ipad
@@ -1313,24 +1313,24 @@ hmac_sha256:
         b.lo .mk_op
 
         add x0, sp, frame.ctx
-        bl sha256_init
+        bl init
         add x0, sp, frame.ctx
         add x1, sp, frame.ipad
         mov x2, 64
-        bl sha256_update
+        bl update
         add x0, sp, frame.ctx
         add x1, sp, frame.inner
         mov x2, 32
-        bl sha256_update
+        bl update
         add x0, sp, frame.ctx
         mov x1, x23
-        bl sha256_final
+        bl finish
     end
     ret
 
-// hkdf_sha256_extract(x0=salt, x1=salt_len, x2=ikm, x3=ikm_len, x4=prk32)
+// hkdf_extract(x0=salt, x1=salt_len, x2=ikm, x3=ikm_len, x4=prk32)
 align 4
-hkdf_sha256_extract:
+hkdf_extract:
     frame save x30, locals(zsalt: u8[32]), align 16
         cbnz x1, .go
         add x0, sp, frame.zsalt
@@ -1338,13 +1338,13 @@ hkdf_sha256_extract:
         stp xzr, xzr, [x0, 16]
         mov x1, 32
     .go:
-        bl hmac_sha256
+        bl hmac
     end
     ret
 
-// hkdf_sha256_expand(x0=prk32, x1=info, x2=info_len, x3=okm, x4=okm_len) -> x0=1 ok / 0 err
+// hkdf_expand(x0=prk32, x1=info, x2=info_len, x3=okm, x4=okm_len) -> x0=1 ok / 0 err
 align 4
-hkdf_sha256_expand:
+hkdf_expand:
     frame save x19..x25, x30, locals(t_prev: u8[32], msg: u8[304]), align 16
         movi x5, 8160
         cmp x4, x5
@@ -1388,7 +1388,7 @@ hkdf_sha256_expand:
         mov x2, x25
         mov x3, x5
         add x4, sp, frame.t_prev
-        bl hmac_sha256
+        bl hmac
 
         mov x6, 32
         cmp x23, x6

@@ -1444,7 +1444,7 @@ print_file_lines:
     lea rdi, [g_src_buf]
     mov rsi, r14
     lea rdx, [rsp + 48]
-    call sha.sha256_hash
+    call sha.hash
     // Compare against DFGR FILES content_hash (32 bytes)
     lea rdi, [rsp + 48]
     mov rsi, qword [rsp + 24]

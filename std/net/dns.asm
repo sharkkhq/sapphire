@@ -15,16 +15,16 @@ DNS_TYPE_A   = 1
 DNS_CLASS_IN = 1
 
 if_arch x86_64
-    // dns_build_query_a(rdi=out, rsi=cap, rdx=txid_u16, rcx=host_cstr) -> rax=packet_len or -1
-    contract dns_build_query_a
+    // build_query_a(rdi=out, rsi=cap, rdx=txid_u16, rcx=host_cstr) -> rax=packet_len or -1
+    contract build_query_a
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 0
         stack_net 0
     end
-    // dns_parse_response_a(rdi=pkt, rsi=pkt_len, rdx=expected_txid_u16) -> rax=net-order IPv4 u32 or -1
-    contract dns_parse_response_a
+    // parse_response_a(rdi=pkt, rsi=pkt_len, rdx=expected_txid_u16) -> rax=net-order IPv4 u32 or -1
+    contract parse_response_a
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -32,14 +32,14 @@ if_arch x86_64
         stack_net 0
     end
 elseif_arch aarch64
-    contract dns_build_query_a
+    contract build_query_a
         inputs    x0, x1, x2, x3
         outputs   x0
         clobbers  x0..x12, flags
         stack_max 0
         stack_net 0
     end
-    contract dns_parse_response_a
+    contract parse_response_a
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0..x12, flags
@@ -53,7 +53,7 @@ end
 region text
 if_arch x86_64
     align 16
-    dns_build_query_a:
+    build_query_a:
         cmp rsi, 20
         jb .bad
         // Header (12 bytes): TXID(BE), flags=0x0100(RD), QDCOUNT=1, AN/NS/AR=0
@@ -118,7 +118,7 @@ if_arch x86_64
         ret
 
     align 16
-    dns_parse_response_a:
+    parse_response_a:
         cmp rsi, 12
         jb .bad
         // Verify TXID (BE)
@@ -231,7 +231,7 @@ if_arch x86_64
 
 elseif_arch aarch64
     align 4
-    dns_build_query_a:
+    build_query_a:
         cmp x1, 20
         b.lo .bad
         lsr w4, w2, 8
@@ -293,7 +293,7 @@ elseif_arch aarch64
         ret
 
     align 4
-    dns_parse_response_a:
+    parse_response_a:
         cmp x1, 12
         b.lo .bad
         ldrb w4, [x0, 0]

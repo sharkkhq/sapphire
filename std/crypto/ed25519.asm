@@ -14,9 +14,9 @@ import "sha512.asm" as s512
 // ============================================================================
 // Constants & Extended Twisted Edwards Point Struct (C layout)
 // ============================================================================
-ED25519_SEED_SIZE   = 32
-ED25519_PUBKEY_SIZE = 32
-ED25519_SIG_SIZE    = 64
+SEED_SIZE   = 32
+PUBKEY_SIZE = 32
+SIG_SIZE    = 64
 
 // Extended coordinates (X, Y, Z, T): x = X/Z, y = Y/Z, x*y = T/Z
 struct GeExt, layout=c
@@ -37,8 +37,8 @@ assert GeExt.t == 120
 
 // ---- Public RFC 8032 Ed25519 API ----
 
-// hydro: function ed25519_pubkey(pub32: *u8, seed32: *const u8)
-contract ed25519_pubkey
+// hydro: function pubkey(pub32: *u8, seed32: *const u8)
+contract pubkey
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -46,8 +46,8 @@ contract ed25519_pubkey
     stack_net 0
 end
 
-// hydro: function ed25519_sign(sig64: *u8, msg: *const u8, msg_len: usize, seed32: *const u8, pub32: *const u8)
-contract ed25519_sign
+// hydro: function sign(sig64: *u8, msg: *const u8, msg_len: usize, seed32: *const u8, pub32: *const u8)
+contract sign
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -55,8 +55,8 @@ contract ed25519_sign
     stack_net 0
 end
 
-// hydro: function ed25519_verify(sig64: *const u8, msg: *const u8, msg_len: usize, pub32: *const u8): bool
-contract ed25519_verify
+// hydro: function verify(sig64: *const u8, msg: *const u8, msg_len: usize, pub32: *const u8): bool
+contract verify
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -480,19 +480,19 @@ ge_zero:
         frame save abi.lr, abi.s0, align 16
             p_s = a0
             // x = 0
-            invoke fe.fe_zero
+            invoke fe.zero
             // y = 1
             a0 = p_s
             a0 += GeExt.y
-            invoke fe.fe_one
+            invoke fe.one
             // z = 1
             a0 = p_s
             a0 += GeExt.z
-            invoke fe.fe_one
+            invoke fe.one
             // t = 0
             a0 = p_s
             a0 += GeExt.t
-            invoke fe.fe_zero
+            invoke fe.zero
         end
         ret
     end
@@ -523,28 +523,28 @@ ge_cswap:
             q_s = a1
             sw_s = a2
 
-            invoke fe.fe_cswap
+            invoke fe.cswap
 
             a0 = p_s
             a0 += GeExt.y
             a1 = q_s
             a1 += GeExt.y
             a2 = sw_s
-            invoke fe.fe_cswap
+            invoke fe.cswap
 
             a0 = p_s
             a0 += GeExt.z
             a1 = q_s
             a1 += GeExt.z
             a2 = sw_s
-            invoke fe.fe_cswap
+            invoke fe.cswap
 
             a0 = p_s
             a0 += GeExt.t
             a1 = q_s
             a1 += GeExt.t
             a2 = sw_s
-            invoke fe.fe_cswap
+            invoke fe.cswap
         end
         ret
     end
@@ -561,28 +561,28 @@ ge_neg:
             p_s = a1
 
             // out.x = -p.x
-            invoke fe.fe_neg
+            invoke fe.neg
 
             // out.y = p.y
             a0 = out_s
             a0 += GeExt.y
             a1 = p_s
             a1 += GeExt.y
-            invoke fe.fe_copy
+            invoke fe.copy
 
             // out.z = p.z
             a0 = out_s
             a0 += GeExt.z
             a1 = p_s
             a1 += GeExt.z
-            invoke fe.fe_copy
+            invoke fe.copy
 
             // out.t = -p.t
             a0 = out_s
             a0 += GeExt.t
             a1 = p_s
             a1 += GeExt.t
-            invoke fe.fe_neg
+            invoke fe.neg
         end
         ret
     end
@@ -605,36 +605,36 @@ ge_add:
             a1 = p_s
             a1 += GeExt.y
             a2 = p_s
-            invoke fe.fe_sub
+            invoke fe.sub
 
             addr_stack @a0, frame.ff
             a1 = q_s
             a1 += GeExt.y
             a2 = q_s
-            invoke fe.fe_sub
+            invoke fe.sub
 
             addr_stack @a0, frame.fa
             addr_stack @a1, frame.fe_e
             addr_stack @a2, frame.ff
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // fb = (Y1 + X1) * (Y2 + X2)
             addr_stack @a0, frame.fe_e
             a1 = p_s
             a1 += GeExt.y
             a2 = p_s
-            invoke fe.fe_add
+            invoke fe.add
 
             addr_stack @a0, frame.ff
             a1 = q_s
             a1 += GeExt.y
             a2 = q_s
-            invoke fe.fe_add
+            invoke fe.add
 
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fe_e
             addr_stack @a2, frame.ff
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // fc = T1 * T2 * 2d
             addr_stack @a0, frame.fc
@@ -642,7 +642,7 @@ ge_add:
             a1 += GeExt.t
             a2 = q_s
             a2 += GeExt.t
-            invoke fe.fe_mul
+            invoke fe.mul
 
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fc
@@ -651,7 +651,7 @@ ge_add:
             elseif_arch x86
                 lea @a2, [rel ed25519_2d]
             end
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // fd = 2 * Z1 * Z2
             addr_stack @a0, frame.fd
@@ -659,60 +659,60 @@ ge_add:
             a1 += GeExt.z
             a2 = q_s
             a2 += GeExt.z
-            invoke fe.fe_mul
+            invoke fe.mul
 
             addr_stack @a0, frame.fd
             addr_stack @a1, frame.fd
             addr_stack @a2, frame.fd
-            invoke fe.fe_add
+            invoke fe.add
 
             // E = B - A, F = D - C, G = D + C, H = B + A
             addr_stack @a0, frame.fe_e
             addr_stack @a1, frame.fb
             addr_stack @a2, frame.fa
-            invoke fe.fe_sub
+            invoke fe.sub
 
             addr_stack @a0, frame.ff
             addr_stack @a1, frame.fd
             addr_stack @a2, frame.fc
-            invoke fe.fe_sub
+            invoke fe.sub
 
             addr_stack @a0, frame.fg
             addr_stack @a1, frame.fd
             addr_stack @a2, frame.fc
-            invoke fe.fe_add
+            invoke fe.add
 
             addr_stack @a0, frame.fh
             addr_stack @a1, frame.fb
             addr_stack @a2, frame.fa
-            invoke fe.fe_add
+            invoke fe.add
 
             // X3 = E * F
             a0 = out_s
             addr_stack @a1, frame.fe_e
             addr_stack @a2, frame.ff
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // Y3 = G * H
             a0 = out_s
             a0 += GeExt.y
             addr_stack @a1, frame.fg
             addr_stack @a2, frame.fh
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // Z3 = F * G
             a0 = out_s
             a0 += GeExt.z
             addr_stack @a1, frame.ff
             addr_stack @a2, frame.fg
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // T3 = E * H
             a0 = out_s
             a0 += GeExt.t
             addr_stack @a1, frame.fe_e
             addr_stack @a2, frame.fh
-            invoke fe.fe_mul
+            invoke fe.mul
         end
         ret
     end
@@ -822,29 +822,29 @@ ge_tobytes:
             addr_stack @a0, frame.recip
             a1 = p_s
             a1 += GeExt.z
-            invoke fe.fe_invert
+            invoke fe.invert
 
             // fx = p.x * recip
             addr_stack @a0, frame.fx
             a1 = p_s
             addr_stack @a2, frame.recip
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // fy = p.y * recip
             addr_stack @a0, frame.fy
             a1 = p_s
             a1 += GeExt.y
             addr_stack @a2, frame.recip
-            invoke fe.fe_mul
+            invoke fe.mul
 
             // Encode y
             a0 = out_s
             addr_stack @a1, frame.fy
-            invoke fe.fe_tobytes
+            invoke fe.to_bytes
 
             // Sign bit of x into bit 255
             addr_stack @a0, frame.fx
-            invoke fe.fe_isnegative
+            invoke fe.is_negative
             rv <<= 7
             t0 = mem8[out_s + 31]
             t0 |= rv
@@ -872,15 +872,15 @@ ge_frombytes:
             x_sign >>= 7
             x_sign &= 1
 
-            // Decode y (fe_frombytes clears bit 255) and verify canonical y < p:
-            // fe_tobytes(y) must equal (in32 with bit 255 cleared).
+            // Decode y (from_bytes clears bit 255) and verify canonical y < p:
+            // to_bytes(y) must equal (in32 with bit 255 cleared).
             addr_stack @a0, frame.fy
             a1 = in_s
-            invoke fe.fe_frombytes
+            invoke fe.from_bytes
 
             addr_stack @a0, frame.canon
             addr_stack @a1, frame.fy
-            invoke fe.fe_tobytes
+            invoke fe.to_bytes
 
             // Compare canon[0..3] with in_s[0..3] (with bit 63 of word 3 cleared)
             t0 = mem64[stack + frame.canon + 0]
@@ -910,16 +910,16 @@ ge_frombytes:
                 // y2 = y^2
                 addr_stack @a0, frame.fy2
                 addr_stack @a1, frame.fy
-                invoke fe.fe_sq
+                invoke fe.square
 
                 // u = y^2 - 1 (ft1 = 1)
                 addr_stack @a0, frame.ft1
-                invoke fe.fe_one
+                invoke fe.one
 
                 addr_stack @a0, frame.fu
                 addr_stack @a1, frame.fy2
                 addr_stack @a2, frame.ft1
-                invoke fe.fe_sub
+                invoke fe.sub
 
                 // v = d * y^2 + 1
                 addr_stack @a0, frame.fv
@@ -929,66 +929,66 @@ ge_frombytes:
                 elseif_arch x86
                     lea @a2, [rel ed25519_d]
                 end
-                invoke fe.fe_mul
+                invoke fe.mul
 
                 addr_stack @a0, frame.fv
                 addr_stack @a1, frame.fv
                 addr_stack @a2, frame.ft1
-                invoke fe.fe_add
+                invoke fe.add
 
                 // ft1 = v^2; ft2 = v^3; ft2 = u * v^3 (uv3)
                 addr_stack @a0, frame.ft1
                 addr_stack @a1, frame.fv
-                invoke fe.fe_sq
+                invoke fe.square
 
                 addr_stack @a0, frame.ft2
                 addr_stack @a1, frame.ft1
                 addr_stack @a2, frame.fv
-                invoke fe.fe_mul
+                invoke fe.mul
 
                 addr_stack @a0, frame.ft2
                 addr_stack @a1, frame.fu
                 addr_stack @a2, frame.ft2
-                invoke fe.fe_mul
+                invoke fe.mul
 
                 // ft1 = v^4; fx = u * v^7 = uv3 * v^4
                 addr_stack @a0, frame.ft1
                 addr_stack @a1, frame.ft1
-                invoke fe.fe_sq
+                invoke fe.square
 
                 addr_stack @a0, frame.fx
                 addr_stack @a1, frame.ft2
                 addr_stack @a2, frame.ft1
-                invoke fe.fe_mul
+                invoke fe.mul
 
                 // fx = (u * v^7)^((p-5)/8) * (u * v^3)
                 addr_stack @a0, frame.fx
                 addr_stack @a1, frame.fx
-                invoke fe.fe_pow22523
+                invoke fe.pow22523
 
                 addr_stack @a0, frame.fx
                 addr_stack @a1, frame.fx
                 addr_stack @a2, frame.ft2
-                invoke fe.fe_mul
+                invoke fe.mul
 
                 // ft1 = v * x^2
                 addr_stack @a0, frame.ft1
                 addr_stack @a1, frame.fx
-                invoke fe.fe_sq
+                invoke fe.square
 
                 addr_stack @a0, frame.ft1
                 addr_stack @a1, frame.fv
                 addr_stack @a2, frame.ft1
-                invoke fe.fe_mul
+                invoke fe.mul
 
                 // Check v * x^2 == u
                 addr_stack @a0, frame.ft2
                 addr_stack @a1, frame.ft1
                 addr_stack @a2, frame.fu
-                invoke fe.fe_sub
+                invoke fe.sub
 
                 addr_stack @a0, frame.ft2
-                invoke fe.fe_iszero
+                invoke fe.is_zero
                 if rv == 1 then
                     ok_s = 1
                 else
@@ -996,10 +996,10 @@ ge_frombytes:
                     addr_stack @a0, frame.ft2
                     addr_stack @a1, frame.ft1
                     addr_stack @a2, frame.fu
-                    invoke fe.fe_add
+                    invoke fe.add
 
                     addr_stack @a0, frame.ft2
-                    invoke fe.fe_iszero
+                    invoke fe.is_zero
                     if rv == 1 then
                         addr_stack @a0, frame.fx
                         addr_stack @a1, frame.fx
@@ -1008,7 +1008,7 @@ ge_frombytes:
                         elseif_arch x86
                             lea @a2, [rel ed25519_sqrtm1]
                         end
-                        invoke fe.fe_mul
+                        invoke fe.mul
                         ok_s = 1
                     end
                 end
@@ -1016,7 +1016,7 @@ ge_frombytes:
                 if ok_s == 1 then
                     // RFC 8032 §5.1.3: if x == 0 and x_sign == 1, decoding fails
                     addr_stack @a0, frame.fx
-                    invoke fe.fe_iszero
+                    invoke fe.is_zero
                     if rv == 1 then
                         if x_sign == 1 then
                             ok_s = 0
@@ -1027,32 +1027,32 @@ ge_frombytes:
                 if ok_s == 1 then
                     // Adjust sign of x to match x_sign
                     addr_stack @a0, frame.fx
-                    invoke fe.fe_isnegative
+                    invoke fe.is_negative
                     if rv ~= x_sign then
                         addr_stack @a0, frame.fx
                         addr_stack @a1, frame.fx
-                        invoke fe.fe_neg
+                        invoke fe.neg
                     end
 
                     // out = (fx, fy, 1, fx * fy)
                     a0 = out_s
                     addr_stack @a1, frame.fx
-                    invoke fe.fe_copy
+                    invoke fe.copy
 
                     a0 = out_s
                     a0 += GeExt.y
                     addr_stack @a1, frame.fy
-                    invoke fe.fe_copy
+                    invoke fe.copy
 
                     a0 = out_s
                     a0 += GeExt.z
-                    invoke fe.fe_one
+                    invoke fe.one
 
                     a0 = out_s
                     a0 += GeExt.t
                     addr_stack @a1, frame.fx
                     addr_stack @a2, frame.fy
-                    invoke fe.fe_mul
+                    invoke fe.mul
                 end
             end
 
@@ -1065,9 +1065,9 @@ ge_frombytes:
 // Public RFC 8032 Ed25519 Functions
 // ============================================================================
 
-// ---- RFC 8032 §5.1.5: ed25519_pubkey(pub32: *u8, seed32: *const u8) ----
+// ---- RFC 8032 §5.1.5: pubkey(pub32: *u8, seed32: *const u8) ----
 align 16
-ed25519_pubkey:
+pubkey:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
@@ -1080,7 +1080,7 @@ ed25519_pubkey:
             a0 = a1
             a1 = 32
             addr_stack @a2, frame.h
-            invoke s512.sha512_hash
+            invoke s512.hash
 
             // Clamp low 32 bytes: h[0] &= 248; h[31] &= 63; h[31] |= 64
             t0 = mem8[stack + frame.h + 0]
@@ -1125,9 +1125,9 @@ ed25519_pubkey:
         ret
     end
 
-// ---- RFC 8032 §5.1.6: ed25519_sign(sig64: *u8, msg: *const u8, msg_len: usize, seed32: *const u8, pub32: *const u8) ----
+// ---- RFC 8032 §5.1.6: sign(sig64: *u8, msg: *const u8, msg_len: usize, seed32: *const u8, pub32: *const u8) ----
 align 16
-ed25519_sign:
+sign:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0
@@ -1143,7 +1143,7 @@ ed25519_sign:
             a0 = a3
             a1 = 32
             addr_stack @a2, frame.h
-            invoke s512.sha512_hash
+            invoke s512.hash
 
             t0 = mem8[stack + frame.h + 0]
             t0 &= 248
@@ -1156,21 +1156,21 @@ ed25519_sign:
 
             // 2. r = SHA-512(prefix || msg) mod L
             addr_stack @a0, frame.ctx
-            invoke s512.sha512_init
+            invoke s512.init
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.h + 32
             a2 = 32
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = msg_s
             a2 = mlen_s
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.hash64
-            invoke s512.sha512_final
+            invoke s512.finish
 
             addr_stack @a0, frame.r
             addr_stack @a1, frame.hash64
@@ -1192,26 +1192,26 @@ ed25519_sign:
 
             // 4. k = SHA-512(R || pub32 || msg) mod L
             addr_stack @a0, frame.ctx
-            invoke s512.sha512_init
+            invoke s512.init
 
             addr_stack @a0, frame.ctx
             a1 = sig_s
             a2 = 32
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = pub_s
             a2 = 32
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             a1 = msg_s
             a2 = mlen_s
-            invoke s512.sha512_update
+            invoke s512.update
 
             addr_stack @a0, frame.ctx
             addr_stack @a1, frame.hash64
-            invoke s512.sha512_final
+            invoke s512.finish
 
             addr_stack @a0, frame.k
             addr_stack @a1, frame.hash64
@@ -1267,9 +1267,9 @@ ed25519_sign:
         ret
     end
 
-// ---- RFC 8032 §5.1.7: ed25519_verify(sig64: *const u8, msg: *const u8, msg_len: usize, pub32: *const u8): bool ----
+// ---- RFC 8032 §5.1.7: verify(sig64: *const u8, msg: *const u8, msg_len: usize, pub32: *const u8): bool ----
 align 16
-ed25519_verify:
+verify:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1299,26 +1299,26 @@ ed25519_verify:
                     if rv == 1 then
                         // 4. k = SHA-512(R_bytes || pub32 || msg) mod L
                         addr_stack @a0, frame.ctx
-                        invoke s512.sha512_init
+                        invoke s512.init
 
                         addr_stack @a0, frame.ctx
                         a1 = sig_s
                         a2 = 32
-                        invoke s512.sha512_update
+                        invoke s512.update
 
                         addr_stack @a0, frame.ctx
                         a1 = pub_s
                         a2 = 32
-                        invoke s512.sha512_update
+                        invoke s512.update
 
                         addr_stack @a0, frame.ctx
                         a1 = msg_s
                         a2 = mlen_s
-                        invoke s512.sha512_update
+                        invoke s512.update
 
                         addr_stack @a0, frame.ctx
                         addr_stack @a1, frame.hash64
-                        invoke s512.sha512_final
+                        invoke s512.finish
 
                         addr_stack @a0, frame.k
                         addr_stack @a1, frame.hash64

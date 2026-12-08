@@ -351,7 +351,7 @@ _start:
                 invoke exit_code
             end
 
-            // ---- Test 2: Valid RSA-2048 rsa_pss_verify_sha256 -> 1 ----
+            // ---- Test 2: Valid RSA-2048 verify_pss_sha256 -> 1 ----
             addr.near @tmp, n2048
             mem64[pp + rsa.RsaVerifyParams.mod_n] = tmp
             tmp = 256
@@ -367,33 +367,33 @@ _start:
             tmp = MSG_LEN
             mem64[pp + rsa.RsaVerifyParams.msg_len] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 1 then
                 a0 = 3
                 invoke exit_code
             end
 
-            // ---- Test 3: Valid RSA-2048 rsa_pss_verify_sha512 -> 1 ----
+            // ---- Test 3: Valid RSA-2048 verify_pss_sha512 -> 1 ----
             addr.near @tmp, sig2048_pss512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha512
+            invoke rsa.verify_pss_sha512
             if rv ~= 1 then
                 a0 = 4
                 invoke exit_code
             end
 
-            // ---- Test 4: Valid RSA-2048 rsa_pkcs1_verify_sha256 -> 1 ----
+            // ---- Test 4: Valid RSA-2048 verify_pkcs1_sha256 -> 1 ----
             addr.near @tmp, sig2048_pkcs1
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha256
+            invoke rsa.verify_pkcs1_sha256
             if rv ~= 1 then
                 a0 = 5
                 invoke exit_code
             end
 
-            // ---- Test 5: Valid RSA-4096 rsa_pss_verify_sha256 -> 1 ----
+            // ---- Test 5: Valid RSA-4096 verify_pss_sha256 -> 1 ----
             addr.near @tmp, n4096
             mem64[pp + rsa.RsaVerifyParams.mod_n] = tmp
             tmp = 512
@@ -403,17 +403,17 @@ _start:
             tmp = 512
             mem64[pp + rsa.RsaVerifyParams.sig_len] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 1 then
                 a0 = 6
                 invoke exit_code
             end
 
-            // ---- Test 6: Valid RSA-4096 rsa_pkcs1_verify_sha256 -> 1 ----
+            // ---- Test 6: Valid RSA-4096 verify_pkcs1_sha256 -> 1 ----
             addr.near @tmp, sig4096_pkcs1
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha256
+            invoke rsa.verify_pkcs1_sha256
             if rv ~= 1 then
                 a0 = 7
                 invoke exit_code
@@ -431,7 +431,7 @@ _start:
             addr.near @tmp, sig2048_pss256
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 8
                 invoke exit_code
@@ -440,7 +440,7 @@ _start:
             addr.near @tmp, sig2048_pss512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha512
+            invoke rsa.verify_pss_sha512
             if rv ~= 0 then
                 a0 = 9
                 invoke exit_code
@@ -449,7 +449,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha256
+            invoke rsa.verify_pkcs1_sha256
             if rv ~= 0 then
                 a0 = 10
                 invoke exit_code
@@ -463,7 +463,7 @@ _start:
             addr.near @tmp, sig2048_pss256_flip
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 11
                 invoke exit_code
@@ -473,7 +473,7 @@ _start:
             addr.near @tmp, n2048
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 12
                 invoke exit_code
@@ -485,7 +485,7 @@ _start:
             addr.near @tmp, sig2048_pss256
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 13
                 invoke exit_code
@@ -499,7 +499,7 @@ _start:
             addr.near @tmp, sig2048_bad_bc
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 14
                 invoke exit_code
@@ -509,7 +509,7 @@ _start:
             addr.near @tmp, sig2048_bleich
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha256
+            invoke rsa.verify_pkcs1_sha256
             if rv ~= 0 then
                 a0 = 15
                 invoke exit_code
@@ -519,7 +519,7 @@ _start:
             addr.near @tmp, sig2048_bad_slen
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 16
                 invoke exit_code
@@ -531,7 +531,7 @@ _start:
             tmp = 255
             mem64[pp + rsa.RsaVerifyParams.sig_len] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 17
                 invoke exit_code
@@ -543,7 +543,7 @@ _start:
             tmp = 2
             mem64[pp + rsa.RsaVerifyParams.exp_e] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha256
+            invoke rsa.verify_pss_sha256
             if rv ~= 0 then
                 a0 = 18
                 invoke exit_code
@@ -553,31 +553,31 @@ _start:
             movi @tmp, 65537
             mem64[pp + rsa.RsaVerifyParams.exp_e] = tmp
 
-            // ---- Test 16: Valid RSA-2048 rsa_pss_verify_sha384 -> 1 ----
+            // ---- Test 16: Valid RSA-2048 verify_pss_sha384 -> 1 ----
             addr.near @tmp, sig2048_pss384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 1 then
                 a0 = 19
                 invoke exit_code
             end
 
-            // ---- Test 17: Valid RSA-2048 rsa_pkcs1_verify_sha384 -> 1 ----
+            // ---- Test 17: Valid RSA-2048 verify_pkcs1_sha384 -> 1 ----
             addr.near @tmp, sig2048_pkcs1_384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha384
+            invoke rsa.verify_pkcs1_sha384
             if rv ~= 1 then
                 a0 = 20
                 invoke exit_code
             end
 
-            // ---- Test 18: Valid RSA-2048 rsa_pkcs1_verify_sha512 -> 1 ----
+            // ---- Test 18: Valid RSA-2048 verify_pkcs1_sha512 -> 1 ----
             addr.near @tmp, sig2048_pkcs1_512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha512
+            invoke rsa.verify_pkcs1_sha512
             if rv ~= 1 then
                 a0 = 21
                 invoke exit_code
@@ -593,7 +593,7 @@ _start:
             addr.near @tmp, sig4096_pss384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 1 then
                 a0 = 22
                 invoke exit_code
@@ -602,7 +602,7 @@ _start:
             addr.near @tmp, sig4096_pkcs1_384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha384
+            invoke rsa.verify_pkcs1_sha384
             if rv ~= 1 then
                 a0 = 23
                 invoke exit_code
@@ -611,7 +611,7 @@ _start:
             addr.near @tmp, sig4096_pkcs1_512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha512
+            invoke rsa.verify_pkcs1_sha512
             if rv ~= 1 then
                 a0 = 24
                 invoke exit_code
@@ -631,7 +631,7 @@ _start:
             addr.near @tmp, sig2048_pss384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 0 then
                 a0 = 25
                 invoke exit_code
@@ -640,7 +640,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1_384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha384
+            invoke rsa.verify_pkcs1_sha384
             if rv ~= 0 then
                 a0 = 26
                 invoke exit_code
@@ -649,7 +649,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1_512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha512
+            invoke rsa.verify_pkcs1_sha512
             if rv ~= 0 then
                 a0 = 27
                 invoke exit_code
@@ -663,7 +663,7 @@ _start:
             addr.near @tmp, sig2048_pss384_flip
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 0 then
                 a0 = 28
                 invoke exit_code
@@ -672,7 +672,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1_384_flip
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha384
+            invoke rsa.verify_pkcs1_sha384
             if rv ~= 0 then
                 a0 = 29
                 invoke exit_code
@@ -681,7 +681,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1_512_flip
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha512
+            invoke rsa.verify_pkcs1_sha512
             if rv ~= 0 then
                 a0 = 30
                 invoke exit_code
@@ -691,7 +691,7 @@ _start:
             addr.near @tmp, sig2048_pss384_bad_bc
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 0 then
                 a0 = 31
                 invoke exit_code
@@ -700,7 +700,7 @@ _start:
             addr.near @tmp, sig2048_pss384_bad_slen
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 0 then
                 a0 = 32
                 invoke exit_code
@@ -709,7 +709,7 @@ _start:
             addr.near @tmp, sig2048_bleich_384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha384
+            invoke rsa.verify_pkcs1_sha384
             if rv ~= 0 then
                 a0 = 33
                 invoke exit_code
@@ -718,7 +718,7 @@ _start:
             addr.near @tmp, sig2048_bleich_512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha512
+            invoke rsa.verify_pkcs1_sha512
             if rv ~= 0 then
                 a0 = 34
                 invoke exit_code
@@ -728,7 +728,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1_384
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha512
+            invoke rsa.verify_pkcs1_sha512
             if rv ~= 0 then
                 a0 = 35
                 invoke exit_code
@@ -737,7 +737,7 @@ _start:
             addr.near @tmp, sig2048_pkcs1_512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pkcs1_verify_sha384
+            invoke rsa.verify_pkcs1_sha384
             if rv ~= 0 then
                 a0 = 36
                 invoke exit_code
@@ -746,7 +746,7 @@ _start:
             addr.near @tmp, sig2048_pss512
             mem64[pp + rsa.RsaVerifyParams.sig] = tmp
             a0 = pp
-            invoke rsa.rsa_pss_verify_sha384
+            invoke rsa.verify_pss_sha384
             if rv ~= 0 then
                 a0 = 37
                 invoke exit_code

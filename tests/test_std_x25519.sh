@@ -155,7 +155,7 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, v1_scalar
             addr.near @a2, v1_u
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 1 then
                 a0 = 1
                 invoke exit_code
@@ -173,7 +173,7 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, v2_scalar
             addr.near @a2, v2_u
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 1 then
                 a0 = 3
                 invoke exit_code
@@ -201,7 +201,7 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, iter_k
             addr.near @a2, iter_u
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 1 then
                 a0 = 5
                 invoke exit_code
@@ -230,7 +230,7 @@ _start:
                 addr.near @a0, out_buf
                 addr.near @a1, iter_k
                 addr.near @a2, iter_u
-                invoke x25519.x25519_scalarmult
+                invoke x25519.shared_secret
                 if rv ~= 1 then
                     a0 = 7
                     invoke exit_code
@@ -259,7 +259,7 @@ _start:
             // Alice public key
             addr.near @a0, alice_pub
             addr.near @a1, alice_priv
-            invoke x25519.x25519_base
+            invoke x25519.pubkey
             if rv ~= 1 then
                 a0 = 9
                 invoke exit_code
@@ -276,7 +276,7 @@ _start:
             // Bob public key
             addr.near @a0, bob_pub
             addr.near @a1, bob_priv
-            invoke x25519.x25519_base
+            invoke x25519.pubkey
             if rv ~= 1 then
                 a0 = 11
                 invoke exit_code
@@ -294,7 +294,7 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, alice_priv
             addr.near @a2, bob_pub
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 1 then
                 a0 = 13
                 invoke exit_code
@@ -312,7 +312,7 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, bob_priv
             addr.near @a2, alice_pub
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 1 then
                 a0 = 15
                 invoke exit_code
@@ -330,7 +330,7 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, alice_priv
             addr.near @a2, low_order_0
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 0 then
                 a0 = 17
                 invoke exit_code
@@ -339,29 +339,29 @@ _start:
             addr.near @a0, out_buf
             addr.near @a1, alice_priv
             addr.near @a2, low_order_1
-            invoke x25519.x25519_scalarmult
+            invoke x25519.shared_secret
             if rv ~= 0 then
                 a0 = 18
                 invoke exit_code
             end
 
-            // ---- Test 6: fe_invert sanity (a * fe_invert(a) == 1) ----
+            // ---- Test 6: invert sanity (a * invert(a) == 1) ----
             addr_stack @a0, frame.fa
             addr.near @a1, v1_u
-            invoke fe.fe_frombytes
+            invoke fe.from_bytes
 
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fa
-            invoke fe.fe_invert
+            invoke fe.invert
 
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fa
             addr_stack @a2, frame.fb
-            invoke fe.fe_mul
+            invoke fe.mul
 
             addr_stack @a0, frame.tmp32
             addr_stack @a1, frame.fc
-            invoke fe.fe_tobytes
+            invoke fe.to_bytes
 
             addr_stack @a0, frame.tmp32
             addr.near @a1, low_order_1
@@ -372,39 +372,39 @@ _start:
                 invoke exit_code
             end
 
-            // ---- Test 7: fe_pow22523 sanity (y = a^((p-5)/8) => y^8 * a^4 == 1) ----
+            // ---- Test 7: pow22523 sanity (y = a^((p-5)/8) => y^8 * a^4 == 1) ----
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fa
-            invoke fe.fe_pow22523
+            invoke fe.pow22523
 
             // fb = y^8 (3 squarings)
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fb
-            invoke fe.fe_sq
+            invoke fe.square
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fb
-            invoke fe.fe_sq
+            invoke fe.square
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fb
-            invoke fe.fe_sq
+            invoke fe.square
 
             // fc = a^4 (2 squarings)
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fa
-            invoke fe.fe_sq
+            invoke fe.square
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fc
-            invoke fe.fe_sq
+            invoke fe.square
 
             // fd = y^8 * a^4 == a^(p-1) == 1
             addr_stack @a0, frame.fd
             addr_stack @a1, frame.fb
             addr_stack @a2, frame.fc
-            invoke fe.fe_mul
+            invoke fe.mul
 
             addr_stack @a0, frame.tmp32
             addr_stack @a1, frame.fd
-            invoke fe.fe_tobytes
+            invoke fe.to_bytes
 
             addr_stack @a0, frame.tmp32
             addr.near @a1, low_order_1
@@ -415,38 +415,38 @@ _start:
                 invoke exit_code
             end
 
-            // ---- Test 8: fe_iszero, fe_isnegative, fe_neg, fe_cmov, canonical p == 0 ----
-            // Load p = 2^255 - 19 -> fe_iszero must return 1!
+            // ---- Test 8: is_zero, is_negative, neg, cmov, canonical p == 0 ----
+            // Load p = 2^255 - 19 -> is_zero must return 1!
             addr_stack @a0, frame.fa
             addr.near @a1, field_p_bytes
-            invoke fe.fe_frombytes
+            invoke fe.from_bytes
             addr_stack @a0, frame.fa
-            invoke fe.fe_iszero
+            invoke fe.is_zero
             if rv ~= 1 then
                 a0 = 21
                 invoke exit_code
             end
 
-            // fe_one -> iszero == 0, isnegative == 1; fe_neg(1) = p-1 (even) -> isnegative == 0
+            // one -> iszero == 0, isnegative == 1; neg(1) = p-1 (even) -> isnegative == 0
             addr_stack @a0, frame.fa
-            invoke fe.fe_one
+            invoke fe.one
             addr_stack @a0, frame.fa
-            invoke fe.fe_iszero
+            invoke fe.is_zero
             if rv ~= 0 then
                 a0 = 22
                 invoke exit_code
             end
             addr_stack @a0, frame.fa
-            invoke fe.fe_isnegative
+            invoke fe.is_negative
             if rv ~= 1 then
                 a0 = 23
                 invoke exit_code
             end
             addr_stack @a0, frame.fb
             addr_stack @a1, frame.fa
-            invoke fe.fe_neg
+            invoke fe.neg
             addr_stack @a0, frame.fb
-            invoke fe.fe_isnegative
+            invoke fe.is_negative
             if rv ~= 0 then
                 a0 = 24
                 invoke exit_code
@@ -455,21 +455,21 @@ _start:
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fa
             addr_stack @a2, frame.fb
-            invoke fe.fe_add
+            invoke fe.add
             addr_stack @a0, frame.fc
-            invoke fe.fe_iszero
+            invoke fe.is_zero
             if rv ~= 1 then
                 a0 = 25
                 invoke exit_code
             end
 
-            // fe_cmov: cond=0 keeps dst (0), cond=1 moves src (1)
+            // cmov: cond=0 keeps dst (0), cond=1 moves src (1)
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fa
             a2 = 0
-            invoke fe.fe_cmov
+            invoke fe.cmov
             addr_stack @a0, frame.fc
-            invoke fe.fe_iszero
+            invoke fe.is_zero
             if rv ~= 1 then
                 a0 = 26
                 invoke exit_code
@@ -477,9 +477,9 @@ _start:
             addr_stack @a0, frame.fc
             addr_stack @a1, frame.fa
             a2 = 1
-            invoke fe.fe_cmov
+            invoke fe.cmov
             addr_stack @a0, frame.fc
-            invoke fe.fe_iszero
+            invoke fe.is_zero
             if rv ~= 0 then
                 a0 = 27
                 invoke exit_code

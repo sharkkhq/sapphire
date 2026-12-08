@@ -9,8 +9,8 @@ if_arch x86
     bits 64
 end
 
-// hydro: function random_fill(dst: *u8, len: usize): isize
-contract random_fill
+// hydro: function fill_bytes(dst: *u8, len: usize): isize
+contract fill_bytes
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.syscall_clobbers, flags
@@ -18,8 +18,8 @@ contract random_fill
     stack_net 0
 end
 
-// hydro: function random_u64(): (u64, bool)
-contract random_u64
+// hydro: function u64(): (u64, bool)
+contract u64
     inputs    none
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.syscall_clobbers, flags
@@ -29,9 +29,9 @@ end
 
 region text, align=16
 
-// random_fill(arg0=dst, arg1=len) -> ret0=0 on success, -errno (or -EIO) on failure
+// fill_bytes(arg0=dst, arg1=len) -> ret0=0 on success, -errno (or -EIO) on failure
 align 4
-random_fill:
+fill_bytes:
     do
         let dst @ abi.arg0, len @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -73,16 +73,16 @@ random_fill:
         ret
     end
 
-// random_u64() -> (ret0=val, ret1=1) on success, (ret0=0, ret1=0) on failure
+// u64() -> (ret0=val, ret1=1) on success, (ret0=0, ret1=0) on failure
 align 4
-random_u64:
+u64:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let r0 @ abi.ret0, r1 @ abi.ret1
         frame save abi.lr, locals(buf: u64), align 16
             addr_stack @a0, frame.buf
             a1 = 8
-            invoke random_fill
+            invoke fill_bytes
             if r0 == 0 then
                 r0 = mem64[stack + frame.buf]
                 r1 = 1

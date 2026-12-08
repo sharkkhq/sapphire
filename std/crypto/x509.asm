@@ -123,8 +123,8 @@ assert X509VerifyReq.flags == 72
 
 // ---- Public X.509 v3 API ----
 
-// hydro: function x509_parse(der: *const u8, der_len: usize, out: *X509Cert): bool
-contract x509_parse
+// hydro: function parse(der: *const u8, der_len: usize, out: *X509Cert): bool
+contract parse
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -132,8 +132,8 @@ contract x509_parse
     stack_net 0
 end
 
-// hydro: function x509_verify_sig(child: *const X509Cert, issuer: *const X509Cert): bool
-contract x509_verify_sig
+// hydro: function verify_sig(child: *const X509Cert, issuer: *const X509Cert): bool
+contract verify_sig
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -141,8 +141,8 @@ contract x509_verify_sig
     stack_net 0
 end
 
-// hydro: function x509_verify_hostname(cert: *const X509Cert, host: *const u8, host_len: usize): bool
-contract x509_verify_hostname
+// hydro: function verify_hostname(cert: *const X509Cert, host: *const u8, host_len: usize): bool
+contract verify_hostname
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -150,8 +150,8 @@ contract x509_verify_hostname
     stack_net 0
 end
 
-// hydro: function x509_verify_chain(req: *const X509VerifyReq): bool
-contract x509_verify_chain
+// hydro: function verify_chain(req: *const X509VerifyReq): bool
+contract verify_chain
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -515,7 +515,7 @@ x509_parse_pss_params:
             a1 := len_in
             a2 = asn1.ASN1_SEQ
             addr_stack @a3, frame.el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 ok = 0
             else
@@ -533,7 +533,7 @@ x509_parse_pss_params:
                     a0 = cur
                     a1 = rem
                     addr_stack @a2, frame.el
-                    invoke asn1.asn1_next
+                    invoke asn1.next
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -550,7 +550,7 @@ x509_parse_pss_params:
                         a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
                         a2 = asn1.ASN1_SEQ
                         addr_stack @a3, frame.sub
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 == 0 then
                             ok = 0
                             break
@@ -565,7 +565,7 @@ x509_parse_pss_params:
                         a1 = mem64[stack + frame.sub + asn1.Asn1Elem.val_len]
                         a2 = asn1.ASN1_OID
                         addr_stack @a3, frame.sub2
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 == 0 then
                             ok = 0
                             break
@@ -573,14 +573,14 @@ x509_parse_pss_params:
                         addr_stack @a0, frame.sub2
                         addr.near @a1, x509_oid_sha256
                         a2 = 9
-                        invoke asn1.asn1_oid_eq
+                        invoke asn1.oid_equal
                         if rv0 ~= 0 then
                             h_kind = 1
                         else
                             addr_stack @a0, frame.sub2
                             addr.near @a1, x509_oid_sha384
                             a2 = 9
-                            invoke asn1.asn1_oid_eq
+                            invoke asn1.oid_equal
                             if rv0 ~= 0 then
                                 h_kind = 2
                             else
@@ -598,7 +598,7 @@ x509_parse_pss_params:
                             a1 -= u1
                             a2 = asn1.ASN1_NULL
                             addr_stack @a3, frame.sub2
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -630,7 +630,7 @@ x509_parse_pss_params:
                             a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
                             a2 = asn1.ASN1_SEQ
                             addr_stack @a3, frame.sub
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -646,7 +646,7 @@ x509_parse_pss_params:
                             a1 = mem64[stack + frame.sub + asn1.Asn1Elem.val_len]
                             a2 = asn1.ASN1_OID
                             addr_stack @a3, frame.sub2
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -654,7 +654,7 @@ x509_parse_pss_params:
                             addr_stack @a0, frame.sub2
                             addr.near @a1, x509_oid_mgf1
                             a2 = 9
-                            invoke asn1.asn1_oid_eq
+                            invoke asn1.oid_equal
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -672,7 +672,7 @@ x509_parse_pss_params:
                             a1 -= u1
                             a2 = asn1.ASN1_SEQ
                             addr_stack @a3, frame.sub
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -692,7 +692,7 @@ x509_parse_pss_params:
                             a1 = mem64[stack + frame.sub + asn1.Asn1Elem.val_len]
                             a2 = asn1.ASN1_OID
                             addr_stack @a3, frame.sub2
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -700,14 +700,14 @@ x509_parse_pss_params:
                             addr_stack @a0, frame.sub2
                             addr.near @a1, x509_oid_sha256
                             a2 = 9
-                            invoke asn1.asn1_oid_eq
+                            invoke asn1.oid_equal
                             if rv0 ~= 0 then
                                 m_kind = 1
                             else
                                 addr_stack @a0, frame.sub2
                                 addr.near @a1, x509_oid_sha384
                                 a2 = 9
-                                invoke asn1.asn1_oid_eq
+                                invoke asn1.oid_equal
                                 if rv0 ~= 0 then
                                     m_kind = 2
                                 else
@@ -725,7 +725,7 @@ x509_parse_pss_params:
                                 a1 -= u1
                                 a2 = asn1.ASN1_NULL
                                 addr_stack @a3, frame.sub2
-                                invoke asn1.asn1_expect_tag
+                                invoke asn1.expect_tag
                                 if rv0 == 0 then
                                     ok = 0
                                     break
@@ -755,7 +755,7 @@ x509_parse_pss_params:
                                 a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
                                 a2 = asn1.ASN1_INT
                                 addr_stack @a3, frame.sub
-                                invoke asn1.asn1_expect_tag
+                                invoke asn1.expect_tag
                                 if rv0 == 0 then
                                     ok = 0
                                     break
@@ -767,7 +767,7 @@ x509_parse_pss_params:
                                     break
                                 end
                                 addr_stack @a0, frame.sub
-                                invoke asn1.asn1_read_u64
+                                invoke asn1.read_u64
                                 if rv1 == 0 then
                                     ok = 0
                                     break
@@ -784,7 +784,7 @@ x509_parse_pss_params:
                                     a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
                                     a2 = asn1.ASN1_INT
                                     addr_stack @a3, frame.sub
-                                    invoke asn1.asn1_expect_tag
+                                    invoke asn1.expect_tag
                                     if rv0 == 0 then
                                         ok = 0
                                         break
@@ -796,7 +796,7 @@ x509_parse_pss_params:
                                         break
                                     end
                                     addr_stack @a0, frame.sub
-                                    invoke asn1.asn1_read_u64
+                                    invoke asn1.read_u64
                                     if rv1 == 0 then
                                         ok = 0
                                         break
@@ -862,7 +862,7 @@ x509_parse_sig_alg:
             a1 = rem
             a2 = asn1.ASN1_OID
             addr_stack @a3, frame.oid_el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 ~= 0 then
                 u0 = mem64[stack + frame.oid_el + asn1.Asn1Elem.total_len]
                 cur += u0
@@ -872,7 +872,7 @@ x509_parse_sig_alg:
                 addr_stack @a0, frame.oid_el
                 addr.near @a1, x509_oid_ecdsa_sha256
                 a2 = 8
-                invoke asn1.asn1_oid_eq
+                invoke asn1.oid_equal
                 if rv0 ~= 0 then
                     if rem == 0 then
                         res = X509_SIG_ECDSA_P256_SHA256
@@ -882,7 +882,7 @@ x509_parse_sig_alg:
                     addr_stack @a0, frame.oid_el
                     addr.near @a1, x509_oid_ecdsa_sha384
                     a2 = 8
-                    invoke asn1.asn1_oid_eq
+                    invoke asn1.oid_equal
                     if rv0 ~= 0 then
                         if rem == 0 then
                             res = X509_SIG_ECDSA_SHA384
@@ -892,7 +892,7 @@ x509_parse_sig_alg:
                         addr_stack @a0, frame.oid_el
                         addr.near @a1, x509_oid_ed25519
                         a2 = 3
-                        invoke asn1.asn1_oid_eq
+                        invoke asn1.oid_equal
                         if rv0 ~= 0 then
                             if rem == 0 then
                                 res = X509_SIG_ED25519
@@ -902,7 +902,7 @@ x509_parse_sig_alg:
                             addr_stack @a0, frame.oid_el
                             addr.near @a1, x509_oid_rsa_pkcs1_sha256
                             a2 = 9
-                            invoke asn1.asn1_oid_eq
+                            invoke asn1.oid_equal
                             if rv0 ~= 0 then
                                 rsa_cand = X509_SIG_RSA_PKCS1_SHA256
                             else
@@ -910,7 +910,7 @@ x509_parse_sig_alg:
                                 addr_stack @a0, frame.oid_el
                                 addr.near @a1, x509_oid_rsa_pkcs1_sha384
                                 a2 = 9
-                                invoke asn1.asn1_oid_eq
+                                invoke asn1.oid_equal
                                 if rv0 ~= 0 then
                                     rsa_cand = X509_SIG_RSA_PKCS1_SHA384
                                 else
@@ -918,7 +918,7 @@ x509_parse_sig_alg:
                                     addr_stack @a0, frame.oid_el
                                     addr.near @a1, x509_oid_rsa_pkcs1_sha512
                                     a2 = 9
-                                    invoke asn1.asn1_oid_eq
+                                    invoke asn1.oid_equal
                                     if rv0 ~= 0 then
                                         rsa_cand = X509_SIG_RSA_PKCS1_SHA512
                                     else
@@ -926,7 +926,7 @@ x509_parse_sig_alg:
                                         addr_stack @a0, frame.oid_el
                                         addr.near @a1, x509_oid_rsa_pss
                                         a2 = 9
-                                        invoke asn1.asn1_oid_eq
+                                        invoke asn1.oid_equal
                                         if rv0 ~= 0 then
                                             a0 = cur
                                             a1 = rem
@@ -946,7 +946,7 @@ x509_parse_sig_alg:
                                     a1 = rem
                                     a2 = asn1.ASN1_NULL
                                     addr_stack @a3, frame.par_el
-                                    invoke asn1.asn1_expect_tag
+                                    invoke asn1.expect_tag
                                     if rv0 ~= 0 then
                                         u0 = mem64[stack + frame.par_el + asn1.Asn1Elem.total_len]
                                         u1 = mem64[stack + frame.par_el + asn1.Asn1Elem.val_len]
@@ -991,7 +991,7 @@ x509_extract_cn:
                 a1 = rem
                 a2 = asn1.ASN1_SET
                 addr_stack @a3, frame.rdn
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                     break
@@ -1005,7 +1005,7 @@ x509_extract_cn:
                     a1 = srem
                     a2 = asn1.ASN1_SEQ
                     addr_stack @a3, frame.atv
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -1016,7 +1016,7 @@ x509_extract_cn:
                     a1 = mem64[stack + frame.atv + asn1.Asn1Elem.val_len]
                     a2 = asn1.ASN1_OID
                     addr_stack @a3, frame.oid_el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -1034,7 +1034,7 @@ x509_extract_cn:
                     a1 = u0
                     a1 -= u1
                     addr_stack @a2, frame.val_el
-                    invoke asn1.asn1_next
+                    invoke asn1.next
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -1054,7 +1054,7 @@ x509_extract_cn:
                     addr_stack @a0, frame.oid_el
                     addr.near @a1, x509_oid_cn
                     a2 = 3
-                    invoke asn1.asn1_oid_eq
+                    invoke asn1.oid_equal
                     if rv0 ~= 0 then
                         u0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
                         u1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
@@ -1102,7 +1102,7 @@ x509_parse_spki:
             a1 = rem
             a2 = asn1.ASN1_SEQ
             addr_stack @a3, frame.alg_el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 ~= 0 then
                 u0 = mem64[stack + frame.alg_el + asn1.Asn1Elem.total_len]
                 cur += u0
@@ -1113,7 +1113,7 @@ x509_parse_spki:
                 a1 = rem
                 a2 = asn1.ASN1_BIT_STR
                 addr_stack @a3, frame.bit_el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 ~= 0 then
                     u0 = mem64[stack + frame.bit_el + asn1.Asn1Elem.total_len]
                     if u0 == rem then
@@ -1133,7 +1133,7 @@ x509_parse_spki:
                                 a1 = rem
                                 a2 = asn1.ASN1_OID
                                 addr_stack @a3, frame.oid_el
-                                invoke asn1.asn1_expect_tag
+                                invoke asn1.expect_tag
                                 if rv0 ~= 0 then
                                     u0 = mem64[stack + frame.oid_el + asn1.Asn1Elem.total_len]
                                     cur += u0
@@ -1143,7 +1143,7 @@ x509_parse_spki:
                                     addr_stack @a0, frame.oid_el
                                     addr.near @a1, x509_oid_rsa
                                     a2 = 9
-                                    invoke asn1.asn1_oid_eq
+                                    invoke asn1.oid_equal
                                     if rv0 ~= 0 then
                                         // Parameters: absent or NULL
                                         ok = 1
@@ -1152,7 +1152,7 @@ x509_parse_spki:
                                             a1 = rem
                                             a2 = asn1.ASN1_NULL
                                             addr_stack @a3, frame.sub_el
-                                            invoke asn1.asn1_expect_tag
+                                            invoke asn1.expect_tag
                                             if rv0 == 0 then
                                                 ok = 0
                                             else
@@ -1174,7 +1174,7 @@ x509_parse_spki:
                                             a1 = pk_n
                                             a2 = asn1.ASN1_SEQ
                                             addr_stack @a3, frame.sub_el
-                                            invoke asn1.asn1_expect_tag
+                                            invoke asn1.expect_tag
                                             if rv0 ~= 0 then
                                                 u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.total_len]
                                                 if u0 == pk_n then
@@ -1185,7 +1185,7 @@ x509_parse_spki:
                                                     a1 = rem
                                                     a2 = asn1.ASN1_INT
                                                     addr_stack @a3, frame.alg_el
-                                                    invoke asn1.asn1_expect_tag
+                                                    invoke asn1.expect_tag
                                                     if rv0 ~= 0 then
                                                         u0 = mem64[stack + frame.alg_el + asn1.Asn1Elem.total_len]
                                                         cur += u0
@@ -1195,7 +1195,7 @@ x509_parse_spki:
                                                         a1 = rem
                                                         a2 = asn1.ASN1_INT
                                                         addr_stack @a3, frame.bit_el
-                                                        invoke asn1.asn1_expect_tag
+                                                        invoke asn1.expect_tag
                                                         if rv0 ~= 0 then
                                                             u0 = mem64[stack + frame.bit_el + asn1.Asn1Elem.total_len]
                                                             if u0 == rem then
@@ -1222,7 +1222,7 @@ x509_parse_spki:
                                                                         end
                                                                         if ok ~= 0 then
                                                                             addr_stack @a0, frame.bit_el
-                                                                            invoke asn1.asn1_read_u64
+                                                                            invoke asn1.read_u64
                                                                             if rv1 == 0 then
                                                                                 ok = 0
                                                                             else
@@ -1246,20 +1246,20 @@ x509_parse_spki:
                                         addr_stack @a0, frame.oid_el
                                         addr.near @a1, x509_oid_ec_pubkey
                                         a2 = 7
-                                        invoke asn1.asn1_oid_eq
+                                        invoke asn1.oid_equal
                                         if rv0 ~= 0 then
                                             a0 = cur
                                             a1 = rem
                                             a2 = asn1.ASN1_OID
                                             addr_stack @a3, frame.sub_el
-                                            invoke asn1.asn1_expect_tag
+                                            invoke asn1.expect_tag
                                             if rv0 ~= 0 then
                                                 u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.total_len]
                                                 if u0 == rem then
                                                     addr_stack @a0, frame.sub_el
                                                     addr.near @a1, x509_oid_p256
                                                     a2 = 8
-                                                    invoke asn1.asn1_oid_eq
+                                                    invoke asn1.oid_equal
                                                     if rv0 ~= 0 then
                                                         if pk_n == 65 then
                                                             u0 = mem8[pk_p]
@@ -1275,7 +1275,7 @@ x509_parse_spki:
                                                         addr_stack @a0, frame.sub_el
                                                         addr.near @a1, x509_oid_p384
                                                         a2 = 5
-                                                        invoke asn1.asn1_oid_eq
+                                                        invoke asn1.oid_equal
                                                         if rv0 ~= 0 then
                                                             if pk_n == 97 then
                                                                 u0 = mem8[pk_p]
@@ -1296,7 +1296,7 @@ x509_parse_spki:
                                             addr_stack @a0, frame.oid_el
                                             addr.near @a1, x509_oid_ed25519
                                             a2 = 3
-                                            invoke asn1.asn1_oid_eq
+                                            invoke asn1.oid_equal
                                             if rv0 ~= 0 then
                                                 if rem == 0 then
                                                     if pk_n == 32 then
@@ -1346,7 +1346,7 @@ x509_parse_extensions:
             a1 := len_in
             a2 = asn1.ASN1_SEQ
             addr_stack @a3, frame.seq_el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 ok = 0
             else
@@ -1366,7 +1366,7 @@ x509_parse_extensions:
                     a1 = rem
                     a2 = asn1.ASN1_SEQ
                     addr_stack @a3, frame.ext_el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -1380,7 +1380,7 @@ x509_parse_extensions:
                     a1 = erem
                     a2 = asn1.ASN1_OID
                     addr_stack @a3, frame.oid_el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -1393,7 +1393,7 @@ x509_parse_extensions:
                     a0 = ecur
                     a1 = erem
                     addr_stack @a2, frame.val_el
-                    invoke asn1.asn1_next
+                    invoke asn1.next
                     if rv0 == 0 then
                         ok = 0
                         break
@@ -1423,7 +1423,7 @@ x509_parse_extensions:
                         a1 = erem
                         a2 = asn1.ASN1_OCTET_STR
                         addr_stack @a3, frame.val_el
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 == 0 then
                             ok = 0
                             break
@@ -1447,13 +1447,13 @@ x509_parse_extensions:
                     addr_stack @a0, frame.oid_el
                     addr.near @a1, x509_oid_bc
                     a2 = 3
-                    invoke asn1.asn1_oid_eq
+                    invoke asn1.oid_equal
                     if rv0 ~= 0 then
                         a0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
                         a1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
                         a2 = asn1.ASN1_SEQ
                         addr_stack @a3, frame.sub_el
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 == 0 then
                             ok = 0
                             break
@@ -1471,7 +1471,7 @@ x509_parse_extensions:
                             a0 = ecur
                             a1 = erem
                             addr_stack @a2, frame.sub_el
-                            invoke asn1.asn1_next
+                            invoke asn1.next
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -1509,7 +1509,7 @@ x509_parse_extensions:
                             a1 = erem
                             a2 = asn1.ASN1_INT
                             addr_stack @a3, frame.sub_el
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -1520,7 +1520,7 @@ x509_parse_extensions:
                                 break
                             end
                             addr_stack @a0, frame.sub_el
-                            invoke asn1.asn1_read_u64
+                            invoke asn1.read_u64
                             if rv1 == 0 then
                                 ok = 0
                                 break
@@ -1537,13 +1537,13 @@ x509_parse_extensions:
                         addr_stack @a0, frame.oid_el
                         addr.near @a1, x509_oid_san
                         a2 = 3
-                        invoke asn1.asn1_oid_eq
+                        invoke asn1.oid_equal
                         if rv0 ~= 0 then
                             a0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
                             a1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
                             a2 = asn1.ASN1_SEQ
                             addr_stack @a3, frame.sub_el
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 == 0 then
                                 ok = 0
                                 break
@@ -1573,10 +1573,10 @@ x509_parse_extensions:
     end
 
 // ============================================================================
-// Public: x509_parse(der: *const u8, der_len: usize, out: *X509Cert) -> bool
+// Public: parse(der: *const u8, der_len: usize, out: *X509Cert) -> bool
 // ============================================================================
 align 16
-x509_parse:
+parse:
     do
         let der_in @ abi.arg0, dlen_in @ abi.arg1, out_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -1603,7 +1603,7 @@ x509_parse:
             a1 = rem
             a2 = asn1.ASN1_SEQ
             addr_stack @a3, frame.el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 ~= 0 then
                 u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
                 if u0 == rem then
@@ -1615,7 +1615,7 @@ x509_parse:
                     a1 = rem
                     a2 = asn1.ASN1_SEQ
                     addr_stack @a3, frame.el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 ~= 0 then
                         u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
                         mem64[out_p + X509Cert.tbs_ptr] = cur
@@ -1630,7 +1630,7 @@ x509_parse:
                         a1 = rem
                         a2 = asn1.ASN1_SEQ
                         addr_stack @a3, frame.el
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 ~= 0 then
                             u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
                             mem64[stack + frame.oalg_p] = cur
@@ -1647,7 +1647,7 @@ x509_parse:
                             a1 = rem
                             a2 = asn1.ASN1_BIT_STR
                             addr_stack @a3, frame.el
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 ~= 0 then
                                 u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
                                 if u0 == rem then
@@ -1682,7 +1682,7 @@ x509_parse:
                 a0 = tcur
                 a1 = trem
                 addr_stack @a2, frame.el
-                invoke asn1.asn1_next
+                invoke asn1.next
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1692,7 +1692,7 @@ x509_parse:
                         a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
                         a2 = asn1.ASN1_INT
                         addr_stack @a3, frame.sub
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 == 0 then
                             ok = 0
                         else
@@ -1702,7 +1702,7 @@ x509_parse:
                                 ok = 0
                             else
                                 addr_stack @a0, frame.sub
-                                invoke asn1.asn1_read_u64
+                                invoke asn1.read_u64
                                 if rv1 == 0 then
                                     ok = 0
                                 else
@@ -1727,7 +1727,7 @@ x509_parse:
                 a1 = trem
                 a2 = asn1.ASN1_INT
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1748,7 +1748,7 @@ x509_parse:
                 a1 = trem
                 a2 = asn1.ASN1_SEQ
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1778,7 +1778,7 @@ x509_parse:
                 a1 = trem
                 a2 = asn1.ASN1_SEQ
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1796,7 +1796,7 @@ x509_parse:
                 a1 = trem
                 a2 = asn1.ASN1_SEQ
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1810,14 +1810,14 @@ x509_parse:
                     a0 = cur
                     a1 = rem
                     addr_stack @a2, frame.sub
-                    invoke asn1.asn1_next
+                    invoke asn1.next
                     if rv0 == 0 then
                         ok = 0
                     else
                         addr_stack @a0, frame.sub
                         a1 = out_p
                         a1 += X509Cert.not_before
-                        invoke asn1.asn1_parse_time
+                        invoke asn1.parse_time
                         if rv0 == 0 then
                             ok = 0
                         else
@@ -1828,7 +1828,7 @@ x509_parse:
                             a0 = cur
                             a1 = rem
                             addr_stack @a2, frame.sub
-                            invoke asn1.asn1_next
+                            invoke asn1.next
                             if rv0 == 0 then
                                 ok = 0
                             else
@@ -1839,7 +1839,7 @@ x509_parse:
                                     addr_stack @a0, frame.sub
                                     a1 = out_p
                                     a1 += X509Cert.not_after
-                                    invoke asn1.asn1_parse_time
+                                    invoke asn1.parse_time
                                     if rv0 == 0 then
                                         ok = 0
                                     end
@@ -1856,7 +1856,7 @@ x509_parse:
                 a1 = trem
                 a2 = asn1.ASN1_SEQ
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1882,7 +1882,7 @@ x509_parse:
                 a1 = trem
                 a2 = asn1.ASN1_SEQ
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 == 0 then
                     ok = 0
                 else
@@ -1906,7 +1906,7 @@ x509_parse:
                     a0 = tcur
                     a1 = trem
                     addr_stack @a2, frame.el
-                    invoke asn1.asn1_next
+                    invoke asn1.next
                     if rv0 == 0 then
                         ok = 0
                     else
@@ -1930,7 +1930,7 @@ x509_parse:
                     a0 = tcur
                     a1 = trem
                     addr_stack @a2, frame.el
-                    invoke asn1.asn1_next
+                    invoke asn1.next
                     if rv0 == 0 then
                         ok = 0
                     else
@@ -1955,7 +1955,7 @@ x509_parse:
                     a1 = trem
                     a2 = asn1.ASN1_CTX3
                     addr_stack @a3, frame.el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 == 0 then
                         ok = 0
                     else
@@ -2010,7 +2010,7 @@ x509_decode_ecdsa_der:
                 a1 = rem
                 a2 = asn1.ASN1_SEQ
                 addr_stack @a3, frame.el
-                invoke asn1.asn1_expect_tag
+                invoke asn1.expect_tag
                 if rv0 ~= 0 then
                     u0 = mem64[stack + frame.el + asn1.Asn1Elem.total_len]
                     if u0 == rem then
@@ -2021,7 +2021,7 @@ x509_decode_ecdsa_der:
                         a1 = rem
                         a2 = asn1.ASN1_INT
                         addr_stack @a3, frame.r_el
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 ~= 0 then
                             u0 = mem64[stack + frame.r_el + asn1.Asn1Elem.total_len]
                             cur += u0
@@ -2031,7 +2031,7 @@ x509_decode_ecdsa_der:
                             a1 = rem
                             a2 = asn1.ASN1_INT
                             addr_stack @a3, frame.s_el
-                            invoke asn1.asn1_expect_tag
+                            invoke asn1.expect_tag
                             if rv0 ~= 0 then
                                 u0 = mem64[stack + frame.s_el + asn1.Asn1Elem.total_len]
                                 if u0 == rem then
@@ -2049,7 +2049,7 @@ x509_decode_ecdsa_der:
                                     addr_stack @a0, frame.r_el
                                     addr_stack @a1, frame.tmp48
                                     a2 = clen
-                                    invoke asn1.asn1_read_uint_bytes
+                                    invoke asn1.read_uint_bytes
                                     if rv1 ~= 0 then
                                         if rv0 >=u 1 then
                                             rem = rv0
@@ -2069,7 +2069,7 @@ x509_decode_ecdsa_der:
                                             addr_stack @a0, frame.s_el
                                             addr_stack @a1, frame.tmp48
                                             a2 = clen
-                                            invoke asn1.asn1_read_uint_bytes
+                                            invoke asn1.read_uint_bytes
                                             if rv1 ~= 0 then
                                                 if rv0 >=u 1 then
                                                     rem = rv0
@@ -2103,10 +2103,10 @@ x509_decode_ecdsa_der:
     end
 
 // ============================================================================
-// Public: x509_verify_sig(child: *const X509Cert, issuer: *const X509Cert) -> bool
+// Public: verify_sig(child: *const X509Cert, issuer: *const X509Cert) -> bool
 // ============================================================================
 align 16
-x509_verify_sig:
+verify_sig:
     do
         let ch_in @ abi.arg0, iss_in @ abi.arg1
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -2145,16 +2145,16 @@ x509_verify_sig:
                             a1 = mem64[ch_p + X509Cert.tbs_len]
                             addr_stack @a2, frame.hash48
                             if salg == X509_SIG_ECDSA_P256_SHA256 then
-                                invoke sha256.sha256_hash
+                                invoke sha256.hash
                             else
                                 // ecdsa-with-SHA384 on P-256: leftmost 32 bytes of SHA-384 (FIPS 186-4)
-                                invoke sha512.sha384_hash
+                                invoke sha512.hash_384
                             end
 
                             a0 = mem64[iss + X509Cert.pub_ptr]
                             addr_stack @a1, frame.hash48
                             addr_stack @a2, frame.sig96
-                            invoke p256.p256_ecdsa_verify
+                            invoke p256.verify
                         end
                     end
                 else
@@ -2171,7 +2171,7 @@ x509_verify_sig:
                                     a0 = mem64[ch_p + X509Cert.tbs_ptr]
                                     a1 = mem64[ch_p + X509Cert.tbs_len]
                                     addr_stack @a2, frame.hash48
-                                    invoke sha512.sha384_hash
+                                    invoke sha512.hash_384
                                 else
                                     // ecdsa-with-SHA256 on P-384: left-zero-pad 32B hash to 48B
                                     u0 = 0
@@ -2180,13 +2180,13 @@ x509_verify_sig:
                                     a0 = mem64[ch_p + X509Cert.tbs_ptr]
                                     a1 = mem64[ch_p + X509Cert.tbs_len]
                                     addr_stack @a2, frame.hash48 + 16
-                                    invoke sha256.sha256_hash
+                                    invoke sha256.hash
                                 end
 
                                 a0 = mem64[iss + X509Cert.pub_ptr]
                                 addr_stack @a1, frame.hash48
                                 addr_stack @a2, frame.sig96
-                                invoke p384.p384_ecdsa_verify
+                                invoke p384.verify
                             end
                         end
                     end
@@ -2202,7 +2202,7 @@ x509_verify_sig:
                                 a1 = mem64[ch_p + X509Cert.tbs_ptr]
                                 a2 = mem64[ch_p + X509Cert.tbs_len]
                                 a3 = mem64[iss + X509Cert.pub_ptr]
-                                invoke ed25519.ed25519_verify
+                                invoke ed25519.verify
                             end
                         end
                     end
@@ -2227,19 +2227,19 @@ x509_verify_sig:
 
                         a0 = cur
                         if salg == X509_SIG_RSA_PKCS1_SHA256 then
-                            invoke rsa.rsa_pkcs1_verify_sha256
+                            invoke rsa.verify_pkcs1_sha256
                         else
                             if salg == X509_SIG_RSA_PKCS1_SHA384 then
-                                invoke rsa.rsa_pkcs1_verify_sha384
+                                invoke rsa.verify_pkcs1_sha384
                             else
                                 if salg == X509_SIG_RSA_PKCS1_SHA512 then
-                                    invoke rsa.rsa_pkcs1_verify_sha512
+                                    invoke rsa.verify_pkcs1_sha512
                                 else
                                     if salg == X509_SIG_RSA_PSS_SHA256 then
-                                        invoke rsa.rsa_pss_verify_sha256
+                                        invoke rsa.verify_pss_sha256
                                     else
                                         if salg == X509_SIG_RSA_PSS_SHA384 then
-                                            invoke rsa.rsa_pss_verify_sha384
+                                            invoke rsa.verify_pss_sha384
                                         end
                                     end
                                 end
@@ -2253,11 +2253,11 @@ x509_verify_sig:
     end
 
 // ============================================================================
-// Public: x509_verify_hostname(cert: *const X509Cert, host: *const u8, host_len: usize) -> bool
+// Public: verify_hostname(cert: *const X509Cert, host: *const u8, host_len: usize) -> bool
 // Strict RFC 6125: SAN dNSName (0x82) takes precedence (no CN fallback if any dNSName exists).
 // ============================================================================
 align 16
-x509_verify_hostname:
+verify_hostname:
     do
         let cert_in @ abi.arg0, host_in @ abi.arg1, hlen_in @ abi.arg2
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -2284,7 +2284,7 @@ x509_verify_hostname:
                         a0 = cur
                         a1 = rem
                         addr_stack @a2, frame.el
-                        invoke asn1.asn1_next
+                        invoke asn1.next
                         if rv0 == 0 then
                             u0 = 1
                             mem64[stack + frame.bad_san] = u0
@@ -2366,7 +2366,7 @@ x509_check_roots:
                 u1 = mem64[req_p + X509VerifyReq.root_lens]
                 a1 = mem64[u1 + ridx * 8]
                 addr_stack @a2, frame.rcert
-                invoke x509_parse
+                invoke parse
                 if rv0 ~= 0 then
                     // Check root validity window and is_ca == 1
                     u0 = mem64[req_p + X509VerifyReq.now_unix]
@@ -2413,7 +2413,7 @@ x509_check_roots:
                                         if rv0 ~= 0 then
                                             a0 = cur_c
                                             addr_stack @a1, frame.rcert
-                                            invoke x509_verify_sig
+                                            invoke verify_sig
                                             if rv0 ~= 0 then
                                                 ok = 1
                                                 break
@@ -2434,12 +2434,12 @@ x509_check_roots:
     end
 
 // ============================================================================
-// Public: x509_verify_chain(req: *const X509VerifyReq) -> bool
+// Public: verify_chain(req: *const X509VerifyReq) -> bool
 // Verifies leaf hostname, validity windows at every hop, CA/pathlen constraints,
 // issuer==subject chaining, signatures, and anchoring to a trusted root (depth <= 8).
 // ============================================================================
 align 16
-x509_verify_chain:
+verify_chain:
     do
         let req_in @ abi.arg0
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -2462,7 +2462,7 @@ x509_verify_chain:
                         u1 = mem64[req_p + X509VerifyReq.chain_lens]
                         a1 = mem64[u1]
                         addr_stack @a2, frame.cur_c
-                        invoke x509_parse
+                        invoke parse
                         if rv0 ~= 0 then
                             // 2. Check leaf validity window
                             u0 = mem64[req_p + X509VerifyReq.now_unix]
@@ -2484,7 +2484,7 @@ x509_verify_chain:
                                                 addr_stack @a0, frame.cur_c
                                                 a1 = u1
                                                 a2 = u0
-                                                invoke x509_verify_hostname
+                                                invoke verify_hostname
                                                 if rv0 ~= 0 then
                                                     ok = 1
                                                 end
@@ -2519,7 +2519,7 @@ x509_verify_chain:
                                             u1 = mem64[req_p + X509VerifyReq.chain_lens]
                                             a1 = mem64[u1 + idx * 8]
                                             addr_stack @a2, frame.nxt_c
-                                            invoke x509_parse
+                                            invoke parse
                                             if rv0 == 0 then
                                                 break
                                             end
@@ -2567,7 +2567,7 @@ x509_verify_chain:
                                             // Verify signature cur_c signed by nxt_c
                                             addr_stack @a0, frame.cur_c
                                             addr_stack @a1, frame.nxt_c
-                                            invoke x509_verify_sig
+                                            invoke verify_sig
                                             if rv0 == 0 then
                                                 break
                                             end

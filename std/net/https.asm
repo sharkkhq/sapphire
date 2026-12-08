@@ -24,8 +24,8 @@ contract https_recv_exact
     stack_net 0
 end
 
-// hydro: function https_handshake_fd(conn: *Tls13Conn, fd: i32, buf: *u8, buf_cap: usize): bool
-contract https_handshake_fd
+// hydro: function handshake(conn: *Tls13Conn, fd: i32, buf: *u8, buf_cap: usize): bool
+contract handshake
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -33,8 +33,8 @@ contract https_handshake_fd
     stack_net 0
 end
 
-// hydro: function https_send_fd(conn: *Tls13Conn, fd: i32, data: *const u8, len: usize, rec_buf: *u8, rec_cap: usize): isize
-contract https_send_fd
+// hydro: function send(conn: *Tls13Conn, fd: i32, data: *const u8, len: usize, rec_buf: *u8, rec_cap: usize): isize
+contract send
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -42,8 +42,8 @@ contract https_send_fd
     stack_net 0
 end
 
-// hydro: function https_recv_fd(conn: *Tls13Conn, fd: i32, out: *u8, out_cap: usize, rec_buf: *u8, rec_cap: usize): isize
-contract https_recv_fd
+// hydro: function recv(conn: *Tls13Conn, fd: i32, out: *u8, out_cap: usize, rec_buf: *u8, rec_cap: usize): isize
+contract recv
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -51,8 +51,8 @@ contract https_recv_fd
     stack_net 0
 end
 
-// hydro: function https_close_fd(conn: *Tls13Conn, fd: i32, rec_buf: *u8, rec_cap: usize)
-contract https_close_fd
+// hydro: function close(conn: *Tls13Conn, fd: i32, rec_buf: *u8, rec_cap: usize)
+contract close
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -111,11 +111,11 @@ https_recv_exact:
         ret
     end
 
-// ---- Public: https_handshake_fd(conn, fd, buf, buf_cap) -> bool ----
+// ---- Public: handshake(conn, fd, buf, buf_cap) -> bool ----
 // Splits caller scratch `buf` into [0..half) for rx records and [half..buf_cap) for tx records.
 // Recommend buf_cap >= 34000 (handles max 16645B rx record + full server tx flight).
 align 16
-https_handshake_fd:
+handshake:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let rv0 @ abi.ret0, rv1 @ abi.ret1
@@ -146,7 +146,7 @@ https_handshake_fd:
                         a0 = conn_s
                         a1 = tx_buf_s
                         a2 = tx_cap_s
-                        invoke tls.tls13_client_start
+                        invoke tls.client_start
                         if rv1 == 0 then
                             t0 = 0
                         else
@@ -219,7 +219,7 @@ https_handshake_fd:
                         a1 = buf_s
                         a2 = t0
                         addr_stack @a3, frame.io
-                        invoke tls.tls13_feed_record
+                        invoke tls.feed_record
 
                         // Flush any outgoing handshake records first (e.g. client Finished or server flight)
                         t1 = rv0
@@ -257,9 +257,9 @@ https_handshake_fd:
         ret
     end
 
-// ---- Public: https_send_fd(conn, fd, data, len, rec_buf, rec_cap) -> isize ----
+// ---- Public: send(conn, fd, data, len, rec_buf, rec_cap) -> isize ----
 align 16
-https_send_fd:
+send:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -306,7 +306,7 @@ https_send_fd:
                     a1 += t0
                     a3 = rbuf_s
                     a4 = rcap_s
-                    invoke tls.tls13_write_app
+                    invoke tls.write_app
                     if rv1 == 0 then
                         break
                     end
@@ -337,11 +337,11 @@ https_send_fd:
         ret
     end
 
-// ---- Public: https_recv_fd(conn, fd, out, out_cap, rec_buf, rec_cap) -> isize ----
+// ---- Public: recv(conn, fd, out, out_cap, rec_buf, rec_cap) -> isize ----
 // Skips post-handshake NewSessionTicket / CCS / KeyUpdate records seamlessly.
 // Returns >0 decrypted bytes, 0 on close_notify or clean EOF, -1 on error.
 align 16
-https_recv_fd:
+recv:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -419,7 +419,7 @@ https_recv_fd:
                     a1 = rbuf_s
                     a2 = t0
                     addr_stack @a3, frame.io
-                    invoke tls.tls13_feed_record
+                    invoke tls.feed_record
                     mem64[stack + frame.st_save] = rv0
 
                     // Flush KeyUpdate response if generated
@@ -457,9 +457,9 @@ https_recv_fd:
         ret
     end
 
-// ---- Public: https_close_fd(conn, fd, rec_buf, rec_cap) ----
+// ---- Public: close(conn, fd, rec_buf, rec_cap) ----
 align 16
-https_close_fd:
+close:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let rv0 @ abi.ret0, rv1 @ abi.ret1
@@ -469,7 +469,7 @@ https_close_fd:
             rbuf_s = a2
             a1 = a2
             a2 = a3
-            invoke tls.tls13_write_close_notify
+            invoke tls.close_notify
             if rv1 ~= 0 then
                 a2 = rv0
                 a0 = fd_s

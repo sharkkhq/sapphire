@@ -56,8 +56,8 @@ contract aes_sub_word
     stack_net 0
 end
 
-// hydro: function aes128_init(ctx: *AesCtx, key16: *const u8)
-contract aes128_init
+// hydro: function init_128(ctx: *AesCtx, key16: *const u8)
+contract init_128
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -65,8 +65,8 @@ contract aes128_init
     stack_net 0
 end
 
-// hydro: function aes256_init(ctx: *AesCtx, key32: *const u8)
-contract aes256_init
+// hydro: function init_256(ctx: *AesCtx, key32: *const u8)
+contract init_256
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -74,8 +74,8 @@ contract aes256_init
     stack_net 0
 end
 
-// hydro: function aes_encrypt_block(ctx: *const AesCtx, in16: *const u8, out16: *u8)
-contract aes_encrypt_block
+// hydro: function encrypt_block(ctx: *const AesCtx, in16: *const u8, out16: *u8)
+contract encrypt_block
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -132,8 +132,8 @@ contract gcm_open_ctx
     stack_net 0
 end
 
-// hydro: function aes128_gcm_seal(params: *const AesGcmParams): bool
-contract aes128_gcm_seal
+// hydro: function seal_128(params: *const AesGcmParams): bool
+contract seal_128
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -141,8 +141,8 @@ contract aes128_gcm_seal
     stack_net 0
 end
 
-// hydro: function aes128_gcm_open(params: *const AesGcmParams): bool
-contract aes128_gcm_open
+// hydro: function open_128(params: *const AesGcmParams): bool
+contract open_128
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -150,8 +150,8 @@ contract aes128_gcm_open
     stack_net 0
 end
 
-// hydro: function aes256_gcm_seal(params: *const AesGcmParams): bool
-contract aes256_gcm_seal
+// hydro: function seal_256(params: *const AesGcmParams): bool
+contract seal_256
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -159,8 +159,8 @@ contract aes256_gcm_seal
     stack_net 0
 end
 
-// hydro: function aes256_gcm_open(params: *const AesGcmParams): bool
-contract aes256_gcm_open
+// hydro: function open_256(params: *const AesGcmParams): bool
+contract open_256
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -239,9 +239,9 @@ aes_sub_word:
         ret
     end
 
-// ---- FIPS 197 §5.2: aes128_init(ctx: *AesCtx, key16: *const u8) ----
+// ---- FIPS 197 §5.2: init_128(ctx: *AesCtx, key16: *const u8) ----
 align 4
-aes128_init:
+init_128:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -324,9 +324,9 @@ aes128_init:
         ret
     end
 
-// ---- FIPS 197 §5.2: aes256_init(ctx: *AesCtx, key32: *const u8) ----
+// ---- FIPS 197 §5.2: init_256(ctx: *AesCtx, key32: *const u8) ----
 align 4
-aes256_init:
+init_256:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -416,10 +416,10 @@ aes256_init:
         ret
     end
 
-// ---- FIPS 197 §5.1: aes_encrypt_block(ctx: *const AesCtx, in16: *const u8, out16: *u8) ----
+// ---- FIPS 197 §5.1: encrypt_block(ctx: *const AesCtx, in16: *const u8, out16: *u8) ----
 // In-place safe (in16 == out16).
 align 4
-aes_encrypt_block:
+encrypt_block:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -837,7 +837,7 @@ gcm_gctr:
                 a0 = ctx_s
                 a1 = cb_p
                 addr_stack @a2, frame.ks
-                invoke aes_encrypt_block
+                invoke encrypt_block
 
                 // inc32(cb): increment big-endian u32 at cb[12..15]
                 t0 = mem8[cb_p + 12]
@@ -965,7 +965,7 @@ gcm_compute_tag:
             a0 = ctx_s
             addr_stack @a1, frame.s
             addr_stack @a2, frame.h
-            invoke aes_encrypt_block
+            invoke encrypt_block
 
             // GHASH over AAD
             addr_stack @a0, frame.gh
@@ -1025,7 +1025,7 @@ gcm_compute_tag:
             a0 = ctx_s
             addr_stack @a1, frame.j0
             addr_stack @a2, frame.s
-            invoke aes_encrypt_block
+            invoke encrypt_block
 
             // tag_out = gh XOR S
             t0 = mem64[stack + frame.gh]
@@ -1182,9 +1182,9 @@ gcm_open_ctx:
         ret
     end
 
-// ---- NIST SP 800-38D: aes128_gcm_seal(params: *const AesGcmParams): bool ----
+// ---- NIST SP 800-38D: seal_128(params: *const AesGcmParams): bool ----
 align 4
-aes128_gcm_seal:
+seal_128:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
@@ -1194,7 +1194,7 @@ aes128_gcm_seal:
 
             addr_stack @a0, frame.ctx
             a1 = mem64[p_s + AesGcmParams.key]
-            invoke aes128_init
+            invoke init_128
 
             addr_stack @a0, frame.ctx
             a1 = p_s
@@ -1215,9 +1215,9 @@ aes128_gcm_seal:
         ret
     end
 
-// ---- NIST SP 800-38D: aes128_gcm_open(params: *const AesGcmParams): bool ----
+// ---- NIST SP 800-38D: open_128(params: *const AesGcmParams): bool ----
 align 4
-aes128_gcm_open:
+open_128:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
@@ -1227,7 +1227,7 @@ aes128_gcm_open:
 
             addr_stack @a0, frame.ctx
             a1 = mem64[p_s + AesGcmParams.key]
-            invoke aes128_init
+            invoke init_128
 
             addr_stack @a0, frame.ctx
             a1 = p_s
@@ -1248,9 +1248,9 @@ aes128_gcm_open:
         ret
     end
 
-// ---- NIST SP 800-38D: aes256_gcm_seal(params: *const AesGcmParams): bool ----
+// ---- NIST SP 800-38D: seal_256(params: *const AesGcmParams): bool ----
 align 4
-aes256_gcm_seal:
+seal_256:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
@@ -1260,7 +1260,7 @@ aes256_gcm_seal:
 
             addr_stack @a0, frame.ctx
             a1 = mem64[p_s + AesGcmParams.key]
-            invoke aes256_init
+            invoke init_256
 
             addr_stack @a0, frame.ctx
             a1 = p_s
@@ -1281,9 +1281,9 @@ aes256_gcm_seal:
         ret
     end
 
-// ---- NIST SP 800-38D: aes256_gcm_open(params: *const AesGcmParams): bool ----
+// ---- NIST SP 800-38D: open_256(params: *const AesGcmParams): bool ----
 align 4
-aes256_gcm_open:
+open_256:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0
@@ -1293,7 +1293,7 @@ aes256_gcm_open:
 
             addr_stack @a0, frame.ctx
             a1 = mem64[p_s + AesGcmParams.key]
-            invoke aes256_init
+            invoke init_256
 
             addr_stack @a0, frame.ctx
             a1 = p_s

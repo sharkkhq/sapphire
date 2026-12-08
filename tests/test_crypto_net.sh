@@ -88,16 +88,16 @@ if_arch x86
     export k_parse_resp
     export k_dns_q
     export k_dns_p
-    k_sha256:     jmp sha.sha256_hash
-    k_hmac:       jmp sha.hmac_sha256
-    k_b2b:        jmp b2b.blake2b_hash
-    k_b3:         jmp blake3.blake3_hash
-    k_a2:         jmp a2.argon2_hash
-    k_parse_req:  jmp http.http_parse_request
-    k_build_resp: jmp http.http_build_response
-    k_parse_resp: jmp http.http_parse_response
-    k_dns_q:      jmp dns.dns_build_query_a
-    k_dns_p:      jmp dns.dns_parse_response_a
+    k_sha256:     jmp sha.hash
+    k_hmac:       jmp sha.hmac
+    k_b2b:        jmp b2b.hash
+    k_b3:         jmp blake3.hash
+    k_a2:         jmp a2.hash
+    k_parse_req:  jmp http.parse_request
+    k_build_resp: jmp http.build_response
+    k_parse_resp: jmp http.parse_response
+    k_dns_q:      jmp dns.build_query_a
+    k_dns_p:      jmp dns.parse_response_a
 elseif_arch aarch64
     export k_sha256
     export k_hmac
@@ -109,16 +109,16 @@ elseif_arch aarch64
     export k_parse_resp
     export k_dns_q
     export k_dns_p
-    k_sha256:     b sha.sha256_hash
-    k_hmac:       b sha.hmac_sha256
-    k_b2b:        b b2b.blake2b_hash
-    k_b3:         b blake3.blake3_hash
-    k_a2:         b a2.argon2_hash
-    k_parse_req:  b http.http_parse_request
-    k_build_resp: b http.http_build_response
-    k_parse_resp: b http.http_parse_response
-    k_dns_q:      b dns.dns_build_query_a
-    k_dns_p:      b dns.dns_parse_response_a
+    k_sha256:     b sha.hash
+    k_hmac:       b sha.hmac
+    k_b2b:        b b2b.hash
+    k_b3:         b blake3.hash
+    k_a2:         b a2.hash
+    k_parse_req:  b http.parse_request
+    k_build_resp: b http.build_response
+    k_parse_resp: b http.parse_response
+    k_dns_q:      b dns.build_query_a
+    k_dns_p:      b dns.parse_response_a
 end
 emit mem.text
 emit linux.text

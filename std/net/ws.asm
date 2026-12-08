@@ -66,8 +66,8 @@ contract ws_sha1_hash
     stack_net 0
 end
 
-// hydro: function ws_accept_key(client_key: *const u8, key_len: usize, out28: *u8, out_cap: usize): (usize, bool)
-contract ws_accept_key
+// hydro: function accept_key(client_key: *const u8, key_len: usize, out28: *u8, out_cap: usize): (usize, bool)
+contract accept_key
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -75,8 +75,8 @@ contract ws_accept_key
     stack_net 0
 end
 
-// hydro: function ws_decode_header(buf: *const u8, len: usize, out: *WsFrame): i64
-contract ws_decode_header
+// hydro: function decode_header(buf: *const u8, len: usize, out: *WsFrame): i64
+contract decode_header
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -84,8 +84,8 @@ contract ws_decode_header
     stack_net 0
 end
 
-// hydro: function ws_unmask(buf: *u8, len: usize, mask_key_le: u32)
-contract ws_unmask
+// hydro: function unmask(buf: *u8, len: usize, mask_key_le: u32)
+contract unmask
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -93,8 +93,8 @@ contract ws_unmask
     stack_net 0
 end
 
-// hydro: function ws_encode_frame(fin_op_flags: u32, mask_key: u32, payload: *const u8, payload_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
-contract ws_encode_frame
+// hydro: function encode_frame(fin_op_flags: u32, mask_key: u32, payload: *const u8, payload_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+contract encode_frame
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -412,7 +412,7 @@ ws_sha1_hash:
 // RFC 6455 §1.3 Sec-WebSocket-Accept key derivation:
 // Base64(SHA-1(client_key || "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) -> 28 bytes.
 // Returns (28, 1) on success or (0, 0) on invalid capacity or key_len > 220.
-ws_accept_key:
+accept_key:
     do
         let key_in @ abi.arg0, klen_in @ abi.arg1, out_in @ abi.arg2, cap_in @ abi.arg3
         let out_p @ abi.s0, out_c @ abi.s1, cbuf @ abi.s2, dig @ abi.s3, klen @ abi.s4
@@ -476,7 +476,7 @@ ws_accept_key:
 
 // Parse RFC 6455 §5.2 frame header & verify full frame (header + payload) is present in buf[0..len).
 // Returns WS_OK (0), WS_INCOMPLETE (1), or WS_ERR (-1).
-ws_decode_header:
+decode_header:
     do
         let buf_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
         let buf @ abi.s0, len @ abi.s1, out @ abi.s2
@@ -656,7 +656,7 @@ ws_decode_header:
     end
 
 // In-place RFC 6455 masking/unmasking: buf[i] ^= mask_key_le[i & 3].
-ws_unmask:
+unmask:
     do
         let buf @ abi.arg0, len @ abi.arg1, mkey @ abi.arg2
         let idx @ abi.arg3, b @ abi.arg4
@@ -684,7 +684,7 @@ ws_unmask:
 // Build complete RFC 6455 frame into dst[0..dst_cap).
 // fin_op_flags: bits 0..3 = opcode, bit 7 (WS_FIN=0x80) = FIN, bit 8 (WS_MASK=0x100) = mask with mask_key.
 // Returns (total_written, 1) on success or (0, 0) on insufficient capacity.
-ws_encode_frame:
+encode_frame:
     do
         let flg_in @ abi.arg0, mkey_in @ abi.arg1, pay_in @ abi.arg2
         let plen_in @ abi.arg3, dst_in @ abi.arg4, cap_in @ abi.arg5

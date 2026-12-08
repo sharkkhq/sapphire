@@ -35,7 +35,7 @@ _start:
         mov x1, 0
         add x2, sp, frame.h_empty
         mov x3, 32
-        bl blake3.blake3_hash
+        bl blake3.hash
         ldr w9, [sp, frame.h_empty + 0]
         movz w10, 0x13af
         movk w10, 0xb949, lsl 16
@@ -47,7 +47,7 @@ _start:
         mov x1, 128
         add x2, sp, frame.h_orig
         mov x3, 32
-        bl blake3.blake3_hash
+        bl blake3.hash
 
         // 3. Allocate 16 KiB scratch via Darwin mmap & LZ4 compress 128B payload (< 128B!)
         mov x0, 0
@@ -66,7 +66,7 @@ _start:
         add x2, sp, frame.comp
         mov x3, 256
         mov x4, x26
-        bl lz4.lz4_compress
+        bl lz4.compress
         cmp x1, 1
         b.ne .fail
         mov x19, x0                     // x19 = comp_len
@@ -76,42 +76,42 @@ _start:
         // 4. Real X25519 ECDH Key Exchange (Alice <-> Bob) + Ed25519 Identity Signature from XNU Fortuna CSPRNG!
         add x0, sp, frame.sk_a
         mov x1, 32
-        bl rng.random_fill
+        bl rng.fill_bytes
         cbnz x0, .fail
         add x0, sp, frame.sk_b
         mov x1, 32
-        bl rng.random_fill
+        bl rng.fill_bytes
         cbnz x0, .fail
         add x0, sp, frame.ed_seed
         mov x1, 32
-        bl rng.random_fill
+        bl rng.fill_bytes
         cbnz x0, .fail
         add x0, sp, frame.nonce
         mov x1, 12
-        bl rng.random_fill
+        bl rng.fill_bytes
         cbnz x0, .fail
 
         // X25519 keygen & ECDH shared secret: ss_a == ss_b
         add x0, sp, frame.pk_a
         add x1, sp, frame.sk_a
-        bl x25519.x25519_base
+        bl x25519.pubkey
         cmp x0, 1
         b.ne .fail
         add x0, sp, frame.pk_b
         add x1, sp, frame.sk_b
-        bl x25519.x25519_base
+        bl x25519.pubkey
         cmp x0, 1
         b.ne .fail
         add x0, sp, frame.ss_a
         add x1, sp, frame.sk_a
         add x2, sp, frame.pk_b
-        bl x25519.x25519_scalarmult
+        bl x25519.shared_secret
         cmp x0, 1
         b.ne .fail
         add x0, sp, frame.ss_b
         add x1, sp, frame.sk_b
         add x2, sp, frame.pk_a
-        bl x25519.x25519_scalarmult
+        bl x25519.shared_secret
         cmp x0, 1
         b.ne .fail
         // Verify Alice & Bob derived the exact same 32-byte X25519 ECDH secret!
@@ -130,18 +130,18 @@ _start:
         // Ed25519 keygen + sign(pk_a) + verify + tamper rejection!
         add x0, sp, frame.ed_pub
         add x1, sp, frame.ed_seed
-        bl ed25519.ed25519_pubkey
+        bl ed25519.pubkey
         add x0, sp, frame.ed_sig
         add x1, sp, frame.pk_a
         mov x2, 32
         add x3, sp, frame.ed_seed
         add x4, sp, frame.ed_pub
-        bl ed25519.ed25519_sign
+        bl ed25519.sign
         add x0, sp, frame.ed_sig
         add x1, sp, frame.pk_a
         mov x2, 32
         add x3, sp, frame.ed_pub
-        bl ed25519.ed25519_verify
+        bl ed25519.verify
         cmp x0, 1
         b.ne .fail
         // Tamper 1 bit in Ed25519 sig -> MUST reject!
@@ -152,7 +152,7 @@ _start:
         add x1, sp, frame.pk_a
         mov x2, 32
         add x3, sp, frame.ed_pub
-        bl ed25519.ed25519_verify
+        bl ed25519.verify
         cbnz x0, .fail
 
         // 5. Seal compressed payload with ChaCha20-Poly1305 AEAD keyed by Alice's X25519 ECDH secret (ss_a)
@@ -172,7 +172,7 @@ _start:
         add x9, sp, frame.tag
         str x9, [sp, frame.ap + aead.AeadParams.tag]
         add x0, sp, frame.ap
-        bl aead.aead_seal
+        bl aead.seal
         cmp x0, 1
         b.ne .fail
 
@@ -327,7 +327,7 @@ _start:
         add x9, sp, frame.rtag
         str x9, [sp, frame.ap + aead.AeadParams.tag]
         add x0, sp, frame.ap
-        bl aead.aead_open
+        bl aead.open
         cmp x0, 1
         b.ne .fail
 
@@ -336,7 +336,7 @@ _start:
         mov x1, x19
         add x2, sp, frame.dec
         mov x3, 256
-        bl lz4.lz4_decompress
+        bl lz4.decompress
         cmp x1, 1
         b.ne .fail
         cmp x0, 128
@@ -347,14 +347,14 @@ _start:
         eor w9, w9, 1
         strb w9, [sp, frame.rtag]
         add x0, sp, frame.ap
-        bl aead.aead_open
+        bl aead.open
         cbnz x0, .fail
 
         add x0, sp, frame.dec
         mov x1, 128
         add x2, sp, frame.h_dec
         mov x3, 32
-        bl blake3.blake3_hash
+        bl blake3.hash
 
         add x9, sp, frame.h_orig
         add x10, sp, frame.h_dec

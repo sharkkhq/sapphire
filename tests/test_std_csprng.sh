@@ -246,9 +246,9 @@ _start:
             // ---- 1. Deterministic KAT + Forward Secrecy (Key Erasure) ----
             a0 = rng_p
             addr.near @a1, test_seed
-            invoke csprng.csprng_init
+            invoke csprng.init
 
-            // Run csprng_fill for lengths: 0, 1, 16, 32, 33, 100, 256
+            // Run fill for lengths: 0, 1, 16, 32, 33, 100, 256
             idx = 0
             while idx <u 7 do
                 addr.near @t0, fill_lens
@@ -270,11 +270,11 @@ _start:
                 a2 = 272
                 invoke mem_fill
 
-                // Call csprng_fill(rng, fill_buf, cur_len)
+                // Call fill(rng, fill_buf, cur_len)
                 a0 = rng_p
                 addr.near @a1, fill_buf
                 a2 = cur_len
-                invoke csprng.csprng_fill
+                invoke csprng.fill_bytes
 
                 // Verify pre-guard untouched
                 addr.near @a0, guard_pre
@@ -322,20 +322,20 @@ _start:
                 idx += 1
             end
 
-            // ---- 2. csprng_u64 ----
+            // ---- 2. u64 ----
             a0 = rng_p
-            invoke csprng.csprng_u64
+            invoke csprng.u64
             mem64[stack + frame.u64_tmp] = rv
             a0 = 1
             addr_stack @a1, frame.u64_tmp
             a2 = 8
             invoke write_all
 
-            // ---- 3. csprng_reseed + 64-byte fill ----
+            // ---- 3. reseed + 64-byte fill ----
             a0 = rng_p
             addr.near @a1, reseed_ent
             a2 = 19
-            invoke csprng.csprng_reseed
+            invoke csprng.reseed
 
             a0 = 1
             a1 = rng_p
@@ -345,18 +345,18 @@ _start:
             a0 = rng_p
             addr.near @a1, fill_buf
             a2 = 64
-            invoke csprng.csprng_fill
+            invoke csprng.fill_bytes
 
             a0 = 1
             addr.near @a1, fill_buf
             a2 = 64
             invoke write_all
 
-            // ---- 4. csprng_u64_range edge cases & large bound ----
+            // ---- 4. u64_range edge cases & large bound ----
             // bound = 0 -> must return 0
             a0 = rng_p
             a1 = 0
-            invoke csprng.csprng_u64_range
+            invoke csprng.u64_range
             if rv ~= 0 then
                 a0 = 20
                 invoke exit_code
@@ -370,7 +370,7 @@ _start:
             // bound = 1 -> must return 0
             a0 = rng_p
             a1 = 1
-            invoke csprng.csprng_u64_range
+            invoke csprng.u64_range
             if rv ~= 0 then
                 a0 = 21
                 invoke exit_code
@@ -387,7 +387,7 @@ _start:
                 a0 = rng_p
                 addr.near @t0, big_bound
                 a1 = mem64[t0]
-                invoke csprng.csprng_u64_range
+                invoke csprng.u64_range
                 addr.near @t0, big_bound
                 t1 = mem64[t0]
                 if rv >=u t1 then
@@ -406,13 +406,13 @@ _start:
             a0 = rng_p
             addr.near @a1, stat_buf
             a2 = 4096
-            invoke csprng.csprng_fill
+            invoke csprng.fill_bytes
             a0 = 1
             addr.near @a1, stat_buf
             a2 = 4096
             invoke write_all
 
-            // ---- 6. Uniformity: 1000 x csprng_u64_range(rng, 10) ----
+            // ---- 6. Uniformity: 1000 x u64_range(rng, 10) ----
             addr.near @a0, buckets
             a1 = 0
             a2 = 80
@@ -422,7 +422,7 @@ _start:
             while cnt <u 1000 do
                 a0 = rng_p
                 a1 = 10
-                invoke csprng.csprng_u64_range
+                invoke csprng.u64_range
                 if rv >=u 10 then
                     a0 = 23
                     invoke exit_code
@@ -454,7 +454,7 @@ _start:
             invoke write_all
 
             // ---- 7. Hardware TRNG (Zero OS Syscalls, Fail-Closed) ----
-            invoke csprng.csprng_hw_has_rng
+            invoke csprng.has_hw_rng
             has_hw = rv
             if has_hw >u 1 then
                 a0 = 30
@@ -479,7 +479,7 @@ _start:
 
                 addr.near @a0, hw_buf64
                 a1 = 64
-                invoke csprng.csprng_hw_entropy
+                invoke csprng.hw_entropy
                 if rv ~= 1 then
                     a0 = 31
                     invoke exit_code
@@ -496,14 +496,14 @@ _start:
                 // Two consecutive 32-byte reads -> both succeed and differ
                 addr.near @a0, hw_a32
                 a1 = 32
-                invoke csprng.csprng_hw_entropy
+                invoke csprng.hw_entropy
                 if rv ~= 1 then
                     a0 = 33
                     invoke exit_code
                 end
                 addr.near @a0, hw_b32
                 a1 = 32
-                invoke csprng.csprng_hw_entropy
+                invoke csprng.hw_entropy
                 if rv ~= 1 then
                     a0 = 34
                     invoke exit_code
@@ -529,7 +529,7 @@ _start:
 
                 addr.near @a0, fill_buf
                 a1 = 19
-                invoke csprng.csprng_hw_entropy
+                invoke csprng.hw_entropy
                 if rv ~= 1 then
                     a0 = 36
                     invoke exit_code
@@ -552,9 +552,9 @@ _start:
                     invoke exit_code
                 end
 
-                // csprng_init_hw -> returns 1 and produces non-zero bytes
+                // init_hw -> returns 1 and produces non-zero bytes
                 a0 = rng_p
-                invoke csprng.csprng_init_hw
+                invoke csprng.init_hw
                 if rv ~= 1 then
                     a0 = 39
                     invoke exit_code
@@ -562,7 +562,7 @@ _start:
                 a0 = rng_p
                 addr.near @a1, hw_a32
                 a2 = 32
-                invoke csprng.csprng_fill
+                invoke csprng.fill_bytes
                 addr.near @a0, hw_a32
                 a1 = 0
                 a2 = 32
@@ -575,13 +575,13 @@ _start:
                 // Fail-closed: if hardware RNG unavailable, must return 0 cleanly
                 addr.near @a0, hw_buf64
                 a1 = 64
-                invoke csprng.csprng_hw_entropy
+                invoke csprng.hw_entropy
                 if rv ~= 0 then
                     a0 = 41
                     invoke exit_code
                 end
                 a0 = rng_p
-                invoke csprng.csprng_init_hw
+                invoke csprng.init_hw
                 if rv ~= 0 then
                     a0 = 42
                     invoke exit_code
@@ -769,14 +769,14 @@ distinct = len(set(stat_bytes))
 assert 0.47 <= ratio <= 0.53, f"Hamming weight out of range: {ones}/{total_bits} ({ratio:.4f})"
 assert distinct >= 245, f"Too few distinct byte values: {distinct}/256"
 
-# Uniformity on 1000 x csprng_u64_range(10)
+# Uniformity on 1000 x u64_range(10)
 counts = [samples.count(i) for i in range(10)]
 assert all(0 <= s < 10 for s in samples)
 assert all(50 <= c <= 160 for c in counts), f"Skewed bucket counts: {counts}"
 
 print(f"PASS: Python reference KAT exact match ({len(actual)} bytes)")
 print(f"PASS: 4096B stats: Hamming weight={ones}/{total_bits} ({ratio*100:.2f}%), distinct bytes={distinct}/256")
-print(f"PASS: 1000x csprng_u64_range(10) buckets={counts}")
+print(f"PASS: 1000x u64_range(10) buckets={counts}")
 PYEOF
 
 echo "ALL TESTS PASSED!"

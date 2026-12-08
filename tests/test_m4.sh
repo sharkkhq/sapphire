@@ -287,7 +287,7 @@ _start:
         // 2. Castagnoli CRC32C("123456789") == 0xe3069283
         adr x0, s_129
         mov x1, 9
-        bl crc.crc32c_hash
+        bl crc.hash
         movz w10, 0x9283
         movk w10, 0xe306, lsl 16
         cmp w0, w10
@@ -333,17 +333,17 @@ _start:
         // 4. std/crypto/random_darwin: 512B multi-chunk getentropy(2) + 2 distinct random_u64 calls
         add x0, sp, frame.rand_buf
         mov x1, 512
-        bl rng.random_fill
+        bl rng.fill_bytes
         cbnz x0, .fail
         ldr x9, [sp, frame.rand_buf + 0]
         ldr x10, [sp, frame.rand_buf + 504]
         cmp x9, x10
         b.eq .fail
-        bl rng.random_u64
+        bl rng.u64
         cmp x1, 1
         b.ne .fail
         mov x19, x0
-        bl rng.random_u64
+        bl rng.u64
         cmp x1, 1
         b.ne .fail
         cmp x0, x19

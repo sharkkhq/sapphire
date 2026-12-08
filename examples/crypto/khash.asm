@@ -198,7 +198,7 @@ _start:
     mov rdi, r13
     mov rsi, r14
     lea rdx, [rel g_digest]
-    call sha.sha256_hash
+    call sha.hash
     lea rdi, [rel g_digest]
     mov esi, 32
     call write_hex
@@ -211,7 +211,7 @@ _start:
     mov rsi, r14
     lea rdx, [rel g_digest]
     mov ecx, 32
-    call b2b.blake2b_hash
+    call b2b.hash
     lea rdi, [rel g_digest]
     mov esi, 32
     call write_hex
@@ -224,7 +224,7 @@ _start:
     mov rsi, r14
     lea rdx, [rel g_digest]
     mov ecx, 32
-    call blake3.blake3_hash
+    call blake3.hash
     lea rdi, [rel g_digest]
     mov esi, 32
     call write_hex
@@ -260,7 +260,7 @@ _start:
     lea rdi, [rel g_a2p]
     mov rsi, r15
     mov edx, 65536
-    call a2.argon2_hash
+    call a2.hash
 
     lea rdi, [rel s_a2]
     call write_cstr
@@ -308,7 +308,7 @@ _start:
     call now_ns
     mov r12, rax
     lea rdi, [rel g_sha]
-    call sha.sha256_init
+    call sha.init
     xor ebx, ebx
 .b_sha:
     lea rdi, [rel g_sha]
@@ -316,17 +316,17 @@ _start:
     mov edx, BENCH_BUF_B
     cmp dword [rel g_has_shani], 0
     je .b_sha_sc
-    call sha.sha256_update_shani        // advise:ignore cpu-feature-mismatch
+    call sha.update_shani        // advise:ignore cpu-feature-mismatch
     jmp .b_sha_nx
 .b_sha_sc:
-    call sha.sha256_update
+    call sha.update
 .b_sha_nx:
     add ebx, 1
     cmp ebx, BENCH_ITERS
     jb .b_sha
     lea rdi, [rel g_sha]
     lea rsi, [rel g_digest]
-    call sha.sha256_final
+    call sha.finish
     call now_ns
     sub rax, r12
     mov r13, rax
@@ -353,7 +353,7 @@ _start:
     mov esi, 64
     xor edx, edx
     xor ecx, ecx
-    call b2b.blake2b_init
+    call b2b.init
     xor ebx, ebx
 .b_b2b:
     lea rdi, [rel g_b2b]
@@ -361,10 +361,10 @@ _start:
     mov edx, BENCH_BUF_B
     cmp dword [rel g_has_avx2], 0
     je .b_b2b_sc
-    call b2b.blake2b_update_avx2        // advise:ignore cpu-feature-mismatch
+    call b2b.update_avx2        // advise:ignore cpu-feature-mismatch
     jmp .b_b2b_nx
 .b_b2b_sc:
-    call b2b.blake2b_update
+    call b2b.update
 .b_b2b_nx:
     add ebx, 1
     cmp ebx, BENCH_ITERS
@@ -373,10 +373,10 @@ _start:
     lea rsi, [rel g_digest]
     cmp dword [rel g_has_avx2], 0
     je .b_b2b_fsc
-    call b2b.blake2b_final_avx2         // advise:ignore cpu-feature-mismatch
+    call b2b.finish_avx2         // advise:ignore cpu-feature-mismatch
     jmp .b_b2b_fd
 .b_b2b_fsc:
-    call b2b.blake2b_final
+    call b2b.finish
 .b_b2b_fd:
     call now_ns
     sub rax, r12
@@ -401,7 +401,7 @@ _start:
     call now_ns
     mov r12, rax
     lea rdi, [rel g_b3]
-    call blake3.blake3_init
+    call blake3.init
     xor ebx, ebx
 .b_b3:
     lea rdi, [rel g_b3]
@@ -409,10 +409,10 @@ _start:
     mov edx, BENCH_BUF_B
     cmp dword [rel g_has_avx2], 0
     je .b_b3_sc
-    call blake3.blake3_update_avx2      // advise:ignore cpu-feature-mismatch
+    call blake3.update_avx2      // advise:ignore cpu-feature-mismatch
     jmp .b_b3_nx
 .b_b3_sc:
-    call blake3.blake3_update
+    call blake3.update
 .b_b3_nx:
     add ebx, 1
     cmp ebx, BENCH_ITERS
@@ -420,7 +420,7 @@ _start:
     lea rdi, [rel g_b3]
     lea rsi, [rel g_digest]
     mov edx, 32
-    call blake3.blake3_final
+    call blake3.finish
     call now_ns
     sub rax, r12
     mov r13, rax
@@ -465,10 +465,10 @@ _start:
     mov edx, ARGON_WORK_B
     cmp dword [rel g_has_avx2], 0
     je .b_a2_sc
-    call a2.argon2_hash_avx2            // advise:ignore cpu-feature-mismatch
+    call a2.hash_avx2            // advise:ignore cpu-feature-mismatch
     jmp .b_a2_dn
 .b_a2_sc:
-    call a2.argon2_hash
+    call a2.hash
 .b_a2_dn:
     call now_ns
     sub rax, r12

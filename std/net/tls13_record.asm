@@ -77,8 +77,8 @@ assert Tls13KeySched.s_ap_secret == 192
 // Contracts & Hydro Typed Signatures
 // ============================================================================
 
-// hydro: function tls13_hkdf_expand_label(secret32: *const u8, label_cstr: *const u8, ctx: *const u8, ctx_len: usize, out: *u8, out_len: usize): bool
-contract tls13_hkdf_expand_label
+// hydro: function hkdf_expand_label(secret32: *const u8, label_cstr: *const u8, ctx: *const u8, ctx_len: usize, out: *u8, out_len: usize): bool
+contract hkdf_expand_label
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -86,8 +86,8 @@ contract tls13_hkdf_expand_label
     stack_net 0
 end
 
-// hydro: function tls13_derive_secret(secret32: *const u8, label_cstr: *const u8, transcript_hash32: *const u8, out32: *u8): bool
-contract tls13_derive_secret
+// hydro: function derive_secret(secret32: *const u8, label_cstr: *const u8, transcript_hash32: *const u8, out32: *u8): bool
+contract derive_secret
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -95,8 +95,8 @@ contract tls13_derive_secret
     stack_net 0
 end
 
-// hydro: function tls13_ks_init(ks: *Tls13KeySched)
-contract tls13_ks_init
+// hydro: function key_schedule_init(ks: *Tls13KeySched)
+contract key_schedule_init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile_gp, flags
@@ -104,8 +104,8 @@ contract tls13_ks_init
     stack_net 0
 end
 
-// hydro: function tls13_ks_derive_handshake(ks: *Tls13KeySched, shared_secret: *const u8, shared_len: usize, sh_transcript_hash32: *const u8): bool
-contract tls13_ks_derive_handshake
+// hydro: function derive_handshake(ks: *Tls13KeySched, shared_secret: *const u8, shared_len: usize, sh_transcript_hash32: *const u8): bool
+contract derive_handshake
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -113,8 +113,8 @@ contract tls13_ks_derive_handshake
     stack_net 0
 end
 
-// hydro: function tls13_ks_derive_master(ks: *Tls13KeySched, sf_transcript_hash32: *const u8): bool
-contract tls13_ks_derive_master
+// hydro: function derive_master(ks: *Tls13KeySched, sf_transcript_hash32: *const u8): bool
+contract derive_master
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -122,8 +122,8 @@ contract tls13_ks_derive_master
     stack_net 0
 end
 
-// hydro: function tls13_finished_verify_data(base_secret32: *const u8, transcript_hash32: *const u8, out32: *u8): bool
-contract tls13_finished_verify_data
+// hydro: function finished_verify_data(base_secret32: *const u8, transcript_hash32: *const u8, out32: *u8): bool
+contract finished_verify_data
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -131,8 +131,8 @@ contract tls13_finished_verify_data
     stack_net 0
 end
 
-// hydro: function tls13_traffic_init(tr: *Tls13Traffic, cipher: u32, secret32: *const u8): bool
-contract tls13_traffic_init
+// hydro: function traffic_init(tr: *Tls13Traffic, cipher: u32, secret32: *const u8): bool
+contract traffic_init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -140,8 +140,8 @@ contract tls13_traffic_init
     stack_net 0
 end
 
-// hydro: function tls13_traffic_update_key(tr: *Tls13Traffic): bool
-contract tls13_traffic_update_key
+// hydro: function traffic_update_key(tr: *Tls13Traffic): bool
+contract traffic_update_key
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -157,8 +157,8 @@ contract tls13_build_nonce
     stack_net 0
 end
 
-// hydro: function tls13_record_seal(tr: *Tls13Traffic, inner_type: u32, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
-contract tls13_record_seal
+// hydro: function seal(tr: *Tls13Traffic, inner_type: u32, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
+contract seal
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -166,8 +166,8 @@ contract tls13_record_seal
     stack_net 0
 end
 
-// hydro: function tls13_record_open(tr: *Tls13Traffic, rec: *const u8, rec_len: usize, pt_out: *u8, pt_cap: usize, inner_type_out: *u8): (usize, bool)
-contract tls13_record_open
+// hydro: function open(tr: *Tls13Traffic, rec: *const u8, rec_len: usize, pt_out: *u8, pt_cap: usize, inner_type_out: *u8): (usize, bool)
+contract open
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -226,11 +226,11 @@ end
 // ============================================================================
 region text, align=16
 
-// ---- RFC 8446 §7.1: tls13_hkdf_expand_label(secret32, label_cstr, ctx, ctx_len, out, out_len) -> bool ----
+// ---- RFC 8446 §7.1: hkdf_expand_label(secret32, label_cstr, ctx, ctx_len, out, out_len) -> bool ----
 // Builds HkdfLabel = be16(out_len) || u8(6 + strlen(label)) || "tls13 " || label || u8(ctx_len) || ctx
-// and invokes sha.hkdf_sha256_expand.
+// and invokes sha.hkdf_expand.
 align 4
-tls13_hkdf_expand_label:
+hkdf_expand_label:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -331,13 +331,13 @@ tls13_hkdf_expand_label:
                                 a4 += 1
                             end
 
-                            // Call sha.hkdf_sha256_expand(sec_s, info, a2, out_s, out_len_s)
+                            // Call sha.hkdf_expand(sec_s, info, a2, out_s, out_len_s)
                             a0 = sec_s
                             a1 = a3
                             // a2 already holds total_len
                             a3 = out_s
                             a4 = out_len_s
-                            invoke sha.hkdf_sha256_expand
+                            invoke sha.hkdf_expand
                         end
                     end
                 end
@@ -346,21 +346,21 @@ tls13_hkdf_expand_label:
         ret
     end
 
-// ---- RFC 8446 §7.1: tls13_derive_secret(secret32, label_cstr, transcript_hash32, out32) -> bool ----
+// ---- RFC 8446 §7.1: derive_secret(secret32, label_cstr, transcript_hash32, out32) -> bool ----
 align 4
-tls13_derive_secret:
+derive_secret:
     do
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         a4 = a3
         a3 = 32
         a5 = 32
-        tail_invoke tls13_hkdf_expand_label
+        tail_invoke hkdf_expand_label
     end
 
-// ---- RFC 8446 §7.1: tls13_ks_init(ks: *Tls13KeySched) ----
+// ---- RFC 8446 §7.1: key_schedule_init(ks: *Tls13KeySched) ----
 // Zeroes ks and sets early_secret = HKDF-Extract(0^32, 0^32).
 align 4
-tls13_ks_init:
+key_schedule_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
@@ -383,14 +383,14 @@ tls13_ks_init:
             a2 = a0
             a3 = 32
             a4 = ks_s
-            invoke sha.hkdf_sha256_extract
+            invoke sha.hkdf_extract
         end
         ret
     end
 
-// ---- RFC 8446 §7.1: tls13_ks_derive_handshake(ks, shared_secret, shared_len, sh_transcript_hash32) -> bool ----
+// ---- RFC 8446 §7.1: derive_handshake(ks, shared_secret, shared_len, sh_transcript_hash32) -> bool ----
 align 4
-tls13_ks_derive_handshake:
+derive_handshake:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
@@ -408,7 +408,7 @@ tls13_ks_derive_handshake:
             addr.near @a1, tls13_lbl_derived
             addr.near @a2, tls13_empty_sha256
             addr_stack @a3, frame.derived
-            invoke tls13_derive_secret
+            invoke derive_secret
 
             if rv ~= 0 then
                 // 2. hs_secret = HKDF-Extract(derived, shared_secret)
@@ -418,7 +418,7 @@ tls13_ks_derive_handshake:
                 a3 = ss_len_s
                 a4 = ks_s
                 a4 += Tls13KeySched.hs_secret
-                invoke sha.hkdf_sha256_extract
+                invoke sha.hkdf_extract
 
                 // 3. c_hs_secret = Derive-Secret(hs_secret, "c hs traffic", sh_hash)
                 a0 = ks_s
@@ -427,7 +427,7 @@ tls13_ks_derive_handshake:
                 a2 = sh_s
                 a3 = ks_s
                 a3 += Tls13KeySched.c_hs_secret
-                invoke tls13_derive_secret
+                invoke derive_secret
 
                 if rv ~= 0 then
                     // 4. s_hs_secret = Derive-Secret(hs_secret, "s hs traffic", sh_hash)
@@ -437,7 +437,7 @@ tls13_ks_derive_handshake:
                     a2 = sh_s
                     a3 = ks_s
                     a3 += Tls13KeySched.s_hs_secret
-                    invoke tls13_derive_secret
+                    invoke derive_secret
                     ok_s = rv
                 end
             end
@@ -454,9 +454,9 @@ tls13_ks_derive_handshake:
         ret
     end
 
-// ---- RFC 8446 §7.1: tls13_ks_derive_master(ks, sf_transcript_hash32) -> bool ----
+// ---- RFC 8446 §7.1: derive_master(ks, sf_transcript_hash32) -> bool ----
 align 4
-tls13_ks_derive_master:
+derive_master:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
@@ -473,7 +473,7 @@ tls13_ks_derive_master:
             addr.near @a1, tls13_lbl_derived
             addr.near @a2, tls13_empty_sha256
             addr_stack @a3, frame.derived
-            invoke tls13_derive_secret
+            invoke derive_secret
 
             if rv ~= 0 then
                 // 2. master_secret = HKDF-Extract(derived, 0^32)
@@ -483,7 +483,7 @@ tls13_ks_derive_master:
                 a3 = 32
                 a4 = ks_s
                 a4 += Tls13KeySched.master_secret
-                invoke sha.hkdf_sha256_extract
+                invoke sha.hkdf_extract
 
                 // 3. c_ap_secret = Derive-Secret(master_secret, "c ap traffic", sf_hash)
                 a0 = ks_s
@@ -492,7 +492,7 @@ tls13_ks_derive_master:
                 a2 = sf_s
                 a3 = ks_s
                 a3 += Tls13KeySched.c_ap_secret
-                invoke tls13_derive_secret
+                invoke derive_secret
 
                 if rv ~= 0 then
                     // 4. s_ap_secret = Derive-Secret(master_secret, "s ap traffic", sf_hash)
@@ -502,7 +502,7 @@ tls13_ks_derive_master:
                     a2 = sf_s
                     a3 = ks_s
                     a3 += Tls13KeySched.s_ap_secret
-                    invoke tls13_derive_secret
+                    invoke derive_secret
                     ok_s = rv
                 end
             end
@@ -519,9 +519,9 @@ tls13_ks_derive_master:
         ret
     end
 
-// ---- RFC 8446 §4.4.4: tls13_finished_verify_data(base_secret32, transcript_hash32, out32) -> bool ----
+// ---- RFC 8446 §4.4.4: finished_verify_data(base_secret32, transcript_hash32, out32) -> bool ----
 align 4
-tls13_finished_verify_data:
+finished_verify_data:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -539,7 +539,7 @@ tls13_finished_verify_data:
             a3 = 0
             addr_stack @a4, frame.fin_key
             a5 = 32
-            invoke tls13_hkdf_expand_label
+            invoke hkdf_expand_label
 
             if rv ~= 0 then
                 // verify_data = HMAC-SHA256(finished_key, transcript_hash32)
@@ -548,7 +548,7 @@ tls13_finished_verify_data:
                 a2 = hash_s
                 a3 = 32
                 a4 = out_s
-                invoke sha.hmac_sha256
+                invoke sha.hmac
                 ok_s = 1
             end
 
@@ -564,9 +564,9 @@ tls13_finished_verify_data:
         ret
     end
 
-// ---- RFC 8446 §7.3: tls13_traffic_init(tr: *Tls13Traffic, cipher: u32, secret32: *const u8) -> bool ----
+// ---- RFC 8446 §7.3: traffic_init(tr: *Tls13Traffic, cipher: u32, secret32: *const u8) -> bool ----
 align 4
-tls13_traffic_init:
+traffic_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -616,7 +616,7 @@ tls13_traffic_init:
                 a4 = tr_s
                 a4 += Tls13Traffic.key
                 a5 = klen_s
-                invoke tls13_hkdf_expand_label
+                invoke hkdf_expand_label
 
                 if rv ~= 0 then
                     // Derive iv = HKDF-Expand-Label(secret, "iv", "", 12)
@@ -628,7 +628,7 @@ tls13_traffic_init:
                     a4 = tr_s
                     a4 += Tls13Traffic.iv
                     a5 = 12
-                    invoke tls13_hkdf_expand_label
+                    invoke hkdf_expand_label
 
                     if rv ~= 0 then
                         mem32[tr_s + Tls13Traffic.cipher] = cipher_s:32
@@ -645,9 +645,9 @@ tls13_traffic_init:
         ret
     end
 
-// ---- RFC 8446 §7.2: tls13_traffic_update_key(tr: *Tls13Traffic) -> bool ----
+// ---- RFC 8446 §7.2: traffic_update_key(tr: *Tls13Traffic) -> bool ----
 align 4
-tls13_traffic_update_key:
+traffic_update_key:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -667,13 +667,13 @@ tls13_traffic_update_key:
                 a3 = 0
                 addr_stack @a4, frame.next_sec
                 a5 = 32
-                invoke tls13_hkdf_expand_label
+                invoke hkdf_expand_label
 
                 if rv ~= 0 then
                     a0 = tr_s
                     a1 = mem32[tr_s + Tls13Traffic.cipher]
                     addr_stack @a2, frame.next_sec
-                    invoke tls13_traffic_init
+                    invoke traffic_init
                     ok_s = rv
                 end
 
@@ -718,9 +718,9 @@ tls13_build_nonce:
         ret
     end
 
-// ---- RFC 8446 §5.2: tls13_record_seal(tr, inner_type, pt, pt_len, rec_out, rec_cap) -> (rec_len, ok) ----
+// ---- RFC 8446 §5.2: seal(tr, inner_type, pt, pt_len, rec_out, rec_cap) -> (rec_len, ok) ----
 align 4
-tls13_record_seal:
+seal:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -827,9 +827,9 @@ tls13_record_seal:
                                         a1 = mem32[tr_s + Tls13Traffic.cipher]
                                         t0 = TLS_AES_128_GCM_SHA256
                                         if a1 == t0 then
-                                            invoke aes.aes128_gcm_seal
+                                            invoke aes.seal_128
                                         else
-                                            invoke cc.aead_seal
+                                            invoke cc.seal
                                         end
 
                                         // Scrub nonce
@@ -862,9 +862,9 @@ tls13_record_seal:
         ret
     end
 
-// ---- RFC 8446 §5.2: tls13_record_open(tr, rec, rec_len, pt_out, pt_cap, inner_type_out) -> (pt_len, ok) ----
+// ---- RFC 8446 §5.2: open(tr, rec, rec_len, pt_out, pt_cap, inner_type_out) -> (pt_len, ok) ----
 align 4
-tls13_record_open:
+open:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -959,9 +959,9 @@ tls13_record_open:
                                                     a1 = mem32[tr_s + Tls13Traffic.cipher]
                                                     t0 = TLS_AES_128_GCM_SHA256
                                                     if a1 == t0 then
-                                                        invoke aes.aes128_gcm_open
+                                                        invoke aes.open_128
                                                     else
-                                                        invoke cc.aead_open
+                                                        invoke cc.open
                                                     end
 
                                                     // Scrub nonce

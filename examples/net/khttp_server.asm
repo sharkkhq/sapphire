@@ -334,10 +334,10 @@ handle_request:
         lea rdx, [rsp + frame.d_sha]
         cmp dword [rel g_has_shani], 0
         je .h_sha_sc
-        call sha.sha256_hash_shani      // advise:ignore cpu-feature-mismatch
+        call sha.hash_shani      // advise:ignore cpu-feature-mismatch
         jmp .h_b2b
     .h_sha_sc:
-        call sha.sha256_hash
+        call sha.hash
     .h_b2b:
         mov rdi, rbx
         mov rsi, r15
@@ -345,10 +345,10 @@ handle_request:
         mov ecx, 32
         cmp dword [rel g_has_avx2], 0
         je .h_b2b_sc
-        call b2b.blake2b_hash_avx2      // advise:ignore cpu-feature-mismatch
+        call b2b.hash_avx2      // advise:ignore cpu-feature-mismatch
         jmp .h_b3
     .h_b2b_sc:
-        call b2b.blake2b_hash
+        call b2b.hash
     .h_b3:
         mov rdi, rbx
         mov rsi, r15
@@ -356,10 +356,10 @@ handle_request:
         mov ecx, 32
         cmp dword [rel g_has_avx2], 0
         je .h_b3_sc
-        call blake3.blake3_hash_avx2    // advise:ignore cpu-feature-mismatch
+        call blake3.hash_avx2    // advise:ignore cpu-feature-mismatch
         jmp .h_json
     .h_b3_sc:
-        call blake3.blake3_hash
+        call blake3.hash
     .h_json:
 
         // Build JSON response
@@ -423,10 +423,10 @@ handle_request:
         mov edx, ARGON_MEM_B
         cmp dword [rel g_has_avx2], 0
         je .a2_sc
-        call a2.argon2_hash_avx2        // advise:ignore cpu-feature-mismatch
+        call a2.hash_avx2        // advise:ignore cpu-feature-mismatch
         jmp .a2_json
     .a2_sc:
-        call a2.argon2_hash
+        call a2.hash
     .a2_json:
 
         lea rdi, [rel g_body_buf]
@@ -447,7 +447,7 @@ handle_request:
         lea rdi, [rel g_resp_buf]
         mov esi, RESP_BUF_CAP
         lea rcx, [rel s_ct_json]
-        call http.http_build_response
+        call http.build_response
         test rax, rax
         js .ret
         mov r15, rax
@@ -638,7 +638,7 @@ _start:
     lea rdi, [rbp + 16]
     mov esi, [rbp + 4]
     lea rdx, [rel g_req]
-    call http.http_parse_request
+    call http.parse_request
     cmp eax, http.HTTP_INCOMPLETE
     je .ev_next
     cmp eax, http.HTTP_OK

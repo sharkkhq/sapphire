@@ -288,12 +288,12 @@ _start:
             // ================================================================
             a0 = ctx_ptr
             addr.near @a1, fips_k128
-            invoke aes.aes128_init
+            invoke aes.init_128
 
             a0 = ctx_ptr
             addr.near @a1, fips_pt
             addr.near @a2, out_buf
-            invoke aes.aes_encrypt_block
+            invoke aes.encrypt_block
 
             addr.near @a0, out_buf
             addr.near @a1, fips_c1_exp
@@ -312,7 +312,7 @@ _start:
             a0 = ctx_ptr
             addr.near @a1, out_buf
             addr.near @a2, out_buf
-            invoke aes.aes_encrypt_block
+            invoke aes.encrypt_block
             addr.near @a0, out_buf
             addr.near @a1, fips_c1_exp
             a2 = 16
@@ -327,12 +327,12 @@ _start:
             // ================================================================
             a0 = ctx_ptr
             addr.near @a1, fips_k256
-            invoke aes.aes256_init
+            invoke aes.init_256
 
             a0 = ctx_ptr
             addr.near @a1, fips_pt
             addr.near @a2, out_buf
-            invoke aes.aes_encrypt_block
+            invoke aes.encrypt_block
 
             addr.near @a0, out_buf
             addr.near @a1, fips_c3_exp
@@ -350,7 +350,7 @@ _start:
             a0 = ctx_ptr
             addr.near @a1, out_buf
             addr.near @a2, out_buf
-            invoke aes.aes_encrypt_block
+            invoke aes.encrypt_block
             addr.near @a0, out_buf
             addr.near @a1, fips_c3_exp
             a2 = 16
@@ -379,7 +379,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.tag] = t0
 
             a0 = ap_ptr
-            invoke aes.aes128_gcm_seal
+            invoke aes.seal_128
             if rv ~= 1 then
                 a0 = 5
                 invoke exit_code
@@ -393,7 +393,7 @@ _start:
                 invoke exit_code
             end
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 1 then
                 a0 = 7
                 invoke exit_code
@@ -418,7 +418,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.tag] = t0
 
             a0 = ap_ptr
-            invoke aes.aes128_gcm_seal
+            invoke aes.seal_128
             if rv ~= 1 then
                 a0 = 8
                 invoke exit_code
@@ -444,7 +444,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 1 then
                 a0 = 11
                 invoke exit_code
@@ -479,7 +479,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.tag] = t0
 
             a0 = ap_ptr
-            invoke aes.aes128_gcm_seal
+            invoke aes.seal_128
             if rv ~= 1 then
                 a0 = 13
                 invoke exit_code
@@ -505,7 +505,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 1 then
                 a0 = 16
                 invoke exit_code
@@ -541,7 +541,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.tag] = t0
 
             a0 = ap_ptr
-            invoke aes.aes128_gcm_seal
+            invoke aes.seal_128
             if rv ~= 1 then
                 a0 = 18
                 invoke exit_code
@@ -572,7 +572,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.src] = t0
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes128_gcm_seal
+            invoke aes.seal_128
             if rv ~= 1 then
                 a0 = 21
                 invoke exit_code
@@ -586,7 +586,7 @@ _start:
                 invoke exit_code
             end
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 1 then
                 a0 = 23
                 invoke exit_code
@@ -617,7 +617,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 0 then
                 a0 = 25
                 invoke exit_code
@@ -652,7 +652,7 @@ _start:
             addr.near @t0, aad_mut
             mem64[ap_ptr + aes.AesGcmParams.aad] = t0
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 0 then
                 a0 = 27
                 invoke exit_code
@@ -679,7 +679,7 @@ _start:
             a2 = 60
             invoke mem_fill
             a0 = ap_ptr
-            invoke aes.aes128_gcm_open
+            invoke aes.open_128
             if rv ~= 0 then
                 a0 = 29
                 invoke exit_code
@@ -712,7 +712,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.tag] = t0
 
             a0 = ap_ptr
-            invoke aes.aes256_gcm_seal
+            invoke aes.seal_256
             if rv ~= 1 then
                 a0 = 31
                 invoke exit_code
@@ -726,7 +726,7 @@ _start:
                 invoke exit_code
             end
             a0 = ap_ptr
-            invoke aes.aes256_gcm_open
+            invoke aes.open_256
             if rv ~= 1 then
                 a0 = 33
                 invoke exit_code
@@ -738,7 +738,7 @@ _start:
             t0 = 16
             mem64[ap_ptr + aes.AesGcmParams.len] = t0
             a0 = ap_ptr
-            invoke aes.aes256_gcm_seal
+            invoke aes.seal_256
             if rv ~= 1 then
                 a0 = 34
                 invoke exit_code
@@ -764,7 +764,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes256_gcm_open
+            invoke aes.open_256
             if rv ~= 1 then
                 a0 = 37
                 invoke exit_code
@@ -799,7 +799,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.tag] = t0
 
             a0 = ap_ptr
-            invoke aes.aes256_gcm_seal
+            invoke aes.seal_256
             if rv ~= 1 then
                 a0 = 39
                 invoke exit_code
@@ -825,7 +825,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes256_gcm_open
+            invoke aes.open_256
             if rv ~= 1 then
                 a0 = 42
                 invoke exit_code
@@ -855,7 +855,7 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.len] = t0
 
             a0 = ap_ptr
-            invoke aes.aes256_gcm_seal
+            invoke aes.seal_256
             if rv ~= 1 then
                 a0 = 44
                 invoke exit_code
@@ -886,13 +886,13 @@ _start:
             mem64[ap_ptr + aes.AesGcmParams.src] = t0
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes256_gcm_seal
+            invoke aes.seal_256
             if rv ~= 1 then
                 a0 = 47
                 invoke exit_code
             end
             a0 = ap_ptr
-            invoke aes.aes256_gcm_open
+            invoke aes.open_256
             if rv ~= 1 then
                 a0 = 48
                 invoke exit_code
@@ -920,7 +920,7 @@ _start:
             addr.near @t0, out_buf
             mem64[ap_ptr + aes.AesGcmParams.dst] = t0
             a0 = ap_ptr
-            invoke aes.aes256_gcm_open
+            invoke aes.open_256
             if rv ~= 0 then
                 a0 = 50
                 invoke exit_code

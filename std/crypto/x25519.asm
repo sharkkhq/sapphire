@@ -11,14 +11,14 @@ end
 import "fe25519.asm" as fe
 
 // ---- Constants ----
-X25519_KEY_SIZE = 32
+KEY_SIZE = 32
 
 // ============================================================================
 // Contracts
 // ============================================================================
 
-// hydro: function x25519_scalarmult(out32: *u8, scalar32: *const u8, u_in32: *const u8): bool
-contract x25519_scalarmult
+// hydro: function shared_secret(out32: *u8, scalar32: *const u8, u_in32: *const u8): bool
+contract shared_secret
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -26,8 +26,8 @@ contract x25519_scalarmult
     stack_net 0
 end
 
-// hydro: function x25519_base(pub32: *u8, scalar32: *const u8): bool
-contract x25519_base
+// hydro: function pubkey(pub32: *u8, scalar32: *const u8): bool
+contract pubkey
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -41,10 +41,10 @@ end
 
 region text, align=16
 
-// ---- RFC 7748 §5: x25519_scalarmult(out32, scalar32, u_in32) -> bool ----
+// ---- RFC 7748 §5: shared_secret(out32, scalar32, u_in32) -> bool ----
 // Returns 1 if resulting shared secret is non-zero, 0 if all-zero (low-order point check).
 align 4
-x25519_scalarmult:
+shared_secret:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -73,24 +73,24 @@ x25519_scalarmult:
             t0 |= 64
             mem8[stack + frame.k + 31] = t0
 
-            // Decode u-coordinate (fe_frombytes clears bit 255)
+            // Decode u-coordinate (from_bytes clears bit 255)
             addr_stack @a0, frame.x1
             a1 = a2
-            invoke fe.fe_frombytes
+            invoke fe.from_bytes
 
             // Initialize ladder state: x2 = 1, z2 = 0, x3 = x1, z3 = 1, swap = 0
             addr_stack @a0, frame.x2
-            invoke fe.fe_one
+            invoke fe.one
 
             addr_stack @a0, frame.z2
-            invoke fe.fe_zero
+            invoke fe.zero
 
             addr_stack @a0, frame.x3
             addr_stack @a1, frame.x1
-            invoke fe.fe_copy
+            invoke fe.copy
 
             addr_stack @a0, frame.z3
-            invoke fe.fe_one
+            invoke fe.one
 
             swap_s = 0
 
@@ -119,12 +119,12 @@ x25519_scalarmult:
                     addr_stack @a0, frame.x2
                     addr_stack @a1, frame.x3
                     a2 = swap_s
-                    invoke fe.fe_cswap
+                    invoke fe.cswap
 
                     addr_stack @a0, frame.z2
                     addr_stack @a1, frame.z3
                     a2 = swap_s
-                    invoke fe.fe_cswap
+                    invoke fe.cswap
 
                     swap_s = kt_s
 
@@ -132,95 +132,95 @@ x25519_scalarmult:
                     addr_stack @a0, frame.fa
                     addr_stack @a1, frame.x2
                     addr_stack @a2, frame.z2
-                    invoke fe.fe_add
+                    invoke fe.add
 
                     addr_stack @a0, frame.faa
                     addr_stack @a1, frame.fa
-                    invoke fe.fe_sq
+                    invoke fe.square
 
                     // B = x2 - z2; BB = B^2
                     addr_stack @a0, frame.fb
                     addr_stack @a1, frame.x2
                     addr_stack @a2, frame.z2
-                    invoke fe.fe_sub
+                    invoke fe.sub
 
                     addr_stack @a0, frame.fbb
                     addr_stack @a1, frame.fb
-                    invoke fe.fe_sq
+                    invoke fe.square
 
                     // E = AA - BB
                     addr_stack @a0, frame.fe_e
                     addr_stack @a1, frame.faa
                     addr_stack @a2, frame.fbb
-                    invoke fe.fe_sub
+                    invoke fe.sub
 
                     // C = x3 + z3; D = x3 - z3
                     addr_stack @a0, frame.fc
                     addr_stack @a1, frame.x3
                     addr_stack @a2, frame.z3
-                    invoke fe.fe_add
+                    invoke fe.add
 
                     addr_stack @a0, frame.fd
                     addr_stack @a1, frame.x3
                     addr_stack @a2, frame.z3
-                    invoke fe.fe_sub
+                    invoke fe.sub
 
                     // DA = D * A; CB = C * B
                     addr_stack @a0, frame.fda
                     addr_stack @a1, frame.fd
                     addr_stack @a2, frame.fa
-                    invoke fe.fe_mul
+                    invoke fe.mul
 
                     addr_stack @a0, frame.fcb
                     addr_stack @a1, frame.fc
                     addr_stack @a2, frame.fb
-                    invoke fe.fe_mul
+                    invoke fe.mul
 
                     // x3 = (DA + CB)^2
                     addr_stack @a0, frame.x3
                     addr_stack @a1, frame.fda
                     addr_stack @a2, frame.fcb
-                    invoke fe.fe_add
+                    invoke fe.add
 
                     addr_stack @a0, frame.x3
                     addr_stack @a1, frame.x3
-                    invoke fe.fe_sq
+                    invoke fe.square
 
                     // z3 = x1 * (DA - CB)^2
                     addr_stack @a0, frame.z3
                     addr_stack @a1, frame.fda
                     addr_stack @a2, frame.fcb
-                    invoke fe.fe_sub
+                    invoke fe.sub
 
                     addr_stack @a0, frame.z3
                     addr_stack @a1, frame.z3
-                    invoke fe.fe_sq
+                    invoke fe.square
 
                     addr_stack @a0, frame.z3
                     addr_stack @a1, frame.z3
                     addr_stack @a2, frame.x1
-                    invoke fe.fe_mul
+                    invoke fe.mul
 
                     // x2 = AA * BB
                     addr_stack @a0, frame.x2
                     addr_stack @a1, frame.faa
                     addr_stack @a2, frame.fbb
-                    invoke fe.fe_mul
+                    invoke fe.mul
 
                     // z2 = E * (AA + a24 * E)
                     addr_stack @a0, frame.z2
                     addr_stack @a1, frame.fe_e
-                    invoke fe.fe_mul_a24
+                    invoke fe.mul_a24
 
                     addr_stack @a0, frame.z2
                     addr_stack @a1, frame.faa
                     addr_stack @a2, frame.z2
-                    invoke fe.fe_add
+                    invoke fe.add
 
                     addr_stack @a0, frame.z2
                     addr_stack @a1, frame.fe_e
                     addr_stack @a2, frame.z2
-                    invoke fe.fe_mul
+                    invoke fe.mul
 
                     bit_cnt -= 1
                 end
@@ -230,26 +230,26 @@ x25519_scalarmult:
             addr_stack @a0, frame.x2
             addr_stack @a1, frame.x3
             a2 = swap_s
-            invoke fe.fe_cswap
+            invoke fe.cswap
 
             addr_stack @a0, frame.z2
             addr_stack @a1, frame.z3
             a2 = swap_s
-            invoke fe.fe_cswap
+            invoke fe.cswap
 
             // Result = x2 * z2^(p - 2)
             addr_stack @a0, frame.z2
             addr_stack @a1, frame.z2
-            invoke fe.fe_invert
+            invoke fe.invert
 
             addr_stack @a0, frame.x2
             addr_stack @a1, frame.x2
             addr_stack @a2, frame.z2
-            invoke fe.fe_mul
+            invoke fe.mul
 
             a0 = out_s
             addr_stack @a1, frame.x2
-            invoke fe.fe_tobytes
+            invoke fe.to_bytes
 
             // Constant-time all-zero check (RFC 7748 §6.1): 1 if non-zero, 0 if all-zero
             t0 = mem64[out_s + 0]
@@ -273,43 +273,43 @@ x25519_scalarmult:
             mem64[stack + frame.k + 24] = t0
 
             addr_stack @a0, frame.x1
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.x2
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.z2
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.x3
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.z3
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fa
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.faa
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fb
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fbb
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fe_e
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fc
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fd
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fda
-            invoke fe.fe_zero
+            invoke fe.zero
             addr_stack @a0, frame.fcb
-            invoke fe.fe_zero
+            invoke fe.zero
 
             rv = swap_s
         end
         ret
     end
 
-// ---- RFC 7748 §5: x25519_base(pub32, scalar32) -> bool ----
+// ---- RFC 7748 §5: pubkey(pub32, scalar32) -> bool ----
 // Scalar multiplication against Curve25519 basepoint u = 9.
 align 4
-x25519_base:
+pubkey:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let t0 @ abi.t0
@@ -321,7 +321,7 @@ x25519_base:
             mem64[stack + frame.base_u + 16] = t0
             mem64[stack + frame.base_u + 24] = t0
             addr_stack @a2, frame.base_u
-            invoke x25519_scalarmult
+            invoke shared_secret
         end
         ret
     end

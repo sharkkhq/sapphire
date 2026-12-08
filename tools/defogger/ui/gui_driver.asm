@@ -372,7 +372,7 @@ report_font:
         mov rdi, r12
         mov rsi, r13
         lea rdx, [rsp + frame.digest]
-        call sha.sha256_hash
+        call sha.hash
         // Format 64 hex chars + '\n'
         xor r12d, r12d
     .hx_lp:
@@ -470,7 +470,7 @@ run_ttf_probe:
         mov rdi, rbx
         mov esi, r12d
         lea rdx, [rsp + frame.digest]
-        call sha.sha256_hash
+        call sha.hash
         xor r14d, r14d
     .phx_lp:
         cmp r14d, 32

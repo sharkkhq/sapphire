@@ -46,8 +46,8 @@ assert ChunkDecoder.total_out == 16
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function chunk_dec_init(dec: *ChunkDecoder)
-contract chunk_dec_init
+// hydro: function init(dec: *ChunkDecoder)
+contract init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0, flags
@@ -55,8 +55,8 @@ contract chunk_dec_init
     stack_net 0
 end
 
-// hydro: function chunk_dec_feed(dec: *ChunkDecoder, in_ptr: *const u8, in_len: usize, out_ptr: *u8, out_cap: usize, in_consumed_out: *usize): (usize, i64)
-contract chunk_dec_feed
+// hydro: function feed(dec: *ChunkDecoder, in_ptr: *const u8, in_len: usize, out_ptr: *u8, out_cap: usize, in_consumed_out: *usize): (usize, i64)
+contract feed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -64,8 +64,8 @@ contract chunk_dec_feed
     stack_net 0
 end
 
-// hydro: function chunk_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
-contract chunk_encode
+// hydro: function encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+contract encode
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -79,7 +79,7 @@ end
 region text, align=16
 
 // Initialize streaming chunked decoder state to 0.
-chunk_dec_init:
+init:
     do
         let dec @ abi.arg0
         let z @ abi.t0
@@ -93,7 +93,7 @@ chunk_dec_init:
 // Streaming RFC 9112 §7.1 chunked transfer-coding decoder.
 // Works on arbitrary input chunking (including 1 byte at a time).
 // Sets *in_consumed_out to exact input bytes consumed; returns (out_written, status).
-chunk_dec_feed:
+feed:
     do
         let dec_in @ abi.arg0, in_p_arg @ abi.arg1, in_l_arg @ abi.arg2
         let out_p_arg @ abi.arg3, out_c_arg @ abi.arg4, cons_arg @ abi.arg5
@@ -337,7 +337,7 @@ chunk_dec_feed:
 
 // Encode one HTTP chunk: "<hex>\r\n<data>\r\n", or "0\r\n\r\n" when len == 0.
 // Returns (written, 1) on success or (0, 0) on insufficient capacity.
-chunk_encode:
+encode:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
         let src @ abi.s0, len @ abi.s1, dst @ abi.s2, cap @ abi.s3

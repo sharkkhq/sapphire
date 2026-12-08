@@ -50,8 +50,8 @@ assert Asn1Elem.total_len == 24
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function asn1_next(buf: *const u8, len: usize, out: *Asn1Elem): bool
-contract asn1_next
+// hydro: function next(buf: *const u8, len: usize, out: *Asn1Elem): bool
+contract next
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -59,8 +59,8 @@ contract asn1_next
     stack_net 0
 end
 
-// hydro: function asn1_expect_tag(buf: *const u8, len: usize, expected_tag: u32, out: *Asn1Elem): bool
-contract asn1_expect_tag
+// hydro: function expect_tag(buf: *const u8, len: usize, expected_tag: u32, out: *Asn1Elem): bool
+contract expect_tag
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -68,8 +68,8 @@ contract asn1_expect_tag
     stack_net 0
 end
 
-// hydro: function asn1_read_u64(elem: *const Asn1Elem): (u64, bool)
-contract asn1_read_u64
+// hydro: function read_u64(elem: *const Asn1Elem): (u64, bool)
+contract read_u64
     inputs    abi.arg0
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -77,8 +77,8 @@ contract asn1_read_u64
     stack_net 0
 end
 
-// hydro: function asn1_read_uint_bytes(elem: *const Asn1Elem, dst: *u8, dst_cap: usize): (usize, bool)
-contract asn1_read_uint_bytes
+// hydro: function read_uint_bytes(elem: *const Asn1Elem, dst: *u8, dst_cap: usize): (usize, bool)
+contract read_uint_bytes
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -86,8 +86,8 @@ contract asn1_read_uint_bytes
     stack_net 0
 end
 
-// hydro: function asn1_oid_eq(elem: *const Asn1Elem, oid_der: *const u8, oid_len: usize): bool
-contract asn1_oid_eq
+// hydro: function oid_equal(elem: *const Asn1Elem, oid_der: *const u8, oid_len: usize): bool
+contract oid_equal
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -96,7 +96,7 @@ contract asn1_oid_eq
 end
 
 // Internal helper: parse two ASCII decimal digits at ptr -> (val 0..99, ok)
-contract asn1_dec2
+contract parse_two_digits
     inputs    abi.arg0
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -104,8 +104,8 @@ contract asn1_dec2
     stack_net 0
 end
 
-// hydro: function asn1_parse_time(elem: *const Asn1Elem, unix_sec_out: *i64): bool
-contract asn1_parse_time
+// hydro: function parse_time(elem: *const Asn1Elem, unix_sec_out: *i64): bool
+contract parse_time
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -119,7 +119,7 @@ end
 region text, align=16
 
 // Strict ITU-T X.690 DER TLV decoder -> 1 on success, 0 on malformed/truncated input
-asn1_next:
+next:
     do
         let buf @ abi.arg0, len @ abi.arg1, out @ abi.arg2
         let tag @ abi.arg3, lbyte @ abi.arg4, vlen @ abi.arg5
@@ -224,7 +224,7 @@ asn1_next:
     end
 
 // Decode next DER element and verify tag == expected_tag -> 1 or 0
-asn1_expect_tag:
+expect_tag:
     do
         let buf_in @ abi.arg0, len_in @ abi.arg1, exp_in @ abi.arg2, out_in @ abi.arg3
         let exp @ abi.s0, out_p @ abi.s1
@@ -238,7 +238,7 @@ asn1_expect_tag:
             a0 := buf_in
             a1 := len_in
             a2 = out_p
-            invoke asn1_next
+            invoke next
             if rv0 ~= 0 then
                 tag = mem8[out_p + Asn1Elem.tag]
                 if tag == exp then
@@ -252,7 +252,7 @@ asn1_expect_tag:
     end
 
 // Validate canonical non-negative DER INTEGER fitting in u64 -> (value, ok)
-asn1_read_u64:
+read_u64:
     do
         let elem @ abi.arg0
         let vptr @ abi.arg3, vlen @ abi.arg4, acc @ abi.arg5
@@ -323,7 +323,7 @@ asn1_read_u64:
     end
 
 // Validate canonical non-negative DER INTEGER, strip single canonical 0x00 if needed, copy -> (len, ok)
-asn1_read_uint_bytes:
+read_uint_bytes:
     do
         let elem @ abi.arg0, dst @ abi.arg1, cap @ abi.arg2
         let vptr @ abi.arg3, vlen @ abi.arg4, dst_p @ abi.arg5
@@ -391,7 +391,7 @@ asn1_read_uint_bytes:
     end
 
 // Exact DER OID comparison -> 1 if elem.tag == ASN1_OID and bytes match, else 0
-asn1_oid_eq:
+oid_equal:
     do
         let elem @ abi.arg0, oid @ abi.arg1, olen @ abi.arg2
         let vptr @ abi.arg3, vlen @ abi.arg4, idx @ abi.arg5
@@ -427,7 +427,7 @@ asn1_oid_eq:
     end
 
 // Internal helper: parse two ASCII decimal digits at ptr -> (val, ok)
-asn1_dec2:
+parse_two_digits:
     do
         let ptr @ abi.arg0
         let dig0 @ abi.arg3, dig1 @ abi.t0, acc @ abi.t1
@@ -468,7 +468,7 @@ asn1_dec2:
 
 // Parse strict DER UTCTime (13B) or GeneralizedTime (15B) -> Unix epoch seconds (i64)
 // Uses Howard Hinnant's civil-to-days formula (exact for 0000..9999, zero lookup tables).
-asn1_parse_time:
+parse_time:
     do
         let elem_in @ abi.arg0, out_in @ abi.arg1
         let vptr @ abi.s0, out_p @ abi.s1
@@ -498,7 +498,7 @@ asn1_parse_time:
                     else
                         // YY
                         a0 = vptr
-                        invoke asn1_dec2
+                        invoke parse_two_digits
                         if rv1 == 0 then
                             u1 = 0
                             mem64[stack + frame.ok] = u1
@@ -526,7 +526,7 @@ asn1_parse_time:
                         else
                             // CC
                             a0 = vptr
-                            invoke asn1_dec2
+                            invoke parse_two_digits
                             if rv1 == 0 then
                                 u1 = 0
                                 mem64[stack + frame.ok] = u1
@@ -537,7 +537,7 @@ asn1_parse_time:
                                 vptr += 2
                                 // YY
                                 a0 = vptr
-                                invoke asn1_dec2
+                                invoke parse_two_digits
                                 if rv1 == 0 then
                                     u1 = 0
                                     mem64[stack + frame.ok] = u1
@@ -558,7 +558,7 @@ asn1_parse_time:
             u1 = mem64[stack + frame.ok]
             if u1 ~= 0 then
                 a0 = vptr
-                invoke asn1_dec2
+                invoke parse_two_digits
                 if rv1 == 0 then
                     u1 = 0
                     mem64[stack + frame.ok] = u1
@@ -571,7 +571,7 @@ asn1_parse_time:
             u1 = mem64[stack + frame.ok]
             if u1 ~= 0 then
                 a0 = vptr
-                invoke asn1_dec2
+                invoke parse_two_digits
                 if rv1 == 0 then
                     u1 = 0
                     mem64[stack + frame.ok] = u1
@@ -584,7 +584,7 @@ asn1_parse_time:
             u1 = mem64[stack + frame.ok]
             if u1 ~= 0 then
                 a0 = vptr
-                invoke asn1_dec2
+                invoke parse_two_digits
                 if rv1 == 0 then
                     u1 = 0
                     mem64[stack + frame.ok] = u1
@@ -597,7 +597,7 @@ asn1_parse_time:
             u1 = mem64[stack + frame.ok]
             if u1 ~= 0 then
                 a0 = vptr
-                invoke asn1_dec2
+                invoke parse_two_digits
                 if rv1 == 0 then
                     u1 = 0
                     mem64[stack + frame.ok] = u1
@@ -610,7 +610,7 @@ asn1_parse_time:
             u1 = mem64[stack + frame.ok]
             if u1 ~= 0 then
                 a0 = vptr
-                invoke asn1_dec2
+                invoke parse_two_digits
                 if rv1 == 0 then
                     u1 = 0
                     mem64[stack + frame.ok] = u1

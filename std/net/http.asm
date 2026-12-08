@@ -5,7 +5,7 @@
 // Supported on BOTH x86_64 and aarch64!
 // All functions are strictly bounds-checked against caller-supplied buffer lengths.
 //
-// Return codes for http_parse_request / http_parse_response:
+// Return codes for parse_request / parse_response:
 //   HTTP_OK          =  0  (complete headers + full Content-Length body present)
 //   HTTP_INCOMPLETE  =  1  (need more bytes from socket)
 //   HTTP_ERR         = -1  (malformed HTTP syntax / overflow)
@@ -89,56 +89,56 @@ if_arch x86_64
         stack_max 48
         stack_net 0
     end
-    // http_parse_ipv4(rdi=str, rsi=len) -> rax = net-order u32 (0..0xFFFFFFFF) or -1
-    contract http_parse_ipv4
+    // parse_ipv4(rdi=str, rsi=len) -> rax = net-order u32 (0..0xFFFFFFFF) or -1
+    contract parse_ipv4
         inputs    rdi, rsi
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 0
         stack_net 0
     end
-    // http_parse_request(rdi=buf, rsi=len, rdx=HttpRequest*) -> rax = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
-    contract http_parse_request
+    // parse_request(rdi=buf, rsi=len, rdx=HttpRequest*) -> rax = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+    contract parse_request
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    // http_parse_response(rdi=buf, rsi=len, rdx=HttpResponse*) -> rax = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
-    contract http_parse_response
+    // parse_response(rdi=buf, rsi=len, rdx=HttpResponse*) -> rax = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+    contract parse_response
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    // http_build_response(rdi=out, rsi=cap, rdx=status, rcx=ctype_cstr, r8=body, r9=body_len) -> rax = written len or -1
-    contract http_build_response
+    // build_response(rdi=out, rsi=cap, rdx=status, rcx=ctype_cstr, r8=body, r9=body_len) -> rax = written len or -1
+    contract build_response
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 160
         stack_net 0
     end
-    // http_build_request(rdi=out, rsi=cap, rdx=method_cstr, rcx=host_cstr, r8=path_cstr, r9=body_cstr_or_null) -> rax = written len or -1
-    contract http_build_request
+    // build_request(rdi=out, rsi=cap, rdx=method_cstr, rcx=host_cstr, r8=path_cstr, r9=body_cstr_or_null) -> rax = written len or -1
+    contract build_request
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 160
         stack_net 0
     end
-    // http_find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
-    contract http_find_header
+    // find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
+    contract find_header
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rax, rdx, rsi, r8..r11, flags
         stack_max 0
         stack_net 0
     end
-    // http_build_ws_upgrade_response(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
-    contract http_build_ws_upgrade_response
+    // build_ws_upgrade(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
+    contract build_ws_upgrade
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rax, rcx, r8, flags
@@ -174,51 +174,51 @@ elseif_arch aarch64
         stack_max 64
         stack_net 0
     end
-    contract http_parse_ipv4
+    contract parse_ipv4
         inputs    x0, x1
         outputs   x0
         clobbers  x0..x12, flags
         stack_max 0
         stack_net 0
     end
-    contract http_parse_request
+    contract parse_request
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0..x15, flags
         stack_max 128
         stack_net 0
     end
-    contract http_parse_response
+    contract parse_response
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0..x15, flags
         stack_max 128
         stack_net 0
     end
-    contract http_build_response
+    contract build_response
         inputs    x0, x1, x2, x3, x4, x5
         outputs   x0
         clobbers  x0..x15, flags
         stack_max 160
         stack_net 0
     end
-    contract http_build_request
+    contract build_request
         inputs    x0, x1, x2, x3, x4, x5
         outputs   x0
         clobbers  x0..x15, flags
         stack_max 160
         stack_net 0
     end
-    // http_find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
-    contract http_find_header
+    // find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
+    contract find_header
         inputs    x0, x1, x2, x3
         outputs   x0, x1
         clobbers  x0, x1, x4..x11, flags
         stack_max 0
         stack_net 0
     end
-    // http_build_ws_upgrade_response(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
-    contract http_build_ws_upgrade_response
+    // build_ws_upgrade(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
+    contract build_ws_upgrade
         inputs    x0, x1, x2
         outputs   x0
         clobbers  x0, x3..x6, flags
@@ -337,9 +337,9 @@ if_arch x86_64
         end
         ret
 
-    // http_parse_ipv4(rdi=str, rsi=len) -> rax = net-order u32 (byte0 in low bits!) or -1
+    // parse_ipv4(rdi=str, rsi=len) -> rax = net-order u32 (byte0 in low bits!) or -1
     align 16
-    http_parse_ipv4:
+    parse_ipv4:
         xor ecx, ecx                // pos
         xor r8d, r8d                // octet_idx (0..3)
         xor r9d, r9d                // result u32
@@ -394,9 +394,9 @@ if_arch x86_64
         mov rax, -1
         ret
 
-    // http_parse_request(rdi=buf, rsi=len, rdx=HttpRequest*) -> rax
+    // parse_request(rdi=buf, rsi=len, rdx=HttpRequest*) -> rax
     align 16
-    http_parse_request:
+    parse_request:
         frame save rbx, r12, r13, r14, r15, align 16
             mov r12, rdi            // buf
             mov r13, rsi            // len
@@ -696,9 +696,9 @@ if_arch x86_64
         end
         ret
 
-    // http_parse_response(rdi=buf, rsi=len, rdx=HttpResponse*) -> rax
+    // parse_response(rdi=buf, rsi=len, rdx=HttpResponse*) -> rax
     align 16
-    http_parse_response:
+    parse_response:
         frame save rbx, r12, r13, r14, r15, align 16
             mov r12, rdi
             mov r13, rsi
@@ -865,9 +865,9 @@ if_arch x86_64
         end
         ret
 
-    // http_build_response(rdi=out, rsi=cap, rdx=status, rcx=ctype_cstr, r8=body, r9=body_len) -> rax=total_len or -1
+    // build_response(rdi=out, rsi=cap, rdx=status, rcx=ctype_cstr, r8=body, r9=body_len) -> rax=total_len or -1
     align 16
-    http_build_response:
+    build_response:
         frame save rbx, r12, r13, r14, r15, locals(s_ctype: u64, s_body: u64, s_blen: u64), align 16
             mov r12, rdi                // out
             mov r13, rsi                // cap
@@ -984,9 +984,9 @@ if_arch x86_64
         end
         ret
 
-    // http_build_request(rdi=out, rsi=cap, rdx=method, rcx=host, r8=path, r9=body_cstr_or_null) -> rax=len or -1
+    // build_request(rdi=out, rsi=cap, rdx=method, rcx=host, r8=path, r9=body_cstr_or_null) -> rax=len or -1
     align 16
-    http_build_request:
+    build_request:
         frame save rbx, r12, r13, r14, r15, locals(s_host: u64, s_path: u64, s_body: u64, s_blen: u64), align 16
             mov r12, rdi
             mov r13, rsi
@@ -1108,13 +1108,13 @@ if_arch x86_64
         end
         ret
 
-    // http_find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
+    // find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
     // Case-insensitive RFC 9112 header lookup over HTTP/1.1 request or response headers.
     // Skips the start-line, enforces CRLF boundaries, rejects obs-fold/bare CR/LF/missing-colon lines
     // encountered before a match, trims leading & trailing SP/HTAB from value, and returns (non-NULL, 0)
     // for present empty headers vs (0, 0) on miss.
     align 16
-    http_find_header:
+    find_header:
         test rdi, rdi
         jz .miss
         test rdx, rdx
@@ -1257,11 +1257,11 @@ if_arch x86_64
         xor edx, edx
         ret
 
-    // http_build_ws_upgrade_response(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
+    // build_ws_upgrade(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
     // Emits RFC 6455 §4.2.2 101 Switching Protocols response; validates pointers, cap >= 129,
     // and rejects CR/LF/NUL in accept_key[0..28) before writing to dst.
     align 16
-    http_build_ws_upgrade_response:
+    build_ws_upgrade:
         test rdi, rdi
         jz .fail
         test rsi, rsi
@@ -1391,8 +1391,8 @@ elseif_arch aarch64
         end
         ret
 
-    // http_parse_ipv4(x0=str, x1=len) -> x0=net-order u32 or -1
-    http_parse_ipv4:
+    // parse_ipv4(x0=str, x1=len) -> x0=net-order u32 or -1
+    parse_ipv4:
         mov x2, 0                   // pos
         mov x3, 0                   // oct_idx
         mov w4, 0                   // res
@@ -1443,8 +1443,8 @@ elseif_arch aarch64
         mov x0, -1
         ret
 
-    // http_parse_request(x0=buf, x1=len, x2=HttpRequest*) -> x0
-    http_parse_request:
+    // parse_request(x0=buf, x1=len, x2=HttpRequest*) -> x0
+    parse_request:
         frame save x19, x20, x21, x22, x23, x24, x25, x26, x30, align 16
             mov x19, x0             // buf
             mov x20, x1             // len
@@ -1745,8 +1745,8 @@ elseif_arch aarch64
         end
         ret
 
-    // http_parse_response(x0=buf, x1=len, x2=HttpResponse*) -> x0
-    http_parse_response:
+    // parse_response(x0=buf, x1=len, x2=HttpResponse*) -> x0
+    parse_response:
         frame save x19, x20, x21, x22, x23, x24, x25, x26, x30, align 16
             mov x19, x0
             mov x20, x1
@@ -1918,8 +1918,8 @@ elseif_arch aarch64
         end
         ret
 
-    // http_build_response(x0=out, x1=cap, x2=status, x3=ctype, x4=body, x5=blen) -> x0
-    http_build_response:
+    // build_response(x0=out, x1=cap, x2=status, x3=ctype, x4=body, x5=blen) -> x0
+    build_response:
         frame save x19, x20, x21, x22, x23, x24, x25, x30, align 16
             mov x19, x0
             mov x20, x1
@@ -2029,8 +2029,8 @@ elseif_arch aarch64
         end
         ret
 
-    // http_build_request(x0=out, x1=cap, x2=method, x3=host, x4=path, x5=body_cstr_or_null) -> x0
-    http_build_request:
+    // build_request(x0=out, x1=cap, x2=method, x3=host, x4=path, x5=body_cstr_or_null) -> x0
+    build_request:
         frame save x19, x20, x21, x22, x23, x24, x25, x30, align 16
             mov x19, x0
             mov x20, x1
@@ -2139,9 +2139,9 @@ elseif_arch aarch64
         end
         ret
 
-    // http_find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
+    // find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
     align 4
-    http_find_header:
+    find_header:
         cbz x0, .miss
         cbz x2, .miss
         cbz x3, .miss
@@ -2273,9 +2273,9 @@ elseif_arch aarch64
         mov x1, 0
         ret
 
-    // http_build_ws_upgrade_response(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
+    // build_ws_upgrade(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
     align 4
-    http_build_ws_upgrade_response:
+    build_ws_upgrade:
         cbz x0, .fail
         cbz x1, .fail
         cmp x2, HTTP_WS_UPGRADE_LEN

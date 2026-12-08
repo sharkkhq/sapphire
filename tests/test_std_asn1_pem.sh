@@ -304,14 +304,14 @@ check_time_ok:
             a0 := p_in
             a1 := l_in
             addr_stack @a2, frame.el
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 == 0 then
                 a0 = code
                 invoke fail
             end
             addr_stack @a0, frame.el
             addr_stack @a1, frame.ts
-            invoke asn1.asn1_parse_time
+            invoke asn1.parse_time
             if rv0 == 0 then
                 a0 = code
                 invoke fail
@@ -344,14 +344,14 @@ check_time_fail:
             a0 := p_in
             a1 := l_in
             addr_stack @a2, frame.el
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 == 0 then
                 a0 = code
                 invoke fail
             end
             addr_stack @a0, frame.el
             addr_stack @a1, frame.ts
-            invoke asn1.asn1_parse_time
+            invoke asn1.parse_time
             if rv0 ~= 0 then
                 a0 = code
                 invoke fail
@@ -375,7 +375,7 @@ _start:
             a1 = CERT1_DER_LEN
             a2 = asn1.ASN1_SEQ
             addr.near @a3, el_outer
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 10
                 invoke fail
@@ -398,7 +398,7 @@ _start:
             a1 = CERT1_DER_LEN
             a2 = asn1.ASN1_SET
             addr.near @a3, el_tmp
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 ~= 0 then
                 a0 = 13
                 invoke fail
@@ -411,7 +411,7 @@ _start:
             a1 = p2
             a2 = asn1.ASN1_SEQ
             addr.near @a3, el_tbs
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 14
                 invoke fail
@@ -426,7 +426,7 @@ _start:
             a1 = p2
             a2 = asn1.ASN1_CTX0
             addr.near @a3, el_cur
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 15
                 invoke fail
@@ -436,13 +436,13 @@ _start:
             a1 = mem64[p0 + asn1.Asn1Elem.val_len]
             a2 = asn1.ASN1_INT
             addr.near @a3, el_tmp
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 16
                 invoke fail
             end
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 == 0 then
                 a0 = 17
                 invoke fail
@@ -461,7 +461,7 @@ _start:
             a1 = p2
             a2 = asn1.ASN1_INT
             addr.near @a3, el_cur
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 19
                 invoke fail
@@ -469,7 +469,7 @@ _start:
             addr.near @a0, el_cur
             addr.near @a1, out_buf
             a2 = 512
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 == 0 then
                 a0 = 20
                 invoke fail
@@ -496,7 +496,7 @@ _start:
             a1 = p2
             a2 = asn1.ASN1_SEQ
             addr.near @a3, el_cur
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 23
                 invoke fail
@@ -506,7 +506,7 @@ _start:
             a1 = mem64[p0 + asn1.Asn1Elem.val_len]
             a2 = asn1.ASN1_OID
             addr.near @a3, el_tmp
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 24
                 invoke fail
@@ -514,7 +514,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, OID_SHA256_RSA
             a2 = OID_SHA256_RSA_LEN
-            invoke asn1.asn1_oid_eq
+            invoke asn1.oid_equal
             if rv0 == 0 then
                 a0 = 25
                 invoke fail
@@ -523,7 +523,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, OID_CN
             a2 = OID_CN_LEN
-            invoke asn1.asn1_oid_eq
+            invoke asn1.oid_equal
             if rv0 ~= 0 then
                 a0 = 26
                 invoke fail
@@ -538,7 +538,7 @@ _start:
             a1 = p2
             a2 = asn1.ASN1_SEQ
             addr.near @a3, el_cur
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 27
                 invoke fail
@@ -549,7 +549,7 @@ _start:
             a1 = mem64[p0 + asn1.Asn1Elem.val_len]
             a2 = asn1.ASN1_SET
             addr.near @a3, el_tmp
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 28
                 invoke fail
@@ -560,7 +560,7 @@ _start:
             a1 = mem64[p0 + asn1.Asn1Elem.val_len]
             a2 = asn1.ASN1_SEQ
             addr.near @a3, el_tmp
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 29
                 invoke fail
@@ -571,7 +571,7 @@ _start:
             a1 = mem64[p0 + asn1.Asn1Elem.val_len]
             a2 = asn1.ASN1_OID
             addr.near @a3, el_tmp
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 == 0 then
                 a0 = 30
                 invoke fail
@@ -579,26 +579,26 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, OID_CN
             a2 = OID_CN_LEN
-            invoke asn1.asn1_oid_eq
+            invoke asn1.oid_equal
             if rv0 == 0 then
                 a0 = 31
                 invoke fail
             end
 
             // ----------------------------------------------------------------
-            // TEST 2: asn1_read_u64 & asn1_read_uint_bytes
+            // TEST 2: read_u64 & read_uint_bytes
             // ----------------------------------------------------------------
             // 0
             addr.near @a0, DER_INT_0
             a1 = DER_INT_0_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 == 0 then
                 a0 = 40
                 invoke fail
             end
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 == 0 then
                 a0 = 41
                 invoke fail
@@ -610,7 +610,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 512
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 == 0 then
                 a0 = 43
                 invoke fail
@@ -630,9 +630,9 @@ _start:
             addr.near @a0, DER_INT_127
             a1 = DER_INT_127_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 == 0 then
                 a0 = 46
                 invoke fail
@@ -646,9 +646,9 @@ _start:
             addr.near @a0, DER_INT_128
             a1 = DER_INT_128_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 == 0 then
                 a0 = 48
                 invoke fail
@@ -660,7 +660,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 512
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 == 0 then
                 a0 = 50
                 invoke fail
@@ -680,9 +680,9 @@ _start:
             addr.near @a0, DER_INT_65537
             a1 = DER_INT_65537_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 == 0 then
                 a0 = 53
                 invoke fail
@@ -697,9 +697,9 @@ _start:
             addr.near @a0, DER_INT_U64MAX
             a1 = DER_INT_U64MAX_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 == 0 then
                 a0 = 55
                 invoke fail
@@ -714,14 +714,14 @@ _start:
             addr.near @a0, DER_INT_RSA256
             a1 = DER_INT_RSA256_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 == 0 then
                 a0 = 57
                 invoke fail
             end
-            // Must reject in asn1_read_u64 (> 8 bytes)
+            // Must reject in read_u64 (> 8 bytes)
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 ~= 0 then
                 a0 = 58
                 invoke fail
@@ -730,7 +730,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 255
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 ~= 0 then
                 a0 = 59
                 invoke fail
@@ -739,7 +739,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 256
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 == 0 then
                 a0 = 60
                 invoke fail
@@ -761,9 +761,9 @@ _start:
             addr.near @a0, DER_INT_NEG
             a1 = DER_INT_NEG_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 ~= 0 then
                 a0 = 63
                 invoke fail
@@ -771,7 +771,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 64
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 ~= 0 then
                 a0 = 64
                 invoke fail
@@ -780,9 +780,9 @@ _start:
             addr.near @a0, DER_INT_NONMIN_7F
             a1 = DER_INT_NONMIN_7F_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 ~= 0 then
                 a0 = 65
                 invoke fail
@@ -790,7 +790,7 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 64
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 ~= 0 then
                 a0 = 66
                 invoke fail
@@ -799,11 +799,11 @@ _start:
             addr.near @a0, DER_INT_NONMIN_01
             a1 = DER_INT_NONMIN_01_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 64
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 ~= 0 then
                 a0 = 67
                 invoke fail
@@ -812,9 +812,9 @@ _start:
             addr.near @a0, DER_INT_EMPTY
             a1 = DER_INT_EMPTY_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             addr.near @a0, el_tmp
-            invoke asn1.asn1_read_u64
+            invoke asn1.read_u64
             if rv1 ~= 0 then
                 a0 = 68
                 invoke fail
@@ -822,19 +822,19 @@ _start:
             addr.near @a0, el_tmp
             addr.near @a1, out_buf
             a2 = 64
-            invoke asn1.asn1_read_uint_bytes
+            invoke asn1.read_uint_bytes
             if rv1 ~= 0 then
                 a0 = 69
                 invoke fail
             end
 
             // ----------------------------------------------------------------
-            // TEST 3: asn1_next strict DER rejections
+            // TEST 3: next strict DER rejections
             // ----------------------------------------------------------------
             addr.near @a0, DER_BAD_HIGHTAG
             a1 = DER_BAD_HIGHTAG_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 ~= 0 then
                 a0 = 70
                 invoke fail
@@ -843,7 +843,7 @@ _start:
             addr.near @a0, DER_BAD_INDEF
             a1 = DER_BAD_INDEF_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 ~= 0 then
                 a0 = 71
                 invoke fail
@@ -852,7 +852,7 @@ _start:
             addr.near @a0, DER_BAD_NONMIN_LEN
             a1 = DER_BAD_NONMIN_LEN_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 ~= 0 then
                 a0 = 72
                 invoke fail
@@ -861,7 +861,7 @@ _start:
             addr.near @a0, DER_BAD_LEADZERO_LEN
             a1 = DER_BAD_LEADZERO_LEN_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 ~= 0 then
                 a0 = 73
                 invoke fail
@@ -870,7 +870,7 @@ _start:
             addr.near @a0, DER_BAD_LENGT4
             a1 = DER_BAD_LENGT4_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 ~= 0 then
                 a0 = 74
                 invoke fail
@@ -879,14 +879,14 @@ _start:
             addr.near @a0, DER_BAD_TRUNC
             a1 = DER_BAD_TRUNC_LEN
             addr.near @a2, el_tmp
-            invoke asn1.asn1_next
+            invoke asn1.next
             if rv0 ~= 0 then
                 a0 = 75
                 invoke fail
             end
 
             // ----------------------------------------------------------------
-            // TEST 4: asn1_parse_time (UTCTime & GeneralizedTime + rejections)
+            // TEST 4: parse_time (UTCTime & GeneralizedTime + rejections)
             // ----------------------------------------------------------------
             addr.near @a0, TIME_EPOCH
             a1 = TIME_EPOCH_LEN
@@ -945,7 +945,7 @@ _start:
             invoke check_time_fail
 
             // ----------------------------------------------------------------
-            // TEST 5: pem_decode_next (2-cert CRLF+LF bundle + rejections)
+            // TEST 5: decode_next (2-cert CRLF+LF bundle + rejections)
             // ----------------------------------------------------------------
             addr.near @p1, PEM_BUNDLE
             p2 = PEM_BUNDLE_LEN
@@ -956,7 +956,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 == 0 then
                 a0 = 90
                 invoke fail
@@ -1000,7 +1000,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 == 0 then
                 a0 = 95
                 invoke fail
@@ -1042,7 +1042,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 ~= 0 then
                 a0 = 100
                 invoke fail
@@ -1054,7 +1054,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 ~= 0 then
                 a0 = 101
                 invoke fail
@@ -1065,7 +1065,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 ~= 0 then
                 a0 = 102
                 invoke fail
@@ -1076,7 +1076,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 ~= 0 then
                 a0 = 103
                 invoke fail
@@ -1087,7 +1087,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 1024
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 ~= 0 then
                 a0 = 104
                 invoke fail
@@ -1099,7 +1099,7 @@ _start:
             addr.near @a2, out_buf
             a3 = 16
             addr.near @a4, pem_blk
-            invoke pem.pem_decode_next
+            invoke pem.decode_next
             if rv0 ~= 0 then
                 a0 = 105
                 invoke fail

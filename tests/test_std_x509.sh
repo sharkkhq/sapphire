@@ -495,7 +495,7 @@ _start:
             u0 = 0
             mem64[req + x509.X509VerifyReq.flags] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 1
                 invoke sys_exit
@@ -507,7 +507,7 @@ _start:
             u0 = HOST_API_UP_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 2
                 invoke sys_exit
@@ -519,7 +519,7 @@ _start:
             u0 = HOST_WILD_OK_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 3
                 invoke sys_exit
@@ -539,7 +539,7 @@ _start:
             u0 = HOST_ED_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 4
                 invoke sys_exit
@@ -559,7 +559,7 @@ _start:
             u0 = HOST_RSA_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 5
                 invoke sys_exit
@@ -575,7 +575,7 @@ _start:
             u0 = HOST_PSS_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 6
                 invoke sys_exit
@@ -597,7 +597,7 @@ _start:
             u0 = HOST_API_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 7
                 invoke sys_exit
@@ -607,7 +607,7 @@ _start:
             movi @u0, NOW_NOT_YET
             mem64[req + x509.X509VerifyReq.now_unix] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 8
                 invoke sys_exit
@@ -623,7 +623,7 @@ _start:
             u0 = HOST_EVIL_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 9
                 invoke sys_exit
@@ -635,7 +635,7 @@ _start:
             u0 = HOST_APEX_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 10
                 invoke sys_exit
@@ -647,7 +647,7 @@ _start:
             u0 = HOST_DBL_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 11
                 invoke sys_exit
@@ -659,7 +659,7 @@ _start:
             u0 = HOST_CN_BLK_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 12
                 invoke sys_exit
@@ -677,7 +677,7 @@ _start:
             addr.near @u0, P256_BADCA_LENS
             mem64[req + x509.X509VerifyReq.chain_lens] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 13
                 invoke sys_exit
@@ -693,7 +693,7 @@ _start:
             addr.near @u0, ED_ROOT_LENS
             mem64[req + x509.X509VerifyReq.root_lens] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 14
                 invoke sys_exit
@@ -709,7 +709,7 @@ _start:
             addr.near @u0, P256_ROOT_LENS
             mem64[req + x509.X509VerifyReq.root_lens] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 15
                 invoke sys_exit
@@ -729,7 +729,7 @@ _start:
             u0 = HOST_P384_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 16
                 invoke sys_exit
@@ -745,7 +745,7 @@ _start:
             u0 = HOST_MIXED_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 17
                 invoke sys_exit
@@ -765,7 +765,7 @@ _start:
             u0 = HOST_RSA384_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 18
                 invoke sys_exit
@@ -781,7 +781,7 @@ _start:
             u0 = HOST_RSA512_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 19
                 invoke sys_exit
@@ -797,7 +797,7 @@ _start:
             u0 = HOST_PSS384_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 20
                 invoke sys_exit
@@ -817,7 +817,7 @@ _start:
             u0 = HOST_P384_LEN
             mem64[req + x509.X509VerifyReq.host_len] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 21
                 invoke sys_exit
@@ -832,7 +832,7 @@ _start:
             mem64[req + x509.X509VerifyReq.host_len] = u0
             mem64[req + x509.X509VerifyReq.flags] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 0 then
                 a0 = 22
                 invoke sys_exit
@@ -842,7 +842,7 @@ _start:
             u0 = x509.X509_VERIFY_SKIP_HOSTNAME
             mem64[req + x509.X509VerifyReq.flags] = u0
             a0 = req
-            invoke x509.x509_verify_chain
+            invoke x509.verify_chain
             if rv0 ~= 1 then
                 a0 = 23
                 invoke sys_exit

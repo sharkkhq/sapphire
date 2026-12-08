@@ -346,7 +346,7 @@ _start:
             // ================================================================
             addr.near @a0, v_s1
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 1 then
                 a0 = 1
                 invoke exit_code
@@ -362,7 +362,7 @@ _start:
 
             addr.near @a0, v_s2
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 1 then
                 a0 = 3
                 invoke exit_code
@@ -378,7 +378,7 @@ _start:
 
             addr.near @a0, v_s3
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 1 then
                 a0 = 5
                 invoke exit_code
@@ -394,7 +394,7 @@ _start:
 
             addr.near @a0, v_snm1
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 1 then
                 a0 = 7
                 invoke exit_code
@@ -413,7 +413,7 @@ _start:
             // ================================================================
             addr.near @a0, v_rfc_x
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 1 then
                 a0 = 9
                 invoke exit_code
@@ -431,7 +431,7 @@ _start:
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_k
             addr_stack @a3, frame.buf96
-            invoke p384.p384_ecdsa_sign_k
+            invoke p384.sign_k
             if rv ~= 1 then
                 a0 = 11
                 invoke exit_code
@@ -448,7 +448,7 @@ _start:
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr_stack @a2, frame.buf96
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 1 then
                 a0 = 13
                 invoke exit_code
@@ -460,7 +460,7 @@ _start:
             addr.near @a0, v_ossl_pub
             addr.near @a1, v_ossl_h384
             addr.near @a2, v_ossl_sig384
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 1 then
                 a0 = 14
                 invoke exit_code
@@ -469,7 +469,7 @@ _start:
             addr.near @a0, v_ossl_pub
             addr.near @a1, v_ossl_h256
             addr.near @a2, v_ossl_sig256
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 1 then
                 a0 = 15
                 invoke exit_code
@@ -479,35 +479,35 @@ _start:
             // Negative Security Tests (ALL must return 0!)
             // ================================================================
 
-            // N1: p384_pubkey rejects scalar 0, n, n+1
+            // N1: pubkey rejects scalar 0, n, n+1
             addr.near @a0, v_zero48
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 0 then
                 a0 = 20
                 invoke exit_code
             end
             addr.near @a0, v_n48
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 0 then
                 a0 = 21
                 invoke exit_code
             end
             addr.near @a0, v_np1_48
             addr_stack @a1, frame.buf97
-            invoke p384.p384_pubkey
+            invoke p384.pubkey
             if rv ~= 0 then
                 a0 = 22
                 invoke exit_code
             end
 
-            // N2: p384_ecdsa_sign_k rejects priv==0, priv==n, k==0, k==n
+            // N2: sign_k rejects priv==0, priv==n, k==0, k==n
             addr.near @a0, v_zero48
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_k
             addr_stack @a3, frame.buf96
-            invoke p384.p384_ecdsa_sign_k
+            invoke p384.sign_k
             if rv ~= 0 then
                 a0 = 23
                 invoke exit_code
@@ -516,7 +516,7 @@ _start:
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_k
             addr_stack @a3, frame.buf96
-            invoke p384.p384_ecdsa_sign_k
+            invoke p384.sign_k
             if rv ~= 0 then
                 a0 = 24
                 invoke exit_code
@@ -525,7 +525,7 @@ _start:
             addr.near @a1, v_rfc_h
             addr.near @a2, v_zero48
             addr_stack @a3, frame.buf96
-            invoke p384.p384_ecdsa_sign_k
+            invoke p384.sign_k
             if rv ~= 0 then
                 a0 = 25
                 invoke exit_code
@@ -534,17 +534,17 @@ _start:
             addr.near @a1, v_rfc_h
             addr.near @a2, v_n48
             addr_stack @a3, frame.buf96
-            invoke p384.p384_ecdsa_sign_k
+            invoke p384.sign_k
             if rv ~= 0 then
                 a0 = 26
                 invoke exit_code
             end
 
-            // N3: p384_ecdsa_verify rejects r==0, s==0, r==n, s==n
+            // N3: verify rejects r==0, s==0, r==n, s==n
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr.near @a2, v_sig_r0
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 27
                 invoke exit_code
@@ -552,7 +552,7 @@ _start:
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr.near @a2, v_sig_s0
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 28
                 invoke exit_code
@@ -560,7 +560,7 @@ _start:
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr.near @a2, v_sig_rn
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 29
                 invoke exit_code
@@ -568,17 +568,17 @@ _start:
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr.near @a2, v_sig_sn
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 30
                 invoke exit_code
             end
 
-            // N4: p384_ecdsa_verify rejects off-curve, bad prefixes (0x02/0x03/0x00), Qx>=p, Qy>=p, wrong pubkey
+            // N4: verify rejects off-curve, bad prefixes (0x02/0x03/0x00), Qx>=p, Qy>=p, wrong pubkey
             addr.near @a0, v_off_curve
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 31
                 invoke exit_code
@@ -586,7 +586,7 @@ _start:
             addr.near @a0, v_bad_prefix_02
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 32
                 invoke exit_code
@@ -594,7 +594,7 @@ _start:
             addr.near @a0, v_bad_prefix_03
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 33
                 invoke exit_code
@@ -602,7 +602,7 @@ _start:
             addr.near @a0, v_bad_prefix_00
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 34
                 invoke exit_code
@@ -610,7 +610,7 @@ _start:
             addr.near @a0, v_x_eq_p
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 35
                 invoke exit_code
@@ -618,7 +618,7 @@ _start:
             addr.near @a0, v_y_eq_p
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 36
                 invoke exit_code
@@ -626,13 +626,13 @@ _start:
             addr.near @a0, v_ossl_pub
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 37
                 invoke exit_code
             end
 
-            // N5: p384_ecdsa_verify rejects bit-flipped hash
+            // N5: verify rejects bit-flipped hash
             addr_stack @a0, frame.buf48
             addr.near @a1, v_rfc_h
             a2 = 48
@@ -643,13 +643,13 @@ _start:
             addr.near @a0, v_rfc_U
             addr_stack @a1, frame.buf48
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 38
                 invoke exit_code
             end
 
-            // N6: p384_ecdsa_verify rejects bit-flipped sig (r and s)
+            // N6: verify rejects bit-flipped sig (r and s)
             addr_stack @a0, frame.buf96
             addr.near @a1, v_rfc_sig
             a2 = 96
@@ -660,7 +660,7 @@ _start:
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr_stack @a2, frame.buf96
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 39
                 invoke exit_code
@@ -676,13 +676,13 @@ _start:
             addr.near @a0, v_rfc_U
             addr.near @a1, v_rfc_h
             addr_stack @a2, frame.buf96
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 40
                 invoke exit_code
             end
 
-            // N7: p384_ecdsa_verify rejects bit-flipped pubkey
+            // N7: verify rejects bit-flipped pubkey
             addr_stack @a0, frame.buf97
             addr.near @a1, v_rfc_U
             a2 = 97
@@ -693,7 +693,7 @@ _start:
             addr_stack @a0, frame.buf97
             addr.near @a1, v_rfc_h
             addr.near @a2, v_rfc_sig
-            invoke p384.p384_ecdsa_verify
+            invoke p384.verify
             if rv ~= 0 then
                 a0 = 41
                 invoke exit_code

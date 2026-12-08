@@ -275,7 +275,7 @@ _start:
         csel x1, x1, x2, lo             // chunk_len = min(rem, 4096)
         add x0, x19, x24                // data ptr
         add x2, x23, x20, lsl 5         // out32 = hash_base + i * 32
-        bl sha.sha256_hash
+        bl sha.hash
         add x20, x20, 1
         b .hash_lp
     .hash_done:

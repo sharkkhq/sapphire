@@ -752,7 +752,7 @@ gfxstate_resolve_shader:
         mov dword [r12 + GfxShaderSnap.code_size], esi
         mov rdi, rdx
         lea rdx, [r12 + GfxShaderSnap.sha256]
-        call sha.sha256_hash
+        call sha.hash
         or dword [r12 + GfxShaderSnap.flags], GFX_SH_F_HASH_VALID
 
         // 2. If DefoggerView* and host_bin are available, match against .defogger SHADERS by SHA-256 content hash
@@ -805,7 +805,7 @@ gfxstate_resolve_shader:
         mov rsi, rcx
         lea rdx, [rsp + frame.h1]
         push rcx
-        call sha.sha256_hash
+        call sha.hash
         pop rcx
 
         // Hash captured BO shader bytes (exact code_size) -> h2
@@ -813,7 +813,7 @@ gfxstate_resolve_shader:
         mov rsi, rcx
         lea rdx, [rsp + frame.h2]
         push rcx
-        call sha.sha256_hash
+        call sha.hash
         pop rcx
 
         // Compare 32-byte SHA-256 digests

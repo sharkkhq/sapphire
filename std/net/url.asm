@@ -47,8 +47,8 @@ assert Url._pad == 44
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function url_parse(src: *const u8, len: usize, out: *Url): bool
-contract url_parse
+// hydro: function parse(src: *const u8, len: usize, out: *Url): bool
+contract parse
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -56,8 +56,8 @@ contract url_parse
     stack_net 0
 end
 
-// hydro: function url_percent_decode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
-contract url_percent_decode
+// hydro: function percent_decode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+contract percent_decode
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -65,8 +65,8 @@ contract url_percent_decode
     stack_net 0
 end
 
-// hydro: function url_percent_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
-contract url_percent_encode
+// hydro: function percent_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+contract percent_encode
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -81,7 +81,7 @@ region text, align=16
 
 // Parse scheme://[host|ipv6][:port][/path][?query][#fragment] into *out.
 // Returns 1 on success, 0 on malformed URL.
-url_parse:
+parse:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
         let src @ abi.s0, len @ abi.s1, out @ abi.s2, pos @ abi.s3, mark @ abi.s4
@@ -518,7 +518,7 @@ url_parse:
 
 // Percent-decode src[0..len) into dst[0..dst_cap).
 // Returns (written, 1) on success or (0, 0) on invalid %XX escape or capacity overflow.
-url_percent_decode:
+percent_decode:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
         let src @ abi.s0, dst @ abi.s1, cap @ abi.s2
@@ -618,7 +618,7 @@ url_percent_decode:
 // Percent-encode src[0..len) into dst[0..dst_cap).
 // RFC 3986 unreserved (A-Z, a-z, 0-9, '-', '_', '.', '~') pass through; all others -> %XX uppercase.
 // Returns (written, 1) on success or (0, 0) on capacity overflow.
-url_percent_encode:
+percent_encode:
     do
         let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
         let src @ abi.s0, dst @ abi.s1, cap @ abi.s2

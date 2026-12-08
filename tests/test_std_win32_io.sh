@@ -407,10 +407,10 @@ if_arch aarch64
             mov x0, x23
             call [iat_CloseHandle] using x8
 
-            // 8. BCryptGenRandom: random_fill + random_u64
+            // 8. BCryptGenRandom: fill + u64
             add x0, sp, frame.rng1
             mov x1, 32
-            bl wrng.random_fill
+            bl wrng.fill_bytes
             cmp x0, 0
             b.eq .ok_rf1
             mov w0, 31
@@ -418,7 +418,7 @@ if_arch aarch64
         .ok_rf1:
             add x0, sp, frame.rng2
             mov x1, 32
-            bl wrng.random_fill
+            bl wrng.fill_bytes
             cmp x0, 0
             b.eq .ok_rf2
             mov w0, 32
@@ -432,14 +432,14 @@ if_arch aarch64
             bl fail
         .ok_rneq:
             add x0, sp, frame.r1
-            bl wrng.random_u64
+            bl wrng.u64
             cmp x0, 1
             b.eq .ok_ru1
             mov w0, 34
             bl fail
         .ok_ru1:
             add x0, sp, frame.r2
-            bl wrng.random_u64
+            bl wrng.u64
             cmp x0, 1
             b.eq .ok_ru2
             mov w0, 35
@@ -791,7 +791,7 @@ elseif_arch x86_64
             // 8. BCryptGenRandom
             lea rcx, [rsp + frame.rng1]
             mov edx, 32
-            call wrng.random_fill
+            call wrng.fill_bytes
             test rax, rax
             jz .ok_rf1
             mov ecx, 31
@@ -799,7 +799,7 @@ elseif_arch x86_64
         .ok_rf1:
             lea rcx, [rsp + frame.rng2]
             mov edx, 32
-            call wrng.random_fill
+            call wrng.fill_bytes
             test rax, rax
             jz .ok_rf2
             mov ecx, 32
@@ -812,14 +812,14 @@ elseif_arch x86_64
             call fail
         .ok_rneq:
             lea rcx, [rsp + frame.r1]
-            call wrng.random_u64
+            call wrng.u64
             cmp rax, 1
             je .ok_ru1
             mov ecx, 34
             call fail
         .ok_ru1:
             lea rcx, [rsp + frame.r2]
-            call wrng.random_u64
+            call wrng.u64
             cmp rax, 1
             je .ok_ru2
             mov ecx, 35

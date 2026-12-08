@@ -389,7 +389,7 @@ if_arch x86_64
         mov rbx, rax            // fd
 
         mov rdi, rsp
-        call sha.sha256_init
+        call sha.init
     .sf_lp:
         mov rdi, rbx
         lea rsi, [rsp + 128]
@@ -401,14 +401,14 @@ if_arch x86_64
         mov rdi, rsp
         lea rsi, [rsp + 128]
         mov rdx, rax
-        call sha.sha256_update
+        call sha.update
         jmp .sf_lp
     .sf_fin:
         mov rdi, rbx
         call linux.close
         mov rdi, rsp
         mov rsi, r12
-        call sha.sha256_final
+        call sha.finish
         mov eax, 1
         jmp .sf_out
     .sf_err_close:

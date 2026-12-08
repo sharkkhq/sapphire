@@ -102,7 +102,7 @@ Bx = 151122213495354007725011514095885315114540126930418572060461132839498477622
 By = 46316835694926478169428394003475163141307993866256225615783033603165251855960
 B = (Bx, By, 1, (Bx * By) % p)
 
-def ed25519_sign(seed, msg):
+def sign(seed, msg):
     h = hashlib.sha512(seed).digest()
     a = int.from_bytes(h[:32], 'little')
     a &= (1 << 254) - 8
@@ -124,7 +124,7 @@ def emit_bytes(name: str, data: bytes) -> str:
 
 # Official RFC 8032 §7.1 TEST 1 (empty message)
 t1_seed = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
-t1_pub, t1_sig = ed25519_sign(t1_seed, b"")
+t1_pub, t1_sig = sign(t1_seed, b"")
 assert t1_pub.hex() == "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
 assert t1_sig.hex() == (
     "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
@@ -134,7 +134,7 @@ assert t1_sig.hex() == (
 # Official RFC 8032 §7.1 TEST 2 (1-byte message 0x72)
 t2_seed = bytes.fromhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
 t2_msg = bytes.fromhex("72")
-t2_pub, t2_sig = ed25519_sign(t2_seed, t2_msg)
+t2_pub, t2_sig = sign(t2_seed, t2_msg)
 assert t2_pub.hex() == "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
 assert t2_sig.hex() == (
     "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
@@ -144,7 +144,7 @@ assert t2_sig.hex() == (
 # Official RFC 8032 §7.1 TEST 3 (2-byte message 0xaf82)
 t3_seed = bytes.fromhex("c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7")
 t3_msg = bytes.fromhex("af82")
-t3_pub, t3_sig = ed25519_sign(t3_seed, t3_msg)
+t3_pub, t3_sig = sign(t3_seed, t3_msg)
 assert t3_pub.hex() == "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"
 assert t3_sig.hex() == (
     "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac"
@@ -154,7 +154,7 @@ assert t3_sig.hex() == (
 # Official RFC 8032 §7.1 TEST SHA(abc) (64-byte SHA-512("abc") message)
 tsha_seed = bytes.fromhex("833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42")
 tsha_msg = hashlib.sha512(b"abc").digest()
-tsha_pub, tsha_sig = ed25519_sign(tsha_seed, tsha_msg)
+tsha_pub, tsha_sig = sign(tsha_seed, tsha_msg)
 assert tsha_pub.hex() == "ec172b93ad5e563bf4932c70e1245034c35467ef2efd4d64ebf819683467e2bf"
 assert tsha_sig.hex() == (
     "dc2a4459e7369633a52b1bf277839a00201009a3efbf3ecb69bea2186c26b589"
@@ -164,7 +164,7 @@ assert tsha_sig.hex() == (
 # 1024-byte multi-block message with RFC 8032 §7.1 TEST 1024 seed
 t1024_seed = bytes.fromhex("f5e5767cf153319517630f226876b86c8160cc583bc013744c6bf255f5cc0ee5")
 t1024_msg = bytes((i * 37 + 13) & 0xff for i in range(1024))
-t1024_pub, t1024_sig = ed25519_sign(t1024_seed, t1024_msg)
+t1024_pub, t1024_sig = sign(t1024_seed, t1024_msg)
 assert t1024_pub.hex() == "278117fc144c72340f67d0f2316e8386ceffbf2b2428c9c51fef7c597f1d426e"
 
 # Malleated TEST 1 signature with S' = S + L (still < 2^256, non-canonical S >= L!)
@@ -302,7 +302,7 @@ _start:
             // ---- TEST 1: RFC 8032 §7.1 empty message "" ----
             addr.near @a0, pub_buf
             addr.near @a1, t1_seed
-            invoke ed.ed25519_pubkey
+            invoke ed.pubkey
 
             addr.near @a0, pub_buf
             addr.near @a1, t1_pub_exp
@@ -318,7 +318,7 @@ _start:
             a2 = 0
             addr.near @a3, t1_seed
             addr.near @a4, pub_buf
-            invoke ed.ed25519_sign
+            invoke ed.sign
 
             addr.near @a0, sig_buf
             addr.near @a1, t1_sig_exp
@@ -333,7 +333,7 @@ _start:
             a1 = 0
             a2 = 0
             addr.near @a3, pub_buf
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 1 then
                 a0 = 3
                 invoke exit_code
@@ -342,7 +342,7 @@ _start:
             // ---- TEST 2: RFC 8032 §7.1 1-byte message 0x72 ----
             addr.near @a0, pub_buf
             addr.near @a1, t2_seed
-            invoke ed.ed25519_pubkey
+            invoke ed.pubkey
 
             addr.near @a0, pub_buf
             addr.near @a1, t2_pub_exp
@@ -358,7 +358,7 @@ _start:
             a2 = 1
             addr.near @a3, t2_seed
             addr.near @a4, pub_buf
-            invoke ed.ed25519_sign
+            invoke ed.sign
 
             addr.near @a0, sig_buf
             addr.near @a1, t2_sig_exp
@@ -373,7 +373,7 @@ _start:
             addr.near @a1, t2_msg
             a2 = 1
             addr.near @a3, pub_buf
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 1 then
                 a0 = 6
                 invoke exit_code
@@ -382,7 +382,7 @@ _start:
             // ---- TEST 3: RFC 8032 §7.1 2-byte message 0xaf82 ----
             addr.near @a0, pub_buf
             addr.near @a1, t3_seed
-            invoke ed.ed25519_pubkey
+            invoke ed.pubkey
 
             addr.near @a0, pub_buf
             addr.near @a1, t3_pub_exp
@@ -398,7 +398,7 @@ _start:
             a2 = 2
             addr.near @a3, t3_seed
             addr.near @a4, pub_buf
-            invoke ed.ed25519_sign
+            invoke ed.sign
 
             addr.near @a0, sig_buf
             addr.near @a1, t3_sig_exp
@@ -413,7 +413,7 @@ _start:
             addr.near @a1, t3_msg
             a2 = 2
             addr.near @a3, pub_buf
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 1 then
                 a0 = 9
                 invoke exit_code
@@ -422,7 +422,7 @@ _start:
             // ---- TEST SHA(abc): RFC 8032 §7.1 64-byte SHA-512("abc") message ----
             addr.near @a0, pub_buf
             addr.near @a1, tsha_seed
-            invoke ed.ed25519_pubkey
+            invoke ed.pubkey
 
             addr.near @a0, pub_buf
             addr.near @a1, tsha_pub_exp
@@ -438,7 +438,7 @@ _start:
             a2 = 64
             addr.near @a3, tsha_seed
             addr.near @a4, pub_buf
-            invoke ed.ed25519_sign
+            invoke ed.sign
 
             addr.near @a0, sig_buf
             addr.near @a1, tsha_sig_exp
@@ -453,7 +453,7 @@ _start:
             addr.near @a1, tsha_msg
             a2 = 64
             addr.near @a3, pub_buf
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 1 then
                 a0 = 12
                 invoke exit_code
@@ -462,7 +462,7 @@ _start:
             // ---- TEST 1024: 1024-byte multi-block message ----
             addr.near @a0, pub_buf
             addr.near @a1, t1024_seed
-            invoke ed.ed25519_pubkey
+            invoke ed.pubkey
 
             addr.near @a0, pub_buf
             addr.near @a1, t1024_pub_exp
@@ -478,7 +478,7 @@ _start:
             a2 = 1024
             addr.near @a3, t1024_seed
             addr.near @a4, pub_buf
-            invoke ed.ed25519_sign
+            invoke ed.sign
 
             addr.near @a0, sig_buf
             addr.near @a1, t1024_sig_exp
@@ -493,7 +493,7 @@ _start:
             addr.near @a1, t1024_msg
             a2 = 1024
             addr.near @a3, pub_buf
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 1 then
                 a0 = 15
                 invoke exit_code
@@ -526,7 +526,7 @@ _start:
             addr.near @a1, mut_msg
             a2 = 2
             addr.near @a3, mut_pub
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 0 then
                 a0 = 16
                 invoke exit_code
@@ -547,7 +547,7 @@ _start:
             addr.near @a1, mut_msg
             a2 = 2
             addr.near @a3, mut_pub
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 0 then
                 a0 = 17
                 invoke exit_code
@@ -568,7 +568,7 @@ _start:
             addr.near @a1, mut_msg
             a2 = 2
             addr.near @a3, mut_pub
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 0 then
                 a0 = 18
                 invoke exit_code
@@ -589,7 +589,7 @@ _start:
             addr.near @a1, mut_msg
             a2 = 2
             addr.near @a3, mut_pub
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 0 then
                 a0 = 19
                 invoke exit_code
@@ -600,7 +600,7 @@ _start:
             a1 = 0
             a2 = 0
             addr.near @a3, t1_pub_exp
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 0 then
                 a0 = 20
                 invoke exit_code
@@ -611,7 +611,7 @@ _start:
             a1 = 0
             a2 = 0
             addr.near @a3, noncanon_pub
-            invoke ed.ed25519_verify
+            invoke ed.verify
             if rv ~= 0 then
                 a0 = 21
                 invoke exit_code

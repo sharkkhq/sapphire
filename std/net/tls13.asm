@@ -25,7 +25,7 @@ end
 // Constants (RFC 8446)
 // ============================================================================
 
-// Return status codes for tls13_feed_record
+// Return status codes for feed_record
 TLS_OK          = 0
 TLS_ESTABLISHED = 1
 TLS_CLOSED      = 2
@@ -144,10 +144,10 @@ assert Tls13ServerCfg.extra_cert_len == 56
 struct Tls13Io, layout=c
     tx_buf:  u64                // +0   *u8    caller-owned outgoing TLS record buffer
     tx_cap:  u64                // +8   usize
-    tx_len:  u64                // +16  usize  updated by tls13_feed_record
+    tx_len:  u64                // +16  usize  updated by feed_record
     app_buf: u64                // +24  *u8    caller-owned incoming app plaintext buffer
     app_cap: u64                // +32  usize
-    app_len: u64                // +40  usize  updated by tls13_feed_record
+    app_len: u64                // +40  usize  updated by feed_record
 end
 assert Tls13Io.SIZE == 48
 assert Tls13Io.tx_buf == 0
@@ -210,8 +210,8 @@ assert Tls13Conn.rx_tmp == 17280
 
 // ---- Public Sans-IO RFC 8446 TLS 1.3 API ----
 
-// hydro: function tls13_client_init(conn: *Tls13Conn, cfg: *const Tls13ClientCfg): bool
-contract tls13_client_init
+// hydro: function client_init(conn: *Tls13Conn, cfg: *const Tls13ClientCfg): bool
+contract client_init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -219,8 +219,8 @@ contract tls13_client_init
     stack_net 0
 end
 
-// hydro: function tls13_client_start(conn: *Tls13Conn, out: *u8, out_cap: usize): (usize, bool)
-contract tls13_client_start
+// hydro: function client_start(conn: *Tls13Conn, out: *u8, out_cap: usize): (usize, bool)
+contract client_start
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -228,8 +228,8 @@ contract tls13_client_start
     stack_net 0
 end
 
-// hydro: function tls13_server_init(conn: *Tls13Conn, cfg: *const Tls13ServerCfg): bool
-contract tls13_server_init
+// hydro: function server_init(conn: *Tls13Conn, cfg: *const Tls13ServerCfg): bool
+contract server_init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -237,8 +237,8 @@ contract tls13_server_init
     stack_net 0
 end
 
-// hydro: function tls13_feed_record(conn: *Tls13Conn, rec_buf: *const u8, rec_len: usize, io: *Tls13Io): i64
-contract tls13_feed_record
+// hydro: function feed_record(conn: *Tls13Conn, rec_buf: *const u8, rec_len: usize, io: *Tls13Io): i64
+contract feed_record
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -246,8 +246,8 @@ contract tls13_feed_record
     stack_net 0
 end
 
-// hydro: function tls13_write_app(conn: *Tls13Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
-contract tls13_write_app
+// hydro: function write_app(conn: *Tls13Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
+contract write_app
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -255,8 +255,8 @@ contract tls13_write_app
     stack_net 0
 end
 
-// hydro: function tls13_write_close_notify(conn: *Tls13Conn, rec_out: *u8, rec_cap: usize): (usize, bool)
-contract tls13_write_close_notify
+// hydro: function close_notify(conn: *Tls13Conn, rec_out: *u8, rec_cap: usize): (usize, bool)
+contract close_notify
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.volatile_gp, flags
@@ -480,7 +480,7 @@ tls13_transcript_digest:
             end
             addr_stack @a0, frame.tmp_ctx
             a1 = out_s
-            invoke sha.sha256_final
+            invoke sha.finish
         end
         ret
     end
@@ -620,7 +620,7 @@ tls13_verify_ecdsa_der:
             a1 = rem_s
             a2 = asn1.ASN1_SEQ
             addr_stack @a3, frame.seq_el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 ~= 0 then
                 t0 = mem64[stack + frame.seq_el + asn1.Asn1Elem.total_len]
                 if t0 == rem_s then
@@ -631,7 +631,7 @@ tls13_verify_ecdsa_der:
                     a1 = rem_s
                     a2 = asn1.ASN1_INT
                     addr_stack @a3, frame.r_el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 ~= 0 then
                         t0 = mem64[stack + frame.r_el + asn1.Asn1Elem.total_len]
                         cur_s += t0
@@ -641,7 +641,7 @@ tls13_verify_ecdsa_der:
                         a1 = rem_s
                         a2 = asn1.ASN1_INT
                         addr_stack @a3, frame.s_el
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 ~= 0 then
                             t0 = mem64[stack + frame.s_el + asn1.Asn1Elem.total_len]
                             if t0 == rem_s then
@@ -658,7 +658,7 @@ tls13_verify_ecdsa_der:
                                 addr_stack @a0, frame.r_el
                                 addr_stack @a1, frame.tmp32
                                 a2 = 32
-                                invoke asn1.asn1_read_uint_bytes
+                                invoke asn1.read_uint_bytes
                                 if rv1 ~= 0 then
                                     if rv0 >=u 1 then
                                         rem_s = rv0
@@ -674,7 +674,7 @@ tls13_verify_ecdsa_der:
                                         addr_stack @a0, frame.s_el
                                         addr_stack @a1, frame.tmp32
                                         a2 = 32
-                                        invoke asn1.asn1_read_uint_bytes
+                                        invoke asn1.read_uint_bytes
                                         if rv1 ~= 0 then
                                             if rv0 >=u 1 then
                                                 rem_s = rv0
@@ -690,12 +690,12 @@ tls13_verify_ecdsa_der:
                                                 a0 = msg_s
                                                 a1 = 130
                                                 addr_stack @a2, frame.hash32
-                                                invoke sha.sha256_hash
+                                                invoke sha.hash
 
                                                 a0 = pub_s
                                                 addr_stack @a1, frame.hash32
                                                 addr_stack @a2, frame.sig64
-                                                invoke p256.p256_ecdsa_verify
+                                                invoke p256.verify
                                                 ok_s = rv0
                                             end
                                         end
@@ -732,7 +732,7 @@ tls13_verify_ecdsa_p384_der:
             a1 = rem_s
             a2 = asn1.ASN1_SEQ
             addr_stack @a3, frame.seq_el
-            invoke asn1.asn1_expect_tag
+            invoke asn1.expect_tag
             if rv0 ~= 0 then
                 t0 = mem64[stack + frame.seq_el + asn1.Asn1Elem.total_len]
                 if t0 == rem_s then
@@ -743,7 +743,7 @@ tls13_verify_ecdsa_p384_der:
                     a1 = rem_s
                     a2 = asn1.ASN1_INT
                     addr_stack @a3, frame.r_el
-                    invoke asn1.asn1_expect_tag
+                    invoke asn1.expect_tag
                     if rv0 ~= 0 then
                         t0 = mem64[stack + frame.r_el + asn1.Asn1Elem.total_len]
                         cur_s += t0
@@ -753,7 +753,7 @@ tls13_verify_ecdsa_p384_der:
                         a1 = rem_s
                         a2 = asn1.ASN1_INT
                         addr_stack @a3, frame.s_el
-                        invoke asn1.asn1_expect_tag
+                        invoke asn1.expect_tag
                         if rv0 ~= 0 then
                             t0 = mem64[stack + frame.s_el + asn1.Asn1Elem.total_len]
                             if t0 == rem_s then
@@ -770,7 +770,7 @@ tls13_verify_ecdsa_p384_der:
                                 addr_stack @a0, frame.r_el
                                 addr_stack @a1, frame.tmp48
                                 a2 = 48
-                                invoke asn1.asn1_read_uint_bytes
+                                invoke asn1.read_uint_bytes
                                 if rv1 ~= 0 then
                                     if rv0 >=u 1 then
                                         rem_s = rv0
@@ -786,7 +786,7 @@ tls13_verify_ecdsa_p384_der:
                                         addr_stack @a0, frame.s_el
                                         addr_stack @a1, frame.tmp48
                                         a2 = 48
-                                        invoke asn1.asn1_read_uint_bytes
+                                        invoke asn1.read_uint_bytes
                                         if rv1 ~= 0 then
                                             if rv0 >=u 1 then
                                                 rem_s = rv0
@@ -802,12 +802,12 @@ tls13_verify_ecdsa_p384_der:
                                                 a0 = msg_s
                                                 a1 = 130
                                                 addr_stack @a2, frame.hash48
-                                                invoke sha512.sha384_hash
+                                                invoke sha512.hash_384
 
                                                 a0 = pub_s
                                                 addr_stack @a1, frame.hash48
                                                 addr_stack @a2, frame.sig96
-                                                invoke p384.p384_ecdsa_verify
+                                                invoke p384.verify
                                                 ok_s = rv0
                                             end
                                         end
@@ -823,9 +823,9 @@ tls13_verify_ecdsa_p384_der:
         ret
     end
 
-// ---- Public: tls13_client_init(conn: *Tls13Conn, cfg: *const Tls13ClientCfg): bool ----
+// ---- Public: client_init(conn: *Tls13Conn, cfg: *const Tls13ClientCfg): bool ----
 align 16
-tls13_client_init:
+client_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -862,16 +862,16 @@ tls13_client_init:
                                     a0 = conn_s
                                     a0 += Tls13Conn.rng
                                     a1 = mem64[cfg_s + Tls13ClientCfg.seed32]
-                                    invoke csprng.csprng_init
+                                    invoke csprng.init
 
                                     // Init transcript SHA-256 & key schedule
                                     a0 = conn_s
                                     a0 += Tls13Conn.hs_hash
-                                    invoke sha.sha256_init
+                                    invoke sha.init
 
                                     a0 = conn_s
                                     a0 += Tls13Conn.ks
-                                    invoke rec.tls13_ks_init
+                                    invoke rec.key_schedule_init
 
                                     // Generate ephemeral X25519 keypair
                                     a0 = conn_s
@@ -879,13 +879,13 @@ tls13_client_init:
                                     a1 = conn_s
                                     a1 += Tls13Conn.e_priv
                                     a2 = 32
-                                    invoke csprng.csprng_fill
+                                    invoke csprng.fill_bytes
 
                                     a0 = conn_s
                                     a0 += Tls13Conn.e_pub
                                     a1 = conn_s
                                     a1 += Tls13Conn.e_priv
-                                    invoke x25519.x25519_base
+                                    invoke x25519.pubkey
                                 end
                             end
                         end
@@ -896,9 +896,9 @@ tls13_client_init:
         ret
     end
 
-// ---- Public: tls13_server_init(conn: *Tls13Conn, cfg: *const Tls13ServerCfg): bool ----
+// ---- Public: server_init(conn: *Tls13Conn, cfg: *const Tls13ServerCfg): bool ----
 align 16
-tls13_server_init:
+server_init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -931,16 +931,16 @@ tls13_server_init:
                             a0 = conn_s
                             a0 += Tls13Conn.rng
                             a1 = mem64[cfg_s + Tls13ServerCfg.seed32]
-                            invoke csprng.csprng_init
+                            invoke csprng.init
 
                             // Init transcript SHA-256 & key schedule
                             a0 = conn_s
                             a0 += Tls13Conn.hs_hash
-                            invoke sha.sha256_init
+                            invoke sha.init
 
                             a0 = conn_s
                             a0 += Tls13Conn.ks
-                            invoke rec.tls13_ks_init
+                            invoke rec.key_schedule_init
 
                             // Generate ephemeral X25519 keypair
                             a0 = conn_s
@@ -948,13 +948,13 @@ tls13_server_init:
                             a1 = conn_s
                             a1 += Tls13Conn.e_priv
                             a2 = 32
-                            invoke csprng.csprng_fill
+                            invoke csprng.fill_bytes
 
                             a0 = conn_s
                             a0 += Tls13Conn.e_pub
                             a1 = conn_s
                             a1 += Tls13Conn.e_priv
-                            invoke x25519.x25519_base
+                            invoke x25519.pubkey
                         end
                     end
                 end
@@ -963,10 +963,10 @@ tls13_server_init:
         ret
     end
 
-// ---- Public: tls13_client_start(conn: *Tls13Conn, out: *u8, out_cap: usize): (usize, bool) ----
+// ---- Public: client_start(conn: *Tls13Conn, out: *u8, out_cap: usize): (usize, bool) ----
 // Emits RFC 8446 ClientHello TLS record into out, updates transcript hash, transitions to WAIT_SH.
 align 16
-tls13_client_start:
+client_start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let rv0 @ abi.ret0, rv1 @ abi.ret1
@@ -1025,7 +1025,7 @@ tls13_client_start:
                         a1 = out_s
                         a1 += 11
                         a2 = 32
-                        invoke csprng.csprng_fill
+                        invoke csprng.fill_bytes
 
                         // legacy_session_id (32B for RFC 8446 middlebox compat)
                         t0 = 32
@@ -1036,7 +1036,7 @@ tls13_client_start:
                         a1 = conn_s
                         a1 += Tls13Conn.client_sid
                         a2 = 32
-                        invoke csprng.csprng_fill
+                        invoke csprng.fill_bytes
 
                         a0 = out_s
                         a0 += 44
@@ -1247,7 +1247,7 @@ tls13_client_start:
                         a1 += 5
                         a2 = pos_s
                         a2 -= 5
-                        invoke sha.sha256_update
+                        invoke sha.update
 
                         t0 = TLS_ST_WAIT_SH
                         mem32[conn_s + Tls13Conn.state] = t0:32
@@ -1428,14 +1428,14 @@ tls13_client_handle_sh:
                                                 a0 += Tls13Conn.hs_hash
                                                 a1 = msg_s
                                                 a2 = mlen_s
-                                                invoke sha.sha256_update
+                                                invoke sha.update
 
                                                 // Compute X25519 shared secret
                                                 addr_stack @a0, frame.shared32
                                                 a1 = conn_s
                                                 a1 += Tls13Conn.e_priv
                                                 a2 = peer_pub_s
-                                                invoke x25519.x25519_scalarmult
+                                                invoke x25519.shared_secret
                                                 if rv ~= 0 then
                                                     // Derive handshake traffic secrets
                                                     a0 = conn_s
@@ -1447,7 +1447,7 @@ tls13_client_handle_sh:
                                                     addr_stack @a1, frame.shared32
                                                     a2 = 32
                                                     addr_stack @a3, frame.sh_hash
-                                                    invoke rec.tls13_ks_derive_handshake
+                                                    invoke rec.derive_handshake
                                                     if rv ~= 0 then
                                                         t0 = mem64[stack + frame.cipher_v]
                                                         mem32[conn_s + Tls13Conn.cipher] = t0:32
@@ -1459,7 +1459,7 @@ tls13_client_handle_sh:
                                                         a2 = conn_s
                                                         a2 += Tls13Conn.ks
                                                         a2 += rec.Tls13KeySched.s_hs_secret
-                                                        invoke rec.tls13_traffic_init
+                                                        invoke rec.traffic_init
                                                         if rv ~= 0 then
                                                             a0 = conn_s
                                                             a0 += Tls13Conn.tx
@@ -1467,7 +1467,7 @@ tls13_client_handle_sh:
                                                             a2 = conn_s
                                                             a2 += Tls13Conn.ks
                                                             a2 += rec.Tls13KeySched.c_hs_secret
-                                                            invoke rec.tls13_traffic_init
+                                                            invoke rec.traffic_init
                                                             if rv ~= 0 then
                                                                 t0 = TLS_ST_WAIT_EE
                                                                 mem32[conn_s + Tls13Conn.state] = t0:32
@@ -1529,7 +1529,7 @@ tls13_client_handle_cert:
             a0 += Tls13Conn.hs_hash
             a1 = msg_s
             a2 = mlen_s
-            invoke sha.sha256_update
+            invoke sha.update
 
             a0 = conn_s
             a1 = conn_s
@@ -1635,7 +1635,7 @@ tls13_client_handle_cert:
                                     a1 = mem64[stack + frame.lens + 0]
                                     a2 = conn_s
                                     a2 += Tls13Conn.peer_cert
-                                    invoke x509.x509_parse
+                                    invoke x509.parse
                                     if rv ~= 0 then
                                         // Verify full chain + validity + hostname
                                         t1 = mem64[conn_s + Tls13Conn.cfg_ptr]
@@ -1660,7 +1660,7 @@ tls13_client_handle_cert:
                                         mem64[stack + frame.vreq + x509.X509VerifyReq.flags] = t0
 
                                         addr_stack @a0, frame.vreq
-                                        invoke x509.x509_verify_chain
+                                        invoke x509.verify_chain
                                         if rv ~= 0 then
                                             t0 = TLS_ST_WAIT_CV
                                             mem32[conn_s + Tls13Conn.state] = t0:32
@@ -1760,7 +1760,7 @@ tls13_client_handle_cv:
                                         addr_stack @a1, frame.msg130
                                         a2 = 130
                                         a3 = mem64[conn_s + Tls13Conn.peer_cert + x509.X509Cert.pub_ptr]
-                                        invoke ed25519.ed25519_verify
+                                        invoke ed25519.verify
                                         ok_s = rv
                                     end
                                 end
@@ -1783,15 +1783,15 @@ tls13_client_handle_cv:
 
                                     addr_stack @a0, frame.rp
                                     if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA256 then
-                                        invoke rsa.rsa_pss_verify_sha256
+                                        invoke rsa.verify_pss_sha256
                                         ok_s = rv
                                     else
                                         if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA384 then
-                                            invoke rsa.rsa_pss_verify_sha384
+                                            invoke rsa.verify_pss_sha384
                                             ok_s = rv
                                         else
                                             if alg_s == TLS_SIG_RSA_PSS_RSAE_SHA512 then
-                                                invoke rsa.rsa_pss_verify_sha512
+                                                invoke rsa.verify_pss_sha512
                                                 ok_s = rv
                                             end
                                         end
@@ -1807,7 +1807,7 @@ tls13_client_handle_cv:
                         a0 += Tls13Conn.hs_hash
                         a1 = msg_s
                         a2 = mlen_s
-                        invoke sha.sha256_update
+                        invoke sha.update
 
                         t0 = TLS_ST_WAIT_SFIN
                         mem32[conn_s + Tls13Conn.state] = t0:32
@@ -1847,7 +1847,7 @@ tls13_client_handle_sfin:
                 a0 += rec.Tls13KeySched.s_hs_secret
                 addr_stack @a1, frame.thash
                 addr_stack @a2, frame.exp_fin
-                invoke rec.tls13_finished_verify_data
+                invoke rec.finished_verify_data
                 if rv0 ~= 0 then
                     addr_stack @a0, frame.exp_fin
                     a1 = msg_s
@@ -1860,7 +1860,7 @@ tls13_client_handle_sfin:
                         a0 += Tls13Conn.hs_hash
                         a1 = msg_s
                         a2 = 36
-                        invoke sha.sha256_update
+                        invoke sha.update
 
                         // Snapshot post-SF transcript
                         a0 = conn_s
@@ -1871,7 +1871,7 @@ tls13_client_handle_sfin:
                         a0 = conn_s
                         a0 += Tls13Conn.ks
                         addr_stack @a1, frame.thash
-                        invoke rec.tls13_ks_derive_master
+                        invoke rec.derive_master
                         if rv0 ~= 0 then
                             // Build client Finished message (36B)
                             t0 = TLS_HS_FINISHED
@@ -1887,7 +1887,7 @@ tls13_client_handle_sfin:
                             a0 += rec.Tls13KeySched.c_hs_secret
                             addr_stack @a1, frame.thash
                             addr_stack @a2, frame.cfin_msg + 4
-                            invoke rec.tls13_finished_verify_data
+                            invoke rec.finished_verify_data
                             if rv0 ~= 0 then
                                 // Check io.tx_buf has room for 6B CCS + 58B encrypted Finished = 64B
                                 t0 = mem64[io_s + Tls13Io.tx_len]
@@ -1916,7 +1916,7 @@ tls13_client_handle_sfin:
                                     a4 += t0
                                     a5 = mem64[io_s + Tls13Io.tx_cap]
                                     a5 -= t0
-                                    invoke rec.tls13_record_seal
+                                    invoke rec.seal
                                     if rv1 ~= 0 then
                                         t0 = mem64[io_s + Tls13Io.tx_len]
                                         t0 += rv0
@@ -1929,7 +1929,7 @@ tls13_client_handle_sfin:
                                         a2 = conn_s
                                         a2 += Tls13Conn.ks
                                         a2 += rec.Tls13KeySched.s_ap_secret
-                                        invoke rec.tls13_traffic_init
+                                        invoke rec.traffic_init
                                         if rv0 ~= 0 then
                                             a0 = conn_s
                                             a0 += Tls13Conn.tx
@@ -1937,7 +1937,7 @@ tls13_client_handle_sfin:
                                             a2 = conn_s
                                             a2 += Tls13Conn.ks
                                             a2 += rec.Tls13KeySched.c_ap_secret
-                                            invoke rec.tls13_traffic_init
+                                            invoke rec.traffic_init
                                             if rv0 ~= 0 then
                                                 t0 = TLS_ST_ESTABLISHED
                                                 mem32[conn_s + Tls13Conn.state] = t0:32
@@ -1986,7 +1986,7 @@ tls13_server_handle_ch:
                 a0 += Tls13Conn.hs_hash
                 a1 = msg_s
                 a2 = mlen_s
-                invoke sha.sha256_update
+                invoke sha.update
 
                 // Save legacy_session_id (0..32 bytes)
                 t0 = mem8[msg_s + 38]
@@ -2207,7 +2207,7 @@ tls13_server_handle_ch:
                     a1 = conn_s
                     a1 += Tls13Conn.e_priv
                     a2 = mem64[stack + frame.peer_pub]
-                    invoke x25519.x25519_scalarmult
+                    invoke x25519.shared_secret
                     if rv0 ~= 0 then
                         // 2. Emit plaintext ServerHello into io.tx_buf
                         // ServerHello size = 5(rec) + 4(hs) + 2(ver) + 32(rand) + 1(sid_len) + sid_len + 2(cs) + 1(comp) + 2(ext_len) + 6(ver_ext) + 40(ks_ext)
@@ -2260,7 +2260,7 @@ tls13_server_handle_ch:
                             a1 = pos_s
                             a1 += 11
                             a2 = 32
-                            invoke csprng.csprng_fill
+                            invoke csprng.fill_bytes
 
                             // legacy_session_id_echo
                             fl_s = mem32[conn_s + Tls13Conn.client_sid_len]
@@ -2341,7 +2341,7 @@ tls13_server_handle_ch:
                             a1 = pos_s
                             a1 += 5
                             a2 -= 5
-                            invoke sha.sha256_update
+                            invoke sha.update
 
                             // 3. Derive handshake traffic secrets & activate server hs keys
                             a0 = conn_s
@@ -2353,7 +2353,7 @@ tls13_server_handle_ch:
                             addr_stack @a1, frame.shared32
                             a2 = 32
                             addr_stack @a3, frame.thash
-                            invoke rec.tls13_ks_derive_handshake
+                            invoke rec.derive_handshake
                             if rv0 ~= 0 then
                                 // Server tx = s_hs_secret, rx = c_hs_secret
                                 a0 = conn_s
@@ -2362,7 +2362,7 @@ tls13_server_handle_ch:
                                 a2 = conn_s
                                 a2 += Tls13Conn.ks
                                 a2 += rec.Tls13KeySched.s_hs_secret
-                                invoke rec.tls13_traffic_init
+                                invoke rec.traffic_init
                                 if rv0 ~= 0 then
                                     a0 = conn_s
                                     a0 += Tls13Conn.rx
@@ -2370,7 +2370,7 @@ tls13_server_handle_ch:
                                     a2 = conn_s
                                     a2 += Tls13Conn.ks
                                     a2 += rec.Tls13KeySched.c_hs_secret
-                                    invoke rec.tls13_traffic_init
+                                    invoke rec.traffic_init
                                     if rv0 ~= 0 then
                                         // Emit dummy CCS (6B) into io.tx_buf
                                         t0 = mem64[io_s + Tls13Io.tx_len]
@@ -2408,7 +2408,7 @@ tls13_server_handle_ch:
                                         a0 += Tls13Conn.hs_hash
                                         a1 = pos_s
                                         a2 = 6
-                                        invoke sha.sha256_update
+                                        invoke sha.update
 
                                         // 4b. Certificate message
                                         a3 = mem64[conn_s + Tls13Conn.cfg_ptr]
@@ -2519,7 +2519,7 @@ tls13_server_handle_ch:
                                             a2 -= a1
                                             a0 = conn_s
                                             a0 += Tls13Conn.hs_hash
-                                            invoke sha.sha256_update
+                                            invoke sha.update
 
                                             // 4c. CertificateVerify
                                             a0 = conn_s
@@ -2540,7 +2540,7 @@ tls13_server_handle_ch:
                                                 a2 = 130
                                                 a4 = mem64[a3 + Tls13ServerCfg.pub_ptr]
                                                 a3 = mem64[a3 + Tls13ServerCfg.priv32]
-                                                invoke ed25519.ed25519_sign
+                                                invoke ed25519.sign
                                                 a5 = 64
                                                 t0 = TLS_SIG_ED25519
                                                 mem64[stack + frame.ext_end] = t0
@@ -2550,7 +2550,7 @@ tls13_server_handle_ch:
                                                     addr_stack @a0, frame.msg130
                                                     a1 = 130
                                                     addr_stack @a2, frame.thash
-                                                    invoke sha.sha256_hash
+                                                    invoke sha.hash
 
                                                     // Sign with CSPRNG k32 (up to 8 retries)
                                                     a5 = 0
@@ -2561,14 +2561,14 @@ tls13_server_handle_ch:
                                                         a0 += Tls13Conn.rng
                                                         addr_stack @a1, frame.k32
                                                         a2 = 32
-                                                        invoke csprng.csprng_fill
+                                                        invoke csprng.fill_bytes
 
                                                         a3 = mem64[conn_s + Tls13Conn.cfg_ptr]
                                                         addr_stack @a0, frame.raw_sig
                                                         addr_stack @a1, frame.thash
                                                         a2 = mem64[a3 + Tls13ServerCfg.priv32]
                                                         addr_stack @a3, frame.k32
-                                                        invoke p256.p256_ecdsa_sign_k
+                                                        invoke p256.sign_k
                                                         if rv0 ~= 0 then
                                                             addr_stack @a0, frame.raw_sig
                                                             addr_stack @a1, frame.sig_buf
@@ -2633,7 +2633,7 @@ tls13_server_handle_ch:
                                                 a1 = mem64[stack + frame.fl_len]
                                                 a2 = a5
                                                 a2 += 8
-                                                invoke sha.sha256_update
+                                                invoke sha.update
 
                                                 // 4d. Server Finished (36B)
                                                 a0 = conn_s
@@ -2656,7 +2656,7 @@ tls13_server_handle_ch:
                                                 a0 += rec.Tls13KeySched.s_hs_secret
                                                 addr_stack @a1, frame.thash
                                                 a2 += 4
-                                                invoke rec.tls13_finished_verify_data
+                                                invoke rec.finished_verify_data
                                                 if rv0 ~= 0 then
                                                     fl_s += 36
 
@@ -2665,7 +2665,7 @@ tls13_server_handle_ch:
                                                     a0 += Tls13Conn.hs_hash
                                                     a1 = mem64[stack + frame.fl_len]
                                                     a2 = 36
-                                                    invoke sha.sha256_update
+                                                    invoke sha.update
 
                                                     // Seal coalesced flight into io.tx_buf
                                                     t0 = mem64[io_s + Tls13Io.tx_len]
@@ -2678,7 +2678,7 @@ tls13_server_handle_ch:
                                                     a4 += t0
                                                     a5 = mem64[io_s + Tls13Io.tx_cap]
                                                     a5 -= t0
-                                                    invoke rec.tls13_record_seal
+                                                    invoke rec.seal
                                                     if rv1 ~= 0 then
                                                         t0 = mem64[io_s + Tls13Io.tx_len]
                                                         t0 += rv0
@@ -2695,7 +2695,7 @@ tls13_server_handle_ch:
                                                         a0 += Tls13Conn.ks
                                                         a1 = conn_s
                                                         a1 += Tls13Conn.cert_hash
-                                                        invoke rec.tls13_ks_derive_master
+                                                        invoke rec.derive_master
                                                         if rv0 ~= 0 then
                                                             // Switch server tx -> s_ap_secret (keep rx on c_hs_secret for client Finished)
                                                             a0 = conn_s
@@ -2704,7 +2704,7 @@ tls13_server_handle_ch:
                                                             a2 = conn_s
                                                             a2 += Tls13Conn.ks
                                                             a2 += rec.Tls13KeySched.s_ap_secret
-                                                            invoke rec.tls13_traffic_init
+                                                            invoke rec.traffic_init
                                                             if rv0 ~= 0 then
                                                                 t0 = TLS_ST_WAIT_CFIN
                                                                 mem32[conn_s + Tls13Conn.state] = t0:32
@@ -2756,7 +2756,7 @@ tls13_server_handle_cfin:
                 a1 = conn_s
                 a1 += Tls13Conn.cert_hash
                 addr_stack @a2, frame.exp_fin
-                invoke rec.tls13_finished_verify_data
+                invoke rec.finished_verify_data
                 if rv ~= 0 then
                     addr_stack @a0, frame.exp_fin
                     a1 = msg_s
@@ -2771,7 +2771,7 @@ tls13_server_handle_cfin:
                         a2 = conn_s
                         a2 += Tls13Conn.ks
                         a2 += rec.Tls13KeySched.c_ap_secret
-                        invoke rec.tls13_traffic_init
+                        invoke rec.traffic_init
                         if rv ~= 0 then
                             t0 = TLS_ST_ESTABLISHED
                             mem32[conn_s + Tls13Conn.state] = t0:32
@@ -2825,7 +2825,7 @@ tls13_dispatch_hs_msg:
                                 a0 += Tls13Conn.hs_hash
                                 a1 = msg_s
                                 a2 = mlen_s
-                                invoke sha.sha256_update
+                                invoke sha.update
                                 t0 = TLS_ST_WAIT_CERT
                                 mem32[conn_s + Tls13Conn.state] = t0:32
                                 rv0 = 1
@@ -2886,7 +2886,7 @@ tls13_dispatch_hs_msg:
                                                         if t1 <=u 1 then
                                                             a0 = conn_s
                                                             a0 += Tls13Conn.rx
-                                                            invoke rec.tls13_traffic_update_key
+                                                            invoke rec.traffic_update_key
                                                             if rv0 ~= 0 then
                                                                 t1 = mem8[msg_s + 4]
                                                                 if t1 == 1 then
@@ -2911,14 +2911,14 @@ tls13_dispatch_hs_msg:
                                                                     a4 += t0
                                                                     a5 = mem64[io_s + Tls13Io.tx_cap]
                                                                     a5 -= t0
-                                                                    invoke rec.tls13_record_seal
+                                                                    invoke rec.seal
                                                                     if rv1 ~= 0 then
                                                                         t0 = mem64[io_s + Tls13Io.tx_len]
                                                                         t0 += rv0
                                                                         mem64[io_s + Tls13Io.tx_len] = t0
                                                                         a0 = conn_s
                                                                         a0 += Tls13Conn.tx
-                                                                        invoke rec.tls13_traffic_update_key
+                                                                        invoke rec.traffic_update_key
                                                                     else
                                                                         rv0 = 0
                                                                     end
@@ -2940,11 +2940,11 @@ tls13_dispatch_hs_msg:
         ret
     end
 
-// ---- Public: tls13_feed_record(conn: *Tls13Conn, rec_buf: *const u8, rec_len: usize, io: *Tls13Io): i64 ----
+// ---- Public: feed_record(conn: *Tls13Conn, rec_buf: *const u8, rec_len: usize, io: *Tls13Io): i64 ----
 // Processes one complete TLS record (5B header + payload).
 // Returns TLS_OK (0), TLS_ESTABLISHED (1), TLS_CLOSED (2), or TLS_ERR (-1).
 align 16
-tls13_feed_record:
+feed_record:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3030,7 +3030,7 @@ tls13_feed_record:
                                     a3 = pt_s
                                     a4 = TLS_RX_TMP_CAP
                                     addr_stack @a5, frame.inner_ct
-                                    invoke rec.tls13_record_open
+                                    invoke rec.open
                                     if rv1 ~= 0 then
                                         plen_s = rv0
                                         t0 = 1
@@ -3181,9 +3181,9 @@ tls13_feed_record:
         ret
     end
 
-// ---- Public: tls13_write_app(conn: *Tls13Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool) ----
+// ---- Public: write_app(conn: *Tls13Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool) ----
 align 16
-tls13_write_app:
+write_app:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3197,7 +3197,7 @@ tls13_write_app:
                 a2 = a1
                 a1 = TLS_CT_APPDATA
                 a0 += Tls13Conn.tx
-                invoke rec.tls13_record_seal
+                invoke rec.seal
             else
                 rv0 = 0
                 rv1 = 0
@@ -3206,9 +3206,9 @@ tls13_write_app:
         ret
     end
 
-// ---- Public: tls13_write_close_notify(conn: *Tls13Conn, rec_out: *u8, rec_cap: usize): (usize, bool) ----
+// ---- Public: close_notify(conn: *Tls13Conn, rec_out: *u8, rec_cap: usize): (usize, bool) ----
 align 16
-tls13_write_close_notify:
+close_notify:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3227,7 +3227,7 @@ tls13_write_close_notify:
                 addr_stack @a2, frame.alert2
                 a1 = TLS_CT_ALERT
                 a0 += Tls13Conn.tx
-                invoke rec.tls13_record_seal
+                invoke rec.seal
             else
                 rv0 = 0
                 rv1 = 0

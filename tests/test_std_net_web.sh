@@ -307,7 +307,7 @@ test_url:
             addr.near @a0, s_url1
             a1 = s_url1_len
             a2 = u
-            invoke url.url_parse
+            invoke url.parse
             if r0 ~= 1 then
                 r0 = 10
             else
@@ -380,7 +380,7 @@ test_url:
                 addr.near @a0, s_url2
                 a1 = s_url2_len
                 a2 = u
-                invoke url.url_parse
+                invoke url.parse
                 if r0 ~= 1 then
                     r0 = 22
                 else
@@ -420,7 +420,7 @@ test_url:
                 addr.near @a0, s_url3
                 a1 = s_url3_len
                 a2 = u
-                invoke url.url_parse
+                invoke url.parse
                 if r0 ~= 1 then
                     r0 = 28
                 else
@@ -443,28 +443,28 @@ test_url:
                 addr.near @a0, s_bad_port
                 a1 = s_bad_port_len
                 a2 = u
-                invoke url.url_parse
+                invoke url.parse
                 if r0 ~= 0 then
                     r0 = 31
                 else
                     addr.near @a0, s_bad_host
                     a1 = s_bad_host_len
                     a2 = u
-                    invoke url.url_parse
+                    invoke url.parse
                     if r0 ~= 0 then
                         r0 = 32
                     else
                         addr.near @a0, s_bad_ctrl
                         a1 = s_bad_ctrl_len
                         a2 = u
-                        invoke url.url_parse
+                        invoke url.parse
                         if r0 ~= 0 then
                             r0 = 33
                         else
                             addr.near @a0, s_bad_v6
                             a1 = s_bad_v6_len
                             a2 = u
-                            invoke url.url_parse
+                            invoke url.parse
                             if r0 ~= 0 then
                                 r0 = 34
                             else
@@ -481,7 +481,7 @@ test_url:
                 a1 = s_pct_raw_len
                 a2 = buf1
                 a3 = 256
-                invoke url.url_percent_encode
+                invoke url.percent_encode
                 if r1 ~= 1 then
                     r0 = 35
                 else
@@ -500,7 +500,7 @@ test_url:
                             a1 = s_pct_enc_len
                             a2 = buf2
                             a3 = 256
-                            invoke url.url_percent_decode
+                            invoke url.percent_decode
                             if r1 ~= 1 then
                                 r0 = 38
                             else
@@ -519,7 +519,7 @@ test_url:
                                         a1 = s_pct_bad_len
                                         a2 = buf2
                                         a3 = 256
-                                        invoke url.url_percent_decode
+                                        invoke url.percent_decode
                                         if r1 ~= 0 then
                                             r0 = 41
                                         else
@@ -528,7 +528,7 @@ test_url:
                                             a1 = s_pct_trunc_len
                                             a2 = buf2
                                             a3 = 256
-                                            invoke url.url_percent_decode
+                                            invoke url.percent_decode
                                             if r1 ~= 0 then
                                                 r0 = 42
                                             else
@@ -569,14 +569,14 @@ test_chunked:
 
             // 2a. Whole-buffer feed: multi-chunk + chunk-ext + trailers
             a0 = dec
-            invoke chunked.chunk_dec_init
+            invoke chunked.init
             a0 = dec
             addr.near @a1, s_chk_in
             a2 = s_chk_in_len
             a3 = buf1
             a4 = 256
             a5 = cons
-            invoke chunked.chunk_dec_feed
+            invoke chunked.feed
             if r1 ~= chunked.CHUNK_DONE then
                 r0 = 50
             else
@@ -603,7 +603,7 @@ test_chunked:
             // 2b. 1-byte-at-a-time streaming feed!
             if r0 == 0 then
                 a0 = dec
-                invoke chunked.chunk_dec_init
+                invoke chunked.init
                 idx = 0
                 out_tot = 0
                 while idx <u s_chk_in_len do
@@ -616,7 +616,7 @@ test_chunked:
                     a4 = 256
                     a4 -= out_tot
                     a5 = cons
-                    invoke chunked.chunk_dec_feed
+                    invoke chunked.feed
                     out_tot += r0
                     t0 = mem64[cons]
                     if t0 ~= 1 then
@@ -657,40 +657,40 @@ test_chunked:
             // 2c. Reject malformed hex, bare LF, and 64-bit hex overflow
             if r0 == 0 then
                 a0 = dec
-                invoke chunked.chunk_dec_init
+                invoke chunked.init
                 a0 = dec
                 addr.near @a1, s_chk_badhex
                 a2 = s_chk_badhex_len
                 a3 = buf1
                 a4 = 256
                 a5 = cons
-                invoke chunked.chunk_dec_feed
+                invoke chunked.feed
                 t0 = chunked.CHUNK_ERR
                 if r1 ~= t0 then
                     r0 = 59
                 else
                     a0 = dec
-                    invoke chunked.chunk_dec_init
+                    invoke chunked.init
                     a0 = dec
                     addr.near @a1, s_chk_barelf
                     a2 = s_chk_barelf_len
                     a3 = buf1
                     a4 = 256
                     a5 = cons
-                    invoke chunked.chunk_dec_feed
+                    invoke chunked.feed
                     t0 = chunked.CHUNK_ERR
                     if r1 ~= t0 then
                         r0 = 60
                     else
                         a0 = dec
-                        invoke chunked.chunk_dec_init
+                        invoke chunked.init
                         a0 = dec
                         addr.near @a1, s_chk_ovf
                         a2 = s_chk_ovf_len
                         a3 = buf1
                         a4 = 256
                         a5 = cons
-                        invoke chunked.chunk_dec_feed
+                        invoke chunked.feed
                         t0 = chunked.CHUNK_ERR
                         if r1 ~= t0 then
                             r0 = 61
@@ -701,13 +701,13 @@ test_chunked:
                 end
             end
 
-            // 2d. chunk_encode round-trip (data chunk + terminal 0-chunk -> decode)
+            // 2d. encode round-trip (data chunk + terminal 0-chunk -> decode)
             if r0 == 0 then
                 addr.near @a0, s_chk_rt
                 a1 = s_chk_rt_len
                 a2 = buf1
                 a3 = 256
-                invoke chunked.chunk_encode
+                invoke chunked.encode
                 if r1 ~= 1 then
                     r0 = 62
                 else
@@ -718,20 +718,20 @@ test_chunked:
                     a2 += idx
                     a3 = 256
                     a3 -= idx
-                    invoke chunked.chunk_encode
+                    invoke chunked.encode
                     if r1 ~= 1 then
                         r0 = 63
                     else
                         idx += r0
                         a0 = dec
-                        invoke chunked.chunk_dec_init
+                        invoke chunked.init
                         a0 = dec
                         a1 = buf1
                         a2 = idx
                         a3 = buf2
                         a4 = 256
                         a5 = cons
-                        invoke chunked.chunk_dec_feed
+                        invoke chunked.feed
                         if r1 ~= chunked.CHUNK_DONE then
                             r0 = 64
                         else
@@ -781,7 +781,7 @@ test_ws:
             a1 = s_ws_ckey_len
             a2 = buf1
             a3 = 64
-            invoke ws.ws_accept_key
+            invoke ws.accept_key
             if r1 ~= 1 then
                 r0 = 70
             else
@@ -808,7 +808,7 @@ test_ws:
                 a3 = s_ws_msg_len
                 a4 = buf1
                 a5 = 512
-                invoke ws.ws_encode_frame
+                invoke ws.encode_frame
                 if r1 ~= 1 then
                     r0 = 73
                 else
@@ -822,7 +822,7 @@ test_ws:
                         a1 = n
                         a1 -= 1
                         a2 = frm
-                        invoke ws.ws_decode_header
+                        invoke ws.decode_header
                         if r0 ~= ws.WS_INCOMPLETE then
                             r0 = 75
                         else
@@ -830,7 +830,7 @@ test_ws:
                             a0 = buf1
                             a1 = n
                             a2 = frm
-                            invoke ws.ws_decode_header
+                            invoke ws.decode_header
                             if r0 ~= ws.WS_OK then
                                 r0 = 76
                             else
@@ -855,7 +855,7 @@ test_ws:
                                                 a0 += t0
                                                 a1 = t1
                                                 a2 = mem32[frm + ws.WsFrame.mask_key]
-                                                invoke ws.ws_unmask
+                                                invoke ws.unmask
                                                 a0 = buf1
                                                 a0 += 6
                                                 addr.near @a1, s_ws_msg
@@ -891,7 +891,7 @@ test_ws:
                 a3 = 300
                 a4 = buf1
                 a5 = 512
-                invoke ws.ws_encode_frame
+                invoke ws.encode_frame
                 if r1 ~= 1 then
                     r0 = 82
                 else
@@ -903,7 +903,7 @@ test_ws:
                         a0 = buf1
                         a1 = n
                         a2 = frm
-                        invoke ws.ws_decode_header
+                        invoke ws.decode_header
                         if r0 ~= ws.WS_OK then
                             r0 = 84
                         else
@@ -919,7 +919,7 @@ test_ws:
                                     a0 += 8
                                     a1 = 300
                                     a2 = mem32[frm + ws.WsFrame.mask_key]
-                                    invoke ws.ws_unmask
+                                    invoke ws.unmask
                                     a0 = buf1
                                     a0 += 8
                                     a1 = buf2
@@ -945,14 +945,14 @@ test_ws:
                 a3 = 5
                 a4 = buf1
                 a5 = 512
-                invoke ws.ws_encode_frame
+                invoke ws.encode_frame
                 if r1 ~= 1 then
                     r0 = 88
                 else
                     a0 = buf1
                     a1 = r0
                     a2 = frm
-                    invoke ws.ws_decode_header
+                    invoke ws.decode_header
                     if r0 ~= ws.WS_OK then
                         r0 = 89
                     else
@@ -971,14 +971,14 @@ test_ws:
                                 a3 = 0
                                 a4 = buf1
                                 a5 = 512
-                                invoke ws.ws_encode_frame
+                                invoke ws.encode_frame
                                 if r1 ~= 1 then
                                     r0 = 92
                                 else
                                     a0 = buf1
                                     a1 = r0
                                     a2 = frm
-                                    invoke ws.ws_decode_header
+                                    invoke ws.decode_header
                                     if r0 ~= ws.WS_OK then
                                         r0 = 93
                                     else
@@ -1001,7 +1001,7 @@ test_ws:
                 addr.near @a0, s_ws_bad_rsv
                 a1 = 2
                 a2 = frm
-                invoke ws.ws_decode_header
+                invoke ws.decode_header
                 t0 = ws.WS_ERR
                 if r0 ~= t0 then
                     r0 = 95
@@ -1009,7 +1009,7 @@ test_ws:
                     addr.near @a0, s_ws_bad_frag_ctl
                     a1 = 2
                     a2 = frm
-                    invoke ws.ws_decode_header
+                    invoke ws.decode_header
                     t0 = ws.WS_ERR
                     if r0 ~= t0 then
                         r0 = 96
@@ -1017,7 +1017,7 @@ test_ws:
                         addr.near @a0, s_ws_bad_big_ctl
                         a1 = 4
                         a2 = frm
-                        invoke ws.ws_decode_header
+                        invoke ws.decode_header
                         t0 = ws.WS_ERR
                         if r0 ~= t0 then
                             r0 = 97
@@ -1025,7 +1025,7 @@ test_ws:
                             addr.near @a0, s_ws_bad_msb64
                             a1 = 10
                             a2 = frm
-                            invoke ws.ws_decode_header
+                            invoke ws.decode_header
                             t0 = ws.WS_ERR
                             if r0 ~= t0 then
                                 r0 = 98
@@ -1065,7 +1065,7 @@ test_http_ws:
             addr.near @a0, s_http_ws_req
             a1 = s_http_ws_req_len
             a2 = req
-            invoke http.http_parse_request
+            invoke http.parse_request
             if r0 ~= http.HTTP_OK then
                 a0 = 100
                 invoke fail
@@ -1077,7 +1077,7 @@ test_http_ws:
             a1 = hdr_end
             addr.near @a2, s_hdr_ws_key
             a3 = 17
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 == 0 then
                 a0 = 101
                 invoke fail
@@ -1092,7 +1092,7 @@ test_http_ws:
             a1 := r1
             a2 = buf1
             a3 = 64
-            invoke ws.ws_accept_key
+            invoke ws.accept_key
             if r1 ~= 1 then
                 a0 = 103
                 invoke fail
@@ -1108,7 +1108,7 @@ test_http_ws:
             a0 = buf1
             a1 = buf2
             a2 = 129
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             if r0 ~= http.HTTP_WS_UPGRADE_LEN then
                 a0 = 105
                 invoke fail
@@ -1119,11 +1119,11 @@ test_http_ws:
                 invoke fail
             end
 
-            // 4e. Round-trip built 101 response through http_parse_response + http_find_header
+            // 4e. Round-trip built 101 response through parse_response + find_header
             a0 = buf2
             a1 = http.HTTP_WS_UPGRADE_LEN
             a2 = resp
-            invoke http.http_parse_response
+            invoke http.parse_response
             if r0 ~= http.HTTP_OK then
                 a0 = 107
                 invoke fail
@@ -1149,7 +1149,7 @@ test_http_ws:
             a1 = 129
             addr.near @a2, s_hdr_ws_acc
             a3 = 20
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 == 0 then
                 a0 = 111
                 invoke fail
@@ -1172,7 +1172,7 @@ test_http_ws:
             a1 = 129
             addr.near @a2, s_hdr_upg
             a3 = 7
-            invoke http.http_find_header
+            invoke http.find_header
             if r1 ~= 9 then
                 a0 = 114
                 invoke fail
@@ -1190,7 +1190,7 @@ test_http_ws:
             a1 = 129
             addr.near @a2, s_hdr_conn
             a3 = 10
-            invoke http.http_find_header
+            invoke http.find_header
             if r1 ~= 7 then
                 a0 = 116
                 invoke fail
@@ -1209,7 +1209,7 @@ test_http_ws:
             a1 = s_http_ws_req_len
             addr.near @a2, s_hdr_host
             a3 = 4
-            invoke http.http_find_header
+            invoke http.find_header
             if r1 ~= 16 then
                 a0 = 118
                 invoke fail
@@ -1228,7 +1228,7 @@ test_http_ws:
             a1 = s_http_ws_req_len
             addr.near @a2, s_hdr_empty
             a3 = 7
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 == 0 then
                 a0 = 120
                 invoke fail
@@ -1243,7 +1243,7 @@ test_http_ws:
             a1 = s_http_ws_req_len
             addr.near @a2, s_hdr_dup
             a3 = 5
-            invoke http.http_find_header
+            invoke http.find_header
             if r1 ~= 5 then
                 a0 = 122
                 invoke fail
@@ -1262,7 +1262,7 @@ test_http_ws:
             a1 = s_http_ws_req_len
             addr.near @a2, s_hdr_body
             a3 = 6
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 ~= 0 then
                 a0 = 124
                 invoke fail
@@ -1277,7 +1277,7 @@ test_http_ws:
             a1 = hdr_end
             addr.near @a2, s_hdr_miss
             a3 = 9
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 ~= 0 then
                 a0 = 126
                 invoke fail
@@ -1288,7 +1288,7 @@ test_http_ws:
             a1 = s_http_obs_fold_len
             addr.near @a2, s_hdr_fold
             a3 = 6
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 ~= 0 then
                 a0 = 127
                 invoke fail
@@ -1299,7 +1299,7 @@ test_http_ws:
             a1 = s_http_bare_lf_len
             addr.near @a2, s_hdr_after
             a3 = 7
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 ~= 0 then
                 a0 = 128
                 invoke fail
@@ -1310,7 +1310,7 @@ test_http_ws:
             a1 = s_http_nocolon_len
             addr.near @a2, s_hdr_after
             a3 = 7
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 ~= 0 then
                 a0 = 129
                 invoke fail
@@ -1321,7 +1321,7 @@ test_http_ws:
             a1 = 10
             addr.near @a2, s_hdr_host
             a3 = 4
-            invoke http.http_find_header
+            invoke http.find_header
             if r0 ~= 0 then
                 a0 = 130
                 invoke fail
@@ -1333,7 +1333,7 @@ test_http_ws:
             a0 = buf1
             a1 = buf2
             a2 = 128
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             t0 = -1
             if r0 ~= t0 then
                 a0 = 131
@@ -1348,7 +1348,7 @@ test_http_ws:
             a0 = 0
             a1 = buf2
             a2 = 256
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             t0 = -1
             if r0 ~= t0 then
                 a0 = 133
@@ -1358,7 +1358,7 @@ test_http_ws:
             a0 = buf1
             a1 = 0
             a2 = 256
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             t0 = -1
             if r0 ~= t0 then
                 a0 = 134
@@ -1368,7 +1368,7 @@ test_http_ws:
             addr.near @a0, s_ws_akey_cr
             a1 = buf2
             a2 = 256
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             t0 = -1
             if r0 ~= t0 then
                 a0 = 135
@@ -1378,7 +1378,7 @@ test_http_ws:
             addr.near @a0, s_ws_akey_lf
             a1 = buf2
             a2 = 256
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             t0 = -1
             if r0 ~= t0 then
                 a0 = 136
@@ -1388,7 +1388,7 @@ test_http_ws:
             addr.near @a0, s_ws_akey_nul
             a1 = buf2
             a2 = 256
-            invoke http.http_build_ws_upgrade_response
+            invoke http.build_ws_upgrade
             t0 = -1
             if r0 ~= t0 then
                 a0 = 137

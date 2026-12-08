@@ -7,8 +7,8 @@
 // ============================================================================
 // Layer 0: Shared Constants & Context Struct (dual-arch)
 // ============================================================================
-BLAKE2B_BLOCK_SIZE = 128
-BLAKE2B_MAX_DIGEST = 64
+BLOCK_SIZE = 128
+MAX_DIGEST_SIZE = 64
 
 struct Blake2bCtx
     h:       u64[8]             // +0..63    chaining state
@@ -34,7 +34,7 @@ contract blake2b_g
     stack_net 0
 end
 
-contract blake2b_compress
+contract compress
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -42,7 +42,7 @@ contract blake2b_compress
     stack_net 0
 end
 
-contract blake2b_init
+contract init
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -50,7 +50,7 @@ contract blake2b_init
     stack_net 0
 end
 
-contract blake2b_update
+contract update
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -58,7 +58,7 @@ contract blake2b_update
     stack_net 0
 end
 
-contract blake2b_final
+contract finish
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -66,7 +66,7 @@ contract blake2b_final
     stack_net 0
 end
 
-contract blake2b_hash
+contract hash
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -74,7 +74,7 @@ contract blake2b_hash
     stack_net 0
 end
 
-contract blake2b_mac
+contract mac
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -82,7 +82,7 @@ contract blake2b_mac
     stack_net 0
 end
 
-contract blake2b_compress_avx2
+contract compress_avx2
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, r8..r11, ymm0..ymm14, flags
@@ -90,7 +90,7 @@ contract blake2b_compress_avx2
     stack_net 0
 end
 
-contract blake2b_update_avx2
+contract update_avx2
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm14, flags
@@ -98,7 +98,7 @@ contract blake2b_update_avx2
     stack_net 0
 end
 
-contract blake2b_final_avx2
+contract finish_avx2
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm14, flags
@@ -106,7 +106,7 @@ contract blake2b_final_avx2
     stack_net 0
 end
 
-contract blake2b_hash_avx2
+contract hash_avx2
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm14, flags
@@ -164,9 +164,9 @@ blake2b_g:
     mov [rcx], r8
     ret
 
-// blake2b_compress(rdi=Blake2bCtx*, rsi=const u8[128]* block, edx=is_last)
+// compress(rdi=Blake2bCtx*, rsi=const u8[128]* block, edx=is_last)
 align 16
-blake2b_compress:
+compress:
     frame save rbx, r12, r13, r14, r15, locals(v: u64[16]), align 16
         mov rbx, rdi                // ctx
         mov r12, rsi                // m (u64[16] little-endian)
@@ -306,9 +306,9 @@ blake2b_compress:
     end
     ret
 
-// blake2b_init(rdi=Blake2bCtx*, esi=out_len(1..64), rdx=key_or_0, ecx=key_len(0..64)) -> rax=1 ok / 0 err
+// init(rdi=Blake2bCtx*, esi=out_len(1..64), rdx=key_or_0, ecx=key_len(0..64)) -> rax=1 ok / 0 err
 align 16
-blake2b_init:
+init:
     frame save rbx, r12, r13, align 16
         test rdi, rdi
         jz .bad
@@ -372,10 +372,10 @@ blake2b_init:
     end
     ret
 
-// blake2b_update(rdi=Blake2bCtx*, rsi=const u8* data, rdx=len)
+// update(rdi=Blake2bCtx*, rsi=const u8* data, rdx=len)
 // Lazy compression invariant: if buf_len == 128 and more bytes arrive, flush buf FIRST!
 align 16
-blake2b_update:
+update:
     frame save rbx, r12, r13, align 16
         test rdx, rdx
         jz .done
@@ -394,7 +394,7 @@ blake2b_update:
         mov rdi, rbx
         lea rsi, [rbx + Blake2bCtx.buf]
         xor edx, edx
-        call blake2b_compress
+        call compress
         mov dword [rbx + Blake2bCtx.buf_len], 0
         xor ecx, ecx
     .fill:
@@ -424,9 +424,9 @@ blake2b_update:
     end
     ret
 
-// blake2b_final(rdi=Blake2bCtx*, rsi=u8* out)
+// finish(rdi=Blake2bCtx*, rsi=u8* out)
 align 16
-blake2b_final:
+finish:
     frame save rbx, r12, align 16
         mov rbx, rdi
         mov r12, rsi
@@ -443,7 +443,7 @@ blake2b_final:
         mov rdi, rbx
         lea rsi, [rbx + Blake2bCtx.buf]
         mov edx, 1                  // is_last = 1
-        call blake2b_compress
+        call compress
 
         mov edx, [rbx + Blake2bCtx.out_len]
         xor ecx, ecx
@@ -458,9 +458,9 @@ blake2b_final:
     end
     ret
 
-// blake2b_hash(rdi=data, rsi=len, rdx=out, ecx=out_len) -> rax=1 ok / 0 err
+// hash(rdi=data, rsi=len, rdx=out, ecx=out_len) -> rax=1 ok / 0 err
 align 16
-blake2b_hash:
+hash:
     frame save rbx, r12, r13, locals(ctx: Blake2bCtx), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -469,24 +469,24 @@ blake2b_hash:
         mov esi, ecx
         xor edx, edx
         xor ecx, ecx
-        call blake2b_init
+        call init
         test eax, eax
         jz .done
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call blake2b_update
+        call update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
-        call blake2b_final
+        call finish
         mov eax, 1
     .done:
     end
     ret
 
-// blake2b_mac(rdi=key, esi=key_len, rdx=data, rcx=len, r8=out, r9d=out_len) -> rax=1 ok / 0 err
+// mac(rdi=key, esi=key_len, rdx=data, rcx=len, r8=out, r9d=out_len) -> rax=1 ok / 0 err
 align 16
-blake2b_mac:
+mac:
     frame save rbx, r12, r13, locals(ctx: Blake2bCtx), align 16
         mov rbx, rdx                // data
         mov r12, rcx                // len
@@ -495,16 +495,16 @@ blake2b_mac:
         mov ecx, esi                // key_len
         lea rdi, [rsp + frame.ctx]
         mov esi, r9d                // out_len
-        call blake2b_init
+        call init
         test eax, eax
         jz .done
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call blake2b_update
+        call update
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
-        call blake2b_final
+        call finish
         mov eax, 1
     .done:
     end
@@ -524,9 +524,9 @@ b2b_shuf_r24:
 b2b_shuf_r16:
     byte 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9, 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9
 
-// blake2b_compress_avx2(rdi=Blake2bCtx*, rsi=const u8[128]* block, edx=is_last)
+// compress_avx2(rdi=Blake2bCtx*, rsi=const u8[128]* block, edx=is_last)
 align 16
-blake2b_compress_avx2:
+compress_avx2:
     vmovdqu ymm0, ymmword [rdi + 0]         // row0 = h[0..3]
     vmovdqu ymm1, ymmword [rdi + 32]        // row1 = h[4..7]
     vmovdqu ymm2, ymmword [rel b2b_iv + 0]  // row2 = IV[0..3]
@@ -660,10 +660,10 @@ blake2b_compress_avx2:
     vzeroupper
     ret
 
-// blake2b_update_avx2(rdi=Blake2bCtx*, rsi=const u8* data, rdx=len)
+// update_avx2(rdi=Blake2bCtx*, rsi=const u8* data, rdx=len)
 // Zero-copy direct block streaming whenever ctx.buf is empty and rem > 128!
 align 16
-blake2b_update_avx2:
+update_avx2:
     frame save rbx, r12, r13, align 16
         test rdx, rdx
         jz .done
@@ -682,7 +682,7 @@ blake2b_update_avx2:
         mov rdi, rbx
         lea rsi, [rbx + Blake2bCtx.buf]
         xor edx, edx
-        call blake2b_compress_avx2
+        call compress_avx2
         mov dword [rbx + Blake2bCtx.buf_len], 0
         jmp .fast_blocks
     .fill_partial:
@@ -714,7 +714,7 @@ blake2b_update_avx2:
         mov rdi, rbx
         lea rsi, [rbx + Blake2bCtx.buf]
         xor edx, edx
-        call blake2b_compress_avx2
+        call compress_avx2
         mov dword [rbx + Blake2bCtx.buf_len], 0
 
     .fast_blocks:
@@ -726,7 +726,7 @@ blake2b_update_avx2:
         mov rdi, rbx
         mov rsi, r12
         xor edx, edx
-        call blake2b_compress_avx2
+        call compress_avx2
         add r12, 128
         sub r13, 128
         jmp .fast_blocks
@@ -747,9 +747,9 @@ blake2b_update_avx2:
     end
     ret
 
-// blake2b_final_avx2(rdi=Blake2bCtx*, rsi=u8* out)
+// finish_avx2(rdi=Blake2bCtx*, rsi=u8* out)
 align 16
-blake2b_final_avx2:
+finish_avx2:
     frame save rbx, r12, align 16
         mov rbx, rdi
         mov r12, rsi
@@ -766,7 +766,7 @@ blake2b_final_avx2:
         mov rdi, rbx
         lea rsi, [rbx + Blake2bCtx.buf]
         mov edx, 1
-        call blake2b_compress_avx2
+        call compress_avx2
         mov edx, [rbx + Blake2bCtx.out_len]
         xor ecx, ecx
     .out_lp:
@@ -780,9 +780,9 @@ blake2b_final_avx2:
     end
     ret
 
-// blake2b_hash_avx2(rdi=data, rsi=len, rdx=out, ecx=out_len) -> rax=1 ok / 0 err
+// hash_avx2(rdi=data, rsi=len, rdx=out, ecx=out_len) -> rax=1 ok / 0 err
 align 16
-blake2b_hash_avx2:
+hash_avx2:
     frame save rbx, r12, r13, locals(ctx: Blake2bCtx), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -791,16 +791,16 @@ blake2b_hash_avx2:
         mov esi, ecx
         xor edx, edx
         xor ecx, ecx
-        call blake2b_init
+        call init
         test eax, eax
         jz .done
         lea rdi, [rsp + frame.ctx]
         mov rsi, rbx
         mov rdx, r12
-        call blake2b_update_avx2
+        call update_avx2
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
-        call blake2b_final_avx2
+        call finish_avx2
         mov eax, 1
     .done:
     end
@@ -822,7 +822,7 @@ contract blake2b_g
     stack_net 0
 end
 
-contract blake2b_compress
+contract compress
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -830,7 +830,7 @@ contract blake2b_compress
     stack_net 0
 end
 
-contract blake2b_init
+contract init
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x10, flags
@@ -838,7 +838,7 @@ contract blake2b_init
     stack_net 0
 end
 
-contract blake2b_update
+contract update
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -846,7 +846,7 @@ contract blake2b_update
     stack_net 0
 end
 
-contract blake2b_final
+contract finish
     inputs    x0, x1
     outputs   none
     clobbers  x0..x17, x30, flags
@@ -854,7 +854,7 @@ contract blake2b_final
     stack_net 0
 end
 
-contract blake2b_hash
+contract hash
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, x30, flags
@@ -862,7 +862,7 @@ contract blake2b_hash
     stack_net 0
 end
 
-contract blake2b_mac
+contract mac
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, x30, flags
@@ -919,9 +919,9 @@ blake2b_g:
     str x9, [x3]
     ret
 
-// blake2b_compress(x0=Blake2bCtx*, x1=block128, w2=is_last)
+// compress(x0=Blake2bCtx*, x1=block128, w2=is_last)
 align 4
-blake2b_compress:
+compress:
     frame save x19..x24, x30, locals(v: u64[16]), align 16
         mov x19, x0                 // ctx
         mov x20, x1                 // m (u64[16])
@@ -1063,9 +1063,9 @@ blake2b_compress:
     end
     ret
 
-// blake2b_init(x0=ctx, w1=out_len, x2=key_or_0, w3=key_len) -> x0=1/0
+// init(x0=ctx, w1=out_len, x2=key_or_0, w3=key_len) -> x0=1/0
 align 4
-blake2b_init:
+init:
     cbz x0, .bad
     cbz w1, .bad
     cmp w1, 64
@@ -1119,9 +1119,9 @@ blake2b_init:
     mov x0, 0
     ret
 
-// blake2b_update(x0=ctx, x1=data, x2=len)
+// update(x0=ctx, x1=data, x2=len)
 align 4
-blake2b_update:
+update:
     frame save x19..x22, x30, align 16
         cbz x2, .done
         mov x19, x0
@@ -1141,7 +1141,7 @@ blake2b_update:
         mov x0, x19
         add x1, x19, Blake2bCtx.buf
         mov w2, 0
-        bl blake2b_compress
+        bl compress
         str wzr, [x19, Blake2bCtx.buf_len]
         mov w22, 0
     .fill:
@@ -1169,9 +1169,9 @@ blake2b_update:
     end
     ret
 
-// blake2b_final(x0=ctx, x1=out)
+// finish(x0=ctx, x1=out)
 align 4
-blake2b_final:
+finish:
     frame save x19..x20, x30, align 16
         mov x19, x0
         mov x20, x1
@@ -1193,7 +1193,7 @@ blake2b_final:
         mov x0, x19
         mov x1, x6
         mov w2, 1
-        bl blake2b_compress
+        bl compress
 
         ldr w4, [x19, Blake2bCtx.out_len]
         mov x3, 0
@@ -1208,9 +1208,9 @@ blake2b_final:
     end
     ret
 
-// blake2b_hash(x0=data, x1=len, x2=out, w3=out_len) -> x0=1/0
+// hash(x0=data, x1=len, x2=out, w3=out_len) -> x0=1/0
 align 4
-blake2b_hash:
+hash:
     frame save x19..x21, x30, locals(ctx: Blake2bCtx), align 16
         mov x19, x0
         mov x20, x1
@@ -1219,23 +1219,23 @@ blake2b_hash:
         mov w1, w3
         mov x2, 0
         mov w3, 0
-        bl blake2b_init
+        bl init
         cbz x0, .done
         add x0, sp, frame.ctx
         mov x1, x19
         mov x2, x20
-        bl blake2b_update
+        bl update
         add x0, sp, frame.ctx
         mov x1, x21
-        bl blake2b_final
+        bl finish
         mov x0, 1
     .done:
     end
     ret
 
-// blake2b_mac(x0=key, w1=key_len, x2=data, x3=len, x4=out, w5=out_len) -> x0=1/0
+// mac(x0=key, w1=key_len, x2=data, x3=len, x4=out, w5=out_len) -> x0=1/0
 align 4
-blake2b_mac:
+mac:
     frame save x19..x21, x30, locals(ctx: Blake2bCtx), align 16
         mov x19, x2
         mov x20, x3
@@ -1244,15 +1244,15 @@ blake2b_mac:
         mov w3, w1
         add x0, sp, frame.ctx
         mov w1, w5
-        bl blake2b_init
+        bl init
         cbz x0, .done
         add x0, sp, frame.ctx
         mov x1, x19
         mov x2, x20
-        bl blake2b_update
+        bl update
         add x0, sp, frame.ctx
         mov x1, x21
-        bl blake2b_final
+        bl finish
         mov x0, 1
     .done:
     end
