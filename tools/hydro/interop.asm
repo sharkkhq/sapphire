@@ -1,7 +1,7 @@
 // tools/hydro/interop.asm — Zero-drift Kyogre .asm import path resolution & `// hydro: function` scanner
 // Pure portable Kyogre assembly (do portable, frame, contract; never uses abi.s5).
 
-INTEROP_SCOPE_CLOSED = 0xfff
+INTEROP_SCOPE_CLOSED = defs.SCOPE_CLOSED
 
 // ---- Contracts ----
 
@@ -40,7 +40,7 @@ end
 contract try_open_import
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_net 0
 end
 
@@ -464,10 +464,13 @@ try_open_import:
             if s_idx >=u t0 then
                 goto .try_cwd
             end
+            t0 = mem64[state + defs.State.inc_dirs]
+            if t0 == 0 then
+                goto .try_cwd
+            end
             t1 := s_idx
             t1 <<= 3
-            t1 += defs.State.inc_dirs
-            s_src = mem64[state + t1]
+            s_src = mem64[t0 + t1]
             if s_src ~= 0 then
                 a0 := s_src
                 invoke sys.strlen
@@ -1378,7 +1381,7 @@ parse_hydro_line:
             else
                 a0 = defs.SYMK_IMPORT_FUNC
             end
-            a1 = INTEROP_SCOPE_CLOSED
+            movi @a1, INTEROP_SCOPE_CLOSED
             a2 = mem64[stack + frame.fn_ptr]
             a3 = mem64[stack + frame.fn_len]
             a4 := s_line
@@ -2683,7 +2686,7 @@ scan_asm_structs:
                             invoke sema.alloc_type
                             mem64[stack + frame.en_tid] = r0
                             a0 = defs.SYMK_ENUM
-                            a1 = INTEROP_SCOPE_CLOSED
+                            movi @a1, INTEROP_SCOPE_CLOSED
                             a2 = mem64[stack + frame.en_nptr]
                             a3 = mem64[stack + frame.en_nlen]
                             a4 = mem64[stack + frame.line]
@@ -2917,7 +2920,7 @@ scan_asm_structs:
 
                 // Allocate SYMK_FIELD
                 a0 = defs.SYMK_FIELD
-                a1 = INTEROP_SCOPE_CLOSED
+                movi @a1, INTEROP_SCOPE_CLOSED
                 a2 = mem64[stack + frame.wstart]
                 a3 = mem64[stack + frame.wlen]
                 a4 = mem64[stack + frame.line]
@@ -3157,7 +3160,7 @@ scan_asm_structs:
                 mem64[stack + frame.stid] = r0
 
                 a0 = defs.SYMK_STRUCT
-                a1 = INTEROP_SCOPE_CLOSED
+                movi @a1, INTEROP_SCOPE_CLOSED
                 a2 = mem64[stack + frame.st_nptr]
                 a3 = mem64[stack + frame.st_nlen]
                 a4 = mem64[stack + frame.line]
@@ -3255,7 +3258,7 @@ scan_asm_structs:
                                     a3 -= t1
                                     a3 -= 2
                                     a0 = defs.SYMK_ENUM_VAR
-                                    a1 = INTEROP_SCOPE_CLOSED
+                                    movi @a1, INTEROP_SCOPE_CLOSED
                                     a4 = mem64[stack + frame.line]
                                     invoke sema.alloc_sym
                                     mem64[stack + frame.fsym] = r0
@@ -3310,7 +3313,7 @@ scan_asm_structs:
                 invoke lookup_mod_member
                 if r0 == 0 then
                     a0 = defs.SYMK_CONST
-                    a1 = INTEROP_SCOPE_CLOSED
+                    movi @a1, INTEROP_SCOPE_CLOSED
                     a2 = mem64[stack + frame.wstart]
                     a3 = mem64[stack + frame.wlen]
                     a4 = mem64[stack + frame.line]
@@ -3342,7 +3345,7 @@ scan_asm_structs:
 
 // ---- Direct .hydro Module Imports (Issue #65) ----
 
-MAX_MOD_CACHE = 64
+MOD_CACHE_INIT = 64
 
 // collect_hydro_exports(head_id: arg0, mod_sym_id: arg1, import_line: arg2)
 // Walks parsed & interface-checked .hydro AST declarations, extracting ONLY `export`-marked
@@ -3403,7 +3406,7 @@ collect_hydro_exports:
                 mem64[stack + frame.sym_id] = a0
                 invoke sema.sym_ptr
                 s_sym := r0
-                t0 = INTEROP_SCOPE_CLOSED
+                movi @t0, INTEROP_SCOPE_CLOSED
                 mem32[s_sym + defs.Sym.scope] = t0:32
                 mem32[s_sym + defs.Sym.slot] = s_mod:32
                 // Filter method list on s_sym.val to keep ONLY SFLG_EXPORT methods
@@ -3454,7 +3457,7 @@ collect_hydro_exports:
                 mem64[stack + frame.sym_id] = a0
                 invoke sema.sym_ptr
                 s_sym := r0
-                t0 = INTEROP_SCOPE_CLOSED
+                movi @t0, INTEROP_SCOPE_CLOSED
                 mem32[s_sym + defs.Sym.scope] = t0:32
                 mem32[s_sym + defs.Sym.slot] = s_mod:32
                 a0 := s_mod
@@ -3478,7 +3481,7 @@ collect_hydro_exports:
                 s_sym := r0
                 t0 = defs.SYMK_IMPORT_FUNC
                 mem32[s_sym + defs.Sym.kind] = t0:32
-                t0 = INTEROP_SCOPE_CLOSED
+                movi @t0, INTEROP_SCOPE_CLOSED
                 mem32[s_sym + defs.Sym.scope] = t0:32
                 mem32[s_sym + defs.Sym.slot] = s_mod:32
                 t0:32 = mem32[s_sym + defs.Sym.flags]
@@ -3524,7 +3527,7 @@ clone_cached_members:
             invoke sema.sym_ptr
             s_sp := r0
             a0:32 = mem32[s_sp + defs.Sym.kind]
-            a1 = INTEROP_SCOPE_CLOSED
+            movi @a1, INTEROP_SCOPE_CLOSED
             a2 = mem64[s_sp + defs.Sym.name_ptr]
             a3 = mem64[s_sp + defs.Sym.name_len]
             a4 := s_line
@@ -3600,11 +3603,19 @@ load_hydro_import:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_buf @ abi.s0, s_len @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_ent @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_cursc: u64, sv_pdep: u64, sub_head: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rpath: u64, rlen: u64, sv_spath: u64, sv_sptr: u64, sv_slen: u64, sv_tcnt: u64, sv_tpos: u64, sv_ht: u64, sv_sc: u64, sv_scap: u64, sv_cursc: u64, sv_pdep: u64, sv_root: u64, sub_head: u64, cidx: u64), align 16
             s_buf := a0
             s_len := a1
             s_mod := a2
             s_line := a3
+
+            t0 = mem64[state + defs.State.import_depth]
+            if t0 >=u defs.MAX_IMPORT_DEPTH then
+                a0 := s_line
+                addr.near @a1, m_cyclic_import
+                invoke sys.diag_err
+                goto .ret
+            end
 
             a0 = mem64[state + defs.State.last_import_path]
             mem64[stack + frame.rpath] = a0
@@ -3614,19 +3625,14 @@ load_hydro_import:
             invoke sys.strlen
             mem64[stack + frame.rlen] = r0
 
-            // Ensure mod_cache table is allocated (64 * 32 = 2048 bytes; entry: path_ptr, path_len, mod_sym, in_prog)
+            // Ensure mod_cache table is allocated (entry = 32 bytes: path_ptr, path_len, mod_sym, in_prog)
             t0 = mem64[state + defs.State.mod_cache]
             if t0 == 0 then
-                movi @a0, MAX_MOD_CACHE * 32
+                movi @a0, MOD_CACHE_INIT * 32
                 invoke sys.alloc
                 mem64[state + defs.State.mod_cache] = r0
-                t0 := r0
-                a0 = 0
-                a1 = 0
-                while a1 <u MAX_MOD_CACHE * 32 do
-                    mem64[t0 + a1] = a0
-                    a1 += 8
-                end
+                movi @t0, MOD_CACHE_INIT
+                mem64[state + defs.State.mod_cache_cap] = t0
             end
 
             // Search cache for resolved path (cycle detection + diamond reuse)
@@ -3671,25 +3677,44 @@ load_hydro_import:
                 t1 = mem64[state + defs.State.mod_cache_cnt]
             end
 
-            // Register new in-progress cache entry
-            s_ent = 0
+            // Grow mod_cache geometrically if full (no 64-module cap!)
             t1 = mem64[state + defs.State.mod_cache_cnt]
-            if t1 <u MAX_MOD_CACHE then
-                t0 := t1
-                t0 <<= 5
+            t0 = mem64[state + defs.State.mod_cache_cap]
+            if t1 >=u t0 then
+                t0 <<= 1
+                mem64[state + defs.State.mod_cache_cap] = t0
+                a0 := t0
+                a0 <<= 5
+                invoke sys.alloc
+                s_ent := r0
                 a0 = mem64[state + defs.State.mod_cache]
-                t0 += a0
-                s_ent := t0
-                a0 = mem64[stack + frame.rpath]
-                mem64[s_ent] = a0
-                a0 = mem64[stack + frame.rlen]
-                mem64[s_ent + 8] = a0
-                mem64[s_ent + 16] = s_mod
-                a0 = 1
-                mem64[s_ent + 24] = a0
-                t1 += 1
-                mem64[state + defs.State.mod_cache_cnt] = t1
+                a1 = mem64[state + defs.State.mod_cache_cnt]
+                a1 <<= 5
+                a2 = 0
+                while a2 <u a1 do
+                    t0 = mem64[a0 + a2]
+                    mem64[s_ent + a2] = t0
+                    a2 += 8
+                end
+                mem64[state + defs.State.mod_cache] = s_ent
             end
+
+            // Register new in-progress cache entry (store 1-based index, NEVER raw pointer across recursion!)
+            t1 = mem64[state + defs.State.mod_cache_cnt]
+            t0 := t1
+            t0 <<= 5
+            a0 = mem64[state + defs.State.mod_cache]
+            t0 += a0
+            a0 = mem64[stack + frame.rpath]
+            mem64[t0] = a0
+            a0 = mem64[stack + frame.rlen]
+            mem64[t0 + 8] = a0
+            mem64[t0 + 16] = s_mod
+            a0 = 1
+            mem64[t0 + 24] = a0
+            t1 += 1
+            mem64[state + defs.State.mod_cache_cnt] = t1
+            mem64[stack + frame.cidx] = t1
 
             // Save importer frontend/scope state
             t0 = mem64[state + defs.State.src_path]
@@ -3706,10 +3731,14 @@ load_hydro_import:
             mem64[stack + frame.sv_ht] = t0
             t0 = mem64[state + defs.State.scope_starts]
             mem64[stack + frame.sv_sc] = t0
+            t0 = mem64[state + defs.State.scope_cap]
+            mem64[stack + frame.sv_scap] = t0
             t0 = mem64[state + defs.State.cur_scope]
             mem64[stack + frame.sv_cursc] = t0
             t0 = mem64[state + defs.State.parse_depth]
             mem64[stack + frame.sv_pdep] = t0
+            t0 = mem64[state + defs.State.root_node]
+            mem64[stack + frame.sv_root] = t0
 
             // Install fresh isolated scope/lex state for the imported .hydro module
             t0 = mem64[state + defs.State.import_depth]
@@ -3728,20 +3757,15 @@ load_hydro_import:
             movi @a0, defs.SYM_HT_BUCKETS * 8
             invoke sys.alloc
             mem64[state + defs.State.sym_ht] = r0
-            t0 = 0
-            t1 = 0
-            movi @a1, defs.SYM_HT_BUCKETS * 8
-            while t1 <u a1 do
-                mem64[r0 + t1] = t0
-                t1 += 8
-            end
-            movi @a0, defs.MAX_SCOPE_DEPTH * 8
+            movi @a0, defs.SCOPE_INIT_CAP * 8
             invoke sys.alloc
             mem64[state + defs.State.scope_starts] = r0
+            movi @t0, defs.SCOPE_INIT_CAP
+            mem64[state + defs.State.scope_cap] = t0
             t0 = mem64[state + defs.State.sym_cnt]
             mem64[r0] = t0
 
-            // Lex, parse, and run interface passes (p1a -> p1_imports -> p1b -> p1c)
+            // Lex, parse (with body reclamation), and run interface passes (p1a -> p1_imports -> p1b -> p1c)
             invoke lexer.lex_all
             if r0 ~= 0 then
                 invoke parser.parse_module
@@ -3765,10 +3789,15 @@ load_hydro_import:
                 end
             end
 
-            // Mark cache entry complete and restore importer state
-            if s_ent ~= 0 then
-                t0 = 0
-                mem64[s_ent + 24] = t0
+            // Re-index cache entry safely by 1-based cidx (in case recursive import grew mod_cache!)
+            t1 = mem64[stack + frame.cidx]
+            if t1 ~= 0 then
+                t1 -= 1
+                t1 <<= 5
+                t0 = mem64[state + defs.State.mod_cache]
+                t0 += t1
+                a0 = 0
+                mem64[t0 + 24] = a0
             end
             t0 = mem64[state + defs.State.import_depth]
             t0 -= 1
@@ -3787,10 +3816,14 @@ load_hydro_import:
             mem64[state + defs.State.sym_ht] = t0
             t0 = mem64[stack + frame.sv_sc]
             mem64[state + defs.State.scope_starts] = t0
+            t0 = mem64[stack + frame.sv_scap]
+            mem64[state + defs.State.scope_cap] = t0
             t0 = mem64[stack + frame.sv_cursc]
             mem64[state + defs.State.cur_scope] = t0
             t0 = mem64[stack + frame.sv_pdep]
             mem64[state + defs.State.parse_depth] = t0
+            t0 = mem64[stack + frame.sv_root]
+            mem64[state + defs.State.root_node] = t0
         .ret:
         end
         ret

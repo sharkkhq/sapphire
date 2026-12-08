@@ -130,10 +130,17 @@ contract tok_kind_name
     stack_net 0
 end
 
+contract grow_toks
+    inputs    state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 256
+    stack_net 0
+end
+
 contract dump_tokens
     inputs    state
     clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 512
+    stack_max 1024
     stack_net 0
 end
 
@@ -553,6 +560,58 @@ lookup_kw:
 // ---- Main Lexer Entrypoint ----
 
 align 4
+// grow_toks() — doubles State.toks via mmap_anon + copy + munmap_anon
+align 4
+grow_toks:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_old @ abi.s0, s_ocap @ abi.s1, s_cnt @ abi.s2, s_ncap @ abi.s3, s_new @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_old = mem64[state + defs.State.toks]
+            s_ocap = mem64[state + defs.State.tok_cap]
+            s_cnt = mem64[state + defs.State.tok_cnt]
+            s_ncap := s_ocap
+            if s_ncap == 0 then
+                movi @s_ncap, defs.TOK_INIT_CAP
+            else
+                s_ncap <<= 1
+            end
+            a0 := s_ncap
+            a0 <<= 6
+            if a0 <=u s_ncap then
+                a0 = 2
+                addr.near @a1, .s_tok_oom
+                invoke sys.write_cstr
+                a0 = 2
+                invoke sys.exit
+            end
+            invoke sys.mmap_anon
+            s_new := r0
+            // Copy s_cnt * 64 bytes
+            a0 := s_new
+            a1 := s_old
+            a2 := s_cnt
+            a2 <<= 6
+            while a2 >=u 8 do
+                t0 = mem64[a1]
+                mem64[a0] = t0
+                a0 += 8
+                a1 += 8
+                a2 -= 8
+            end
+            mem64[state + defs.State.toks] = s_new
+            mem64[state + defs.State.tok_cap] = s_ncap
+            a0 := s_old
+            a1 := s_ocap
+            a1 <<= 6
+            invoke sys.munmap_anon
+        end
+        ret
+    end
+.s_tok_oom: byte "fatal: token buffer overflow\n", 0
+
+align 4
 // lexer.lex_all() -> ret0 = 1 if err_cnt == 0 else 0
 lex_all:
     do
@@ -560,7 +619,7 @@ lex_all:
         let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
         let r0 @ abi.ret0, r1 @ abi.ret1
         let src @ abi.s0, slen @ abi.s1, pos @ abi.s2, line @ abi.s3, lstart @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saw_nl: u64, sp_pos: u64, sp_line: u64, sp_col: u64, sp_k: u64, sp_pstart: u64, sp_val: u64, sp_val2: u64, tok_ovf: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saw_nl: u64, sp_pos: u64, sp_line: u64, sp_col: u64, sp_k: u64, sp_pstart: u64, sp_val: u64, sp_val2: u64, tok_ovf: u64, gt_a0: u64, gt_a1: u64, gt_a2: u64, gt_a3: u64, gt_a4: u64, gt_a5: u64), align 16
 
             src = mem64[state + defs.State.src_ptr]
             slen = mem64[state + defs.State.src_len]
@@ -1451,15 +1510,20 @@ lex_all:
                 t1 -= 1
             end
             if t0 >=u t1 then
-                t1 = mem64[stack + frame.tok_ovf]
-                if t1 == 0 then
-                    t1 = 1
-                    mem64[stack + frame.tok_ovf] = t1
-                    a0 = mem64[stack + frame.sp_line]
-                    addr.near @a1, .m_tok_ovf
-                    invoke sys.diag_err
-                end
-                goto .eof
+                mem64[stack + frame.gt_a0] = a0
+                mem64[stack + frame.gt_a1] = a1
+                mem64[stack + frame.gt_a2] = a2
+                mem64[stack + frame.gt_a3] = a3
+                mem64[stack + frame.gt_a4] = a4
+                mem64[stack + frame.gt_a5] = a5
+                invoke grow_toks
+                a0 = mem64[stack + frame.gt_a0]
+                a1 = mem64[stack + frame.gt_a1]
+                a2 = mem64[stack + frame.gt_a2]
+                a3 = mem64[stack + frame.gt_a3]
+                a4 = mem64[stack + frame.gt_a4]
+                a5 = mem64[stack + frame.gt_a5]
+                t0 = mem64[state + defs.State.tok_cnt]
             end
 
             t1 := t0
@@ -1500,34 +1564,36 @@ lex_all:
         .eof:
             t0 = mem64[state + defs.State.tok_cnt]
             t1 = mem64[state + defs.State.tok_cap]
-            if t0 <u t1 then
-                t1 := t0
-                t1 <<= 6
-                a0 = mem64[state + defs.State.toks]
-                t1 += a0
-                a0 = defs.TK_EOF
-                mem32[t1 + defs.Token.kind] = a0
-                a0 = 0
-                mem32[t1 + defs.Token.sub] = a0
-                mem32[t1 + defs.Token.line] = line
-                a1 := pos
-                a1 -= lstart
-                a1 += 1
-                mem32[t1 + defs.Token.col] = a1
-                mem32[t1 + defs.Token.len] = a0
-                a2 = mem64[stack + frame.saw_nl]
-                if a2 ~= 0 then
-                    a2 = defs.TFLG_NEWLINE
-                end
-                mem32[t1 + defs.Token.flags] = a2
-                mem64[t1 + defs.Token.ptr] = a0
-                mem64[t1 + defs.Token.val] = a0
-                mem64[t1 + defs.Token._pad0] = a0
-                mem64[t1 + defs.Token._pad1] = a0
-                mem64[t1 + defs.Token._pad2] = a0
-                t0 += 1
-                mem64[state + defs.State.tok_cnt] = t0
+            if t0 >=u t1 then
+                invoke grow_toks
+                t0 = mem64[state + defs.State.tok_cnt]
             end
+            t1 := t0
+            t1 <<= 6
+            a0 = mem64[state + defs.State.toks]
+            t1 += a0
+            a0 = defs.TK_EOF
+            mem32[t1 + defs.Token.kind] = a0
+            a0 = 0
+            mem32[t1 + defs.Token.sub] = a0
+            mem32[t1 + defs.Token.line] = line
+            a1 := pos
+            a1 -= lstart
+            a1 += 1
+            mem32[t1 + defs.Token.col] = a1
+            mem32[t1 + defs.Token.len] = a0
+            a2 = mem64[stack + frame.saw_nl]
+            if a2 ~= 0 then
+                a2 = defs.TFLG_NEWLINE
+            end
+            mem32[t1 + defs.Token.flags] = a2
+            mem64[t1 + defs.Token.ptr] = a0
+            mem64[t1 + defs.Token.val] = a0
+            mem64[t1 + defs.Token._pad0] = a0
+            mem64[t1 + defs.Token._pad1] = a0
+            mem64[t1 + defs.Token._pad2] = a0
+            t0 += 1
+            mem64[state + defs.State.tok_cnt] = t0
 
             t0 = mem64[state + defs.State.err_cnt]
             if t0 == 0 then

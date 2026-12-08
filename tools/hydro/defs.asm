@@ -1,18 +1,31 @@
 // tools/hydro/defs.asm — Frozen data structures, constants, and module contracts (0 bytes emitted)
 // Pure portable Kyogre assembly definitions shared across all Hydro compiler modules.
 
-// ---- Memory & Table Capacities ----
-ARENA_SIZE      = 64 * 1024 * 1024      // 64 MiB lazy-paged virtual bump arena
-OUT_CAP         = 4 * 1024 * 1024       // 4 MiB output .asm text buffer
-MAX_TOKS        = 131072                // 128K tokens (x 64B = 8 MiB)
-MAX_NODES       = 65536                 // 64K AST nodes (x 64B = 4 MiB)
-MAX_TYPES       = 4096                  // 4K type descriptors (x 32B = 128 KiB)
-MAX_SYMS        = 16384                 // 16K symbols (x 64B = 1 MiB)
+// ---- Memory & Table Growth Parameters (no arbitrary ceilings; grow dynamically) ----
+ARENA_SLAB_INIT = 1024 * 1024           // 1 MiB initial bump arena slab
+ARENA_SLAB_MIN  = 4 * 1024 * 1024       // 4 MiB minimum chained bump slab
+OUT_INIT_CAP    = 256 * 1024            // 256 KiB initial output .asm text buffer
+TOK_INIT_CAP    = 16384                 // 16K initial tokens (1 MiB; doubles on demand)
+DIR_INIT_CAP    = 64                    // initial page-directory entries (doubles on demand)
+NODE_PAGE_SHIFT = 12                    // 4096 AstNodes/page (256 KiB, pointer-stable)
+NODE_PAGE_CNT   = 4096
+NODE_PAGE_MASK  = 4095
+NODE_PAGE_BYTES = 4096 * 64
+TYPE_PAGE_SHIFT = 10                    // 1024 TypeDescs/page (32 KiB, pointer-stable)
+TYPE_PAGE_CNT   = 1024
+TYPE_PAGE_MASK  = 1023
+TYPE_PAGE_BYTES = 1024 * 32
+SYM_PAGE_SHIFT  = 11                    // 2048 Syms/page (128 KiB, pointer-stable)
+SYM_PAGE_CNT    = 2048
+SYM_PAGE_MASK   = 2047
+SYM_PAGE_BYTES  = 2048 * 64
 SYM_HT_BUCKETS  = 2048                  // power-of-two symbol hash table buckets
 SYM_HT_MASK     = 2047                  // SYM_HT_BUCKETS - 1
-MAX_SCOPE_DEPTH = 256                   // max lexical scope nesting depth
-MAX_PARSE_DEPTH = 128
-MAX_INC_DIRS    = 64                    // max -I/--include search directories
+SCOPE_INIT_CAP  = 256                   // initial lexical scope stack entries (doubles on demand)
+INC_INIT_CAP    = 16                    // initial -I/--include directory entries (doubles on demand)
+SCOPE_CLOSED    = 0xffffffff            // u32 sentinel for closed/module-member Sym.scope
+MAX_PARSE_DEPTH = 128                   // stack-safety recursion guard for pathological nesting
+MAX_IMPORT_DEPTH = 64                   // stack-safety guard for pathological import chains
 
 // ---- Command Modes ----
 CMD_COMPILE     = 0
@@ -27,51 +40,59 @@ ABI_SYSV_X64    = 2
 
 // ---- Global Compiler State (pinned in `state` @ sysv_x64:r15, aapcs64:x28) ----
 struct State, layout=c
-    arena_cur:   u64
-    arena_end:   u64
-    src_path:    u64
-    src_ptr:     u64
-    src_len:     u64
-    out_path:    u64
-    out_buf:     u64
-    out_len:     u64
-    out_cap:     u64
-    toks:        u64
-    tok_cnt:     u64
-    tok_cap:     u64
-    tok_pos:     u64
-    nodes:       u64
-    node_cnt:    u64
-    node_cap:    u64
-    types:       u64
-    type_cnt:    u64
-    type_cap:    u64
-    syms:        u64
-    sym_cnt:     u64
-    sym_cap:     u64
-    root_node:   u64
-    err_cnt:     u64
-    next_lbl:    u64
-    target_abi:  u64
-    cmd_mode:    u64
-    parse_depth: u64
-    cur_fn_node: u64
-    cur_scope:   u64
-    loop_depth:  u64
-    cur_ret_lbl: u64
-    cur_brk_lbl: u64
-    cur_cnt_lbl: u64
+    arena_cur:       u64
+    arena_end:       u64
+    src_path:        u64
+    src_ptr:         u64
+    src_len:         u64
+    out_path:        u64
+    out_buf:         u64
+    out_len:         u64
+    out_cap:         u64
+    toks:            u64
+    tok_cnt:         u64
+    tok_cap:         u64
+    tok_pos:         u64
+    nodes:           u64    // pointer to AstNode page-pointer directory
+    node_cnt:        u64
+    node_cap:        u64    // allocated AstNode slots (pages * NODE_PAGE_CNT)
+    node_page_cap:   u64    // capacity of `nodes` page directory (in u64 entries)
+    types:           u64    // pointer to TypeDesc page-pointer directory
+    type_cnt:        u64
+    type_cap:        u64    // allocated TypeDesc slots (pages * TYPE_PAGE_CNT)
+    type_page_cap:   u64    // capacity of `types` page directory (in u64 entries)
+    syms:            u64    // pointer to Sym page-pointer directory
+    sym_cnt:         u64
+    sym_cap:         u64    // allocated Sym slots (pages * SYM_PAGE_CNT)
+    sym_page_cap:    u64    // capacity of `syms` page directory (in u64 entries)
+    root_node:       u64
+    err_cnt:         u64
+    next_lbl:        u64
+    target_abi:      u64
+    cmd_mode:        u64
+    parse_depth:     u64
+    cur_fn_node:     u64
+    cur_scope:       u64
+    loop_depth:      u64
+    cur_ret_lbl:     u64
+    cur_brk_lbl:     u64
+    cur_cnt_lbl:     u64
     sym_ht:          u64
     scope_starts:    u64
+    scope_cap:       u64
     ty_const_u8_ptr: u64
     slot_reg_tbl:    u64
     slot_cap:        u64
+    slot_scratch:    u64
+    slot_scratch_cap: u64
     std_dir:         u64
+    inc_dirs:        u64
     inc_len:         u64
-    inc_dirs:        u64[64]
+    inc_cap:         u64
     last_import_path: u64
     mod_cache:       u64
     mod_cache_cnt:   u64
+    mod_cache_cap:   u64
     import_depth:    u64
     cur_ns_sym:      u64
 end

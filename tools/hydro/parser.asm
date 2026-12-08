@@ -326,16 +326,21 @@ align 4
 
 // ---- Low-Level Helpers ----
 
-// node_ptr(id: arg0) -> ptr: ret0
+// node_ptr(id: arg0) -> ptr: ret0 (paged, pointer-stable: pages[id >> 12] + ((id & 4095) << 6))
 node_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
-        t0 <<= 6
+        t0 >>= defs.NODE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.nodes]
-        t0 += t1
-        r0 := t0
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.NODE_PAGE_MASK
+        t0 <<= 6
+        t1 += t0
+        r0 := t1
         ret
     end
 
@@ -493,32 +498,72 @@ leave_depth:
         ret
     end
 
-// alloc_node(kind: arg0, line: arg1) -> id: ret0 (0 on OOM)
+// alloc_node(kind: arg0, line: arg1) -> id: ret0 (0 on u32 ID overflow)
 alloc_node:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_kind @ abi.s0, s_line @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
+        let s_kind @ abi.s0, s_line @ abi.s1, s_id @ abi.s2, s_pidx @ abi.s3, s_dir @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_kind := a0
             s_line := a1
-            t0 = mem64[state + defs.State.node_cnt]
-            t1 = mem64[state + defs.State.node_cap]
-            if t0 >=u t1 then
+            s_id = mem64[state + defs.State.node_cnt]
+            movi @t1, 0xffffffff
+            if s_id >=u t1 then
                 a0 := s_line
                 addr.near @a1, m_node_oom
                 invoke sys.diag_err
                 r0 = 0
                 goto .ret
             end
-            t1 := t0
+            t1 = mem64[state + defs.State.node_cap]
+            if s_id >=u t1 then
+                // Allocate next pointer-stable 256KiB page; grow page directory if full
+                s_pidx := t1
+                s_pidx >>= defs.NODE_PAGE_SHIFT
+                t0 = mem64[state + defs.State.node_page_cap]
+                if s_pidx >=u t0 then
+                    a0 := t0
+                    a0 <<= 1
+                    mem64[state + defs.State.node_page_cap] = a0
+                    a0 <<= 3
+                    invoke sys.alloc
+                    s_dir := r0
+                    a0 = mem64[state + defs.State.nodes]
+                    a1 = 0
+                    while a1 <u s_pidx do
+                        a2 := a1
+                        a2 <<= 3
+                        t0 = mem64[a0 + a2]
+                        mem64[s_dir + a2] = t0
+                        a1 += 1
+                    end
+                    mem64[state + defs.State.nodes] = s_dir
+                end
+                movi @a0, defs.NODE_PAGE_BYTES
+                invoke sys.mmap_anon
+                s_dir = mem64[state + defs.State.nodes]
+                t0 := s_pidx
+                t0 <<= 3
+                mem64[s_dir + t0] = r0
+                t1 = mem64[state + defs.State.node_cap]
+                movi @t0, defs.NODE_PAGE_CNT
+                t1 += t0
+                mem64[state + defs.State.node_cap] = t1
+            end
+            t1 := s_id
             t1 += 1
             mem64[state + defs.State.node_cnt] = t1
-            r0 := t0
-            t0 <<= 6
+            // Resolve pointer to AstNode[s_id] and zero all 64 bytes
+            t0 := s_id
+            t0 >>= defs.NODE_PAGE_SHIFT
+            t0 <<= 3
             t1 = mem64[state + defs.State.nodes]
+            t1 = mem64[t1 + t0]
+            t0 := s_id
+            t0 &= defs.NODE_PAGE_MASK
+            t0 <<= 6
             t0 += t1
-            // Zero all 64 bytes of AstNode
             t1 = 0
             mem64[t0 + 0] = t1
             mem64[t0 + 8] = t1
@@ -530,6 +575,7 @@ alloc_node:
             mem64[t0 + 56] = t1
             mem32[t0 + defs.AstNode.kind] = s_kind:32
             mem32[t0 + defs.AstNode.line] = s_line:32
+            r0 := s_id
         .ret:
         end
         ret
@@ -2505,7 +2551,7 @@ parse_func_decl:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_flags @ abi.s0, s_line @ abi.s1, s_phead @ abi.s2, s_ptail @ abi.s3, s_nid @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, pidx: u64, pty: u64, pptr: u64, plen: u64, pline: u64, ret1: u64, ret2: u64, body: u64, recv_ty: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, pidx: u64, pty: u64, pptr: u64, plen: u64, pline: u64, ret1: u64, ret2: u64, body: u64, recv_ty: u64, saved_nc: u64), align 16
             s_flags := a0
             s_line := a1
             t0 = 0
@@ -2686,11 +2732,21 @@ parse_func_decl:
                     invoke expect
                 end
             else
+                t0 = mem64[state + defs.State.node_cnt]
+                mem64[stack + frame.saved_nc] = t0
                 invoke parse_block
                 mem64[stack + frame.body] = r0
                 a0 = defs.KW_END
                 addr.near @a1, m_exp_end
                 invoke expect_kw
+                // In interface-only direct .hydro imports, reclaim function body AST nodes (#69)
+                t0 = mem64[state + defs.State.import_depth]
+                if t0 ~= 0 then
+                    t0 = mem64[stack + frame.saved_nc]
+                    mem64[state + defs.State.node_cnt] = t0
+                    t0 = 0
+                    mem64[stack + frame.body] = t0
+                end
             end
 
             a0 = defs.NK_FUNC_DECL
@@ -2730,7 +2786,7 @@ parse_shader_decl:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_line @ abi.s0, s_meta @ abi.s1, s_bhead @ abi.s2, s_btail @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, bptr: u64, blen: u64, bkind: u64, bflg: u64, bty: u64, bslot: u64, bline: u64, body: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nptr: u64, nlen: u64, bptr: u64, blen: u64, bkind: u64, bflg: u64, bty: u64, bslot: u64, bline: u64, body: u64, saved_nc: u64), align 16
             s_line := a0
             invoke enter_depth
             if r0 == 0 then
@@ -3077,11 +3133,20 @@ parse_shader_decl:
             goto .bind_loop
 
         .bind_done:
+            t0 = mem64[state + defs.State.node_cnt]
+            mem64[stack + frame.saved_nc] = t0
             invoke parse_block
             mem64[stack + frame.body] = r0
             a0 = defs.KW_END
             addr.near @a1, m_exp_end
             invoke expect_kw
+            t0 = mem64[state + defs.State.import_depth]
+            if t0 ~= 0 then
+                t0 = mem64[stack + frame.saved_nc]
+                mem64[state + defs.State.node_cnt] = t0
+                t0 = 0
+                mem64[stack + frame.body] = t0
+            end
 
             a0 = defs.NK_SHADER_DECL
             a1 := s_line

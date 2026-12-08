@@ -30,7 +30,7 @@ end
 contract try_std_cand
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_net 0
 end
 
@@ -261,8 +261,9 @@ align 4
 // host_main(arg0=argc, arg1=argv) -> ret0=exit_code
 host_main:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64), align 16
             s_argc = a0
@@ -544,17 +545,37 @@ host_main:
                 end
                 if r0 ~= 0 then
                     a0 = mem64[state + defs.State.inc_len]
-                    if a0 >=u defs.MAX_INC_DIRS then
-                        a0 = 2
-                        addr.near @a1, .s_err_I_max
-                        invoke sys.write_cstr
-                        r0 = 1
-                        goto .done
+                    a1 = mem64[state + defs.State.inc_cap]
+                    if a0 >=u a1 then
+                        // Geometrically grow State.inc_dirs (no arbitrary -I cap)
+                        a2 := a1
+                        if a2 == 0 then
+                            a2 = defs.INC_INIT_CAP
+                        else
+                            a2 <<= 1
+                        end
+                        mem64[state + defs.State.inc_cap] = a2
+                        a0 := a2
+                        a0 <<= 3
+                        invoke sys.alloc
+                        a2 := r0
+                        a3 = mem64[state + defs.State.inc_dirs]
+                        a1 = mem64[state + defs.State.inc_len]
+                        t0 = 0
+                        while t0 <u a1 do
+                            t1 := t0
+                            t1 <<= 3
+                            a0 = mem64[a3 + t1]
+                            mem64[a2 + t1] = a0
+                            t0 += 1
+                        end
+                        mem64[state + defs.State.inc_dirs] = a2
                     end
+                    a0 = mem64[state + defs.State.inc_len]
                     a1 := a0
                     a1 <<= 3
-                    a1 += defs.State.inc_dirs
-                    mem64[state + a1] = cur_arg
+                    a2 = mem64[state + defs.State.inc_dirs]
+                    mem64[a2 + a1] = cur_arg
                     a0 += 1
                     mem64[state + defs.State.inc_len] = a0
                     idx += 1

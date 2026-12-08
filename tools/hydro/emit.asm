@@ -18,54 +18,72 @@ SLOT_FLG_ADDR      = 2
 contract node_ptr
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.t0, flags
+    clobbers  abi.ret0, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 align 4
 node_ptr:
     do
-        let id @ abi.arg0, res @ abi.ret0, base @ abi.t0
-        base = mem64[state + defs.State.nodes]
-        id <<= 6
-        base += id
-        res := base
+        let id @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        t0 := id
+        t0 >>= defs.NODE_PAGE_SHIFT
+        t0 <<= 3
+        t1 = mem64[state + defs.State.nodes]
+        t1 = mem64[t1 + t0]
+        t0 := id
+        t0 &= defs.NODE_PAGE_MASK
+        t0 <<= 6
+        t1 += t0
+        res := t1
         ret
     end
 
 contract type_ptr
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.t0, flags
+    clobbers  abi.ret0, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 align 4
 type_ptr:
     do
-        let id @ abi.arg0, res @ abi.ret0, base @ abi.t0
-        base = mem64[state + defs.State.types]
-        id <<= 5
-        base += id
-        res := base
+        let id @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        t0 := id
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
+        t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := id
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
+        t1 += t0
+        res := t1
         ret
     end
 
 contract sym_ptr
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.ret0, abi.t0, flags
+    clobbers  abi.ret0, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 align 4
 sym_ptr:
     do
-        let id @ abi.arg0, res @ abi.ret0, base @ abi.t0
-        base = mem64[state + defs.State.syms]
-        id <<= 6
-        base += id
-        res := base
+        let id @ abi.arg0, res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        t0 := id
+        t0 >>= defs.SYM_PAGE_SHIFT
+        t0 <<= 3
+        t1 = mem64[state + defs.State.syms]
+        t1 = mem64[t1 + t0]
+        t0 := id
+        t0 &= defs.SYM_PAGE_MASK
+        t0 <<= 6
+        t1 += t0
+        res := t1
         ret
     end
 
@@ -5213,18 +5231,32 @@ emit_func_body:
             s_n = mem64[s_sym + defs.Sym.aux] // n_slots
             mem64[stack + frame.n_slots] = s_n
 
-            tmp = mem64[state + defs.State.arena_cur]
-            mem64[stack + frame.old_arena] = tmp
             tmp = 0
             mem64[stack + frame.slot_tbl] = tmp
             mem64[stack + frame.n_prom] = tmp
             mem64[stack + frame.n_stk_loc] = tmp
 
             // Tier-1 per-function slot analysis & callee-saved register promotion (abi.s0..abi.s4)
+            // Uses dedicated reusable State.slot_scratch (no fragile arena_cur rewind)
             if s_n ~= 0 then
-                a0 := s_n
-                a0 <<= 5
-                invoke sys.alloc
+                tmp = mem64[state + defs.State.slot_scratch_cap]
+                if s_n >u tmp then
+                    a0 = mem64[state + defs.State.slot_scratch]
+                    if a0 ~= 0 then
+                        a1 := tmp
+                        a1 <<= 5
+                        invoke sys.munmap_anon
+                    end
+                    a0 := s_n
+                    if a0 <u 512 then
+                        a0 = 512
+                    end
+                    mem64[state + defs.State.slot_scratch_cap] = a0
+                    a0 <<= 5
+                    invoke sys.mmap_anon
+                    mem64[state + defs.State.slot_scratch] = r0
+                end
+                r0 = mem64[state + defs.State.slot_scratch]
                 mem64[stack + frame.slot_tbl] = r0
 
                 // Initialize SlotInfo[0..n_slots-1]: size=0, flags=0, score=0, reg=-1
@@ -5537,12 +5569,10 @@ emit_func_body:
             a2 = 1
             invoke emit_stmt
 
-            // Clear active slot table & reclaim arena memory
+            // Clear active slot table (reusable slot_scratch stays owned by State)
             tmp = 0
             mem64[state + defs.State.slot_reg_tbl] = tmp
             mem64[state + defs.State.slot_cap] = tmp
-            tmp = mem64[stack + frame.old_arena]
-            mem64[state + defs.State.arena_cur] = tmp
 
             // Emit shared .ret: epilogue
             tmp = mem64[stack + frame.has_frame]

@@ -1,7 +1,7 @@
 // tools/hydro/sema.asm — Semantic analysis, layout=c struct sizing, type & definite-init checker
 // Pure portable Kyogre assembly (do portable, frame, contract; never uses abi.s5).
 
-SCOPE_CLOSED = 0xfff
+SCOPE_CLOSED = defs.SCOPE_CLOSED
 
 // ---- Contracts ----
 
@@ -107,8 +107,8 @@ end
 
 contract open_scope
     inputs    state
-    clobbers  abi.t0, abi.t1, flags
-    stack_max 0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 320
     stack_net 0
 end
 
@@ -354,10 +354,15 @@ node_ptr:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
-        t0 <<= 6
+        t0 >>= defs.NODE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.nodes]
-        t0 += t1
-        r0 := t0
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.NODE_PAGE_MASK
+        t0 <<= 6
+        t1 += t0
+        r0 := t1
         ret
     end
 
@@ -366,10 +371,15 @@ type_ptr:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
-        t0 <<= 5
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.types]
-        t0 += t1
-        r0 := t0
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
+        t1 += t0
+        r0 := t1
         ret
     end
 
@@ -378,10 +388,15 @@ sym_ptr:
         let a0 @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
-        t0 <<= 6
+        t0 >>= defs.SYM_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.syms]
-        t0 += t1
-        r0 := t0
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.SYM_PAGE_MASK
+        t0 <<= 6
+        t1 += t0
+        r0 := t1
         ret
     end
 
@@ -391,8 +406,13 @@ set_prim_type:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
         t0 := a0
-        t0 <<= 5
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
         t0 += t1
         t1 = 0
         mem64[t0 + 0] = t1
@@ -527,8 +547,13 @@ is_int_type:
             ret
         end
         t0 := a0
-        t0 <<= 5
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
         t0 += t1
         t1:32 = mem32[t0 + defs.TypeDesc.kind]
         if t1 == defs.TY_UINT then
@@ -553,8 +578,13 @@ is_float_type:
             ret
         end
         t0 := a0
-        t0 <<= 5
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
         t0 += t1
         t1:32 = mem32[t0 + defs.TypeDesc.kind]
         if t1 == defs.TY_FLOAT then
@@ -571,8 +601,13 @@ mark_mod_uses_fp:
         let t0 @ abi.t0, t1 @ abi.t1
         t0 = mem64[state + defs.State.root_node]
         if t0 ~= 0 then
-            t0 <<= 6
+            t0 >>= defs.NODE_PAGE_SHIFT
+            t0 <<= 3
             t1 = mem64[state + defs.State.nodes]
+            t1 = mem64[t1 + t0]
+            t0 = mem64[state + defs.State.root_node]
+            t0 &= defs.NODE_PAGE_MASK
+            t0 <<= 6
             t0 += t1
             t1:32 = mem32[t0 + defs.AstNode.flags]
             t1 |= defs.NFLG_USES_FP
@@ -791,8 +826,13 @@ is_ptr_type:
             ret
         end
         t0 := a0
-        t0 <<= 5
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
         t0 += t1
         t1:32 = mem32[t0 + defs.TypeDesc.kind]
         if t1 == defs.TY_PTR then
@@ -817,8 +857,13 @@ is_scalar_type:
             ret
         end
         t0 := a0
-        t0 <<= 5
+        t0 >>= defs.TYPE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.types]
+        t1 = mem64[t1 + t0]
+        t0 := a0
+        t0 &= defs.TYPE_PAGE_MASK
+        t0 <<= 5
         t0 += t1
         t1:32 = mem32[t0 + defs.TypeDesc.kind]
         if t1 == defs.TY_STRUCT then
@@ -923,19 +968,52 @@ hash_ident:
         ret
     end
 
-// open_scope()
+// open_scope() — grows scope_starts dynamically when nesting exceeds scope_cap
 open_scope:
     do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
+        let s_sc @ abi.s0, s_ocap @ abi.s1, s_new @ abi.s2
         t0 = mem64[state + defs.State.cur_scope]
         t0 += 1
         mem64[state + defs.State.cur_scope] = t0
-        if t0 <u defs.MAX_SCOPE_DEPTH then
+        t1 = mem64[state + defs.State.scope_cap]
+        if t0 <u t1 then
             t0 <<= 3
             t1 = mem64[state + defs.State.scope_starts]
             t0 += t1
             t1 = mem64[state + defs.State.sym_cnt]
             mem64[t0] = t1
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_sc := t0
+            s_ocap := t1
+            a0 := s_ocap
+            if a0 == 0 then
+                movi @a0, defs.SCOPE_INIT_CAP
+            end
+            while a0 <=u s_sc do
+                a0 <<= 1
+            end
+            mem64[state + defs.State.scope_cap] = a0
+            a0 <<= 3
+            invoke sys.alloc
+            s_new := r0
+            a0 = mem64[state + defs.State.scope_starts]
+            a1 = 0
+            while a1 <u s_ocap do
+                a2 := a1
+                a2 <<= 3
+                t0 = mem64[a0 + a2]
+                mem64[s_new + a2] = t0
+                a1 += 1
+            end
+            mem64[state + defs.State.scope_starts] = s_new
+            t0 := s_sc
+            t0 <<= 3
+            t1 = mem64[state + defs.State.sym_cnt]
+            mem64[s_new + t0] = t1
         end
         ret
     end
@@ -945,13 +1023,14 @@ close_scope:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_scope @ abi.s0, s_start @ abi.s1, s_i @ abi.s2, s_syms @ abi.s3, s_sp @ abi.s4
+        let s_scope @ abi.s0, s_start @ abi.s1, s_i @ abi.s2, s_cur @ abi.s3, s_sp @ abi.s4
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
             s_scope = mem64[state + defs.State.cur_scope]
             if s_scope == 0 then
                 goto .ret
             end
-            if s_scope <u defs.MAX_SCOPE_DEPTH then
+            t1 = mem64[state + defs.State.scope_cap]
+            if s_scope <u t1 then
                 t0 := s_scope
                 t0 <<= 3
                 t1 = mem64[state + defs.State.scope_starts]
@@ -964,16 +1043,14 @@ close_scope:
                 s_start = 1
             end
             s_i = mem64[state + defs.State.sym_cnt]
-            s_syms = mem64[state + defs.State.syms]
         .loop:
             if s_i <=u s_start then
                 goto .done
             end
             s_i -= 1
-            t0 := s_i
-            t0 <<= 6
-            t0 += s_syms
-            s_sp := t0
+            a0 := s_i
+            invoke sym_ptr
+            s_sp := r0
             t0:32 = mem32[s_sp + defs.Sym.scope]
             if t0 ~= s_scope then
                 goto .loop
@@ -982,7 +1059,7 @@ close_scope:
             if t0 == defs.SYMK_FIELD then
                 goto .loop
             end
-            t0 = SCOPE_CLOSED
+            movi @t0, SCOPE_CLOSED
             mem32[s_sp + defs.Sym.scope] = t0:32
             // Unlink s_i from sym_ht[hash(name)]
             a0 = mem64[s_sp + defs.Sym.name_ptr]
@@ -992,25 +1069,24 @@ close_scope:
             t0 <<= 3
             t1 = mem64[state + defs.State.sym_ht]
             t0 += t1
-            a0 = mem64[t0]
-            if a0 == s_i then
+            s_cur = mem64[t0]
+            if s_cur == s_i then
                 t1:32 = mem32[s_sp + defs.Sym.next_field]
                 mem64[t0] = t1
             else
             .unlink_lp:
-                if a0 == 0 then
+                if s_cur == 0 then
                     goto .unlinked
                 end
-                t0 := a0
-                t0 <<= 6
-                t0 += s_syms
-                a1:32 = mem32[t0 + defs.Sym.next_field]
+                a0 := s_cur
+                invoke sym_ptr
+                a1:32 = mem32[r0 + defs.Sym.next_field]
                 if a1 == s_i then
                     t1:32 = mem32[s_sp + defs.Sym.next_field]
-                    mem32[t0 + defs.Sym.next_field] = t1:32
+                    mem32[r0 + defs.Sym.next_field] = t1:32
                     goto .unlinked
                 end
-                a0 := a1
+                s_cur := a1
                 goto .unlink_lp
             end
         .unlinked:
@@ -1030,26 +1106,34 @@ alloc_fn_slot:
     do
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        t0 = mem64[state + defs.State.cur_fn_node]
-        if t0 == 0 then
-            r0 = 0
+        r0 = mem64[state + defs.State.cur_fn_node]
+        if r0 == 0 then
             ret
         end
-        t0 <<= 6
+        t0 := r0
+        t0 >>= defs.NODE_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.nodes]
-        t0 += t1
-        t0:32 = mem32[t0 + defs.AstNode.d]
-        if t0 == 0 then
-            r0 = 0
+        t1 = mem64[t1 + t0]
+        r0 &= defs.NODE_PAGE_MASK
+        r0 <<= 6
+        t1 += r0
+        r0:32 = mem32[t1 + defs.AstNode.d]
+        if r0 == 0 then
             ret
         end
-        t0 <<= 6
+        t0 := r0
+        t0 >>= defs.SYM_PAGE_SHIFT
+        t0 <<= 3
         t1 = mem64[state + defs.State.syms]
-        t0 += t1
-        r0 = mem64[t0 + defs.Sym.aux]
-        t1 := r0
-        t1 += 1
-        mem64[t0 + defs.Sym.aux] = t1
+        t1 = mem64[t1 + t0]
+        r0 &= defs.SYM_PAGE_MASK
+        r0 <<= 6
+        t1 += r0
+        r0 = mem64[t1 + defs.Sym.aux]
+        t0 := r0
+        t0 += 1
+        mem64[t1 + defs.Sym.aux] = t0
         ret
     end
 
@@ -1060,28 +1144,65 @@ alloc_type:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_kind @ abi.s0, s_size @ abi.s1, s_align @ abi.s2, s_line @ abi.s3
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+        let s_kind @ abi.s0, s_size @ abi.s1, s_align @ abi.s2, s_line @ abi.s3, s_id @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pidx: u64, ndir: u64), align 16
             s_kind := a0
             s_size := a1
             s_align := a2
             s_line := a3
-            t0 = mem64[state + defs.State.type_cnt]
-            t1 = mem64[state + defs.State.type_cap]
-            if t0 >=u t1 then
+            s_id = mem64[state + defs.State.type_cnt]
+            movi @t1, 0xffffffff
+            if s_id >=u t1 then
                 a0 := s_line
                 addr.near @a1, m_ty_oom
                 invoke sys.diag_err
                 r0 = 0
                 goto .ret
             end
-            t1 := t0
+            t1 = mem64[state + defs.State.type_cap]
+            if s_id >=u t1 then
+                t0 := t1
+                t0 >>= defs.TYPE_PAGE_SHIFT
+                mem64[stack + frame.pidx] = t0
+                t1 = mem64[state + defs.State.type_page_cap]
+                if t0 >=u t1 then
+                    a0 := t1
+                    a0 <<= 1
+                    mem64[state + defs.State.type_page_cap] = a0
+                    a0 <<= 3
+                    invoke sys.alloc
+                    mem64[stack + frame.ndir] = r0
+                    a0 = mem64[state + defs.State.types]
+                    a1 = 0
+                    a3 = mem64[stack + frame.pidx]
+                    while a1 <u a3 do
+                        a2 := a1
+                        a2 <<= 3
+                        t0 = mem64[a0 + a2]
+                        t1 = mem64[stack + frame.ndir]
+                        mem64[t1 + a2] = t0
+                        a1 += 1
+                    end
+                    t1 = mem64[stack + frame.ndir]
+                    mem64[state + defs.State.types] = t1
+                end
+                movi @a0, defs.TYPE_PAGE_BYTES
+                invoke sys.mmap_anon
+                t1 = mem64[state + defs.State.types]
+                t0 = mem64[stack + frame.pidx]
+                t0 <<= 3
+                mem64[t1 + t0] = r0
+                t1 = mem64[state + defs.State.type_cap]
+                movi @t0, defs.TYPE_PAGE_CNT
+                t1 += t0
+                mem64[state + defs.State.type_cap] = t1
+            end
+            t1 := s_id
             t1 += 1
             mem64[state + defs.State.type_cnt] = t1
-            r0 := t0
-            t0 <<= 5
-            t1 = mem64[state + defs.State.types]
-            t0 += t1
+            a0 := s_id
+            invoke type_ptr
+            t0 := r0
             t1 = 0
             mem64[t0 + 0] = t1
             mem64[t0 + 8] = t1
@@ -1090,6 +1211,7 @@ alloc_type:
             mem32[t0 + defs.TypeDesc.kind] = s_kind:32
             mem32[t0 + defs.TypeDesc.size] = s_size:32
             mem32[t0 + defs.TypeDesc.align] = s_align:32
+            r0 := s_id
         .ret:
         end
         ret
@@ -1209,14 +1331,14 @@ alloc_sym:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let s_kind @ abi.s0, s_scope @ abi.s1, s_ptr @ abi.s2, s_len @ abi.s3, s_line @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sid: u64, pidx: u64, ndir: u64), align 16
             s_kind := a0
             s_scope := a1
             s_ptr := a2
             s_len := a3
             s_line := a4
             t0 = mem64[state + defs.State.sym_cnt]
-            t1 = mem64[state + defs.State.sym_cap]
+            movi @t1, 0xffffffff
             if t0 >=u t1 then
                 a0 := s_line
                 addr.near @a1, m_sym_oom
@@ -1224,13 +1346,52 @@ alloc_sym:
                 r0 = 0
                 goto .ret
             end
+            mem64[stack + frame.sid] = t0
+            t1 = mem64[state + defs.State.sym_cap]
+            if t0 >=u t1 then
+                t0 := t1
+                t0 >>= defs.SYM_PAGE_SHIFT
+                mem64[stack + frame.pidx] = t0
+                t1 = mem64[state + defs.State.sym_page_cap]
+                if t0 >=u t1 then
+                    a0 := t1
+                    a0 <<= 1
+                    mem64[state + defs.State.sym_page_cap] = a0
+                    a0 <<= 3
+                    invoke sys.alloc
+                    mem64[stack + frame.ndir] = r0
+                    a0 = mem64[state + defs.State.syms]
+                    a1 = 0
+                    a3 = mem64[stack + frame.pidx]
+                    while a1 <u a3 do
+                        a2 := a1
+                        a2 <<= 3
+                        t0 = mem64[a0 + a2]
+                        t1 = mem64[stack + frame.ndir]
+                        mem64[t1 + a2] = t0
+                        a1 += 1
+                    end
+                    t1 = mem64[stack + frame.ndir]
+                    mem64[state + defs.State.syms] = t1
+                end
+                movi @a0, defs.SYM_PAGE_BYTES
+                invoke sys.mmap_anon
+                t1 = mem64[state + defs.State.syms]
+                t0 = mem64[stack + frame.pidx]
+                t0 <<= 3
+                mem64[t1 + t0] = r0
+                t1 = mem64[state + defs.State.sym_cap]
+                movi @t0, defs.SYM_PAGE_CNT
+                t1 += t0
+                mem64[state + defs.State.sym_cap] = t1
+            end
+            t0 = mem64[stack + frame.sid]
             t1 := t0
             t1 += 1
             mem64[state + defs.State.sym_cnt] = t1
-            r0 := t0
-            t0 <<= 6
-            t1 = mem64[state + defs.State.syms]
-            t0 += t1
+            a0 := t0
+            invoke sym_ptr
+            t0 := r0
             t1 = 0
             mem64[t0 + 0] = t1
             mem64[t0 + 8] = t1
@@ -1245,12 +1406,12 @@ alloc_sym:
             mem64[t0 + defs.Sym.name_ptr] = s_ptr
             mem64[t0 + defs.Sym.name_len] = s_len
             // Insert lexical symbols at head of sym_ht[hash(name)] (skip closed/module-member scopes!)
-            if s_scope ~= 0xfff then
+            movi @t1, SCOPE_CLOSED
+            if s_scope ~= t1 then
                 if s_kind ~= defs.SYMK_FIELD then
                     if s_kind ~= defs.SYMK_IMPORT_FUNC then
                         if s_kind ~= defs.SYMK_ENUM_VAR then
                             if s_kind ~= defs.SYMK_METHOD then
-                                s_line := r0
                                 s_scope := t0
                                 a0 := s_ptr
                                 a1 := s_len
@@ -1261,13 +1422,14 @@ alloc_sym:
                                 t0 += t1
                                 t1 = mem64[t0]
                                 mem32[s_scope + defs.Sym.next_field] = t1:32
-                                mem64[t0] = s_line
-                                r0 := s_line
+                                t1 = mem64[stack + frame.sid]
+                                mem64[t0] = t1
                             end
                         end
                     end
                 end
             end
+            r0 = mem64[stack + frame.sid]
         .ret:
         end
         ret
@@ -1278,8 +1440,8 @@ lookup_sym:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3, s_syms @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+        let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2, s_sp @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             s_ptr := a0
             s_len := a1
             invoke hash_ident
@@ -1288,7 +1450,6 @@ lookup_sym:
             t1 = mem64[state + defs.State.sym_ht]
             t0 += t1
             s_cur = mem64[t0]
-            s_syms = mem64[state + defs.State.syms]
         .loop:
             if s_cur == 0 then
                 // Check enclosing namespace siblings before returning 0
@@ -1303,10 +1464,9 @@ lookup_sym:
                 r0 = 0
                 goto .ret
             end
-            t0 := s_cur
-            t0 <<= 6
-            t0 += s_syms
-            s_sp := t0
+            a0 := s_cur
+            invoke sym_ptr
+            s_sp := r0
             t1 = mem64[s_sp + defs.Sym.name_len]
             if t1 == s_len then
                 a0 := s_ptr
@@ -1362,11 +1522,9 @@ lookup_sym_in_scope:
                 r0 = 0
                 goto .ret
             end
-            t0 := s_cur
-            t0 <<= 6
-            t1 = mem64[state + defs.State.syms]
-            t0 += t1
-            s_sp := t0
+            a0 := s_cur
+            invoke sym_ptr
+            s_sp := r0
             t0:32 = mem32[s_sp + defs.Sym.scope]
             if t0 <u s_scope then
                 r0 = 0
@@ -3851,7 +4009,9 @@ check_block:
             if a0 == 0 then
                 goto .ret
             end
+            s_cur := a0
             invoke open_scope
+            a0 := s_cur
             invoke node_ptr
             s_cur:32 = mem32[r0 + defs.AstNode.a]
         .loop:
@@ -5336,7 +5496,7 @@ p1b_list:
 
                 // Allocate SYMK_ENUM_VAR
                 a0 = defs.SYMK_ENUM_VAR
-                a1 = SCOPE_CLOSED
+                movi @a1, SCOPE_CLOSED
                 a2 = mem64[s_tmp + defs.AstNode.ptr]
                 a3 = mem64[s_tmp + defs.AstNode.len]
                 a4:32 = mem32[s_tmp + defs.AstNode.line]
@@ -5416,7 +5576,7 @@ p1b_list:
                         invoke sys.diag_err
                     end
                     a0 = defs.SYMK_METHOD
-                    a1 = SCOPE_CLOSED
+                    movi @a1, SCOPE_CLOSED
                     a2 = mem64[s_np + defs.AstNode.ptr]
                     a3 = mem64[s_np + defs.AstNode.len]
                     a4:32 = mem32[s_np + defs.AstNode.line]
@@ -5548,7 +5708,7 @@ p1b_list:
 
             // Allocate SYMK_FIELD symbol (scope = SCOPE_CLOSED so not in lexical scope)
             a0 = defs.SYMK_FIELD
-            a1 = SCOPE_CLOSED
+            movi @a1, SCOPE_CLOSED
             a2 = mem64[s_tmp + defs.AstNode.ptr]
             a3 = mem64[s_tmp + defs.AstNode.len]
             a4:32 = mem32[s_tmp + defs.AstNode.line]
@@ -6025,7 +6185,7 @@ register_decl_sym:
                 invoke sys.diag_err
             end
             a0 := s_kind
-            a1 = SCOPE_CLOSED
+            movi @a1, SCOPE_CLOSED
             a2 := s_ptr
             a3 := s_len
             a4 := s_line

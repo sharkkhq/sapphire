@@ -746,4 +746,52 @@ namespace ui
 end
 ' "namespace member collides with top-level mangled symbol"
 
+echo "=== 5. Dynamic Table Growth & Direct .hydro Body Reclamation (#69) ==="
+mkdir -p "$TMP/m5"
+python3 - "$TMP/m5" << 'PY'
+import os, sys
+d = sys.argv[1]
+for i in range(70):
+    lines = [f"export const C_{i}: u32 = {i + 1}\n", f"export struct S_{i}\n    v: u32\nend\n"]
+    for f in range(8):
+        exp = "export " if f == 0 else ""
+        lines.append(f"{exp}function fn_{i}_{f}(x: u32): u32\n    local a: u32 = x\n")
+        for k in range(30):
+            lines.append(f"    a = a + {k + 1} - {k}\n")
+        lines.append(f"    return a + C_{i}\nend\n")
+    with open(f"{d}/m_{i}.hydro", "w") as fp:
+        fp.writelines(lines)
+
+main_lines = [f'import "m_{i}.hydro" as mod{i}\n' for i in range(70)]
+main_lines.append("region text\n")
+for i in range(1100):
+    main_lines.append(f"struct T_{i}\n    f: u32\nend\n")
+for i in range(2200):
+    main_lines.append(f"function big_{i}(x: u32): u32\n    local a: u32 = x + {i % 7}\n    local b: u32 = a + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8\n    return b - 36\nend\n")
+main_lines.append("export function main_entry(): u64\n    local r: u32 = mod0.fn_0_0(1) + mod69.fn_69_0(1) + big_2199(0)\n    return r as u64\nend\nend\n")
+with open(f"{d}/big_main.hydro", "w") as fp:
+    fp.writelines(main_lines)
+
+with open(f"{d}/cyc_a.hydro", "w") as fp:
+    fp.write('import "cyc_b.hydro" as b\nexport const A: u32 = 1\n')
+with open(f"{d}/cyc_b.hydro", "w") as fp:
+    fp.write('import "cyc_a.hydro" as a\nexport const B: u32 = 2\n')
+with open(f"{d}/late_cyc.hydro", "w") as fp:
+    for i in range(66):
+        fp.write(f'import "m_{i}.hydro" as mod{i}\n')
+    fp.write('import "cyc_a.hydro" as ca\n')
+for i in range(70):
+    os.makedirs(f"{d}/inc_{i}", exist_ok=True)
+PY
+INC_MANY=()
+for i in $(seq 0 69); do INC_MANY+=(-I "$TMP/m5/inc_$i"); done
+INC_MANY+=(-I "$TMP/m5")
+run_hydro_both "$TMP/m5/big_main.hydro" "$TMP/m5/big_main.asm" "${INC_MANY[@]}"
+echo "  PASS: dynamic growth (>70k AST nodes, >150k tokens, >1k types, >64 imports & -I dirs, body reclamation; cross-host identical)"
+if "$HYDRO" check "$TMP/m5/late_cyc.hydro" -I "$TMP/m5" > "$TMP/m5/lc.out" 2>&1; then
+    echo "FAIL: late cycle after >64 imports unexpectedly succeeded"; exit 1
+fi
+grep -q "cyclic .hydro import" "$TMP/m5/lc.out"
+echo "  PASS (neg): late cycle after >64 cached modules rejected cleanly"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="
