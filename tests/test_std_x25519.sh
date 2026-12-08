@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_x25519.sh — Dual-Arch (aapcs64 + sysv_x64) GF(2^255 - 19) & RFC 7748 X25519 Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_x25519_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_x25519_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -66,9 +66,6 @@ import "std/abi/linux.asm" as linux
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/x25519.asm" as x25519
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -618,7 +615,7 @@ echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 7748 §5.2 V1/V2/1+1000-iter +
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_x25519_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
+run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (RFC 7748 §5.2 V1/V2/1+1000-iter + §6.1 ECDH + low-order + fe25519)"
 
 echo "ALL TESTS PASSED!"

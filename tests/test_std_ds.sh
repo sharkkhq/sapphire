@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="$ROOT/kyogre"
-QEMU_X64="/usr/local/bin/qemu-x86_64"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_ds.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -15,7 +15,7 @@ for mod in bytebuf interner spsc seqlock; do
 import "std/ds/${mod}.asm" as dsmod
 EOF
     for target in aapcs64 sysv_x64; do
-        "$KY" build --target "$target" -I "$ROOT" "$TMP/import_${mod}.asm" -o "$TMP/imp_${mod}_${target}.bin"
+        "$KY" build --target "$target" "$TMP/import_${mod}.asm" -o "$TMP/imp_${mod}_${target}.bin"
         sz=$(wc -c < "$TMP/imp_${mod}_${target}.bin")
         if [ "$sz" -ne 0 ]; then
             echo "FAIL: import-only std/ds/${mod}.asm emitted $sz bytes on $target (expected 0)"
@@ -48,9 +48,6 @@ import "std/ds/interner.asm" as strint
 import "std/ds/spsc.asm" as spsc
 import "std/ds/seqlock.asm" as sl
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit atom.text
@@ -67,9 +64,6 @@ import "std/ds/interner.asm" as strint
 import "std/ds/spsc.asm" as spsc
 import "std/ds/seqlock.asm" as sl
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit atom.text
@@ -85,7 +79,7 @@ EOF
 #   full adds bb.linux (4) -> 57 per target -> 114 across 2 targets
 for fixture in core full; do
     set +e
-    OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_${fixture}.asm" 2>&1)
+    OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_${fixture}.asm" 2>&1)
     RC=$?
     set -e
     if [ "$RC" -ne 0 ]; then
@@ -130,9 +124,6 @@ import "std/ds/interner.asm" as strint
 import "std/ds/spsc.asm" as spsc
 import "std/ds/seqlock.asm" as sl
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1649,8 +1640,8 @@ file_end:
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_ds.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_ds.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_ds.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_ds.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
@@ -1659,7 +1650,7 @@ echo "=== 4. Execute Natively (aapcs64) ==="
 echo "PASS: Native aapcs64 execution succeeded (exit 0)."
 
 echo "=== 5. Execute via qemu-x86_64 (sysv_x64) ==="
-(ulimit -c 0; cd "$TMP" && "$QEMU_X64" "$TMP/test_x64")
+(ulimit -c 0; cd "$TMP" && run_x64 "$TMP/test_x64")
 echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
 
 echo "=== ALL STD/DS TESTS PASSED ==="

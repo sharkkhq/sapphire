@@ -235,9 +235,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/crypto/sha512.asm" as s512
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 

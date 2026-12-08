@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_math_ops.sh — Dual-Arch (aapcs64 + sysv_x64) Safe Math Ops Test Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/test_std_math_ops.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_math_ops.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -42,9 +42,6 @@ echo "PASS: Layer 1 freestanding check passed (19 contracts, 19 hydro signatures
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'
 import "std/math_ops.asm" as m
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit m.text
 EOF
@@ -81,9 +78,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/math_ops.asm" as m
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -806,7 +800,7 @@ echo "PASS: aapcs64 freestanding W^X ELF64 runtime tests passed natively (exit 0
 
 "$KYOGRE" build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
+run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 freestanding W^X ELF64 runtime tests passed via qemu-x86_64 (exit 0)!"
 
 echo "ALL std/math_ops.asm TESTS PASSED!"

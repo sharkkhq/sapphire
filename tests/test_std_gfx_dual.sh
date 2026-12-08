@@ -6,7 +6,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -37,9 +36,6 @@ import "std/abi/elf64.asm" as elf
 import "std/gfx/image.asm" as img
 import "std/gfx/math3d.asm" as m3d
 
-if_arch x86
-    bits 64
-end
 
 // Base virtual address for static W^X ELF64 executable
 org 0x400000
@@ -1096,7 +1092,7 @@ echo "==> 3. Running freestanding W^X ELF64 binaries (aapcs64 native + sysv_x64 
 chmod +x "$TMP/dual_a64" "$TMP/dual_x64"
 
 run_a64 "$TMP/dual_a64" > "$TMP/out_a64.bin"
-"$QEMU_X64" "$TMP/dual_x64" > "$TMP/out_x64.bin"
+run_x64 "$TMP/dual_x64" > "$TMP/out_x64.bin"
 
 python3 - "$TMP/out_a64.bin" "$TMP/out_x64.bin" << 'PY'
 import math, struct, sys

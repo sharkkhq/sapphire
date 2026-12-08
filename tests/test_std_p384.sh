@@ -258,9 +258,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/crypto/p384.asm" as p384
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 

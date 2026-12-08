@@ -20,7 +20,7 @@ import "std/os/sysfont.asm" as sf
 EOF
 
 for target in aapcs64 sysv_x64 win64_a64 win64_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -251,9 +251,6 @@ cat > "$TMP/fake_fcmatch.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -346,7 +343,7 @@ file_end:
 mem_end:
 EOF
 
-"$KY" build --target "$HOST_TARGET" -I "$ROOT" "$TMP/fake_fcmatch.asm" -o "$TMP/fake_fcmatch"
+"$KY" build --target "$HOST_TARGET" "$TMP/fake_fcmatch.asm" -o "$TMP/fake_fcmatch"
 chmod +x "$TMP/fake_fcmatch"
 
 echo "=== 4. Build Full Dual-Arch Test Fixture ==="
@@ -365,9 +362,6 @@ import "std/os/linux_fs.asm" as lfs
 import "std/os/linux_proc.asm" as proc
 import "std/os/sysfont.asm" as sf
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1581,7 +1575,7 @@ EOF
 
 echo "=== 5. Multi-Target Contract Check (sysv_x64,aapcs64) ==="
 set +e
-CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_sysfont.asm" 2>&1)
+CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_sysfont.asm" 2>&1)
 CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
@@ -1609,9 +1603,6 @@ echo "PASS: All contracts in std/os/sysfont.asm are PROVEN on sysv_x64 and aapcs
 
 echo "=== 5b. Multi-Target Windows Contract Check & PE64 Build (win64_a64, win64_x64) ==="
 cat > "$TMP/chk_win_sysfont.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0x1000
 import "std/os/win32_fs.asm" as wfs
 import "std/os/win32_proc.asm" as wproc
@@ -1628,7 +1619,7 @@ emit wproc.rdata
 EOF
 
 set +e
-WIN_CHECK_OUT=$("$KY" check --target win64_a64,win64_x64 --contracts -I "$ROOT" "$TMP/chk_win_sysfont.asm" 2>&1)
+WIN_CHECK_OUT=$("$KY" check --target win64_a64,win64_x64 --contracts "$TMP/chk_win_sysfont.asm" 2>&1)
 WIN_CHECK_RC=$?
 set -e
 printf '%s\n' "$WIN_CHECK_OUT"
@@ -1650,9 +1641,6 @@ for sym in sf.sysfont_parse_sfnt sf.sysfont_resolve_win sf.sysfont_enumerate; do
 done
 
 cat > "$TMP/win_pe_sysfont.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0
 import "std/abi/pe64.asm" as pe
 import "std/abi/win32.asm" as w32
@@ -1738,7 +1726,7 @@ d_entries: fill sf.SysfontEntry.SIZE * 4, 0
 EOF
 
 for wt in win64_a64 win64_x64; do
-    "$KY" build --target "$wt" -I "$ROOT" "$TMP/win_pe_sysfont.asm" -o "$TMP/win_sysfont_${wt}.exe"
+    "$KY" build --target "$wt" "$TMP/win_pe_sysfont.asm" -o "$TMP/win_sysfont_${wt}.exe"
     wsz=$(wc -c < "$TMP/win_sysfont_${wt}.exe")
     if [ "$wsz" -lt 512 ]; then
         echo "FAIL: PE64 build for $wt too small ($wsz bytes)"
@@ -1753,8 +1741,8 @@ done
 echo "PASS: Windows contracts PROVEN (0 findings) and PE64 builds succeeded on win64_a64 & win64_x64."
 
 echo "=== 6. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_sysfont.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_sysfont.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_sysfont.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_sysfont.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

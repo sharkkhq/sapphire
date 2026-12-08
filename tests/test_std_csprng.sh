@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_csprng.sh — Dual-Arch (aapcs64 + sysv_x64) Layer 1 CSPRNG + Hardware TRNG Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_csprng_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_csprng_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -70,9 +70,6 @@ import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/crypto/sha256.asm" as sha
 import "std/crypto/csprng.asm" as csprng
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -641,7 +638,7 @@ echo "PASS: aapcs64 native W^X ELF64 runtime succeeded (hw_has_rng=$HW_A64)"
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_csprng_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64" > "$TMP/out_x64.bin" 2> "$TMP/hw_x64.txt"
+run_x64 "$TMP/test_x64" > "$TMP/out_x64.bin" 2> "$TMP/hw_x64.txt"
 HW_X64=$(cat "$TMP/hw_x64.txt")
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime succeeded (hw_has_rng=$HW_X64)"
 

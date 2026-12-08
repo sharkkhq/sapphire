@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 TMP=$(mktemp -d /tmp/opencode/test_std_net_web.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
@@ -40,9 +41,6 @@ import "std/net/http_chunked.asm" as chunked
 import "std/net/ws.asm" as ws
 import "std/enc/codec.asm" as codec
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit codec.rodata
@@ -82,9 +80,6 @@ import "std/net/http.asm" as http
 import "std/net/http_chunked.asm" as chunked
 import "std/net/ws.asm" as ws
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -1467,8 +1462,8 @@ echo "Running aapcs64 natively..."
 "$TMP/test_web_aapcs64"
 echo "PASS: aapcs64 native runtime suite passed (exit 0)!"
 
-echo "Running sysv_x64 under /usr/local/bin/qemu-x86_64..."
-/usr/local/bin/qemu-x86_64 "$TMP/test_web_sysv_x64"
+echo "Running sysv_x64 via run_x64..."
+run_x64 "$TMP/test_web_sysv_x64"
 echo "PASS: sysv_x64 qemu-x86_64 runtime suite passed (exit 0)!"
 
 echo "=== ALL STD/NET WEB TESTS PASSED ==="

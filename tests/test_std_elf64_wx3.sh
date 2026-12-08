@@ -17,8 +17,8 @@ assert elf.ELF64_WX_HEADER_SIZE == 232
 assert elf.ELF64_WX3_HEADER_SIZE == 288
 EOF
 for tgt in sysv_x64 aapcs64; do
-    "$KY"   build --target "$tgt" -I "$ROOT" "$TMP/imp.asm" -o "$TMP/imp_sh_${tgt}.bin"
-    "$BOOT" build --target "$tgt" -I "$ROOT" "$TMP/imp.asm" -o "$TMP/imp_c_${tgt}.bin"
+    "$KY"   build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_sh_${tgt}.bin"
+    "$BOOT" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_c_${tgt}.bin"
     cmp "$TMP/imp_sh_${tgt}.bin" "$TMP/imp_c_${tgt}.bin"
     test "$(wc -c < "$TMP/imp_sh_${tgt}.bin")" -eq 0
 done
@@ -29,9 +29,6 @@ cat > "$TMP/wx3_prog.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -140,9 +137,6 @@ EOF
 
 cat > "$TMP/wx3_64k.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
-if_arch x86
-    bits 64
-end
 org 0x400000
 ehdr:
     emit elf.elf64_wx3_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, ro_off=ro_start - ehdr, ro_vaddr=ro_start, ro_size=ro_end - ro_start, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start, page_align=0x10000)
@@ -162,11 +156,11 @@ mem_end:
 EOF
 
 for tgt in sysv_x64 aapcs64; do
-    "$KY"   build --target "$tgt" -I "$ROOT" "$TMP/wx3_prog.asm" -o "$TMP/wx3_${tgt}_sh"
-    "$BOOT" build --target "$tgt" -I "$ROOT" "$TMP/wx3_prog.asm" -o "$TMP/wx3_${tgt}_c"
+    "$KY"   build --target "$tgt" "$TMP/wx3_prog.asm" -o "$TMP/wx3_${tgt}_sh"
+    "$BOOT" build --target "$tgt" "$TMP/wx3_prog.asm" -o "$TMP/wx3_${tgt}_c"
     cmp "$TMP/wx3_${tgt}_sh" "$TMP/wx3_${tgt}_c"
     chmod +x "$TMP/wx3_${tgt}_sh"
-    "$KY"   build --target "$tgt" -I "$ROOT" "$TMP/wx3_64k.asm" -o "$TMP/wx3_64k_${tgt}"
+    "$KY"   build --target "$tgt" "$TMP/wx3_64k.asm" -o "$TMP/wx3_64k_${tgt}"
 done
 
 echo "=== 3. Structural ELF64 Program Header Oracle ==="

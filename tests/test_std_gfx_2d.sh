@@ -17,7 +17,7 @@ import "std/gfx/ttf.asm" as ttf
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -41,15 +41,12 @@ echo "=== 2. Multi-Target Contract Verification ==="
 cat > "$TMP/check_blit.asm" <<'EOF'
 import "std/gfx/blit.asm" as blt
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit blt.text
 EOF
 
-OUT_BLT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_blit.asm" 2>&1)
+OUT_BLT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_blit.asm" 2>&1)
 BLT_OK=$(printf '%s\n' "$OUT_BLT" | grep -c '30 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$BLT_OK" -ne 2 ]; then
     printf '%s\n' "$OUT_BLT"
@@ -63,9 +60,6 @@ import "std/gfx/blit.asm" as blt
 import "std/gfx/boxdraw.asm" as bd
 import "std/gfx/ttf.asm" as ttf
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit blt.text
@@ -73,7 +67,7 @@ emit bd.text
 emit ttf.text
 EOF
 
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_gfx2d.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_gfx2d.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
@@ -219,9 +213,6 @@ import "std/gfx/blit.asm" as blt
 import "std/gfx/boxdraw.asm" as bd
 import "std/gfx/ttf.asm" as ttf
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1049,8 +1040,8 @@ rw_ttf_ws:    fill ttf.TTF_WORKSPACE_SZ, 0
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_gfx2d.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_gfx2d.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_gfx2d.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_gfx2d.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
@@ -1091,7 +1082,7 @@ fi
 echo "=== 7. Surface-to-Surface, Scaled (Nearest & Bilinear Premul), Rounded-Clip & Premul/Unpremul (#71) ==="
 HYDRO="$ROOT/hydro"
 if [ ! -x "$HYDRO" ]; then
-    "$KY" build --target sysv_x64 -I "$ROOT" "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_tmp"
+    "$KY" build --target sysv_x64 "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_tmp"
     chmod +x "$TMP/hydro_tmp"
     HYDRO="$TMP/hydro_tmp"
 fi
@@ -1237,9 +1228,6 @@ import "std/abi/linux.asm" as sys
 import "std/gfx/blit.asm" as blt
 import "blit71.asm" as app
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1273,9 +1261,9 @@ text_end:
 rw_start:
 EOF
 
-"$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" -I "$TMP" "$TMP/harness71.asm" >/dev/null
-"$KY" build --target sysv_x64 -I "$ROOT" -I "$TMP" "$TMP/harness71.asm" -o "$TMP/b71_x64"
-"$KY" build --target aapcs64  -I "$ROOT" -I "$TMP" "$TMP/harness71.asm" -o "$TMP/b71_a64"
+"$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/harness71.asm" >/dev/null
+"$KY" build --target sysv_x64 -I "$TMP" "$TMP/harness71.asm" -o "$TMP/b71_x64"
+"$KY" build --target aapcs64  -I "$TMP" "$TMP/harness71.asm" -o "$TMP/b71_a64"
 chmod +x "$TMP/b71_x64" "$TMP/b71_a64"
 
 if [ "$HOST_ARCH" = "x86_64" ]; then

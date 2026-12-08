@@ -6,7 +6,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -125,9 +124,6 @@ import "std/gfx/mesh.asm" as mesh
 import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -988,7 +984,7 @@ echo "==> Stage 3: Building & running freestanding W^X ELF64 parity binaries"
 chmod +x "$TMP/parity_a64" "$TMP/parity_x64"
 
 run_a64 "$TMP/parity_a64" > "$TMP/out_a64.bin"
-"$QEMU_X64" "$TMP/parity_x64" > "$TMP/out_x64.bin"
+run_x64 "$TMP/parity_x64" > "$TMP/out_x64.bin"
 
 python3 - "$TMP/out_a64.bin" "$TMP/out_x64.bin" << 'PY'
 import math, struct, sys

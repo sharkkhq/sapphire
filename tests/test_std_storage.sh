@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KY="$ROOT/kyogre"
-QEMU_X64="/usr/local/bin/qemu-x86_64"
 
 TMP="$(mktemp -d /tmp/opencode/test_std_storage.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -15,7 +15,7 @@ import "std/storage/kkv.asm" as kkv
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -35,9 +35,6 @@ import "std/ds/hashmap.asm" as hm
 import "std/storage/wal.asm" as wal
 import "std/storage/kkv.asm" as kkv
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -916,7 +913,7 @@ EOF
 
 echo "=== 3. Multi-Target Contract Check (sysv_x64,aapcs64) ==="
 set +e
-CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_storage.asm" 2>&1)
+CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_storage.asm" 2>&1)
 CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
@@ -942,8 +939,8 @@ done
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> 0 violated, 0 unproven, 0 findings on BOTH targets."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_storage.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_storage.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_storage.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_storage.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
@@ -954,7 +951,7 @@ echo "PASS: Native aapcs64 execution succeeded (exit 0)."
 
 echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="
 mkdir -p "$TMP/run_x64"
-(cd "$TMP/run_x64" && "$QEMU_X64" "$TMP/test_x64")
+(cd "$TMP/run_x64" && run_x64 "$TMP/test_x64")
 echo "PASS: Emulated sysv_x64 execution succeeded (exit 0)."
 
 echo "=== ALL STORAGE (WAL + KKV) TESTS PASSED ==="

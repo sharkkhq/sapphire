@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_chacha20.sh — Dual-Arch (aapcs64 + sysv_x64) CSPRNG & RFC 8439 ChaCha20-Poly1305 AEAD Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_chacha20_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_chacha20_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -57,9 +57,6 @@ import "std/abi/linux.asm" as linux
 import "std/crypto/random_linux.asm" as rng
 import "std/crypto/chacha20_poly1305.asm" as cc
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -632,7 +629,7 @@ echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 8439 §2.3.2/§2.4.2/§2.5.2/�
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_chacha20_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
+run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (RFC 8439 §2.3.2/§2.4.2/§2.5.2/§2.8.2 + tamper/zeroing + CSPRNG)"
 
 echo "ALL TESTS PASSED!"

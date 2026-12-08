@@ -43,9 +43,6 @@ import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit sha512.rodata
@@ -348,9 +345,6 @@ import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 import "std/crypto/x509.asm" as x509
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:

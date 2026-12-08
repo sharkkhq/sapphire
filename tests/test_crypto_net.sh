@@ -26,9 +26,6 @@ import "std/crypto/argon2.asm" as a2
 import "std/net/http.asm" as http
 import "std/net/dns.asm" as dns
 import "std/os/net_linux.asm" as net
-if_arch x86
-    bits 64
-end
 emit mem.text
 emit prs.text
 emit cli.text

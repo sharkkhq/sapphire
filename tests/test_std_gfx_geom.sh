@@ -20,7 +20,7 @@ cat > "$TMP/import_only.asm" <<'EOF'
 import "std/gfx/geom.asm" as geom
 EOF
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target"
@@ -38,13 +38,10 @@ echo "PASS: std/gfx/geom.asm is Layer 1 freestanding (0 imports, 0 syscalls, 0 b
 echo "=== 2. Dual-Arch Contract Verification ==="
 cat > "$TMP/chk_geom.asm" <<'EOF'
 import "std/gfx/geom.asm" as geom
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit geom.text
 EOF
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/chk_geom.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_geom.asm" 2>&1)
 OK_CNT=$(printf '%s\n' "$OUT" | grep -c '14 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_CNT" -ne 2 ]; then
     printf '%s\n' "$OUT"
@@ -182,9 +179,6 @@ import "std/abi/linux.asm" as sys
 import "std/gfx/geom.asm" as geom
 import "geom_tests.asm" as app
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -218,11 +212,11 @@ text_end:
 rw_start:
 EOF
 
-"$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" -I "$TMP" "$TMP/harness.asm" >/dev/null
+"$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/harness.asm" >/dev/null
 
 # Run on x86_64
 if [ "$HOST_ARCH" = "x86_64" ]; then
-    "$KY" build --target sysv_x64 -I "$ROOT" -I "$TMP" "$TMP/harness.asm" -o "$TMP/run_x64"
+    "$KY" build --target sysv_x64 -I "$TMP" "$TMP/harness.asm" -o "$TMP/run_x64"
     chmod +x "$TMP/run_x64"
     set +e; "$TMP/run_x64"; rc=$?; set -e
     if [ "$rc" -ne 42 ]; then echo "FAIL: x86_64 geom test exited $rc (expected 42)"; exit 1; fi
@@ -232,7 +226,7 @@ fi
 # Run on aarch64 (native or qemu-aarch64)
 QEMU_A64="$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)"
 if [ "$HOST_ARCH" = "aarch64" ] || [ -n "$QEMU_A64" ]; then
-    "$KY" build --target aapcs64 -I "$ROOT" -I "$TMP" "$TMP/harness.asm" -o "$TMP/run_a64"
+    "$KY" build --target aapcs64 -I "$TMP" "$TMP/harness.asm" -o "$TMP/run_a64"
     chmod +x "$TMP/run_a64"
     set +e
     if [ "$HOST_ARCH" = "aarch64" ]; then "$TMP/run_a64"; rc=$?; else "$QEMU_A64" "$TMP/run_a64"; rc=$?; fi

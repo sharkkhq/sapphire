@@ -17,7 +17,7 @@ import "std/json.asm" as json
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -30,9 +30,6 @@ echo "=== 2. Legacy Raw-Target & Full Dual-Arch Contract Verification ==="
 cat > "$TMP/legacy_sc.asm" <<'EOF'
 import "std/parse.asm" as prs
 import "std/json.asm" as json
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit prs.text
 emit json.text
@@ -41,9 +38,6 @@ EOF
 cat > "$TMP/legacy_fp.asm" <<'EOF'
 import "std/parse.asm" as prs
 import "std/json.asm" as json
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit prs.text
 emit prs.text_fp
@@ -55,9 +49,6 @@ cat > "$TMP/full_all.asm" <<'EOF'
 import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
 import "std/json.asm" as json
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit ff.text
 emit prs.text
@@ -68,20 +59,20 @@ emit json.text_fmt
 EOF
 
 # Legacy raw aarch64 exact counts (40 scalar / 48 full)
-A64_SC=$("$KY" advise --target aarch64 --contracts -I "$ROOT" "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
-A64_FP=$("$KY" advise --target aarch64 --contracts -I "$ROOT" "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
+A64_SC=$("$KY" advise --target aarch64 --contracts "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
+A64_FP=$("$KY" advise --target aarch64 --contracts "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
 test "$A64_SC" -eq 40 || { echo "FAIL: legacy aarch64 scalar proven=$A64_SC (expected 40)"; exit 1; }
 test "$A64_FP" -eq 48 || { echo "FAIL: legacy aarch64 full proven=$A64_FP (expected 48)"; exit 1; }
 
 # Legacy raw x86 exact counts (40 scalar / 48 full — full parity!)
-X86_SC=$("$KY" advise --target x86 --contracts -I "$ROOT" "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
-X86_FP=$("$KY" advise --target x86 --contracts -I "$ROOT" "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
+X86_SC=$("$KY" advise --target x86 --contracts "$TMP/legacy_sc.asm" | grep -c '^\[PROVEN  \]')
+X86_FP=$("$KY" advise --target x86 --contracts "$TMP/legacy_fp.asm" | grep -c '^\[PROVEN  \]')
 test "$X86_SC" -eq 40 || { echo "FAIL: legacy x86 scalar proven=$X86_SC (expected 40)"; exit 1; }
 test "$X86_FP" -eq 48 || { echo "FAIL: legacy x86 full proven=$X86_FP (expected 48)"; exit 1; }
 echo "PASS: Raw target parity: aarch64 ($A64_SC/$A64_FP) == x86 ($X86_SC/$X86_FP) PROVEN."
 
 # Full ABI dual-arch check (all contracts proven, 0 findings on BOTH sysv_x64 and aapcs64)
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/full_all.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/full_all.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
@@ -111,9 +102,6 @@ import "std/fmt_float.asm" as ff
 import "std/parse.asm" as prs
 import "std/json.asm" as json
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1004,8 +992,8 @@ file_end:
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_json_fp.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_json_fp.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_json_fp.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_json_fp.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

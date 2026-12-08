@@ -68,6 +68,28 @@ run_a64() {
     fi
 }
 
+X64_CAN_RUN=0
+X64_QEMU=""
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    X64_CAN_RUN=1
+else
+    X64_QEMU="$(command -v qemu-x86_64 || command -v qemu-x86_64-static || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
+    if [ -n "$X64_QEMU" ]; then
+        X64_CAN_RUN=1
+    fi
+fi
+
+run_x64() {
+    if [ "$HOST_ARCH" = "x86_64" ]; then
+        "$@"
+    elif [ -n "$X64_QEMU" ]; then
+        "$X64_QEMU" "$@"
+    else
+        "$@"
+    fi
+}
+
 # Lazy WSL2 Windows interop detector (called by Win32/PE suites).
 # Sets WIN64_X64_CAN_RUN (1 on x86_64 or Windows 11 ARM64 Prism) and
 # WIN64_A64_CAN_RUN (1 on ARM64 Windows WSL2), plus WIN64_TEMP_UNIX.

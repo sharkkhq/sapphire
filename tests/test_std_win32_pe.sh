@@ -42,9 +42,6 @@ echo "=== 2. 4-ABI Contract Proofs & Selfhost vs C17 Parity ==="
 cat > "$TMP/check_pe64_cli.asm" <<'EOF'
 import "std/pe64.asm" as pe64
 import "std/cli.asm" as cli
-if_arch x86
-    bits 64
-end
 org 0x1000
 emit pe64.text
 emit cli.text
@@ -59,9 +56,6 @@ echo "PASS: std/pe64.asm + std/cli.asm 100% PROVEN & C17-identical across all 4 
 
 echo "=== 3. Build Dual-Arch PE32+ DLL (Exports + Real DIR64 Reloc) & Host EXE (.pdata + Dual KERNEL32 IDT) ==="
 cat > "$TMP/test_dll.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0
 
 import "std/abi/pe64.asm" as pe
@@ -149,9 +143,6 @@ reloc_raw_end:
 EOF
 
 cat > "$TMP/test_host.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0
 
 import "std/abi/pe64.asm" as pe
@@ -761,9 +752,6 @@ import "std/pe64.asm" as pe64
 import "std/os/linux.asm" as linux
 import "std/os/linux_fs.asm" as lfs
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:

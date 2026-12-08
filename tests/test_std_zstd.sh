@@ -15,7 +15,7 @@ import "std/compress/zstd.asm" as zstd
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -36,14 +36,11 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; std/compress/zstd.a
 echo "=== 2. Multi-Target Contract Verification ==="
 cat > "$TMP/check_zstd.asm" <<'EOF'
 import "std/compress/zstd.asm" as zstd
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit zstd.text
 EOF
 
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_zstd.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_zstd.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
@@ -68,9 +65,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/compress/zstd.asm" as zstd
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -304,8 +298,8 @@ rw_out:     fill 262144, 0
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/zstd_cli.asm" -o "$TMP/zstd_cli_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/zstd_cli.asm" -o "$TMP/zstd_cli_x64"
+"$KY" build --target aapcs64 "$TMP/zstd_cli.asm" -o "$TMP/zstd_cli_a64"
+"$KY" build --target sysv_x64 "$TMP/zstd_cli.asm" -o "$TMP/zstd_cli_x64"
 chmod +x "$TMP/zstd_cli_a64" "$TMP/zstd_cli_x64"
 echo "PASS: Built zstd_cli_a64 ($(wc -c < "$TMP/zstd_cli_a64")B) and zstd_cli_x64 ($(wc -c < "$TMP/zstd_cli_x64")B)."
 

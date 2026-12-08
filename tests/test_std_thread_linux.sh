@@ -17,7 +17,7 @@ import "std/os/thread_linux.asm" as thr
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -32,9 +32,6 @@ import "std/atomic.asm" as atom
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit atom.text
@@ -42,7 +39,7 @@ emit sync.text
 emit thr.text
 EOF
 
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_thr.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_thr.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
@@ -64,9 +61,6 @@ import "std/atomic.asm" as atom
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread_linux.asm" as thr
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -883,8 +877,8 @@ rw_stk3_top:
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_thread.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_thread.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_thread.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_thread.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

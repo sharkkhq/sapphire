@@ -3,9 +3,9 @@
 # Tests Noise_XX_25519_ChaChaPoly_SHA256 & Noise_IK_25519_ChaChaPoly_SHA256 against an
 # independent pure-Python Noise Rev 34 reference implementation.
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_noise_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_noise_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -402,9 +402,6 @@ import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/crypto/sha256.asm" as sha
 import "std/crypto/noise.asm" as noise
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -1412,7 +1409,7 @@ echo "PASS: aapcs64 native W^X ELF64 runtime (Noise_XX + Noise_IK + Python Rev 3
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_noise_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
+run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (Noise_XX + Noise_IK + Python Rev 34 cross-check + rekey + tamper/exhaustion)"
 
 echo "ALL TESTS PASSED!"

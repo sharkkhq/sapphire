@@ -15,16 +15,13 @@ import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/amd/rdna.asm" as rdna
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/spirv.asm" as spv
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit shir.text
 emit rdna.text
 emit ir3.text
 emit spv.text
 EOF
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/chk_gpu.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_gpu.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: contract violation or unproven"
@@ -143,8 +140,8 @@ for sh in vis_vs vis_fs gbuf_fs cs_sample cs_atomics; do
 import "$TMP/shaders_v2.asm" as m
 emit m.${sh} as ${tgt}
 EOF
-        "$KY" build --target sysv_x64 -I "$ROOT" "$TMP/emit_${sh}_${tgt}.asm" -o "$TMP/${sh}_${tgt}_x64.bin"
-        "$KY" build --target aapcs64  -I "$ROOT" "$TMP/emit_${sh}_${tgt}.asm" -o "$TMP/${sh}_${tgt}_a64.bin"
+        "$KY" build --target sysv_x64 "$TMP/emit_${sh}_${tgt}.asm" -o "$TMP/${sh}_${tgt}_x64.bin"
+        "$KY" build --target aapcs64  "$TMP/emit_${sh}_${tgt}.asm" -o "$TMP/${sh}_${tgt}_a64.bin"
         cmp "$TMP/${sh}_${tgt}_x64.bin" "$TMP/${sh}_${tgt}_a64.bin"
         test "$(wc -c < "$TMP/${sh}_${tgt}_x64.bin")" -gt 0
     done
@@ -276,7 +273,7 @@ k_at:
     emit m.cs_atomics as adreno_a7xx
 assert k_at.BRANCHSTACK >= 2
 EOF
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/meta_chk.asm" -o "$TMP/meta_chk.bin"
+"$KY" build --target aapcs64 "$TMP/meta_chk.asm" -o "$TMP/meta_chk.bin"
 
 for neg in \
     $'shader compute bad_mrt, local=(1,1,1)\n mrt 0, r32u\n end_shader\nend\nemit bad_mrt as spirv10' \
@@ -287,7 +284,7 @@ for neg in \
     $'shader compute bad_4buf_tex, local=(8,8,1)\n buffer b0 @ 0\n buffer b1 @ 1\n buffer b2 @ 2\n buffer b3 @ 3\n texture t0 @ 0\n (v0,v1,v2,v3) = sample2d(t0, v4, v5)\n end_shader\nend\nemit bad_4buf_tex as amd_rdna2'
 do
     printf '%s\n' "$neg" > "$TMP/neg.asm"
-    if "$KY" build --target sysv_x64 -I "$ROOT" "$TMP/neg.asm" -o "$TMP/neg.bin" 2>/dev/null; then
+    if "$KY" build --target sysv_x64 "$TMP/neg.asm" -o "$TMP/neg.bin" 2>/dev/null; then
         echo "FAIL: expected invalid shader to be rejected:"
         cat "$TMP/neg.asm"
         exit 1

@@ -19,7 +19,7 @@ import "std/os/macos_window.asm" as mac
 import "std/os/window.asm" as win
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
-    "$KY" build --target "$tgt" -I "$ROOT" "$TMP/imp_zero.asm" -o "$TMP/z_${tgt}.bin"
+    "$KY" build --target "$tgt" "$TMP/imp_zero.asm" -o "$TMP/z_${tgt}.bin"
     sz=$(wc -c < "$TMP/z_${tgt}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $tgt (expected 0)"
@@ -42,9 +42,6 @@ elseif_abi win64
 elseif_abi darwin
     import "std/os/macos_window.asm" as mac
 end
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit win.text
 if_abi linux
@@ -62,7 +59,7 @@ elseif_abi darwin
 end
 EOF
 
-OUT=$("$KY" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts -I "$ROOT" "$TMP/chk_all6.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts "$TMP/chk_all6.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: contract violation or unproven on one or more targets"
@@ -78,7 +75,7 @@ echo "PASS: All 6 targets (sysv_x64, aapcs64, win64_x64, win64_a64, darwin_x64, 
 
 echo "=== 3. Win64 & Darwin Multi-Arch Flat Payload Codegen Check ==="
 for tgt in win64_x64 win64_a64 darwin_x64 darwin_a64; do
-    "$KY" build --target "$tgt" -I "$ROOT" "$TMP/chk_all6.asm" -o "$TMP/pay_${tgt}.bin"
+    "$KY" build --target "$tgt" "$TMP/chk_all6.asm" -o "$TMP/pay_${tgt}.bin"
     test "$(wc -c < "$TMP/pay_${tgt}.bin")" -gt 0
 done
 echo "PASS: Built win64_x64, win64_a64, darwin_x64, darwin_a64 window + backend payloads cleanly."
@@ -97,9 +94,6 @@ if_abi linux
     import "std/os/linux_window.asm" as lwin
 end
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -523,8 +517,8 @@ rw_backend: fill win.WIN_BACKEND_BYTES, 0
 mem_end:
 EOF
 
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/win_rt_test.asm" -o "$TMP/win_rt_x64"
-"$KY" build --target aapcs64  -I "$ROOT" "$TMP/win_rt_test.asm" -o "$TMP/win_rt_a64"
+"$KY" build --target sysv_x64 "$TMP/win_rt_test.asm" -o "$TMP/win_rt_x64"
+"$KY" build --target aapcs64  "$TMP/win_rt_test.asm" -o "$TMP/win_rt_a64"
 chmod +x "$TMP/win_rt_x64" "$TMP/win_rt_a64"
 
 if [ "$HOST_ARCH" = "x86_64" ]; then

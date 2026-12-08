@@ -20,7 +20,7 @@ cat > "$TMP/import_only.asm" <<'EOF'
 import "std/gfx/sdf.asm" as sdf
 EOF
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target"
@@ -36,14 +36,11 @@ echo "=== 2. Dual-Arch Contract Verification ==="
 cat > "$TMP/chk_sdf.asm" <<'EOF'
 import "std/gfx/blit.asm" as blit
 import "std/gfx/sdf.asm" as sdf
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit blit.text
 emit sdf.text
 EOF
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/chk_sdf.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_sdf.asm" 2>&1)
 OK_CNT=$(printf '%s\n' "$OUT" | grep -c '41 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_CNT" -ne 2 ]; then
     printf '%s\n' "$OUT"
@@ -54,7 +51,7 @@ echo "PASS: kyogre check blit.asm + sdf.asm (sysv_x64 + aapcs64) -> 41/41 PROVEN
 
 echo "=== 3. Hydro Interop + Dual-Arch Runtime Verification ==="
 if [ ! -x "$HYDRO" ]; then
-    "$KY" build --target sysv_x64 -I "$ROOT" "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_tmp"
+    "$KY" build --target sysv_x64 "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_tmp"
     chmod +x "$TMP/hydro_tmp"
     HYDRO="$TMP/hydro_tmp"
 fi
@@ -203,9 +200,6 @@ import "std/gfx/blit.asm" as blit
 import "std/gfx/sdf.asm" as sdf
 import "sdf_tests.asm" as app
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -244,9 +238,9 @@ rw_pix_a = rw_start
 rw_pix_b = rw_start + 4096
 EOF
 
-"$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" -I "$TMP" "$TMP/harness.asm" >/dev/null
-"$KY" build --target sysv_x64 -I "$ROOT" -I "$TMP" "$TMP/harness.asm" -o "$TMP/sdf_x64"
-"$KY" build --target aapcs64  -I "$ROOT" -I "$TMP" "$TMP/harness.asm" -o "$TMP/sdf_a64"
+"$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/harness.asm" >/dev/null
+"$KY" build --target sysv_x64 -I "$TMP" "$TMP/harness.asm" -o "$TMP/sdf_x64"
+"$KY" build --target aapcs64  -I "$TMP" "$TMP/harness.asm" -o "$TMP/sdf_a64"
 chmod +x "$TMP/sdf_x64" "$TMP/sdf_a64"
 
 if [ "$HOST_ARCH" = "x86_64" ]; then

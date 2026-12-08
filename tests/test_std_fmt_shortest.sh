@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_fmt_shortest.sh — Dual-Arch (aapcs64 + sysv_x64) Exact Shortest Float Formatter Test Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/test_std_fmt_shortest.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_fmt_shortest.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -38,9 +38,6 @@ done
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_ff.asm" <<'EOF'
 import "std/fmt_float.asm" as ff
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit ff.text
 EOF
@@ -267,9 +264,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/fmt_float.asm" as ff
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -377,7 +371,7 @@ for tgt in aapcs64 sysv_x64; do
     if [ "$tgt" = "aapcs64" ]; then
         "$TMP/driver_${tgt}" > "$TMP/out_${tgt}.bin"
     else
-        "$QEMU_X64" "$TMP/driver_${tgt}" > "$TMP/out_${tgt}.bin"
+        run_x64 "$TMP/driver_${tgt}" > "$TMP/out_${tgt}.bin"
     fi
 done
 

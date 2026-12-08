@@ -17,7 +17,7 @@ import "std/os/linux_proc.asm" as proc
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -47,9 +47,6 @@ cat > "$TMP/child_helper.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -100,9 +97,6 @@ cat > "$TMP/child_big.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -162,8 +156,8 @@ file_end:
 mem_end:
 EOF
 
-"$KY" build --target "$HOST_TARGET" -I "$ROOT" "$TMP/child_helper.asm" -o "$TMP/child_helper"
-"$KY" build --target "$HOST_TARGET" -I "$ROOT" "$TMP/child_big.asm" -o "$TMP/child_big"
+"$KY" build --target "$HOST_TARGET" "$TMP/child_helper.asm" -o "$TMP/child_helper"
+"$KY" build --target "$HOST_TARGET" "$TMP/child_big.asm" -o "$TMP/child_big"
 chmod +x "$TMP/child_helper" "$TMP/child_big"
 
 cat > "$TMP/test_sync_proc.asm" <<'EOF'
@@ -174,9 +168,6 @@ import "std/os/sync_linux.asm" as sync
 import "std/os/linux_proc.asm" as proc
 import "std/os/epoll_linux.asm" as ep
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1143,7 +1134,7 @@ EOF
 
 echo "=== 3. Multi-Target Contract Check (sysv_x64,aapcs64) ==="
 set +e
-CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_sync_proc.asm" 2>&1)
+CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_sync_proc.asm" 2>&1)
 CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
@@ -1163,8 +1154,8 @@ fi
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_sync_proc.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_sync_proc.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_sync_proc.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_sync_proc.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

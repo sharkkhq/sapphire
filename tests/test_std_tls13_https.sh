@@ -77,9 +77,6 @@ import "std/os/linux.asm" as linux
 import "std/os/net_linux.asm" as net
 import "std/net/https.asm" as https
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit sha512.rodata
@@ -310,9 +307,6 @@ import "std/net/tls13_record.asm" as rec
 import "std/net/tls13.asm" as tls
 import "std/os/linux.asm" as linux
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -912,9 +906,6 @@ import "std/os/linux.asm" as linux
 import "std/os/net_linux.asm" as net
 import "std/net/https.asm" as https
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1268,9 +1259,6 @@ import "std/os/linux.asm" as linux
 import "std/os/net_linux.asm" as net
 import "std/net/https.asm" as https
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:

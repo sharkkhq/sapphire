@@ -103,7 +103,7 @@ import "$TMP/ui_icons.asm" as atlas
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -115,22 +115,16 @@ done
 for target in aapcs64 sysv_x64; do
     cat > "$TMP/pic_a.asm" <<EOF
 import "$TMP/ui_icons.asm" as atlas
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit atlas.text
 EOF
     cat > "$TMP/pic_b.asm" <<EOF
 import "$TMP/ui_icons.asm" as atlas
-if_arch x86
-    bits 64
-end
 org 0x600000
 emit atlas.text
 EOF
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/pic_a.asm" -o "$TMP/pic_a_${target}.bin"
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/pic_b.asm" -o "$TMP/pic_b_${target}.bin"
+    "$KY" build --target "$target" "$TMP/pic_a.asm" -o "$TMP/pic_a_${target}.bin"
+    "$KY" build --target "$target" "$TMP/pic_b.asm" -o "$TMP/pic_b_${target}.bin"
     cmp "$TMP/pic_a_${target}.bin" "$TMP/pic_b_${target}.bin"
 done
 echo "PASS: 0-byte import & 100% PIC org-invariance verified on aapcs64 & sysv_x64."
@@ -140,16 +134,13 @@ cat > "$TMP/check_icon.asm" <<EOF
 import "std/gfx/icon.asm" as ico
 import "$TMP/ui_icons.asm" as atlas
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit ico.text
 emit atlas.text
 EOF
 
-OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_icon.asm" 2>&1)
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_icon.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
@@ -170,9 +161,6 @@ import "std/abi/linux.asm" as sys
 import "std/gfx/icon.asm" as ico
 import "$TMP/ui_icons.asm" as atlas
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -481,8 +469,8 @@ file_end:
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_icon.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_icon.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_icon.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_icon.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

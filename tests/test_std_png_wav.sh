@@ -46,9 +46,6 @@ import "std/compress/deflate.asm" as deflate
 import "std/gfx/png.asm" as png
 import "std/audio/wav.asm" as wav
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit deflate.rodata
@@ -312,9 +309,6 @@ import "std/compress/deflate.asm" as deflate
 import "std/gfx/png.asm" as png
 import "std/audio/wav.asm" as wav
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -916,7 +910,7 @@ for target in aapcs64 sysv_x64; do
     if [ "$target" = "aapcs64" ]; then
         "$bin" > "$out"
     else
-        /usr/local/bin/qemu-x86_64 "$bin" > "$out"
+        run_x64 "$bin" > "$out"
     fi
 
     # Verify encoded PNG and generated WAV in Python!

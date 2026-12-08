@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_math_fmt_float.sh — Dual-Arch (aapcs64 + sysv_x64) Math f64 & Float Formatter Test Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/test_std_math_fmt_float.XXXXXX 2>/dev/null || mktemp -d /tmp/test_std_math_fmt_float.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -50,9 +50,6 @@ echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'
 import "std/math_f64.asm" as mf
 import "std/fmt_float.asm" as ff
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit mf.rodata
 emit mf.text
@@ -247,9 +244,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/math_f64.asm" as mf
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -794,7 +788,7 @@ for tgt in aapcs64 sysv_x64; do
     if [ "$tgt" = "aapcs64" ]; then
         "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
     else
-        "$QEMU_X64" "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
+        run_x64 "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
     fi
     python3 - "$tgt" "$TMP/math_cases.meta" "$TMP/math_out_${tgt}.bin" <<'PYEOF'
 import math, struct, sys
@@ -1043,9 +1037,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/fmt_float.asm" as ff
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1165,7 +1156,7 @@ for tgt in aapcs64 sysv_x64; do
     if [ "$tgt" = "aapcs64" ]; then
         "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"
     else
-        "$QEMU_X64" "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"
+        run_x64 "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"
     fi
     python3 - "$tgt" "$TMP/fmt_cases.meta" "$TMP/fmt_out_${tgt}.bin" <<'PYEOF'
 import sys

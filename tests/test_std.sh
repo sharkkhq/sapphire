@@ -46,9 +46,6 @@ import "std/arena.asm" as arena
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit mem.text
@@ -919,9 +916,6 @@ import "std/algo.asm" as algo
 EOF
 cat > "$TMP/algo_adv.asm" <<'EOF'
 import "std/algo.asm" as algo
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit algo.text
 EOF
@@ -967,9 +961,6 @@ echo "PASS: std/algo.asm emits 0 bytes on import, matches C17 vs selfhost byte-f
 cat > "$TMP/algo_wrap.asm" <<'EOF'
 import "std/algo.asm" as algo
 
-if_arch x86
-    bits 64
-end
 
 export k_ring_init
 export k_ring_count
@@ -1372,9 +1363,6 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1667,9 +1655,6 @@ fi
 cat > "$TMP/mem_ct_wrap.asm" <<'EOF'
 import "std/mem.asm" as mem
 
-if_arch x86
-    bits 64
-end
 
 export k_ct_eq
 export k_secure_zero
@@ -1790,9 +1775,6 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -2182,9 +2164,6 @@ import "std/abi/linux.asm" as sys
 import "std/str.asm" as str
 import "std/os/linux.asm" as linux
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -2506,9 +2485,6 @@ fi
 cat > "$TMP/str_ext_wrap.asm" <<'EOF'
 import "std/str.asm" as str
 
-if_arch x86
-    bits 64
-end
 
 export k_copy_z
 export k_find_substr

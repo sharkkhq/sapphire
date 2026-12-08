@@ -17,7 +17,7 @@ import "std/cli_posix.asm" as cli
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -33,9 +33,6 @@ import "std/abi/linux.asm" as sys
 import "std/os/linux_fs.asm" as lfs
 import "std/cli_posix.asm" as cli
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1574,7 +1571,7 @@ EOF
 
 echo "=== 3. Multi-Target Contract Check (sysv_x64,aapcs64) ==="
 set +e
-CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_linux_fs_cli.asm" 2>&1)
+CHECK_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_linux_fs_cli.asm" 2>&1)
 CHECK_RC=$?
 set -e
 printf '%s\n' "$CHECK_OUT"
@@ -1594,8 +1591,8 @@ fi
 echo "PASS: kyogre check --target sysv_x64,aapcs64 --contracts -> $PROVEN_CNT PROVEN, 0 VIOLATED, 0 UNPROVEN."
 
 echo "=== 4. Build Freestanding W^X ELF64 Binaries (aapcs64 & sysv_x64) ==="
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_linux_fs_cli.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

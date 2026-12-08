@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_tls13_record.sh — Dual-Arch (aapcs64 + sysv_x64) RFC 8446 TLS 1.3 Key Schedule & Record Layer Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_tls13_rec_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_tls13_rec_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -262,9 +262,6 @@ import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/net/tls13_record.asm" as tls
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -1109,7 +1106,7 @@ echo "PASS: aapcs64 (NATIVE) W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 +
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_x64"
 chmod +x "$TMP/test_tls13_x64"
-"$QEMU_X64" "$TMP/test_tls13_x64"
+run_x64 "$TMP/test_tls13_x64"
 echo "PASS: sysv_x64 (qemu-x86_64) W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 + RFC 8446 §5/§7 suites passed!"
 
 echo "=== ALL std/net/tls13_record.asm TESTS PASSED ==="

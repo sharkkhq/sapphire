@@ -59,9 +59,6 @@ import "std/abi/linux.asm" as lsys
 import "std/tui/ansi.asm" as ansi
 import "std/os/epoll_linux.asm" as ep
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_asn1_pem.sh — Dual-Arch (aapcs64 + sysv_x64) Strict ASN.1 DER & PEM Parser Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_asn1_pem_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_asn1_pem_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -39,9 +39,6 @@ import "std/enc/codec.asm" as codec
 import "std/parse/asn1.asm" as asn1
 import "std/parse/pem.asm" as pem
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit codec.rodata
@@ -230,9 +227,6 @@ import "std/enc/codec.asm" as codec
 import "std/parse/asn1.asm" as asn1
 import "std/parse/pem.asm" as pem
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -1139,8 +1133,8 @@ echo "Running aapcs64 binary natively..."
 "$TMP/test_a64"
 echo "PASS: aapcs64 native runtime tests passed (exit 0)!"
 
-echo "Running sysv_x64 binary via $QEMU_X64..."
-"$QEMU_X64" "$TMP/test_x64"
+echo "Running sysv_x64 binary via run_x64..."
+run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 emulated runtime tests passed (exit 0)!"
 
 echo "=== ALL ASN.1 DER & PEM TESTS PASSED (aapcs64 + sysv_x64) ==="

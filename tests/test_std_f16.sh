@@ -52,9 +52,6 @@ cat > "$TMP/check_f16.asm" <<'EOF'
 import "std/math_f16.asm" as f16
 import "std/simd/f16.asm" as sf16
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit f16.text
@@ -255,9 +252,6 @@ import "std/os/linux.asm" as linux
 import "std/math_f16.asm" as f16
 import "std/simd/f16.asm" as sf16
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 $(cat "$TMP/f16_consts.inc")

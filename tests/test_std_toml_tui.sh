@@ -63,9 +63,6 @@ import "std/toml.asm" as toml
 import "std/tui/ansi.asm" as ansi
 import "std/tui/term.asm" as term
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 

@@ -15,7 +15,7 @@ import "std/slab.asm" as slab
 EOF
 
 for target in aapcs64 sysv_x64; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -41,9 +41,6 @@ pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit atom.text
@@ -55,9 +52,6 @@ pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit atom.text
@@ -67,7 +61,7 @@ EOF
 
 for fixture in core full; do
     set +e
-    OUT=$("$KY" check --no-simd --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_${fixture}.asm" 2>&1)
+    OUT=$("$KY" check --no-simd --target sysv_x64,aapcs64 --contracts "$TMP/check_${fixture}.asm" 2>&1)
     RC=$?
     set -e
     if [ "$RC" -ne 0 ]; then
@@ -98,9 +92,6 @@ import "std/atomic.asm" as atom
 import "std/slab.asm" as slab
 import "std/os/linux_proc.asm" as proc
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1009,8 +1000,8 @@ file_end:
 mem_end:
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/test_slab.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_slab.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/test_slab.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_slab.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_ed25519.sh — Dual-Arch (aapcs64 + sysv_x64) RFC 8032 Ed25519 Digital Signature Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-QEMU_X64="${QEMU_X64:-/usr/local/bin/qemu-x86_64}"
 TMP=$(mktemp -d /tmp/opencode/kyogre_ed25519_XXXXXX 2>/dev/null || mktemp -d /tmp/kyogre_ed25519_XXXXXX)
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
@@ -215,9 +215,6 @@ import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512
 import "std/crypto/ed25519.asm" as ed
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -657,7 +654,7 @@ echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 8032 §7.1 TEST 1/2/3/SHA(abc)
 
 "$KYOGRE" build --target sysv_x64 "$TMP/test_ed25519_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-"$QEMU_X64" "$TMP/test_x64"
+run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 qemu-x86_64 W^X ELF64 runtime (RFC 8032 §7.1 TEST 1/2/3/SHA(abc)/1024B + negative checks)"
 
 echo "ALL TESTS PASSED!"

@@ -14,7 +14,7 @@ cat > "$TMP/imp_gex_abi.asm" <<'EOF'
 import "std/abi/gex.asm" as gex
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
-    "$KY" build --target "$tgt" -I "$ROOT" "$TMP/imp_gex_abi.asm" -o "$TMP/z_abi_${tgt}.bin"
+    "$KY" build --target "$tgt" "$TMP/imp_gex_abi.asm" -o "$TMP/z_abi_${tgt}.bin"
     test "$(wc -c < "$TMP/z_abi_${tgt}.bin")" -eq 0
 done
 cat > "$TMP/imp_gex.asm" <<'EOF'
@@ -22,7 +22,7 @@ import "std/abi/gex.asm" as gex
 import "std/gex.asm" as sgex
 EOF
 for tgt in sysv_x64 aapcs64; do
-    "$KY" build --target "$tgt" -I "$ROOT" "$TMP/imp_gex.asm" -o "$TMP/z_${tgt}.bin"
+    "$KY" build --target "$tgt" "$TMP/imp_gex.asm" -o "$TMP/z_${tgt}.bin"
     test "$(wc -c < "$TMP/z_${tgt}.bin")" -eq 0
 done
 echo "PASS: std/abi/gex.asm (all 6 targets) & std/gex.asm (sysv_x64/aapcs64) emit 0 bytes on import."
@@ -32,15 +32,12 @@ cat > "$TMP/chk_sgex.asm" <<'EOF'
 pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/hash/crc32c.asm" as crc
 import "std/gex.asm" as sgex
-if_arch x86
-    bits 64
-end
 org 0x400000
 emit crc.rodata
 emit crc.text
 emit sgex.text
 EOF
-OUT=$("$KY" check --no-simd --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/chk_sgex.asm" 2>&1)
+OUT=$("$KY" check --no-simd --target sysv_x64,aapcs64 --contracts "$TMP/chk_sgex.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
     echo "FAIL: std/gex.asm had VIOLATED or UNPROVEN"
@@ -72,9 +69,6 @@ EOF
 
 cat > "$TMP/kernel.asm" <<'EOF'
 import "lib_dead.asm" as dead
-if_arch x86
-    bits 64
-end
 org 0xffffffff80000000
 export _start
 
@@ -125,9 +119,6 @@ EOF
 
 # 3b. PIC userspace executable (no org -> image_base=0, REL0 in relro + write, ISA0 from requires=, DBG0)
 cat > "$TMP/user_pic.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 export _start
 
 if_arch x86_64
@@ -248,9 +239,6 @@ import "std/abi/gex.asm" as gex
 import "std/hash/crc32c.asm" as crc
 import "std/gex.asm" as sgex
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -403,12 +391,12 @@ rw_in: fill 262144, 0
 mem_end:
 EOF
 
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/gex_val_cli.asm" -o "$TMP/gex_val_x64"
-"$KY" build --target aapcs64  -I "$ROOT" "$TMP/gex_val_cli.asm" -o "$TMP/gex_val_a64"
+"$KY" build --target sysv_x64 "$TMP/gex_val_cli.asm" -o "$TMP/gex_val_x64"
+"$KY" build --target aapcs64  "$TMP/gex_val_cli.asm" -o "$TMP/gex_val_a64"
 chmod +x "$TMP/gex_val_x64" "$TMP/gex_val_a64"
 
 # Static aapcs64 disassembly audit on std/gex.asm (guards against #41 x0 self-clobber regressions)
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/chk_sgex.asm" -o "$TMP/sgex_a64.bin"
+"$KY" build --target aapcs64 "$TMP/chk_sgex.asm" -o "$TMP/sgex_a64.bin"
 "$KY" disasm --target aarch64 --org 0x400000 "$TMP/sgex_a64.bin" > "$TMP/sgex_a64.dis"
 if grep -qE '\b(cmp\s+[xw]0,\s*[xw]0|add\s+x0,\s*x0,\s*x0|sub\s+x0,\s*x0,\s*x0)\b' "$TMP/sgex_a64.dis"; then
     grep -nE '\b(cmp\s+[xw]0,\s*[xw]0|add\s+x0,\s*x0,\s*x0|sub\s+x0,\s*x0,\s*x0)\b' "$TMP/sgex_a64.dis"

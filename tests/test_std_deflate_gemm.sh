@@ -38,9 +38,6 @@ cat > "$TMP/check_all.asm" <<'EOF'
 import "std/compress/deflate.asm" as deflate
 import "std/simd/gemm.asm" as gemm
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit deflate.rodata
@@ -243,9 +240,6 @@ import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/compress/deflate.asm" as deflate
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -748,7 +742,7 @@ for target in aapcs64 sysv_x64; do
     if [ "$target" = "aapcs64" ]; then
         "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
     else
-        /usr/local/bin/qemu-x86_64 "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
+        run_x64 "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
     fi
     python3 - "$TMP" "$target" <<'PYEOF'
 import os, sys, zlib, struct
@@ -793,9 +787,6 @@ import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/simd/gemm.asm" as gemm
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -1105,7 +1096,7 @@ for target in aapcs64 sysv_x64; do
     if [ "$target" = "aapcs64" ]; then
         "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"
     else
-        /usr/local/bin/qemu-x86_64 "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"
+        run_x64 "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"
     fi
     python3 - "$TMP" "$target" <<'PYEOF'
 import os, sys, struct

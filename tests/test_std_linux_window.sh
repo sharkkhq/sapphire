@@ -20,7 +20,7 @@ assert wl.LinuxInput.SIZE == 288
 EOF
 
 for target in aapcs64 sysv_x64 aarch64 x86; do
-    "$KY" build --target "$target" -I "$ROOT" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
+    "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
         echo "FAIL: import-only emitted $sz bytes on $target (expected 0)"
@@ -31,9 +31,6 @@ echo "PASS: Import-only emits 0 bytes and layout asserts pass on aapcs64, sysv_x
 
 echo "=== Stage 2: 4-Target Contract Verification (sysv_x64, aapcs64, x86, aarch64) ==="
 cat > "$TMP/check_lwin.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 import "std/mem.asm" as mem
@@ -59,7 +56,7 @@ emit lwin.text
 EOF
 
 for grp in "sysv_x64,aapcs64" "x86,aarch64"; do
-    OUT=$("$KY" check --target "$grp" --contracts -I "$ROOT" "$TMP/check_lwin.asm" 2>&1)
+    OUT=$("$KY" check --target "$grp" --contracts "$TMP/check_lwin.asm" 2>&1)
     if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         printf '%s\n' "$OUT"
         echo "FAIL: kyogre check had VIOLATED or UNPROVEN on $grp"
@@ -76,9 +73,6 @@ echo "PASS: All contracts PROVEN (0 violated, 0 unproven, 0 findings) on sysv_x6
 
 echo "=== Stage 3: Build Dual-Arch Freestanding Protocol Test Binaries ==="
 cat > "$TMP/lwin_proto_test.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 import "std/abi/elf64.asm" as elf
@@ -1268,8 +1262,8 @@ region bss, address=rw_start
 end
 EOF
 
-"$KY" build --target aapcs64 -I "$ROOT" "$TMP/lwin_proto_test.asm" -o "$TMP/test_a64"
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/lwin_proto_test.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64 "$TMP/lwin_proto_test.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/lwin_proto_test.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built freestanding ELF64 test binaries (aapcs64 + sysv_x64)."
 

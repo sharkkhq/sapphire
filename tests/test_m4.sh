@@ -10,29 +10,23 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte-On-Import Check (std/abi/{macho64,darwin} on all 6 ABIs; std/gpu/apple/* on portable ABIs) ==="
 cat > "$TMP/zero_abi.asm" << 'EOF'
-if_arch x86
-    bits 64
-end
 import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
-    ./kyogre build --target "$tgt" -I "$ROOT" "$TMP/zero_abi.asm" -o "$TMP/zero.bin"
+    ./kyogre build --target "$tgt" "$TMP/zero_abi.asm" -o "$TMP/zero.bin"
     sz=$(wc -c < "$TMP/zero.bin" | tr -d ' ')
     test "$sz" -eq 0 || { echo "FAIL: $tgt emitted $sz bytes on import"; exit 1; }
 done
 
 cat > "$TMP/zero_gpu.asm" << 'EOF'
-if_arch x86
-    bits 64
-end
 import "std/gpu/apple/msl.asm" as msl
 import "std/gpu/apple/metal_rt.asm" as mtl
 import "std/gpu/apple/agx.asm" as agx
 EOF
 for tgt in sysv_x64 aapcs64 darwin_a64; do
-    ./kyogre build --target "$tgt" -I "$ROOT" "$TMP/zero_gpu.asm" -o "$TMP/zero.bin"
+    ./kyogre build --target "$tgt" "$TMP/zero_gpu.asm" -o "$TMP/zero.bin"
     sz=$(wc -c < "$TMP/zero.bin" | tr -d ' ')
     test "$sz" -eq 0 || { echo "FAIL: $tgt emitted $sz bytes on import"; exit 1; }
 done
@@ -45,15 +39,12 @@ test "$PROV" -eq 791 || { echo "FAIL: expected 791 PROVEN contracts on darwin_a6
 echo "PASS: src/kyogre.asm darwin_a64 -> 791/791 PROVEN, 0 findings."
 
 cat > "$TMP/ct_apple.asm" << 'EOF'
-if_arch x86
-    bits 64
-end
 import "std/gpu/apple/msl.asm" as msl
 import "std/gpu/apple/agx.asm" as agx
 emit msl.text
 emit agx.text
 EOF
-./kyogre check --target darwin_a64,aapcs64,sysv_x64 --contracts -I "$ROOT" "$TMP/ct_apple.asm" >/dev/null
+./kyogre check --target darwin_a64,aapcs64,sysv_x64 --contracts "$TMP/ct_apple.asm" >/dev/null
 echo "PASS: std/gpu/apple/{msl,agx}.asm -> 13/13 PROVEN across darwin_a64, aapcs64, sysv_x64."
 
 ./kyogre check --target darwin_a64 --contracts examples/gpu/m4_compute_test.asm >/dev/null
@@ -233,8 +224,8 @@ emit macwin.text
 align 0x4000
 file_end:
 EOF
-    ./kyogre check --target darwin_a64 --contracts -I "$ROOT" "$TMP/m4_simd.asm" >/dev/null
-    ./kyogre build --target darwin_a64 -I "$ROOT" "$TMP/m4_simd.asm" -o "$TMP/m4_simd"
+    ./kyogre check --target darwin_a64 --contracts "$TMP/m4_simd.asm" >/dev/null
+    ./kyogre build --target darwin_a64 "$TMP/m4_simd.asm" -o "$TMP/m4_simd"
     codesign -s - -f --timestamp=none -i org.kyogre.m4simd "$TMP/m4_simd" >/dev/null 2>&1
     chmod +x "$TMP/m4_simd"
     "$TMP/m4_simd"
@@ -415,8 +406,8 @@ text_end:
 align 0x4000
 file_end:
 EOF
-    ./kyogre check --target darwin_a64 --contracts -I "$ROOT" "$TMP/m4_std.asm" >/dev/null
-    ./kyogre build --target darwin_a64 -I "$ROOT" "$TMP/m4_std.asm" -o "$TMP/m4_std"
+    ./kyogre check --target darwin_a64 --contracts "$TMP/m4_std.asm" >/dev/null
+    ./kyogre build --target darwin_a64 "$TMP/m4_std.asm" -o "$TMP/m4_std"
     codesign -s - -f --timestamp=none -i org.kyogre.m4std "$TMP/m4_std" >/dev/null 2>&1
     chmod +x "$TMP/m4_std"
     "$TMP/m4_std"

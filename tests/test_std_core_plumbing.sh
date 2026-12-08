@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 TMP=$(mktemp -d /tmp/opencode/test_core_plumbing.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
@@ -27,9 +28,6 @@ import "std/ds/hashmap.asm" as hm
 import "std/io.asm" as io
 import "std/enc/codec.asm" as codec
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit codec.rodata
@@ -64,9 +62,6 @@ import "std/ds/hashmap.asm" as hm
 import "std/io.asm" as io
 import "std/enc/codec.asm" as codec
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 
@@ -1151,8 +1146,8 @@ echo "Running aapcs64 binary natively..."
 "$TMP/test_aapcs64"
 echo "PASS: aapcs64 native runtime tests exited 0!"
 
-echo "Running sysv_x64 binary via /usr/local/bin/qemu-x86_64..."
-/usr/local/bin/qemu-x86_64 "$TMP/test_sysv_x64"
+echo "Running sysv_x64 binary via run_x64..."
+run_x64 "$TMP/test_sysv_x64"
 echo "PASS: sysv_x64 qemu-x86_64 runtime tests exited 0!"
 
 echo "ALL CORE PLUMBING TESTS PASSED!"

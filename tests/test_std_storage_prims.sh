@@ -26,9 +26,6 @@ cat > "$TMP/check_prims.asm" <<'EOF'
 import "std/hash/crc32c.asm" as crc32c
 import "std/compress/lz4.asm" as lz4
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 emit crc32c.rodata
@@ -64,9 +61,6 @@ import "std/os/linux.asm" as linux
 import "std/hash/crc32c.asm" as crc32c
 import "std/compress/lz4.asm" as lz4
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:

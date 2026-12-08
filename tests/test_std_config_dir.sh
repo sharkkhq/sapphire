@@ -15,7 +15,7 @@ import "std/os/linux_proc.asm" as proc
 import "std/os/config_dir.asm" as cfg
 EOF
 for t in sysv_x64 aapcs64; do
-    "$KY" build --target "$t" -I "$ROOT" "$TMP/imp_linux.asm" -o "$TMP/imp_${t}.bin"
+    "$KY" build --target "$t" "$TMP/imp_linux.asm" -o "$TMP/imp_${t}.bin"
     test "$(wc -c < "$TMP/imp_${t}.bin")" -eq 0
 done
 
@@ -23,7 +23,7 @@ cat > "$TMP/imp_darwin.asm" <<'EOF'
 import "std/os/darwin_proc.asm" as dproc
 import "std/os/config_dir.asm" as cfg
 EOF
-"$KY" build --target darwin_a64 -I "$ROOT" "$TMP/imp_darwin.asm" -o "$TMP/imp_darwin_a64.bin"
+"$KY" build --target darwin_a64 "$TMP/imp_darwin.asm" -o "$TMP/imp_darwin_a64.bin"
 test "$(wc -c < "$TMP/imp_darwin_a64.bin")" -eq 0
 
 cat > "$TMP/imp_win.asm" <<'EOF'
@@ -32,7 +32,7 @@ import "std/os/win32_fs.asm" as wfs
 import "std/os/config_dir.asm" as cfg
 EOF
 for t in win64_x64 win64_a64; do
-    "$KY" build --target "$t" -I "$ROOT" "$TMP/imp_win.asm" -o "$TMP/imp_${t}.bin"
+    "$KY" build --target "$t" "$TMP/imp_win.asm" -o "$TMP/imp_${t}.bin"
     test "$(wc -c < "$TMP/imp_${t}.bin")" -eq 0
 done
 echo "PASS: 0-byte import verified on sysv_x64, aapcs64, darwin_a64, win64_x64, win64_a64."
@@ -45,12 +45,9 @@ import "std/os/config_dir.asm" as cfg
 emit dproc.text
 emit cfg.text
 EOF
-"$KY" check --target darwin_a64 --contracts -I "$ROOT" "$TMP/chk_darwin.asm"
+"$KY" check --target darwin_a64 --contracts "$TMP/chk_darwin.asm"
 
 cat > "$TMP/chk_win.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0x1000
 import "std/os/win32_proc.asm" as wproc
 import "std/os/win32_fs.asm" as wfs
@@ -65,7 +62,7 @@ emit wfs.idt
 emit wproc.rdata
 emit wfs.rdata
 EOF
-"$KY" check --target win64_x64,win64_a64 --contracts -I "$ROOT" "$TMP/chk_win.asm"
+"$KY" check --target win64_x64,win64_a64 --contracts "$TMP/chk_win.asm"
 echo "PASS: darwin_a64, win64_x64, win64_a64 contracts PROVEN."
 
 echo "=== 3. Prepare Filesystem Fixture for Live POSIX Tests ==="
@@ -91,9 +88,6 @@ import "std/abi/linux.asm" as sys
 import "std/os/linux_proc.asm" as proc
 import "std/os/config_dir.asm" as cfg
 
-if_arch x86
-    bits 64
-end
 org 0x400000
 
 ehdr:
@@ -714,11 +708,11 @@ mem_end:
 EOF
 
 echo "=== 5. Contract Check Behavioral Test Fixture (sysv_x64 & aapcs64) ==="
-"$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/test_cfg_path.asm"
+"$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/test_cfg_path.asm"
 
 echo "=== 6. Build & Execute Live Behavioral Tests (sysv_x64 & aapcs64) ==="
-"$KY" build --target sysv_x64 -I "$ROOT" "$TMP/test_cfg_path.asm" -o "$TMP/test_x64"
-"$KY" build --target aapcs64  -I "$ROOT" "$TMP/test_cfg_path.asm" -o "$TMP/test_a64"
+"$KY" build --target sysv_x64 "$TMP/test_cfg_path.asm" -o "$TMP/test_x64"
+"$KY" build --target aapcs64  "$TMP/test_cfg_path.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_x64" "$TMP/test_a64"
 
 if [ "$HOST_ARCH" = "x86_64" ]; then

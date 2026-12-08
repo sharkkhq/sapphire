@@ -268,9 +268,6 @@ import "std/crypto/sha256.asm" as s256
 import "std/crypto/sha512.asm" as s512
 import "std/crypto/rsa_verify.asm" as rsa
 
-if_arch x86
-    bits 64
-end
 
 org 0x400000
 

@@ -31,9 +31,6 @@ for t in win64_a64 win64_x64; do
 done
 
 cat > "$TMP/chk_fp.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0x1000
 import "std/os/win32_fs.asm" as wfs
 import "std/os/win32_proc.asm" as wproc
@@ -53,9 +50,6 @@ echo "PASS: 0-byte import & 40/40 contracts PROVEN on win64_a64 & win64_x64."
 
 echo "=== 2. Build Dual-Arch Win32 FS + Process/Pipe + Thread Test Executable ==="
 cat > "$TMP/win32_fp_test.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0
 
 import "std/abi/pe64.asm" as pe

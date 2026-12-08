@@ -30,9 +30,6 @@ for t in win64_a64 win64_x64; do
 done
 
 cat > "$TMP/chk_sn.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0x1000
 import "std/os/sync_win32.asm" as wsync
 import "std/os/net_win32.asm" as wnet
@@ -54,9 +51,6 @@ echo "PASS: 0-byte import & 42/42 contracts PROVEN on win64_a64 & win64_x64."
 
 echo "=== 2. Build Dual-Arch Win32 Sync + Winsock2 Live Test Executable ==="
 cat > "$TMP/win32_sn_test.asm" <<'EOF'
-if_arch x86
-    bits 64
-end
 org 0
 
 import "std/abi/pe64.asm" as pe
