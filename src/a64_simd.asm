@@ -9,6 +9,13 @@ contract lookup_tbl
     stack_max 64
     stack_net 0
 end
+contract rev_lookup_tbl
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 contract parse_vec_arr
     inputs    abi.arg0
     outputs   abi.ret0
@@ -820,6 +827,10 @@ t_vf2:
 t_bw_names:   qword m_and, m_bic, m_orr, m_orn, m_eor, m_bsl, m_bit, m_bif
 t_sf2_names:  qword m_fmul, m_fdiv, m_fadd, m_fsub, m_fmax, m_fmin, m_fmaxnm, m_fminnm, m_fnmul
 t_perm_names: qword 0, m_uzp1, m_trn1, m_zip1, 0, m_uzp2, m_trn2, m_zip2
+t_modimm_names: qword m_movi, m_orr, m_mvni, m_bic
+t_xtl_names:    qword m_sxtl, m_sxtl2, m_uxtl, m_uxtl2
+t_wsh_names:    qword m_sshll, m_sshll2, m_ushll, m_ushll2
+t_vfix_names:   qword m_scvtf, m_ucvtf, m_fcvtzs, m_fcvtzu
 
 // Three-different table: {base_name, name2, (kind<<24)|(sz_mask<<16)|(u<<8)|op4}
 // kind: 0=long, 1=wide, 2=narrow
@@ -895,6 +906,189 @@ t_el_long:
     qword m_sqdmull, m_sqdmull2, (0<<8)|0xb
     qword 0, 0, 0
 
+// RDM vector 3-same: {mnem, op5}
+t_v3_rdm:
+    qword m_sqrdmlah, 0x10
+    qword m_sqrdmlsh, 0x11
+    qword 0, 0
+
+// Same-arrangement 3-op crypto/SHA3: {mnem, base_op | (arr << 32)}
+t_v3_ext_same:
+    qword m_rax1,      0xce608c00 | (a64_enc.ARR_2D << 32)
+    qword m_sha512su1, 0xce608800 | (a64_enc.ARR_2D << 32)
+    qword m_sha1su0,   0x5e003000 | (a64_enc.ARR_4S << 32)
+    qword m_sha256su1, 0x5e006000 | (a64_enc.ARR_4S << 32)
+    qword 0, 0
+
+// Diff-arrangement 3-op extensions (o1.arr == o2.arr):
+// {mnem, base_op | (arr_d0<<32) | (arr_n0<<40) | (arr_d1<<48) | (arr_n1<<56)}
+// If arr_d1 != 0 and (d,n)==(arr_d1,arr_n1), ORs (1<<30) into base_op.
+t_v3_ext_diff:
+    qword m_pmull,   0x0ee0e000 | (a64_enc.ARR_1Q << 32) | (a64_enc.ARR_1D << 40)
+    qword m_pmull2,  0x4ee0e000 | (a64_enc.ARR_1Q << 32) | (a64_enc.ARR_2D << 40)
+    qword m_fmlal,   0x0e20ec00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+    qword m_fmlal2,  0x2e20cc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+    qword m_fmlsl,   0x0ea0ec00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+    qword m_fmlsl2,  0x2ea0cc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_2H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_4H << 56)
+    qword m_smmla,   0x4e80a400 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
+    qword m_ummla,   0x6e80a400 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
+    qword m_usmmla,  0x4e80ac00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_16B << 40)
+    qword m_sdot,    0x0e809400 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
+    qword m_udot,    0x2e809400 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
+    qword m_usdot,   0x0e809c00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_8B << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_16B << 56)
+    qword m_bfmmla,  0x6e40ec00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
+    qword m_bfmlalb, 0x2ec0fc00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
+    qword m_bfmlalt, 0x6ec0fc00 | (a64_enc.ARR_4S << 32) | (a64_enc.ARR_8H << 40)
+    qword m_bfdot,   0x2e40fc00 | (a64_enc.ARR_2S << 32) | (a64_enc.ARR_4H << 40) | (a64_enc.ARR_4S << 48) | (a64_enc.ARR_8H << 56)
+    qword 0, 0
+
+// Crypto 3-op scalar: {mnem, base_op | (o1_rcls<<32) | (o2_arr<<40)} (o0 is always RCLS_Q)
+t_c3s_crypto:
+    qword m_sha512h,  0xce608000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_2D << 40)
+    qword m_sha512h2, 0xce608400 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_2D << 40)
+    qword m_sha256h,  0x5e004000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_4S << 40)
+    qword m_sha256h2, 0x5e005000 | (a64_enc.RCLS_Q << 32) | (a64_enc.ARR_4S << 40)
+    qword m_sha1c,    0x5e000000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
+    qword m_sha1p,    0x5e001000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
+    qword m_sha1m,    0x5e002000 | (a64_enc.RCLS_S << 32) | (a64_enc.ARR_4S << 40)
+    qword 0, 0
+
+// Scalar by-element tables: {mnem, (u<<8)|op4}
+t_c3s_fp:
+    qword m_fmla,  (0<<8)|0x1
+    qword m_fmls,  (0<<8)|0x5
+    qword m_fmul,  (0<<8)|0x9
+    qword m_fmulx, (1<<8)|0x9
+    qword 0, 0
+
+t_c3s_int:
+    qword m_sqdmulh,  (0<<8)|0xc
+    qword m_sqrdmulh, (0<<8)|0xd
+    qword m_sqrdmlah, (1<<8)|0xd
+    qword m_sqrdmlsh, (1<<8)|0xf
+    qword 0, 0
+
+t_c3s_long:
+    qword m_sqdmlal, (0<<8)|0x3
+    qword m_sqdmlsl, (0<<8)|0x7
+    qword m_sqdmull, (0<<8)|0xb
+    qword 0, 0
+
+// Vector 2-op pairwise long: {mnem, (u<<8)|op5}
+t_v2_pair_long:
+    qword m_saddlp, (0<<8)|0x02
+    qword m_uaddlp, (1<<8)|0x02
+    qword m_sadalp, (0<<8)|0x06
+    qword m_uadalp, (1<<8)|0x06
+    qword 0, 0
+
+// Vector 2-op int narrowing: {mnem, (u<<8)|op5 | (is2<<16)}
+t_v2_narrow:
+    qword m_xtn,     (0<<16)|(0<<8)|0x12
+    qword m_xtn2,    (1<<16)|(0<<8)|0x12
+    qword m_sqxtun,  (0<<16)|(1<<8)|0x12
+    qword m_sqxtun2, (1<<16)|(1<<8)|0x12
+    qword m_sqxtn,   (0<<16)|(0<<8)|0x14
+    qword m_sqxtn2,  (1<<16)|(0<<8)|0x14
+    qword m_uqxtn,   (0<<16)|(1<<8)|0x14
+    qword m_uqxtn2,  (1<<16)|(1<<8)|0x14
+    qword 0, 0
+
+// Vector 2-op crypto (AES/SHA): {mnem, base_op | (arr<<32)}
+t_v2_crypto:
+    qword m_aese,      0x4e284800 | (a64_enc.ARR_16B << 32)
+    qword m_aesd,      0x4e285800 | (a64_enc.ARR_16B << 32)
+    qword m_aesmc,     0x4e286800 | (a64_enc.ARR_16B << 32)
+    qword m_aesimc,    0x4e287800 | (a64_enc.ARR_16B << 32)
+    qword m_sha1su1,   0x5e281800 | (a64_enc.ARR_4S << 32)
+    qword m_sha256su0, 0x5e282800 | (a64_enc.ARR_4S << 32)
+    qword m_sha512su0, 0xcec08000 | (a64_enc.ARR_2D << 32)
+    qword 0, 0
+
+// Scalar pairwise FP: {mnem, (sz_hi<<8)|op5}
+t_v2_sp_fp:
+    qword m_faddp,   (0<<8)|0x0d
+    qword m_fmaxp,   (0<<8)|0x0f
+    qword m_fminp,   (1<<8)|0x0f
+    qword m_fmaxnmp, (0<<8)|0x0c
+    qword m_fminnmp, (1<<8)|0x0c
+    qword 0, 0
+
+// Across-lanes FP: {mnem, (sz_hi<<8)|op5}
+t_v2_acr_fp:
+    qword m_fmaxnmv, (0<<8)|0x0c
+    qword m_fmaxv,   (0<<8)|0x0f
+    qword m_fminnmv, (1<<8)|0x0c
+    qword m_fminv,   (1<<8)|0x0f
+    qword 0, 0
+
+// Across-lanes Int: {mnem, (u<<8)|op5}
+t_v2_acr_int:
+    qword m_addv,  0x1b
+    qword m_smaxv, 0x0a
+    qword m_umaxv, (1<<8)|0x0a
+    qword m_sminv, 0x1a
+    qword m_uminv, (1<<8)|0x1a
+    qword 0, 0
+
+// Element-to-GP move: {mnem, kind (0=umov, 1=smov, 2=mov)}
+t_v2_c10_mv:
+    qword m_umov, 0
+    qword m_smov, 1
+    qword m_mov,  2
+    qword 0, 0
+
+// Int compare-zero (vector & scalar D): {mnem, (u<<8)|op5}
+t_cm0:
+    qword m_cmgt, 0x08
+    qword m_cmge, (1<<8)|0x08
+    qword m_cmeq, 0x09
+    qword m_cmle, (1<<8)|0x09
+    qword m_cmlt, 0x0a
+    qword 0, 0
+
+// FP compare-zero (vector & scalar): {mnem, (u<<8)|op5}
+t_fcm0:
+    qword m_fcmgt, (0<<8)|0x0c
+    qword m_fcmge, (1<<8)|0x0c
+    qword m_fcmeq, (0<<8)|0x0d
+    qword m_fcmle, (1<<8)|0x0d
+    qword m_fcmlt, (0<<8)|0x0e
+    qword 0, 0
+
+// Widening shifts: {mnem, (u<<8)|q}
+t_wsh:
+    qword m_sshll,  (0<<8)|0
+    qword m_sshll2, (0<<8)|1
+    qword m_ushll,  (1<<8)|0
+    qword m_ushll2, (1<<8)|1
+    qword 0, 0
+
+// Fixed-point conversions (vector & scalar): {mnem, kind (0=scvtf, 1=ucvtf, 2=fcvtzs, 3=fcvtzu)}
+t_fix_cvt:
+    qword m_scvtf,  0
+    qword m_ucvtf,  1
+    qword m_fcvtzs, 2
+    qword m_fcvtzu, 3
+    qword 0, 0
+
+// Scalar shifts valid for all sizes (B/H/S/D): {mnem, (1<<12)|(u<<8)|op5}
+t_ssh_all:
+    qword m_sqshl,  (1<<12)|(0<<8)|0x0e
+    qword m_uqshl,  (1<<12)|(1<<8)|0x0e
+    qword m_sqshlu, (1<<12)|(1<<8)|0x0c
+    qword 0, 0
+
+// Scalar narrowing shifts: {mnem, (u<<8)|op5}
+t_snar_sh:
+    qword m_sqshrun,  (1<<8)|0x10
+    qword m_sqrshrun, (1<<8)|0x11
+    qword m_sqshrn,   (0<<8)|0x12
+    qword m_sqrshrn,  (0<<8)|0x13
+    qword m_uqshrn,   (1<<8)|0x12
+    qword m_uqrshrn,  (1<<8)|0x13
+    qword 0, 0
+
 // ============================================================
 // SECTION 1: Parser Helpers
 // ============================================================
@@ -930,6 +1124,27 @@ lookup_tbl:
         .lt_ret:
         end
         ret
+    end
+
+// rev_lookup_tbl(abi.arg0=val, abi.arg1=tbl) -> abi.ret0=mnem_ptr (0 if none)
+rev_lookup_tbl:
+    do
+        let val @ abi.arg0, tbl @ abi.arg1
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+    .rlt_lp:
+        t0 = mem64[tbl]
+        if t0 == 0 then
+            r0 = 0
+            ret
+        end
+        t1 = mem64[tbl + 8]
+        if t1 == val then
+            r0 = t0
+            ret
+        end
+        tbl += 16
+        goto .rlt_lp
     end
 
 // parse_vec_arr(abi.arg0=s) -> abi.ret0=ARR_* (0 if none)
@@ -4675,139 +4890,104 @@ enc_vec_3same:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r6: u64, r7: u64, r8: u64, r9: u64, r10: u64, r11: u64, r12: u64, r13: u64, r14: u64, r15: u64, r24: u64, r26: u64, r27: u64, sp0: u64, sp1: u64, sp2: u64, sp3: u64, sp4: u64, sp5: u64, sp6: u64), align 16
+        let insn @ abi.s0, mnem @ abi.s1, o0 @ abi.s2, o1 @ abi.s3, o2 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(q: u64, sz: u64, arr0: u64, arr1: u64, arr2: u64, desc: u64, q0: u64, sz0: u64, q1: u64, sz1: u64, q2: u64, sz2: u64, tbl: u64, is2: u64, h: u64, l: u64, m: u64, rm4: u64), align 16
             insn = a0
             mnem = mem64[insn + a64_enc.AI_MNEM]
-            nops = mem64[insn + a64_enc.AI_NOPS]
             o0 = insn
             o0 += a64_enc.AI_OPS
             o1 = o0
             o1 += a64_enc.AO_SIZE
-            t0 = o1
-            t0 += a64_enc.AO_SIZE
-            mem64[stack + frame.r24] = t0
+            o2 = o1
+            o2 += a64_enc.AO_SIZE
+
             a5 = mem64[o0 + a64_enc.AO_A]
             if a5 ~= a64_enc.RCLS_V then
                 goto .chk_c3_sc
             end
-            a5 = mem64[o1 + a64_enc.AO_A]
-            if a5 ~= a64_enc.RCLS_V then
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_A]
-            a5 = t0
-            if a5 ~= a64_enc.RCLS_V then
+            t0 = mem64[o2 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            // Check C3: o2 has lane (indexed FP & Int)
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_D]
-            mem64[stack + frame.r6] = t0
+            // Indexed vector 3-op is handled by enc_vec_elem
+            t0 = mem64[o2 + a64_enc.AO_D]
             if t0 ~= 0 then
                 goto .h_not
             end
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            t0 = mem64[o0 + a64_enc.AO_C]
+            mem64[stack + frame.arr0] = t0
             if t0 == 0 then
                 goto .h_unsup
             end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            t1 = mem64[o1 + a64_enc.AO_C]
+            mem64[stack + frame.arr1] = t1
+            a4 = mem64[o2 + a64_enc.AO_C]
+            mem64[stack + frame.arr2] = a4
             if t0 ~= t1 then
                 goto .chk_c2_diff
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
+            if t0 ~= a4 then
                 goto .chk_c2_diff
             end
-            a0 = mem64[stack + frame.r6]
+
+            a0 = t0
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
+            mem64[stack + frame.q] = a1
+            mem64[stack + frame.sz] = a2
+
             // Bitwise 3-same (sz == 0)
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 0 then
+            if a2 ~= 0 then
                 goto .c2_int
             end
             a0 = mnem
             addr.near @a1, t_bw3
             invoke lookup_tbl
-            a0 := r0
-            a1 := r1
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .c2_int
             end
-            a4 = a1
+            a4 = r1
             a4 >>= 2
-            a5 = a1
+            a5 = r1
             a5 &= 3
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
+            movi @a2, 0x0e201c00
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
+            a2 |= t1
             t1 = a4
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0e << 24
             t1 = a5
             t1 <<= 22
             a2 |= t1
-            a2 |= 1 << 21
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            a2 |= 0x03 << 11
-            a2 |= 1 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v3
+
         .c2_int:
             a0 = mnem
             addr.near @a1, t_i3
             invoke lookup_tbl
-            a0 := r0
+            if r0 == 0 then
+                goto .c2_rdm
+            end
             a1 := r1
-            if a0 == 0 then
-                goto .c2_fp
+            t0 = mem64[stack + frame.sz]
+            if t0 == 3 then
+                t1 = mem64[stack + frame.q]
+                if t1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .c2_i_msk
-            end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .h_unsup
-            end
-        .c2_i_msk:
             a4 = a1
             a4 >>= 16
             a4 &= 0xf
             t0 = a4
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -4816,125 +4996,70 @@ enc_vec_3same:
                 shr @t0, cl
                 pop rcx
             end
-            a4 = t0
-            t0 = a4
-            t0 &= 0x1
+            t0 &= 1
             if t0 == 0 then
                 goto .h_unsup
             end
-        .c2_i_ok:
-            a4 = a1
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = a1
-            a5 &= 0x1f
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
-            t1 = a4
+            movi @a2, 0x0e200400
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
+            a2 |= t1
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0e << 24
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             t1 <<= 22
             a2 |= t1
-            a2 |= 1 << 21
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 11
             a2 |= t1
-            a2 |= 1 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-        .c2_fp:
-            // Check RDM vector sqrdmlah/sqrdmlsh (4h/8h/2s/4s -> sz in 1..2, bit 21 = 0)
-            t0 = mem64[stack + frame.r27]
+            goto .pack_v3
+
+        .c2_rdm:
+            // RDM vector sqrdmlah/sqrdmlsh (4h/8h/2s/4s -> sz in 1..2)
+            t0 = mem64[stack + frame.sz]
             if t0 <s 1 then
                 goto .c2_perm
             end
-            t0 = mem64[stack + frame.r27]
             if t0 >s 2 then
-                goto .c2_fp_s
+                goto .c2_fp
             end
-            a4 = 0x10
             a0 = mnem
-            addr.near @a1, m_sqrdmlah
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c2_rdm_emit
+            addr.near @a1, t_v3_rdm
+            invoke lookup_tbl
+            if r0 == 0 then
+                goto .c2_fp
             end
-            a4 = 0x11
-            a0 = mnem
-            addr.near @a1, m_sqrdmlsh
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c2_fp_s
-            end
-        .c2_rdm_emit:
+            a1 := r1
             movi @a2, 0x2e000400
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.q]
             t1 <<= 30
             a2 |= t1
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             t1 <<= 22
             a2 |= t1
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t1 = a4
+            t1 = a1
             t1 <<= 11
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-        .c2_fp_s:
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            goto .pack_v3
+
+        .c2_fp:
+            t0 = mem64[stack + frame.arr0]
             if t0 == a64_enc.ARR_4H then
                 goto .c2_fp_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c2_fp_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_2S then
                 goto .c2_fp_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_4S then
                 goto .c2_fp_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 ~= a64_enc.ARR_2D then
                 goto .c2_perm
             end
@@ -4942,82 +5067,47 @@ enc_vec_3same:
             a0 = mnem
             addr.near @a1, t_f3
             invoke lookup_tbl
-            a0 := r0
-            a1 := r1
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .c2_perm
             end
-            a4 = a1
+            a4 = r1
             a4 >>= 16
-            a4 &= 0x1
-            a5 = a1
+            a4 &= 1
+            a5 = r1
             a5 >>= 8
-            a5 &= 0x1
-            t0 = a1
-            t0 &= 0x1f
-            mem64[stack + frame.r8] = t0
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            a5 &= 1
+            t1 = r1
+            t1 &= 0x1f
+            mem64[stack + frame.desc] = t1
+            t0 = mem64[stack + frame.arr0]
             if t0 == a64_enc.ARR_4H then
                 goto .c2_fp_h
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c2_fp_h
             end
-            t0 = mem64[stack + frame.r6]
+            a5 <<= 1
             if t0 == a64_enc.ARR_2D then
-                t0 = 1
-                mem64[stack + frame.r7] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r7] = t0
+                a5 |= 1
             end
-            t0 = mem64[stack + frame.r7]
-            t1 = a5
-            t1 <<= 1
-            t0 |= t1
-            a5 = t0
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
+            movi @a2, 0x0e200400
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
+            a2 |= t1
             t1 = a4
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0e << 24
             t1 = a5
             t1 <<= 22
             a2 |= t1
-            a2 |= 1 << 21
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.desc]
             t1 <<= 11
             a2 |= t1
-            a2 |= 1 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v3
         .c2_fp_h:
-            // Vector FP16 3-same: 0x0e400400 | (Q<<30) | (U<<29) | (sz_hi<<23) | (rm<<16) | ((op5&7)<<11)
-            t0 = mem64[stack + frame.r8]
-            t0 &= 7
-            mem64[stack + frame.r8] = t0
-            movi @a2, 0xe400400
-            t1 = mem64[stack + frame.r26]
+            // Vector FP16 3-same: 0x0e400400 | (Q<<30) | (U<<29) | (sz_hi<<23) | ((op5&7)<<11)
+            movi @a2, 0x0e400400
+            t1 = mem64[stack + frame.q]
             t1 <<= 30
             a2 |= t1
             t1 = a4
@@ -5026,462 +5116,168 @@ enc_vec_3same:
             t1 = a5
             t1 <<= 23
             a2 |= t1
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.desc]
+            t1 &= 7
             t1 <<= 11
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v3
+
         .c2_perm:
             a0 = mnem
             addr.near @a1, t_perm
             invoke lookup_tbl
-            a0 := r0
-            a1 := r1
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .c2_ext_same
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .c2_p_ok
+            t0 = mem64[stack + frame.sz]
+            if t0 == 3 then
+                t1 = mem64[stack + frame.q]
+                if t1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .h_unsup
-            end
-        .c2_p_ok:
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
-            a2 |= 0x0e << 24
-            t1 = mem64[stack + frame.r27]
-            t1 <<= 22
+            a1 := r1
+            movi @a2, 0x0e000800
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
             a2 |= t1
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
+            t1 = mem64[stack + frame.sz]
+            t1 <<= 22
             a2 |= t1
             t1 = a1
             t1 <<= 12
             a2 |= t1
-            a2 |= 2 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v3
+
         .c2_ext_same:
             // Crypto/SHA3 same-arrangement 3-op: sha1su0(4s), sha256su1(4s), rax1(2d), sha512su1(2d)
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
-            if t0 == a64_enc.ARR_4S then
-                goto .c2_es_4s
-            end
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a64_enc.ARR_2D then
+            a0 = mnem
+            addr.near @a1, t_v3_ext_same
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
-            a0 = mnem
-            addr.near @a1, m_rax1
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xce608c00
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_sha512su1
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xce608800
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            goto .h_unsup
-        .c2_es_4s:
-            a0 = mnem
-            addr.near @a1, m_sha1su0
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e003000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_sha256su1
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e006000
-            if a0 == 0 then
+            a1 := r1
+            t0 = a1
+            t0 >>= 32
+            t1 = mem64[stack + frame.arr0]
+            if t0 ~= t1 then
                 goto .h_unsup
             end
-        .c2_es_pack:
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-            // C2d. Three-different (long / wide / narrow + *2, plus pmull64/DotProd/I8MM/BF16/FHM)
+            a2 = a1
+            a2 <<= 32
+            a2 >>= 32
+            goto .pack_v3
+
+        // C2d. Three-different (pmull64/DotProd/I8MM/BF16/FHM + long/wide/narrow)
         .chk_c2_diff:
-            // Check special-arrangement extensions first (1q, 2h, DotProd, I8MM, BF16, FHM)
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r10] = t0
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r11] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r11]
-            t1 = mem64[stack + frame.r12]
+            t0 = mem64[stack + frame.arr1]
+            t1 = mem64[stack + frame.arr2]
             if t0 ~= t1 then
                 goto .c2d_std
             end
-            // PMULL/PMULL2 64x64->128: v.1q, v.1d/2d, v.1d/2d
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= a64_enc.ARR_1Q then
-                goto .c2d_not_pmull64
-            end
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_1D then
-                goto .c2d_pm64_1
-            end
-            t0 = mem64[stack + frame.r11]
-            if t0 ~= a64_enc.ARR_2D then
-                goto .h_unsup
-            end
             a0 = mnem
-            addr.near @a1, m_pmull2
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-            movi @a2, 0x4ee0e000
-            goto .c2_es_pack
-        .c2d_pm64_1:
-            a0 = mnem
-            addr.near @a1, m_pmull
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-            movi @a2, 0xee0e000
-            goto .c2_es_pack
-        .c2d_not_pmull64:
-            // FHM: fmlal/fmlal2/fmlsl/fmlsl2 (2s,2h,2h -> Q=0; 4s,4h,4h -> Q=1)
-            t0 = mem64[stack + frame.r10]
-            if t0 == a64_enc.ARR_2S then
-                goto .c2d_chk_2s
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= a64_enc.ARR_4S then
+            addr.near @a1, t_v3_ext_diff
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .c2d_std
             end
-            // dst == 4s
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_4H then
-                goto .c2d_fhm_q1
+            a1 := r1
+            a2 = a1
+            a2 <<= 32
+            a2 >>= 32
+            t0 = a1
+            t0 >>= 32
+            t0 &= 0xff
+            t1 = mem64[stack + frame.arr0]
+            if t0 == t1 then
+                t0 = a1
+                t0 >>= 40
+                t0 &= 0xff
+                t1 = mem64[stack + frame.arr1]
+                if t0 == t1 then
+                    goto .pack_v3
+                end
             end
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_16B then
-                goto .c2d_dot_q1
+            t0 = a1
+            t0 >>= 48
+            t0 &= 0xff
+            if t0 == 0 then
+                goto .c2d_std
             end
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_8H then
-                goto .c2d_bf_q1
+            t1 = mem64[stack + frame.arr0]
+            if t0 ~= t1 then
+                goto .c2d_std
             end
-            goto .c2d_std
-        .c2d_chk_2s:
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_2H then
-                goto .c2d_fhm_q0
+            t0 = a1
+            t0 >>= 56
+            t0 &= 0xff
+            t1 = mem64[stack + frame.arr1]
+            if t0 ~= t1 then
+                goto .c2d_std
             end
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_8B then
-                goto .c2d_dot_q0
-            end
-            t0 = mem64[stack + frame.r11]
-            if t0 == a64_enc.ARR_4H then
-                goto .c2d_bf_q0
-            end
-            goto .c2d_std
-        .c2d_fhm_q0:
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            goto .c2d_fhm
-        .c2d_fhm_q1:
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-        .c2d_fhm:
-            a0 = mnem
-            addr.near @a1, m_fmlal
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xe20ec00
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_fmlal2
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x2e20cc00
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_fmlsl
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xea0ec00
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_fmlsl2
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x2ea0cc00
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            goto .c2d_std
-        .c2d_dot_q0:
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            goto .c2d_dot
-        .c2d_dot_q1:
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            // smmla/ummla/usmmla (4s, 16b, 16b only)
-            a0 = mnem
-            addr.near @a1, m_smmla
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x4e80a400
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_ummla
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x6e80a400
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_usmmla
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x4e80ac00
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-        .c2d_dot:
-            a0 = mnem
-            addr.near @a1, m_sdot
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xe809400
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_udot
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x2e809400
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_usdot
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xe809c00
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            goto .c2d_std
-        .c2d_bf_q0:
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            goto .c2d_bfdot
-        .c2d_bf_q1:
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_bfmmla
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x6e40ec00
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_bfmlalb
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x2ec0fc00
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_bfmlalt
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x6ec0fc00
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-        .c2d_bfdot:
-            a0 = mnem
-            addr.near @a1, m_bfdot
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x2e40fc00
-            if a0 ~= 0 then
-                goto .c2d_q_pack
-            end
-            goto .c2d_std
-        .c2d_q_pack:
-            t1 = mem64[stack + frame.r26]
-            t1 <<= 30
-            a2 |= t1
-            goto .c2_es_pack
+            a2 |= 1 << 30
+            goto .pack_v3
+
         .c2d_std:
-            a0 = mem64[o0 + a64_enc.AO_C]
+            a0 = mem64[stack + frame.arr0]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r10] = a1
-            mem64[stack + frame.r11] = a2
-            a0 = mem64[o1 + a64_enc.AO_C]
+            mem64[stack + frame.q0] = a1
+            mem64[stack + frame.sz0] = a2
+            a0 = mem64[stack + frame.arr1]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r12] = a1
-            mem64[stack + frame.r13] = a2
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_C]
-            a0 = t0
+            mem64[stack + frame.q1] = a1
+            mem64[stack + frame.sz1] = a2
+            a0 = mem64[stack + frame.arr2]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r14] = a1
-            mem64[stack + frame.r15] = a2
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r11]
-            mem64[stack + frame.sp1] = t0
-            t0 = mem64[stack + frame.r12]
-            mem64[stack + frame.sp2] = t0
-            t0 = mem64[stack + frame.r13]
-            mem64[stack + frame.sp3] = t0
-            t0 = mem64[stack + frame.r14]
-            mem64[stack + frame.sp4] = t0
-            t0 = mem64[stack + frame.r15]
-            mem64[stack + frame.sp5] = t0
+            mem64[stack + frame.q2] = a1
+            mem64[stack + frame.sz2] = a2
+
             addr.near @t0, t_3diff
-            mem64[stack + frame.r26] = t0
+            mem64[stack + frame.tbl] = t0
         .c2d_lp:
-            t0 = mem64[stack + frame.r26]
-            t0 = mem64[t0]
-            a1 = t0
+            t0 = mem64[stack + frame.tbl]
+            a1 = mem64[t0]
             if a1 == 0 then
-                goto .c2d_fail
+                goto .h_unsup
             end
             a0 = mnem
             invoke sys.streq
-            a0 := r0
-            t0 = 0
-            mem64[stack + frame.r27] = t0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 0
+                mem64[stack + frame.is2] = t0
                 goto .c2d_hit
             end
-            t0 = mem64[stack + frame.r26]
-            t0 = mem64[t0 + 8]
-            a1 = t0
+            t0 = mem64[stack + frame.tbl]
+            a1 = mem64[t0 + 8]
             a0 = mnem
             invoke sys.streq
-            a0 := r0
-            t0 = 1
-            mem64[stack + frame.r27] = t0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 1
+                mem64[stack + frame.is2] = t0
                 goto .c2d_hit
             end
-            t0 = mem64[stack + frame.r26]
+            t0 = mem64[stack + frame.tbl]
             t0 += 24
-            mem64[stack + frame.r26] = t0
+            mem64[stack + frame.tbl] = t0
             goto .c2d_lp
-        .c2d_fail:
-            goto .h_unsup
+
         .c2d_hit:
-            t0 = mem64[stack + frame.r26]
+            t0 = mem64[stack + frame.tbl]
             t0 = mem64[t0 + 16]
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.sp4]
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.sp5]
-            mem64[stack + frame.r15] = t0
-            t0 = mem64[stack + frame.sp2]
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.sp3]
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r11] = t0
-            a4 = mem64[stack + frame.r8]
+            mem64[stack + frame.desc] = t0
+            a4 = t0
             a4 >>= 24
-            a4 &= 0x3
+            a4 &= 3
             if a4 == 0 then
                 goto .c2d_long
             end
@@ -5489,96 +5285,89 @@ enc_vec_3same:
                 goto .c2d_wide
             end
             // Narrow: d=(Q, sz), n=(1, sz+1), m=(1, sz+1)
-            t0 = mem64[stack + frame.r10]
-            t1 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.q0]
+            t1 = mem64[stack + frame.is2]
             if t0 ~= t1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r12]
+            t0 = mem64[stack + frame.q1]
             if t0 ~= 1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r14]
+            t0 = mem64[stack + frame.q2]
             if t0 ~= 1 then
                 goto .h_unsup
             end
-            a5 = mem64[stack + frame.r11]
+            a5 = mem64[stack + frame.sz0]
+            mem64[stack + frame.sz] = a5
             a5 += 1
-            t0 = mem64[stack + frame.r13]
+            t0 = mem64[stack + frame.sz1]
             if t0 ~= a5 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r15]
+            t0 = mem64[stack + frame.sz2]
             if t0 ~= a5 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r11]
-            mem64[stack + frame.r9] = t0
             goto .c2d_chk_sz
         .c2d_long:
             // Long: d=(1, sz+1), n=(Q, sz), m=(Q, sz)
-            t0 = mem64[stack + frame.r10]
+            t0 = mem64[stack + frame.q0]
             if t0 ~= 1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r12]
-            t1 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.q1]
+            t1 = mem64[stack + frame.is2]
             if t0 ~= t1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r14]
-            t1 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.q2]
             if t0 ~= t1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r13]
-            t1 = mem64[stack + frame.r15]
-            if t0 ~= t1 then
+            a5 = mem64[stack + frame.sz1]
+            t0 = mem64[stack + frame.sz2]
+            if a5 ~= t0 then
                 goto .h_unsup
             end
-            a5 = mem64[stack + frame.r13]
+            mem64[stack + frame.sz] = a5
             a5 += 1
-            t0 = mem64[stack + frame.r11]
+            t0 = mem64[stack + frame.sz0]
             if t0 ~= a5 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r13]
-            mem64[stack + frame.r9] = t0
             goto .c2d_chk_sz
         .c2d_wide:
             // Wide: d=(1, sz+1), n=(1, sz+1), m=(Q, sz)
-            t0 = mem64[stack + frame.r10]
+            t0 = mem64[stack + frame.q0]
             if t0 ~= 1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r12]
+            t0 = mem64[stack + frame.q1]
             if t0 ~= 1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r14]
-            t1 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.q2]
+            t1 = mem64[stack + frame.is2]
             if t0 ~= t1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r11]
-            t1 = mem64[stack + frame.r13]
+            t0 = mem64[stack + frame.sz0]
+            t1 = mem64[stack + frame.sz1]
             if t0 ~= t1 then
                 goto .h_unsup
             end
-            a5 = mem64[stack + frame.r15]
+            a5 = mem64[stack + frame.sz2]
+            mem64[stack + frame.sz] = a5
             a5 += 1
-            t0 = mem64[stack + frame.r11]
             if t0 ~= a5 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r15]
-            mem64[stack + frame.r9] = t0
         .c2d_chk_sz:
-            a5 = mem64[stack + frame.r8]
-            a5 >>= 16
-            a5 &= 0xf
-            t0 = a5
-            t1 = mem64[stack + frame.r9]
+            t0 = mem64[stack + frame.desc]
+            t0 >>= 16
+            t0 &= 0xf
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -5587,198 +5376,85 @@ enc_vec_3same:
                 shr @t0, cl
                 pop rcx
             end
-            a5 = t0
-            t0 = a5
-            t0 &= 0x1
+            t0 &= 1
             if t0 == 0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r6] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 &= 0xf
-            mem64[stack + frame.r7] = t0
-            movi @a2, 0xe200000
-            t1 = mem64[stack + frame.r27]
+            a1 = mem64[stack + frame.desc]
+            movi @a2, 0x0e200000
+            t1 = mem64[stack + frame.is2]
             t1 <<= 30
             a2 |= t1
-            t1 = mem64[stack + frame.r6]
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r9]
+            t1 = mem64[stack + frame.sz]
             t1 <<= 22
             a2 |= t1
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            a4 = t0
-            t1 = a4
-            t1 <<= 16
-            a2 |= t1
-            t1 = mem64[stack + frame.r7]
+            t1 = a1
+            t1 &= 0xf
             t1 <<= 12
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-            // C3s. Scalar by element & Crypto 3-op (sha1c/p/m, sha256h/h2, sha512h/h2)
+            goto .pack_v3
+
+        // C3s. Scalar by element & Crypto 3-op (sha1c/p/m, sha256h/h2, sha512h/h2)
         .chk_c3_sc:
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
+            t0 = mem64[o2 + a64_enc.AO_A]
             if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_D]
-            mem64[stack + frame.r6] = t0
+            t0 = mem64[o2 + a64_enc.AO_D]
             if t0 ~= 0 then
                 goto .c3s_el_go
             end
-            // Crypto 3-op: o0=Q, o1=S or Q, o2=v.4s or v.2d
+            // Crypto 3-op: o0=Q, o1=S/Q, o2=v.4s/v.2d
             if a5 ~= a64_enc.RCLS_Q then
                 goto .h_unsup
             end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r7] = t0
-            if t0 == a64_enc.ARR_4S then
-                goto .c3s_sha1256
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= a64_enc.ARR_2D then
+            a0 = mnem
+            addr.near @a1, t_c3s_crypto
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a64_enc.RCLS_Q then
+            a1 := r1
+            t0 = a1
+            t0 >>= 32
+            t0 &= 0xff
+            t1 = mem64[o1 + a64_enc.AO_A]
+            if t0 ~= t1 then
                 goto .h_unsup
             end
-            a0 = mnem
-            addr.near @a1, m_sha512h
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xce608000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_sha512h2
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xce608400
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            goto .h_unsup
-        .c3s_sha1256:
-            t0 = mem64[stack + frame.r6]
-            if t0 == a64_enc.RCLS_S then
-                goto .c3s_sha1
-            end
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a64_enc.RCLS_Q then
+            t0 = a1
+            t0 >>= 40
+            t0 &= 0xff
+            t1 = mem64[o2 + a64_enc.AO_C]
+            if t0 ~= t1 then
                 goto .h_unsup
             end
-            a0 = mnem
-            addr.near @a1, m_sha256h
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e004000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_sha256h2
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e005000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            goto .h_unsup
-        .c3s_sha1:
-            a0 = mnem
-            addr.near @a1, m_sha1c
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e000000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_sha1p
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e001000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            a0 = mnem
-            addr.near @a1, m_sha1m
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e002000
-            if a0 ~= 0 then
-                goto .c2_es_pack
-            end
-            goto .h_unsup
+            a2 = a1
+            a2 <<= 32
+            a2 >>= 32
+            goto .pack_v3
+
         .c3s_el_go:
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
+            t1 = mem64[o1 + a64_enc.AO_A]
             if a5 ~= t1 then
                 goto .c3s_long
             end
             // Same-size scalar by element: check FP (h/s/d) then Int (h/s)
             a0 = a5
             invoke fp_ftype
-            a0 := r0
-            if a0 <s 0 then
+            if r0 <s 0 then
                 goto .c3s_int
             end
-            t0 = (0<<8)|1
-            mem64[stack + frame.r26] = t0
             a0 = mnem
-            addr.near @a1, m_fmla
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_fp_go
-            end
-            t0 = (0<<8)|5
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_fmls
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_fp_go
-            end
-            t0 = (0<<8)|9
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_fmul
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_fp_go
-            end
-            t0 = (1<<8)|9
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_fmulx
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            addr.near @a1, t_c3s_fp
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                mem64[stack + frame.desc] = r1
                 goto .c3s_fp_go
             end
         .c3s_int:
@@ -5789,274 +5465,172 @@ enc_vec_3same:
             if a5 >s a64_enc.RCLS_S then
                 goto .h_unsup
             end
-            t0 = (0<<8)|0xc
-            mem64[stack + frame.r26] = t0
             a0 = mnem
-            addr.near @a1, m_sqdmulh
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_hs_go
-            end
-            t0 = (0<<8)|0xd
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_sqrdmulh
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_hs_go
-            end
-            t0 = (1<<8)|0xd
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_sqrdmlah
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_hs_go
-            end
-            t0 = (1<<8)|0xf
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_sqrdmlsh
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
+            addr.near @a1, t_c3s_int
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
-        .c3s_hs_go:
-            a5 = mem64[o1 + a64_enc.AO_A]
-            t0 = a5
-            t0 -= a64_enc.RCLS_B
-            mem64[stack + frame.r11] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            mem64[stack + frame.r7] = t0
-            t1 = mem64[stack + frame.r11]
-            if t0 ~= t1 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r11]
-            if t0 == 1 then
-                goto .c3s_h_idx
-            end
-            t0 = mem64[stack + frame.r8]
-            t0 &= 1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 >>= 4
-            t0 &= 0x1
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 &= 15
-            mem64[stack + frame.r15] = t0
-            goto .c3s_emit
-        .c3s_h_idx:
-            t0 = mem64[stack + frame.r9]
-            if t0 >=s 16 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r8]
-            t0 &= 1
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 2
-            t0 &= 0x1
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 &= 15
-            mem64[stack + frame.r15] = t0
-            goto .c3s_emit
+            mem64[stack + frame.desc] = r1
+            goto .c3s_hs_go
+
         .c3s_long:
             // Scalar long by element: sqdmlal/sqdmlsl/sqdmull s, h, vM.h[i] or d, s, vM.s[i]
-            t0 = mem64[stack + frame.r6]
-            if t0 <s a64_enc.RCLS_H then
+            if t1 <s a64_enc.RCLS_H then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r6]
-            if t0 >s a64_enc.RCLS_S then
+            if t1 >s a64_enc.RCLS_S then
                 goto .h_unsup
             end
-            a4 = mem64[stack + frame.r6]
+            a4 = t1
             a4 += 1
             if a5 ~= a4 then
                 goto .h_unsup
             end
-            t0 = (0<<8)|0x3
-            mem64[stack + frame.r26] = t0
             a0 = mnem
-            addr.near @a1, m_sqdmlal
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_hs_go
+            addr.near @a1, t_c3s_long
+            invoke lookup_tbl
+            if r0 == 0 then
+                goto .h_unsup
             end
-            t0 = (0<<8)|0x7
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_sqdmlsl
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_hs_go
+            mem64[stack + frame.desc] = r1
+
+        .c3s_hs_go:
+            t0 = mem64[o1 + a64_enc.AO_A]
+            t0 -= a64_enc.RCLS_B
+            mem64[stack + frame.sz] = t0
+            t1 = mem64[o2 + a64_enc.AO_E]
+            if t0 ~= t1 then
+                goto .h_unsup
             end
-            t0 = (0<<8)|0xb
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_sqdmull
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c3s_hs_go
+            if t0 == 1 then
+                goto .c3s_idx_h
             end
-            goto .h_unsup
+            goto .c3s_idx_s
+
         .c3s_fp_go:
             a5 = mem64[o0 + a64_enc.AO_A]
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
+            t1 = mem64[o2 + a64_enc.AO_E]
             if a5 == a64_enc.RCLS_H then
-                goto .c3s_fp_h
+                if t1 ~= 1 then
+                    goto .h_unsup
+                end
+                t0 = 0
+                mem64[stack + frame.sz] = t0
+                goto .c3s_idx_h
             end
             if a5 == a64_enc.RCLS_D then
-                goto .c3s_d
+                if t1 ~= 3 then
+                    goto .h_unsup
+                end
+                t0 = 3
+                mem64[stack + frame.sz] = t0
+                t0 = 0
+                mem64[stack + frame.l] = t0
+                t0 = mem64[o2 + a64_enc.AO_F]
+                t0 &= 1
+                mem64[stack + frame.h] = t0
+                t0 = mem64[o2 + a64_enc.AO_B]
+                t1 = t0
+                t1 >>= 4
+                t1 &= 1
+                mem64[stack + frame.m] = t1
+                t0 &= 15
+                mem64[stack + frame.rm4] = t0
+                goto .c3s_emit
             end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 2 then
+            if t1 ~= 2 then
                 goto .h_unsup
             end
             t0 = 2
-            mem64[stack + frame.r11] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 &= 1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r8]
+            mem64[stack + frame.sz] = t0
+        .c3s_idx_s:
+            t0 = mem64[o2 + a64_enc.AO_F]
+            t1 = t0
+            t1 &= 1
+            mem64[stack + frame.l] = t1
             t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 >>= 4
-            t0 &= 0x1
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.r9]
+            t0 &= 1
+            mem64[stack + frame.h] = t0
+            t0 = mem64[o2 + a64_enc.AO_B]
+            t1 = t0
+            t1 >>= 4
+            t1 &= 1
+            mem64[stack + frame.m] = t1
             t0 &= 15
-            mem64[stack + frame.r15] = t0
+            mem64[stack + frame.rm4] = t0
             goto .c3s_emit
-        .c3s_fp_h:
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 1 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r9]
+        .c3s_idx_h:
+            t0 = mem64[o2 + a64_enc.AO_B]
             if t0 >=s 16 then
                 goto .h_unsup
             end
-            t0 = 0
-            mem64[stack + frame.r11] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 &= 1
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r8]
+            t0 &= 15
+            mem64[stack + frame.rm4] = t0
+            t0 = mem64[o2 + a64_enc.AO_F]
+            t1 = t0
+            t1 &= 1
+            mem64[stack + frame.m] = t1
+            t1 = t0
+            t1 >>= 1
+            t1 &= 1
+            mem64[stack + frame.l] = t1
             t0 >>= 2
-            t0 &= 0x1
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 &= 15
-            mem64[stack + frame.r15] = t0
-            goto .c3s_emit
-        .c3s_d:
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 3 then
-                goto .h_unsup
-            end
-            t0 = 3
-            mem64[stack + frame.r11] = t0
-            t0 = 0
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r8]
             t0 &= 1
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 >>= 4
-            t0 &= 0x1
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 &= 15
-            mem64[stack + frame.r15] = t0
+            mem64[stack + frame.h] = t0
         .c3s_emit:
-            a4 = mem64[stack + frame.r26]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r26]
-            a5 &= 15
+            a1 = mem64[stack + frame.desc]
             movi @a2, 0x5f000000
-            t1 = a4
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r11]
+            t1 = mem64[stack + frame.sz]
             t1 <<= 22
             a2 |= t1
-            t1 = mem64[stack + frame.r12]
+            t1 = mem64[stack + frame.l]
             t1 <<= 21
             a2 |= t1
-            t1 = mem64[stack + frame.r14]
+            t1 = mem64[stack + frame.m]
             t1 <<= 20
             a2 |= t1
-            t1 = mem64[stack + frame.r15]
+            t1 = mem64[stack + frame.rm4]
             t1 <<= 16
             a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 15
             t1 <<= 12
             a2 |= t1
-            t1 = mem64[stack + frame.r13]
+            t1 = mem64[stack + frame.h]
             t1 <<= 11
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
+            t1 = mem64[o1 + a64_enc.AO_B]
             t1 <<= 5
             a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
+            t1 = mem64[o0 + a64_enc.AO_B]
+            a2 |= t1
             goto .h_ok
-        .h_not:
-            r0 = 0
-            r1 = 0
-            goto .h_ret
+
+        .pack_v3:
+            t0 = mem64[o2 + a64_enc.AO_B]
+            t0 <<= 16
+            a2 |= t0
+            t0 = mem64[o1 + a64_enc.AO_B]
+            t0 <<= 5
+            a2 |= t0
+            t0 = mem64[o0 + a64_enc.AO_B]
+            a2 |= t0
         .h_ok:
             r1 := a2
             r0 = 1
             goto .h_ret
-        .h_unsup:
-            r0 = 2
+        .h_not:
+            r0 = 0
             r1 = 0
             goto .h_ret
-        .h_fail:
-            r0 = 3
+        .h_unsup:
+            r0 = 2
             r1 = 0
         .h_ret:
         end
@@ -6821,21 +6395,18 @@ enc_vec_shift_cmp:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r6: u64, r7: u64, r8: u64, r9: u64, r10: u64, r11: u64, r12: u64, r24: u64, r26: u64, r27: u64, sp0: u64, sp1: u64, sp2: u64, sp3: u64, sp4: u64, sp5: u64, sp6: u64), align 16
+        let insn @ abi.s0, mnem @ abi.s1, o0 @ abi.s2, o1 @ abi.s3, o2 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(q: u64, sz: u64, desc: u64, immh: u64, fbits: u64, ftype: u64, sf: u64, op6: u64, rcls1: u64, tbl: u64), align 16
             insn = a0
             mnem = mem64[insn + a64_enc.AI_MNEM]
-            nops = mem64[insn + a64_enc.AI_NOPS]
             o0 = insn
             o0 += a64_enc.AI_OPS
             o1 = o0
             o1 += a64_enc.AO_SIZE
-            t0 = o1
-            t0 += a64_enc.AO_SIZE
-            mem64[stack + frame.r24] = t0
-            t0 = mem64[stack + frame.r24]
-            a4 = mem64[t0 + a64_enc.AO_KIND]
-        .chk_c5:
+            o2 = o1
+            o2 += a64_enc.AO_SIZE
+
+            a4 = mem64[o2 + a64_enc.AO_KIND]
             if a4 == a64_enc.AOP_FIMM then
                 goto .chk_c5_fp0
             end
@@ -6846,271 +6417,124 @@ enc_vec_shift_cmp:
             if a5 ~= a64_enc.RCLS_V then
                 goto .chk_b8_fix
             end
-            a5 = mem64[o1 + a64_enc.AO_A]
-            if a5 ~= a64_enc.RCLS_V then
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            t0 = mem64[o0 + a64_enc.AO_C]
+            t1 = mem64[o1 + a64_enc.AO_C]
             if t0 ~= t1 then
                 goto .chk_c5_diff
             end
-            a0 = mem64[stack + frame.r6]
+            a0 = t0
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
-            // Check C5: cmeq/cmgt/cmge/cmle/cmlt vD, vN, #0
-            t0 = 0
-            mem64[stack + frame.r8] = t0
+            mem64[stack + frame.q] = a1
+            mem64[stack + frame.sz] = a2
+
+            // C5: integer compare-zero (cmeq/cmgt/cmge/cmle/cmlt vD, vN, #0)
             a0 = mnem
-            addr.near @a1, m_cmgt
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x08
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
+            addr.near @a1, t_cm0
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                mem64[stack + frame.desc] = r1
                 goto .c5_go
             end
-            a0 = mnem
-            addr.near @a1, m_cmge
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x08
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_go
-            end
-            a0 = mnem
-            addr.near @a1, m_cmeq
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x09
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_go
-            end
-            a0 = mnem
-            addr.near @a1, m_cmle
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x09
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_go
-            end
-            a0 = mnem
-            addr.near @a1, m_cmlt
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0a
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_go
-            end
-            // Check FP compare zero with integer #0
+            // Fall through to FP compare-zero with integer #0
             goto .chk_c5_fp0_try
+
         .chk_c5_fp0:
             a5 = mem64[o0 + a64_enc.AO_A]
             if a5 ~= a64_enc.RCLS_V then
                 goto .chk_b8_sfp0
             end
-            a5 = mem64[o1 + a64_enc.AO_A]
-            if a5 ~= a64_enc.RCLS_V then
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            t0 = mem64[o0 + a64_enc.AO_C]
+            t1 = mem64[o1 + a64_enc.AO_C]
             if t0 ~= t1 then
                 goto .h_unsup
             end
-            a0 = mem64[stack + frame.r6]
+            a0 = t0
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
+            mem64[stack + frame.q] = a1
+            mem64[stack + frame.sz] = a2
+
         .chk_c5_fp0_try:
             a0 = mnem
-            addr.near @a1, m_fcmgt
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_fp0_go
+            addr.near @a1, t_fcm0
+            invoke lookup_tbl
+            if r0 == 0 then
+                a4 = mem64[o2 + a64_enc.AO_KIND]
+                if a4 == a64_enc.AOP_IMM then
+                    goto .chk_c6
+                end
+                goto .h_unsup
             end
-            a0 = mnem
-            addr.near @a1, m_fcmge
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_fp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmeq
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0d
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_fp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmle
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0d
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_fp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmlt
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0e
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c5_fp0_go
-            end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_KIND]
-            a4 = t0
-            if a4 == a64_enc.AOP_IMM then
-                goto .chk_c6
-            end
-            goto .h_unsup
-        .c5_fp0_go:
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            mem64[stack + frame.desc] = r1
+            t0 = mem64[o0 + a64_enc.AO_C]
             if t0 == a64_enc.ARR_4H then
                 goto .c5_fp0_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c5_fp0_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_2S then
                 goto .c5_fp0_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_4S then
                 goto .c5_fp0_chk
             end
-            t0 = mem64[stack + frame.r6]
             if t0 ~= a64_enc.ARR_2D then
                 goto .h_unsup
             end
         .c5_fp0_chk:
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_KIND]
-            a4 = t0
-            if a4 ~= a64_enc.AOP_FIMM then
-                goto .c5_fp0_int
+            a4 = mem64[o2 + a64_enc.AO_KIND]
+            if a4 == a64_enc.AOP_FIMM then
+                t0 = mem64[o2 + a64_enc.AO_A]
+                if t0 ~= 0 then
+                    goto .h_unsup
+                end
+            else
+                a0 = mem64[o2 + a64_enc.AO_E]
+                invoke expr.eval
+                a0 := r0
+                if a3 == 0 then
+                    goto .h_fail
+                end
+                a0 |= a1
+                if a0 ~= 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r7] = t0
-            if t0 ~= 0 then
-                goto .h_unsup
-            end
-            goto .c5_fp0_emit
-        .c5_fp0_int:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
-            invoke expr.eval
-            a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
-            if a3 == 0 then
-                goto .h_fail
-            end
-            a0 |= a1
-            if a0 ~= 0 then
-                goto .h_unsup
-            end
-        .c5_fp0_emit:
-            a4 = mem64[stack + frame.r8]
+            a1 = mem64[stack + frame.desc]
+            a4 = a1
             a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
+            a4 &= 1
+            a5 = a1
             a5 &= 0x1f
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            t0 = mem64[o0 + a64_enc.AO_C]
             if t0 == a64_enc.ARR_4H then
                 goto .c5_fp0_h
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c5_fp0_h
             end
-            t0 = mem64[stack + frame.r6]
+            t1 = 2
             if t0 == a64_enc.ARR_2D then
-                t0 = 1
-                mem64[stack + frame.r7] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r7] = t0
+                t1 = 3
             end
-            t0 = mem64[stack + frame.r7]
-            t0 |= 2
-            mem64[stack + frame.r7] = t0
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
-            t1 = a4
-            t1 <<= 29
-            a2 |= t1
-            a2 |= 0x0e << 24
-            t1 = mem64[stack + frame.r7]
+            movi @a2, 0x0e200800
             t1 <<= 22
             a2 |= t1
-            a2 |= 0x10 << 17
-            t1 = a5
-            t1 <<= 12
-            a2 |= t1
-            a2 |= 2 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-        .c5_fp0_h:
-            // Vector FP16 compare-zero: 0x0ef80800 | (Q<<30) | (U<<29) | (op5<<12)
-            movi @a2, 0xef80800
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.q]
             t1 <<= 30
             a2 |= t1
             t1 = a4
@@ -7119,153 +6543,115 @@ enc_vec_shift_cmp:
             t1 = a5
             t1 <<= 12
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
+            goto .pack_v2
+        .c5_fp0_h:
+            // Vector FP16 compare-zero: 0x0ef80800 | (Q<<30) | (U<<29) | (op5<<12)
+            movi @a2, 0x0ef80800
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
             a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
+            t1 = a4
+            t1 <<= 29
             a2 |= t1
-            goto .h_ok
+            t1 = a5
+            t1 <<= 12
+            a2 |= t1
+            goto .pack_v2
+
         .chk_c5_diff:
             // shll / shll2, sshll / sshll2 / ushll / ushll2, narrowing shifts (t_shnar)
-            t0 = 0
-            mem64[stack + frame.r26] = t0
             a0 = mnem
             addr.near @a1, m_shll
             invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 0
+                mem64[stack + frame.q] = t0
                 goto .c5_shll
             end
-            t0 = 1
-            mem64[stack + frame.r26] = t0
             a0 = mnem
             addr.near @a1, m_shll2
             invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 1
+                mem64[stack + frame.q] = t0
                 goto .c5_shll
             end
             // Widening shifts: sshll/sshll2/ushll/ushll2
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            t0 = 0
-            mem64[stack + frame.r8] = t0
             a0 = mnem
-            addr.near @a1, m_sshll
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c5_wsh
-            end
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_sshll2
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c5_wsh
-            end
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            t0 = 1
-            mem64[stack + frame.r8] = t0
-            a0 = mnem
-            addr.near @a1, m_ushll
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c5_wsh
-            end
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_ushll2
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            addr.near @a1, t_wsh
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                a1 := r1
+                t0 = a1
+                t0 &= 1
+                mem64[stack + frame.q] = t0
+                t0 = a1
+                t0 >>= 8
+                mem64[stack + frame.desc] = t0
                 goto .c5_wsh
             end
             // Narrowing shifts: t_shnar
             addr.near @t0, t_shnar
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.tbl] = t0
         .c5_nar_lp:
-            t0 = mem64[stack + frame.r27]
-            t0 = mem64[t0]
-            a1 = t0
+            t0 = mem64[stack + frame.tbl]
+            a1 = mem64[t0]
             if a1 == 0 then
                 goto .h_unsup
             end
             a0 = mnem
             invoke sys.streq
-            a0 := r0
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 0
+                mem64[stack + frame.q] = t0
                 goto .c5_nar_hit
             end
-            t0 = mem64[stack + frame.r27]
-            t0 = mem64[t0 + 8]
-            a1 = t0
+            t0 = mem64[stack + frame.tbl]
+            a1 = mem64[t0 + 8]
             a0 = mnem
             invoke sys.streq
-            a0 := r0
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 1
+                mem64[stack + frame.q] = t0
                 goto .c5_nar_hit
             end
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.tbl]
             t0 += 24
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.tbl] = t0
             goto .c5_nar_lp
         .c5_nar_hit:
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.tbl]
             t0 = mem64[t0 + 16]
-            mem64[stack + frame.r8] = t0
-            mem64[stack + frame.sp0] = t0
+            mem64[stack + frame.desc] = t0
             a0 = mem64[o0 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
-                goto .c5_nar_fail
+            if r0 == 0 then
+                goto .h_unsup
             end
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.q]
             if a1 ~= t1 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
-            mem64[stack + frame.r27] = a2
-            t0 = mem64[stack + frame.r27]
-            if t0 >=s 3 then
-                goto .c5_nar_fail
+            if a2 >=s 3 then
+                goto .h_unsup
             end
+            mem64[stack + frame.sz] = a2
             a0 = mem64[o1 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
-                goto .c5_nar_fail
+            if r0 == 0 then
+                goto .h_unsup
             end
             if a1 ~= 1 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
-            a4 = mem64[stack + frame.r27]
+            a4 = mem64[stack + frame.sz]
             a4 += 1
             if a2 ~= a4 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             if a3 == 0 then
                 goto .h_fail
             end
@@ -7273,8 +6659,7 @@ enc_vec_shift_cmp:
                 goto .h_unsup
             end
             t0 = 8
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -7283,61 +6668,48 @@ enc_vec_shift_cmp:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
             if a0 <s 1 then
                 goto .h_unsup
             end
-            t1 = mem64[stack + frame.r9]
-            if a0 >s t1 then
+            if a0 >s t0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r9]
             t0 <<= 1
-            mem64[stack + frame.r10] = t0
             t0 -= a0
-            mem64[stack + frame.r10] = t0
+            mem64[stack + frame.immh] = t0
             goto .c6_emit
-        .c5_nar_fail:
-            goto .h_unsup
+
         .c5_wsh:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
             a0 = mem64[o0 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
-                goto .c5_nar_fail
+            if r0 == 0 then
+                goto .h_unsup
             end
             if a1 == 0 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
             if a2 == 0 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
             t0 = a2
             t0 -= 1
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.sz] = t0
             a0 = mem64[o1 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
-                goto .c5_nar_fail
+            if r0 == 0 then
+                goto .h_unsup
             end
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.q]
             if a1 ~= t1 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if a2 ~= t1 then
-                goto .c5_nar_fail
+                goto .h_unsup
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             if a3 == 0 then
                 goto .h_fail
             end
@@ -7345,8 +6717,7 @@ enc_vec_shift_cmp:
                 goto .h_unsup
             end
             t0 = 8
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -7355,58 +6726,49 @@ enc_vec_shift_cmp:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
             if a0 <s 0 then
                 goto .h_unsup
             end
-            t1 = mem64[stack + frame.r9]
-            if a0 >=s t1 then
+            if a0 >=s t0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r9]
             t0 += a0
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r8]
+            mem64[stack + frame.immh] = t0
+            t0 = mem64[stack + frame.desc]
             t0 <<= 8
-            mem64[stack + frame.r8] = t0
             t0 += 0x14
-            mem64[stack + frame.r8] = t0
+            mem64[stack + frame.desc] = t0
             goto .c6_emit
+
         .c5_shll:
             a0 = mem64[o0 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
             if a1 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r27] = a2
-            t0 = mem64[stack + frame.r27]
-            if t0 == 0 then
+            if a2 == 0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r27]
+            t0 = a2
             t0 -= 1
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.sz] = t0
             a0 = mem64[o1 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.q]
             if a1 ~= t1 then
                 goto .h_unsup
             end
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if a2 ~= t1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
             if a3 == 0 then
@@ -7415,9 +6777,8 @@ enc_vec_shift_cmp:
             if a1 ~= 0 then
                 goto .h_unsup
             end
-            a4 = 8
-            t0 = a4
-            t1 = mem64[stack + frame.r27]
+            t0 = 8
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -7426,43 +6787,29 @@ enc_vec_shift_cmp:
                 shl @t0, cl
                 pop rcx
             end
-            a4 = t0
-            if a0 ~= a4 then
+            if a0 ~= t0 then
                 goto .h_unsup
             end
             movi @a2, 0x2e213800
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.q]
             t1 <<= 30
             a2 |= t1
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             t1 <<= 22
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
+            goto .pack_v2
+
         .c5_go:
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .c5_sz_ok
+            t0 = mem64[stack + frame.sz]
+            if t0 == 3 then
+                t1 = mem64[stack + frame.q]
+                if t1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .h_unsup
-            end
-        .c5_sz_ok:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             if a3 == 0 then
                 goto .h_fail
             end
@@ -7470,134 +6817,83 @@ enc_vec_shift_cmp:
             if a0 ~= 0 then
                 goto .h_unsup
             end
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
-            t1 = a4
+            a1 = mem64[stack + frame.desc]
+            movi @a2, 0x0e200800
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
+            a2 |= t1
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0e << 24
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             t1 <<= 22
             a2 |= t1
-            a2 |= 0x10 << 17
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-            a2 |= 2 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-            // C6: vector shift by immediate (t_vsh + vector fixed-point scvtf/ucvtf/fcvtzs/fcvtzu)
+            goto .pack_v2
+
+        // C6: vector shift by immediate (t_vsh + vector fixed-point scvtf/ucvtf/fcvtzs/fcvtzu)
         .chk_c6:
             a0 = mnem
             addr.near @a1, t_vsh
             invoke lookup_tbl
-            a0 := r0
-            a1 := r1
-            if a0 == 0 then
-                goto .chk_c6_fix
+            if r0 ~= 0 then
+                mem64[stack + frame.desc] = r1
+                goto .c6_go
             end
-            mem64[stack + frame.r8] = a1
-            goto .c6_go
-        .chk_c6_fix:
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            t0 = mem64[o0 + a64_enc.AO_C]
             if t0 == a64_enc.ARR_4H then
                 goto .c6_fix_ok
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c6_fix_ok
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_2S then
                 goto .c6_fix_ok
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_4S then
                 goto .c6_fix_ok
             end
-            t0 = mem64[stack + frame.r6]
             if t0 ~= a64_enc.ARR_2D then
                 goto .h_unsup
             end
         .c6_fix_ok:
             a0 = mnem
-            addr.near @a1, m_scvtf
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<12)|(0<<8)|0x1c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c6_go
-            end
-            a0 = mnem
-            addr.near @a1, m_ucvtf
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<12)|(1<<8)|0x1c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c6_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcvtzs
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<12)|(0<<8)|0x1f
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c6_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcvtzu
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<12)|(1<<8)|0x1f
-            mem64[stack + frame.r8] = t0
-            if a0 == 0 then
+            addr.near @a1, t_fix_cvt
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
+            a1 := r1
+            t0 = a1
+            t0 &= 1
+            t0 <<= 8
+            t1 = 0x1c
+            if a1 >=s 2 then
+                t1 = 0x1f
+            end
+            t0 |= t1
+            mem64[stack + frame.desc] = t0
         .c6_go:
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .c6_sz_ok
+            t0 = mem64[stack + frame.sz]
+            if t0 == 3 then
+                t1 = mem64[stack + frame.q]
+                if t1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .h_unsup
-            end
-        .c6_sz_ok:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             if a3 == 0 then
                 goto .h_fail
             end
             t0 = 8
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -7606,349 +6902,164 @@ enc_vec_shift_cmp:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 &= 0x1000
-            if t0 == 0 then
-                goto .c6_right
+            t1 = mem64[stack + frame.desc]
+            t1 &= 0x1000
+            if t1 == 0 then
+                if a0 <s 1 then
+                    goto .h_unsup
+                end
+                if a0 >s t0 then
+                    goto .h_unsup
+                end
+                t0 <<= 1
+                t0 -= a0
+                mem64[stack + frame.immh] = t0
+            else
+                if a0 <s 0 then
+                    goto .h_unsup
+                end
+                if a0 >=s t0 then
+                    goto .h_unsup
+                end
+                t0 += a0
+                mem64[stack + frame.immh] = t0
             end
-            if a0 <s 0 then
-                goto .h_unsup
-            end
-            t1 = mem64[stack + frame.r9]
-            if a0 >=s t1 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r9]
-            t0 += a0
-            mem64[stack + frame.r10] = t0
-            goto .c6_emit
-        .c6_right:
-            if a0 <s 1 then
-                goto .h_unsup
-            end
-            t1 = mem64[stack + frame.r9]
-            if a0 >s t1 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r9]
-            t0 <<= 1
-            mem64[stack + frame.r10] = t0
-            t0 -= a0
-            mem64[stack + frame.r10] = t0
         .c6_emit:
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
-            t1 = a4
+            a1 = mem64[stack + frame.desc]
+            movi @a2, 0x0f000400
+            t1 = mem64[stack + frame.q]
+            t1 <<= 30
+            a2 |= t1
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0f << 24
-            t1 = mem64[stack + frame.r10]
+            t1 = mem64[stack + frame.immh]
             t1 <<= 16
             a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 11
             a2 |= t1
-            a2 |= 1 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-            // B8b: Scalar FP compare-zero, scalar shifts (same & narrowing), and fixed-point conversions
+            goto .pack_v2
+
+        // B8b: Scalar FP compare-zero, scalar shifts (same & narrowing), and fixed-point conversions
         .chk_b8_sfp0:
-            // Scalar FP compare-zero: fcmeq/fcmge/fcmgt/fcmle/fcmlt h/s/d, h/s/d, #0.0
             a5 = mem64[o0 + a64_enc.AO_A]
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
+            t1 = mem64[o1 + a64_enc.AO_A]
             if a5 ~= t1 then
                 goto .h_unsup
             end
             a0 = a5
             invoke fp_ftype
-            a0 := r0
-            if a0 <s 0 then
+            if r0 <s 0 then
                 goto .h_unsup
             end
             a0 = mnem
-            addr.near @a1, m_fcmgt
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8_sfp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmge
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8_sfp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmeq
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0d
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8_sfp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmle
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0d
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8_sfp0_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmlt
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0e
-            mem64[stack + frame.r8] = t0
-            if a0 == 0 then
+            addr.near @a1, t_fcm0
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
-        .b8_sfp0_go:
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_KIND]
-            a4 = t0
-            if a4 ~= a64_enc.AOP_FIMM then
-                goto .b8_sfp0_int
-            end
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r7] = t0
-            if t0 ~= 0 then
-                goto .h_unsup
-            end
-            goto .b8_sfp0_emit
-        .b8_sfp0_int:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
-            invoke expr.eval
-            a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
-            if a3 == 0 then
-                goto .h_fail
-            end
-            a0 |= a1
-            if a0 ~= 0 then
-                goto .h_unsup
-            end
-        .b8_sfp0_emit:
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            if t0 == a64_enc.RCLS_H then
-                goto .b8_sfp0_h
-            end
-            t0 = mem64[stack + frame.r6]
-            if t0 == a64_enc.RCLS_D then
-                t0 = 1
-                mem64[stack + frame.r7] = t0
+            mem64[stack + frame.desc] = r1
+            a4 = mem64[o2 + a64_enc.AO_KIND]
+            if a4 == a64_enc.AOP_FIMM then
+                t0 = mem64[o2 + a64_enc.AO_A]
+                if t0 ~= 0 then
+                    goto .h_unsup
+                end
             else
-                t0 = 0
-                mem64[stack + frame.r7] = t0
+                a0 = mem64[o2 + a64_enc.AO_E]
+                invoke expr.eval
+                a0 := r0
+                if a3 == 0 then
+                    goto .h_fail
+                end
+                a0 |= a1
+                if a0 ~= 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r7]
-            t0 |= 2
-            mem64[stack + frame.r7] = t0
-            movi @a2, 0x5e200800
-            t1 = a4
-            t1 <<= 29
-            a2 |= t1
-            t1 = mem64[stack + frame.r7]
-            t1 <<= 22
-            a2 |= t1
-            t1 = a5
-            t1 <<= 12
-            a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
-        .b8_sfp0_h:
-            movi @a2, 0x5ef80800
+            a1 = mem64[stack + frame.desc]
+            a4 = a1
+            a4 >>= 8
+            a4 &= 1
+            a5 = a1
+            a5 &= 0x1f
+            t0 = mem64[o0 + a64_enc.AO_A]
+            if t0 == a64_enc.RCLS_H then
+                movi @a2, 0x5ef80800
+            else
+                movi @a2, 0x5e200800
+                t1 = 2
+                if t0 == a64_enc.RCLS_D then
+                    t1 = 3
+                end
+                t1 <<= 22
+                a2 |= t1
+            end
             t1 = a4
             t1 <<= 29
             a2 |= t1
             t1 = a5
             t1 <<= 12
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
+
         .chk_b8_fix:
-            // Also handle scalar AdvSIMD cm* d, d, #0, scalar shifts (b/h/s/d & narrowing), and scalar fcm* #0
+            // Scalar AdvSIMD cm* d, d, #0; scalar shifts (b/h/s/d & narrowing); scalar fcm* #0
             a5 = mem64[o0 + a64_enc.AO_A]
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
+            t0 = mem64[o1 + a64_enc.AO_A]
+            mem64[stack + frame.rcls1] = t0
             if a5 <s a64_enc.RCLS_B then
                 goto .b8f_try
             end
             if a5 >s a64_enc.RCLS_D then
                 goto .b8f_try
             end
-            t0 = mem64[stack + frame.r6]
             if t0 <s a64_enc.RCLS_B then
                 goto .b8f_try
             end
-            t0 = mem64[stack + frame.r6]
             if t0 >s a64_enc.RCLS_D then
                 goto .b8f_try
             end
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            if a5 ~= t0 then
                 goto .b8f_snar
             end
-            // Same-size B/H/S/D: check sqshl/uqshl/sqshlu first (all 4 sizes)
             t0 = a5
             t0 -= a64_enc.RCLS_B
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.sz] = t0
             a0 = mnem
-            addr.near @a1, m_sqshl
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<12)|(0<<8)|0x0e
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
+            addr.near @a1, t_ssh_all
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                mem64[stack + frame.desc] = r1
                 goto .b8f_ssh_sz
             end
-            a0 = mnem
-            addr.near @a1, m_uqshl
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<12)|(1<<8)|0x0e
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            a0 = mnem
-            addr.near @a1, m_sqshlu
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<12)|(1<<8)|0x0c
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            // If D (sz==3): check cm* #0 and all t_vsh shifts
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.sz]
             if t0 ~= 3 then
                 goto .b8f_try_sfp0
             end
             a0 = mnem
-            addr.near @a1, m_cmgt
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x08
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_scm0
-            end
-            a0 = mnem
-            addr.near @a1, m_cmge
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x08
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_scm0
-            end
-            a0 = mnem
-            addr.near @a1, m_cmeq
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x09
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_scm0
-            end
-            a0 = mnem
-            addr.near @a1, m_cmle
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x09
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_scm0
-            end
-            a0 = mnem
-            addr.near @a1, m_cmlt
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0a
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
+            addr.near @a1, t_cm0
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                mem64[stack + frame.desc] = r1
                 goto .b8f_scm0
             end
             a0 = mnem
             addr.near @a1, t_vsh
             invoke lookup_tbl
-            a0 := r0
-            a1 := r1
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .b8f_try_sfp0
             end
-            mem64[stack + frame.r8] = a1
+            mem64[stack + frame.desc] = r1
+
         .b8f_ssh_sz:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             if a3 == 0 then
                 goto .h_fail
             end
@@ -7956,8 +7067,7 @@ enc_vec_shift_cmp:
                 goto .h_unsup
             end
             t0 = 8
-            mem64[stack + frame.r10] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.sz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -7966,176 +7076,71 @@ enc_vec_shift_cmp:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 &= 0x1000
-            if t0 == 0 then
-                goto .b8f_sshr
+            t1 = mem64[stack + frame.desc]
+            t1 &= 0x1000
+            if t1 == 0 then
+                if a0 <s 1 then
+                    goto .h_unsup
+                end
+                if a0 >s t0 then
+                    goto .h_unsup
+                end
+                t0 <<= 1
+                t0 -= a0
+            else
+                if a0 >=u t0 then
+                    goto .h_unsup
+                end
+                t0 += a0
             end
-            t1 = mem64[stack + frame.r10]
-            if a0 >=u t1 then
-                goto .h_unsup
-            end
-            t0 = a0
-            t1 = mem64[stack + frame.r10]
-            t0 += t1
-            mem64[stack + frame.r9] = t0
-            goto .b8f_ssh_e
-        .b8f_sshr:
-            if a0 <s 1 then
-                goto .h_unsup
-            end
-            t1 = mem64[stack + frame.r10]
-            if a0 >s t1 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 <<= 1
-            mem64[stack + frame.r9] = t0
-            t0 -= a0
-            mem64[stack + frame.r9] = t0
-        .b8f_ssh_e:
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
+            a1 = mem64[stack + frame.desc]
             movi @a2, 0x5f000400
-            t1 = a4
+            t0 <<= 16
+            a2 |= t0
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 16
-            a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 11
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
+
         .b8f_snar:
             // Scalar narrowing shifts: dst = b/h/s (sz=0..2), src = dst + 1
             a4 = a5
             a4 += 1
-            t0 = mem64[stack + frame.r6]
             if t0 ~= a4 then
                 goto .b8f_try
             end
             t0 = a5
             t0 -= a64_enc.RCLS_B
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.sz] = t0
             a0 = mnem
-            addr.near @a1, m_sqshrun
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x10
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
+            addr.near @a1, t_snar_sh
+            invoke lookup_tbl
+            if r0 == 0 then
+                goto .b8f_try
             end
-            a0 = mnem
-            addr.near @a1, m_sqrshrun
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x11
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            a0 = mnem
-            addr.near @a1, m_sqshrn
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x12
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            a0 = mnem
-            addr.near @a1, m_sqrshrn
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x13
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            a0 = mnem
-            addr.near @a1, m_uqshrn
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x12
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            a0 = mnem
-            addr.near @a1, m_uqrshrn
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x13
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .b8f_ssh_sz
-            end
-            goto .b8f_try
+            mem64[stack + frame.desc] = r1
+            goto .b8f_ssh_sz
+
         .b8f_try_sfp0:
-            // Also allow scalar fcm* s/d, s/d, #0 (integer 0)
+            // Allow scalar fcm* h/s/d, h/s/d, #0 (integer 0)
             a0 = mnem
-            addr.near @a1, m_fcmeq
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .chk_b8_sfp0
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmge
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .chk_b8_sfp0
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmgt
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .chk_b8_sfp0
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmle
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .chk_b8_sfp0
-            end
-            a0 = mnem
-            addr.near @a1, m_fcmlt
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            addr.near @a1, t_fcm0
+            invoke lookup_tbl
+            if r0 ~= 0 then
                 goto .chk_b8_sfp0
             end
             goto .b8f_try
+
         .b8f_scm0:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             if a3 == 0 then
                 goto .h_fail
             end
@@ -8143,71 +7148,28 @@ enc_vec_shift_cmp:
             if a0 ~= 0 then
                 goto .h_unsup
             end
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
+            a1 = mem64[stack + frame.desc]
             movi @a2, 0x5ee00800
-            t1 = a4
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
+
         .b8f_try:
-            t0 = 0
-            mem64[stack + frame.r26] = t0
             a0 = mnem
-            addr.near @a1, m_scvtf
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .b8f_go
-            end
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_ucvtf
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .b8f_go
-            end
-            t0 = 2
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_fcvtzs
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .b8f_go
-            end
-            t0 = 3
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_fcvtzu
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
+            addr.near @a1, t_fix_cvt
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
-        .b8f_go:
-            t0 = mem64[stack + frame.r24]
-            t0 = mem64[t0 + a64_enc.AO_E]
-            a0 = t0
+            mem64[stack + frame.desc] = r1
+            a0 = mem64[o2 + a64_enc.AO_E]
             invoke expr.eval
             a0 := r0
             if a3 == 0 then
@@ -8216,194 +7178,137 @@ enc_vec_shift_cmp:
             if a1 ~= 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r27] = a0
+            mem64[stack + frame.fbits] = a0
             a5 = mem64[o0 + a64_enc.AO_A]
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            // Check if scalar SIMD-reg form (both H, both S, or both D)
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            t0 = mem64[o1 + a64_enc.AO_A]
+            mem64[stack + frame.rcls1] = t0
+            if a5 ~= t0 then
                 goto .b8f_gp
             end
+            // Scalar SIMD-reg fixed-point form (both H, both S, or both D)
             a0 = a5
             invoke fp_ftype
-            a0 := r0
-            if a0 <s 0 then
+            if r0 <s 0 then
                 goto .h_unsup
-            end
-            t0 = 16
-            mem64[stack + frame.r8] = t0
-            if a5 == a64_enc.RCLS_H then
-                goto .b8f_simd_go
-            end
-            t0 = 32
-            mem64[stack + frame.r8] = t0
-            if a5 == a64_enc.RCLS_S then
-                goto .b8f_simd_go
             end
             t0 = 64
-            mem64[stack + frame.r8] = t0
-        .b8f_simd_go:
-            t0 = mem64[stack + frame.r27]
-            if t0 <s 1 then
+            if a5 == a64_enc.RCLS_H then
+                t0 = 16
+            elseif a5 == a64_enc.RCLS_S then
+                t0 = 32
+            end
+            t1 = mem64[stack + frame.fbits]
+            if t1 <s 1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r27]
-            t1 = mem64[stack + frame.r8]
-            if t0 >s t1 then
+            if t1 >s t0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r8]
             t0 <<= 1
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r27]
             t0 -= t1
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r26]
-            t0 &= 1
-            mem64[stack + frame.r10] = t0
-            t0 = 0x1c
-            mem64[stack + frame.r11] = t0
-            t0 = 0x1f
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r26]
-            if t0 >=s 2 then
-                t0 = mem64[stack + frame.r12]
-                mem64[stack + frame.r11] = t0
-            else
-                t0 = mem64[stack + frame.r11]
-                mem64[stack + frame.r11] = t0
-            end
+            a1 = mem64[stack + frame.desc]
             movi @a2, 0x5f000400
-            t1 = mem64[stack + frame.r10]
+            t0 <<= 16
+            a2 |= t0
+            t1 = a1
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 16
-            a2 |= t1
-            t1 = mem64[stack + frame.r11]
+            t1 = 0x1c
+            if a1 >=s 2 then
+                t1 = 0x1f
+            end
             t1 <<= 11
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
+            goto .pack_v2
+
         .b8f_gp:
-            t0 = mem64[stack + frame.r26]
-            if t0 >=s 2 then
-                goto .b8f_gp_f2i
-            end
-            // scvtf/ucvtf h/s/d, w/x, #fbits
-            a0 = a5
-            invoke fp_ftype
-            a0 := r0
-            if a0 <s 0 then
-                goto .h_unsup
-            end
-            mem64[stack + frame.r9] = a0
-            a0 = mem64[stack + frame.r6]
-            invoke a64_enc.is_zr_gp
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r6]
-            if t0 == a64_enc.RCLS_X then
-                t0 = 1
-                mem64[stack + frame.r8] = t0
-            else
+            a1 = mem64[stack + frame.desc]
+            if a1 >=s 2 then
+                // fcvtzs/fcvtzu w/x, h/s/d, #fbits
+                a0 = a5
+                invoke a64_enc.is_zr_gp
+                if r0 == 0 then
+                    goto .h_unsup
+                end
+                a0 = mem64[stack + frame.rcls1]
+                invoke fp_ftype
+                if r0 <s 0 then
+                    goto .h_unsup
+                end
+                mem64[stack + frame.ftype] = r0
                 t0 = 0
-                mem64[stack + frame.r8] = t0
-            end
-            t0 = mem64[stack + frame.r26]
-            t0 += 2
-            mem64[stack + frame.r10] = t0
-            goto .b8f_gp_emit
-        .b8f_gp_f2i:
-            // fcvtzs/fcvtzu w/x, h/s/d, #fbits
-            a0 = a5
-            invoke a64_enc.is_zr_gp
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-            a0 = mem64[stack + frame.r6]
-            invoke fp_ftype
-            a0 := r0
-            if a0 <s 0 then
-                goto .h_unsup
-            end
-            mem64[stack + frame.r9] = a0
-            if a5 == a64_enc.RCLS_X then
-                t0 = 1
-                mem64[stack + frame.r8] = t0
+                if a5 == a64_enc.RCLS_X then
+                    t0 = 1
+                end
+                mem64[stack + frame.sf] = t0
+                t0 = mem64[stack + frame.desc]
+                t0 &= 1
+                t0 |= 0x18
+                mem64[stack + frame.op6] = t0
             else
+                // scvtf/ucvtf h/s/d, w/x, #fbits
+                a0 = a5
+                invoke fp_ftype
+                if r0 <s 0 then
+                    goto .h_unsup
+                end
+                mem64[stack + frame.ftype] = r0
+                a0 = mem64[stack + frame.rcls1]
+                invoke a64_enc.is_zr_gp
+                if r0 == 0 then
+                    goto .h_unsup
+                end
                 t0 = 0
-                mem64[stack + frame.r8] = t0
+                t1 = mem64[stack + frame.rcls1]
+                if t1 == a64_enc.RCLS_X then
+                    t0 = 1
+                end
+                mem64[stack + frame.sf] = t0
+                t0 = mem64[stack + frame.desc]
+                t0 += 2
+                mem64[stack + frame.op6] = t0
             end
-            t0 = mem64[stack + frame.r26]
-            t0 &= 1
-            mem64[stack + frame.r10] = t0
-            t0 |= 0x18
-            mem64[stack + frame.r10] = t0
-        .b8f_gp_emit:
             t0 = 32
-            mem64[stack + frame.r11] = t0
-            t0 = 64
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 0 then
-                t0 = mem64[stack + frame.r12]
-                mem64[stack + frame.r11] = t0
-            else
-                t0 = mem64[stack + frame.r11]
-                mem64[stack + frame.r11] = t0
+            t1 = mem64[stack + frame.sf]
+            if t1 ~= 0 then
+                t0 = 64
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 <s 1 then
+            t1 = mem64[stack + frame.fbits]
+            if t1 <s 1 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r27]
-            t1 = mem64[stack + frame.r11]
-            if t0 >s t1 then
+            if t1 >s t0 then
                 goto .h_unsup
             end
             t0 = 64
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r27]
             t0 -= t1
-            mem64[stack + frame.r12] = t0
             movi @a2, 0x1e000000
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.sf]
             t1 <<= 31
             a2 |= t1
-            t1 = mem64[stack + frame.r9]
+            t1 = mem64[stack + frame.ftype]
             t1 <<= 22
             a2 |= t1
-            t1 = mem64[stack + frame.r10]
+            t1 = mem64[stack + frame.op6]
             t1 <<= 16
             a2 |= t1
-            t1 = mem64[stack + frame.r12]
-            t1 <<= 10
-            a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-        .h_not:
-            r0 = 0
-            r1 = 0
-            goto .h_ret
+            t0 <<= 10
+            a2 |= t0
+
+        .pack_v2:
+            t0 = mem64[o1 + a64_enc.AO_B]
+            t0 <<= 5
+            a2 |= t0
+            t0 = mem64[o0 + a64_enc.AO_B]
+            a2 |= t0
         .h_ok:
             r1 := a2
             r0 = 1
+            goto .h_ret
+        .h_not:
+            r0 = 0
+            r1 = 0
             goto .h_ret
         .h_unsup:
             r0 = 2
@@ -9133,7 +8038,7 @@ enc_vec_2op:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r6: u64, r7: u64, r8: u64, r9: u64, r10: u64, r11: u64, r14: u64, r15: u64, r26: u64, r27: u64, sp0: u64, sp1: u64, sp2: u64, sp3: u64, sp4: u64, sp5: u64, sp6: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dq: u64, dsz: u64, sq: u64, ssz: u64, arr0: u64, rcls0: u64, rcls1: u64, desc: u64, imm5: u64, sz_lo: u64, u_bit: u64, mv_kind: u64), align 16
             insn = a0
             mnem = mem64[insn + a64_enc.AI_MNEM]
             nops = mem64[insn + a64_enc.AI_NOPS]
@@ -9141,80 +8046,52 @@ enc_vec_2op:
             o0 += a64_enc.AI_OPS
             o1 = o0
             o1 += a64_enc.AO_SIZE
-        .chk_c1:
+
             if nops ~= 2 then
                 goto .h_not
             end
+            // C1. mov vD.8b/16b, vN.8b/16b -> orr vD, vN, vN
             a0 = mnem
             addr.near @a1, m_mov
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .chk_c4
             end
-            a4 = mem64[o0 + a64_enc.AO_KIND]
-            if a4 ~= a64_enc.AOP_REG then
+            t0 = mem64[o0 + a64_enc.AO_KIND]
+            if t0 ~= a64_enc.AOP_REG then
                 goto .chk_c4
             end
-            a4 = mem64[o1 + a64_enc.AO_KIND]
-            if a4 ~= a64_enc.AOP_REG then
+            t0 = mem64[o1 + a64_enc.AO_KIND]
+            if t0 ~= a64_enc.AOP_REG then
                 goto .chk_c4
             end
-            a5 = mem64[o0 + a64_enc.AO_A]
-            if a5 ~= a64_enc.RCLS_V then
+            t0 = mem64[o0 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
                 goto .chk_c4
             end
-            a5 = mem64[o1 + a64_enc.AO_A]
-            if a5 ~= a64_enc.RCLS_V then
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
                 goto .chk_c4
             end
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            t0 = mem64[o0 + a64_enc.AO_C]
+            t1 = mem64[o1 + a64_enc.AO_C]
             if t0 ~= t1 then
                 goto .chk_c4
             end
-            t0 = mem64[stack + frame.r6]
-            if t0 == a64_enc.ARR_8B then
-                goto .c1_go
+            if t0 ~= a64_enc.ARR_8B then
+                if t0 ~= a64_enc.ARR_16B then
+                    goto .chk_c4
+                end
             end
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a64_enc.ARR_16B then
-                goto .chk_c4
-            end
-        .c1_go:
-            t0 = mem64[stack + frame.r6]
+            movi @a2, 0x0ea01c00
             if t0 == a64_enc.ARR_16B then
-                t0 = 1
-                mem64[stack + frame.r8] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r8] = t0
+                a2 |= 1 << 30
             end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r10] = t0
-            movi @a2, 0xea01c00
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 30
-            a2 |= t1
-            t1 = mem64[stack + frame.r9]
+            t1 = mem64[o1 + a64_enc.AO_B]
             t1 <<= 16
             a2 |= t1
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 5
-            a2 |= t1
-            t1 = mem64[stack + frame.r10]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
+
         .chk_c4:
             a4 = mem64[o0 + a64_enc.AO_KIND]
             if a4 ~= a64_enc.AOP_REG then
@@ -9230,93 +8107,76 @@ enc_vec_2op:
             if a5 ~= a64_enc.AOP_REG then
                 goto .h_unsup
             end
-            // Check C4: both RCLS_V with arr != 0
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
+
+            t0 = mem64[o0 + a64_enc.AO_A]
+            mem64[stack + frame.rcls0] = t0
+            t1 = mem64[o1 + a64_enc.AO_A]
+            mem64[stack + frame.rcls1] = t1
             if t0 ~= a64_enc.RCLS_V then
                 goto .chk_c7
             end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= a64_enc.RCLS_V then
+            if t1 ~= a64_enc.RCLS_V then
                 goto .chk_c10
             end
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r8] = t0
+            t0 = mem64[o0 + a64_enc.AO_C]
+            mem64[stack + frame.arr0] = t0
             if t0 == 0 then
                 goto .chk_c10
             end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r9] = t0
-            if t0 == 0 then
+            t1 = mem64[o1 + a64_enc.AO_C]
+            if t1 == 0 then
                 goto .chk_c10
             end
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r9]
             if t0 ~= t1 then
                 goto .chk_c4_diff
             end
-            a0 = mem64[stack + frame.r8]
+
+            a0 = t0
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
-            // Special: rbit (8b/16b -> encoded with sz=1, U=1, op5=0x05)
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 0 then
+            mem64[stack + frame.dq] = a1
+            mem64[stack + frame.dsz] = a2
+
+            // Special: rbit / not (8b/16b)
+            if a2 ~= 0 then
                 goto .c4_tbl
             end
             a0 = mnem
             addr.near @a1, m_rbit
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c4_mvn
+            if r0 ~= 0 then
+                movi @a2, 0x2e605800
+                goto .c4_pack_q
             end
-            movi @a2, 0x2e605800
-            goto .c4_pack
-        .c4_mvn:
             a0 = mnem
             addr.near @a1, m_not
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c4_tbl
+            if r0 ~= 0 then
+                movi @a2, 0x2e205800
+                goto .c4_pack_q
             end
-            movi @a2, 0x2e205800
-            goto .c4_pack
+
         .c4_tbl:
             a0 = mnem
             addr.near @a1, t_vi2
             invoke lookup_tbl
-            a0 := r0
+            if r0 == 0 then
+                goto .c4_crypto
+            end
             a1 := r1
-            if a0 == 0 then
-                goto .c4_fp
+            t0 = mem64[stack + frame.dsz]
+            if t0 == 3 then
+                t1 = mem64[stack + frame.dq]
+                if t1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .c4_ti_msk
-            end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .h_unsup
-            end
-        .c4_ti_msk:
-            a4 = a1
-            a4 >>= 16
-            a4 &= 0xf
-            t0 = a4
-            t1 = mem64[stack + frame.r27]
+            t0 = a1
+            t0 >>= 16
+            t0 &= 0xf
+            t1 = mem64[stack + frame.dsz]
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -9325,404 +8185,250 @@ enc_vec_2op:
                 shr @t0, cl
                 pop rcx
             end
-            a4 = t0
-            t0 = a4
-            t0 &= 0x1
+            t0 &= 1
             if t0 == 0 then
                 goto .h_unsup
             end
-            a4 = a1
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = a1
-            a5 &= 0x1f
-            movi @a2, 0xe200800
-            t1 = a4
+            movi @a2, 0x0e200800
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             t1 <<= 22
             a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-        .c4_pack:
-            t1 = mem64[stack + frame.r26]
+        .c4_pack_q:
+            t1 = mem64[stack + frame.dq]
             t1 <<= 30
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
+            goto .pack_v2
+
+        // Different-arrangement 2-reg misc:
+        //   saddlp/uaddlp/sadalp/uadalp, xtn/sqxtn/uqxtn/sqxtun(*2), fcvtn/bfcvtn/fcvtxn/fcvtl/sxtl/uxtl(*2)
         .chk_c4_diff:
-            // Different-arrangement 2-reg misc:
-            //   saddlp/uaddlp/sadalp/uadalp, xtn/sqxtn/uqxtn/sqxtun(*2), fcvtn/fcvtl/fcvtxn(*2)
-            a0 = mem64[stack + frame.r8]
+            a0 = mem64[stack + frame.arr0]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
+            mem64[stack + frame.dq] = a1
+            mem64[stack + frame.dsz] = a2
             a0 = mem64[o1 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r14] = a1
-            mem64[stack + frame.r15] = a2
-            t0 = mem64[stack + frame.r14]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r15]
-            mem64[stack + frame.sp1] = t0
-            // Pairwise long: dQ == sQ, dsz == ssz + 1 (ssz in 0..2)
-            t0 = mem64[stack + frame.r26]
-            t1 = mem64[stack + frame.r14]
+            mem64[stack + frame.sq] = a1
+            mem64[stack + frame.ssz] = a2
+
+            // Pairwise long: dQ == sQ, dsz == ssz + 1
+            t0 = mem64[stack + frame.dq]
+            t1 = mem64[stack + frame.sq]
             if t0 ~= t1 then
                 goto .c4d_narrow
             end
-            a4 = mem64[stack + frame.r15]
+            a4 = mem64[stack + frame.ssz]
             a4 += 1
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.dsz]
             if t0 ~= a4 then
                 goto .c4d_narrow
             end
-            t0 = (0<<8)|0x02
-            mem64[stack + frame.r8] = t0
             a0 = mnem
-            addr.near @a1, m_saddlp
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c4d_pl_go
-            end
-            t0 = (1<<8)|0x02
-            mem64[stack + frame.r8] = t0
-            a0 = mnem
-            addr.near @a1, m_uaddlp
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c4d_pl_go
-            end
-            t0 = (0<<8)|0x06
-            mem64[stack + frame.r8] = t0
-            a0 = mnem
-            addr.near @a1, m_sadalp
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c4d_pl_go
-            end
-            t0 = (1<<8)|0x06
-            mem64[stack + frame.r8] = t0
-            a0 = mnem
-            addr.near @a1, m_uadalp
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
+            addr.near @a1, t_v2_pair_long
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .c4d_narrow
             end
-        .c4d_pl_go:
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r15] = t0
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
-            movi @a2, 0xe200800
-            t1 = mem64[stack + frame.r14]
+            a1 := r1
+            movi @a2, 0x0e200800
+            t1 = mem64[stack + frame.sq]
             t1 <<= 30
             a2 |= t1
-            t1 = a4
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r15]
+            t1 = mem64[stack + frame.ssz]
             t1 <<= 22
             a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
+            goto .pack_v2
+
         .c4d_narrow:
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r15] = t0
             // Narrowing: sQ == 1, ssz == dsz + 1 (dsz in 0..2), Q = dQ (0=base, 1=*2)
-            t0 = mem64[stack + frame.r14]
+            t0 = mem64[stack + frame.sq]
             if t0 ~= 1 then
-                goto .c4d_fcvtl
+                goto .c4d_widen
             end
-            a4 = mem64[stack + frame.r27]
+            a4 = mem64[stack + frame.dsz]
             a4 += 1
-            t0 = mem64[stack + frame.r15]
+            t0 = mem64[stack + frame.ssz]
             if t0 ~= a4 then
-                goto .c4d_fcvtl
+                goto .c4d_widen
             end
-            // Integer narrowing: xtn/sqxtn/uqxtn/sqxtun (+ *2)
+            // Int narrowing table
             a0 = mnem
-            addr.near @a1, m_xtn
-            addr.near @a4, m_xtn2
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a1 = a4
-            else
+            addr.near @a1, t_v2_narrow
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                a1 := r1
+                t0 = a1
+                t0 >>= 16
+                t1 = mem64[stack + frame.dq]
+                if t0 == t1 then
+                    mem64[stack + frame.desc] = a1
+                    goto .c4d_nar_emit
+                end
             end
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x12
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c4d_nar_go
-            end
-            a0 = mnem
-            addr.near @a1, m_sqxtun
-            addr.near @a4, m_sqxtun2
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a1 = a4
-            else
-            end
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x12
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c4d_nar_go
-            end
-            a0 = mnem
-            addr.near @a1, m_sqxtn
-            addr.near @a4, m_sqxtn2
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a1 = a4
-            else
-            end
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x14
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c4d_nar_go
-            end
-            a0 = mnem
-            addr.near @a1, m_uqxtn
-            addr.near @a4, m_uqxtn2
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a1 = a4
-            else
-            end
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x14
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c4d_nar_go
-            end
-            // FP narrowing: fcvtn/fcvtn2 (dsz=1->sz=0, dsz=2->sz=1), fcvtxn/fcvtxn2 (dsz=2->sz=1)
-            t0 = mem64[stack + frame.r27]
+            // FP narrowing: fcvtn/fcvtn2, bfcvtn/bfcvtn2, fcvtxn/fcvtxn2
+            t0 = mem64[stack + frame.dsz]
             if t0 <s 1 then
-                goto .c4d_fcvtl
+                goto .c4d_widen
             end
             a0 = mnem
             addr.near @a1, m_fcvtn
             addr.near @a4, m_fcvtn2
-            t0 = mem64[stack + frame.r26]
+            t0 = mem64[stack + frame.dq]
             if t0 ~= 0 then
                 a1 = a4
-            else
             end
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c4d_bfcvtn
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.dsz]
+                t0 -= 1
+                mem64[stack + frame.dsz] = t0
+                t0 = 0x16
+                mem64[stack + frame.desc] = t0
+                goto .c4d_nar_emit
             end
-            t0 = mem64[stack + frame.r27]
-            t0 -= 1
-            mem64[stack + frame.r27] = t0
-            t0 = (0<<8)|0x16
-            mem64[stack + frame.r8] = t0
-            goto .c4d_nar_emit
-        .c4d_bfcvtn:
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 1 then
-                goto .c4d_fcvtxn
+            t0 = mem64[stack + frame.dsz]
+            if t0 == 1 then
+                a0 = mnem
+                addr.near @a1, m_bfcvtn
+                addr.near @a4, m_bfcvtn2
+                t0 = mem64[stack + frame.dq]
+                if t0 ~= 0 then
+                    a1 = a4
+                end
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @a2, 0x0ea16800
+                    goto .c4_pack_q
+                end
             end
-            a0 = mnem
-            addr.near @a1, m_bfcvtn
-            addr.near @a4, m_bfcvtn2
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a1 = a4
-            else
-            end
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c4d_fcvtxn
-            end
-            movi @a2, 0xea16800
-            t1 = mem64[stack + frame.r26]
-            t1 <<= 30
-            a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-        .c4d_fcvtxn:
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.dsz]
             if t0 ~= 2 then
-                goto .c4d_fcvtl
+                goto .c4d_widen
             end
             a0 = mnem
             addr.near @a1, m_fcvtxn
             addr.near @a4, m_fcvtxn2
-            t0 = mem64[stack + frame.r26]
+            t0 = mem64[stack + frame.dq]
             if t0 ~= 0 then
                 a1 = a4
-            else
             end
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c4d_fcvtl
+            if r0 == 0 then
+                goto .c4d_widen
             end
             t0 = 1
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.dsz] = t0
             t0 = (1<<8)|0x16
-            mem64[stack + frame.r8] = t0
-            goto .c4d_nar_emit
-        .c4d_nar_go:
+            mem64[stack + frame.desc] = t0
         .c4d_nar_emit:
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
-            movi @a2, 0xe200800
-            t1 = mem64[stack + frame.r26]
+            a1 = mem64[stack + frame.desc]
+            movi @a2, 0x0e200800
+            t1 = mem64[stack + frame.dq]
             t1 <<= 30
             a2 |= t1
-            t1 = a4
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             t1 <<= 22
             a2 |= t1
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-        .c4d_fcvtl:
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r14] = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r15] = t0
-            // Widening 2-op: fcvtl/fcvtl2 and sxtl/sxtl2/uxtl/uxtl2 (dQ == 1, dsz == ssz + 1)
-            t0 = mem64[stack + frame.r26]
+            goto .pack_v2
+
+        .c4d_widen:
+            // Widening 2-op: sxtl/sxtl2/uxtl/uxtl2 and fcvtl/fcvtl2 (dQ == 1, dsz == ssz + 1)
+            t0 = mem64[stack + frame.dq]
             if t0 ~= 1 then
                 goto .h_unsup
             end
-            a4 = mem64[stack + frame.r15]
+            a4 = mem64[stack + frame.ssz]
             a4 += 1
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.dsz]
             if t0 ~= a4 then
                 goto .h_unsup
             end
-            // Check sxtl/sxtl2/uxtl/uxtl2 (ssz in 0..2)
             a0 = mnem
             addr.near @a1, m_sxtl
             addr.near @a4, m_sxtl2
-            t0 = mem64[stack + frame.r14]
+            t0 = mem64[stack + frame.sq]
             if t0 ~= 0 then
                 a1 = a4
-            else
             end
             invoke sys.streq
-            a0 := r0
-            t0 = 0
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 0
+                mem64[stack + frame.u_bit] = t0
                 goto .c4d_xtl
             end
             a0 = mnem
             addr.near @a1, m_uxtl
             addr.near @a4, m_uxtl2
-            t0 = mem64[stack + frame.r14]
+            t0 = mem64[stack + frame.sq]
             if t0 ~= 0 then
                 a1 = a4
-            else
             end
             invoke sys.streq
-            a0 := r0
-            t0 = 1
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
+                t0 = 1
+                mem64[stack + frame.u_bit] = t0
                 goto .c4d_xtl
             end
-            t0 = mem64[stack + frame.r15]
+            t0 = mem64[stack + frame.ssz]
             if t0 <s 1 then
                 goto .h_unsup
             end
             a0 = mnem
             addr.near @a1, m_fcvtl
             addr.near @a4, m_fcvtl2
-            t0 = mem64[stack + frame.r14]
+            t0 = mem64[stack + frame.sq]
             if t0 ~= 0 then
                 a1 = a4
-            else
             end
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r15]
-            t0 -= 1
-            mem64[stack + frame.r15] = t0
-            movi @a2, 0xe217800
-            t1 = mem64[stack + frame.r14]
+            movi @a2, 0x0e217800
+            t1 = mem64[stack + frame.sq]
             t1 <<= 30
             a2 |= t1
-            t1 = mem64[stack + frame.r15]
+            t1 = mem64[stack + frame.ssz]
+            t1 -= 1
             t1 <<= 22
             a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
+            goto .pack_v2
         .c4d_xtl:
             t0 = 8
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r15]
+            t1 = mem64[stack + frame.ssz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -9731,202 +8437,102 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
-            movi @a2, 0xf00a400
-            t1 = mem64[stack + frame.r14]
+            movi @a2, 0x0f00a400
+            t0 <<= 16
+            a2 |= t0
+            t1 = mem64[stack + frame.sq]
             t1 <<= 30
             a2 |= t1
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.u_bit]
             t1 <<= 29
             a2 |= t1
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 16
-            a2 |= t1
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-            // AES (16b) & SHA1/256/512 2-op (4s / 2d)
-        .c4_fp:
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
-            if t0 ~= a64_enc.ARR_16B then
-                goto .c4_chk_sha2op
-            end
+            goto .pack_v2
+
+        // AES (16b) & SHA1/256/512 2-op (4s / 2d)
+        .c4_crypto:
             a0 = mnem
-            addr.near @a1, m_aese
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x4e284800
-            if a0 ~= 0 then
-                goto .c4_cr_emit
+            addr.near @a1, t_v2_crypto
+            invoke lookup_tbl
+            if r0 ~= 0 then
+                a1 := r1
+                t0 = a1
+                t0 >>= 32
+                t1 = mem64[stack + frame.arr0]
+                if t0 == t1 then
+                    a2 = a1
+                    a2 <<= 32
+                    a2 >>= 32
+                    goto .pack_v2
+                end
             end
-            a0 = mnem
-            addr.near @a1, m_aesd
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x4e285800
-            if a0 ~= 0 then
-                goto .c4_cr_emit
-            end
-            a0 = mnem
-            addr.near @a1, m_aesmc
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x4e286800
-            if a0 ~= 0 then
-                goto .c4_cr_emit
-            end
-            a0 = mnem
-            addr.near @a1, m_aesimc
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x4e287800
-            if a0 ~= 0 then
-                goto .c4_cr_emit
-            end
-            goto .h_unsup
-        .c4_chk_sha2op:
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a64_enc.ARR_4S then
-                goto .c4_chk_sha512
-            end
-            a0 = mnem
-            addr.near @a1, m_sha1su1
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e281800
-            if a0 ~= 0 then
-                goto .c4_cr_emit
-            end
-            a0 = mnem
-            addr.near @a1, m_sha256su0
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0x5e282800
-            if a0 ~= 0 then
-                goto .c4_cr_emit
-            end
-            goto .c4_fp_ok
-        .c4_chk_sha512:
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a64_enc.ARR_2D then
-                goto .c4_fp_arr
-            end
-            a0 = mnem
-            addr.near @a1, m_sha512su0
-            invoke sys.streq
-            a0 := r0
-            movi @a2, 0xcec08000
-            if a0 ~= 0 then
-                goto .c4_cr_emit
-            end
-            goto .c4_fp_ok
-        .c4_cr_emit:
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-        .c4_fp_arr:
-            t0 = mem64[stack + frame.r6]
+            t0 = mem64[stack + frame.arr0]
             if t0 == a64_enc.ARR_4H then
                 goto .c4_fp_ok
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c4_fp_ok
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_2S then
                 goto .c4_fp_ok
             end
-            goto .h_unsup
+            if t0 == a64_enc.ARR_4S then
+                goto .c4_fp_ok
+            end
+            if t0 ~= a64_enc.ARR_2D then
+                goto .h_unsup
+            end
         .c4_fp_ok:
             a0 = mnem
             addr.near @a1, t_vf2
             invoke lookup_tbl
-            a0 := r0
-            a1 := r1
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
+            a1 := r1
             a4 = a1
             a4 >>= 16
-            a4 &= 0x1
+            a4 &= 1
             a5 = a1
             a5 >>= 8
-            a5 &= 0x1
-            t0 = a1
-            t0 &= 0x1f
-            mem64[stack + frame.r8] = t0
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r6] = t0
+            a5 &= 1
+            t1 = a1
+            t1 &= 0x1f
+            mem64[stack + frame.desc] = t1
+            t0 = mem64[stack + frame.arr0]
             if t0 == a64_enc.ARR_4H then
                 goto .c4_fp_h
             end
-            t0 = mem64[stack + frame.r6]
             if t0 == a64_enc.ARR_8H then
                 goto .c4_fp_h
             end
-            t0 = mem64[stack + frame.r6]
+            a5 <<= 1
             if t0 == a64_enc.ARR_2D then
-                t0 = 1
-                mem64[stack + frame.r7] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r7] = t0
+                a5 |= 1
             end
-            t0 = mem64[stack + frame.r7]
-            t1 = a5
-            t1 <<= 1
-            t0 |= t1
-            a5 = t0
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
+            movi @a2, 0x0e200800
+            t1 = mem64[stack + frame.dq]
+            t1 <<= 30
+            a2 |= t1
             t1 = a4
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0e << 24
             t1 = a5
             t1 <<= 22
             a2 |= t1
-            a2 |= 0x10 << 17
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.desc]
             t1 <<= 12
             a2 |= t1
-            a2 |= 2 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
         .c4_fp_h:
             // Reject frint32*/frint64* (sz_hi==0 && op5>=0x1e) for FP16
-            if a5 ~= 0 then
-                goto .c4_fp_h_ok
+            if a5 == 0 then
+                t0 = mem64[stack + frame.desc]
+                if t0 >=s 0x1e then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r8]
-            if t0 >=s 0x1e then
-                goto .h_unsup
-            end
-        .c4_fp_h_ok:
-            movi @a2, 0xe780800
-            t1 = mem64[stack + frame.r26]
+            movi @a2, 0x0e780800
+            t1 = mem64[stack + frame.dq]
             t1 <<= 30
             a2 |= t1
             t1 = a4
@@ -9935,34 +8541,23 @@ enc_vec_2op:
             t1 = a5
             t1 <<= 23
             a2 |= t1
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.desc]
             t1 <<= 12
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            a2 |= t1
-            goto .h_ok
-            // C7. Across-lanes reductions, scalar dup/mov (element), and scalar pairwise
+            goto .pack_v2
+
+        // C7. Across-lanes reductions, scalar dup/mov (element), and scalar pairwise
         .chk_c7:
-            a0 = mem64[stack + frame.r6]
+            a0 = mem64[stack + frame.rcls0]
             invoke is_fp_scalar
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .chk_c10_mv
             end
-            t0 = mem64[stack + frame.r7]
+            t0 = mem64[stack + frame.rcls1]
             if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            // Check scalar dup / mov: dup/mov b/h/s/d, vN.b/h/s/d[idx]
+            // Scalar dup / mov: dup/mov b/h/s/d, vN.b/h/s/d[idx]
             a4 = mem64[o1 + a64_enc.AO_D]
             if a4 == 0 then
                 goto .c7_not_dup
@@ -9970,38 +8565,29 @@ enc_vec_2op:
             a0 = mnem
             addr.near @a1, m_dup
             invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c7_sdup
+            if r0 == 0 then
+                a0 = mnem
+                addr.near @a1, m_mov
+                invoke sys.streq
+                if r0 == 0 then
+                    goto .h_unsup
+                end
             end
-            a0 = mnem
-            addr.near @a1, m_mov
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-        .c7_sdup:
             a5 = mem64[o0 + a64_enc.AO_A]
             if a5 >s a64_enc.RCLS_D then
                 goto .h_unsup
             end
             t0 = a5
             t0 -= a64_enc.RCLS_B
-            mem64[stack + frame.r27] = t0
+            mem64[stack + frame.dsz] = t0
             a4 = mem64[o1 + a64_enc.AO_E]
-            t1 = mem64[stack + frame.r27]
-            if a4 ~= t1 then
+            if a4 ~= t0 then
                 goto .h_unsup
             end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r6] = t0
-            t0 = mem64[stack + frame.r27]
-            t0 += 1
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            // imm5 = (idx << (sz + 1)) | (1 << sz)
+            t0 = mem64[o1 + a64_enc.AO_F]
+            t1 = mem64[stack + frame.dsz]
+            t1 += 1
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -10010,10 +8596,9 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r6] = t0
+            a4 = t0
             t0 = 1
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -10022,510 +8607,267 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r8]
-            t0 |= t1
-            mem64[stack + frame.r6] = t0
+            a4 |= t0
             movi @a2, 0x5e000400
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            a2 |= t1
-            goto .h_ok
+            a4 <<= 16
+            a2 |= a4
+            goto .pack_v2
+
         .c7_not_dup:
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_C]
-            mem64[stack + frame.r8] = t0
+            t0 = mem64[o1 + a64_enc.AO_C]
+            mem64[stack + frame.arr0] = t0
             if t0 == 0 then
                 goto .h_unsup
             end
-            // Check scalar pairwise: addp d, v.2d; faddp/fmaxp/fminp/fmaxnmp/fminnmp h/s/d, v.2h/2s/2d
-            t0 = mem64[stack + frame.r8]
+            // Scalar pairwise: addp d, v.2d; faddp/fmaxp/fminp/fmaxnmp/fminnmp h/s/d, v.2h/2s/2d
+            a5 = mem64[o0 + a64_enc.AO_A]
             if t0 == a64_enc.ARR_2H then
-                goto .c7_chk_sp_h
+                if a5 ~= a64_enc.RCLS_H then
+                    goto .h_unsup
+                end
+                t1 = 0
+                mem64[stack + frame.sz_lo] = t1
+                mem64[stack + frame.u_bit] = t1
+                goto .c7_sp_fp
             end
-            t0 = mem64[stack + frame.r8]
-            if t0 == a64_enc.ARR_2D then
-                goto .c7_chk_sp
+            if t0 == a64_enc.ARR_2S then
+                if a5 ~= a64_enc.RCLS_S then
+                    goto .c7_acr
+                end
+                t1 = 0
+                mem64[stack + frame.sz_lo] = t1
+                t1 = 1
+                mem64[stack + frame.u_bit] = t1
+                goto .c7_sp_fp
             end
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= a64_enc.ARR_2S then
+            if t0 ~= a64_enc.ARR_2D then
                 goto .c7_acr
             end
-        .c7_chk_sp:
-            a5 = mem64[o0 + a64_enc.AO_A]
-            t0 = mem64[stack + frame.r8]
-            if t0 == a64_enc.ARR_2D then
-                goto .c7_sp_d
-            end
-            if a5 ~= a64_enc.RCLS_S then
-                goto .c7_acr
-            end
-            t0 = 0
-            mem64[stack + frame.r9] = t0
-            t0 = 1
-            mem64[stack + frame.r11] = t0
-            goto .c7_sp_fp
-        .c7_chk_sp_h:
-            a5 = mem64[o0 + a64_enc.AO_A]
-            if a5 ~= a64_enc.RCLS_H then
-                goto .h_unsup
-            end
-            t0 = 0
-            mem64[stack + frame.r9] = t0
-            t0 = 0
-            mem64[stack + frame.r11] = t0
-            goto .c7_sp_fp
-        .c7_sp_d:
             if a5 ~= a64_enc.RCLS_D then
                 goto .c7_acr
             end
             a0 = mnem
             addr.near @a1, m_addp
             invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .c7_sp_d_fp
+            if r0 ~= 0 then
+                movi @a2, 0x5ef1b800
+                goto .pack_v2
             end
-            movi @a2, 0x5ef1b800
-            a4 = mem64[o1 + a64_enc.AO_B]
-            t1 = a4
-            t1 <<= 5
-            a2 |= t1
-            a4 = mem64[o0 + a64_enc.AO_B]
-            a2 |= a4
-            goto .h_ok
-        .c7_sp_d_fp:
-            t0 = 1
-            mem64[stack + frame.r9] = t0
-            t0 = 1
-            mem64[stack + frame.r11] = t0
+            t1 = 1
+            mem64[stack + frame.sz_lo] = t1
+            mem64[stack + frame.u_bit] = t1
         .c7_sp_fp:
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r11]
-            mem64[stack + frame.sp1] = t0
             a0 = mnem
-            addr.near @a1, m_faddp
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0d
-            mem64[stack + frame.r10] = t0
-            if a0 ~= 0 then
-                goto .c7_sp_emit
+            addr.near @a1, t_v2_sp_fp
+            invoke lookup_tbl
+            if r0 == 0 then
+                goto .c7_acr
             end
-            a0 = mnem
-            addr.near @a1, m_fmaxp
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0f
-            mem64[stack + frame.r10] = t0
-            if a0 ~= 0 then
-                goto .c7_sp_emit
-            end
-            a0 = mnem
-            addr.near @a1, m_fminp
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0f
-            mem64[stack + frame.r10] = t0
-            if a0 ~= 0 then
-                goto .c7_sp_emit
-            end
-            a0 = mnem
-            addr.near @a1, m_fmaxnmp
-            invoke sys.streq
-            a0 := r0
-            t0 = (0<<8)|0x0c
-            mem64[stack + frame.r10] = t0
-            if a0 ~= 0 then
-                goto .c7_sp_emit
-            end
-            a0 = mnem
-            addr.near @a1, m_fminnmp
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0c
-            mem64[stack + frame.r10] = t0
-            if a0 ~= 0 then
-                goto .c7_sp_emit
-            end
-            goto .c7_acr
-        .c7_sp_emit:
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r11] = t0
-            a4 = mem64[stack + frame.r10]
+            a1 := r1
+            a4 = a1
             a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r10]
-            a5 &= 0x1f
-            t0 = mem64[stack + frame.r9]
-            t1 = a4
-            t1 <<= 1
-            t0 |= t1
-            a4 = t0
+            a4 &= 1
+            a4 <<= 1
+            t0 = mem64[stack + frame.sz_lo]
+            a4 |= t0
             movi @a2, 0x5e300800
-            t1 = mem64[stack + frame.r11]
+            t1 = mem64[stack + frame.u_bit]
             t1 <<= 29
             a2 |= t1
-            t1 = a4
-            t1 <<= 22
-            a2 |= t1
-            t1 = a5
+            a4 <<= 22
+            a2 |= a4
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
+
         .c7_acr:
-            a0 = mem64[stack + frame.r8]
+            a0 = mem64[stack + frame.arr0]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
-            t0 = mem64[stack + frame.r27]
-            if t0 == 3 then
+            mem64[stack + frame.dq] = a1
+            mem64[stack + frame.dsz] = a2
+            if a2 == 3 then
                 goto .h_unsup
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 2 then
-                goto .c7_cls
+            if a2 == 2 then
+                if a1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .h_unsup
-            end
-        .c7_cls:
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_A]
-            mem64[stack + frame.r6] = t0
-            // Check saddlv / uaddlv (dst = RCLS_H + sz)
-            a4 = mem64[stack + frame.r27]
+            a5 = mem64[o0 + a64_enc.AO_A]
+            // saddlv / uaddlv (dst = RCLS_H + sz)
+            a4 = mem64[stack + frame.dsz]
             a4 += a64_enc.RCLS_H
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a4 then
-                goto .c7_same
+            if a5 == a4 then
+                a0 = mnem
+                addr.near @a1, m_saddlv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0x03
+                    mem64[stack + frame.desc] = t0
+                    goto .c7_go
+                end
+                a0 = mnem
+                addr.near @a1, m_uaddlv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = (1<<8)|0x03
+                    mem64[stack + frame.desc] = t0
+                    goto .c7_go
+                end
+                goto .h_unsup
             end
-            a0 = mnem
-            addr.near @a1, m_saddlv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x03
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c7_go
-            end
-            a0 = mnem
-            addr.near @a1, m_uaddlv
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x03
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c7_go
-            end
-            goto .h_unsup
-        .c7_same:
-            a4 = mem64[stack + frame.r27]
+            // Same element size: dst = RCLS_B + sz
+            a4 = mem64[stack + frame.dsz]
             a4 += a64_enc.RCLS_B
-            t0 = mem64[stack + frame.r6]
-            if t0 ~= a4 then
+            if a5 ~= a4 then
                 goto .h_unsup
             end
-            // Check FP across-lanes (s <- 4s: sz=2, U=1; or h <- 4h/8h: sz=1, U=0)
-            t0 = mem64[stack + frame.r27]
-            if t0 <s 1 then
-                goto .c7_int
+            // FP across-lanes (sz in 1..2)
+            t0 = mem64[stack + frame.dsz]
+            if t0 >=s 1 then
+                if t0 <=s 2 then
+                    a0 = mnem
+                    addr.near @a1, t_v2_acr_fp
+                    invoke lookup_tbl
+                    if r0 ~= 0 then
+                        a1 := r1
+                        t0 = mem64[stack + frame.dsz]
+                        t1 = 0
+                        if t0 == 2 then
+                            t1 = 1
+                        end
+                        t1 <<= 8
+                        a4 = a1
+                        a4 &= 0x1f
+                        a4 |= t1
+                        mem64[stack + frame.desc] = a4
+                        t0 = a1
+                        t0 >>= 8
+                        t0 &= 1
+                        t0 <<= 1
+                        mem64[stack + frame.dsz] = t0
+                        goto .c7_go
+                    end
+                end
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 >s 2 then
-                goto .c7_int
-            end
-            t0 = mem64[stack + frame.r27]
-            if t0 == 2 then
-                t0 = 1
-                mem64[stack + frame.r10] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r10] = t0
-            end
+            // Int across-lanes
             a0 = mnem
-            addr.near @a1, m_fmaxnmv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0c
-            mem64[stack + frame.r8] = t0
-            t0 = 0
-            mem64[stack + frame.r9] = t0
-            if a0 ~= 0 then
-                goto .c7_fp_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fmaxv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0f
-            mem64[stack + frame.r8] = t0
-            t0 = 0
-            mem64[stack + frame.r9] = t0
-            if a0 ~= 0 then
-                goto .c7_fp_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fminnmv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0c
-            mem64[stack + frame.r8] = t0
-            t0 = 1
-            mem64[stack + frame.r9] = t0
-            if a0 ~= 0 then
-                goto .c7_fp_go
-            end
-            a0 = mnem
-            addr.near @a1, m_fminv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0f
-            mem64[stack + frame.r8] = t0
-            t0 = 1
-            mem64[stack + frame.r9] = t0
-            if a0 ~= 0 then
-                goto .c7_fp_go
-            end
-        .c7_int:
-            // (u<<8) | op5
-            a0 = mnem
-            addr.near @a1, m_addv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x1b
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c7_go
-            end
-            a0 = mnem
-            addr.near @a1, m_smaxv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x0a
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c7_go
-            end
-            a0 = mnem
-            addr.near @a1, m_umaxv
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x0a
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c7_go
-            end
-            a0 = mnem
-            addr.near @a1, m_sminv
-            invoke sys.streq
-            a0 := r0
-            t0 = 0x1a
-            mem64[stack + frame.r8] = t0
-            if a0 ~= 0 then
-                goto .c7_go
-            end
-            a0 = mnem
-            addr.near @a1, m_uminv
-            invoke sys.streq
-            a0 := r0
-            t0 = (1<<8)|0x1a
-            mem64[stack + frame.r8] = t0
-            if a0 == 0 then
+            addr.near @a1, t_v2_acr_int
+            invoke lookup_tbl
+            if r0 == 0 then
                 goto .h_unsup
             end
+            mem64[stack + frame.desc] = r1
         .c7_go:
-            a4 = mem64[stack + frame.r8]
-            a4 >>= 8
-            a4 &= 0x1
-            a5 = mem64[stack + frame.r8]
-            a5 &= 0x1f
-            a2 = mem64[stack + frame.r26]
-            a2 <<= 30
-            t1 = a4
+            a1 = mem64[stack + frame.desc]
+            movi @a2, 0x0e300800
+            t1 = mem64[stack + frame.dq]
+            t1 <<= 30
+            a2 |= t1
+            t1 = a1
+            t1 >>= 8
+            t1 &= 1
             t1 <<= 29
             a2 |= t1
-            a2 |= 0x0e << 24
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             t1 <<= 22
             a2 |= t1
-            a2 |= 0x18 << 17
-            t1 = a5
+            t1 = a1
+            t1 &= 0x1f
             t1 <<= 12
             a2 |= t1
-            a2 |= 2 << 10
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            a2 |= t1
-            goto .h_ok
-        .c7_fp_go:
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r10]
-            t1 <<= 8
-            t0 |= t1
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r9]
-            t0 <<= 1
-            mem64[stack + frame.r27] = t0
-            goto .c7_go
-            // C10. dup / ins / mov / umov / smov
+            goto .pack_v2
+
+        // C10. dup / ins / mov / umov / smov
         .chk_c10:
             a0 = mnem
             addr.near @a1, m_dup
             invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
                 goto .c10_dup
             end
             a0 = mnem
             addr.near @a1, m_ins
             invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
                 goto .c10_ins
             end
             a0 = mnem
             addr.near @a1, m_mov
             invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
+            if r0 ~= 0 then
                 goto .c10_ins
             end
             goto .h_unsup
+
         .c10_dup:
             a0 = mem64[o0 + a64_enc.AO_C]
             invoke vec_arr_info
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .h_unsup
             end
-            mem64[stack + frame.r26] = a1
-            mem64[stack + frame.r27] = a2
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .c10_dup_sz_ok
+            mem64[stack + frame.dq] = a1
+            mem64[stack + frame.dsz] = a2
+            if a2 == 3 then
+                if a1 == 0 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r26]
+            a0 = mem64[o1 + a64_enc.AO_A]
+            invoke a64_enc.is_zr_gp
+            if r0 == 0 then
+                goto .c10_dup_el
+            end
+            a5 = 0
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 == a64_enc.RCLS_X then
+                a5 = 1
+            end
+            t0 = mem64[stack + frame.dsz]
+            t1 = 0
+            if t0 == 3 then
+                t1 = 1
+            end
+            if a5 ~= t1 then
+                goto .h_unsup
+            end
+            t0 = 1
+            t1 = mem64[stack + frame.dsz]
+            if_arch aarch64
+                lsl @t0, @t0, @t1
+            elseif_arch x86
+                push rcx
+                mov rcx, @t1
+                shl @t0, cl
+                pop rcx
+            end
+            movi @a2, 0x0e000c00
+            t0 <<= 16
+            a2 |= t0
+            goto .c4_pack_q
+
+        .c10_dup_el:
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_V then
+                goto .h_unsup
+            end
+            t0 = mem64[o1 + a64_enc.AO_D]
             if t0 == 0 then
                 goto .h_unsup
             end
-        .c10_dup_sz_ok:
-            a0 = mem64[o1 + a64_enc.AO_A]
-            invoke a64_enc.is_zr_gp
-            a0 := r0
-            if a0 == 0 then
-                goto .c10_dup_el
-            end
-            a4 = mem64[o1 + a64_enc.AO_A]
-            if a4 == a64_enc.RCLS_X then
-                a5 = 1
-            else
-                a5 = 0
-            end
-            t0 = mem64[stack + frame.r27]
-            if t0 == 3 then
-                t0 = 1
-                mem64[stack + frame.r6] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r6] = t0
-            end
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .h_unsup
-            end
-            t0 = 1
-            mem64[stack + frame.r7] = t0
-            t1 = mem64[stack + frame.r27]
-            if_arch aarch64
-                lsl @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shl @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r7] = t0
-            movi @a2, 0xe000c00
-            t1 = mem64[stack + frame.r26]
-            t1 <<= 30
-            a2 |= t1
-            t1 = mem64[stack + frame.r7]
-            t1 <<= 16
-            a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            a2 |= t1
-            goto .h_ok
-        .c10_dup_el:
-            a4 = mem64[o1 + a64_enc.AO_A]
-            if a4 ~= a64_enc.RCLS_V then
-                goto .h_unsup
-            end
-            a4 = mem64[o1 + a64_enc.AO_D]
-            if a4 == 0 then
-                goto .h_unsup
-            end
             a5 = mem64[o1 + a64_enc.AO_E]
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             if a5 ~= t1 then
                 goto .h_unsup
             end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r6] = t0
-            t0 = mem64[stack + frame.r27]
-            t0 += 1
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            t0 = mem64[o1 + a64_enc.AO_F]
+            t1 = mem64[stack + frame.dsz]
+            t1 += 1
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -10534,10 +8876,9 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r6] = t0
+            a4 = t0
             t0 = 1
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -10546,46 +8887,22 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r8]
-            t0 |= t1
-            mem64[stack + frame.r6] = t0
-            movi @a2, 0xe000400
-            t1 = mem64[stack + frame.r26]
-            t1 <<= 30
-            a2 |= t1
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 16
-            a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r9]
-            a2 |= t1
-            goto .h_ok
+            a4 |= t0
+            movi @a2, 0x0e000400
+            a4 <<= 16
+            a2 |= a4
+            goto .c4_pack_q
+
         .c10_ins:
-            a4 = mem64[o0 + a64_enc.AO_D]
-            if a4 == 0 then
+            t0 = mem64[o0 + a64_enc.AO_D]
+            if t0 == 0 then
                 goto .h_unsup
             end
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_E]
-            mem64[stack + frame.r27] = t0
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r6] = t0
-            t0 = mem64[stack + frame.r27]
-            t0 += 1
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
+            t0 = mem64[o0 + a64_enc.AO_E]
+            mem64[stack + frame.dsz] = t0
+            t0 = mem64[o0 + a64_enc.AO_F]
+            t1 = mem64[stack + frame.dsz]
+            t1 += 1
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -10594,10 +8911,9 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r6] = t0
+            a4 = t0
             t0 = 1
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r27]
+            t1 = mem64[stack + frame.dsz]
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -10606,274 +8922,179 @@ enc_vec_2op:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r8]
-            t0 |= t1
-            mem64[stack + frame.r26] = t0
+            a4 |= t0
+            mem64[stack + frame.imm5] = a4
+
             a0 = mem64[o1 + a64_enc.AO_A]
             invoke a64_enc.is_zr_gp
-            a0 := r0
-            if a0 == 0 then
+            if r0 == 0 then
                 goto .c10_ins_el
             end
-            a4 = mem64[o1 + a64_enc.AO_A]
-            if a4 == a64_enc.RCLS_X then
+            a5 = 0
+            t0 = mem64[o1 + a64_enc.AO_A]
+            if t0 == a64_enc.RCLS_X then
                 a5 = 1
-            else
-                a5 = 0
             end
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.dsz]
+            t1 = 0
             if t0 == 3 then
-                t0 = 1
-                mem64[stack + frame.r6] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r6] = t0
+                t1 = 1
             end
-            t1 = mem64[stack + frame.r6]
             if a5 ~= t1 then
                 goto .h_unsup
             end
             movi @a2, 0x4e001c00
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.imm5]
             t1 <<= 16
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            a2 |= t1
-            goto .h_ok
+            goto .pack_v2
+
         .c10_ins_el:
-            a4 = mem64[o1 + a64_enc.AO_A]
-            if a4 ~= a64_enc.RCLS_V then
-                goto .h_unsup
-            end
-            a4 = mem64[o1 + a64_enc.AO_D]
-            if a4 == 0 then
-                goto .h_unsup
-            end
-            a5 = mem64[o1 + a64_enc.AO_E]
-            t1 = mem64[stack + frame.r27]
-            if a5 ~= t1 then
-                goto .h_unsup
-            end
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r27]
-            if_arch aarch64
-                lsl @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shl @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r6] = t0
-            movi @a2, 0x6e000400
-            t1 = mem64[stack + frame.r26]
-            t1 <<= 16
-            a2 |= t1
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 11
-            a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            a2 |= t1
-            goto .h_ok
-        .chk_c10_mv:
-            // umov / smov / mov Rd, vN.<b|h|s|d>[idx]
-            a0 = mem64[stack + frame.r6]
-            invoke a64_enc.is_zr_gp
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-            t0 = mem64[stack + frame.r7]
+            t0 = mem64[o1 + a64_enc.AO_A]
             if t0 ~= a64_enc.RCLS_V then
                 goto .h_unsup
             end
-            a4 = mem64[o1 + a64_enc.AO_D]
-            if a4 == 0 then
+            t0 = mem64[o1 + a64_enc.AO_D]
+            if t0 == 0 then
                 goto .h_unsup
             end
-            t0 = 0
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_umov
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c10_mv_go
-            end
-            t0 = 2
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_mov
-            invoke sys.streq
-            a0 := r0
-            if a0 ~= 0 then
-                goto .c10_mv_go
-            end
-            t0 = 1
-            mem64[stack + frame.r26] = t0
-            a0 = mnem
-            addr.near @a1, m_smov
-            invoke sys.streq
-            a0 := r0
-            if a0 == 0 then
-                goto .h_unsup
-            end
-        .c10_mv_go:
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_E]
-            mem64[stack + frame.r27] = t0
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_F]
-            mem64[stack + frame.r6] = t0
-            t0 = mem64[stack + frame.r27]
-            t0 += 1
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
-            if_arch aarch64
-                lsl @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shl @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r6] = t0
-            t0 = 1
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r27]
-            if_arch aarch64
-                lsl @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shl @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r8]
-            t0 |= t1
-            mem64[stack + frame.r6] = t0
-            a4 = mem64[o0 + a64_enc.AO_A]
-            if a4 == a64_enc.RCLS_X then
-                a5 = 1
-            else
-                a5 = 0
-            end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 1 then
-                goto .c10_smov
-            end
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 2 then
-                goto .c10_umov
-            end
-            // mov alias only allows w<-v.s[i] or x<-v.d[i]
-            t0 = mem64[stack + frame.r27]
-            if t0 <s 2 then
-                goto .h_unsup
-            end
-        .c10_umov:
-            t0 = mem64[stack + frame.r27]
-            if t0 == 3 then
-                t0 = 1
-                mem64[stack + frame.r7] = t0
-            else
-                t0 = 0
-                mem64[stack + frame.r7] = t0
-            end
-            t1 = mem64[stack + frame.r7]
+            a5 = mem64[o1 + a64_enc.AO_E]
+            t1 = mem64[stack + frame.dsz]
             if a5 ~= t1 then
                 goto .h_unsup
             end
-            movi @a2, 0xe003c00
-            t1 = mem64[stack + frame.r7]
-            t1 <<= 30
-            a2 |= t1
-            t1 = mem64[stack + frame.r6]
+            t0 = mem64[o1 + a64_enc.AO_F]
+            t1 = mem64[stack + frame.dsz]
+            if_arch aarch64
+                lsl @t0, @t0, @t1
+            elseif_arch x86
+                push rcx
+                mov rcx, @t1
+                shl @t0, cl
+                pop rcx
+            end
+            movi @a2, 0x6e000400
+            t0 <<= 11
+            a2 |= t0
+            t1 = mem64[stack + frame.imm5]
             t1 <<= 16
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
+            goto .pack_v2
+
+        .chk_c10_mv:
+            // umov / smov / mov Rd, vN.<b|h|s|d>[idx]
+            a0 = mem64[stack + frame.rcls0]
+            invoke a64_enc.is_zr_gp
+            if r0 == 0 then
+                goto .h_unsup
+            end
+            t0 = mem64[stack + frame.rcls1]
+            if t0 ~= a64_enc.RCLS_V then
+                goto .h_unsup
+            end
+            t0 = mem64[o1 + a64_enc.AO_D]
+            if t0 == 0 then
+                goto .h_unsup
+            end
+            a0 = mnem
+            addr.near @a1, t_v2_c10_mv
+            invoke lookup_tbl
+            if r0 == 0 then
+                goto .h_unsup
+            end
+            mem64[stack + frame.mv_kind] = r1
+            t0 = mem64[o1 + a64_enc.AO_E]
+            mem64[stack + frame.dsz] = t0
+            t0 = mem64[o1 + a64_enc.AO_F]
+            t1 = mem64[stack + frame.dsz]
+            t1 += 1
+            if_arch aarch64
+                lsl @t0, @t0, @t1
+            elseif_arch x86
+                push rcx
+                mov rcx, @t1
+                shl @t0, cl
+                pop rcx
+            end
+            a4 = t0
+            t0 = 1
+            t1 = mem64[stack + frame.dsz]
+            if_arch aarch64
+                lsl @t0, @t0, @t1
+            elseif_arch x86
+                push rcx
+                mov rcx, @t1
+                shl @t0, cl
+                pop rcx
+            end
+            a4 |= t0
+            mem64[stack + frame.imm5] = a4
+
+            a5 = 0
+            t0 = mem64[o0 + a64_enc.AO_A]
+            if t0 == a64_enc.RCLS_X then
+                a5 = 1
+            end
+            t0 = mem64[stack + frame.mv_kind]
+            if t0 == 1 then
+                goto .c10_smov
+            end
+            if t0 == 2 then
+                // mov alias only allows w<-v.s[i] or x<-v.d[i]
+                t1 = mem64[stack + frame.dsz]
+                if t1 <s 2 then
+                    goto .h_unsup
+                end
+            end
+            t0 = mem64[stack + frame.dsz]
+            t1 = 0
+            if t0 == 3 then
+                t1 = 1
+            end
+            if a5 ~= t1 then
+                goto .h_unsup
+            end
+            movi @a2, 0x0e003c00
+            t1 <<= 30
             a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.imm5]
+            t1 <<= 16
             a2 |= t1
-            goto .h_ok
+            goto .pack_v2
         .c10_smov:
-            t0 = mem64[stack + frame.r27]
+            t0 = mem64[stack + frame.dsz]
             if t0 == 3 then
                 goto .h_unsup
             end
-            if a5 ~= 0 then
-                goto .c10_sm_ok
+            if a5 == 0 then
+                if t0 == 2 then
+                    goto .h_unsup
+                end
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 == 2 then
-                goto .h_unsup
-            end
-        .c10_sm_ok:
-            movi @a2, 0xe002c00
+            movi @a2, 0x0e002c00
             t1 = a5
             t1 <<= 30
             a2 |= t1
-            t1 = mem64[stack + frame.r6]
+            t1 = mem64[stack + frame.imm5]
             t1 <<= 16
             a2 |= t1
-            t0 = o1
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
-            a2 |= t1
-            t0 = o0
-            t0 = mem64[t0 + a64_enc.AO_B]
-            mem64[stack + frame.r8] = t0
-            t1 = mem64[stack + frame.r8]
-            a2 |= t1
-            goto .h_ok
-        .h_not:
-            r0 = 0
-            r1 = 0
-            goto .h_ret
+
+        .pack_v2:
+            t0 = mem64[o1 + a64_enc.AO_B]
+            t0 <<= 5
+            a2 |= t0
+            t0 = mem64[o0 + a64_enc.AO_B]
+            a2 |= t0
         .h_ok:
             r1 := a2
             r0 = 1
             goto .h_ret
-        .h_unsup:
-            r0 = 2
+        .h_not:
+            r0 = 0
             r1 = 0
             goto .h_ret
-        .h_fail:
-            r0 = 3
+        .h_unsup:
+            r0 = 2
             r1 = 0
         .h_ret:
         end
@@ -13432,7 +11653,7 @@ disasm_crypto_scalar:
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
         let iw @ abi.s0, rd @ abi.s1, rn @ abi.s2, rm @ abi.s3, ra @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r6: u64, r7: u64, r8: u64, r9: u64, r10: u64, r11: u64, r12: u64, r13: u64, r26: u64, r27: u64, sp0: u64, sp1: u64, sp2: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(u: u64, sz: u64, sz_hi: u64, sz_lo: u64, op: u64, imm: u64, ebits: u64, sh: u64, ch0: u64, ch1: u64, lsz: u64, idx: u64, mnem: u64), align 16
             iw:32 = a0:32
             rd = iw
             rd &= 31
@@ -13445,110 +11666,98 @@ disasm_crypto_scalar:
             ra = iw
             ra >>= 10
             ra &= 31
-            // ==== 7. Crypto/SHA3, Scalar SIMD & NEON Vector Instructions ====
-        .d7:
-            // 7c0. SHA3 & SHA512 (0xCE......)
+
+            // ==== 7c0. SHA3 & SHA512 (0xCE......) ====
             a4 = iw
             a4 >>= 24
             if a4 ~= 0xce then
                 goto .d7_crypto
             end
-            // eor3 / bcax: (w & 0xFFC08000) == 0xCE000000 (bit21: 0=eor3, 1=bcax)
-            movi @a4, 0xffc08000
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xce000000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_ce_xar
+            // eor3 / bcax: (w & 0xFFC08000) == 0xCE000000
+            movi @t0, 0xffc08000
+            t0 &= iw
+            movi @t1, 0xce000000
+            if t0 == t1 then
+                addr.near @a0, m_eor3
+                addr.near @a1, m_bcax
+                t0 = iw
+                t0 &= 1 << 21
+                if t0 ~= 0 then
+                    a0 = a1
+                end
+                a1 = rd
+                a2 = rn
+                a3 = rm
+                a4 = 1
+                a5 = 0
+                invoke out_v3
+                invoke a64_dis.out_comma
+                a0 = ra
+                a1 = 1
+                a2 = 0
+                invoke out_vreg
+                goto .h_yes
             end
-            addr.near @a0, m_eor3
-            addr.near @a1, m_bcax
-            t0 = iw
-            t0 &= 1 << 21
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            a1 = rd
-            a2 = rn
-            a3 = rm
-            a4 = 1
-            a5 = 0
-            invoke out_v3
-            invoke a64_dis.out_comma
-            a0 = ra
-            a1 = 1
-            a2 = 0
-            invoke out_vreg
-            goto .h_yes
-        .d7_ce_xar:
             // xar: (w & 0xFFE00000) == 0xCE800000
-            movi @a4, 0xffe00000
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xce800000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_ce_su0
+            movi @t0, 0xffe00000
+            t0 &= iw
+            movi @t1, 0xce800000
+            if t0 == t1 then
+                addr.near @a0, m_xar
+                a1 = rd
+                a2 = rn
+                a3 = rm
+                a4 = 1
+                a5 = 3
+                invoke out_v3
+                invoke a64_dis.out_comma
+                a0 = iw
+                a0 >>= 10
+                a0 &= 0x3f
+                invoke sys.out_dec
+                goto .h_yes
             end
-            addr.near @a0, m_xar
-            a1 = rd
-            a2 = rn
-            a3 = rm
-            a4 = 1
-            a5 = 3
-            invoke out_v3
-            invoke a64_dis.out_comma
-            a0 = iw
-            a0 >>= 10
-            a0 &= 0x3f
-            invoke sys.out_dec
-            goto .h_yes
-        .d7_ce_su0:
             // sha512su0: (w & 0xFFFFFC00) == 0xCEC08000
-            movi @a4, 0xfffffc00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xcec08000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_ce_60
+            movi @t0, 0xfffffc00
+            t0 &= iw
+            movi @t1, 0xcec08000
+            if t0 == t1 then
+                addr.near @a0, m_sha512su0
+                a1 = rd
+                a2 = rn
+                a3 = 1
+                a4 = 3
+                invoke out_v2
+                goto .h_yes
             end
-            addr.near @a0, m_sha512su0
-            a1 = rd
-            a2 = rn
-            a3 = 1
-            a4 = 3
-            invoke out_v2
-            goto .h_yes
-        .d7_ce_60:
             // sha512h/h2/su1 & rax1: (w & 0xFFE0F000) == 0xCE608000
-            movi @a4, 0xffe0f000
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xce608000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0xffe0f000
+            t0 &= iw
+            movi @t1, 0xce608000
+            if t0 ~= t1 then
                 goto .h_no
             end
             t0 = iw
             t0 >>= 10
-            t0 &= 0x3
-            mem64[stack + frame.r7] = t0
+            t0 &= 3
             if t0 >=s 2 then
-                goto .d7_ce_v2d
+                addr.near @a0, m_sha512su1
+                addr.near @a1, m_rax1
+                if t0 ~= 2 then
+                    a0 = a1
+                end
+                a1 = rd
+                a2 = rn
+                a3 = rm
+                a4 = 1
+                a5 = 3
+                invoke out_v3
+                goto .h_yes
             end
             addr.near @a0, m_sha512h
             addr.near @a1, m_sha512h2
-            t0 = mem64[stack + frame.r7]
             if t0 ~= 0 then
                 a0 = a1
-            else
             end
             invoke sys.out_cstr
             a0:32 = ' '
@@ -13566,189 +11775,128 @@ disasm_crypto_scalar:
             a2 = 3
             invoke out_vreg
             goto .h_yes
-        .d7_ce_v2d:
-            addr.near @a0, m_sha512su1
-            addr.near @a1, m_rax1
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 2 then
-                a0 = a1
-            else
-            end
-            a1 = rd
-            a2 = rn
-            a3 = rm
-            a4 = 1
-            a5 = 3
-            invoke out_v3
-            goto .h_yes
-            // 7c1. Crypto AES (0x4E284800..7800), SHA1/256 2-op (0x5E280800..2800), SHA1/256 3-op (0x5E000000..6000)
+
+            // ==== 7c1. Crypto AES, SHA1/256 2-op & 3-op ====
         .d7_crypto:
-            movi @a4, 0xffffcc00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x4e284800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_cr_sha2
+            movi @a5, 0xffffcc00
+            a5 &= iw
+            movi @t1, 0x4e284800
+            if a5 == t1 then
+                t1 = iw
+                t1 >>= 12
+                t1 &= 3
+                addr.near @a4, _d7_aes_names
+                a0 = mem64[a4 + t1 * 8]
+                a1 = rd
+                a2 = rn
+                a3 = 1
+                a4 = 0
+                invoke out_v2
+                goto .h_yes
             end
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x3
-            mem64[stack + frame.r7] = t0
-            addr.near @a4, _d7_aes_names
-            t0 = a4
-            t1 = mem64[stack + frame.r7]
-            t0 = mem64[t0 + t1 * 8]
-            a0 = t0
-            a1 = rd
-            a2 = rn
-            a3 = 1
-            a4 = 0
-            invoke out_v2
-            goto .h_yes
-        .d7_cr_sha2:
-            movi @t0, 0x5e280800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_cr_sha3
+            movi @t1, 0x5e280800
+            if a5 == t1 then
+                t0 = iw
+                t0 >>= 12
+                t0 &= 3
+                if t0 == 0 then
+                    addr.near @a0, m_sha1h
+                    t1 = 's'
+                    mem64[stack + frame.ch0] = t1
+                    mem64[stack + frame.ch1] = t1
+                    goto .emit_f2
+                end
+                if t0 == 3 then
+                    goto .d7_sc_copy
+                end
+                addr.near @a0, m_sha1su1
+                addr.near @a1, m_sha256su0
+                if t0 ~= 1 then
+                    a0 = a1
+                end
+                a1 = rd
+                a2 = rn
+                a3 = 1
+                a4 = 2
+                invoke out_v2
+                goto .h_yes
             end
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x3
-            mem64[stack + frame.r7] = t0
-            if t0 ~= 0 then
-                goto .d7_cr_su
+            movi @t0, 0xffe08c00
+            t0 &= iw
+            movi @t1, 0x5e000000
+            if t0 == t1 then
+                a5 = iw
+                a5 >>= 12
+                a5 &= 7
+                if a5 == 7 then
+                    goto .d7_sc_copy
+                end
+                if a5 == 3 then
+                    addr.near @a0, m_sha1su0
+                    a1 = rd
+                    a2 = rn
+                    a3 = rm
+                    a4 = 1
+                    a5 = 2
+                    invoke out_v3
+                    goto .h_yes
+                end
+                if a5 == 6 then
+                    addr.near @a0, m_sha256su1
+                    a1 = rd
+                    a2 = rn
+                    a3 = rm
+                    a4 = 1
+                    a5 = 2
+                    invoke out_v3
+                    goto .h_yes
+                end
+                mem64[stack + frame.op] = a5
+                addr.near @a4, _d7_sha3_names
+                a0 = mem64[a4 + a5 * 8]
+                invoke sys.out_cstr
+                a0:32 = ' '
+                invoke sys.out_push_byte
+                a0:32 = 'q'
+                a1 = rd
+                invoke out_freg
+                invoke a64_dis.out_comma
+                a0:32 = 's'
+                t0 = mem64[stack + frame.op]
+                if t0 >=s 4 then
+                    a0:32 = 'q'
+                end
+                a1 = rn
+                invoke out_freg
+                invoke a64_dis.out_comma
+                a0 = rm
+                a1 = 1
+                a2 = 2
+                invoke out_vreg
+                goto .h_yes
             end
-            addr.near @a0, m_sha1h
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0:32 = 's'
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            a0:32 = 's'
-            a1 = rn
-            invoke out_freg
-            goto .h_yes
-        .d7_cr_su:
-            t0 = mem64[stack + frame.r7]
-            if t0 == 3 then
-                goto .d7_sc_copy
-            end
-            addr.near @a0, m_sha1su1
-            addr.near @a1, m_sha256su0
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 1 then
-                a0 = a1
-            else
-            end
-            a1 = rd
-            a2 = rn
-            a3 = 1
-            a4 = 2
-            invoke out_v2
-            goto .h_yes
-        .d7_cr_sha3:
-            movi @a4, 0xffe08c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e000000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_sc_copy
-            end
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x7
-            mem64[stack + frame.r7] = t0
-            if t0 == 7 then
-                goto .d7_sc_copy
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 3 then
-                goto .d7_cr_v4s
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 6 then
-                goto .d7_cr_v4s
-            end
-            addr.near @a4, _d7_sha3_names
-            t0 = a4
-            t1 = mem64[stack + frame.r7]
-            t0 = mem64[t0 + t1 * 8]
-            a0 = t0
-            t0 = mem64[stack + frame.r7]
-            mem64[stack + frame.sp0] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0:32 = 'q'
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r7] = t0
-            a0:32 = 's'
-            a1:32 = 'q'
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 4 then
-                a0:32 = a1:32
-            else
-            end
-            a1 = rn
-            invoke out_freg
-            invoke a64_dis.out_comma
-            a0 = rm
-            a1 = 1
-            a2 = 2
-            invoke out_vreg
-            goto .h_yes
-        .d7_cr_v4s:
-            addr.near @a0, m_sha1su0
-            addr.near @a1, m_sha256su1
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 3 then
-                a0 = a1
-            else
-            end
-            a1 = rd
-            a2 = rn
-            a3 = rm
-            a4 = 1
-            a5 = 2
-            invoke out_v3
-            goto .h_yes
-            // 7s0. Scalar copy/dup: (w & 0xFFE0FC00) == 0x5E000400
+
+            // ==== 7s0. Scalar copy/dup: (w & 0xFFE0FC00) == 0x5E000400 ====
         .d7_sc_copy:
-            movi @a4, 0xffe0fc00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e000400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0xffe0fc00
+            t0 &= iw
+            movi @t1, 0x5e000400
+            if t0 ~= t1 then
                 goto .d7_s3
             end
-            t0 = iw
-            t0 >>= 16
-            t0 &= 0x1f
-            mem64[stack + frame.r7] = t0
-            if t0 == 0 then
+            a4 = iw
+            a4 >>= 16
+            a4 &= 0x1f
+            if a4 == 0 then
                 goto .d7_s3
             end
-            t0 = 0
-            mem64[stack + frame.r8] = t0
+            a5 = 0
         .d7_sc_ctz:
-            t0 = mem64[stack + frame.r8]
-            if t0 >=s 4 then
+            if a5 >=s 4 then
                 goto .d7_s3
             end
-            t0 = mem64[stack + frame.r7]
-            t1 = mem64[stack + frame.r8]
+            t0 = a4
+            t1 = a5
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -13757,21 +11905,17 @@ disasm_crypto_scalar:
                 shr @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
-            t0 &= 0x1
+            t0 &= 1
             if t0 ~= 0 then
                 goto .d7_sc_got
             end
-            t0 = mem64[stack + frame.r8]
-            t0 += 1
-            mem64[stack + frame.r8] = t0
+            a5 += 1
             goto .d7_sc_ctz
         .d7_sc_got:
-            t0 = mem64[stack + frame.r8]
-            t0 += 1
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r7]
-            t1 = mem64[stack + frame.r9]
+            mem64[stack + frame.lsz] = a5
+            t0 = a4
+            t1 = a5
+            t1 += 1
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -13780,1055 +11924,548 @@ disasm_crypto_scalar:
                 shr @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
+            mem64[stack + frame.idx] = t0
             addr.near @a0, m_mov
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r8]
-            t0 = mem8[t0 + t1]
+            t1 = mem64[stack + frame.lsz]
+            t0 = mem8[a4 + t1]
             a0:32 = t0:32
             a1 = rd
             invoke out_freg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a1 = t0
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
             a0 = rn
+            a1 = mem64[stack + frame.lsz]
+            a2 = mem64[stack + frame.idx]
             invoke out_vlane
             goto .h_yes
-            // 7s0b. Scalar 3-same (int t_si3, FP t_sf3, FP16 3-same, RDM):
+
+            // ==== 7s0b. Scalar 3-same (RDM, FP16, Int t_si3, FP t_sf3) ====
         .d7_s3:
             // Scalar RDM sqrdmlah/sqrdmlsh: (w & 0xFF20F400) == 0x7E008400
-            movi @a4, 0xff20f400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x7e008400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_s3_fp16
-            end
-            t0 = iw
-            t0 >>= 22
-            t0 &= 0x3
-            mem64[stack + frame.r9] = t0
-            if t0 <s 1 then
-                goto .d7_s3_fp16
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 >s 2 then
-                goto .d7_s3_fp16
-            end
-            addr.near @a0, m_sqrdmlah
-            addr.near @a1, m_sqrdmlsh
-            t0 = iw
-            t0 &= 1 << 11
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            goto .d7_s3_emit
-        .d7_s3_fp16:
-            // Scalar FP16 3-same: (w & 0xDF60C400) == 0x5E400400
-            movi @a4, 0xdf60c400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e400400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_s3_main
-            end
-            t0 = iw
-            t0 >>= 11
-            t0 &= 0x7
-            mem64[stack + frame.r7] = t0
-            t0 |= 0x18
-            mem64[stack + frame.r7] = t0
-            t0 = iw
-            t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
-            t0 = iw
-            t0 >>= 23
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            addr.near @a4, t_sf3
-        .d7_s3h_lp:
-            a0 = mem64[a4]
-            if a0 == 0 then
-                goto .d7_s3_main
-            end
-            t0 = a4
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r10] = t0
-            t0 &= 0x1f
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7_s3h_nx
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 >>= 16
-            t0 &= 0x1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r8]
-            if t0 ~= t1 then
-                goto .d7_s3h_nx
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r12]
+            movi @t0, 0xff20f400
+            t0 &= iw
+            movi @t1, 0x7e008400
             if t0 == t1 then
-                goto .d7_s3h_hit
+                t1 = iw
+                t1 >>= 22
+                t1 &= 3
+                if t1 >=s 1 then
+                    if t1 <=s 2 then
+                        addr.near @a0, m_sqrdmlah
+                        addr.near @a1, m_sqrdmlsh
+                        t0 = iw
+                        t0 &= 1 << 11
+                        if t0 ~= 0 then
+                            a0 = a1
+                        end
+                        addr.near @a4, _bhsdq_ch
+                        t0 = mem8[a4 + t1]
+                        mem64[stack + frame.ch0] = t0
+                        mem64[stack + frame.ch1] = t0
+                        goto .emit_f3
+                    end
+                end
             end
-        .d7_s3h_nx:
-            a4 += 16
-            goto .d7_s3h_lp
-        .d7_s3h_hit:
-            t0 = 'h'
-            mem64[stack + frame.r26] = t0
-            goto .d7_s3_emit
-        .d7_s3_main:
-            movi @a4, 0xdf200400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e200400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+
+            // Scalar FP16 3-same: (w & 0xDF60C400) == 0x5E400400
+            movi @t0, 0xdf60c400
+            t0 &= iw
+            movi @t1, 0x5e400400
+            if t0 == t1 then
+                a0 = iw
+                a0 >>= 29
+                a0 &= 1
+                a0 <<= 16
+                t0 = iw
+                t0 >>= 23
+                t0 &= 1
+                t0 <<= 8
+                a0 |= t0
+                t0 = iw
+                t0 >>= 11
+                t0 &= 7
+                t0 |= 0x18
+                a0 |= t0
+                addr.near @a1, t_sf3
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    t0 = 'h'
+                    mem64[stack + frame.ch0] = t0
+                    mem64[stack + frame.ch1] = t0
+                    goto .emit_f3
+                end
+            end
+
+            // Scalar Int & FP32/64 3-same: (w & 0xDF200400) == 0x5E200400
+            movi @t0, 0xdf200400
+            t0 &= iw
+            movi @t1, 0x5e200400
+            if t0 ~= t1 then
                 goto .d7_s3d
             end
             t0 = iw
             t0 >>= 11
             t0 &= 0x1f
-            mem64[stack + frame.r7] = t0
+            mem64[stack + frame.op] = t0
             t0 = iw
             t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
+            t0 &= 1
+            mem64[stack + frame.u] = t0
             t0 = iw
             t0 >>= 22
-            t0 &= 0x3
-            mem64[stack + frame.r9] = t0
+            t0 &= 3
+            mem64[stack + frame.sz] = t0
             addr.near @a4, t_si3
         .d7_s3_lp:
             a0 = mem64[a4]
             if a0 == 0 then
                 goto .d7_s3_fp
             end
-            t0 = a4
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r10] = t0
+            a5 = mem64[a4 + 8]
+            t0 = a5
             t0 &= 0x1f
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7_s3_nx
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.op]
             if t0 == t1 then
-                goto .d7_s3_ihit
+                t0 = a5
+                t0 >>= 8
+                t0 &= 1
+                t1 = mem64[stack + frame.u]
+                if t0 == t1 then
+                    t0 = a5
+                    t0 >>= 16
+                    t0 &= 0xf
+                    t1 = mem64[stack + frame.sz]
+                    if_arch aarch64
+                        lsr @t0, @t0, @t1
+                    elseif_arch x86
+                        push rcx
+                        mov rcx, @t1
+                        shr @t0, cl
+                        pop rcx
+                    end
+                    t0 &= 1
+                    if t0 == 0 then
+                        goto .d7_s3_fp
+                    end
+                    addr.near @a4, _bhsdq_ch
+                    t0 = mem8[a4 + t1]
+                    mem64[stack + frame.ch0] = t0
+                    mem64[stack + frame.ch1] = t0
+                    goto .emit_f3
+                end
             end
-        .d7_s3_nx:
             a4 += 16
             goto .d7_s3_lp
-        .d7_s3_ihit:
-            t0 = mem64[stack + frame.r10]
-            t0 >>= 16
-            t0 &= 0xf
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r9]
-            if_arch aarch64
-                lsr @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shr @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r11] = t0
-            t0 &= 0x1
-            if t0 == 0 then
-                goto .d7_s3_fp
-            end
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            goto .d7_s3_emit
         .d7_s3_fp:
-            t0 = mem64[stack + frame.r9]
+            t0 = mem64[stack + frame.sz]
+            t1 = t0
+            t1 &= 1
+            mem64[stack + frame.sz_lo] = t1
             t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r9]
             t0 &= 1
-            mem64[stack + frame.r13] = t0
-            addr.near @a4, t_sf3
-        .d7_s3_flp:
-            a0 = mem64[a4]
-            if a0 == 0 then
-                goto .d7_s3d
+            t0 <<= 8
+            a0 = mem64[stack + frame.u]
+            a0 <<= 16
+            a0 |= t0
+            t0 = mem64[stack + frame.op]
+            a0 |= t0
+            addr.near @a1, t_sf3
+            invoke rev_lookup_tbl
+            if r0 ~= 0 then
+                a0 := r0
+                addr.near @a4, _sdq_ch
+                t1 = mem64[stack + frame.sz_lo]
+                t0 = mem8[a4 + t1]
+                mem64[stack + frame.ch0] = t0
+                mem64[stack + frame.ch1] = t0
+                goto .emit_f3
             end
-            t0 = a4
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r10] = t0
-            t0 &= 0x1f
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7_s3_fnx
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 >>= 16
-            t0 &= 0x1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r8]
-            if t0 ~= t1 then
-                goto .d7_s3_fnx
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r12]
-            if t0 == t1 then
-                goto .d7_s3_fhit
-            end
-        .d7_s3_fnx:
-            a4 += 16
-            goto .d7_s3_flp
-        .d7_s3_fhit:
-            addr.near @a4, _sdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r13]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-        .d7_s3_emit:
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rn
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rm
-            invoke out_freg
-            goto .h_yes
-            // 7s0b2. Scalar 3-different: (w & 0xDF200C00) == 0x5E200000 (sqdmlal/sqdmlsl/sqdmull)
+
+            // ==== 7s0b2. Scalar 3-different: (w & 0xDF200C00) == 0x5E200000 ====
         .d7_s3d:
-            movi @a4, 0xdf200c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e200000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_sp
+            movi @t0, 0xdf200c00
+            t0 &= iw
+            movi @t1, 0x5e200000
+            if t0 == t1 then
+                t0 = iw
+                t0 &= 0x20000000
+                if t0 == 0 then
+                    t1 = iw
+                    t1 >>= 22
+                    t1 &= 3
+                    if t1 >=s 1 then
+                        if t1 <=s 2 then
+                            t0 = iw
+                            t0 >>= 12
+                            t0 &= 0xf
+                            addr.near @a0, m_sqdmlal
+                            if t0 == 0x9 then
+                                goto .d7_s3d_e
+                            end
+                            addr.near @a0, m_sqdmlsl
+                            if t0 == 0xb then
+                                goto .d7_s3d_e
+                            end
+                            addr.near @a0, m_sqdmull
+                            if t0 ~= 0xd then
+                                goto .d7_sp
+                            end
+                        .d7_s3d_e:
+                            addr.near @a4, _bhsdq_ch
+                            t0 = mem8[a4 + t1]
+                            mem64[stack + frame.ch1] = t0
+                            t1 += 1
+                            t0 = mem8[a4 + t1]
+                            mem64[stack + frame.ch0] = t0
+                            goto .emit_f3
+                        end
+                    end
+                end
             end
-            t0 = iw
-            t0 &= 0x20000000
-            if t0 ~= 0 then
-                goto .d7_sp
-            end
-            t0 = iw
-            t0 >>= 22
-            t0 &= 0x3
-            mem64[stack + frame.r9] = t0
-            if t0 <s 1 then
-                goto .d7_sp
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 >s 2 then
-                goto .d7_sp
-            end
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0xf
-            mem64[stack + frame.r7] = t0
-            addr.near @a0, m_sqdmlal
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x9 then
-                goto .d7_s3d_e
-            end
-            addr.near @a0, m_sqdmlsl
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0xb then
-                goto .d7_s3d_e
-            end
-            addr.near @a0, m_sqdmull
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0xd then
-                goto .d7_sp
-            end
-        .d7_s3d_e:
-            addr.near @a4, _bhsdq_ch
-            a5 = mem64[stack + frame.r9]
-            a5 += 1
-            t0 = a4
-            t0 = mem8[t0 + a5]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r27]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rn
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r27]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rm
-            invoke out_freg
-            goto .h_yes
-            // 7s0c. Scalar pairwise: (w & 0xDF3E0C00) == 0x5E300800
+
+            // ==== 7s0c. Scalar pairwise: (w & 0xDF3E0C00) == 0x5E300800 ====
         .d7_sp:
-            movi @a4, 0xdf3e0c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e300800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0xdf3e0c00
+            t0 &= iw
+            movi @t1, 0x5e300800
+            if t0 ~= t1 then
                 goto .d7_s2
             end
-            t0 = iw
-            t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r7] = t0
+            a4 = iw
+            a4 >>= 29
+            a4 &= 1
+            mem64[stack + frame.u] = a4
             t0 = iw
             t0 >>= 22
-            t0 &= 0x3
-            mem64[stack + frame.r8] = t0
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x1f
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                goto .d7_sp_fp
+            t0 &= 3
+            mem64[stack + frame.sz] = t0
+            t1 = iw
+            t1 >>= 12
+            t1 &= 0x1f
+            mem64[stack + frame.op] = t1
+            if a4 == 0 then
+                // addp d, v.2d (sz==3, op5==0x1b)
+                if t0 == 3 then
+                    if t1 ~= 0x1b then
+                        goto .d7_s2
+                    end
+                    addr.near @a0, m_addp
+                    invoke sys.out_cstr
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0:32 = 'd'
+                    a1 = rd
+                    invoke out_freg
+                    invoke a64_dis.out_comma
+                    a0 = rn
+                    a1 = 1
+                    a2 = 3
+                    invoke out_vreg
+                    goto .h_yes
+                end
+                // Scalar FP16 pairwise h, v.2h (sz_lo == 0)
+                t0 &= 1
+                if t0 ~= 0 then
+                    goto .d7_s2
+                end
             end
-            // U == 0: either addp d, v.2d (sz==3, op5==0x1b) OR scalar FP16 pairwise h, v.2h (sz_lo==0, op5 in {0x0c,0x0d,0x0f})
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 3 then
-                goto .d7_sp_fp16
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x1b then
+            a0 = mem64[stack + frame.sz]
+            a0 >>= 1
+            a0 &= 1
+            a0 <<= 8
+            a0 |= t1
+            addr.near @a1, t_v2_sp_fp
+            invoke rev_lookup_tbl
+            if r0 == 0 then
                 goto .d7_s2
             end
-            addr.near @a0, m_addp
+            a0 := r0
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
-            a0:32 = 'd'
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = 1
-            a2 = 3
-            invoke out_vreg
-            goto .h_yes
-        .d7_sp_fp16:
-            t0 = mem64[stack + frame.r8]
-            t0 &= 0x1
-            if t0 ~= 0 then
-                goto .d7_s2
+            t0 = mem64[stack + frame.u]
+            if t0 == 0 then
+                a0:32 = 'h'
+                a1 = rd
+                invoke out_freg
+                invoke a64_dis.out_comma
+                a0:32 = 'v'
+                invoke sys.out_push_byte
+                a0 = rn
+                invoke sys.out_dec
+                a0:32 = '.'
+                invoke sys.out_push_byte
+                addr.near @a0, s_2h
+                invoke sys.out_cstr
+                goto .h_yes
             end
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0x0d then
-                goto .d7_sph_add
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0x0f then
-                goto .d7_sph_mm
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x0c then
-                goto .d7_s2
-            end
-            addr.near @a0, m_fmaxnmp
-            addr.near @a1, m_fminnmp
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_sph_emit
-        .d7_sph_add:
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                goto .d7_s2
-            end
-            addr.near @a0, m_faddp
-            goto .d7_sph_emit
-        .d7_sph_mm:
-            addr.near @a0, m_fmaxp
-            addr.near @a1, m_fminp
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_sph_emit:
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0:32 = 'h'
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            a0:32 = 'v'
-            invoke sys.out_push_byte
-            a0 = rn
-            invoke sys.out_dec
-            a0:32 = '.'
-            invoke sys.out_push_byte
-            addr.near @a0, s_2h
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7_sp_fp:
-            t0 = mem64[stack + frame.r8]
-            t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r8]
-            t0 &= 1
-            mem64[stack + frame.r11] = t0
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0x0d then
-                goto .d7_sp_faddp
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0x0f then
-                goto .d7_sp_fmm
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x0c then
-                goto .d7_s2
-            end
-            addr.near @a0, m_fmaxnmp
-            addr.near @a1, m_fminnmp
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_sp_fp_e
-        .d7_sp_faddp:
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                goto .d7_s2
-            end
-            addr.near @a0, m_faddp
-            goto .d7_sp_fp_e
-        .d7_sp_fmm:
-            addr.near @a0, m_fmaxp
-            addr.near @a1, m_fminp
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_sp_fp_e:
-            t0 = mem64[stack + frame.r11]
-            mem64[stack + frame.sp0] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r11] = t0
+            t1 = mem64[stack + frame.sz]
+            t1 &= 1
+            mem64[stack + frame.sz_lo] = t1
             addr.near @a4, _sdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r11]
-            t0 = mem8[t0 + t1]
+            t0 = mem8[a4 + t1]
             a0:32 = t0:32
             a1 = rd
             invoke out_freg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r11] = t0
             a0 = rn
-            a1 = mem64[stack + frame.r11]
-            a2 = mem64[stack + frame.r11]
+            a1 = mem64[stack + frame.sz_lo]
+            a2 = a1
             a2 += 2
             invoke out_vreg
             goto .h_yes
-            // 7s1. Scalar SIMD-reg 2-reg misc (incl. scalar FP16 0x5E780800):
+
+            // ==== 7s1. Scalar SIMD-reg 2-reg misc (incl. FP16 0x5E780800) ====
         .d7_s2:
             // Scalar FP16 2-reg misc: (w & 0xDF7E0C00) == 0x5E780800
-            movi @a4, 0xdf7e0c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e780800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7_s2_main
-            end
-            t0 = iw
-            t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r7] = t0
-            t0 = iw
-            t0 >>= 23
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x1f
-            mem64[stack + frame.r10] = t0
-            // Scalar FP16 compare-zero (sz_hi==1, op5 in 0x0c..0x0e)
-            t0 = mem64[stack + frame.r8]
-            if t0 == 0 then
-                goto .d7_s2h_tbl
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x0c then
-                goto .d7_s2h_fc
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x0d then
-                goto .d7_s2h_fd
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0x0e then
-                goto .d7_s2h_tbl
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                goto .d7_s2h_tbl
-            end
-            addr.near @a0, m_fcmlt
-            goto .d7_s2h_fcz
-        .d7_s2h_fc:
-            addr.near @a0, m_fcmgt
-            addr.near @a1, m_fcmge
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_s2h_fcz
-        .d7_s2h_fd:
-            addr.near @a0, m_fcmeq
-            addr.near @a1, m_fcmle
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_s2h_fcz:
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0:32 = 'h'
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            a0:32 = 'h'
-            a1 = rn
-            invoke out_freg
-            addr.near @a0, _s_cm_z
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7_s2h_tbl:
-            addr.near @a4, t_scvt
-        .d7_s2h_lp:
-            a0 = mem64[a4]
-            if a0 == 0 then
-                goto .d7_s2_main
-            end
-            t0 = a4
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r11] = t0
-            t0 &= 0x1f
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r10]
-            if t0 ~= t1 then
-                goto .d7_s2h_nx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 16
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7_s2h_nx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r8]
+            movi @t0, 0xdf7e0c00
+            t0 &= iw
+            movi @t1, 0x5e780800
             if t0 == t1 then
-                goto .d7_s2h_hit
+                t0 = iw
+                t0 >>= 29
+                t0 &= 1
+                mem64[stack + frame.u] = t0
+                t0 = iw
+                t0 >>= 23
+                t0 &= 1
+                mem64[stack + frame.sz_hi] = t0
+                t1 = iw
+                t1 >>= 12
+                t1 &= 0x1f
+                mem64[stack + frame.op] = t1
+                // Scalar FP16 compare-zero (sz_hi==1)
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.u]
+                    a0 <<= 8
+                    a0 |= t1
+                    addr.near @a1, t_fcm0
+                    invoke rev_lookup_tbl
+                    if r0 ~= 0 then
+                        a0 := r0
+                        t0 = 'h'
+                        mem64[stack + frame.ch0] = t0
+                        addr.near @a4, _s_cm_z
+                        goto .emit_f2_str
+                    end
+                end
+                a0 = mem64[stack + frame.u]
+                a0 <<= 16
+                t0 = mem64[stack + frame.sz_hi]
+                t0 <<= 8
+                a0 |= t0
+                t0 = mem64[stack + frame.op]
+                a0 |= t0
+                addr.near @a1, t_scvt
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    t0 = 'h'
+                    mem64[stack + frame.ch0] = t0
+                    mem64[stack + frame.ch1] = t0
+                    goto .emit_f2
+                end
             end
-        .d7_s2h_nx:
-            a4 += 16
-            goto .d7_s2h_lp
-        .d7_s2h_hit:
-            t0 = 'h'
-            mem64[stack + frame.r26] = t0
-            t0 = 'h'
-            mem64[stack + frame.r27] = t0
-            goto .d7_s2_pair
-        .d7_s2_main:
-            movi @a4, 0xdf3e0c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5e200800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+
+            // Main scalar 2-reg misc: (w & 0xDF3E0C00) == 0x5E200800
+            movi @t0, 0xdf3e0c00
+            t0 &= iw
+            movi @t1, 0x5e200800
+            if t0 ~= t1 then
                 goto .d7_sfix
             end
             t0 = iw
             t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r7] = t0
-            t0 = iw
-            t0 >>= 23
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
+            t0 &= 1
+            mem64[stack + frame.u] = t0
             t0 = iw
             t0 >>= 22
-            t0 &= 0x1
-            mem64[stack + frame.r9] = t0
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x1f
-            mem64[stack + frame.r10] = t0
-            t0 = iw
-            t0 >>= 22
-            t0 &= 0x3
-            mem64[stack + frame.r11] = t0
+            t0 &= 3
+            mem64[stack + frame.sz] = t0
+            t1 = t0
+            t1 >>= 1
+            mem64[stack + frame.sz_hi] = t1
+            t1 = t0
+            t1 &= 1
+            mem64[stack + frame.sz_lo] = t1
+            t1 = iw
+            t1 >>= 12
+            t1 &= 0x1f
+            mem64[stack + frame.op] = t1
+
             // Same-size B/H/S/D: sqabs/sqneg (0x07), suqadd/usqadd (0x03)
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x07 then
-                goto .d7_s2_sqan
+            if t1 == 0x07 then
+                addr.near @a0, m_sqabs
+                addr.near @a1, m_sqneg
+                goto .d7_s2_same_u
             end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x03 then
-                goto .d7_s2_suqa
+            if t1 == 0x03 then
+                addr.near @a0, m_suqadd
+                addr.near @a1, m_usqadd
+            .d7_s2_same_u:
+                t0 = mem64[stack + frame.u]
+                if t0 ~= 0 then
+                    a0 = a1
+                end
+                addr.near @a4, _bhsdq_ch
+                t1 = mem64[stack + frame.sz]
+                t0 = mem8[a4 + t1]
+                mem64[stack + frame.ch0] = t0
+                mem64[stack + frame.ch1] = t0
+                goto .emit_f2
             end
-            // Narrowing B<-H / H<-S / S<-D (sz in 0..2): sqxtun(U=1,0x12), sqxtn(U=0,0x14), uqxtn(U=1,0x14)
-            t0 = mem64[stack + frame.r11]
-            if t0 >=s 3 then
-                goto .d7_s2_d
+
+            // Narrowing B<-H / H<-S / S<-D (sz in 0..2)
+            if t0 <s 3 then
+                if t1 == 0x12 then
+                    t0 = mem64[stack + frame.u]
+                    if t0 ~= 0 then
+                        addr.near @a0, m_sqxtun
+                        goto .d7_s2_nar
+                    end
+                elseif t1 == 0x14 then
+                    addr.near @a0, m_sqxtn
+                    addr.near @a1, m_uqxtn
+                    t0 = mem64[stack + frame.u]
+                    if t0 ~= 0 then
+                        a0 = a1
+                    end
+                .d7_s2_nar:
+                    addr.near @a4, _bhsdq_ch
+                    t1 = mem64[stack + frame.sz]
+                    t0 = mem8[a4 + t1]
+                    mem64[stack + frame.ch0] = t0
+                    t1 += 1
+                    t0 = mem8[a4 + t1]
+                    mem64[stack + frame.ch1] = t0
+                    goto .emit_f2
+                elseif t1 == 0x16 then
+                    t0 = mem64[stack + frame.u]
+                    if t0 ~= 0 then
+                        t0 = mem64[stack + frame.sz]
+                        if t0 == 1 then
+                            addr.near @a0, m_fcvtxn
+                            t0 = 's'
+                            mem64[stack + frame.ch0] = t0
+                            t0 = 'd'
+                            mem64[stack + frame.ch1] = t0
+                            goto .emit_f2
+                        end
+                    end
+                end
             end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x12 then
-                goto .d7_s2_sqxtun
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x14 then
-                goto .d7_s2_sqxtn
-            end
-            // fcvtxn s, d (U=1, sz=1, op5=0x16)
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0x16 then
-                goto .d7_s2_d
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0 then
-                goto .d7_s2_d
-            end
-            t0 = mem64[stack + frame.r11]
-            if t0 ~= 1 then
-                goto .d7_s2_d
-            end
-            addr.near @a0, m_fcvtxn
-            t0 = 's'
-            mem64[stack + frame.r26] = t0
-            t0 = 'd'
-            mem64[stack + frame.r27] = t0
-            goto .d7_s2_pair
-        .d7_s2_sqan:
-            addr.near @a0, m_sqabs
-            addr.near @a1, m_sqneg
-            t0 = mem64[stack + frame.r7]
+
+            // Scalar FP compare-zero (sz_hi==1) & scalar D abs/neg/cm* #0 (sz==3)
+            t0 = mem64[stack + frame.sz_hi]
             if t0 ~= 0 then
-                a0 = a1
-            else
+                a0 = mem64[stack + frame.u]
+                a0 <<= 8
+                t0 = mem64[stack + frame.op]
+                a0 |= t0
+                addr.near @a1, t_fcm0
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    addr.near @a4, _sdq_ch
+                    t1 = mem64[stack + frame.sz_lo]
+                    t0 = mem8[a4 + t1]
+                    mem64[stack + frame.ch0] = t0
+                    addr.near @a4, _s_cm_z
+                    goto .emit_f2_str
+                end
+                t0 = mem64[stack + frame.sz_lo]
+                if t0 ~= 0 then
+                    t1 = mem64[stack + frame.op]
+                    if t1 == 0x0b then
+                        addr.near @a0, m_abs
+                        addr.near @a1, m_neg
+                        t0 = mem64[stack + frame.u]
+                        if t0 ~= 0 then
+                            a0 = a1
+                        end
+                        t0 = 'd'
+                        mem64[stack + frame.ch0] = t0
+                        mem64[stack + frame.ch1] = t0
+                        goto .emit_f2
+                    end
+                    a0 = mem64[stack + frame.u]
+                    a0 <<= 8
+                    a0 |= t1
+                    addr.near @a1, t_cm0
+                    invoke rev_lookup_tbl
+                    if r0 ~= 0 then
+                        a0 := r0
+                        t0 = 'd'
+                        mem64[stack + frame.ch0] = t0
+                        addr.near @a4, _s_cm_0
+                        goto .emit_f2_str
+                    end
+                end
             end
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r11]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0:32 = t0:32
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-            goto .d7_s2_pair
-        .d7_s2_suqa:
-            addr.near @a0, m_suqadd
-            addr.near @a1, m_usqadd
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
+
+            // Scalar FP 2-reg misc table (t_scvt)
+            a0 = mem64[stack + frame.u]
+            a0 <<= 16
+            t0 = mem64[stack + frame.sz_hi]
+            t0 <<= 8
+            a0 |= t0
+            t0 = mem64[stack + frame.op]
+            a0 |= t0
+            addr.near @a1, t_scvt
+            invoke rev_lookup_tbl
+            if r0 ~= 0 then
+                a0 := r0
+                addr.near @a4, _sdq_ch
+                t1 = mem64[stack + frame.sz_lo]
+                t0 = mem8[a4 + t1]
+                mem64[stack + frame.ch0] = t0
+                mem64[stack + frame.ch1] = t0
+                goto .emit_f2
             end
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r11]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0:32 = t0:32
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-            goto .d7_s2_pair
-        .d7_s2_sqxtun:
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0 then
-                goto .d7_s2_d
-            end
-            addr.near @a0, m_sqxtun
-            goto .d7_s2_nar
-        .d7_s2_sqxtn:
-            addr.near @a0, m_sqxtn
-            addr.near @a1, m_uqxtn
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_s2_nar:
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r11]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            a5 = mem64[stack + frame.r11]
-            a5 += 1
-            t0 = a4
-            t0 = mem8[t0 + a5]
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-        .d7_s2_pair:
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r27]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rn
-            invoke out_freg
-            goto .h_yes
-        .d7_s2_d:
-            // Scalar FP compare-zero (sz_hi==1, op5 in 0x0c..0x0e)
-            t0 = mem64[stack + frame.r8]
-            if t0 == 0 then
-                goto .d7_scvt_go
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x0c then
-                goto .d7_s2_fc0c
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x0d then
-                goto .d7_s2_fc0d
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x0e then
-                goto .d7_s2_fc0e
-            end
-            // Scalar abs/neg/cm* #0 (sz == 3, i.e. sz_hi==1 && sz_lo==1)
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0 then
-                goto .d7_scvt_go
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0x0b then
-                goto .d7_s2_cm0
-            end
-            addr.near @a0, m_abs
-            addr.near @a1, m_neg
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            t0 = 'd'
-            mem64[stack + frame.r26] = t0
-            t0 = 'd'
-            mem64[stack + frame.r27] = t0
-            goto .d7_s2_pair
-        .d7_s2_fc0c:
-            addr.near @a0, m_fcmgt
-            addr.near @a1, m_fcmge
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_s2_fc0e2
-        .d7_s2_fc0d:
-            addr.near @a0, m_fcmeq
-            addr.near @a1, m_fcmle
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_s2_fc0e2
-        .d7_s2_fc0e:
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                goto .d7_scvt_go
-            end
-            addr.near @a0, m_fcmlt
-        .d7_s2_fc0e2:
-            addr.near @a4, _sdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rn
-            invoke out_freg
-            addr.near @a0, _s_cm_z
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7_s2_cm0:
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x08 then
-                goto .d7_s2_c8
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0x09 then
-                goto .d7_s2_c9
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0x0a then
-                goto .d7_scvt_go
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                goto .d7_scvt_go
-            end
-            addr.near @a0, m_cmlt
-            goto .d7_s2_dd0
-        .d7_s2_c8:
-            addr.near @a0, m_cmgt
-            addr.near @a1, m_cmge
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_s2_dd0
-        .d7_s2_c9:
-            addr.near @a0, m_cmeq
-            addr.near @a1, m_cmle
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_s2_dd0:
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0:32 = 'd'
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            a0:32 = 'd'
-            a1 = rn
-            invoke out_freg
-            addr.near @a0, _s_cm_0
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7_scvt_go:
-            addr.near @a4, t_scvt
-        .d7_scvt_lp:
-            a0 = mem64[a4]
-            if a0 == 0 then
-                goto .d7_sfix
-            end
-            t0 = a4
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r11] = t0
-            t0 &= 0x1f
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r10]
-            if t0 ~= t1 then
-                goto .d7_scvt_nx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 16
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7_scvt_nx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r8]
-            if t0 == t1 then
-                goto .d7_scvt_hit
-            end
-        .d7_scvt_nx:
-            a4 += 16
-            goto .d7_scvt_lp
-        .d7_scvt_hit:
-            addr.near @a4, _sdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rn
-            invoke out_freg
-            goto .h_yes
-            // 7s2. Scalar SIMD-reg shift-by-imm & fixed-point: (w & 0xDF800400) == 0x5F000400
+
+            // ==== 7s2. Scalar SIMD-reg shift-by-imm & fixed-point: (w & 0xDF800400) == 0x5F000400 ====
         .d7_sfix:
-            movi @a4, 0xdf800400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5f000400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0xdf800400
+            t0 &= iw
+            movi @t1, 0x5f000400
+            if t0 ~= t1 then
                 goto .d7_sel
             end
-            t0 = iw
-            t0 >>= 19
-            t0 &= 0xf
-            mem64[stack + frame.r7] = t0
-            if t0 == 0 then
+            a4 = iw
+            a4 >>= 19
+            a4 &= 0xf
+            if a4 == 0 then
                 goto .d7_sel
             end
             t0 = iw
             t0 >>= 16
             t0 &= 0x7f
-            mem64[stack + frame.r8] = t0
+            mem64[stack + frame.imm] = t0
             t0 = iw
             t0 >>= 11
             t0 &= 0x1f
-            mem64[stack + frame.r9] = t0
+            mem64[stack + frame.op] = t0
             t0 = iw
             t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r10] = t0
-            // Determine sz (0..3) and ebits (8<<sz) from immh
-            t0 = 3
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 8 then
-                goto .d7_sf_sz
+            t0 &= 1
+            mem64[stack + frame.u] = t0
+            a5 = 3
+            if a4 <s 8 then
+                a5 = 2
+                if a4 <s 4 then
+                    a5 = 1
+                    if a4 <s 2 then
+                        a5 = 0
+                    end
+                end
             end
-            t0 = 2
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 4 then
-                goto .d7_sf_sz
-            end
-            t0 = 1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 2 then
-                goto .d7_sf_sz
-            end
-            t0 = 0
-            mem64[stack + frame.r12] = t0
-        .d7_sf_sz:
+            mem64[stack + frame.sz] = a5
             t0 = 8
-            mem64[stack + frame.r13] = t0
-            t1 = mem64[stack + frame.r12]
+            t1 = a5
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -14837,98 +12474,93 @@ disasm_crypto_scalar:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r13] = t0
-            // Fixed-point scvtf/ucvtf (0x1c) & fcvtzs/fcvtzu (0x1f): requires sz >= 2
-            t0 = mem64[stack + frame.r9]
+            mem64[stack + frame.ebits] = t0
+
+            t0 = mem64[stack + frame.op]
+            // Fixed-point scvtf/ucvtf (0x1c) & fcvtzs/fcvtzu (0x1f): sz >= 1
             if t0 == 0x1c then
-                goto .d7_sf_i2f
+                if a5 <s 1 then
+                    goto .d7_sel
+                end
+                t1 = mem64[stack + frame.u]
+                addr.near @a4, t_vfix_names
+                a0 = mem64[a4 + t1 * 8]
+                goto .d7_sf_rsh_same
             end
-            t0 = mem64[stack + frame.r9]
             if t0 == 0x1f then
-                goto .d7_sf_f2i
+                if a5 <s 1 then
+                    goto .d7_sel
+                end
+                t1 = mem64[stack + frame.u]
+                t1 |= 2
+                addr.near @a4, t_vfix_names
+                a0 = mem64[a4 + t1 * 8]
+                goto .d7_sf_rsh_same
             end
-            // Narrowing scalar shifts (sz in 0..2): sqshrun(U=1,0x10), sqrshrun(U=1,0x11), sqshrn(U=0,0x12), sqrshrn(U=0,0x13), uqshrn(U=1,0x12), uqrshrn(U=1,0x13)
-            t0 = mem64[stack + frame.r9]
-            if t0 <s 0x10 then
-                goto .d7_sf_same
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 >s 0x13 then
+
+            // Narrowing scalar shifts (op5 in 0x10..0x13, sz in 0..2)
+            if t0 >=s 0x10 then
+                if t0 <=s 0x13 then
+                    if a5 >=s 3 then
+                        goto .d7_sel
+                    end
+                    a0 = mem64[stack + frame.u]
+                    a0 <<= 8
+                    a0 |= t0
+                    addr.near @a1, t_snar_sh
+                    invoke rev_lookup_tbl
+                    if r0 == 0 then
+                        goto .d7_sel
+                    end
+                    a0 := r0
+                    addr.near @a4, _bhsdq_ch
+                    t1 = mem64[stack + frame.sz]
+                    t0 = mem8[a4 + t1]
+                    mem64[stack + frame.ch0] = t0
+                    t1 += 1
+                    t0 = mem8[a4 + t1]
+                    mem64[stack + frame.ch1] = t0
+                    t0 = mem64[stack + frame.ebits]
+                    t0 <<= 1
+                    t1 = mem64[stack + frame.imm]
+                    t0 -= t1
+                    mem64[stack + frame.sh] = t0
+                    goto .emit_f2_imm
+                end
                 goto .d7_sel
             end
-            t0 = mem64[stack + frame.r12]
-            if t0 >=s 3 then
-                goto .d7_sel
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 >=s 0x12 then
-                goto .d7_sf_n12
-            end
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0 then
-                goto .d7_sel
-            end
-            addr.near @a0, m_sqshrun
-            addr.near @a1, m_sqrshrun
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x10 then
-                a0 = a1
-            else
-            end
-            goto .d7_sf_nar_e
-        .d7_sf_n12:
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                goto .d7_sf_nuq
-            end
-            addr.near @a0, m_sqshrn
-            addr.near @a1, m_sqrshrn
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x12 then
-                a0 = a1
-            else
-            end
-            goto .d7_sf_nar_e
-        .d7_sf_nuq:
-            addr.near @a0, m_uqshrn
-            addr.near @a1, m_uqrshrn
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x12 then
-                a0 = a1
-            else
-            end
-        .d7_sf_nar_e:
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r12]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            a5 = mem64[stack + frame.r12]
-            a5 += 1
-            t0 = a4
-            t0 = mem8[t0 + a5]
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-            t0 = mem64[stack + frame.r13]
-            t0 <<= 1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r8]
-            t0 -= t1
-            mem64[stack + frame.r11] = t0
-            goto .d7_sf_emit_pair
-        .d7_sf_same:
-            // sqshl(U=0,0x0e), uqshl(U=1,0x0e), sqshlu(U=1,0x0c) allow all sz 0..3; other t_vsh require sz == 3 (d)
-            t0 = mem64[stack + frame.r9]
+
+            // sqshl(U=0,0x0e), uqshl(U=1,0x0e), sqshlu(U=1,0x0c) allow all sz 0..3
             if t0 == 0x0e then
-                goto .d7_sf_sqshl
+                addr.near @a0, m_sqshl
+                addr.near @a1, m_uqshl
+                t1 = mem64[stack + frame.u]
+                if t1 ~= 0 then
+                    a0 = a1
+                end
+                goto .d7_sf_lsh_same
             end
-            t0 = mem64[stack + frame.r9]
             if t0 == 0x0c then
-                goto .d7_sf_sqshlu
+                t1 = mem64[stack + frame.u]
+                if t1 == 0 then
+                    goto .d7_sel
+                end
+                addr.near @a0, m_sqshlu
+            .d7_sf_lsh_same:
+                addr.near @a4, _bhsdq_ch
+                t1 = mem64[stack + frame.sz]
+                t0 = mem8[a4 + t1]
+                mem64[stack + frame.ch0] = t0
+                mem64[stack + frame.ch1] = t0
+                t0 = mem64[stack + frame.imm]
+                t1 = mem64[stack + frame.ebits]
+                t0 -= t1
+                mem64[stack + frame.sh] = t0
+                goto .emit_f2_imm
             end
-            t0 = mem64[stack + frame.r12]
-            if t0 ~= 3 then
+
+            // Other scalar shifts require sz == 3 (d)
+            if a5 ~= 3 then
                 goto .d7_sel
             end
             addr.near @a4, t_vsh
@@ -14940,354 +12572,226 @@ disasm_crypto_scalar:
             a5 = mem64[a4 + 8]
             t0 = a5
             t0 &= 0x1f
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r9]
-            if t0 ~= t1 then
-                goto .d7_sf_vnx
-            end
-            t0 = a5
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r10]
+            t1 = mem64[stack + frame.op]
             if t0 == t1 then
-                goto .d7_sf_vhit
+                t0 = a5
+                t0 >>= 8
+                t0 &= 1
+                t1 = mem64[stack + frame.u]
+                if t0 == t1 then
+                    t0 = a5
+                    t0 &= 0x1000
+                    if t0 ~= 0 then
+                        goto .d7_sf_lsh_same
+                    end
+                    goto .d7_sf_rsh_same
+                end
             end
-        .d7_sf_vnx:
             a4 += 16
             goto .d7_sf_vlp
-        .d7_sf_vhit:
-            t0 = 'd'
-            mem64[stack + frame.r26] = t0
-            t0 = 'd'
-            mem64[stack + frame.r27] = t0
-            t0 = a5
-            t0 &= 0x1000
-            if t0 == 0 then
-                goto .d7_sf_rsh
-            end
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r13]
-            t0 -= t1
-            mem64[stack + frame.r11] = t0
-            goto .d7_sf_emit_pair
-        .d7_sf_rsh:
-            t0 = mem64[stack + frame.r13]
-            t0 <<= 1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r8]
-            t0 -= t1
-            mem64[stack + frame.r11] = t0
-            goto .d7_sf_emit_pair
-        .d7_sf_sqshlu:
-            t0 = mem64[stack + frame.r10]
-            if t0 == 0 then
-                goto .d7_sel
-            end
-            addr.near @a0, m_sqshlu
-            goto .d7_sf_sqe
-        .d7_sf_sqshl:
-            addr.near @a0, m_sqshl
-            addr.near @a1, m_uqshl
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_sf_sqe:
+
+        .d7_sf_rsh_same:
             addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r12]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0:32 = t0:32
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r13]
-            t0 -= t1
-            mem64[stack + frame.r11] = t0
-            goto .d7_sf_emit_pair
-        .d7_sf_f2i:
-            t0 = mem64[stack + frame.r12]
-            if t0 <s 1 then
-                goto .d7_sel
-            end
-            addr.near @a0, m_fcvtzs
-            addr.near @a1, m_fcvtzu
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7_sf_go
-        .d7_sf_i2f:
-            t0 = mem64[stack + frame.r12]
-            if t0 <s 1 then
-                goto .d7_sel
-            end
-            addr.near @a0, m_scvtf
-            addr.near @a1, m_ucvtf
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7_sf_go:
-            addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r12]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0:32 = t0:32
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
-            t0 = mem64[stack + frame.r13]
+            t1 = mem64[stack + frame.sz]
+            t0 = mem8[a4 + t1]
+            mem64[stack + frame.ch0] = t0
+            mem64[stack + frame.ch1] = t0
+            t0 = mem64[stack + frame.ebits]
             t0 <<= 1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.imm]
             t0 -= t1
-            mem64[stack + frame.r11] = t0
-        .d7_sf_emit_pair:
-            t0 = mem64[stack + frame.r11]
-            mem64[stack + frame.sp0] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rd
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r27]
-            t0:32 = t0:32
-            a0:32 = t0:32
-            a1 = rn
-            invoke out_freg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a0 = t0
-            invoke sys.out_dec
-            goto .h_yes
-            // 7s3. Scalar by element (FP & Int, same-size & long): (w & 0xDF000400) == 0x5F000000
+            mem64[stack + frame.sh] = t0
+            goto .emit_f2_imm
+
+            // ==== 7s3. Scalar by element (FP & Int, same-size & long): (w & 0xDF000400) == 0x5F000000 ====
         .d7_sel:
-            movi @a4, 0xdf000400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x5f000000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0xdf000400
+            t0 &= iw
+            movi @t1, 0x5f000000
+            if t0 ~= t1 then
                 goto .h_no
             end
             t0 = iw
             t0 >>= 22
-            t0 &= 0x3
-            mem64[stack + frame.r9] = t0
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0xf
-            mem64[stack + frame.r7] = t0
-            t0 = iw
-            t0 >>= 29
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
+            t0 &= 3
+            mem64[stack + frame.sz] = t0
+            a4 = iw
+            a4 >>= 29
+            a4 &= 1
+            a4 <<= 8
+            t1 = iw
+            t1 >>= 12
+            t1 &= 0xf
+            a4 |= t1
+            mem64[stack + frame.op] = a4
+
             // Check FP (sz in {0, 2, 3})
-            t0 = mem64[stack + frame.r9]
-            if t0 == 1 then
-                goto .d7_sel_int
+            if t0 ~= 1 then
+                a0 = a4
+                addr.near @a1, t_c3s_fp
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    t0 = mem64[stack + frame.sz]
+                    if t0 == 0 then
+                        t0 = 1
+                        mem64[stack + frame.sz] = t0
+                    elseif t0 == 3 then
+                        t1 = iw
+                        t1 &= 0x200000
+                        if t1 ~= 0 then
+                            goto .h_no
+                        end
+                    end
+                    goto .d7_sel_same
+                end
             end
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 0 then
-                goto .d7_sel_u1
-            end
-            addr.near @a0, m_fmla
-            t0 = mem64[stack + frame.r7]
-            if t0 == 1 then
-                goto .d7_sel_fp
-            end
-            addr.near @a0, m_fmls
-            t0 = mem64[stack + frame.r7]
-            if t0 == 5 then
-                goto .d7_sel_fp
-            end
-            addr.near @a0, m_fmul
-            t0 = mem64[stack + frame.r7]
-            if t0 == 9 then
-                goto .d7_sel_fp
-            end
-            goto .d7_sel_int
-        .d7_sel_u1:
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 9 then
-                goto .d7_sel_int
-            end
-            addr.near @a0, m_fmulx
-        .d7_sel_fp:
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0 then
-                goto .d7_sel_fp16
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 3 then
-                goto .d7_sel_same
-            end
-            t0 = iw
-            t0 &= 0x200000
-            if t0 ~= 0 then
+            // Check Int & Long (sz in {1, 2})
+            t0 = mem64[stack + frame.sz]
+            if t0 <s 1 then
                 goto .h_no
             end
-            goto .d7_sel_same
-        .d7_sel_fp16:
-            t0 = 1
-            mem64[stack + frame.r9] = t0
-            goto .d7_sel_same
-        .d7_sel_int:
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0 then
+            if t0 >s 2 then
                 goto .h_no
             end
-            t0 = mem64[stack + frame.r9]
-            if t0 >=s 3 then
+            a0 = mem64[stack + frame.op]
+            addr.near @a1, t_c3s_int
+            invoke rev_lookup_tbl
+            if r0 ~= 0 then
+                a0 := r0
+                goto .d7_sel_same
+            end
+            a0 = mem64[stack + frame.op]
+            addr.near @a1, t_c3s_long
+            invoke rev_lookup_tbl
+            if r0 == 0 then
                 goto .h_no
             end
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 0 then
-                goto .d7_sel_rdm
-            end
-            addr.near @a0, m_sqdmulh
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0xc then
-                goto .d7_sel_same
-            end
-            addr.near @a0, m_sqrdmulh
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0xd then
-                goto .d7_sel_same
-            end
-            addr.near @a0, m_sqdmlal
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x3 then
-                goto .d7_sel_long
-            end
-            addr.near @a0, m_sqdmlsl
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x7 then
-                goto .d7_sel_long
-            end
-            addr.near @a0, m_sqdmull
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0xb then
-                goto .h_no
-            end
-            goto .d7_sel_long
-        .d7_sel_rdm:
-            addr.near @a0, m_sqrdmlah
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0xd then
-                goto .d7_sel_same
-            end
-            addr.near @a0, m_sqrdmlsh
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0xf then
-                goto .d7_sel_same
-            end
-            goto .h_no
-        .d7_sel_long:
+            a0 := r0
             addr.near @a4, _bhsdq_ch
-            a5 = mem64[stack + frame.r9]
-            a5 += 1
-            t0 = a4
-            t0 = mem8[t0 + a5]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
+            t1 = mem64[stack + frame.sz]
+            t0 = mem8[a4 + t1]
+            mem64[stack + frame.ch1] = t0
+            t1 += 1
+            t0 = mem8[a4 + t1]
+            mem64[stack + frame.ch0] = t0
             goto .d7_sel_emit
         .d7_sel_same:
             addr.near @a4, _bhsdq_ch
-            t0 = a4
-            t1 = mem64[stack + frame.r9]
-            t0 = mem8[t0 + t1]
-            t0:32 = t0:32
-            mem64[stack + frame.r26] = t0
-            t0:32 = t0:32
-            t0:32 = t0:32
-            mem64[stack + frame.r27] = t0
+            t1 = mem64[stack + frame.sz]
+            t0 = mem8[a4 + t1]
+            mem64[stack + frame.ch0] = t0
+            mem64[stack + frame.ch1] = t0
         .d7_sel_emit:
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp0] = t0
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r26]
-            t0:32 = t0:32
-            a0:32 = t0:32
+            a0 = mem64[stack + frame.ch0]
             a1 = rd
             invoke out_freg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.r27]
-            t0:32 = t0:32
-            a0:32 = t0:32
+            a0 = mem64[stack + frame.ch1]
             a1 = rn
             invoke out_freg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r9] = t0
             a4 = iw
             a4 >>= 20
-            a4 &= 0x1
+            a4 &= 1
             a5 = iw
             a5 >>= 16
             a5 &= 0xf
             t0 = iw
             t0 >>= 21
-            t0 &= 0x1
-            mem64[stack + frame.r6] = t0
-            t0 = iw
-            t0 >>= 11
-            t0 &= 0x1
-            mem64[stack + frame.r7] = t0
-            t0 = mem64[stack + frame.r9]
-            if t0 == 1 then
-                goto .d7_sel_lh
-            end
-            t1 = a4
-            t1 <<= 4
-            a0 = a5
-            a0 |= t1
-            t0 = mem64[stack + frame.r6]
-            t1 = mem64[stack + frame.r7]
-            t1 <<= 1
-            t0 |= t1
-            a2 = t0
-            t0 = mem64[stack + frame.r9]
-            if t0 == 3 then
-                t0 = mem64[stack + frame.r7]
-                a2 = t0
+            t0 &= 1
+            t1 = iw
+            t1 >>= 11
+            t1 &= 1
+            a1 = mem64[stack + frame.sz]
+            if a1 == 1 then
+                a0 = a5
+                t0 <<= 1
+                a2 = a4
+                a2 |= t0
+                t1 <<= 2
+                a2 |= t1
             else
+                a4 <<= 4
+                a0 = a5
+                a0 |= a4
+                if a1 == 3 then
+                    a2 = t1
+                else
+                    t1 <<= 1
+                    a2 = t0
+                    a2 |= t1
+                end
             end
-            a1 = mem64[stack + frame.r9]
             invoke out_vlane
             goto .h_yes
-        .d7_sel_lh:
-            a0 = a5
-            t1 = mem64[stack + frame.r6]
-            t1 <<= 1
-            a2 = a4
-            a2 |= t1
-            t1 = mem64[stack + frame.r7]
-            t1 <<= 2
-            a2 |= t1
-            a1 = 1
-            invoke out_vlane
+
+            // ==== Shared Scalar FP/SIMD Emitters ====
+        .emit_f3:
+            invoke sys.out_cstr
+            a0:32 = ' '
+            invoke sys.out_push_byte
+            a0 = mem64[stack + frame.ch0]
+            a1 = rd
+            invoke out_freg
+            invoke a64_dis.out_comma
+            a0 = mem64[stack + frame.ch1]
+            a1 = rn
+            invoke out_freg
+            invoke a64_dis.out_comma
+            a0 = mem64[stack + frame.ch1]
+            a1 = rm
+            invoke out_freg
             goto .h_yes
+
+        .emit_f2:
+            invoke sys.out_cstr
+            a0:32 = ' '
+            invoke sys.out_push_byte
+            a0 = mem64[stack + frame.ch0]
+            a1 = rd
+            invoke out_freg
+            invoke a64_dis.out_comma
+            a0 = mem64[stack + frame.ch1]
+            a1 = rn
+            invoke out_freg
+            goto .h_yes
+
+        .emit_f2_str:
+            mem64[stack + frame.mnem] = a4
+            invoke sys.out_cstr
+            a0:32 = ' '
+            invoke sys.out_push_byte
+            a0 = mem64[stack + frame.ch0]
+            a1 = rd
+            invoke out_freg
+            invoke a64_dis.out_comma
+            a0 = mem64[stack + frame.ch0]
+            a1 = rn
+            invoke out_freg
+            a0 = mem64[stack + frame.mnem]
+            invoke sys.out_cstr
+            goto .h_yes
+
+        .emit_f2_imm:
+            invoke sys.out_cstr
+            a0:32 = ' '
+            invoke sys.out_push_byte
+            a0 = mem64[stack + frame.ch0]
+            a1 = rd
+            invoke out_freg
+            invoke a64_dis.out_comma
+            a0 = mem64[stack + frame.ch1]
+            a1 = rn
+            invoke out_freg
+            invoke a64_dis.out_comma
+            a0 = mem64[stack + frame.sh]
+            invoke sys.out_dec
+            goto .h_yes
+
         .h_no:
             r0 = 0
             goto .h_ret
@@ -15303,8 +12807,8 @@ disasm_vec_misc:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let iw @ abi.s0, rd @ abi.s1, rn @ abi.s2, rm @ abi.s3, ra @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r6: u64, r7: u64, r8: u64, r9: u64, r10: u64, r11: u64, r12: u64, r13: u64, r25: u64, r26: u64, r27: u64, sp0: u64, sp1: u64, sp2: u64), align 16
+        let iw @ abi.s0, rd @ abi.s1, rn @ abi.s2, rm @ abi.s3, q @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(u: u64, sz: u64, lsz: u64, idx: u64, cmode: u64, imm8: u64, sh: u64, op5: u64, ebits: u64, mask64: u64), align 16
             iw:32 = a0:32
             rd = iw
             rd &= 31
@@ -15314,162 +12818,132 @@ disasm_vec_misc:
             rm = iw
             rm >>= 16
             rm &= 31
-            ra = iw
-            ra >>= 10
-            ra &= 31
-            t0 = iw
-            t0 >>= 30
-            t0 &= 1
-            mem64[stack + frame.r25] = t0
+            q = iw
+            q >>= 30
+            q &= 1
             t0 = iw
             t0 >>= 29
             t0 &= 1
-            mem64[stack + frame.r26] = t0
+            mem64[stack + frame.u] = t0
             t0 = iw
             t0 >>= 22
             t0 &= 3
-            mem64[stack + frame.r27] = t0
-            // 7a. ext: (w & 0xBFE08400) == 0x2E000000 (for Q=0 .8b, imm4 must be < 8)
-            movi @a4, 0xbfe08400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0x2e000000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7b
+            mem64[stack + frame.sz] = t0
+
+            // 7a. ext: (w & 0xBFE08400) == 0x2E000000 (for Q=0 .8b, imm4 < 8)
+            movi @t0, 0xbfe08400
+            t0 &= iw
+            movi @t1, 0x2e000000
+            if t0 == t1 then
+                if q == 0 then
+                    t0 = iw
+                    t0 &= 1 << 14
+                    if t0 ~= 0 then
+                        goto .d7b
+                    end
+                end
+                addr.near @a0, m_ext
+                a1 = rd
+                a2 = rn
+                a3 = rm
+                a4 = q
+                a5 = 0
+                invoke out_v3
+                invoke a64_dis.out_comma
+                a0 = iw
+                a0 >>= 11
+                a0 &= 0xf
+                invoke sys.out_dec
+                goto .h_yes
             end
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                goto .d7a_ok
-            end
-            t0 = iw
-            t0 &= 1 << 14
-            if t0 ~= 0 then
-                goto .d7b
-            end
-        .d7a_ok:
-            addr.near @a0, m_ext
-            a1 = rd
-            a2 = rn
-            a3 = rm
-            a4 = mem64[stack + frame.r25]
-            a5 = 0
-            invoke out_v3
-            invoke a64_dis.out_comma
-            a0 = iw
-            a0 >>= 11
-            a0 &= 0xf
-            invoke sys.out_dec
-            goto .h_yes
+
             // 7b. tbl / tbx: (w & 0xBFE08C00) == 0x0E000000
         .d7b:
-            movi @a4, 0xbfe08c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xe000000
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7c
+            movi @t0, 0xbfe08c00
+            t0 &= iw
+            movi @t1, 0x0e000000
+            if t0 == t1 then
+                addr.near @a0, m_tbl
+                addr.near @a1, m_tbx
+                t0 = iw
+                t0 &= 1 << 12
+                if t0 ~= 0 then
+                    a0 = a1
+                end
+                invoke sys.out_cstr
+                a0:32 = ' '
+                invoke sys.out_push_byte
+                a0 = rd
+                a1 = q
+                a2 = 0
+                invoke out_vreg
+                invoke a64_dis.out_comma
+                a0 = rn
+                a1 = iw
+                a1 >>= 13
+                a1 &= 3
+                a1 += 1
+                a2 = 1
+                a3 = 0
+                invoke out_vlist
+                invoke a64_dis.out_comma
+                a0 = rm
+                a1 = q
+                a2 = 0
+                invoke out_vreg
+                goto .h_yes
             end
-            addr.near @a0, m_tbl
-            addr.near @a1, m_tbx
-            t0 = iw
-            t0 &= 1 << 12
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = mem64[stack + frame.r25]
-            a2 = 0
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = iw
-            a1 >>= 13
-            a1 &= 0x3
-            a1 += 1
-            a2 = 1
-            a3 = 0
-            invoke out_vlist
-            invoke a64_dis.out_comma
-            a0 = rm
-            a1 = mem64[stack + frame.r25]
-            a2 = 0
-            invoke out_vreg
-            goto .h_yes
+
             // 7c. Permutes: (w & 0xBF208C00) == 0x0E000800
-        .d7c:
-            movi @a4, 0xbf208c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xe000800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7d
+            movi @t0, 0xbf208c00
+            t0 &= iw
+            movi @t1, 0x0e000800
+            if t0 == t1 then
+                t0 = mem64[stack + frame.sz]
+                if t0 == 3 then
+                    if q == 0 then
+                        goto .d7d
+                    end
+                end
+                t1 = iw
+                t1 >>= 12
+                t1 &= 7
+                addr.near @a4, t_perm_names
+                a0 = mem64[a4 + t1 * 8]
+                if a0 == 0 then
+                    goto .d7d
+                end
+                a1 = rd
+                a2 = rn
+                a3 = rm
+                a4 = q
+                a5 = t0
+                invoke out_v3
+                goto .h_yes
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .d7c_ok
-            end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .d7d
-            end
-        .d7c_ok:
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x7
-            mem64[stack + frame.r7] = t0
-            addr.near @a4, t_perm_names
-            t0 = a4
-            t1 = mem64[stack + frame.r7]
-            t0 = mem64[t0 + t1 * 8]
-            a0 = t0
-            if a0 == 0 then
-                goto .d7d
-            end
-            a1 = rd
-            a2 = rn
-            a3 = rm
-            a4 = mem64[stack + frame.r25]
-            a5 = mem64[stack + frame.r27]
-            invoke out_v3
-            goto .h_yes
+
             // 7d. Copy/lane ops: (w & 0x9FE00400) == 0x0E000400
         .d7d:
-            movi @a4, 0x9fe00400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xe000400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0x9fe00400
+            t0 &= iw
+            movi @t1, 0x0e000400
+            if t0 ~= t1 then
                 goto .d7e
             end
-            t0 = iw
-            t0 >>= 16
-            t0 &= 0x1f
-            mem64[stack + frame.r7] = t0
-            if t0 == 0 then
+            a4 = iw
+            a4 >>= 16
+            a4 &= 0x1f
+            if a4 == 0 then
                 goto .d7e
             end
-            // lsz = ctz(imm5)
-            t0 = 0
-            mem64[stack + frame.r8] = t0
+            // lsz = ctz(imm5), idx = imm5 >> (lsz + 1)
+            a5 = 0
         .d7d_ctz:
-            t0 = mem64[stack + frame.r8]
-            if t0 >=s 4 then
+            if a5 >=s 4 then
                 goto .d7e
             end
-            t0 = mem64[stack + frame.r7]
-            t1 = mem64[stack + frame.r8]
+            t0 = a4
+            t1 = a5
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -15478,21 +12952,17 @@ disasm_vec_misc:
                 shr @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
-            t0 &= 0x1
+            t0 &= 1
             if t0 ~= 0 then
                 goto .d7d_got
             end
-            t0 = mem64[stack + frame.r8]
-            t0 += 1
-            mem64[stack + frame.r8] = t0
+            a5 += 1
             goto .d7d_ctz
         .d7d_got:
-            t0 = mem64[stack + frame.r8]
-            t0 += 1
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r7]
-            t1 = mem64[stack + frame.r9]
+            mem64[stack + frame.lsz] = a5
+            t0 = a4
+            t1 = a5
+            t1 += 1
             if_arch aarch64
                 lsr @t0, @t0, @t1
             elseif_arch x86
@@ -15501,228 +12971,162 @@ disasm_vec_misc:
                 shr @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r9] = t0
-            t0 = iw
-            t0 >>= 10
-            t0 &= 0x3f
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r26]
+            mem64[stack + frame.idx] = t0
+
+            t0 = mem64[stack + frame.u]
             if t0 ~= 0 then
                 goto .d7d_insel
             end
-            t0 = mem64[stack + frame.r10]
+            t0 = iw
+            t0 >>= 10
+            t0 &= 0x3f
             if t0 == 0x03 then
                 goto .d7d_dupgp
             end
-            t0 = mem64[stack + frame.r10]
             if t0 == 0x01 then
                 goto .d7d_dupel
             end
-            t0 = mem64[stack + frame.r10]
             if t0 == 0x07 then
                 goto .d7d_insgp
             end
-            t0 = mem64[stack + frame.r10]
             if t0 == 0x0f then
                 goto .d7d_umov
             end
-            t0 = mem64[stack + frame.r10]
             if t0 ~= 0x0b then
                 goto .d7e
             end
-            // smov: lsz must be < 3; if Q=0 (W), lsz must be < 2
-            t0 = mem64[stack + frame.r8]
-            if t0 >=s 3 then
+            // smov: lsz < 3; if Q=0 (W), lsz < 2
+            if a5 >=s 3 then
                 goto .d7e
             end
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                goto .d7d_smov_ok
+            if q == 0 then
+                if a5 >=s 2 then
+                    goto .d7e
+                end
             end
-            t0 = mem64[stack + frame.r8]
-            if t0 >=s 2 then
-                goto .d7e
-            end
-        .d7d_smov_ok:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
             addr.near @a0, m_smov
             goto .d7d_mv
         .d7d_umov:
-            // umov: Q=1 requires lsz=3 (d); Q=0 requires lsz<3 (b/h/s)
-            // Preferred alias: mov for .s and .d (lsz >= 2)
-            t0 = mem64[stack + frame.r8]
-            if t0 == 3 then
+            // umov: Q=1 requires lsz=3 (d); Q=0 requires lsz<3; preferred alias mov for .s/.d
+            a4 = 0
+            if a5 == 3 then
                 a4 = 1
-            else
-                a4 = 0
             end
-            t1 = mem64[stack + frame.r25]
-            if a4 ~= t1 then
+            if a4 ~= q then
                 goto .d7e
             end
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
             addr.near @a0, m_umov
             addr.near @a1, m_mov
-            t0 = mem64[stack + frame.r8]
-            if t0 >=s 2 then
+            if a5 >=s 2 then
                 a0 = a1
-            else
             end
         .d7d_mv:
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            a1 = mem64[stack + frame.r25]
+            a1 = q
             a2 = 0
             invoke a64_dis.out_reg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a1 = t0
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
             a0 = rn
+            a1 = mem64[stack + frame.lsz]
+            a2 = mem64[stack + frame.idx]
             invoke out_vlane
             goto .h_yes
+
         .d7d_dupgp:
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 3 then
-                goto .d7d_dupgp_ok
+            if a5 == 3 then
+                if q == 0 then
+                    goto .d7e
+                end
             end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .d7e
-            end
-        .d7d_dupgp_ok:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
             addr.near @a0, m_dup
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
+            a1 = q
+            a2 = mem64[stack + frame.lsz]
             invoke out_vreg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
             a0 = rn
-            t0 = mem64[stack + frame.r8]
+            a1 = 0
+            t0 = mem64[stack + frame.lsz]
             if t0 == 3 then
                 a1 = 1
-            else
-                a1 = 0
             end
             a2 = 0
             invoke a64_dis.out_reg
             goto .h_yes
+
         .d7d_dupel:
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 3 then
-                goto .d7d_dupel_ok
+            if a5 == 3 then
+                if q == 0 then
+                    goto .d7e
+                end
             end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .d7e
-            end
-        .d7d_dupel_ok:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
             addr.near @a0, m_dup
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
+            a1 = q
+            a2 = mem64[stack + frame.lsz]
             invoke out_vreg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a1 = t0
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
             a0 = rn
+            a1 = mem64[stack + frame.lsz]
+            a2 = mem64[stack + frame.idx]
             invoke out_vlane
             goto .h_yes
+
         .d7d_insgp:
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
+            if q == 0 then
                 goto .d7e
             end
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
             addr.near @a0, m_mov
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            t0 = mem64[stack + frame.sp0]
-            a1 = t0
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
+            a1 = mem64[stack + frame.lsz]
+            a2 = mem64[stack + frame.idx]
             invoke out_vlane
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r9] = t0
             a0 = rn
-            t0 = mem64[stack + frame.r8]
+            a1 = 0
+            t0 = mem64[stack + frame.lsz]
             if t0 == 3 then
                 a1 = 1
-            else
-                a1 = 0
             end
             a2 = 0
             invoke a64_dis.out_reg
             goto .h_yes
+
         .d7d_insel:
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
+            if q == 0 then
                 goto .d7e
             end
-            a4 = 0x8400
+            movi @a4, 0x8400
             a5 = iw
             a5 &= a4
             if a5 ~= 0x0400 then
                 goto .d7e
             end
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
             addr.near @a0, m_mov
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            t0 = mem64[stack + frame.sp0]
-            a1 = t0
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
+            a1 = mem64[stack + frame.lsz]
+            a2 = mem64[stack + frame.idx]
             invoke out_vlane
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a1 = t0
-            t0 = mem64[stack + frame.sp1]
-            mem64[stack + frame.r9] = t0
-            a2 = iw
-            a2 >>= 11
-            a2 &= 0xf
-            t0 = a2
+            a1 = mem64[stack + frame.lsz]
+            t0 = iw
+            t0 >>= 11
+            t0 &= 0xf
             t1 = a1
             if_arch aarch64
                 lsr @t0, @t0, @t1
@@ -15736,362 +13140,240 @@ disasm_vec_misc:
             a0 = rn
             invoke out_vlane
             goto .h_yes
-            // 7e. Modified immediate (movi/mvni/orr/bic/fmov, incl. FP16 fmov 0x0F00FC00):
+
+            // 7e. Modified immediate (movi/mvni/orr/bic/fmov, incl. FP16 fmov 0x0F00FC00)
         .d7e:
-            // Check vector FP16 fmov: (w & 0xBFF8FC00) == 0x0F00FC00
-            movi @a4, 0xbff8fc00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xf00fc00
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7e_main
+            movi @t0, 0xbff8fc00
+            t0 &= iw
+            movi @t1, 0x0f00fc00
+            if t0 == t1 then
+                t0 = iw
+                t0 >>= 16
+                t0 &= 7
+                t0 <<= 5
+                t1 = iw
+                t1 >>= 5
+                t1 &= 0x1f
+                t0 |= t1
+                mem64[stack + frame.imm8] = t0
+                t0 = 1
+                mem64[stack + frame.sz] = t0
+                goto .d7e_fm_e
             end
-            t0 = iw
-            t0 >>= 16
-            t0 &= 0x7
-            mem64[stack + frame.r8] = t0
-            t0 = iw
-            t0 >>= 5
-            t0 &= 0x1f
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
-            t0 |= t1
-            mem64[stack + frame.r8] = t0
-            t0 = 1
-            mem64[stack + frame.r9] = t0
-            goto .d7e_fm_e
-        .d7e_main:
-            movi @a4, 0x9ff80c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xf000400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0x9ff80c00
+            t0 &= iw
+            movi @t1, 0x0f000400
+            if t0 ~= t1 then
                 goto .d7f
             end
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0xf
-            mem64[stack + frame.r7] = t0
+            a4 = iw
+            a4 >>= 12
+            a4 &= 0xf
+            mem64[stack + frame.cmode] = a4
             t0 = iw
             t0 >>= 16
-            t0 &= 0x7
-            mem64[stack + frame.r8] = t0
-            t0 = iw
-            t0 >>= 5
-            t0 &= 0x1f
-            mem64[stack + frame.r9] = t0
-            t1 = mem64[stack + frame.r8]
-            t1 <<= 5
+            t0 &= 7
+            t0 <<= 5
+            t1 = iw
+            t1 >>= 5
+            t1 &= 0x1f
             t0 |= t1
-            mem64[stack + frame.r8] = t0
+            mem64[stack + frame.imm8] = t0
+
             // fmov vector imm: cmode == 0xf (U=0 -> 2s/4s; U=1 -> 2d only, Q=1)
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x0f then
-                goto .d7e_not_fm
+            if a4 == 0x0f then
+                t0 = mem64[stack + frame.u]
+                if t0 == 0 then
+                    t1 = 2
+                else
+                    if q == 0 then
+                        goto .d7f
+                    end
+                    t1 = 3
+                end
+                mem64[stack + frame.sz] = t1
+            .d7e_fm_e:
+                addr.near @a0, m_fmov
+                invoke sys.out_cstr
+                a0:32 = ' '
+                invoke sys.out_push_byte
+                a0 = rd
+                a1 = q
+                a2 = mem64[stack + frame.sz]
+                invoke out_vreg
+                invoke a64_dis.out_comma
+                a0 = mem64[stack + frame.imm8]
+                invoke ieee.out_fp_imm8
+                goto .h_yes
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .d7e_fm_s
-            end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .d7f
-            end
-            t0 = 3
-            mem64[stack + frame.r9] = t0
-            goto .d7e_fm_e
-        .d7e_fm_s:
-            t0 = 2
-            mem64[stack + frame.r9] = t0
-        .d7e_fm_e:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
-            addr.near @a0, m_fmov
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a0 = t0
-            invoke ieee.out_fp_imm8
-            goto .h_yes
-        .d7e_not_fm:
+
             // cmode == 0xe: U=0 -> movi 8b/16b; U=1 -> movi 64-bit byte-mask (Q=0: dD, Q=1: vD.2d)
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x0e then
-                goto .d7e_not_e
+            if a4 == 0x0e then
+                t0 = mem64[stack + frame.u]
+                if t0 == 0 then
+                    t1 = 0
+                    mem64[stack + frame.sz] = t1
+                    mem64[stack + frame.sh] = t1
+                    addr.near @a0, m_movi
+                    goto .d7e_emit_sh
+                end
+                // Expand 8-bit imm8 to 64-bit byte mask
+                a4 = 0
+                a5 = 0
+            .d7e_m64_lp:
+                if a5 >=s 8 then
+                    goto .d7e_m64_go
+                end
+                t0 = mem64[stack + frame.imm8]
+                t1 = a5
+                if_arch aarch64
+                    lsr @t0, @t0, @t1
+                elseif_arch x86
+                    push rcx
+                    mov rcx, @t1
+                    shr @t0, cl
+                    pop rcx
+                end
+                t0 &= 1
+                if t0 ~= 0 then
+                    t0 = 0xff
+                    t1 = a5
+                    t1 <<= 3
+                    if_arch aarch64
+                        lsl @t0, @t0, @t1
+                    elseif_arch x86
+                        push rcx
+                        mov rcx, @t1
+                        shl @t0, cl
+                        pop rcx
+                    end
+                    a4 |= t0
+                end
+                a5 += 1
+                goto .d7e_m64_lp
+            .d7e_m64_go:
+                mem64[stack + frame.mask64] = a4
+                addr.near @a0, m_movi
+                invoke sys.out_cstr
+                a0:32 = ' '
+                invoke sys.out_push_byte
+                if q == 0 then
+                    a0:32 = 'd'
+                    a1 = rd
+                    invoke out_freg
+                else
+                    a0 = rd
+                    a1 = 1
+                    a2 = 3
+                    invoke out_vreg
+                end
+                invoke a64_dis.out_comma
+                a0 = mem64[stack + frame.mask64]
+                invoke sys.out_hex
+                goto .h_yes
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7e_64mask
-            end
-            t0 = 0
-            mem64[stack + frame.r9] = t0
-            t0 = 0
-            mem64[stack + frame.r10] = t0
-            addr.near @a0, m_movi
-            goto .d7e_emit_sh
-        .d7e_64mask:
-            // Expand 8-bit imm8 to 64-bit byte mask in x10
-            t0 = 0
-            mem64[stack + frame.r10] = t0
-            t0 = 0
-            mem64[stack + frame.r11] = t0
-        .d7e_m64_lp:
-            t0 = mem64[stack + frame.r11]
-            if t0 >=s 8 then
-                goto .d7e_m64_go
-            end
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r11]
-            if_arch aarch64
-                lsr @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shr @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r12] = t0
-            t0 &= 0x1
-            if t0 == 0 then
-                goto .d7e_m64_nx
-            end
-            t0 = 0xff
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r11]
-            t0 <<= 3
-            mem64[stack + frame.r13] = t0
-            t0 = mem64[stack + frame.r12]
-            t1 = mem64[stack + frame.r13]
-            if_arch aarch64
-                lsl @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shl @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r10]
-            t1 = mem64[stack + frame.r12]
-            t0 |= t1
-            mem64[stack + frame.r10] = t0
-        .d7e_m64_nx:
-            t0 = mem64[stack + frame.r11]
-            t0 += 1
-            mem64[stack + frame.r11] = t0
-            goto .d7e_m64_lp
-        .d7e_m64_go:
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp0] = t0
-            addr.near @a0, m_movi
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                goto .d7e_m64_v
-            end
-            a0:32 = 'd'
-            a1 = rd
-            invoke out_freg
-            goto .d7e_m64_val
-        .d7e_m64_v:
-            a0 = rd
-            a1 = 1
-            a2 = 3
-            invoke out_vreg
-        .d7e_m64_val:
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a0 = t0
-            invoke sys.out_hex
-            goto .h_yes
-        .d7e_not_e:
+
             // cmode in 0xc..0xd: movi (U=0) / mvni (U=1) 2s/4s with msl #8/#16
-            t0 = mem64[stack + frame.r7]
-            if t0 <s 0x0c then
-                goto .d7e_lsl
+            if a4 >=s 0x0c then
+                addr.near @a0, m_movi
+                addr.near @a1, m_mvni
+                t0 = mem64[stack + frame.u]
+                if t0 ~= 0 then
+                    a0 = a1
+                end
+                t0 = 2
+                mem64[stack + frame.sz] = t0
+                t0 = 0x108
+                if a4 == 0x0d then
+                    t0 = 0x110
+                end
+                mem64[stack + frame.sh] = t0
+                goto .d7e_emit_sh
             end
-            addr.near @a0, m_movi
-            addr.near @a1, m_mvni
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
+
+            // cmode in 0x0..0xb: movi/orr/mvni/bic with lsl
+            t1 = mem64[stack + frame.u]
+            t1 <<= 1
+            t0 = a4
+            t0 &= 1
+            t1 |= t0
+            addr.near @a5, t_modimm_names
+            a0 = mem64[a5 + t1 * 8]
+            if a4 >=s 8 then
+                t0 = 1
+                t1 = a4
+                t1 &= 2
             else
+                t0 = 2
+                t1 = a4
+                t1 &= 6
             end
-            t0 = 2
-            mem64[stack + frame.r9] = t0
-            t0 = 8
-            mem64[stack + frame.r10] = t0
-            t0 = 16
-            mem64[stack + frame.r11] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x0d then
-                t0 = mem64[stack + frame.r11]
-                mem64[stack + frame.r10] = t0
-            else
-                t0 = mem64[stack + frame.r10]
-                mem64[stack + frame.r10] = t0
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 |= 1 << 8
-            mem64[stack + frame.r10] = t0
-            goto .d7e_emit_sh
-        .d7e_lsl:
-            // cmode in 0x0..0xb:
-            //   bit 0 == 0 -> movi (U=0) / mvni (U=1)
-            //   bit 0 == 1 -> orr  (U=0) / bic  (U=1)
-            //   cmode < 8  -> 2s/4s (sz=2), lsl = (cmode & 6) * 4
-            //   cmode >= 8 -> 4h/8h (sz=1), lsl = (cmode & 2) * 4
-            t0 = mem64[stack + frame.r7]
-            t0 &= 0x1
-            if t0 ~= 0 then
-                goto .d7e_ob
-            end
-            addr.near @a0, m_movi
-            addr.near @a1, m_mvni
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7e_szsh
-        .d7e_ob:
-            addr.near @a0, m_orr
-            addr.near @a1, m_bic
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7e_szsh:
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 8 then
-                goto .d7e_h
-            end
-            t0 = 2
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r7]
-            t0 &= 6
-            mem64[stack + frame.r10] = t0
-            t0 <<= 2
-            mem64[stack + frame.r10] = t0
-            goto .d7e_emit_sh
-        .d7e_h:
-            t0 = 1
-            mem64[stack + frame.r9] = t0
-            t0 = mem64[stack + frame.r7]
-            t0 &= 2
-            mem64[stack + frame.r10] = t0
-            t0 <<= 2
-            mem64[stack + frame.r10] = t0
+            mem64[stack + frame.sz] = t0
+            t1 <<= 2
+            mem64[stack + frame.sh] = t1
+
         .d7e_emit_sh:
-            t0 = mem64[stack + frame.r8]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r9]
-            mem64[stack + frame.sp1] = t0
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp2] = t0
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp1]
-            a2 = t0
+            a1 = q
+            a2 = mem64[stack + frame.sz]
             invoke out_vreg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a0 = t0
+            a0 = mem64[stack + frame.imm8]
             invoke sys.out_hex
-            t0 = mem64[stack + frame.sp2]
-            mem64[stack + frame.r10] = t0
+            t0 = mem64[stack + frame.sh]
             if t0 == 0 then
                 goto .h_yes
             end
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp0] = t0
             addr.near @a0, a64_dis.t_s_lsl_sp
             addr.near @a1, s_msl_sp
-            t0 = mem64[stack + frame.r10]
             t0 &= 0x100
             if t0 ~= 0 then
-                goto .d7e_use_msl
+                a0 = a1
             end
-            goto .d7e_pr_sh
-        .d7e_use_msl:
-            a0 = a1
-        .d7e_pr_sh:
             invoke sys.out_cstr
-            t0 = mem64[stack + frame.sp0]
-            a0 = t0
+            a0 = mem64[stack + frame.sh]
             a0 &= 0xff
             invoke sys.out_dec
             goto .h_yes
+
             // 7f. Vector shift by immediate: (w & 0x9F800400) == 0x0F000400
         .d7f:
-            movi @a4, 0x9f800400
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xf000400
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0x9f800400
+            t0 &= iw
+            movi @t1, 0x0f000400
+            if t0 ~= t1 then
                 goto .h_no
             end
-            t0 = iw
-            t0 >>= 19
-            t0 &= 0xf
-            mem64[stack + frame.r7] = t0
-            if t0 == 0 then
+            a4 = iw
+            a4 >>= 19
+            a4 &= 0xf
+            if a4 == 0 then
                 goto .h_no
             end
             t0 = iw
             t0 >>= 16
             t0 &= 0x7f
-            mem64[stack + frame.r8] = t0
+            mem64[stack + frame.imm8] = t0
             t0 = iw
             t0 >>= 11
             t0 &= 0x1f
-            mem64[stack + frame.r9] = t0
-            t0 = 3
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 8 then
-                goto .d7f_sz
+            mem64[stack + frame.op5] = t0
+            a5 = 3
+            if a4 <s 8 then
+                a5 = 2
+                if a4 <s 4 then
+                    a5 = 1
+                    if a4 <s 2 then
+                        a5 = 0
+                    end
+                end
             end
-            t0 = 2
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 4 then
-                goto .d7f_sz
-            end
-            t0 = 1
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 2 then
-                goto .d7f_sz
-            end
-            t0 = 0
-            mem64[stack + frame.r10] = t0
-        .d7f_sz:
+            mem64[stack + frame.sz] = a5
             t0 = 8
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r10]
+            t1 = a5
             if_arch aarch64
                 lsl @t0, @t0, @t1
             elseif_arch x86
@@ -16100,18 +13382,17 @@ disasm_vec_misc:
                 shl @t0, cl
                 pop rcx
             end
-            mem64[stack + frame.r11] = t0
-            // Check narrowing shifts (op5 in 0x10..0x13, sz in 0..2)
-            t0 = mem64[stack + frame.r9]
+            mem64[stack + frame.ebits] = t0
+
+            // Narrowing shifts (op5 in 0x10..0x13, sz in 0..2)
+            t0 = mem64[stack + frame.op5]
             if t0 <s 0x10 then
                 goto .d7f_same
             end
-            t0 = mem64[stack + frame.r9]
             if t0 >s 0x13 then
                 goto .d7f_wide
             end
-            t0 = mem64[stack + frame.r10]
-            if t0 >=s 3 then
+            if a5 >=s 3 then
                 goto .h_no
             end
             addr.near @a4, t_shnar
@@ -16123,206 +13404,116 @@ disasm_vec_misc:
             a5 = mem64[a4 + 16]
             t0 = a5
             t0 &= 0x1f
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r9]
-            if t0 ~= t1 then
-                goto .d7f_nnx
-            end
-            t0 = a5
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.op5]
             if t0 == t1 then
-                goto .d7f_nhit
+                t0 = a5
+                t0 >>= 8
+                t0 &= 1
+                t1 = mem64[stack + frame.u]
+                if t0 == t1 then
+                    goto .d7f_nhit
+                end
             end
-        .d7f_nnx:
             a4 += 24
             goto .d7f_nlp
         .d7f_nhit:
             a1 = mem64[a4 + 8]
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
+            if q ~= 0 then
                 a0 = a1
-            else
             end
-            t0 = mem64[stack + frame.r11]
+            t0 = mem64[stack + frame.ebits]
             t0 <<= 1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.imm8]
             t0 -= t1
-            mem64[stack + frame.r12] = t0
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r12]
-            mem64[stack + frame.sp1] = t0
+            mem64[stack + frame.sh] = t0
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
+            a1 = q
+            a2 = mem64[stack + frame.sz]
             invoke out_vreg
             invoke a64_dis.out_comma
             a0 = rn
             a1 = 1
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
+            a2 = mem64[stack + frame.sz]
             a2 += 1
             invoke out_vreg
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.sp1]
-            a0 = t0
+            a0 = mem64[stack + frame.sh]
             invoke sys.out_dec
             goto .h_yes
+
         .d7f_wide:
-            // Widening shifts: op5 == 0x14, sz in 0..2
-            t0 = mem64[stack + frame.r9]
+            // Widening shifts: op5 == 0x14, sz in 0..2 (alias sxtl/uxtl when sh == 0)
             if t0 ~= 0x14 then
                 goto .d7f_vfix
             end
-            t0 = mem64[stack + frame.r10]
-            if t0 >=s 3 then
+            if a5 >=s 3 then
                 goto .h_no
             end
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r11]
+            t0 = mem64[stack + frame.imm8]
+            t1 = mem64[stack + frame.ebits]
             t0 -= t1
-            mem64[stack + frame.r12] = t0
-            if t0 ~= 0 then
-                goto .d7f_shll
-            end
-            // Preferred alias: sxtl/sxtl2/uxtl/uxtl2 when sh == 0
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7f_uxtl
-            end
-            addr.near @a0, m_sxtl
-            addr.near @a1, m_sxtl2
-            goto .d7f_xtl_e
-        .d7f_uxtl:
-            addr.near @a0, m_uxtl
-            addr.near @a1, m_uxtl2
-        .d7f_xtl_e:
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
+            mem64[stack + frame.sh] = t0
+            t1 = mem64[stack + frame.u]
+            t1 <<= 1
+            t1 |= q
+            if t0 == 0 then
+                addr.near @a4, t_xtl_names
             else
+                addr.near @a4, t_wsh_names
             end
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp0] = t0
+            a0 = mem64[a4 + t1 * 8]
             invoke sys.out_cstr
             a0:32 = ' '
             invoke sys.out_push_byte
             a0 = rd
             a1 = 1
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
+            a2 = mem64[stack + frame.sz]
             a2 += 1
             invoke out_vreg
             invoke a64_dis.out_comma
             a0 = rn
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
+            a1 = q
+            a2 = mem64[stack + frame.sz]
             invoke out_vreg
-            goto .h_yes
-        .d7f_shll:
-            t0 = mem64[stack + frame.r26]
+            t0 = mem64[stack + frame.sh]
             if t0 ~= 0 then
-                goto .d7f_ushll
+                invoke a64_dis.out_comma
+                a0 = mem64[stack + frame.sh]
+                invoke sys.out_dec
             end
-            addr.near @a0, m_sshll
-            addr.near @a1, m_sshll2
-            goto .d7f_wsh_e
-        .d7f_ushll:
-            addr.near @a0, m_ushll
-            addr.near @a1, m_ushll2
-        .d7f_wsh_e:
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            t0 = mem64[stack + frame.r10]
-            mem64[stack + frame.sp0] = t0
-            t0 = mem64[stack + frame.r12]
-            mem64[stack + frame.sp1] = t0
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = 1
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
-            a2 += 1
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = mem64[stack + frame.r25]
-            t0 = mem64[stack + frame.sp0]
-            a2 = t0
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            mem64[stack + frame.r10] = t0
-            t0 = mem64[stack + frame.sp1]
-            a0 = t0
-            invoke sys.out_dec
             goto .h_yes
+
         .d7f_vfix:
             // Vector fixed-point conversions: op5 == 0x1c or 0x1f, sz in {1, 2, 3}, reject .1d
-            t0 = mem64[stack + frame.r10]
-            if t0 <s 1 then
+            if a5 <s 1 then
                 goto .h_no
             end
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 3 then
-                goto .d7f_vf_ok
+            if a5 == 3 then
+                if q == 0 then
+                    goto .h_no
+                end
             end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
+            t1 = 0
+            if t0 == 0x1f then
+                t1 = 2
+            elseif t0 ~= 0x1c then
                 goto .h_no
             end
-        .d7f_vf_ok:
-            t0 = mem64[stack + frame.r9]
-            if t0 == 0x1c then
-                goto .d7f_vf_i2f
-            end
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 0x1f then
-                goto .h_no
-            end
-            addr.near @a0, m_fcvtzs
-            addr.near @a1, m_fcvtzu
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
+            t0 = mem64[stack + frame.u]
+            t1 |= t0
+            addr.near @a4, t_vfix_names
+            a0 = mem64[a4 + t1 * 8]
             goto .d7f_rcnt
-        .d7f_vf_i2f:
-            addr.near @a0, m_scvtf
-            addr.near @a1, m_ucvtf
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7f_rcnt
+
         .d7f_same:
-            t0 = mem64[stack + frame.r10]
-            if t0 ~= 3 then
-                goto .d7f_sz_ok
+            if a5 == 3 then
+                if q == 0 then
+                    goto .h_no
+                end
             end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .h_no
-            end
-        .d7f_sz_ok:
             addr.near @a4, t_vsh
         .d7f_slp:
             a0 = mem64[a4]
@@ -16332,20 +13523,16 @@ disasm_vec_misc:
             a5 = mem64[a4 + 8]
             t0 = a5
             t0 &= 0x1f
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r9]
-            if t0 ~= t1 then
-                goto .d7f_snx
-            end
-            t0 = a5
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.op5]
             if t0 == t1 then
-                goto .d7f_shit
+                t0 = a5
+                t0 >>= 8
+                t0 &= 1
+                t1 = mem64[stack + frame.u]
+                if t0 == t1 then
+                    goto .d7f_shit
+                end
             end
-        .d7f_snx:
             a4 += 16
             goto .d7f_slp
         .d7f_shit:
@@ -16354,31 +13541,28 @@ disasm_vec_misc:
             if t0 == 0 then
                 goto .d7f_rcnt
             end
-            t0 = mem64[stack + frame.r8]
-            t1 = mem64[stack + frame.r11]
+            t0 = mem64[stack + frame.imm8]
+            t1 = mem64[stack + frame.ebits]
             t0 -= t1
-            mem64[stack + frame.r12] = t0
+            mem64[stack + frame.sh] = t0
             goto .d7f_emit
         .d7f_rcnt:
-            t0 = mem64[stack + frame.r11]
+            t0 = mem64[stack + frame.ebits]
             t0 <<= 1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r8]
+            t1 = mem64[stack + frame.imm8]
             t0 -= t1
-            mem64[stack + frame.r12] = t0
+            mem64[stack + frame.sh] = t0
         .d7f_emit:
-            t0 = mem64[stack + frame.r12]
-            mem64[stack + frame.sp0] = t0
             a1 = rd
             a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = mem64[stack + frame.r10]
+            a3 = q
+            a4 = mem64[stack + frame.sz]
             invoke out_v2
             invoke a64_dis.out_comma
-            t0 = mem64[stack + frame.sp0]
-            a0 = t0
+            a0 = mem64[stack + frame.sh]
             invoke sys.out_dec
             goto .h_yes
+
         .h_no:
             r0 = 0
             goto .h_ret
@@ -17139,684 +14323,413 @@ disasm_vec_2reg:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
-        let iw @ abi.s0, rd @ abi.s1, rn @ abi.s2, rm @ abi.s3, ra @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r6: u64, r7: u64, r8: u64, r9: u64, r10: u64, r11: u64, r12: u64, r25: u64, r26: u64, r27: u64), align 16
+        let iw @ abi.s0, rd @ abi.s1, rn @ abi.s2, q @ abi.s3, u @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sz: u64, op5: u64, sz_hi: u64, fp_sz: u64), align 16
             iw:32 = a0:32
             rd = iw
             rd &= 31
             rn = iw
             rn >>= 5
             rn &= 31
-            rm = iw
-            rm >>= 16
-            rm &= 31
-            ra = iw
-            ra >>= 10
-            ra &= 31
-            t0 = iw
-            t0 >>= 30
-            t0 &= 1
-            mem64[stack + frame.r25] = t0
-            t0 = iw
-            t0 >>= 29
-            t0 &= 1
-            mem64[stack + frame.r26] = t0
+            q = iw
+            q >>= 30
+            q &= 1
+            u = iw
+            u >>= 29
+            u &= 1
             t0 = iw
             t0 >>= 22
             t0 &= 3
-            mem64[stack + frame.r27] = t0
-            // 7i. Vector 2-reg misc (incl. vector FP16 0x0E780800):
-        .d7i:
-            // Vector FP16 2-reg misc: (w & 0x9F7E0C00) == 0x0E780800
-            movi @a4, 0x9f7e0c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xe780800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
-                goto .d7i_main
-            end
-            t0 = iw
-            t0 >>= 12
-            t0 &= 0x1f
-            mem64[stack + frame.r7] = t0
-            t0 = iw
-            t0 >>= 23
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
-            // FP16 compare-zero (sz_hi==1, op5 in 0x0c..0x0e)
-            t0 = mem64[stack + frame.r8]
-            if t0 == 0 then
-                goto .d7i_fph_tbl
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x0c then
-                goto .d7i_fph_c
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x0d then
-                goto .d7i_fph_d
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x0e then
-                goto .d7i_fph_tbl
-            end
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_fph_tbl
-            end
-            addr.near @a0, m_fcmlt
-            goto .d7i_fph_z
-        .d7i_fph_c:
-            addr.near @a0, m_fcmgt
-            addr.near @a1, m_fcmge
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7i_fph_z
-        .d7i_fph_d:
-            addr.near @a0, m_fcmeq
-            addr.near @a1, m_fcmle
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7i_fph_z:
-            a1 = rd
-            a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = 1
-            invoke out_v2
-            addr.near @a0, _s_cm_z
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7i_fph_tbl:
-            // Reject frint32*/frint64* (sz_hi==0 && op5>=0x1e) for FP16
-            t0 = mem64[stack + frame.r8]
-            if t0 ~= 0 then
-                goto .d7i_fph_sc
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 >=s 0x1e then
-                goto .d7i_main
-            end
-        .d7i_fph_sc:
-            addr.near @t0, t_vf2
-            mem64[stack + frame.r10] = t0
-        .d7i_fph_lp:
-            t0 = mem64[stack + frame.r10]
-            t0 = mem64[t0]
-            a0 = t0
-            if a0 == 0 then
-                goto .d7i_main
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r11] = t0
-            t0 &= 0x1f
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7i_fph_nx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 16
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r26]
-            if t0 ~= t1 then
-                goto .d7i_fph_nx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r8]
+            mem64[stack + frame.sz] = t0
+
+            // 7i. Vector FP16 2-reg misc: (w & 0x9F7E0C00) == 0x0E780800
+            movi @t0, 0x9f7e0c00
+            t0 &= iw
+            movi @t1, 0x0e780800
             if t0 == t1 then
-                goto .d7i_fph_hit
+                t0 = iw
+                t0 >>= 12
+                t0 &= 0x1f
+                mem64[stack + frame.op5] = t0
+                t1 = iw
+                t1 >>= 23
+                t1 &= 1
+                mem64[stack + frame.sz_hi] = t1
+                // FP16 compare-zero (sz_hi==1)
+                if t1 ~= 0 then
+                    a0 = u
+                    a0 <<= 8
+                    a0 |= t0
+                    addr.near @a1, t_fcm0
+                    invoke rev_lookup_tbl
+                    if r0 ~= 0 then
+                        a0 := r0
+                        a1 = rd
+                        a2 = rn
+                        a3 = q
+                        a4 = 1
+                        invoke out_v2
+                        addr.near @a0, _s_cm_z
+                        invoke sys.out_cstr
+                        goto .h_yes
+                    end
+                else
+                    // Reject frint32*/frint64* (sz_hi==0 && op5>=0x1e) for FP16
+                    if t0 >=s 0x1e then
+                        goto .d7i_main
+                    end
+                end
+                a0 = u
+                a0 <<= 16
+                t1 = mem64[stack + frame.sz_hi]
+                t1 <<= 8
+                a0 |= t1
+                t0 = mem64[stack + frame.op5]
+                a0 |= t0
+                addr.near @a1, t_vf2
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    a1 = rd
+                    a2 = rn
+                    a3 = q
+                    a4 = 1
+                    invoke out_v2
+                    goto .h_yes
+                end
             end
-        .d7i_fph_nx:
-            t0 = mem64[stack + frame.r10]
-            t0 += 16
-            mem64[stack + frame.r10] = t0
-            goto .d7i_fph_lp
-        .d7i_fph_hit:
-            a1 = rd
-            a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = 1
-            invoke out_v2
-            goto .h_yes
+
+            // Main Vector 2-reg misc: (w & 0x9F3E0C00) == 0x0E200800
         .d7i_main:
-            movi @a4, 0x9f3e0c00
-            a5 = iw
-            a5 &= a4
-            movi @t0, 0xe200800
-            mem64[stack + frame.r6] = t0
-            t1 = mem64[stack + frame.r6]
-            if a5 ~= t1 then
+            movi @t0, 0x9f3e0c00
+            t0 &= iw
+            movi @t1, 0x0e200800
+            if t0 ~= t1 then
                 goto .h_no
             end
             t0 = iw
             t0 >>= 12
             t0 &= 0x1f
-            mem64[stack + frame.r7] = t0
+            mem64[stack + frame.op5] = t0
+            t1 = mem64[stack + frame.sz]
+
             // Special: rbit (U=1, sz=1, op5=0x05 -> 8b/16b)
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x05 then
-                goto .d7i_pl
+            if t0 == 0x05 then
+                if u ~= 0 then
+                    if t1 == 1 then
+                        addr.near @a0, m_rbit
+                        a1 = rd
+                        a2 = rn
+                        a3 = q
+                        a4 = 0
+                        invoke out_v2
+                        goto .h_yes
+                    end
+                end
             end
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .d7i_pl
+
+            // Different-arrangement ops (sz in 0..2)
+            if t1 <s 3 then
+                // Pairwise long: saddlp/uaddlp (0x02), sadalp/uadalp (0x06)
+                a0 = u
+                a0 <<= 8
+                a0 |= t0
+                addr.near @a1, t_v2_pair_long
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sys.out_cstr
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = rd
+                    a1 = q
+                    a2 = mem64[stack + frame.sz]
+                    a2 += 1
+                    invoke out_vreg
+                    invoke a64_dis.out_comma
+                    a0 = rn
+                    a1 = q
+                    a2 = mem64[stack + frame.sz]
+                    invoke out_vreg
+                    goto .h_yes
+                end
+                // Int narrowing: xtn/sqxtun/sqxtn/uqxtn (+ *2)
+                a0 = q
+                a0 <<= 16
+                t1 = u
+                t1 <<= 8
+                a0 |= t1
+                t0 = mem64[stack + frame.op5]
+                a0 |= t0
+                addr.near @a1, t_v2_narrow
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    invoke sys.out_cstr
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = rd
+                    a1 = q
+                    a2 = mem64[stack + frame.sz]
+                    invoke out_vreg
+                    invoke a64_dis.out_comma
+                    a0 = rn
+                    a1 = 1
+                    a2 = mem64[stack + frame.sz]
+                    a2 += 1
+                    invoke out_vreg
+                    goto .h_yes
+                end
+                t0 = mem64[stack + frame.op5]
+                // shll / shll2: U=1, op5=0x13
+                if t0 == 0x13 then
+                    if u ~= 0 then
+                        addr.near @a0, m_shll
+                        addr.near @a1, m_shll2
+                        if q ~= 0 then
+                            a0 = a1
+                        end
+                        invoke sys.out_cstr
+                        a0:32 = ' '
+                        invoke sys.out_push_byte
+                        a0 = rd
+                        a1 = 1
+                        a2 = mem64[stack + frame.sz]
+                        a2 += 1
+                        invoke out_vreg
+                        invoke a64_dis.out_comma
+                        a0 = rn
+                        a1 = q
+                        a2 = mem64[stack + frame.sz]
+                        invoke out_vreg
+                        invoke a64_dis.out_comma
+                        t0 = 8
+                        t1 = mem64[stack + frame.sz]
+                        if_arch aarch64
+                            lsl @t0, @t0, @t1
+                        elseif_arch x86
+                            push rcx
+                            mov rcx, @t1
+                            shl @t0, cl
+                            pop rcx
+                        end
+                        a0 = t0
+                        invoke sys.out_dec
+                        goto .h_yes
+                    end
+                elseif t0 == 0x16 then
+                    // fcvtn/bfcvtn/fcvtxn (+ *2)
+                    t1 = mem64[stack + frame.sz]
+                    if u == 0 then
+                        if t1 == 2 then
+                            addr.near @a0, m_bfcvtn
+                            addr.near @a1, m_bfcvtn2
+                            if q ~= 0 then
+                                a0 = a1
+                            end
+                            invoke sys.out_cstr
+                            a0:32 = ' '
+                            invoke sys.out_push_byte
+                            a0 = rd
+                            a1 = q
+                            a2 = 1
+                            invoke out_vreg
+                            invoke a64_dis.out_comma
+                            a0 = rn
+                            a1 = 1
+                            a2 = 2
+                            invoke out_vreg
+                            goto .h_yes
+                        end
+                        addr.near @a0, m_fcvtn
+                        addr.near @a1, m_fcvtn2
+                        goto .d7i_fn_emit
+                    elseif t1 == 1 then
+                        addr.near @a0, m_fcvtxn
+                        addr.near @a1, m_fcvtxn2
+                    .d7i_fn_emit:
+                        if q ~= 0 then
+                            a0 = a1
+                        end
+                        invoke sys.out_cstr
+                        a0:32 = ' '
+                        invoke sys.out_push_byte
+                        a0 = rd
+                        a1 = q
+                        a2 = mem64[stack + frame.sz]
+                        a2 += 1
+                        invoke out_vreg
+                        invoke a64_dis.out_comma
+                        a0 = rn
+                        a1 = 1
+                        a2 = mem64[stack + frame.sz]
+                        a2 += 2
+                        invoke out_vreg
+                        goto .h_yes
+                    end
+                elseif t0 == 0x17 then
+                    // fcvtl / fcvtl2 (U=0, sz in 0..1)
+                    if u == 0 then
+                        t1 = mem64[stack + frame.sz]
+                        if t1 <s 2 then
+                            addr.near @a0, m_fcvtl
+                            addr.near @a1, m_fcvtl2
+                            if q ~= 0 then
+                                a0 = a1
+                            end
+                            invoke sys.out_cstr
+                            a0:32 = ' '
+                            invoke sys.out_push_byte
+                            a0 = rd
+                            a1 = 1
+                            a2 = mem64[stack + frame.sz]
+                            a2 += 2
+                            invoke out_vreg
+                            invoke a64_dis.out_comma
+                            a0 = rn
+                            a1 = q
+                            a2 = mem64[stack + frame.sz]
+                            a2 += 1
+                            invoke out_vreg
+                            goto .h_yes
+                        end
+                    end
+                end
             end
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 1 then
-                goto .d7i_pl
-            end
-            addr.near @a0, m_rbit
-            a1 = rd
-            a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = 0
-            invoke out_v2
-            goto .h_yes
-        .d7i_pl:
-            // Pairwise long: saddlp/uaddlp (op5=0x02), sadalp/uadalp (op5=0x06), sz in 0..2
-            t0 = mem64[stack + frame.r27]
-            if t0 >=s 3 then
-                goto .d7i_tbl
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x02 then
-                goto .d7i_pl_a
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x06 then
-                goto .d7i_nar
-            end
-            addr.near @a0, m_sadalp
-            addr.near @a1, m_uadalp
-            goto .d7i_pl_go
-        .d7i_pl_a:
-            addr.near @a0, m_saddlp
-            addr.near @a1, m_uaddlp
-        .d7i_pl_go:
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = mem64[stack + frame.r25]
-            a2 = mem64[stack + frame.r27]
-            a2 += 1
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = mem64[stack + frame.r25]
-            a2 = mem64[stack + frame.r27]
-            invoke out_vreg
-            goto .h_yes
-        .d7i_nar:
-            // Narrowing: xtn(U=0,op5=0x12), sqxtun(U=1,op5=0x12), sqxtn(U=0,op5=0x14), uqxtn(U=1,op5=0x14)
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x12 then
-                goto .d7i_n12
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x14 then
-                goto .d7i_n14
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x13 then
-                goto .d7i_shll
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x16 then
-                goto .d7i_fcvtn
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x17 then
-                goto .d7i_fcvtl
-            end
-            goto .d7i_tbl
-        .d7i_n12:
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_sqxtun
-            end
-            addr.near @a0, m_xtn
-            addr.near @a1, m_xtn2
-            goto .d7i_nar_emit
-        .d7i_sqxtun:
-            addr.near @a0, m_sqxtun
-            addr.near @a1, m_sqxtun2
-            goto .d7i_nar_emit
-        .d7i_n14:
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_uqxtn
-            end
-            addr.near @a0, m_sqxtn
-            addr.near @a1, m_sqxtn2
-            goto .d7i_nar_emit
-        .d7i_uqxtn:
-            addr.near @a0, m_uqxtn
-            addr.near @a1, m_uqxtn2
-        .d7i_nar_emit:
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = mem64[stack + frame.r25]
-            a2 = mem64[stack + frame.r27]
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = 1
-            a2 = mem64[stack + frame.r27]
-            a2 += 1
-            invoke out_vreg
-            goto .h_yes
-        .d7i_shll:
-            // shll / shll2: U=1, op5=0x13, sz in 0..2
-            t0 = mem64[stack + frame.r26]
-            if t0 == 0 then
-                goto .d7i_tbl
-            end
-            addr.near @a0, m_shll
-            addr.near @a1, m_shll2
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = 1
-            a2 = mem64[stack + frame.r27]
-            a2 += 1
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = mem64[stack + frame.r25]
-            a2 = mem64[stack + frame.r27]
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = 8
-            t0 = a0
-            t1 = mem64[stack + frame.r27]
-            if_arch aarch64
-                lsl @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shl @t0, cl
-                pop rcx
-            end
-            a0 = t0
-            invoke sys.out_dec
-            goto .h_yes
-        .d7i_fcvtn:
-            // fcvtn/fcvtn2 (U=0, sz in 0..1), bfcvtn/bfcvtn2 (U=0, sz=2), fcvtxn/fcvtxn2 (U=1, sz=1)
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_fcvtxn
-            end
-            t0 = mem64[stack + frame.r27]
-            if t0 == 2 then
-                goto .d7i_bfcvtn
-            end
-            t0 = mem64[stack + frame.r27]
-            if t0 >s 2 then
-                goto .d7i_tbl
-            end
-            addr.near @a0, m_fcvtn
-            addr.near @a1, m_fcvtn2
-            goto .d7i_fn_emit
-        .d7i_bfcvtn:
-            addr.near @a0, m_bfcvtn
-            addr.near @a1, m_bfcvtn2
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = mem64[stack + frame.r25]
-            a2 = 1
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = 1
-            a2 = 2
-            invoke out_vreg
-            goto .h_yes
-        .d7i_fcvtxn:
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 1 then
-                goto .d7i_tbl
-            end
-            addr.near @a0, m_fcvtxn
-            addr.near @a1, m_fcvtxn2
-        .d7i_fn_emit:
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = mem64[stack + frame.r25]
-            a2 = mem64[stack + frame.r27]
-            a2 += 1
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = 1
-            a2 = mem64[stack + frame.r27]
-            a2 += 2
-            invoke out_vreg
-            goto .h_yes
-        .d7i_fcvtl:
-            // fcvtl / fcvtl2 (U=0, sz in 0..1)
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_tbl
-            end
-            t0 = mem64[stack + frame.r27]
-            if t0 >=s 2 then
-                goto .d7i_tbl
-            end
-            addr.near @a0, m_fcvtl
-            addr.near @a1, m_fcvtl2
-            t0 = mem64[stack + frame.r25]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            invoke sys.out_cstr
-            a0:32 = ' '
-            invoke sys.out_push_byte
-            a0 = rd
-            a1 = 1
-            a2 = mem64[stack + frame.r27]
-            a2 += 2
-            invoke out_vreg
-            invoke a64_dis.out_comma
-            a0 = rn
-            a1 = mem64[stack + frame.r25]
-            a2 = mem64[stack + frame.r27]
-            a2 += 1
-            invoke out_vreg
-            goto .h_yes
-        .d7i_tbl:
+
             // Scan t_vi2 for same-arrangement integer 2-reg misc
-            addr.near @t0, t_vi2
-            mem64[stack + frame.r8] = t0
+            addr.near @a4, t_vi2
         .d7i_ilp:
-            t0 = mem64[stack + frame.r8]
-            t0 = mem64[t0]
-            a0 = t0
+            a0 = mem64[a4]
             if a0 == 0 then
                 goto .d7i_cmp0
             end
-            t0 = mem64[stack + frame.r8]
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r9] = t0
+            a5 = mem64[a4 + 8]
+            t0 = a5
             t0 &= 0x1f
-            mem64[stack + frame.r10] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7i_inx
-            end
-            t0 = mem64[stack + frame.r9]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r11] = t0
-            t1 = mem64[stack + frame.r26]
+            t1 = mem64[stack + frame.op5]
             if t0 == t1 then
-                goto .d7i_ihit
+                t0 = a5
+                t0 >>= 8
+                t0 &= 1
+                if t0 == u then
+                    t1 = mem64[stack + frame.sz]
+                    if t1 == 3 then
+                        if q == 0 then
+                            goto .d7i_cmp0
+                        end
+                    end
+                    t0 = a5
+                    t0 >>= 16
+                    t0 &= 0xf
+                    if_arch aarch64
+                        lsr @t0, @t0, @t1
+                    elseif_arch x86
+                        push rcx
+                        mov rcx, @t1
+                        shr @t0, cl
+                        pop rcx
+                    end
+                    t0 &= 1
+                    if t0 == 0 then
+                        goto .d7i_cmp0
+                    end
+                    a1 = rd
+                    a2 = rn
+                    a3 = q
+                    a4 = t1
+                    invoke out_v2
+                    goto .h_yes
+                end
             end
-        .d7i_inx:
-            t0 = mem64[stack + frame.r8]
-            t0 += 16
-            mem64[stack + frame.r8] = t0
+            a4 += 16
             goto .d7i_ilp
-        .d7i_ihit:
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .d7i_imsk
-            end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .d7i_cmp0
-            end
-        .d7i_imsk:
-            t0 = mem64[stack + frame.r9]
-            t0 >>= 16
-            t0 &= 0xf
-            mem64[stack + frame.r10] = t0
-            t1 = mem64[stack + frame.r27]
-            if_arch aarch64
-                lsr @t0, @t0, @t1
-            elseif_arch x86
-                push rcx
-                mov rcx, @t1
-                shr @t0, cl
-                pop rcx
-            end
-            mem64[stack + frame.r10] = t0
-            t0 &= 0x1
-            if t0 == 0 then
-                goto .d7i_cmp0
-            end
-            goto .d7i_v2
+
+            // Integer compare-zero (t_cm0)
         .d7i_cmp0:
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x08 then
-                goto .d7i_c9
+            a0 = u
+            a0 <<= 8
+            t0 = mem64[stack + frame.op5]
+            a0 |= t0
+            addr.near @a1, t_cm0
+            invoke rev_lookup_tbl
+            if r0 ~= 0 then
+                a0 := r0
+                t1 = mem64[stack + frame.sz]
+                if t1 == 3 then
+                    if q == 0 then
+                        goto .h_no
+                    end
+                end
+                a1 = rd
+                a2 = rn
+                a3 = q
+                a4 = t1
+                invoke out_v2
+                addr.near @a0, _s_cm_0
+                invoke sys.out_cstr
+                goto .h_yes
             end
-            addr.near @a0, m_cmgt
-            addr.near @a1, m_cmge
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7i_v2_z
-        .d7i_c9:
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x09 then
-                goto .d7i_ca
-            end
-            addr.near @a0, m_cmeq
-            addr.near @a1, m_cmle
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7i_v2_z
-        .d7i_ca:
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_fp
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x0a then
-                goto .d7i_fp
-            end
-            addr.near @a0, m_cmlt
-        .d7i_v2_z:
-            t0 = mem64[stack + frame.r27]
-            if t0 ~= 3 then
-                goto .d7i_v2_z_ok
-            end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .h_no
-            end
-        .d7i_v2_z_ok:
-            a1 = rd
-            a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = mem64[stack + frame.r27]
-            invoke out_v2
-            addr.near @a0, _s_cm_0
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7i_v2:
-            a1 = rd
-            a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = mem64[stack + frame.r27]
-            invoke out_v2
-            goto .h_yes
-        .d7i_fp:
-            t0 = mem64[stack + frame.r27]
-            t0 >>= 1
-            t0 &= 0x1
-            mem64[stack + frame.r8] = t0
-            t0 = mem64[stack + frame.r27]
+
+            // FP compare-zero & FP 2-reg misc (t_fcm0 / t_vf2)
+            t0 = mem64[stack + frame.sz]
+            t1 = t0
+            t1 >>= 1
+            mem64[stack + frame.sz_hi] = t1
             t0 &= 1
-            mem64[stack + frame.r9] = t0
             t0 += 2
-            mem64[stack + frame.r9] = t0
-            // Check FP compare zero (sz_hi == 1, op5 in 0x0c..0x0e)
-            t0 = mem64[stack + frame.r8]
-            if t0 == 0 then
-                goto .d7i_fp_scan
+            mem64[stack + frame.fp_sz] = t0
+            if t1 ~= 0 then
+                a0 = u
+                a0 <<= 8
+                t0 = mem64[stack + frame.op5]
+                a0 |= t0
+                addr.near @a1, t_fcm0
+                invoke rev_lookup_tbl
+                if r0 ~= 0 then
+                    a0 := r0
+                    t1 = mem64[stack + frame.fp_sz]
+                    if t1 == 3 then
+                        if q == 0 then
+                            goto .h_no
+                        end
+                    end
+                    a1 = rd
+                    a2 = rn
+                    a3 = q
+                    a4 = t1
+                    invoke out_v2
+                    addr.near @a0, _s_cm_z
+                    invoke sys.out_cstr
+                    goto .h_yes
+                end
             end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x0c then
-                goto .d7i_fcz_c
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 == 0x0d then
-                goto .d7i_fcz_d
-            end
-            t0 = mem64[stack + frame.r7]
-            if t0 ~= 0x0e then
-                goto .d7i_fp_scan
-            end
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                goto .d7i_fp_scan
-            end
-            addr.near @a0, m_fcmlt
-            goto .d7i_fcz_emit
-        .d7i_fcz_c:
-            addr.near @a0, m_fcmgt
-            addr.near @a1, m_fcmge
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-            goto .d7i_fcz_emit
-        .d7i_fcz_d:
-            addr.near @a0, m_fcmeq
-            addr.near @a1, m_fcmle
-            t0 = mem64[stack + frame.r26]
-            if t0 ~= 0 then
-                a0 = a1
-            else
-            end
-        .d7i_fcz_emit:
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 3 then
-                goto .d7i_fcz_ok
-            end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
+            a0 = u
+            a0 <<= 16
+            t1 = mem64[stack + frame.sz_hi]
+            t1 <<= 8
+            a0 |= t1
+            t0 = mem64[stack + frame.op5]
+            a0 |= t0
+            addr.near @a1, t_vf2
+            invoke rev_lookup_tbl
+            if r0 == 0 then
                 goto .h_no
             end
-        .d7i_fcz_ok:
+            a0 := r0
+            t1 = mem64[stack + frame.fp_sz]
+            if t1 == 3 then
+                if q == 0 then
+                    goto .h_no
+                end
+            end
             a1 = rd
             a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = mem64[stack + frame.r9]
-            invoke out_v2
-            addr.near @a0, _s_cm_z
-            invoke sys.out_cstr
-            goto .h_yes
-        .d7i_fp_scan:
-            addr.near @t0, t_vf2
-            mem64[stack + frame.r10] = t0
-        .d7i_flp:
-            t0 = mem64[stack + frame.r10]
-            t0 = mem64[t0]
-            a0 = t0
-            if a0 == 0 then
-                goto .h_no
-            end
-            t0 = mem64[stack + frame.r10]
-            t0 = mem64[t0 + 8]
-            mem64[stack + frame.r11] = t0
-            t0 &= 0x1f
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r7]
-            if t0 ~= t1 then
-                goto .d7i_fnx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 16
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r26]
-            if t0 ~= t1 then
-                goto .d7i_fnx
-            end
-            t0 = mem64[stack + frame.r11]
-            t0 >>= 8
-            t0 &= 0x1
-            mem64[stack + frame.r12] = t0
-            t1 = mem64[stack + frame.r8]
-            if t0 == t1 then
-                goto .d7i_fp_e
-            end
-        .d7i_fnx:
-            t0 = mem64[stack + frame.r10]
-            t0 += 16
-            mem64[stack + frame.r10] = t0
-            goto .d7i_flp
-        .d7i_fp_e:
-            t0 = mem64[stack + frame.r9]
-            if t0 ~= 3 then
-                goto .d7i_fp_ok
-            end
-            t0 = mem64[stack + frame.r25]
-            if t0 == 0 then
-                goto .h_no
-            end
-        .d7i_fp_ok:
-            a1 = rd
-            a2 = rn
-            a3 = mem64[stack + frame.r25]
-            a4 = mem64[stack + frame.r9]
+            a3 = q
+            a4 = t1
             invoke out_v2
             goto .h_yes
+
         .h_no:
             r0 = 0
             goto .h_ret
