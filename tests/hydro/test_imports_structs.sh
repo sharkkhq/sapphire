@@ -120,20 +120,20 @@ region text
         // Test pointer cast `as *vt.VtParser` and `as *const vt.VtEvent`
         local raw: *u8 = (&p) as *u8
         local q: *vt.VtParser = raw as *vt.VtParser
-        vt.vt_init(q)
+        vt.init(q)
 
         if q.state ~= 0 then
             return 1
         end
 
-        // Format ESC[7;35H into buf via ansi_cursor_to
-        local n: isize = ansi.ansi_cursor_to(&buf[0], 32 as usize, 7 as u32, 35 as u32)
+        // Format ESC[7;35H into buf via cursor_to
+        local n: isize = ansi.cursor_to(&buf[0], 32 as usize, 7 as u32, 35 as u32)
         if n <= 0 then
             return 2
         end
 
-        // Feed into vt_next using strongly-typed *vt.VtParser and *vt.VtEvent
-        local consumed: usize = vt.vt_next(&p, &buf[0] as *const u8, n as usize, &ev)
+        // Feed into next using strongly-typed *vt.VtParser and *vt.VtEvent
+        local consumed: usize = vt.next(&p, &buf[0] as *const u8, n as usize, &ev)
         if consumed ~= (n as usize) then
             return 3
         end
@@ -415,7 +415,7 @@ check_neg "neg_wrong_struct_ptr" '
 import "std/tui/vt.asm" as vt
 function f()
     local ev: vt.VtEvent
-    vt.vt_init(&ev)
+    vt.init(&ev)
 end
 '
 

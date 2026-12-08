@@ -47,16 +47,16 @@ assert TomlEvent.int_val == 48
 
 // ---- Public Contracts ----
 
-// hydro: function toml_init(p: *TomlParser, src: *const u8, len: usize)
-contract toml_init
+// hydro: function init(p: *TomlParser, src: *const u8, len: usize)
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2
     clobbers  abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
-// hydro: function toml_next(p: *TomlParser, ev: *TomlEvent): i64
-contract toml_next
+// hydro: function next(p: *TomlParser, ev: *TomlEvent): i64
+contract next
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -64,8 +64,8 @@ contract toml_next
     stack_net 0
 end
 
-// hydro: function toml_unescape(src: *const u8, len: usize, dst: *u8, cap: usize): (usize, bool)
-contract toml_unescape
+// hydro: function unescape(src: *const u8, len: usize, dst: *u8, cap: usize): (usize, bool)
+contract unescape
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -228,8 +228,8 @@ region text
             ret
         end
 
-    // toml_init(p: arg0, src: arg1, len: arg2)
-    toml_init:
+    // init(p: arg0, src: arg1, len: arg2)
+    init:
         do
             let p @ abi.arg0, src @ abi.arg1, len @ abi.arg2
             let t0 @ abi.t0
@@ -246,8 +246,8 @@ region text
             ret
         end
 
-    // toml_unescape(src: arg0, len: arg1, dst: arg2, cap: arg3) -> (written: ret0, ok: ret1)
-    toml_unescape:
+    // unescape(src: arg0, len: arg1, dst: arg2, cap: arg3) -> (written: ret0, ok: ret1)
+    unescape:
         do
             let src @ abi.arg0, len @ abi.arg1, dst @ abi.arg2, cap @ abi.arg3
             let idx @ abi.arg4, out_n @ abi.arg5
@@ -313,8 +313,8 @@ region text
             ret
         end
 
-    // toml_next(p: arg0, ev: arg1) -> ev.kind (i64)
-    toml_next:
+    // next(p: arg0, ev: arg1) -> ev.kind (i64)
+    next:
         do
             let p @ abi.arg0, ev @ abi.arg1
             let src @ abi.arg2, len @ abi.arg3, pos @ abi.arg4, ln @ abi.arg5

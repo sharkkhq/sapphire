@@ -220,7 +220,7 @@ if_arch aarch64
             mov x0, x19
             movi x1, 0x5000
             add x2, sp, frame.info
-            bl pe64.pe_parse
+            bl pe64.parse
             cmp x0, 1
             b.eq .ok_parse
             mov w0, 13
@@ -237,7 +237,7 @@ if_arch aarch64
             movi x1, 0x5000
             add x2, sp, frame.info
             addr x3, s_sec_reloc
-            bl pe64.pe_find_section
+            bl pe64.find_section
             cmp x0, 3
             b.eq .ok_sec
             mov w0, 15
@@ -246,7 +246,7 @@ if_arch aarch64
             mov x0, x19
             movi x1, 0x5000
             add x2, sp, frame.info
-            bl pe64.pe_count_import_dlls
+            bl pe64.count_import_dlls
             cmp x0, 2
             b.eq .ok_idt
             mov w0, 16
@@ -431,7 +431,7 @@ elseif_arch x86_64
             mov rcx, r12
             mov edx, 0x5000
             lea r8, [rsp + frame.info]
-            call pe64.pe_parse
+            call pe64.parse
             cmp rax, 1
             je .ok_parse
             mov ecx, 13
@@ -447,7 +447,7 @@ elseif_arch x86_64
             mov edx, 0x5000
             lea r8, [rsp + frame.info]
             lea r9, [rel s_sec_reloc]
-            call pe64.pe_find_section
+            call pe64.find_section
             cmp rax, 3
             je .ok_sec
             mov ecx, 15
@@ -456,7 +456,7 @@ elseif_arch x86_64
             mov rcx, r12
             mov edx, 0x5000
             lea r8, [rsp + frame.info]
-            call pe64.pe_count_import_dlls
+            call pe64.count_import_dlls
             cmp rax, 2
             je .ok_idt
             mov ecx, 16
@@ -785,7 +785,7 @@ _start:
             a0 = pbuf
             a1 = dlen
             a2 = pinfo
-            invoke pe64.pe_parse
+            invoke pe64.parse
             if rv ~= 1 then
                 a0 = 2
                 invoke linux.exit
@@ -807,7 +807,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_text
-            invoke pe64.pe_find_section
+            invoke pe64.find_section
             if rv ~= 0 then
                 a0 = 5
                 invoke linux.exit
@@ -816,7 +816,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_reloc
-            invoke pe64.pe_find_section
+            invoke pe64.find_section
             if rv ~= 3 then
                 a0 = 6
                 invoke linux.exit
@@ -825,7 +825,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_nope
-            invoke pe64.pe_find_section
+            invoke pe64.find_section
             if rv >=s 0 then
                 a0 = 7
                 invoke linux.exit
@@ -836,7 +836,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_e1
-            invoke pe64.pe_find_export
+            invoke pe64.find_export
             if rv <=s 4095 then
                 a0 = 8
                 invoke linux.exit
@@ -845,7 +845,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_e2
-            invoke pe64.pe_find_export
+            invoke pe64.find_export
             if rv <=s 4095 then
                 a0 = 9
                 invoke linux.exit
@@ -854,7 +854,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_e3
-            invoke pe64.pe_find_export
+            invoke pe64.find_export
             if rv <=s 4095 then
                 a0 = 10
                 invoke linux.exit
@@ -863,7 +863,7 @@ _start:
             a1 = dlen
             a2 = pinfo
             addr.near @a3, s_emiss
-            invoke pe64.pe_find_export
+            invoke pe64.find_export
             if rv >=s 0 then
                 a0 = 11
                 invoke linux.exit
@@ -872,7 +872,7 @@ _start:
             // Check PE checksum matches Python CheckSumMappedFile reference
             a0 = pbuf
             a1 = dlen
-            invoke pe64.pe_checksum
+            invoke pe64.checksum
             movi @t0, ${DLL_A64_CK}
             if rv ~= t0 then
                 a0 = 12
@@ -893,7 +893,7 @@ _start:
             a0 = pbuf
             a1 = elen
             a2 = pinfo
-            invoke pe64.pe_parse
+            invoke pe64.parse
             if rv ~= 1 then
                 a0 = 14
                 invoke linux.exit
@@ -907,14 +907,14 @@ _start:
             a0 = pbuf
             a1 = elen
             a2 = pinfo
-            invoke pe64.pe_count_import_dlls
+            invoke pe64.count_import_dlls
             if rv ~= 2 then
                 a0 = 16
                 invoke linux.exit
             end
             a0 = pbuf
             a1 = elen
-            invoke pe64.pe_checksum
+            invoke pe64.checksum
             movi @t0, ${EXE_X64_CK}
             if rv ~= t0 then
                 a0 = 17
@@ -925,7 +925,7 @@ _start:
             a0 = pbuf
             a1 = 32
             a2 = pinfo
-            invoke pe64.pe_parse
+            invoke pe64.parse
             if rv ~= 0 then
                 a0 = 18
                 invoke linux.exit
@@ -933,7 +933,7 @@ _start:
             addr.near @a0, s_bad_pe
             a1 = 256
             a2 = pinfo
-            invoke pe64.pe_parse
+            invoke pe64.parse
             if rv ~= 0 then
                 a0 = 19
                 invoke linux.exit
@@ -943,12 +943,12 @@ _start:
             a0 = pbuf
             a1 = elen
             a2 = pinfo
-            invoke pe64.pe_parse
+            invoke pe64.parse
             a0 = pbuf
             a1 = elen
             a2 = pinfo
             movi @a3, 0x99990000
-            invoke pe64.pe_rva_to_off
+            invoke pe64.rva_to_offset
             if rv >=s 0 then
                 a0 = 20
                 invoke linux.exit

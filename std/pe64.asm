@@ -48,8 +48,8 @@ assert PeInfo.iat_size == 92
 // Contracts (4-ABI: aapcs64, sysv_x64, win64_a64, win64_x64)
 // ============================================================================
 
-// hydro: function pe_parse(buf: *const u8, len: usize, out: *PeInfo): bool
-contract pe_parse
+// hydro: function parse(buf: *const u8, len: usize, out: *PeInfo): bool
+contract parse
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -57,8 +57,8 @@ contract pe_parse
     stack_net 0
 end
 
-// hydro: function pe_rva_to_off(buf: *const u8, len: usize, info: *const PeInfo, rva: u32): i64
-contract pe_rva_to_off
+// hydro: function rva_to_offset(buf: *const u8, len: usize, info: *const PeInfo, rva: u32): i64
+contract rva_to_offset
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -66,8 +66,8 @@ contract pe_rva_to_off
     stack_net 0
 end
 
-// hydro: function pe_find_section(buf: *const u8, len: usize, info: *const PeInfo, name: *const u8): i64
-contract pe_find_section
+// hydro: function find_section(buf: *const u8, len: usize, info: *const PeInfo, name: *const u8): i64
+contract find_section
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -75,8 +75,8 @@ contract pe_find_section
     stack_net 0
 end
 
-// hydro: function pe_count_import_dlls(buf: *const u8, len: usize, info: *const PeInfo): u64
-contract pe_count_import_dlls
+// hydro: function count_import_dlls(buf: *const u8, len: usize, info: *const PeInfo): u64
+contract count_import_dlls
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.lr, flags
@@ -84,8 +84,8 @@ contract pe_count_import_dlls
     stack_net 0
 end
 
-// hydro: function pe_find_export(buf: *const u8, len: usize, info: *const PeInfo, sym: *const u8): i64
-contract pe_find_export
+// hydro: function find_export(buf: *const u8, len: usize, info: *const PeInfo, sym: *const u8): i64
+contract find_export
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.lr, flags
@@ -93,8 +93,8 @@ contract pe_find_export
     stack_net 0
 end
 
-// hydro: function pe_checksum(buf: *const u8, len: usize): u32
-contract pe_checksum
+// hydro: function checksum(buf: *const u8, len: usize): u32
+contract checksum
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -107,9 +107,9 @@ end
 // ============================================================================
 region text, align=16
 
-// pe_parse(arg0=buf, arg1=len, arg2=out: PeInfo*) -> ret0=1 if valid PE32+, 0 otherwise
+// parse(arg0=buf, arg1=len, arg2=out: PeInfo*) -> ret0=1 if valid PE32+, 0 otherwise
 align 16
-pe_parse:
+parse:
     frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -309,10 +309,10 @@ pe_parse:
     end
     ret
 
-// pe_rva_to_off(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=rva_u32) -> ret0=file_off >= 0 or -1
+// rva_to_offset(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=rva_u32) -> ret0=file_off >= 0 or -1
 // Rejects unmapped RVAs and zero-fill BSS tails (delta >= raw_size or offset >= len).
 align 16
-pe_rva_to_off:
+rva_to_offset:
     frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -393,9 +393,9 @@ pe_rva_to_off:
     end
     ret
 
-// pe_find_section(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=name8_cstr) -> ret0=section_idx >= 0 or -1
+// find_section(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=name8_cstr) -> ret0=section_idx >= 0 or -1
 align 16
-pe_find_section:
+find_section:
     frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5 align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -473,9 +473,9 @@ pe_find_section:
     end
     ret
 
-// pe_count_import_dlls(arg0=buf, arg1=len, arg2=info: PeInfo*) -> ret0=count of IDT descriptors
+// count_import_dlls(arg0=buf, arg1=len, arg2=info: PeInfo*) -> ret0=count of IDT descriptors
 align 16
-pe_count_import_dlls:
+count_import_dlls:
     frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, outargs abi.SHADOW_SIZE align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -508,7 +508,7 @@ pe_count_import_dlls:
             a1 = flen
             a2 = info
             a3 = t0
-            invoke pe_rva_to_off
+            invoke rva_to_offset
             if rv <s 0 then
                 goto .pci_done
             end
@@ -546,9 +546,9 @@ pe_count_import_dlls:
     end
     ret
 
-// pe_find_export(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=sym_cstr) -> ret0=fn_rva >= 0, -1=not found, -2=forwarder
+// find_export(arg0=buf, arg1=len, arg2=info: PeInfo*, arg3=sym_cstr) -> ret0=fn_rva >= 0, -1=not found, -2=forwarder
 align 16
-pe_find_export:
+find_export:
     frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, outargs abi.SHADOW_SIZE align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
@@ -586,7 +586,7 @@ pe_find_export:
             a1 = flen
             a2 = info
             a3 = t0
-            invoke pe_rva_to_off
+            invoke rva_to_offset
             if rv <s 0 then
                 rv = -1
                 goto .pfe_done
@@ -624,7 +624,7 @@ pe_find_export:
                 a0 = buf
                 a1 = flen
                 a2 = info
-                invoke pe_rva_to_off
+                invoke rva_to_offset
                 if rv <s 0 then
                     rv = -1
                     goto .pfe_done
@@ -644,7 +644,7 @@ pe_find_export:
                 a0 = buf
                 a1 = flen
                 a2 = info
-                invoke pe_rva_to_off
+                invoke rva_to_offset
                 if rv >=s 0 then
                     a3 = rv
                     a1 = 0
@@ -675,7 +675,7 @@ pe_find_export:
                         a0 = buf
                         a1 = flen
                         a2 = info
-                        invoke pe_rva_to_off
+                        invoke rva_to_offset
                         if rv <s 0 then
                             rv = -1
                             goto .pfe_done
@@ -703,7 +703,7 @@ pe_find_export:
                         a0 = buf
                         a1 = flen
                         a2 = info
-                        invoke pe_rva_to_off
+                        invoke rva_to_offset
                         if rv <s 0 then
                             rv = -1
                             goto .pfe_done
@@ -745,9 +745,9 @@ pe_find_export:
     end
     ret
 
-// pe_checksum(arg0=buf, arg1=len) -> ret0=32-bit Windows PE CheckSum (matches CheckSumMappedFile)
+// checksum(arg0=buf, arg1=len) -> ret0=32-bit Windows PE CheckSum (matches CheckSumMappedFile)
 align 16
-pe_checksum:
+checksum:
     frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4 align 16
         do native
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3

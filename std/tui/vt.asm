@@ -5,7 +5,7 @@
 //
 // Streaming pull API:
 //   while len > 0:
-//       n = vt_next(p, data, len, ev)
+//       n = next(p, data, len, ev)
 //       data += n; len -= n
 //       if ev.kind == VT_EV_NONE: break    // chunk fully consumed
 //       dispatch(ev)
@@ -13,7 +13,7 @@
 // Invariants:
 //   - 100% chunk-boundary invariant: feeding 1 byte at a time emits the exact same sequence
 //     of VtEvent structs (and identical final VtParser state) as feeding bulk buffers.
-//   - `vt_next` may return consumed == 0 with ev.kind == VT_EV_PRINT (U+FFFD) when an
+//   - `next` may return consumed == 0 with ev.kind == VT_EV_PRINT (U+FFFD) when an
 //     incomplete UTF-8 sequence in GROUND is interrupted by a non-continuation byte; the
 //     next call is guaranteed to consume that byte.
 //   - Never returns (consumed == 0 && ev.kind == VT_EV_NONE) when len > 0.
@@ -57,7 +57,7 @@ VT_FLAG_INTER_OVF = 4
 VT_MAX_PARAMS    = 16
 VT_OSC_CAP       = 256
 
-// ---- SGR Op Kinds (vt_sgr_next) ----
+// ---- SGR Op Kinds (sgr_next) ----
 
 VT_SGR_NONE      = 0
 VT_SGR_ATTR      = 1        // code = standard SGR code (0..107)
@@ -97,7 +97,7 @@ struct VtEvent, layout=c
     _pad0:      u8          // +7
     cp_or_len:  u32         // +8  PRINT codepoint / OSC payload length
     sub_mask:   u32         // +12 CSI: bit i == 1 iff params[i] was preceded by ':'
-    osc_ptr:    u64         // +16 OSC payload pointer (aliases p.osc_buf until next vt_next)
+    osc_ptr:    u64         // +16 OSC payload pointer (aliases p.osc_buf until next next)
     params:     u16[16]     // +24..55 CSI params (saturated at 65535)
     omit_mask:  u16         // +56 CSI: bit i == 1 iff params[i] had zero explicit digits
     _pad1:      u16         // +58
@@ -171,8 +171,8 @@ assert VtParser.osc_buf     == 64
 
 // ---- Routine Contracts ----
 
-// hydro: function vt_init(p: *VtParser)
-contract vt_init
+// hydro: function init(p: *VtParser)
+contract init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0, abi.t1, flags
@@ -180,8 +180,8 @@ contract vt_init
     stack_net 0
 end
 
-// hydro: function vt_reset(p: *VtParser)
-contract vt_reset
+// hydro: function reset(p: *VtParser)
+contract reset
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0, abi.t1, flags
@@ -189,8 +189,8 @@ contract vt_reset
     stack_net 0
 end
 
-// hydro: function vt_next(p: *VtParser, data: *const u8, len: usize, ev: *VtEvent): usize
-contract vt_next
+// hydro: function next(p: *VtParser, data: *const u8, len: usize, ev: *VtEvent): usize
+contract next
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -198,8 +198,8 @@ contract vt_next
     stack_net 0
 end
 
-// hydro: function vt_dec_special_cp(cp: u32): u32
-contract vt_dec_special_cp
+// hydro: function dec_special_char(cp: u32): u32
+contract dec_special_char
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -207,8 +207,8 @@ contract vt_dec_special_cp
     stack_net 0
 end
 
-// hydro: function vt_sgr_next(ev: *const VtEvent, cursor: u32, out: *VtSgrOp): (u32, bool)
-contract vt_sgr_next
+// hydro: function sgr_next(ev: *const VtEvent, cursor: u32, out: *VtSgrOp): (u32, bool)
+contract sgr_next
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg1, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -222,8 +222,8 @@ end
 
 region text, align=16
 
-// vt_init(arg0=p) — zeroes entire 320-byte VtParser state
-vt_init:
+// init(arg0=p) — zeroes entire 320-byte VtParser state
+init:
     do
         let p @ abi.arg0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -240,8 +240,8 @@ vt_init:
         ret
     end
 
-// vt_reset(arg0=p) — resets parser to initial GROUND state
-vt_reset:
+// reset(arg0=p) — resets parser to initial GROUND state
+reset:
     do
         let p @ abi.arg0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -258,9 +258,9 @@ vt_reset:
         ret
     end
 
-// vt_next(arg0=p, arg1=data, arg2=len, arg3=ev) -> ret0=consumed bytes
+// next(arg0=p, arg1=data, arg2=len, arg3=ev) -> ret0=consumed bytes
 // Advances the VT500 + UTF-8 parser until one event is produced or `len` bytes are consumed.
-vt_next:
+next:
     do
         let p_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2, ev_in @ abi.arg3
         let idx @ abi.arg4, b @ abi.arg5
@@ -1087,9 +1087,9 @@ vt_next:
         ret
     end
 
-// vt_dec_special_cp(arg0=cp:u32) -> ret0=unicode_cp:u32
+// dec_special_char(arg0=cp:u32) -> ret0=unicode_cp:u32
 // Maps DEC Special Graphics (0x5F..0x7E) to exact Unicode codepoints; passes all other values through.
-vt_dec_special_cp:
+dec_special_char:
     do
         let cp @ abi.arg0
         let res @ abi.ret0
@@ -1111,11 +1111,11 @@ vt_dec_special_cp:
         ret
     end
 
-// vt_sgr_next(arg0=ev, arg1=cursor, arg2=out) -> (ret0=next_cursor, ret1=ok)
+// sgr_next(arg0=ev, arg1=cursor, arg2=out) -> (ret0=next_cursor, ret1=ok)
 // Decodes the next SGR attribute/color operation from a VT_EV_CSI ('m') event.
 // Supports empty CSI m -> reset(0), ITU T.416 colon forms (38:2::R:G:B, 38:2:R:G:B, 38:5:N,
 // 48:..., 58:..., 4:0..4:5), and classic semicolon forms (38;2;R;G;B, 38;5;N, 48;...).
-vt_sgr_next:
+sgr_next:
     do
         let ev_in @ abi.arg0, cur_in @ abi.arg1, out_in @ abi.arg2
         let j @ abi.arg3, sm @ abi.arg4, sub_cnt @ abi.arg5

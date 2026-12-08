@@ -170,7 +170,7 @@ _start:
 
         // A1: Bulk feed of torture_stream into rw_p1 -> rw_log1
         addr.near @a0, rw_p1
-        invoke vt.vt_init
+        invoke vt.init
 
         addr.near @sv0, torture_stream
         movi @sv1, torture_stream_end - torture_stream
@@ -181,7 +181,7 @@ _start:
             a1 = sv0
             a2 = sv1
             addr.near @a3, rw_ev
-            invoke vt.vt_next
+            invoke vt.next
             sv0 += r0
             sv1 -= r0
             addr.near @a0, rw_ev
@@ -207,7 +207,7 @@ _start:
 
         // A2: 1-byte-at-a-time feed (+ empty len=0 no-op call between bytes!) into rw_p2 -> rw_log2
         addr.near @a0, rw_p2
-        invoke vt.vt_init
+        invoke vt.init
 
         addr.near @sv0, torture_stream
         movi @sv1, torture_stream_end - torture_stream
@@ -219,7 +219,7 @@ _start:
             a1 = sv0
             a2 = 0
             addr.near @a3, rw_ev
-            invoke vt.vt_next
+            invoke vt.next
             if r0 ~= 0 then
                 a0 = 3
                 invoke fail_code
@@ -238,7 +238,7 @@ _start:
                 a1 = sv0
                 a2 = sv4
                 addr.near @a3, rw_ev
-                invoke vt.vt_next
+                invoke vt.next
                 sv0 += r0
                 sv1 -= r0
                 sv4 -= r0
@@ -306,12 +306,12 @@ _start:
 
         // B1a: 38;2;10;20;30;48:2::40:50:60 m (11 params <= 16)
         addr.near @a0, rw_p1
-        invoke vt.vt_init
+        invoke vt.init
         addr.near @a0, rw_p1
         addr.near @a1, s_sgr_mix1
         movi @a2, s_sgr_mix1_end - s_sgr_mix1
         addr.near @a3, rw_ev
-        invoke vt.vt_next
+        invoke vt.next
 
         addr.near @sv0, rw_ev
         t0 = mem8[sv0 + vt.VtEvent.kind]
@@ -329,7 +329,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = 0
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 22
             invoke fail_code
@@ -352,7 +352,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = sv1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 25
             invoke fail_code
@@ -372,19 +372,19 @@ _start:
 
         // B1b: 38:2:70:80:90;1;4:3;4:0 m (10 params <= 16)
         addr.near @a0, rw_p1
-        invoke vt.vt_init
+        invoke vt.init
         addr.near @a0, rw_p1
         addr.near @a1, s_sgr_mix2
         movi @a2, s_sgr_mix2_end - s_sgr_mix2
         addr.near @a3, rw_ev
-        invoke vt.vt_next
+        invoke vt.next
         sv1 = 0
 
         // Op 0: 38:2:70:80:90 -> FG_RGB(0x0046505a)
         addr.near @a0, rw_ev
         a1 = sv1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 28
             invoke fail_code
@@ -406,7 +406,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = sv1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 31
             invoke fail_code
@@ -427,7 +427,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = sv1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 34
             invoke fail_code
@@ -448,7 +448,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = sv1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 37
             invoke fail_code
@@ -469,7 +469,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = sv1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 0 then
             a0 = 40
             invoke fail_code
@@ -477,16 +477,16 @@ _start:
 
         // B2: Empty CSI m -> single SGR ATTR(0)
         addr.near @a0, rw_p1
-        invoke vt.vt_init
+        invoke vt.init
         addr.near @a0, rw_p1
         addr.near @a1, s_csi_m_empty
         a2 = 3
         addr.near @a3, rw_ev
-        invoke vt.vt_next
+        invoke vt.next
         addr.near @a0, rw_ev
         a1 = 0
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 1 then
             a0 = 41
             invoke fail_code
@@ -504,7 +504,7 @@ _start:
         addr.near @a0, rw_ev
         a1 = 1
         addr.near @a2, rw_sgr
-        invoke vt.vt_sgr_next
+        invoke vt.sgr_next
         if r1 ~= 0 then
             a0 = 44
             invoke fail_code
@@ -512,12 +512,12 @@ _start:
 
         // B3: Parameter saturation at 65535 (CSI 999999 A)
         addr.near @a0, rw_p1
-        invoke vt.vt_init
+        invoke vt.init
         addr.near @a0, rw_p1
         addr.near @a1, s_csi_sat
         a2 = 9
         addr.near @a3, rw_ev
-        invoke vt.vt_next
+        invoke vt.next
         addr.near @sv0, rw_ev
         t0 = mem16[sv0 + vt.VtEvent.params]
         movi @t1, 65535
@@ -549,12 +549,12 @@ _start:
         mem8[sv0 + 305] = t0
 
         addr.near @a0, rw_p1
-        invoke vt.vt_init
+        invoke vt.init
         addr.near @a0, rw_p1
         addr.near @a1, rw_big_osc
         movi @a2, 306
         addr.near @a3, rw_ev
-        invoke vt.vt_next
+        invoke vt.next
         if r0 ~= 305 then
             a0 = 46
             invoke fail_code
@@ -581,7 +581,7 @@ _start:
         a1 += 305
         a2 = 1
         addr.near @a3, rw_ev
-        invoke vt.vt_next
+        invoke vt.next
         t0 = mem8[sv0 + vt.VtEvent.kind]
         if t0 ~= vt.VT_EV_PRINT then
             a0 = 50
@@ -593,35 +593,35 @@ _start:
             invoke fail_code
         end
 
-        // B5: DEC Special Graphics translation (vt_dec_special_cp)
+        // B5: DEC Special Graphics translation (vt.dec_special_char)
         a0 = '_'
-        invoke vt.vt_dec_special_cp
+        invoke vt.dec_special_char
         if r0 ~= 0x00a0 then
             a0 = 52
             invoke fail_code
         end
         a0 = 'q'
-        invoke vt.vt_dec_special_cp
+        invoke vt.dec_special_char
         movi @t0, 0x2500
         if r0 ~= t0 then
             a0 = 53
             invoke fail_code
         end
         a0 = 'x'
-        invoke vt.vt_dec_special_cp
+        invoke vt.dec_special_char
         movi @t0, 0x2502
         if r0 ~= t0 then
             a0 = 54
             invoke fail_code
         end
         a0 = '~'
-        invoke vt.vt_dec_special_cp
+        invoke vt.dec_special_char
         if r0 ~= 0x00b7 then
             a0 = 55
             invoke fail_code
         end
         a0 = 'A'
-        invoke vt.vt_dec_special_cp
+        invoke vt.dec_special_char
         if r0 ~= 'A' then
             a0 = 56
             invoke fail_code

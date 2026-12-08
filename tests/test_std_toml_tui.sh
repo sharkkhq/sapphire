@@ -199,12 +199,12 @@ end
             addr.near @a1, toml_doc
             addr.near @a2, toml_doc_end
             a2 -= a1
-            invoke toml.toml_init
+            invoke toml.init
 
             // 1. [packages] on line 3
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_TABLE then
                 a0 = 10
                 invoke fail_exit
@@ -231,7 +231,7 @@ end
             // 2. name = "a\"b\\c\nd\re\tf" # inline comment (line 4)
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_STR then
                 a0 = 14
                 invoke fail_exit
@@ -255,12 +255,12 @@ end
                 invoke fail_exit
             end
 
-            // Test toml_unescape on that basic string -> 11 bytes
+            // Test toml.unescape on that basic string -> 11 bytes
             a0 = mem64[ev + toml.TomlEvent.val_ptr]
             a1 = mem64[ev + toml.TomlEvent.val_len]
             a2 = outbuf
             a3 = 64
-            invoke toml.toml_unescape
+            invoke toml.unescape
             if r1 ~= 1 then
                 a0 = 18
                 invoke fail_exit
@@ -278,12 +278,12 @@ end
                 invoke fail_exit
             end
 
-            // toml_unescape cap too small (cap=10) -> ok=0
+            // toml.unescape cap too small (cap=10) -> ok=0
             a0 = mem64[ev + toml.TomlEvent.val_ptr]
             a1 = mem64[ev + toml.TomlEvent.val_len]
             a2 = outbuf
             a3 = 10
-            invoke toml.toml_unescape
+            invoke toml.unescape
             if r1 ~= 0 then
                 a0 = 21
                 invoke fail_exit
@@ -292,7 +292,7 @@ end
             // 3. lit = 'raw\n\t' (line 5)
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_STR then
                 a0 = 22
                 invoke fail_exit
@@ -314,7 +314,7 @@ end
             // 4. [section.sub] (line 6)
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_TABLE then
                 a0 = 25
                 invoke fail_exit
@@ -336,7 +336,7 @@ end
             // 5. pos = 123
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_INT then
                 a0 = 28
                 invoke fail_exit
@@ -350,7 +350,7 @@ end
             // 6. neg = -42
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_INT then
                 a0 = 30
                 invoke fail_exit
@@ -365,7 +365,7 @@ end
             // 7. hex = 0x1f (31)
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_INT then
                 a0 = 32
                 invoke fail_exit
@@ -379,7 +379,7 @@ end
             // 8. under = 1_000 (1000)
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_INT then
                 a0 = 34
                 invoke fail_exit
@@ -393,7 +393,7 @@ end
             // 9. flag_t = true
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_BOOL then
                 a0 = 36
                 invoke fail_exit
@@ -407,7 +407,7 @@ end
             // 10. flag_f = false
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_BOOL then
                 a0 = 38
                 invoke fail_exit
@@ -421,7 +421,7 @@ end
             // 11. TOML_EOF
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_EOF then
                 a0 = 40
                 invoke fail_exit
@@ -433,17 +433,17 @@ end
             addr.near @a1, toml_bad_str
             addr.near @a2, toml_bad_str_end
             a2 -= a1
-            invoke toml.toml_init
+            invoke toml.init
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_TABLE then
                 a0 = 41
                 invoke fail_exit
             end
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             t0 = toml.TOML_ERR
             if r0 ~= t0 then
                 a0 = 42
@@ -460,10 +460,10 @@ end
             addr.near @a1, toml_bad_brk
             addr.near @a2, toml_bad_brk_end
             a2 -= a1
-            invoke toml.toml_init
+            invoke toml.init
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             t0 = toml.TOML_ERR
             if r0 ~= t0 then
                 a0 = 44
@@ -480,17 +480,17 @@ end
             addr.near @a1, toml_bad_trail
             addr.near @a2, toml_bad_trail_end
             a2 -= a1
-            invoke toml.toml_init
+            invoke toml.init
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_INT then
                 a0 = 46
                 invoke fail_exit
             end
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             t0 = toml.TOML_ERR
             if r0 ~= t0 then
                 a0 = 47
@@ -507,17 +507,17 @@ end
             addr.near @a1, toml_bad_esc
             addr.near @a2, toml_bad_esc_end
             a2 -= a1
-            invoke toml.toml_init
+            invoke toml.init
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             if r0 ~= toml.TOML_KV_INT then
                 a0 = 49
                 invoke fail_exit
             end
             a0 = p
             a1 = ev
-            invoke toml.toml_next
+            invoke toml.next
             t0 = toml.TOML_ERR
             if r0 ~= t0 then
                 a0 = 50
@@ -532,13 +532,13 @@ end
             // ================================================================
             // PART B: Double-Buffered TUI Engine Tests
             // ================================================================
-            // 1. term_init 8x4 grid
+            // 1. term.init 8x4 grid
             a0 = grid
             addr.near @a1, front_cells
             addr.near @a2, back_cells
             a3 = 8
             a4 = 4
-            invoke term.term_init
+            invoke term.init
             if r0 ~= 1 then
                 a0 = 60
                 invoke fail_exit
@@ -548,7 +548,7 @@ end
             a0 = grid
             a1 = outbuf
             a2 = 512
-            invoke term.term_render_diff
+            invoke term.render_diff
             if r0 ~= 56 then
                 a0 = 61
                 invoke fail_exit
@@ -558,7 +558,7 @@ end
             a0 = grid
             a1 = outbuf
             a2 = 512
-            invoke term.term_render_diff
+            invoke term.render_diff
             if r0 ~= 0 then
                 a0 = 62
                 invoke fail_exit
@@ -573,18 +573,18 @@ end
             a5 = 0
             if_arch aarch64
                 mov w6, 0
-                bl term.term_set_cell
+                bl term.set_cell
             elseif_arch x86
                 sub rsp, 16
                 mov qword [rsp], 0
-                call term.term_set_cell
+                call term.set_cell
                 add rsp, 16
             end
 
             a0 = grid
             a1 = outbuf
             a2 = 512
-            invoke term.term_render_diff
+            invoke term.render_diff
             if r0 ~= 7 then
                 a0 = 63
                 invoke fail_exit
@@ -602,7 +602,7 @@ end
             a0 = grid
             a1 = outbuf
             a2 = 512
-            invoke term.term_render_diff
+            invoke term.render_diff
             if r0 ~= 0 then
                 a0 = 65
                 invoke fail_exit
@@ -618,19 +618,19 @@ end
             if_arch aarch64
                 mov w6, 0
                 mov w7, 0
-                bl term.term_draw_str
+                bl term.draw_string
             elseif_arch x86
                 sub rsp, 16
                 mov qword [rsp], 0
                 mov qword [rsp + 8], 0
-                call term.term_draw_str
+                call term.draw_string
                 add rsp, 16
             end
 
             a0 = grid
             a1 = outbuf
             a2 = 512
-            invoke term.term_render_diff
+            invoke term.render_diff
             if r0 ~= 11 then
                 a0 = 66
                 invoke fail_exit
@@ -653,11 +653,11 @@ end
             movi @a5, 0x00102030
             if_arch aarch64
                 mov w6, 7
-                bl term.term_set_cell
+                bl term.set_cell
             elseif_arch x86
                 sub rsp, 16
                 mov qword [rsp], 7
-                call term.term_set_cell
+                call term.set_cell
                 add rsp, 16
             end
 
@@ -665,7 +665,7 @@ end
             a0 = grid
             a1 = outbuf
             a2 = 10
-            invoke term.term_render_diff
+            invoke term.render_diff
             t0 = term.TERM_ENOSPC
             if r0 ~= t0 then
                 a0 = 68
@@ -676,7 +676,7 @@ end
             a0 = grid
             a1 = outbuf
             a2 = 512
-            invoke term.term_render_diff
+            invoke term.render_diff
             if r0 ~= 48 then
                 a0 = 69
                 invoke fail_exit
@@ -691,13 +691,13 @@ end
             end
 
             // ================================================================
-            // PART C: Key Parser Tests (term_parse_key)
+            // PART C: Key Parser Tests (term.parse_key)
             // ================================================================
             // UP
             addr.near @a0, k_up
             a1 = 3
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             if r0 ~= 1 then
                 a0 = 80
                 invoke fail_exit
@@ -717,7 +717,7 @@ end
             addr.near @a0, k_down
             a1 = 3
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_DOWN then
                 a0 = 83
@@ -728,7 +728,7 @@ end
             addr.near @a0, k_right
             a1 = 3
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_RIGHT then
                 a0 = 84
@@ -739,7 +739,7 @@ end
             addr.near @a0, k_left
             a1 = 3
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_LEFT then
                 a0 = 85
@@ -750,7 +750,7 @@ end
             addr.near @a0, k_home
             a1 = 3
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_HOME then
                 a0 = 86
@@ -761,7 +761,7 @@ end
             addr.near @a0, k_end
             a1 = 3
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_END then
                 a0 = 87
@@ -772,7 +772,7 @@ end
             addr.near @a0, k_del
             a1 = 4
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             t1:32 = mem32[kev + term.KeyEvent.consumed]
             if t0 ~= term.KEY_DEL then
@@ -788,7 +788,7 @@ end
             addr.near @a0, k_pgup
             a1 = 4
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             t1:32 = mem32[kev + term.KeyEvent.consumed]
             if t0 ~= term.KEY_PGUP then
@@ -804,7 +804,7 @@ end
             addr.near @a0, k_pgdn
             a1 = 4
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             t1:32 = mem32[kev + term.KeyEvent.consumed]
             if t0 ~= term.KEY_PGDN then
@@ -820,7 +820,7 @@ end
             addr.near @a0, k_esc
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_ESC then
                 a0 = 94
@@ -831,7 +831,7 @@ end
             addr.near @a0, k_cr
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_ENTER then
                 a0 = 95
@@ -840,7 +840,7 @@ end
             addr.near @a0, k_lf
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_ENTER then
                 a0 = 96
@@ -851,7 +851,7 @@ end
             addr.near @a0, k_tab
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_TAB then
                 a0 = 97
@@ -862,7 +862,7 @@ end
             addr.near @a0, k_bs7f
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_BS then
                 a0 = 98
@@ -871,7 +871,7 @@ end
             addr.near @a0, k_bs08
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             if t0 ~= term.KEY_BS then
                 a0 = 99
@@ -882,7 +882,7 @@ end
             addr.near @a0, k_ctrlc
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             t1:32 = mem32[kev + term.KeyEvent.code]
             if t0 ~= term.KEY_CTRL then
@@ -898,7 +898,7 @@ end
             addr.near @a0, k_ascii
             a1 = 1
             a2 = kev
-            invoke term.term_parse_key
+            invoke term.parse_key
             t0:32 = mem32[kev + term.KeyEvent.kind]
             t1:32 = mem32[kev + term.KeyEvent.code]
             if t0 ~= term.KEY_CHAR then

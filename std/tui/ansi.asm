@@ -7,13 +7,13 @@ if_arch x86
 end
 
 // ---- Error Constants (matching -EINVAL / -ENOSPC) ----
-ANSI_EINVAL = -22
-ANSI_ENOSPC = -28
+EINVAL = -22
+ENOSPC = -28
 
 // ---- Public Contracts ----
 
-// hydro: function ansi_cursor_to(dst: *u8, cap: usize, row: u32, col: u32): isize
-contract ansi_cursor_to
+// hydro: function cursor_to(dst: *u8, cap: usize, row: u32, col: u32): isize
+contract cursor_to
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -21,8 +21,8 @@ contract ansi_cursor_to
     stack_net 0
 end
 
-// hydro: function ansi_clear_screen(dst: *u8, cap: usize): isize
-contract ansi_clear_screen
+// hydro: function clear_screen(dst: *u8, cap: usize): isize
+contract clear_screen
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -30,8 +30,8 @@ contract ansi_clear_screen
     stack_net 0
 end
 
-// hydro: function ansi_clear_line(dst: *u8, cap: usize): isize
-contract ansi_clear_line
+// hydro: function clear_line(dst: *u8, cap: usize): isize
+contract clear_line
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -39,8 +39,8 @@ contract ansi_clear_line
     stack_net 0
 end
 
-// hydro: function ansi_sgr_reset(dst: *u8, cap: usize): isize
-contract ansi_sgr_reset
+// hydro: function reset_style(dst: *u8, cap: usize): isize
+contract reset_style
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -48,8 +48,8 @@ contract ansi_sgr_reset
     stack_net 0
 end
 
-// hydro: function ansi_hide_cursor(dst: *u8, cap: usize): isize
-contract ansi_hide_cursor
+// hydro: function hide_cursor(dst: *u8, cap: usize): isize
+contract hide_cursor
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -57,8 +57,8 @@ contract ansi_hide_cursor
     stack_net 0
 end
 
-// hydro: function ansi_show_cursor(dst: *u8, cap: usize): isize
-contract ansi_show_cursor
+// hydro: function show_cursor(dst: *u8, cap: usize): isize
+contract show_cursor
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -66,8 +66,8 @@ contract ansi_show_cursor
     stack_net 0
 end
 
-// hydro: function ansi_fg_rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32): isize
-contract ansi_fg_rgb
+// hydro: function fg_rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32): isize
+contract fg_rgb
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -75,8 +75,8 @@ contract ansi_fg_rgb
     stack_net 0
 end
 
-// hydro: function ansi_bg_rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32): isize
-contract ansi_bg_rgb
+// hydro: function bg_rgb(dst: *u8, cap: usize, r: u32, g: u32, b: u32): isize
+contract bg_rgb
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -96,8 +96,8 @@ end
 region text
     align 4
 
-    // ansi_cursor_to(dst, cap, row, col) -> bytes written (ESC[<row>;<col>H) or ANSI_EINVAL/ANSI_ENOSPC
-    ansi_cursor_to:
+    // cursor_to(dst, cap, row, col) -> bytes written (ESC[<row>;<col>H) or EINVAL/ENOSPC
+    cursor_to:
         do
             let dst @ abi.arg0, cap @ abi.arg1, row @ abi.arg2, col @ abi.arg3
             let rlen @ abi.arg4, clen @ abi.arg5
@@ -105,7 +105,7 @@ region text
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
 
@@ -113,19 +113,19 @@ region text
             col:32 = col:32
             t0 = 9999
             if row == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if row >u t0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if col == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if col >u t0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
 
@@ -157,7 +157,7 @@ region text
             t0 += clen
             t0 += 4
             if cap <u t0 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
             // Save total length in cap (arg1)
@@ -227,19 +227,19 @@ region text
             ret
         end
 
-    // ansi_clear_screen(dst, cap) -> 7 (ESC[2JESC[H) or ANSI_EINVAL/ANSI_ENOSPC
-    ansi_clear_screen:
+    // clear_screen(dst, cap) -> 7 (ESC[2JESC[H) or EINVAL/ENOSPC
+    clear_screen:
         do
             let dst @ abi.arg0, cap @ abi.arg1
             let bval @ abi.t0
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if cap <u 7 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
 
@@ -262,19 +262,19 @@ region text
             ret
         end
 
-    // ansi_clear_line(dst, cap) -> 4 (ESC[2K) or ANSI_EINVAL/ANSI_ENOSPC
-    ansi_clear_line:
+    // clear_line(dst, cap) -> 4 (ESC[2K) or EINVAL/ENOSPC
+    clear_line:
         do
             let dst @ abi.arg0, cap @ abi.arg1
             let bval @ abi.t0
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if cap <u 4 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
 
@@ -291,19 +291,19 @@ region text
             ret
         end
 
-    // ansi_sgr_reset(dst, cap) -> 4 (ESC[0m) or ANSI_EINVAL/ANSI_ENOSPC
-    ansi_sgr_reset:
+    // reset_style(dst, cap) -> 4 (ESC[0m) or EINVAL/ENOSPC
+    reset_style:
         do
             let dst @ abi.arg0, cap @ abi.arg1
             let bval @ abi.t0
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if cap <u 4 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
 
@@ -320,19 +320,19 @@ region text
             ret
         end
 
-    // ansi_hide_cursor(dst, cap) -> 6 (ESC[?25l) or ANSI_EINVAL/ANSI_ENOSPC
-    ansi_hide_cursor:
+    // hide_cursor(dst, cap) -> 6 (ESC[?25l) or EINVAL/ENOSPC
+    hide_cursor:
         do
             let dst @ abi.arg0, cap @ abi.arg1
             let bval @ abi.t0
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if cap <u 6 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
 
@@ -353,19 +353,19 @@ region text
             ret
         end
 
-    // ansi_show_cursor(dst, cap) -> 6 (ESC[?25h) or ANSI_EINVAL/ANSI_ENOSPC
-    ansi_show_cursor:
+    // show_cursor(dst, cap) -> 6 (ESC[?25h) or EINVAL/ENOSPC
+    show_cursor:
         do
             let dst @ abi.arg0, cap @ abi.arg1
             let bval @ abi.t0
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if cap <u 6 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
 
@@ -386,16 +386,16 @@ region text
             ret
         end
 
-    // ansi_fg_rgb(dst, cap, r, g, b) -> bytes written (ESC[38;2;<r>;<g>;<b>m) or error
-    ansi_fg_rgb:
+    // fg_rgb(dst, cap, r, g, b) -> bytes written (ESC[38;2;<r>;<g>;<b>m) or error
+    fg_rgb:
         do
             let code @ abi.arg5
             code = 51
             tail_invoke _ansi_rgb_common
         end
 
-    // ansi_bg_rgb(dst, cap, r, g, b) -> bytes written (ESC[48;2;<r>;<g>;<b>m) or error
-    ansi_bg_rgb:
+    // bg_rgb(dst, cap, r, g, b) -> bytes written (ESC[48;2;<r>;<g>;<b>m) or error
+    bg_rgb:
         do
             let code @ abi.arg5
             code = 52
@@ -411,7 +411,7 @@ region text
             let result @ abi.ret0
 
             if dst == 0 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
 
@@ -419,15 +419,15 @@ region text
             g:32 = g:32
             b:32 = b:32
             if r >u 255 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if g >u 255 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
             if b >u 255 then
-                result = ANSI_EINVAL
+                result = EINVAL
                 ret
             end
 
@@ -453,7 +453,7 @@ region text
             end
 
             if cap <u t0 then
-                result = ANSI_ENOSPC
+                result = ENOSPC
                 ret
             end
             cap = t0

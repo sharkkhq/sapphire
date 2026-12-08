@@ -212,7 +212,7 @@ end
             a1 = 32
             a2 = 1
             a3 = 1
-            invoke ansi.ansi_cursor_to
+            invoke ansi.cursor_to
             if r0 ~= 6 then
                 a0 = 1
                 invoke fail_exit
@@ -234,7 +234,7 @@ end
             a1 = 9
             a2 = 42
             a3 = 137
-            invoke ansi.ansi_cursor_to
+            invoke ansi.cursor_to
             if r0 ~= 9 then
                 a0 = 3
                 invoke fail_exit
@@ -264,7 +264,7 @@ end
             a1 = 12
             a2 = 9999
             a3 = 9999
-            invoke ansi.ansi_cursor_to
+            invoke ansi.cursor_to
             if r0 ~= 12 then
                 a0 = 6
                 invoke fail_exit
@@ -278,7 +278,7 @@ end
                 invoke fail_exit
             end
 
-            // ---- Test 4: cap-1 returns ANSI_ENOSPC (-28) with canary untouched ----
+            // ---- Test 4: cap-1 returns ENOSPC (-28) with canary untouched ----
             a0 = buf
             a1 = 32
             invoke fill_canary
@@ -286,8 +286,8 @@ end
             a1 = 8
             a2 = 42
             a3 = 137
-            invoke ansi.ansi_cursor_to
-            t0 = ansi.ANSI_ENOSPC
+            invoke ansi.cursor_to
+            t0 = ansi.ENOSPC
             if r0 ~= t0 then
                 a0 = 8
                 invoke fail_exit
@@ -300,13 +300,13 @@ end
                 invoke fail_exit
             end
 
-            // ---- Test 5: row=0 -> ANSI_EINVAL (-22), canary untouched ----
+            // ---- Test 5: row=0 -> EINVAL (-22), canary untouched ----
             a0 = buf
             a1 = 32
             a2 = 0
             a3 = 1
-            invoke ansi.ansi_cursor_to
-            t0 = ansi.ANSI_EINVAL
+            invoke ansi.cursor_to
+            t0 = ansi.EINVAL
             if r0 ~= t0 then
                 a0 = 10
                 invoke fail_exit
@@ -319,13 +319,13 @@ end
                 invoke fail_exit
             end
 
-            // ---- Test 6: col=10000 -> ANSI_EINVAL (-22), canary untouched ----
+            // ---- Test 6: col=10000 -> EINVAL (-22), canary untouched ----
             a0 = buf
             a1 = 32
             a2 = 1
             a3 = 10000
-            invoke ansi.ansi_cursor_to
-            t0 = ansi.ANSI_EINVAL
+            invoke ansi.cursor_to
+            t0 = ansi.EINVAL
             if r0 ~= t0 then
                 a0 = 12
                 invoke fail_exit
@@ -347,7 +347,7 @@ end
             a2 = 0
             a3 = 128
             a4 = 255
-            invoke ansi.ansi_fg_rgb
+            invoke ansi.fg_rgb
             if r0 ~= 17 then
                 a0 = 14
                 invoke fail_exit
@@ -360,7 +360,7 @@ end
                 a0 = 15
                 invoke fail_exit
             end
-            // cap-1 (16) -> ANSI_ENOSPC, canary untouched
+            // cap-1 (16) -> ENOSPC, canary untouched
             a0 = buf
             a1 = 32
             invoke fill_canary
@@ -369,8 +369,8 @@ end
             a2 = 0
             a3 = 128
             a4 = 255
-            invoke ansi.ansi_fg_rgb
-            t0 = ansi.ANSI_ENOSPC
+            invoke ansi.fg_rgb
+            t0 = ansi.ENOSPC
             if r0 ~= t0 then
                 a0 = 16
                 invoke fail_exit
@@ -382,14 +382,14 @@ end
                 a0 = 17
                 invoke fail_exit
             end
-            // r=256 -> ANSI_EINVAL
+            // r=256 -> EINVAL
             a0 = buf
             a1 = 32
             a2 = 256
             a3 = 0
             a4 = 0
-            invoke ansi.ansi_fg_rgb
-            t0 = ansi.ANSI_EINVAL
+            invoke ansi.fg_rgb
+            t0 = ansi.EINVAL
             if r0 ~= t0 then
                 a0 = 18
                 invoke fail_exit
@@ -404,7 +404,7 @@ end
             a2 = 255
             a3 = 0
             a4 = 42
-            invoke ansi.ansi_bg_rgb
+            invoke ansi.bg_rgb
             if r0 ~= 16 then
                 a0 = 19
                 invoke fail_exit
@@ -424,8 +424,8 @@ end
             invoke fill_canary
             a0 = buf
             a1 = 6
-            invoke ansi.ansi_clear_screen
-            t0 = ansi.ANSI_ENOSPC
+            invoke ansi.clear_screen
+            t0 = ansi.ENOSPC
             if r0 ~= t0 then
                 a0 = 21
                 invoke fail_exit
@@ -439,7 +439,7 @@ end
             end
             a0 = buf
             a1 = 7
-            invoke ansi.ansi_clear_screen
+            invoke ansi.clear_screen
             if r0 ~= 7 then
                 a0 = 23
                 invoke fail_exit
@@ -456,7 +456,7 @@ end
             // ---- Test 10: clear_line (4B) ----
             a0 = buf
             a1 = 4
-            invoke ansi.ansi_clear_line
+            invoke ansi.clear_line
             if r0 ~= 4 then
                 a0 = 25
                 invoke fail_exit
@@ -473,7 +473,7 @@ end
             // ---- Test 11: sgr_reset (4B) ----
             a0 = buf
             a1 = 4
-            invoke ansi.ansi_sgr_reset
+            invoke ansi.reset_style
             if r0 ~= 4 then
                 a0 = 27
                 invoke fail_exit
@@ -490,7 +490,7 @@ end
             // ---- Test 12: hide_cursor (6B) ----
             a0 = buf
             a1 = 6
-            invoke ansi.ansi_hide_cursor
+            invoke ansi.hide_cursor
             if r0 ~= 6 then
                 a0 = 29
                 invoke fail_exit
@@ -507,7 +507,7 @@ end
             // ---- Test 13: show_cursor (6B) ----
             a0 = buf
             a1 = 6
-            invoke ansi.ansi_show_cursor
+            invoke ansi.show_cursor
             if r0 ~= 6 then
                 a0 = 31
                 invoke fail_exit

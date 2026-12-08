@@ -77,8 +77,8 @@ assert KeyEvent._pad     == 12
 
 // ---- Public Contracts ----
 
-// hydro: function term_init(g: *TermGrid, front: *TermCell, back: *TermCell, w: u32, h: u32): bool
-contract term_init
+// hydro: function init(g: *TermGrid, front: *TermCell, back: *TermCell, w: u32, h: u32): bool
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -86,32 +86,32 @@ contract term_init
     stack_net 0
 end
 
-// hydro: function term_clear(g: *TermGrid, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
-contract term_clear
+// hydro: function clear(g: *TermGrid, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
+contract clear
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     clobbers  abi.arg0, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
-// C-ABI 7-arg routine: term_set_cell(g: *TermGrid, col: u32, row: u32, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
-contract term_set_cell
+// C-ABI 7-arg routine: set_cell(g: *TermGrid, col: u32, row: u32, ch: u32, fg_rgb: u32, bg_rgb: u32, attrs: u32)
+contract set_cell
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     clobbers  abi.arg1, abi.arg2, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
-// C-ABI 8-arg routine: term_draw_str(g: *TermGrid, col: u32, row: u32, s: *const u8, len: usize, fg_rgb: u32, bg_rgb: u32, attrs: u32)
-contract term_draw_str
+// C-ABI 8-arg routine: draw_string(g: *TermGrid, col: u32, row: u32, s: *const u8, len: usize, fg_rgb: u32, bg_rgb: u32, attrs: u32)
+contract draw_string
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 48
     stack_net 0
 end
 
-// hydro: function term_render_diff(g: *TermGrid, out: *u8, cap: usize): isize
-contract term_render_diff
+// hydro: function render_diff(g: *TermGrid, out: *u8, cap: usize): isize
+contract render_diff
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -119,8 +119,8 @@ contract term_render_diff
     stack_net 0
 end
 
-// hydro: function term_parse_key(buf: *const u8, len: usize, ev: *KeyEvent): bool
-contract term_parse_key
+// hydro: function parse_key(buf: *const u8, len: usize, ev: *KeyEvent): bool
+contract parse_key
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -131,8 +131,8 @@ end
 region text
     align 4
 
-    // term_init(g: arg0, front: arg1, back: arg2, w: arg3, h: arg4) -> bool (1=ok, 0=err)
-    term_init:
+    // init(g: arg0, front: arg1, back: arg2, w: arg3, h: arg4) -> bool (1=ok, 0=err)
+    init:
         do
             let g @ abi.arg0, front @ abi.arg1, back @ abi.arg2
             let w @ abi.arg3, h @ abi.arg4
@@ -207,8 +207,8 @@ region text
             ret
         end
 
-    // term_clear(g: arg0, ch: arg1, fg_rgb: arg2, bg_rgb: arg3, attrs: arg4)
-    term_clear:
+    // clear(g: arg0, ch: arg1, fg_rgb: arg2, bg_rgb: arg3, attrs: arg4)
+    clear:
         do
             let g @ abi.arg0, glyph @ abi.arg1, fg @ abi.arg2, bg @ abi.arg3, attrs @ abi.arg4
             let ptr @ abi.arg5
@@ -237,8 +237,8 @@ region text
             ret
         end
 
-    // term_set_cell(g: arg0, col: arg1, row: arg2, ch: arg3, fg_rgb: arg4, bg_rgb: arg5, attrs: arg6)
-    term_set_cell:
+    // set_cell(g: arg0, col: arg1, row: arg2, ch: arg3, fg_rgb: arg4, bg_rgb: arg5, attrs: arg6)
+    set_cell:
         do
             let g @ abi.arg0, col @ abi.arg1, row @ abi.arg2
             let glyph @ abi.arg3, fg @ abi.arg4, bg @ abi.arg5
@@ -285,8 +285,8 @@ region text
             ret
         end
 
-    // term_draw_str(g: arg0, col: arg1, row: arg2, s: arg3, len: arg4, fg_rgb: arg5, bg_rgb: arg6, attrs: arg7)
-    term_draw_str:
+    // draw_string(g: arg0, col: arg1, row: arg2, s: arg3, len: arg4, fg_rgb: arg5, bg_rgb: arg6, attrs: arg7)
+    draw_string:
         do
             let g @ abi.arg0, col @ abi.arg1, row @ abi.arg2
             let s @ abi.arg3, len @ abi.arg4, fg @ abi.arg5
@@ -355,8 +355,8 @@ region text
             ret
         end
 
-    // term_render_diff(g: arg0, out: arg1, cap: arg2) -> bytes written or TERM_EINVAL / TERM_ENOSPC
-    term_render_diff:
+    // render_diff(g: arg0, out: arg1, cap: arg2) -> bytes written or TERM_EINVAL / TERM_ENOSPC
+    render_diff:
         do
             let g_in @ abi.arg0, out_in @ abi.arg1, cap_in @ abi.arg2
             let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -452,7 +452,7 @@ region text
                                     a2 += 1
                                     a3 = col
                                     a3 += 1
-                                    invoke ansi.ansi_cursor_to
+                                    invoke ansi.cursor_to
                                     if r0 <s 0 then
                                         mem64[stack + frame.err_code] = r0
                                         break
@@ -517,7 +517,7 @@ region text
                                     // Emit SGR reset first
                                     a0 = out_ptr
                                     a1 = rem_cap
-                                    invoke ansi.ansi_sgr_reset
+                                    invoke ansi.reset_style
                                     if r0 <s 0 then
                                         mem64[stack + frame.err_code] = r0
                                         break
@@ -566,7 +566,7 @@ region text
                                         a3 &= 255
                                         a4 = t0
                                         a4 &= 255
-                                        invoke ansi.ansi_fg_rgb
+                                        invoke ansi.fg_rgb
                                         if r0 <s 0 then
                                             mem64[stack + frame.err_code] = r0
                                             break
@@ -591,7 +591,7 @@ region text
                                         a3 &= 255
                                         a4 = t0
                                         a4 &= 255
-                                        invoke ansi.ansi_bg_rgb
+                                        invoke ansi.bg_rgb
                                         if r0 <s 0 then
                                             mem64[stack + frame.err_code] = r0
                                             break
@@ -651,7 +651,7 @@ region text
                             if t0 ~= 0 then
                                 a0 = out_ptr
                                 a1 = rem_cap
-                                invoke ansi.ansi_sgr_reset
+                                invoke ansi.reset_style
                                 if r0 <s 0 then
                                     mem64[stack + frame.err_code] = r0
                                 else
@@ -681,8 +681,8 @@ region text
             ret
         end
 
-    // term_parse_key(buf: arg0, len: arg1, ev: arg2) -> bool (1=event parsed, 0=none)
-    term_parse_key:
+    // parse_key(buf: arg0, len: arg1, ev: arg2) -> bool (1=event parsed, 0=none)
+    parse_key:
         do
             let buf @ abi.arg0, len @ abi.arg1, ev @ abi.arg2
             let byte0 @ abi.arg3, byte1 @ abi.arg4, byte2 @ abi.arg5
