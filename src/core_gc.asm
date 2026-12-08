@@ -67,7 +67,7 @@ contract chunk_falls_through
 end
 contract partition_stream
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 320
     stack_net 0
 end
@@ -79,22 +79,22 @@ contract mark_chunk
 end
 contract mark_sym
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract walk_expr
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract scan_stmt_refs
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract seed_root_asserts
     inputs    abi.arg0, abi.arg1, abi.arg2, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract assert_owner_stmt
@@ -106,17 +106,17 @@ contract assert_owner_stmt
 end
 contract scan_chunk_asserts
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract run_gc
     inputs    state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract compact_stream
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 320
     stack_net 0
 end
@@ -130,7 +130,7 @@ end
 contract remap_asserts
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 128
     stack_net 0
 end

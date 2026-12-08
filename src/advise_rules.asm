@@ -12,7 +12,7 @@ AO_SIZE2 = 2 * a64_enc.AO_SIZE
 contract check_branch_to_next
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -20,7 +20,7 @@ end
 contract check_redundant_move
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -28,7 +28,7 @@ end
 contract check_multiply_add
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -44,7 +44,7 @@ end
 contract a64_can_single_mov_imm
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 192
     stack_net 0
 end
@@ -52,7 +52,7 @@ end
 contract check_repeat_zero_test
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -60,7 +60,7 @@ end
 contract check_flag_source
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -68,7 +68,7 @@ end
 contract check_direct_match_dispatch
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -76,28 +76,28 @@ end
 contract check_zero_branch
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 576
     stack_net 0
 end
 contract check_x86_proven_rules
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 576
     stack_net 0
 end
 contract check_address_arithmetic
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 576
     stack_net 0
 end
 contract check_constant_materialization
     inputs    abi.arg0, state
     outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 640
     stack_net 0
 end

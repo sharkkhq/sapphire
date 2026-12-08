@@ -89,7 +89,7 @@ AI_SIZE = 392
 contract parse_insn
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 768
     stack_net 0
 end
@@ -97,28 +97,28 @@ end
 contract parse_reg
     inputs    abi.arg0
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 64
     stack_net 0
 end
 contract is_reg
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
 contract parse_cond
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
 contract parse_mod
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
@@ -139,21 +139,21 @@ end
 contract parse_sysreg
     inputs    abi.arg0
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 128
     stack_net 0
 end
 contract parse_barrier
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
 contract parse_prfop
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
@@ -188,21 +188,21 @@ end
 contract decode_bitmask
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 64
     stack_net 0
 end
 contract is_cond_mnem
     inputs    abi.arg0
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
 contract parse_mem
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -251,73 +251,73 @@ end
 contract enc_mov_imm
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
 contract enc_branch_rel
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_add_sub
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_sys_misc
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_branch_adr
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_mov
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_addsub_logic
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_shift_dp
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_cond_sel
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_ldst_pair_excl
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract enc_ldst_single
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract encode_stmt
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 

@@ -148,7 +148,7 @@ contract push_sym
 end
 contract out_align
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 160
     stack_net 0
 end
@@ -162,7 +162,7 @@ end
 contract write_object
     inputs    state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 640
     stack_net 0
 end

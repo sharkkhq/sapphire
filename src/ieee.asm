@@ -58,21 +58,21 @@ contract bi_mul_add
 end
 contract bi_mul_pow10
     inputs    abi.arg0, abi.arg1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 32
     stack_net 0
 end
 contract pack_ratio
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 64
     stack_net 0
 end
 contract parse_float_bits
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 688
     stack_net 0
 end
@@ -92,7 +92,7 @@ contract encode_fp_imm8
 end
 contract out_fp_imm8
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 128
     stack_net 0
 end

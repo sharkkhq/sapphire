@@ -57,7 +57,7 @@ end
 contract gpu_lookup_const
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 64
     stack_net 0
 end
@@ -128,35 +128,35 @@ end
 
 contract err_pin_unmapped
     inputs    abi.arg0, abi.arg1, abi.arg2, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 
 contract err_pin_unmapped_for
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 768
     stack_net 0
 end
 
 contract err_pin_reserved
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 
 contract err_pin_reserved_for
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 544
     stack_net 0
 end
 
 contract err_pin_alias_conflict
     inputs    abi.arg0, abi.arg1, abi.arg2, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
@@ -164,26 +164,26 @@ end
 contract parse_contract_reg_list
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
 contract parse_contract_decl
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
 contract parse_dll_import
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 2048
     stack_net 0
 end
 
 contract parse_pin_decl
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 1024
     stack_net 0
 end
@@ -191,7 +191,7 @@ end
 contract parse_contract_reg_num
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.arg1, abi.arg2
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 96
     stack_net 0
 end
@@ -2744,12 +2744,12 @@ parse_pin_decl:
                 goto .ppd_err_bad_name
             end
             a0 = pname
-            invoke ext.ext_is_syntax_word
+            invoke ext.is_syntax_word
             if r0 ~= 0 then
                 goto .ppd_err_bad_name
             end
             a0 = pname
-            invoke ext.ext_is_any_arch_reg
+            invoke ext.is_any_arch_reg
             if r0 ~= 0 then
                 goto .ppd_err_bad_name
             end

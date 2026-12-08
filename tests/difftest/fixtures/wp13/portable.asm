@@ -16,11 +16,11 @@ include once "src/expr.asm" as expr
 include once "src/ext.asm" as ext
 include once "tests/difftest/fixtures/wp13/wrappers.asm" as wrap
 
-ext_is_syntax_word    = ext.ext_is_syntax_word
-ext_is_portable_role  = ext.ext_is_portable_role
-ext_compound_to_binop = ext.ext_compound_to_binop
-ext_mem_width         = ext.ext_mem_width
-ext_extend_kind       = ext.ext_extend_kind
+ext_is_syntax_word    = ext.is_syntax_word
+ext_is_portable_role  = ext.is_portable_role
+ext_compound_to_binop = ext.compound_to_binop
+ext_mem_width         = ext.mem_width
+ext_extend_kind       = ext.extend_kind
 w_buf_app             = wrap.w_buf_app
 w_fmt_phys_reg        = wrap.w_fmt_phys_reg
 w_phys_reg_name       = wrap.w_phys_reg_name

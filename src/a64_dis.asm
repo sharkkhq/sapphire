@@ -2,7 +2,7 @@
 
 contract out_reg
     inputs    abi.arg0, abi.arg1, abi.arg2, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 112
     stack_net 0
 end
@@ -34,34 +34,34 @@ end
 contract disasm_sys_br
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 352
     stack_net 0
 end
 contract disasm_dp_imm
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 352
     stack_net 0
 end
 contract disasm_dp_reg
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 320
     stack_net 0
 end
 contract disasm_ldst
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 352
     stack_net 0
 end
 contract out_sysreg
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 128
     stack_net 0
 end
@@ -81,13 +81,13 @@ end
 
 contract disasm_one
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 1024
     stack_net 0
 end
 contract disasm_buffer
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 1152
     stack_net 0
 end

@@ -1252,7 +1252,7 @@ host_main:
                 t0:32 = mem32[a0]
                 movi @t1:32, 0x31584547
                 if t0:32 == t1:32 then
-                    invoke gex_emit.disasm_gex
+                    invoke gex_emit.disassemble
                     if r0 == 0 then
                         a0 = 2
                         addr.near @a1, msg_bad_gex

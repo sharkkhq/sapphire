@@ -22,7 +22,12 @@ contract record_match_case
 end
 contract we_emit_one_stmt
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+contract emit_stmt
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 align 4
@@ -34,6 +39,7 @@ next_match_id:
     end
 record_match_case:
 we_emit_one_stmt:
+emit_stmt:
     do
         ret
     end

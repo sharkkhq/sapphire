@@ -254,17 +254,17 @@ EAA_SIZE       = 96
 contract sh_eval_const
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.arg1, abi.arg2
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract parse_decl
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract emit_as
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
@@ -341,14 +341,14 @@ end
 contract sh_push_op
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 208
     stack_net 0
 end
 
 contract sh_push_alias
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 192
     stack_net 0
 end
@@ -356,7 +356,7 @@ end
 contract lower_target
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0, abi.arg1, abi.arg2
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 3072
     stack_net 0
 end

@@ -58,34 +58,34 @@ end
 contract gex_classify_reg
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
 
-contract prepare_gex_stmts
+contract prepare_stmts
     inputs    state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
 contract record_pic_reloc
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
-contract finalize_gex_image
+contract finalize_image
     inputs    state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
-contract disasm_gex
+contract disassemble
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
@@ -250,8 +250,8 @@ gex_classify_reg:
 .kn_bss:      byte "bss", 0
 
 align 4
-// prepare_gex_stmts() -> r0=1 ok / 0 fail
-prepare_gex_stmts:
+// prepare_stmts() -> r0=1 ok / 0 fail
+prepare_stmts:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -630,8 +630,8 @@ record_pic_reloc:
 .m_rel0_cap: byte "GEX1 exceeded maximum 65536 REL0 relocations", 0
 
 align 4
-// finalize_gex_image()
-finalize_gex_image:
+// finalize_image()
+finalize_image:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1168,8 +1168,8 @@ finalize_gex_image:
 .m_gex_ent_rx: byte "GEX1 '_start' entry label must reside inside a SEG_RX executable segment", 0
 
 align 4
-// disasm_gex(a0=buf, a1=len) -> r0=1 ok / 0 malformed GEX1
-disasm_gex:
+// disassemble(a0=buf, a1=len) -> r0=1 ok / 0 malformed GEX1
+disassemble:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1

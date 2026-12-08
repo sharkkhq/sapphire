@@ -17,14 +17,14 @@ end
 contract parse_escape
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
 contract lex_source
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 832
     stack_net 0
 end
@@ -411,31 +411,32 @@ lex_source:
             if a1 <s slen then
                 a2 = mem8[src + a1]
                 if a2:32 == '=' then
-                    if a0:32 == '+' then
+                    match a0
+                    when '+' then
                         a0 = kyogre.TOK_PLUSEQ
                         pos += 2
                         goto .emit_tok_simple
-                    elseif a0:32 == '-' then
+                    when '-' then
                         a0 = kyogre.TOK_MINUSEQ
                         pos += 2
                         goto .emit_tok_simple
-                    elseif a0:32 == '*' then
+                    when '*' then
                         a0 = kyogre.TOK_STAREQ
                         pos += 2
                         goto .emit_tok_simple
-                    elseif a0:32 == '&' then
+                    when '&' then
                         a0 = kyogre.TOK_AMPEQ
                         pos += 2
                         goto .emit_tok_simple
-                    elseif a0:32 == '|' then
+                    when '|' then
                         a0 = kyogre.TOK_PIPEEQ
                         pos += 2
                         goto .emit_tok_simple
-                    elseif a0:32 == '^' then
+                    when '^' then
                         a0 = kyogre.TOK_CARETEQ
                         pos += 2
                         goto .emit_tok_simple
-                    elseif a0:32 == ':' then
+                    when ':' then
                         a0 = kyogre.TOK_COLONEQ
                         pos += 2
                         goto .emit_tok_simple
@@ -444,45 +445,46 @@ lex_source:
             end
 
         .chk_punct:
-            if a0:32 == '$' then
+            match a0
+            when '$' then
                 a0 = kyogre.TOK_DOLLAR
-            elseif a0:32 == ':' then
+            when ':' then
                 a0 = kyogre.TOK_COLON
-            elseif a0:32 == ',' then
+            when ',' then
                 a0 = kyogre.TOK_COMMA
-            elseif a0:32 == '[' then
+            when '[' then
                 a0 = kyogre.TOK_LBRACKET
-            elseif a0:32 == ']' then
+            when ']' then
                 a0 = kyogre.TOK_RBRACKET
-            elseif a0:32 == '(' then
+            when '(' then
                 a0 = kyogre.TOK_LPAREN
-            elseif a0:32 == ')' then
+            when ')' then
                 a0 = kyogre.TOK_RPAREN
-            elseif a0:32 == '+' then
+            when '+' then
                 a0 = kyogre.TOK_PLUS
-            elseif a0:32 == '-' then
+            when '-' then
                 a0 = kyogre.TOK_MINUS
-            elseif a0:32 == '*' then
+            when '*' then
                 a0 = kyogre.TOK_STAR
-            elseif a0:32 == '~' then
+            when '~' then
                 a0 = kyogre.TOK_TILDE
-            elseif a0:32 == '&' then
+            when '&' then
                 a0 = kyogre.TOK_AMP
-            elseif a0:32 == '^' then
+            when '^' then
                 a0 = kyogre.TOK_CARET
-            elseif a0:32 == '|' then
+            when '|' then
                 a0 = kyogre.TOK_PIPE
-            elseif a0:32 == '=' then
+            when '=' then
                 a0 = kyogre.TOK_EQ
-            elseif a0:32 == '#' then
+            when '#' then
                 a0 = kyogre.TOK_HASH
-            elseif a0:32 == '!' then
+            when '!' then
                 a0 = kyogre.TOK_BANG
-            elseif a0:32 == '@' then
+            when '@' then
                 a0 = kyogre.TOK_AT
-            elseif a0:32 == '{' then
+            when '{' then
                 a0 = kyogre.TOK_LBRACE
-            elseif a0:32 == '}' then
+            when '}' then
                 a0 = kyogre.TOK_RBRACE
             else
                 goto .bad_char

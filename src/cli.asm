@@ -83,21 +83,21 @@ end
 contract apply_asm_val_opt
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 contract apply_extra_val_opt
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 contract parse_verb_args
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 640
     stack_net 0
 end
@@ -152,7 +152,7 @@ end
 contract lookup_opt
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 80
     stack_net 0
 end
@@ -493,7 +493,8 @@ apply_asm_val_opt:
             oid = a0
             val = a1
             cfg = a2
-            if oid == OPT_TARGET then
+            match oid
+            when OPT_TARGET then
                 t0 = mem64[cfg + CFG_VERB]
                 if t0 == VERB_CHECK then
                     a0 = val
@@ -511,7 +512,7 @@ apply_asm_val_opt:
                 else
                     r0 = PARSE_OK
                 end
-            elseif oid == OPT_GPU then
+            when OPT_GPU then
                 a0 = val
                 invoke parse_gpu
                 if r0 == 0 then
@@ -522,7 +523,7 @@ apply_asm_val_opt:
                 else
                     r0 = PARSE_OK
                 end
-            elseif oid == OPT_EMIT then
+            when OPT_EMIT then
                 a0 = val
                 addr.near @a1, str_emit_bin
                 invoke sys.streq
@@ -554,14 +555,14 @@ apply_asm_val_opt:
                         end
                     end
                 end
-            elseif oid == OPT_STD then
+            when OPT_STD then
                 mem64[state + kyogre.ST_STD_DIR] = val
                 r0 = PARSE_OK
-            elseif oid == OPT_INCLUDE then
+            when OPT_INCLUDE then
                 a0 = val
                 invoke core_decl.add_inc_dir
                 r0 = PARSE_OK
-            elseif oid == OPT_DEFINE then
+            when OPT_DEFINE then
                 a0 = val
                 invoke core_decl.add_cli_define
                 if r0 == 0 then
@@ -592,19 +593,20 @@ apply_extra_val_opt:
             oid = a0
             val = a1
             cfg = a2
-            if oid == OPT_DEFOGGER then
+            match oid
+            when OPT_DEFOGGER then
                 mem64[state + kyogre.ST_DEFOGGER_PATH] = val
                 r0 = PARSE_OK
-            elseif oid == OPT_MAP then
+            when OPT_MAP then
                 mem64[state + kyogre.ST_MAP_PATH] = val
                 r0 = PARSE_OK
-            elseif oid == OPT_LIST then
+            when OPT_LIST then
                 mem64[state + kyogre.ST_LIST_PATH] = val
                 r0 = PARSE_OK
-            elseif oid == OPT_DEPS then
+            when OPT_DEPS then
                 mem64[state + kyogre.ST_DEP_PATH] = val
                 r0 = PARSE_OK
-            elseif oid == OPT_REMAP then
+            when OPT_REMAP then
                 a0 = val
                 invoke debug_info.add_path_prefix_map
                 if r0 == 0 then
@@ -615,11 +617,11 @@ apply_extra_val_opt:
                 else
                     r0 = PARSE_OK
                 end
-            elseif oid == OPT_HIDE then
+            when OPT_HIDE then
                 a0 = val
                 invoke add_adv_hide
                 r0 = PARSE_OK
-            elseif oid == OPT_FORMAT then
+            when OPT_FORMAT then
                 a0 = val
                 addr.near @a1, str_fmt_listing
                 invoke sys.streq
@@ -642,7 +644,7 @@ apply_extra_val_opt:
                         r0 = PARSE_ERR
                     end
                 end
-            elseif oid == OPT_BITS then
+            when OPT_BITS then
                 a0 = val
                 invoke sys.parse_u64
                 if r1 == 0 then
@@ -650,30 +652,19 @@ apply_extra_val_opt:
                     addr.near @a1, msg_bad_bits
                     invoke sys.write_cstr
                     r0 = PARSE_ERR
-                elseif r0 ~= 16 then
-                    if r0 ~= 32 then
-                        if r0 ~= 64 then
-                            a0 = 2
-                            addr.near @a1, msg_bad_bits
-                            invoke sys.write_cstr
-                            r0 = PARSE_ERR
-                        else
-                            mem64[state + kyogre.ST_DIS_BITS] = r0
-                            t0 = 1
-                            mem64[cfg + CFG_BITS_EXP] = t0
-                            r0 = PARSE_OK
-                        end
-                    else
+                else
+                    match r0
+                    when 16, 32, 64 then
                         mem64[state + kyogre.ST_DIS_BITS] = r0
                         t0 = 1
                         mem64[cfg + CFG_BITS_EXP] = t0
                         r0 = PARSE_OK
+                    else
+                        a0 = 2
+                        addr.near @a1, msg_bad_bits
+                        invoke sys.write_cstr
+                        r0 = PARSE_ERR
                     end
-                else
-                    mem64[state + kyogre.ST_DIS_BITS] = r0
-                    t0 = 1
-                    mem64[cfg + CFG_BITS_EXP] = t0
-                    r0 = PARSE_OK
                 end
             else
                 // OPT_ORG
@@ -713,21 +704,22 @@ parse_verb_args:
             mem64[cfg + CFG_VERB] = vbit
             mem64[stack + frame.after_dd] = t0
 
-            if vbit == VERB_DISASM then
+            match vbit
+            when VERB_DISASM then
                 t0 = 64
                 mem64[state + kyogre.ST_DIS_BITS] = t0
                 t0 = 0
                 mem64[state + kyogre.ST_DIS_SRC] = t0
                 mem64[state + kyogre.ST_ORG] = t0
-            elseif vbit == VERB_CHECK then
+            when VERB_CHECK then
                 t0 = 1
                 mem64[state + kyogre.ST_COLLECT_ADV] = t0
                 t0 = kyogre.ADVF_STRICT
                 mem64[state + kyogre.ST_ADV_FLAGS] = t0
-            elseif vbit == VERB_ADVISE then
+            when VERB_ADVISE then
                 t0 = 1
                 mem64[state + kyogre.ST_COLLECT_ADV] = t0
-            elseif vbit == VERB_EXPAND then
+            when VERB_EXPAND then
                 t0 = 1
                 mem64[state + kyogre.ST_SHOW_EXPAND] = t0
             end
@@ -769,21 +761,22 @@ parse_verb_args:
                         goto .pva_ret
                     end
                     if r0 <s OPT_FIRST_VAL then
-                        if r0 == OPT_PRUNE then
+                        match r0
+                        when OPT_PRUNE then
                             t0 = 1
                             mem64[state + kyogre.ST_GC_ENABLED] = t0
-                        elseif r0 == OPT_NO_PRUNE then
+                        when OPT_NO_PRUNE then
                             t0 = 0
                             mem64[state + kyogre.ST_GC_ENABLED] = t0
-                        elseif r0 == OPT_CONTRACTS then
+                        when OPT_CONTRACTS then
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_CONTRACTS
                             mem64[state + kyogre.ST_ADV_FLAGS] = t0
-                        elseif r0 == OPT_EXPLAIN then
+                        when OPT_EXPLAIN then
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_EXPLAIN
                             mem64[state + kyogre.ST_ADV_FLAGS] = t0
-                        elseif r0 == OPT_NO_SIMD then
+                        when OPT_NO_SIMD then
                             t0 = mem64[state + kyogre.ST_ADV_FLAGS]
                             t0 |= kyogre.ADVF_NO_SIMD
                             mem64[state + kyogre.ST_ADV_FLAGS] = t0

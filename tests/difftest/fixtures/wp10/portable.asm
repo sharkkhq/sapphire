@@ -30,7 +30,7 @@ write_depfile        = core_emit.write_depfile
 out_origin           = core_emit.out_origin
 out_src_line         = w_out_src_line
 out_pad_to           = core_emit.out_pad_to
-we_emit_one_stmt     = core_emit.we_emit_one_stmt
+we_emit_one_stmt     = core_emit.emit_stmt
 write_expand_stdout  = core_emit.write_expand_stdout
 write_list_file      = core_emit.write_list_file
 

@@ -21,13 +21,13 @@ RMC_SIZE    = 56
 contract apply_exports
     inputs    state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 contract validate_match_cases
     inputs    state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
@@ -41,14 +41,14 @@ end
 
 contract record_match_case
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
 
 contract out_cpu_features
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
@@ -56,14 +56,14 @@ end
 contract write_map_file
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 1024
     stack_net 0
 end
 
 contract out_dep_escaped
     inputs    abi.arg0, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
@@ -71,28 +71,28 @@ end
 contract write_depfile
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 
 contract out_origin
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
 
 contract out_src_line
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 512
     stack_net 0
 end
 
 contract out_pad_to
     inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    clobbers  abi.volatile_gp, flags
     stack_max 256
     stack_net 0
 end
@@ -100,35 +100,35 @@ end
 contract assemble_file
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract layout_and_emit_obj
     inputs    state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract we_emit_one_stmt
+contract emit_stmt
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract write_expand_to
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract write_expand_stdout
     inputs    state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 contract write_list_file
     inputs    abi.arg0, state
     outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
+    clobbers  abi.volatile_gp, flags
     stack_net 0
 end
 
@@ -224,7 +224,7 @@ assemble_file:
             end
 
             if t0 == kyogre.FMT_GEX then
-                invoke gex_emit.prepare_gex_stmts
+                invoke gex_emit.prepare_stmts
                 if r0 == 0 then
                     goto .fail
                 end
@@ -802,7 +802,7 @@ assemble_file:
             if t0 == 0 then
                 t0 = mem64[state + kyogre.ST_OUT_FMT]
                 if t0 == kyogre.FMT_GEX then
-                    invoke gex_emit.finalize_gex_image
+                    invoke gex_emit.finalize_image
                 end
             end
             r0 = 0
@@ -3061,8 +3061,8 @@ out_pad_to:
     end
 
 align 4
-// we_emit_one_stmt(arg0=Stmt*, arg1=data_buf, arg2=data_len, arg3=base_org)
-we_emit_one_stmt:
+// emit_stmt(arg0=Stmt*, arg1=data_buf, arg2=data_len, arg3=base_org)
+emit_stmt:
     do
         let a0 @ abi.arg0
         let a1 @ abi.arg1
@@ -3246,7 +3246,7 @@ write_expand_to:
             a1 = mem64[stack + frame.bin_copy]
             a2 = mem64[stack + frame.bin_len]
             a3 = mem64[state + kyogre.ST_ORG]
-            invoke we_emit_one_stmt
+            invoke emit_stmt
             p2 += 1
             goto .we_lp
 
@@ -3284,7 +3284,7 @@ write_expand_to:
             a1 = mem64[t1 + kyogre.RG_DATA_BUF]
             a2 = mem64[t1 + kyogre.RG_DATA_LEN]
             a3 = 0
-            invoke we_emit_one_stmt
+            invoke emit_stmt
             p4 += 1
             goto .we_rslp
         .we_rnx:

@@ -14,7 +14,7 @@ include once "tests/difftest/fixtures/wp_contracts/wp13_stub_dbg.asm" as debug_i
 include once "tests/difftest/fixtures/wp_contracts/wp13_stub_frames.asm" as frames
 include once "src/expr.asm" as expr
 include once "tests/difftest/ref/ext_a64.asm" as ext
-include once "tests/difftest/fixtures/wp13/wrappers.asm" as wrap
+include once "tests/difftest/fixtures/wp13/wrappers_ref.asm" as wrap
 
 ext_is_syntax_word    = ext.ext_is_syntax_word
 ext_is_portable_role  = ext.ext_is_portable_role

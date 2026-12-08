@@ -9,7 +9,7 @@ else
 end
 
 if_abi darwin_a64
-    import "std/abi/macho64.asm" as mo
+    import "std/macho64_exe.asm" as mo_exe
     import "std/abi/darwin.asm" as dsys
 else
     import "std/abi/elf64.asm" as elf
@@ -21,60 +21,7 @@ pin state @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 if_abi darwin_a64
 // ---- Mach-O 64-bit ARM64 Executable Header ----
 ehdr:
-    dword mo.MH_MAGIC_64
-    dword mo.CPU_TYPE_ARM64
-    dword mo.CPU_SUBTYPE_ARM64_ALL
-    dword mo.MH_EXECUTE
-    dword 8                     // ncmds
-    dword mach_cmds_end - mach_cmds_start
-    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE
-    dword 0
-
-mach_cmds_start:
-    // 1. LC_SEGMENT_64 __PAGEZERO (72 bytes)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
-    qword 0, mo.PAGEZERO_SIZE, 0, 0
-    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
-
-    // 2. LC_SEGMENT_64 __TEXT + __text section (152 bytes)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR, kyogre.file_end - ehdr, 0, kyogre.file_end - ehdr
-    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
-    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (_start - ehdr), kyogre.file_end - _start
-    dword _start - ehdr, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
-
-    // 3. LC_SEGMENT_64 __LINKEDIT (72 bytes; codesign appends LC_CODE_SIGNATURE here)
-    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
-    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
-    qword mo.TEXT_VMADDR + (kyogre.file_end - ehdr), mo.ARM64_PAGE_SIZE, kyogre.file_end - ehdr, 0
-    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
-
-    // 4. LC_LOAD_DYLINKER (32 bytes)
-    dword mo.LC_LOAD_DYLINKER, 32, 12
-    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
-
-    // 5. LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib (56 bytes)
-    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f0000, 0x00010000
-    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
-
-    // 6. LC_BUILD_VERSION (24 bytes, macOS 14.0)
-    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
-    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
-
-    // 7. LC_UUID (24 bytes, deterministic for fixed-point byte identity)
-    dword mo.LC_UUID, mo.UUID_CMD_SIZE
-    dword 0x676f796b, 0x61346572, 0x61643436, 0x6e697772
-
-    // 8. LC_MAIN (24 bytes)
-    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
-    qword _start - ehdr, 0
-
-mach_cmds_end:
-    fill 64, 0                  // headerpad room for codesign LC_CODE_SIGNATURE
+    emit mo_exe.hdr_minimal(entry=_start, base=ehdr, text_end=kyogre.file_end, file_end=kyogre.file_end, uuid0=0x676f796b, uuid1=0x61346572, uuid2=0x61643436, uuid3=0x6e697772)
 else
 // ---- ELF64 Header ----
 ehdr:
@@ -236,7 +183,7 @@ elseif_arch x86
 
     // Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
     xor edi, edi
-    mov rsi, kyogre.ARENA_SIZE
+    mov esi, kyogre.ARENA_SIZE
     mov edx, 3
     mov r10d, 0x22              // arg3 is r10 on Linux x86-64 syscall
     mov r8, -1
@@ -250,16 +197,16 @@ elseif_arch x86
     mov r15, rax                // advise:ignore pin-clobber
     lea rdx, [rax + kyogre.ST_SIZE]
     mov qword [r15 + kyogre.ST_ARENA_CUR], rdx
-    mov rdx, kyogre.ARENA_SIZE
+    mov edx, kyogre.ARENA_SIZE
     add rdx, rax
     mov qword [r15 + kyogre.ST_ARENA_END], rdx
     mov qword [r15 + kyogre.ST_EVAL_REGION], -1
 
     // Allocate output buffer and tmp buffer
-    mov rdi, kyogre.OUT_CAP
+    mov edi, kyogre.OUT_CAP
     call sys.alloc
     mov qword [r15 + kyogre.ST_OUT_BUF], rax
-    mov rax, kyogre.OUT_CAP
+    mov eax, kyogre.OUT_CAP
     mov qword [r15 + kyogre.ST_OUT_CAP], rax
     mov edi, 4096
     call sys.alloc

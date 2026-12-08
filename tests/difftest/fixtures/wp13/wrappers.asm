@@ -12,11 +12,11 @@ w_buf_app:
             endp += a1
             str2 = a3
             a1 = endp
-            invoke ext.ext_buf_app
+            invoke ext.buf_app
             a0 := r0
             a1 = endp
             a2 = str2
-            invoke ext.ext_buf_app
+            invoke ext.buf_app
             r0 -= dst
         end
         ret
@@ -33,13 +33,13 @@ w_fmt_phys_reg:
             mem64[state + kyogre.ST_ARCH] = a1
             a0 = a2
             addr_stack @a1, frame.buf
-            invoke ext.ext_fmt_phys_reg
+            invoke ext.fmt_phys_reg
             res = r0
             a0 = dst
             a1 = dst
             a1 += 15
             a2 = res
-            invoke ext.ext_buf_app
+            invoke ext.buf_app
             r0 -= dst
         end
         ret
@@ -56,20 +56,20 @@ w_phys_reg_name:
             mem64[state + kyogre.ST_ARCH] = a1
             a0 = a2
             a1 = a3
-            invoke ext.ext_phys_reg_name
+            invoke ext.phys_reg_name
             res = r0
             a0 = dst
             a1 = dst
             a1 += 15
             a2 = res
-            invoke ext.ext_buf_app
+            invoke ext.buf_app
             r0 -= dst
         end
         ret
     end
 
 // w_scopes_loops(out_u64x6) -> 0
-// Exercises ext_push_scope, ext_pop_scope, ext_push_loop, ext_pop_loop and records state snapshots.
+// Exercises push_scope, pop_scope, push_loop, pop_loop and records state snapshots.
 w_scopes_loops:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -90,41 +90,41 @@ w_scopes_loops:
             t0 = 3
             mem64[ctx + ext.EC_ALIAS_LEN] = t0
             a0 = ctx
-            invoke ext.ext_push_scope
+            invoke ext.push_scope
             t0 = 7
             mem64[ctx + ext.EC_ALIAS_LEN] = t0
             a0 = ctx
-            invoke ext.ext_push_scope
+            invoke ext.push_scope
             t0 = 11
             mem64[ctx + ext.EC_ALIAS_LEN] = t0
             t0 = mem64[ctx + ext.EC_MARK_LEN]
             mem64[out] = t0
             a0 = ctx
-            invoke ext.ext_pop_scope
+            invoke ext.pop_scope
             t0 = mem64[ctx + ext.EC_ALIAS_LEN]
             mem64[out + 8] = t0
             a0 = ctx
-            invoke ext.ext_pop_scope
+            invoke ext.pop_scope
             t0 = mem64[ctx + ext.EC_ALIAS_LEN]
             mem64[out + 16] = t0
             // Extra pop on empty mark stack is a safe no-op
             a0 = ctx
-            invoke ext.ext_pop_scope
+            invoke ext.pop_scope
             t0 = mem64[ctx + ext.EC_MARK_LEN]
             mem64[out + 24] = t0
 
             a0 = ctx
             a1 = 101
             a2 = 202
-            invoke ext.ext_push_loop
+            invoke ext.push_loop
             a0 = ctx
             a1 = 303
             a2 = 404
-            invoke ext.ext_push_loop
+            invoke ext.push_loop
             t0 = mem64[ctx + ext.EC_LOOP_LEN]
             mem64[out + 32] = t0
             a0 = ctx
-            invoke ext.ext_pop_loop
+            invoke ext.pop_loop
             t0 = mem64[ctx + ext.EC_LOOP_LEN]
             mem64[out + 40] = t0
             r0 = 0
