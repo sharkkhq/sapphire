@@ -19,7 +19,7 @@ assert lwin.LinuxWindow.SIZE == 16496
 assert wl.LinuxInput.SIZE == 288
 EOF
 
-for target in aapcs64 sysv_x64 aarch64 x86; do
+for target in aapcs64 sysv_x64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
     sz=$(wc -c < "$TMP/imp_${target}.bin")
     if [ "$sz" -ne 0 ]; then
@@ -27,49 +27,39 @@ for target in aapcs64 sysv_x64 aarch64 x86; do
         exit 1
     fi
 done
-echo "PASS: Import-only emits 0 bytes and layout asserts pass on aapcs64, sysv_x64, aarch64, x86."
+echo "PASS: Import-only emits 0 bytes and layout asserts pass on aapcs64, sysv_x64."
 
-echo "=== Stage 2: 4-Target Contract Verification (sysv_x64, aapcs64, x86, aarch64) ==="
+echo "=== Stage 2: Dual-Arch Contract Verification (sysv_x64, aapcs64) ==="
 cat > "$TMP/check_lwin.asm" <<'EOF'
 org 0x400000
 
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
-if_arch x86_64
-import "std/os/x11.asm" as x11
-elseif_arch aarch64
 import "std/os/x11.asm" as x11c
-end
 import "std/os/linux_window.asm" as lwin
 
 emit mem.text
 emit linux.text
 emit linux.ipc
 emit wayland.text
-if_arch x86_64
-emit x11.text
-elseif_arch aarch64
 emit x11c.text
-end
 emit lwin.text
 EOF
 
-for grp in "sysv_x64,aapcs64" "x86,aarch64"; do
-    OUT=$("$KY" check --target "$grp" --contracts "$TMP/check_lwin.asm" 2>&1)
-    if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        printf '%s\n' "$OUT"
-        echo "FAIL: kyogre check had VIOLATED or UNPROVEN on $grp"
-        exit 1
-    fi
-    SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
-    if [ "$SUMMARY_OK" -ne 2 ]; then
-        printf '%s\n' "$OUT"
-        echo "FAIL: expected 0 violated, 0 unproven, 0 findings on BOTH targets in $grp"
-        exit 1
-    fi
-done
-echo "PASS: All contracts PROVEN (0 violated, 0 unproven, 0 findings) on sysv_x64, aapcs64, x86, aarch64."
+OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/check_lwin.asm" 2>&1)
+if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: kyogre check had VIOLATED or UNPROVEN on sysv_x64,aapcs64"
+    exit 1
+fi
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
+if [ "$SUMMARY_OK" -ne 2 ]; then
+    printf '%s\n' "$OUT"
+    echo "FAIL: expected 0 violated, 0 unproven, 0 findings on BOTH targets in sysv_x64,aapcs64"
+    exit 1
+fi
+echo "PASS: All contracts PROVEN (0 violated, 0 unproven, 0 findings) on sysv_x64, aapcs64."
 
 echo "=== Stage 3: Build Dual-Arch Freestanding Protocol Test Binaries ==="
 cat > "$TMP/lwin_proto_test.asm" <<'EOF'
@@ -81,11 +71,7 @@ import "std/abi/wayland.asm" as wl
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
-if_arch x86_64
-import "std/os/x11.asm" as x11
-elseif_arch aarch64
 import "std/os/x11.asm" as x11c
-end
 import "std/os/linux_window.asm" as lwin
 
 ehdr:
@@ -95,11 +81,7 @@ emit mem.text
 emit linux.text
 emit linux.ipc
 emit wayland.text
-if_arch x86_64
-emit x11.text
-elseif_arch aarch64
 emit x11c.text
-end
 emit lwin.text
 
 s_wl_title:   byte "TestWL", 0
@@ -661,7 +643,7 @@ test_xauth:
     lea rsi, [rel s_disp99]
     mov edx, 2
     lea rcx, [rel g_cookie]
-    call x11.load_xauth
+    call x11c.load_xauth
     cmp rax, 16
     jne .xa_bad
     lea rdi, [rel g_cookie]

@@ -2577,7 +2577,7 @@ import "std/os/linux_window.asm" as lwin
 assert wl.LinuxInput.SIZE == 288
 assert lwin.LinuxWindow.SIZE == 16496
 EOF
-"$SELFHOST" build --target x86 "$TMP/lwin_zero.asm" -o "$TMP/lwin_zero.bin"
+"$SELFHOST" build --target sysv_x64 "$TMP/lwin_zero.asm" -o "$TMP/lwin_zero.bin"
 test "$(wc -c < "$TMP/lwin_zero.bin")" -eq 0
 echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm zero-byte import verified"
 
@@ -2638,12 +2638,12 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
 fi
 
 echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 HUD, Triple-Buffered DMA-BUF)"
-"$SELFHOST" advise --target x86 --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
+"$SELFHOST" advise --target sysv_x64 --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
 VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
 test "$VBENCH_PROV" -ge 160
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_bench_win.asm)"
-"$SELFHOST" build --target x86 examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
+test -z "$("$SELFHOST" advise --target sysv_x64 examples/gpu/amd_bench_win.asm)"
+"$SELFHOST" build --target sysv_x64 examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_bench_win_sh" | grep -q 'RWE'
     readelf -l "$TMP/amd_bench_win_sh" | grep -q 'R E'
@@ -2661,12 +2661,12 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
 fi
 
 echo "==> 28. GPU-Driven Indirect Rendering (Compute Transforms, 6-Plane Frustum Culling, PKT3_DRAW_INDEX_INDIRECT)"
-"$SELFHOST" advise --target x86 --contracts examples/gpu/amd_gpu_driven.asm > "$TMP/amd_gdrv_ct.txt"
+"$SELFHOST" advise --target sysv_x64 --contracts examples/gpu/amd_gpu_driven.asm > "$TMP/amd_gdrv_ct.txt"
 GDRV_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_gdrv_ct.txt")
 test "$GDRV_PROV" -ge 158
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_gdrv_ct.txt"
-test -z "$("$SELFHOST" advise --target x86 examples/gpu/amd_gpu_driven.asm)"
-"$SELFHOST" build --target x86 examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"
+test -z "$("$SELFHOST" advise --target sysv_x64 examples/gpu/amd_gpu_driven.asm)"
+"$SELFHOST" build --target sysv_x64 examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_gpu_driven_sh" | grep -q 'RWE'
     readelf -l "$TMP/amd_gpu_driven_sh" | grep -q 'R E'
