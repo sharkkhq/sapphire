@@ -584,6 +584,103 @@ emit_kyogre_type:
         ret
     end
 
+// emit_hydro_type(type_id: arg0) -> emits canonical Hydro type spelling (*T, *const T, [N]T, i32, bool, etc.)
+contract emit_hydro_type
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+align 4
+emit_hydro_type:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_tid @ abi.s0, s_td @ abi.s1, s_kind @ abi.s2, s_sz @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_tid := a0
+            invoke type_ptr
+            s_td := r0
+            s_kind = mem32[s_td + defs.TypeDesc.kind]
+            s_sz = mem32[s_td + defs.TypeDesc.size]
+            if s_kind == defs.TY_BOOL then
+                addr.near @a0, s_hty_bool
+                invoke sys.out_cstr
+            elseif s_kind == defs.TY_PTR then
+                a0 = 42 // '*'
+                invoke sys.out_ch
+                a0 = mem32[s_td + defs.TypeDesc.elem]
+                invoke emit_hydro_type
+            elseif s_kind == defs.TY_CONST_PTR then
+                addr.near @a0, s_hty_cptr
+                invoke sys.out_cstr
+                a0 = mem32[s_td + defs.TypeDesc.elem]
+                invoke emit_hydro_type
+            elseif s_kind == defs.TY_ARRAY then
+                a0 = 91 // '['
+                invoke sys.out_ch
+                a0 = mem32[s_td + defs.TypeDesc.count]
+                invoke sys.out_u64
+                a0 = 93 // ']'
+                invoke sys.out_ch
+                a0 = mem32[s_td + defs.TypeDesc.elem]
+                invoke emit_hydro_type
+            elseif s_kind == defs.TY_STRUCT then
+                goto .named_ty
+            elseif s_kind == defs.TY_ENUM then
+            .named_ty:
+                a0 = mem32[s_td + defs.TypeDesc.sym_id]
+                invoke sym_ptr
+                s_sz := r0
+                a0 = mem32[s_sz + defs.Sym.slot]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    a1 = mem64[r0 + defs.Sym.name_len]
+                    a0 = mem64[r0 + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                    a0 = 46 // '.'
+                    invoke sys.out_ch
+                end
+                a1 = mem64[s_sz + defs.Sym.name_len]
+                a0 = mem64[s_sz + defs.Sym.name_ptr]
+                invoke sys.out_bytes
+            elseif s_kind == defs.TY_FLOAT then
+                if s_sz == 4 then
+                    addr.near @a0, s_hty_f32
+                else
+                    addr.near @a0, s_hty_f64
+                end
+                invoke sys.out_cstr
+            elseif s_kind == defs.TY_INT then
+                if s_tid == defs.TY_ID_ISIZE then
+                    addr.near @a0, s_hty_isize
+                elseif s_sz == 1 then
+                    addr.near @a0, s_hty_i8
+                elseif s_sz == 2 then
+                    addr.near @a0, s_hty_i16
+                elseif s_sz == 4 then
+                    addr.near @a0, s_hty_i32
+                else
+                    addr.near @a0, s_hty_i64
+                end
+                invoke sys.out_cstr
+            else
+                if s_tid == defs.TY_ID_USIZE then
+                    addr.near @a0, s_hty_usize
+                elseif s_sz == 1 then
+                    addr.near @a0, s_ty_u8
+                elseif s_sz == 2 then
+                    addr.near @a0, s_ty_u16
+                elseif s_sz == 4 then
+                    addr.near @a0, s_ty_u32
+                else
+                    addr.near @a0, s_ty_u64
+                end
+                invoke sys.out_cstr
+            end
+        end
+        ret
+    end
+
 contract get_const_shift
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
@@ -2463,8 +2560,22 @@ emit_sym_name:
             elseif kind == defs.SYMK_METHOD then
                 a0 = mem32[s_sym + defs.Sym.slot]
                 invoke sym_ptr
-                a1 = mem64[r0 + defs.Sym.name_len]
-                a0 = mem64[r0 + defs.Sym.name_ptr]
+                // If owner type is imported (owner.slot == mod_sym_id != 0), prefix `<alias>.`
+                kind := r0
+                a0 = mem32[kind + defs.Sym.slot]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    a1 = mem64[r0 + defs.Sym.name_len]
+                    a0 = mem64[r0 + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                    a0 = 46 // '.'
+                    invoke sys.out_ch
+                    a0 = mem32[s_sym + defs.Sym.slot]
+                    invoke sym_ptr
+                    kind := r0
+                end
+                a1 = mem64[kind + defs.Sym.name_len]
+                a0 = mem64[kind + defs.Sym.name_ptr]
                 invoke sys.out_bytes
                 addr.near @a0, s_dunder
                 invoke sys.out_cstr
@@ -4888,13 +4999,86 @@ align 4
 emit_func_contract:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let s_sym @ abi.s0, s_i @ abi.s1, s_n @ abi.s2
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+        let s_sym @ abi.s0, s_i @ abi.s1, s_n @ abi.s2, s_np @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
             invoke node_ptr
-            s_i = mem32[r0 + defs.AstNode.d]
+            s_np := r0
+            s_i = mem32[s_np + defs.AstNode.d]
             a0 := s_i
             invoke sym_ptr
             s_sym := r0
+
+            // Auto-emit `// hydro: function <name_or_Type.method>(...)[: ret]` for exported functions
+            a0 = mem32[s_np + defs.AstNode.flags]
+            a0 &= defs.NFLG_EXPORT
+            if a0 ~= 0 then
+                addr.near @a0, s_hydro_fn_pfx
+                invoke sys.out_cstr
+                a0 = mem32[s_sym + defs.Sym.kind]
+                if a0 == defs.SYMK_METHOD then
+                    a0 = mem32[s_sym + defs.Sym.slot]
+                    invoke sym_ptr
+                    a1 = mem64[r0 + defs.Sym.name_len]
+                    a0 = mem64[r0 + defs.Sym.name_ptr]
+                    invoke sys.out_bytes
+                    a0 = 46 // '.'
+                    invoke sys.out_ch
+                end
+                a1 = mem64[s_sym + defs.Sym.name_len]
+                a0 = mem64[s_sym + defs.Sym.name_ptr]
+                invoke sys.out_bytes
+                a0 = 40 // '('
+                invoke sys.out_ch
+
+                // Params
+                s_n = mem32[s_np + defs.AstNode.a]
+                s_i = 0
+                while s_n ~= 0 do
+                    if s_i ~= 0 then
+                        addr.near @a0, s_comma_sp
+                        invoke sys.out_cstr
+                    end
+                    a0 := s_n
+                    invoke node_ptr
+                    s_n := r0
+                    a1 = mem64[s_n + defs.AstNode.len]
+                    a0 = mem64[s_n + defs.AstNode.ptr]
+                    invoke sys.out_bytes
+                    addr.near @a0, s_colon_sp
+                    invoke sys.out_cstr
+                    a0 = mem32[s_n + defs.AstNode.type_id]
+                    invoke emit_hydro_type
+                    s_n = mem32[s_n + defs.AstNode.next]
+                    s_i = 1
+                end
+                a0 = 41 // ')'
+                invoke sys.out_ch
+
+                // Return type(s)
+                a0 = mem32[s_sym + defs.Sym.type_id]
+                s_n = mem32[s_sym + defs.Sym.ret2_type_id]
+                if a0 ~= defs.TY_ID_VOID then
+                    addr.near @a0, s_colon_sp
+                    invoke sys.out_cstr
+                    if s_n ~= 0 then
+                        a0 = 40 // '('
+                        invoke sys.out_ch
+                        a0 = mem32[s_sym + defs.Sym.type_id]
+                        invoke emit_hydro_type
+                        addr.near @a0, s_comma_sp
+                        invoke sys.out_cstr
+                        a0 := s_n
+                        invoke emit_hydro_type
+                        a0 = 41 // ')'
+                        invoke sys.out_ch
+                    else
+                        a0 = mem32[s_sym + defs.Sym.type_id]
+                        invoke emit_hydro_type
+                    end
+                end
+                invoke sys.out_nl
+                s_i = mem32[s_np + defs.AstNode.d]
+            end
 
             // contract <name>
             addr.near @a0, s_contract_pfx
@@ -6253,6 +6437,17 @@ emit_module:
 // ---- Read-Only String Constants ----
 
 s_header:         byte "// Generated by hydro (Tier-1 portable Kyogre assembly)", 10, 10, 0
+s_hydro_fn_pfx:   byte "// hydro: function ", 0
+s_hty_bool:       byte "bool", 0
+s_hty_cptr:       byte "*const ", 0
+s_hty_i8:         byte "i8", 0
+s_hty_i16:        byte "i16", 0
+s_hty_i32:        byte "i32", 0
+s_hty_i64:        byte "i64", 0
+s_hty_usize:      byte "usize", 0
+s_hty_isize:      byte "isize", 0
+s_hty_f32:        byte "f32", 0
+s_hty_f64:        byte "f64", 0
 s_struct_pfx:     byte "struct ", 0
 s_import_pfx:     byte "import \"", 0
 s_import_as:      byte "\" as ", 0

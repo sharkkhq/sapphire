@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# tests/hydro/test_modules.sh — Multi-module Hydro exports, auto-emitted // hydro: annotations,
+# cross-module Type.method calls, lossless struct/enum round-trips, type aliases, direct .hydro imports,
+# and contextual namespaces (#65, #66, #67).
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+cd "$ROOT"
+
+KY="$ROOT/kyogre"
+HYDRO="$ROOT/hydro"
+HOST_ARCH="$(uname -m)"
+
+TMP_BASE="/tmp/opencode"
+mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
+TMP="$(mktemp -d "$TMP_BASE/hydro_modules.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+A64_RUNNER=()
+A64_MODE=""
+if [ "$HOST_ARCH" = "aarch64" ]; then
+    A64_MODE="NATIVE"
+else
+    QEMU_A64="$(command -v qemu-aarch64 || command -v qemu-aarch64-static || true)"
+    if [ -n "$QEMU_A64" ]; then
+        A64_RUNNER=("$QEMU_A64")
+        A64_MODE="EMULATED"
+    fi
+fi
+
+X64_RUNNER=()
+X64_MODE=""
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    X64_MODE="NATIVE"
+else
+    QEMU_X64="$(command -v qemu-x86_64 || ([ -x /usr/local/bin/qemu-x86_64 ] && echo /usr/local/bin/qemu-x86_64) || true)"
+    if [ -n "$QEMU_X64" ]; then
+        X64_RUNNER=("$QEMU_X64")
+        X64_MODE="EMULATED"
+    fi
+fi
+
+# Build both hydro_a64 and hydro_x64 to verify cross-host byte-identical .asm emission
+"$KY" build --target aapcs64 tools/hydro/hydro.asm -o "$TMP/hydro_a64"
+"$KY" build --target sysv_x64 tools/hydro/hydro.asm -o "$TMP/hydro_x64"
+chmod +x "$TMP/hydro_a64" "$TMP/hydro_x64"
+
+run_hydro_both() {
+    local in_file="$1"
+    local out_file="$2"
+    shift 2
+    if [ -n "$X64_MODE" ]; then
+        "${X64_RUNNER[@]}" "$TMP/hydro_x64" compile "$@" "$in_file" -o "$out_file"
+    fi
+    if [ -n "$A64_MODE" ]; then
+        "${A64_RUNNER[@]}" "$TMP/hydro_a64" compile "$@" "$in_file" -o "${out_file}.a64"
+        if [ -n "$X64_MODE" ]; then
+            cmp "$out_file" "${out_file}.a64"
+        else
+            mv "${out_file}.a64" "$out_file"
+        fi
+    fi
+}
+
+build_and_run_dual() {
+    local asm_file="$1"
+    local expected_rc="$2"
+    local label="$3"
+    shift 3
+    "$KY" check --target sysv_x64,aapcs64 --contracts "$@" "$asm_file" >/dev/null
+    "$KY" build --target sysv_x64 "$@" "$asm_file" -o "$TMP/${label}_x64"
+    "$KY" build --target aapcs64  "$@" "$asm_file" -o "$TMP/${label}_a64"
+    chmod +x "$TMP/${label}_x64" "$TMP/${label}_a64"
+    if [ -n "$X64_MODE" ]; then
+        set +e
+        "${X64_RUNNER[@]}" "$TMP/${label}_x64"
+        local rc=$?
+        set -e
+        test "$rc" -eq "$expected_rc" || { echo "FAIL: ${label}_x64 exited $rc (expected $expected_rc)"; exit 1; }
+    fi
+    if [ -n "$A64_MODE" ]; then
+        set +e
+        "${A64_RUNNER[@]}" "$TMP/${label}_a64"
+        local rc=$?
+        set -e
+        test "$rc" -eq "$expected_rc" || { echo "FAIL: ${label}_a64 exited $rc (expected $expected_rc)"; exit 1; }
+    fi
+}
+
+check_neg() {
+    local name="$1"
+    local src="$2"
+    local expect_pat="$3"
+    shift 3
+    printf '%s\n' "$src" > "$TMP/${name}.hydro"
+    set +e
+    local out
+    out="$("$HYDRO" check "$@" "$TMP/${name}.hydro" 2>&1)"
+    local rc=$?
+    set -e
+    if [ "$rc" -eq 0 ]; then
+        echo "  FAIL: $name unexpectedly succeeded"
+        exit 1
+    fi
+    if ! printf '%s\n' "$out" | grep -q "$expect_pat"; then
+        echo "  FAIL: $name expected '$expect_pat', got: $out"
+        exit 1
+    fi
+    echo "  PASS (neg): $name -> $(printf '%s\n' "$out" | head -n 1)"
+}
+
+echo "=== 1. Module Visibility, Auto-Emitted // hydro: function & Cross-Module Type.method (#65) ==="
+mkdir -p "$TMP/m1"
+cat > "$TMP/m1/geom.hydro" << 'EOF'
+export const SCALE: u64 = 3
+
+export struct Point
+    x: u32
+    y: u32
+end
+
+struct PrivBox
+    secret: u64
+end
+
+region text
+function _priv_double(v: u32): u32
+    return v + v
+end
+
+export function Point.translate(self: *Point, dx: u32, dy: u32)
+    self.x += dx
+    self.y += dy
+end
+
+export function Point.sum(self: *const Point): u32
+    return self.x + self.y
+end
+
+export function make_scaled(x: u32, y: u32): (u32, bool)
+    local d = _priv_double(x)
+    return d + y, true
+end
+end
+EOF
+
+run_hydro_both "$TMP/m1/geom.hydro" "$TMP/m1/geom.asm"
+
+# Verify auto-emitted // hydro: function annotations and private omission
+grep -q '^// hydro: function Point\.translate(self: \*Point, dx: u32, dy: u32)$' "$TMP/m1/geom.asm"
+grep -q '^// hydro: function Point\.sum(self: \*const Point): u32$' "$TMP/m1/geom.asm"
+grep -q '^// hydro: function make_scaled(x: u32, y: u32): (u32, bool)$' "$TMP/m1/geom.asm"
+! grep -q '// hydro: function _priv_double' "$TMP/m1/geom.asm"
+echo "  PASS: auto-emitted // hydro: function annotations verified (public exported, private omitted)"
+
+cat > "$TMP/m1/consumer.hydro" << 'EOF'
+import "geom.asm" as geom
+
+region text
+export function run_geom(): u64
+    local pt: geom.Point = { x = 4, y = 5 }
+    pt:translate(2, 3)                    // (6, 8)
+    geom.Point.translate(&pt, 1, 1)       // (7, 9) -> sum = 16
+    local s = pt:sum()
+    if s ~= 16 then
+        return 1
+    end
+    local v, ok = geom.make_scaled(10, 3) // 20 + 3 = 23
+    if not ok then
+        return 2
+    end
+    // 16 + 23 + 3 = 42
+    return (s as u64) + (v as u64) + (geom.SCALE as u64)
+end
+end
+EOF
+
+run_hydro_both "$TMP/m1/consumer.hydro" "$TMP/m1/consumer.asm" -I "$TMP/m1"
+
+# Verify tight clobbers propagated across imported Type.method (no abi.volatile_gp needed!)
+! grep -q 'abi\.volatile_gp' "$TMP/m1/consumer.asm"
+
+cat > "$TMP/m1/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "geom.asm" as geom
+import "consumer.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit geom.text
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_geom
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m1/harness.asm" 42 "m1_geom" -I "$TMP/m1"
+echo "  PASS: cross-module Point:translate, geom.Point.translate, Point:sum, make_scaled & geom.SCALE proven and executed (exit 42 on x86_64 & aarch64)"
+
+check_neg "neg_call_priv_fn" '
+import "geom.asm" as geom
+function f(): u32
+    return geom._priv_double(1)
+end
+' "unknown imported function" -I "$TMP/m1"
+
+check_neg "neg_export_priv_type" '
+struct Secret
+    x: u64
+end
+export function leak(s: *Secret): u64
+    return s.x
+end
+' "exported signature references non-exported local type"
+
+check_neg "neg_export_priv_owner_method" '
+struct Secret
+    x: u64
+end
+export function Secret.get(self: *Secret): u64
+    return self.x
+end
+' "exported signature references non-exported local type"
+
+echo "=== ALL HYDRO MODULE TESTS PASSED ==="

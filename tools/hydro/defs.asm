@@ -209,6 +209,7 @@ NFLG_ZERO_REST    = 256   // record literal ends with ..0
 NFLG_METHOD       = 512   // method declaration: function Type.method(...)
 NFLG_TOP_CONST_IF = 1024  // top-level const if (b/c are decl lists)
 NFLG_USES_FP      = 2048  // module uses CPU FP ops (emit abi.farg0, abi.farg1 in clobbers)
+NFLG_EXPORT       = 4096  // module-level Hydro export visibility (function/struct/enum/const)
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -392,6 +393,7 @@ SFLG_READONLY   = 16    // read-only loop induction variable (for i in lo ..< hi
 SFLG_ADDR_TAKEN    = 32    // local had &x taken
 SFLG_HAS_CALLS     = 64    // function makes calls
 SFLG_WIDE_CLOBBERS = 128   // function may clobber beyond tight portable GP set (needs abi.volatile_gp)
+SFLG_EXPORT        = 256   // module-level exported symbol (function/method/struct/enum/const)
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.

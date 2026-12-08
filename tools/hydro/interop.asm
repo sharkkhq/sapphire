@@ -51,6 +51,13 @@ contract lookup_mod_member
     stack_net 0
 end
 
+contract lookup_mod_method_mangled
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract parse_sig_type
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0, abi.ret1
@@ -714,7 +721,7 @@ parse_sig_type:
                 goto .ret
             end
 
-            // Look up imported struct in the same .asm module first
+            // Look up imported struct/enum in the same .asm module first
             a0 = mem64[stack + frame.mod_sym]
             if a0 ~= 0 then
                 a1 := s_start
@@ -728,7 +735,71 @@ parse_sig_type:
                         r0:32 = mem32[r0 + defs.Sym.type_id]
                         r1 := s_p
                         goto .ret
+                    elseif t0 == defs.SYMK_ENUM then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                        r1 := s_p
+                        goto .ret
                     end
+                end
+            end
+
+            // Check qualified type `<alias>.<Type>` (when another module is imported in the consumer)
+            if s_p <u s_end then
+                t0 = mem8[s_p]
+                if t0 == '.' then
+                    s_p += 1
+                    a0 := s_start
+                    a1 := s_const
+                    invoke sema.lookup_sym
+                    if r0 ~= 0 then
+                        s_start := r0
+                        a0 := r0
+                        invoke sema.sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_MODULE then
+                            if s_p <u s_end then
+                                a0 = mem8[s_p]
+                                invoke is_ident_start
+                                if r0 ~= 0 then
+                                    s_const := s_p
+                                    s_p += 1
+                                    while s_p <u s_end do
+                                        a0 = mem8[s_p]
+                                        invoke is_ident_cont
+                                        if r0 == 0 then
+                                            break
+                                        end
+                                        s_p += 1
+                                    end
+                                    a0 := s_start
+                                    a1 := s_const
+                                    a2 := s_p
+                                    a2 -= s_const
+                                    invoke lookup_mod_member
+                                    if r0 ~= 0 then
+                                        a0 := r0
+                                        invoke sema.sym_ptr
+                                        t0:32 = mem32[r0 + defs.Sym.kind]
+                                        if t0 == defs.SYMK_STRUCT then
+                                            r0:32 = mem32[r0 + defs.Sym.type_id]
+                                            r1 := s_p
+                                            goto .ret
+                                        elseif t0 == defs.SYMK_ENUM then
+                                            r0:32 = mem32[r0 + defs.Sym.type_id]
+                                            r1 := s_p
+                                            goto .ret
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    a0 := s_line
+                    addr.near @a1, m_sig_unk_type
+                    invoke sys.diag_err
+                    r0 = 0
+                    r1 := s_p
+                    goto .ret
                 end
             end
 
@@ -740,6 +811,10 @@ parse_sig_type:
                 invoke sema.sym_ptr
                 t0:32 = mem32[r0 + defs.Sym.kind]
                 if t0 == defs.SYMK_STRUCT then
+                    r0:32 = mem32[r0 + defs.Sym.type_id]
+                    r1 := s_p
+                    goto .ret
+                elseif t0 == defs.SYMK_ENUM then
                     r0:32 = mem32[r0 + defs.Sym.type_id]
                     r1 := s_p
                     goto .ret
@@ -774,10 +849,12 @@ parse_hydro_line:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_p @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_ptr: u64, fn_len: u64, phead: u64, ptail: u64, pidx: u64, pn_ptr: u64, pn_len: u64, ptid: u64, ret1: u64, ret2: u64, fn_nid: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_ptr: u64, fn_len: u64, owner_sym: u64, phead: u64, ptail: u64, pidx: u64, pn_ptr: u64, pn_len: u64, ptid: u64, ret1: u64, ret2: u64, fn_nid: u64), align 16
             s_end := a1
             s_mod := a2
             s_line := a3
+            t0 = 0
+            mem64[stack + frame.owner_sym] = t0
             invoke skip_ws
             s_p := r0
 
@@ -869,7 +946,67 @@ parse_hydro_line:
             t0 -= s_tmp
             mem64[stack + frame.fn_len] = t0
 
-            // Reject duplicate symbol in this module
+            // Optional `.method` for exported methods (`// hydro: function Type.method(...)`)
+            if s_p <u s_end then
+                t1 = mem8[s_p]
+                if t1 == '.' then
+                    s_p += 1
+                    // Resolve owner Type (SYMK_STRUCT or SYMK_ENUM) in this module
+                    a0 := s_mod
+                    a1 := s_tmp
+                    a2 := t0
+                    invoke lookup_mod_member
+                    if r0 == 0 then
+                        goto .bad_sig
+                    end
+                    mem64[stack + frame.owner_sym] = r0
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t1:32 = mem32[r0 + defs.Sym.kind]
+                    if t1 ~= defs.SYMK_STRUCT then
+                        if t1 ~= defs.SYMK_ENUM then
+                            goto .bad_sig
+                        end
+                    end
+                    if s_p >=u s_end then
+                        goto .bad_sig
+                    end
+                    a0 = mem8[s_p]
+                    invoke is_ident_start
+                    if r0 == 0 then
+                        goto .bad_sig
+                    end
+                    s_tmp := s_p
+                    s_p += 1
+                    while s_p <u s_end do
+                        a0 = mem8[s_p]
+                        invoke is_ident_cont
+                        if r0 == 0 then
+                            break
+                        end
+                        s_p += 1
+                    end
+                    mem64[stack + frame.fn_ptr] = s_tmp
+                    t0 := s_p
+                    t0 -= s_tmp
+                    mem64[stack + frame.fn_len] = t0
+
+                    // Reject duplicate method on this owner type
+                    a0 = mem64[stack + frame.owner_sym]
+                    a1 := s_tmp
+                    a2 := t0
+                    invoke sema.lookup_method
+                    if r0 ~= 0 then
+                        a0 := s_line
+                        addr.near @a1, m_dup_import_sym
+                        invoke sys.diag_err
+                        goto .ret
+                    end
+                    goto .fn_name_ok
+                end
+            end
+
+            // Reject duplicate free symbol in this module
             a0 := s_mod
             a1 := s_tmp
             a2 := t0
@@ -880,6 +1017,7 @@ parse_hydro_line:
                 invoke sys.diag_err
                 goto .ret
             end
+        .fn_name_ok:
 
             // Expect '('
             a0 := s_p
@@ -1128,8 +1266,13 @@ parse_hydro_line:
                 mem64[r0 + defs.AstNode.len] = t0
             end
 
-            // Allocate SYMK_IMPORT_FUNC and prepend to module's member list
-            a0 = defs.SYMK_IMPORT_FUNC
+            // Allocate SYMK_METHOD (if owner_sym != 0) or SYMK_IMPORT_FUNC
+            t0 = mem64[stack + frame.owner_sym]
+            if t0 ~= 0 then
+                a0 = defs.SYMK_METHOD
+            else
+                a0 = defs.SYMK_IMPORT_FUNC
+            end
             a1 = INTEROP_SCOPE_CLOSED
             a2 = mem64[stack + frame.fn_ptr]
             a3 = mem64[stack + frame.fn_len]
@@ -1146,7 +1289,12 @@ parse_hydro_line:
                 t0 = defs.SFLG_EXTERN_ASM
                 t0 |= defs.SFLG_WIDE_CLOBBERS
                 mem32[r0 + defs.Sym.flags] = t0:32
-                mem32[r0 + defs.Sym.slot] = s_mod:32
+                t1 = mem64[stack + frame.owner_sym]
+                if t1 ~= 0 then
+                    mem32[r0 + defs.Sym.slot] = t1:32
+                else
+                    mem32[r0 + defs.Sym.slot] = s_mod:32
+                end
                 t0 = mem64[stack + frame.fn_nid]
                 mem32[r0 + defs.Sym.node_id] = t0:32
                 t0 = mem64[stack + frame.pidx]
@@ -1154,9 +1302,12 @@ parse_hydro_line:
                 t0 = 0
                 mem64[r0 + defs.Sym.aux] = t0
 
-                // Prepend to mod_sym.val linked list
+                // Prepend to owner_sym.val (method) or mod_sym.val (free function)
                 s_p := r0
-                a0 := s_mod
+                a0 = mem64[stack + frame.owner_sym]
+                if a0 == 0 then
+                    a0 := s_mod
+                end
                 invoke sema.sym_ptr
                 t0 = mem64[r0 + defs.Sym.val]
                 mem32[s_p + defs.Sym.next_field] = t0:32
@@ -1168,6 +1319,70 @@ parse_hydro_line:
             a0 := s_line
             addr.near @a1, m_bad_sig
             invoke sys.diag_err
+        .ret:
+        end
+        ret
+    end
+
+// lookup_mod_method_mangled(mod_sym: arg0, ptr: arg1, len: arg2) -> sym_id: ret0
+// Matches `<Owner>__<method>` against methods attached to SYMK_STRUCT/SYMK_ENUM members of mod_sym.
+lookup_mod_method_mangled:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_mod @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2, s_i @ abi.s3, s_owner @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_mod := a0
+            s_ptr := a1
+            s_len := a2
+            if s_len <u 4 then
+                r0 = 0
+                goto .ret
+            end
+            s_i = 1
+        .scan:
+            t0 := s_i
+            t0 += 2
+            if t0 >=u s_len then
+                r0 = 0
+                goto .ret
+            end
+            t0 = mem8[s_ptr + s_i]
+            if t0 == '_' then
+                t1 := s_i
+                t1 += 1
+                t0 = mem8[s_ptr + t1]
+                if t0 == '_' then
+                    a0 := s_mod
+                    a1 := s_ptr
+                    a2 := s_i
+                    invoke lookup_mod_member
+                    if r0 ~= 0 then
+                        s_owner := r0
+                        a0 := r0
+                        invoke sema.sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_STRUCT then
+                            goto .try_meth
+                        elseif t0 == defs.SYMK_ENUM then
+                        .try_meth:
+                            a0 := s_owner
+                            a1 := s_ptr
+                            a1 += s_i
+                            a1 += 2
+                            a2 := s_len
+                            a2 -= s_i
+                            a2 -= 2
+                            invoke sema.lookup_method
+                            if r0 ~= 0 then
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+            end
+            s_i += 1
+            goto .scan
         .ret:
         end
         ret
@@ -1480,6 +1695,21 @@ scan_contract_clobbers:
                         t0 |= 1
                         mem64[r0 + defs.Sym.aux] = t0
                     end
+                else
+                    a0 := s_mod
+                    a1 = mem64[stack + frame.wstart]
+                    a2 := s_p
+                    a2 -= a1
+                    invoke lookup_mod_method_mangled
+                    if r0 ~= 0 then
+                        s_p := r0
+                        a0 := s_p
+                        invoke sema.sym_ptr
+                        mem64[stack + frame.cur_sym] = s_p
+                        t0 = mem64[r0 + defs.Sym.aux]
+                        t0 |= 1
+                        mem64[r0 + defs.Sym.aux] = t0
+                    end
                 end
                 goto .line_loop
             end
@@ -1558,7 +1788,7 @@ scan_contract_clobbers:
             goto .tok_loop
 
         .finalize:
-            // Clear SFLG_WIDE_CLOBBERS on any imported func whose contracts were all tight
+            // Clear SFLG_WIDE_CLOBBERS on any imported func or method whose contracts were all tight
             a0 := s_mod
             invoke sema.sym_ptr
             s_p = mem64[r0 + defs.Sym.val]
@@ -1575,6 +1805,26 @@ scan_contract_clobbers:
                     end
                     t0 = 0
                     mem64[r0 + defs.Sym.aux] = t0
+                elseif t0 == defs.SYMK_STRUCT then
+                    goto .fin_meths
+                elseif t0 == defs.SYMK_ENUM then
+                .fin_meths:
+                    s_lend = mem64[r0 + defs.Sym.val]
+                    while s_lend ~= 0 do
+                        a0 := s_lend
+                        invoke sema.sym_ptr
+                        t0 = mem64[r0 + defs.Sym.aux]
+                        if t0 == 1 then
+                            t1:32 = mem32[r0 + defs.Sym.flags]
+                            t1 &= ~defs.SFLG_WIDE_CLOBBERS
+                            mem32[r0 + defs.Sym.flags] = t1:32
+                        end
+                        t0 = 0
+                        mem64[r0 + defs.Sym.aux] = t0
+                        s_lend:32 = mem32[r0 + defs.Sym.next_field]
+                    end
+                    a0 := s_p
+                    invoke sema.sym_ptr
                 end
                 s_p:32 = mem32[r0 + defs.Sym.next_field]
             end

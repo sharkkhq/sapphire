@@ -3536,7 +3536,7 @@ parse_top_decl:
                 goto .ret
             end
 
-            // export "c" function ...
+            // export "c" function ...  |  export function|struct|enum|const ...
             if r0 == defs.KW_EXPORT then
                 invoke advance
                 invoke cur_tok
@@ -3553,18 +3553,60 @@ parse_top_decl:
                         invoke sys.diag_err
                     end
                     invoke advance
+                    a0 = defs.KW_FUNCTION
+                    addr.near @a1, m_exp_fn
+                    invoke expect_kw
+                    a0 = defs.NFLG_EXPORT_C | defs.NFLG_EXPORT
+                    a1 := s_line
+                    invoke parse_func_decl
+                    goto .ret
+                end
+                invoke peek_kw
+                if r0 == defs.KW_FUNCTION then
+                    invoke advance
+                    a0 = defs.NFLG_EXPORT
+                    a1 := s_line
+                    invoke parse_func_decl
+                    goto .ret
+                elseif r0 == defs.KW_STRUCT then
+                    goto .exp_decl
+                elseif r0 == defs.KW_ENUM then
+                    goto .exp_decl
+                elseif r0 == defs.KW_CONST then
+                .exp_decl:
+                    invoke parse_top_decl
+                    s_nid := r0
+                    if s_nid ~= 0 then
+                        a0 := s_nid
+                        invoke node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.kind]
+                        if t0 == defs.NK_STRUCT_DECL then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
+                        elseif t0 == defs.NK_ENUM_DECL then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
+                        elseif t0 == defs.NK_CONST_DECL then
+                            t1:32 = mem32[r0 + defs.AstNode.flags]
+                            t1 |= defs.NFLG_EXPORT
+                            mem32[r0 + defs.AstNode.flags] = t1:32
+                        else
+                            a0 := s_line
+                            addr.near @a1, m_bad_export
+                            invoke sys.diag_err
+                        end
+                    end
+                    r0 := s_nid
+                    goto .ret
                 else
                     a0 := s_line
-                    addr.near @a1, m_exp_str
+                    addr.near @a1, m_bad_export
                     invoke sys.diag_err
+                    r0 = 0
+                    goto .ret
                 end
-                a0 = defs.KW_FUNCTION
-                addr.near @a1, m_exp_fn
-                invoke expect_kw
-                a0 = defs.NFLG_EXPORT_C
-                a1 := s_line
-                invoke parse_func_decl
-                goto .ret
             end
 
             // function ...

@@ -251,6 +251,11 @@ contract p2_list
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract check_type_exported
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract check_module
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -322,6 +327,7 @@ m_unk_method:   byte "unknown method", 0
 m_non_addr_recv: byte "cannot pass non-addressable value to pointer receiver method", 0
 m_rec_noty:     byte "struct literal requires known struct type", 0
 m_dup_rec_fld:  byte "duplicate field in struct literal", 0
+m_priv_export_ty: byte "exported signature references non-exported local type", 0
 m_rec_missing:  byte "missing field in struct literal (use '..0' to zero-initialize)", 0
 m_rec_redund:   byte "redundant '..0' when all struct fields are initialized", 0
 m_cfor_bound:   byte "const for iteration count exceeds maximum of 256", 0
@@ -3138,10 +3144,71 @@ check_expr:
                         goto .store
                     end
                 elseif t0 == defs.NK_FIELD then
-                    // Qualified call: alias.fn(args...)
+                    // Qualified call: alias.fn(...), Type.method(...), or alias.Type.method(...)
                     a0:32 = mem32[r0 + defs.AstNode.a]
                     invoke node_ptr
                     t0:32 = mem32[r0 + defs.AstNode.kind]
+                    if t0 == defs.NK_FIELD then
+                        // 2-level qualified method call: alias.Type.method(...)
+                        mem64[stack + frame.tmp2] = r0     // inner NK_FIELD (alias.Type)
+                        a0:32 = mem32[r0 + defs.AstNode.a]
+                        invoke node_ptr
+                        t0:32 = mem32[r0 + defs.AstNode.kind]
+                        if t0 ~= defs.NK_IDENT then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_bad_callee
+                            invoke sys.diag_err
+                            s_res = 0
+                            goto .store
+                        end
+                        a1 = mem64[r0 + defs.AstNode.len]
+                        a0 = mem64[r0 + defs.AstNode.ptr]
+                        invoke lookup_sym
+                        if r0 == 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_unk_module
+                            invoke sys.diag_err
+                            s_res = 0
+                            goto .store
+                        end
+                        s_res := r0
+                        a0 := r0
+                        invoke sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 ~= defs.SYMK_MODULE then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_bad_callee
+                            invoke sys.diag_err
+                            s_res = 0
+                            goto .store
+                        end
+                        t1 = mem64[stack + frame.tmp2]
+                        a0 := s_res
+                        a1 = mem64[t1 + defs.AstNode.ptr]
+                        a2 = mem64[t1 + defs.AstNode.len]
+                        invoke interop.lookup_mod_member
+                        if r0 == 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_unk_type
+                            invoke sys.diag_err
+                            s_res = 0
+                            goto .store
+                        end
+                        mem64[stack + frame.tmp2] = r0
+                        a0 := r0
+                        invoke sym_ptr
+                        t0:32 = mem32[r0 + defs.Sym.kind]
+                        if t0 == defs.SYMK_STRUCT then
+                            goto .qual_method
+                        elseif t0 == defs.SYMK_ENUM then
+                            goto .qual_method
+                        end
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_callee
+                        invoke sys.diag_err
+                        s_res = 0
+                        goto .store
+                    end
                     if t0 ~= defs.NK_IDENT then
                         a0 = mem64[stack + frame.line]
                         addr.near @a1, m_bad_callee
@@ -4661,6 +4728,12 @@ p1a_list:
                     invoke sym_ptr
                     mem32[r0 + defs.Sym.type_id] = s_tmp:32
                     mem32[r0 + defs.Sym.node_id] = s_cur:32
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    t0 &= defs.NFLG_EXPORT
+                    if t0 ~= 0 then
+                        t1 = defs.SFLG_EXPORT
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
                 end
                 if s_tmp ~= 0 then
                     a0 := s_tmp
@@ -4727,6 +4800,12 @@ p1a_list:
                     invoke sym_ptr
                     mem32[r0 + defs.Sym.type_id] = s_tmp:32
                     mem32[r0 + defs.Sym.node_id] = s_cur:32
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    t0 &= defs.NFLG_EXPORT
+                    if t0 ~= 0 then
+                        t1 = defs.SFLG_EXPORT
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
                 end
                 if s_tmp ~= 0 then
                     a0 := s_tmp
@@ -4756,6 +4835,12 @@ p1a_list:
                     a0 := r0
                     invoke sym_ptr
                     mem32[r0 + defs.Sym.node_id] = s_cur:32
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    t0 &= defs.NFLG_EXPORT
+                    if t0 ~= 0 then
+                        t1 = defs.SFLG_EXPORT
+                        mem32[r0 + defs.Sym.flags] = t1:32
+                    end
                 end
             elseif s_kind == defs.NK_FUNC_DECL then
                 // Methods (function Type.method) are attached to owner type in p1b_list
@@ -4788,6 +4873,11 @@ p1a_list:
                         a1 &= defs.NFLG_EXPORT_C
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXPORT_C
+                        end
+                        a1 := t0
+                        a1 &= defs.NFLG_EXPORT
+                        if a1 ~= 0 then
+                            t1 |= defs.SFLG_EXPORT
                         end
                         a1 := t0
                         a1 &= defs.NFLG_EXTERN_C
@@ -5085,6 +5175,11 @@ p1b_list:
                         a1 &= defs.NFLG_EXPORT_C
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXPORT_C
+                        end
+                        a1 := t0
+                        a1 &= defs.NFLG_EXPORT
+                        if a1 ~= 0 then
+                            t1 |= defs.SFLG_EXPORT
                         end
                         a1 := t0
                         a1 &= defs.NFLG_EXTERN_C
@@ -5418,6 +5513,49 @@ p1c_list:
                     t0 = mem64[stack + frame.fcnt]
                     mem64[r0 + defs.Sym.val] = t0
                 end
+
+                // Exported functions/methods must not expose private local structs/enums
+                t0:32 = mem32[s_np + defs.AstNode.flags]
+                t0 &= defs.NFLG_EXPORT
+                if t0 ~= 0 then
+                    a0 = mem64[stack + frame.fsize]
+                    a1:32 = mem32[s_np + defs.AstNode.line]
+                    invoke check_type_exported
+                    a0 = mem64[stack + frame.falign]
+                    a1:32 = mem32[s_np + defs.AstNode.line]
+                    invoke check_type_exported
+                    t0:32 = mem32[s_np + defs.AstNode.a]
+                    mem64[stack + frame.fcur] = t0
+                .exp_prm_chk:
+                    t0 = mem64[stack + frame.fcur]
+                    if t0 ~= 0 then
+                        a0 := t0
+                        invoke node_ptr
+                        s_tmp := r0
+                        a0:32 = mem32[s_tmp + defs.AstNode.type_id]
+                        a1:32 = mem32[s_np + defs.AstNode.line]
+                        invoke check_type_exported
+                        t0:32 = mem32[s_tmp + defs.AstNode.next]
+                        mem64[stack + frame.fcur] = t0
+                        goto .exp_prm_chk
+                    end
+                    // Exported method must belong to an exported owner type
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    t0 &= defs.NFLG_METHOD
+                    if t0 ~= 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.d]
+                        if a0 ~= 0 then
+                            invoke sym_ptr
+                            a0:32 = mem32[r0 + defs.Sym.slot]
+                            if a0 ~= 0 then
+                                invoke sym_ptr
+                                a0:32 = mem32[r0 + defs.Sym.type_id]
+                                a1:32 = mem32[s_np + defs.AstNode.line]
+                                invoke check_type_exported
+                            end
+                        end
+                    end
+                end
             end
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
@@ -5544,6 +5682,54 @@ p2_list:
 
             s_cur:32 = mem32[s_np + defs.AstNode.next]
             goto .loop
+        .ret:
+        end
+        ret
+    end
+
+// check_type_exported(tid: arg0, line: arg1): rejects local non-exported struct/enum in exported signatures
+check_type_exported:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let s_tid @ abi.s0, s_line @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_tid := a0
+            s_line := a1
+        .unwrap:
+            if s_tid == 0 then
+                goto .ret
+            end
+            a0 := s_tid
+            invoke type_ptr
+            t0:32 = mem32[r0 + defs.TypeDesc.kind]
+            if t0 == defs.TY_PTR then
+                s_tid:32 = mem32[r0 + defs.TypeDesc.elem]
+                goto .unwrap
+            elseif t0 == defs.TY_CONST_PTR then
+                s_tid:32 = mem32[r0 + defs.TypeDesc.elem]
+                goto .unwrap
+            elseif t0 == defs.TY_ARRAY then
+                s_tid:32 = mem32[r0 + defs.TypeDesc.elem]
+                goto .unwrap
+            elseif t0 == defs.TY_STRUCT then
+                goto .chk_owner
+            elseif t0 == defs.TY_ENUM then
+            .chk_owner:
+                a0:32 = mem32[r0 + defs.TypeDesc.sym_id]
+                if a0 ~= 0 then
+                    invoke sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.slot]
+                    if t0 == 0 then
+                        t0:32 = mem32[r0 + defs.Sym.flags]
+                        t0 &= defs.SFLG_EXPORT
+                        if t0 == 0 then
+                            a0 := s_line
+                            addr.near @a1, m_priv_export_ty
+                            invoke sys.diag_err
+                        end
+                    end
+                end
+            end
         .ret:
         end
         ret
