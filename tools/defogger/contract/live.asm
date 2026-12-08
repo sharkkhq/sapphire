@@ -53,8 +53,8 @@ struct LiveWork
     envp:    u64
     entry_n: u32
     pad0:    u32
-    entries: u8[ct.CT_MAX_ENTRIES * EntryBpRec.SIZE]
-    retbps:  u8[ct.CT_MAX_RET_BPS * RetBpRec.SIZE]
+    entries: u8[ct.MAX_ENTRIES * EntryBpRec.SIZE]
+    retbps:  u8[ct.MAX_RET_BPS * RetBpRec.SIZE]
     xs_lay:  u8[kapi.XstateLayout.SIZE]
     xs_buf:  u8[4096]
     code:    u8[4096]
@@ -62,35 +62,35 @@ struct LiveWork
 end
 
 if_arch x86_64
-    contract ct_live_paint_poison
+    contract paint_poison
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 208
         stack_net 0
     end
-    contract ct_live_scan_poison
+    contract scan_poison
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
         stack_max 96
         stack_net 0
     end
-    contract ct_live_add_ret_bp
+    contract add_ret_bp
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 144
         stack_net 0
     end
-    contract ct_live_del_ret_bp
+    contract del_ret_bp
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 160
         stack_net 0
     end
-    contract ct_live_run
+    contract run
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -102,11 +102,11 @@ end
 region text, align=16
 if_arch x86_64
 
-// ct_live_paint_poison(rdi=pid, rsi=entry_rsp, rdx=len_bytes) -> rax=painted_bytes
+// paint_poison(rdi=pid, rsi=entry_rsp, rdx=len_bytes) -> rax=painted_bytes
 // Fast path: single process_vm_writev(311) using up to 8 iovecs over 512B ct_poison_slab.
 // Top-down guard-page invariant: accept fast path ONLY when rax == total_bytes;
 // otherwise fall back to downward PTRACE_POKEDATA from aligned_rsp - 8.
-ct_live_paint_poison:
+paint_poison:
     push rbx
     push r12
     push r13
@@ -170,7 +170,7 @@ ct_live_paint_poison:
     mov edi, pt.PTRACE_POKEDATA
     mov esi, ebx
     mov rdx, r12
-    mov rcx, ct.CT_POISON_PATTERN
+    mov rcx, ct.POISON_PATTERN
     call psys.ptrace
     test rax, rax
     js .pp_done
@@ -190,8 +190,8 @@ ct_live_paint_poison:
     pop rbx
     ret
 
-// ct_live_scan_poison(rdi=pid, rsi=poison_base, rdx=poison_len, rcx=scratch_4096) -> (rax=used_bytes, rdx=valid)
-ct_live_scan_poison:
+// scan_poison(rdi=pid, rsi=poison_base, rdx=poison_len, rcx=scratch_4096) -> (rax=used_bytes, rdx=valid)
+scan_poison:
     push rbx
     push r12
     push r13
@@ -210,7 +210,7 @@ ct_live_scan_poison:
     jne .sp_fail
 
     xor r13d, r13d
-    mov rcx, ct.CT_POISON_PATTERN
+    mov rcx, ct.POISON_PATTERN
 .sp_lp:
     cmp r13, rbx
     jae .sp_zero
@@ -236,8 +236,8 @@ ct_live_scan_poison:
     pop rbx
     ret
 
-// ct_live_add_ret_bp(rdi=LiveWork*, rsi=ret_va) -> rax=0_ok_or_-1
-ct_live_add_ret_bp:
+// add_ret_bp(rdi=LiveWork*, rsi=ret_va) -> rax=0_ok_or_-1
+add_ret_bp:
     push rbx
     push r12
     push r13
@@ -246,7 +246,7 @@ ct_live_add_ret_bp:
 
     xor r13d, r13d
 .arb_find:
-    cmp r13d, ct.CT_MAX_RET_BPS
+    cmp r13d, ct.MAX_RET_BPS
     jae .arb_new
     imul rax, r13, RetBpRec.SIZE
     lea rcx, [rbx + LiveWork.retbps]
@@ -265,7 +265,7 @@ ct_live_add_ret_bp:
 .arb_new:
     xor r13d, r13d
 .arb_free:
-    cmp r13d, ct.CT_MAX_RET_BPS
+    cmp r13d, ct.MAX_RET_BPS
     jae .arb_err
     imul rax, r13, RetBpRec.SIZE
     lea rcx, [rbx + LiveWork.retbps]
@@ -310,8 +310,8 @@ ct_live_add_ret_bp:
     pop rbx
     ret
 
-// ct_live_del_ret_bp(rdi=LiveWork*, rsi=ret_va)
-ct_live_del_ret_bp:
+// del_ret_bp(rdi=LiveWork*, rsi=ret_va)
+del_ret_bp:
     push rbx
     push r12
     push r13
@@ -319,7 +319,7 @@ ct_live_del_ret_bp:
     mov r12, rsi                // ret_va
     xor r13d, r13d
 .drb_lp:
-    cmp r13d, ct.CT_MAX_RET_BPS
+    cmp r13d, ct.MAX_RET_BPS
     jae .drb_done
     imul rax, r13, RetBpRec.SIZE
     lea rcx, [rbx + LiveWork.retbps]
@@ -345,9 +345,9 @@ ct_live_del_ret_bp:
     pop rbx
     ret
 
-// ct_live_run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=bin_path, rcx=child_argv, r8=ContractOpts*) -> rax=0_ok_or_-1
+// run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=bin_path, rcx=child_argv, r8=ContractOpts*) -> rax=0_ok_or_-1
 // opts.work_buf must point to a caller-owned LiveWork struct.
-ct_live_run:
+run:
     push rbx
     push r12
     push r13
@@ -433,7 +433,7 @@ ct_live_run:
     cmp r14, r13
     jae .lr_loop
     mov r8, qword [rsp + 560]
-    cmp dword [r8 + LiveWork.entry_n], ct.CT_MAX_ENTRIES
+    cmp dword [r8 + LiveWork.entry_n], ct.MAX_ENTRIES
     jae .lr_loop
 
     imul r15, r14, sidecar.DFG_CONTRACT_SZ
@@ -536,7 +536,7 @@ ct_live_run:
 
     lea rdi, [rsp + 224]
     mov rsi, rsp
-    call eng.ct_user_regs_to_gp
+    call eng.user_regs_to_gp
 
     mov edi, dword [rbx + ct.ContractEngine.cur_tid]
     lea rsi, [r15 + LiveWork.xs_buf]
@@ -556,14 +556,14 @@ ct_live_run:
     mov rdi, rbx
     mov rsi, r13
     mov rdx, r14
-    call eng.ct_find_matching_act
+    call eng.find_matching_act
     test rax, rax
     js .lr_chk_unwind
     mov r15, rax                // matching act_slot
 
     mov rdi, rbx
     mov rsi, r15
-    call eng.ct_act_ptr
+    call eng.act_ptr
     push rax                    // save act*
 
     lea rdi, [rsp + 432 + 8]
@@ -594,7 +594,7 @@ ct_live_run:
     mov rsi, qword [rax + ct.ContractActivation.poison_base]
     mov rdx, qword [rax + ct.ContractActivation.poison_len]
     lea rcx, [r8 + LiveWork.psn_buf]
-    call ct_live_scan_poison
+    call scan_poison
     mov qword [rsp + 432 + 8 + eng.ExitParams.poison_used_bytes], rax
     mov dword [rsp + 432 + 8 + eng.ExitParams.poison_valid], edx
 
@@ -603,11 +603,11 @@ ct_live_run:
     mov rdi, rbx
     mov rsi, r15
     lea rdx, [rsp + 432]
-    call eng.ct_on_exit
+    call eng.on_exit
 
     mov rdi, qword [rsp + 560]
     mov rsi, r13
-    call ct_live_del_ret_bp
+    call del_ret_bp
     jmp .lr_chk_ret
 
     // 2. Check stack unwind / longjmp skipping active frames
@@ -615,7 +615,7 @@ ct_live_run:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r13
-    call eng.ct_on_unwind
+    call eng.on_unwind
 
     // 3. Check contracted symbol entry
 .lr_chk_entry:
@@ -671,7 +671,7 @@ ct_live_run:
 .lr_call_en:
     mov rdi, rbx
     lea rsi, [rsp + 352]
-    call eng.ct_on_entry
+    call eng.on_entry
     test rax, rax
     js .lr_loop
     push rax                    // [rsp] = act_slot
@@ -710,26 +710,26 @@ ct_live_run:
     mov rdi, rbx
     lea rdx, [r8 + LiveWork.code]
     mov r8, r13                 // base_va
-    call eng.ct_check_code_tier
+    call eng.check_code_tier
 
 .lr_en_psn:
     mov rcx, qword [rbx + ct.ContractEngine.poison_bytes]
     test rcx, rcx
     jz .lr_en_retbp
     mov rax, qword [r15 + EntryBpRec.contract_ptr]
-    test dword [rax + sidecar.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
+    test dword [rax + sidecar.CT_FLAGS], ct.F_HAS_STACK_MAX
     jz .lr_en_retbp
 
     mov edi, dword [rbx + ct.ContractEngine.cur_tid]
     mov rsi, r14
     mov rdx, rcx
-    call ct_live_paint_poison
+    call paint_poison
     test rax, rax
     jz .lr_en_retbp
     push rax                    // painted_bytes
     mov rdi, rbx
     mov rsi, qword [rsp + 8]    // act_slot
-    call eng.ct_act_ptr
+    call eng.act_ptr
     pop rdx                     // painted_bytes
     mov rcx, r14
     and rcx, -8
@@ -742,7 +742,7 @@ ct_live_run:
     pop rax                     // discard act_slot
     mov rdi, qword [rsp + 560]
     mov rsi, qword [rsp + 512]  // ret_addr
-    call ct_live_add_ret_bp
+    call add_ret_bp
     jmp .lr_loop
 
 .lr_sig_stop:
@@ -750,7 +750,7 @@ ct_live_run:
     mov rdi, rbx
     xor esi, esi
     mov rdx, qword [r15 + LiveWork.ctx + kapi.TargetCtx.last_rip]
-    call eng.ct_finalize
+    call eng.finalize
     lea rdi, [r15 + LiveWork.ctx]
     call ptc.kill_target
     xor eax, eax
@@ -761,7 +761,7 @@ ct_live_run:
     mov rdi, rbx
     xor esi, esi
     mov rdx, qword [r15 + LiveWork.ctx + kapi.TargetCtx.last_rip]
-    call eng.ct_finalize
+    call eng.finalize
     xor eax, eax
     jmp .lr_done
 
@@ -770,7 +770,7 @@ ct_live_run:
     mov rdi, rbx
     mov esi, 1
     mov rdx, qword [r15 + LiveWork.ctx + kapi.TargetCtx.last_rip]
-    call eng.ct_finalize
+    call eng.finalize
     xor eax, eax
     jmp .lr_done
 
@@ -789,14 +789,14 @@ ct_live_run:
 // (kept in text region because consumers emit live.text without live.rodata)
 align 16
 ct_poison_slab:
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
-    qword ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN, ct.CT_POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
+    qword ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN, ct.POISON_PATTERN
 
 end
 end

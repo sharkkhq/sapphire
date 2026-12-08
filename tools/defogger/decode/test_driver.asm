@@ -94,49 +94,49 @@ _start:
     call linux.exit
 
 .mode_amd_all:
-    mov edi, khd.KHD_VENDOR_AMD
-    mov esi, khd.KHD_GEN_AMD_GFX103
-    mov edx, dec.PM4_VIEW_ALL
+    mov edi, khd.VENDOR_AMD
+    mov esi, khd.GEN_AMD_GFX103
+    mov edx, dec.VIEW_ALL
     jmp .decode_stdin
 .mode_amd_sym:
-    mov edi, khd.KHD_VENDOR_AMD
-    mov esi, khd.KHD_GEN_AMD_GFX103
-    mov edx, dec.PM4_VIEW_SYMBOLIC
+    mov edi, khd.VENDOR_AMD
+    mov esi, khd.GEN_AMD_GFX103
+    mov edx, dec.VIEW_SYMBOLIC
     jmp .decode_stdin
 .mode_amd_bits:
-    mov edi, khd.KHD_VENDOR_AMD
-    mov esi, khd.KHD_GEN_AMD_GFX103
-    mov edx, dec.PM4_VIEW_BITFIELD
+    mov edi, khd.VENDOR_AMD
+    mov esi, khd.GEN_AMD_GFX103
+    mov edx, dec.VIEW_BITFIELD
     jmp .decode_stdin
 .mode_amd_raw:
-    mov edi, khd.KHD_VENDOR_AMD
-    mov esi, khd.KHD_GEN_AMD_GFX103
-    mov edx, dec.PM4_VIEW_RAW
+    mov edi, khd.VENDOR_AMD
+    mov esi, khd.GEN_AMD_GFX103
+    mov edx, dec.VIEW_RAW
     jmp .decode_stdin
 .mode_amd_gfx11:
-    mov edi, khd.KHD_VENDOR_AMD
-    mov esi, khd.KHD_GEN_AMD_GFX11
-    mov edx, dec.PM4_VIEW_SYMBOLIC
+    mov edi, khd.VENDOR_AMD
+    mov esi, khd.GEN_AMD_GFX11
+    mov edx, dec.VIEW_SYMBOLIC
     jmp .decode_stdin
 .mode_adr_all:
-    mov edi, khd.KHD_VENDOR_QCOM
-    mov esi, khd.KHD_GEN_ADRENO_A7XX
-    mov edx, dec.PM4_VIEW_ALL
+    mov edi, khd.VENDOR_QCOM
+    mov esi, khd.GEN_ADRENO_A7XX
+    mov edx, dec.VIEW_ALL
     jmp .decode_stdin
 .mode_adr_sym:
-    mov edi, khd.KHD_VENDOR_QCOM
-    mov esi, khd.KHD_GEN_ADRENO_A7XX
-    mov edx, dec.PM4_VIEW_SYMBOLIC
+    mov edi, khd.VENDOR_QCOM
+    mov esi, khd.GEN_ADRENO_A7XX
+    mov edx, dec.VIEW_SYMBOLIC
     jmp .decode_stdin
 .mode_adr_bits:
-    mov edi, khd.KHD_VENDOR_QCOM
-    mov esi, khd.KHD_GEN_ADRENO_A7XX
-    mov edx, dec.PM4_VIEW_BITFIELD
+    mov edi, khd.VENDOR_QCOM
+    mov esi, khd.GEN_ADRENO_A7XX
+    mov edx, dec.VIEW_BITFIELD
     jmp .decode_stdin
 .mode_adr_raw:
-    mov edi, khd.KHD_VENDOR_QCOM
-    mov esi, khd.KHD_GEN_ADRENO_A7XX
-    mov edx, dec.PM4_VIEW_RAW
+    mov edi, khd.VENDOR_QCOM
+    mov esi, khd.GEN_ADRENO_A7XX
+    mov edx, dec.VIEW_RAW
     // fall through to .decode_stdin
 
 .decode_stdin:
@@ -163,7 +163,7 @@ _start:
     pop rdi                                 // vendor
 
     lea rbx, [opts_buf]
-    cmp edi, khd.KHD_VENDOR_QCOM
+    cmp edi, khd.VENDOR_QCOM
     je .use_adr_khd
     lea rax, [amd_khd_bin]
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
@@ -190,7 +190,7 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 262144
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
+    call dec.decode_stream
     cmp rax, 0
     jl .cli_fail
 
@@ -214,24 +214,24 @@ _start:
     // --- Test 1: Validate compiled AMD & Adreno KHD tables ---
     lea rdi, [amd_khd_bin]
     mov rsi, amd_khd_end - amd_khd_bin
-    call klook.khd_validate
+    call klook.validate
     test eax, eax
     jnz .fail_t1
     lea rdi, [adreno_khd_bin]
     mov rsi, adreno_khd_end - adreno_khd_bin
-    call klook.khd_validate
+    call klook.validate
     test eax, eax
     jnz .fail_t1
     // Negative validation checks
     xor edi, edi
     mov esi, 64
-    call klook.khd_validate
-    cmp eax, khd.KHD_ERR_NULL
+    call klook.validate
+    cmp eax, khd.ERR_NULL
     jne .fail_t1
     lea rdi, [bad_magic_khd]
     mov esi, 32
-    call klook.khd_validate
-    cmp eax, khd.KHD_ERR_BAD_MAGIC
+    call klook.validate
+    cmp eax, khd.ERR_BAD_MAGIC
     jne .fail_t1
     lea rdi, [p_t1]
     call print_cstr
@@ -239,49 +239,49 @@ _start:
     // --- Test 2: O(log n) register & opcode lookups + generation guards ---
     // AMD SH COMPUTE_PGM_RSRC1 @ 0xb848
     lea rdi, [amd_khd_bin]
-    mov esi, khd.KHD_SPACE_AMD_SH
+    mov esi, khd.SPACE_AMD_SH
     mov edx, 0xb848
-    mov ecx, khd.KHD_GEN_AMD_GFX103
-    call klook.khd_find_reg
+    mov ecx, khd.GEN_AMD_GFX103
+    call klook.find_reg
     test rax, rax
     jz .fail_t2
     // AMD CONTEXT CB_COLOR0_BASE @ 0x28c60
     lea rdi, [amd_khd_bin]
-    mov esi, khd.KHD_SPACE_AMD_CONTEXT
+    mov esi, khd.SPACE_AMD_CONTEXT
     mov edx, 0x28c60
-    mov ecx, khd.KHD_GEN_AMD_GFX103
-    call klook.khd_find_reg
+    mov ecx, khd.GEN_AMD_GFX103
+    call klook.find_reg
     test rax, rax
     jz .fail_t2
     // AMD unknown register @ 0xbeef -> 0
     lea rdi, [amd_khd_bin]
-    mov esi, khd.KHD_SPACE_AMD_SH
+    mov esi, khd.SPACE_AMD_SH
     mov edx, 0xbeef
-    mov ecx, khd.KHD_GEN_AMD_GFX103
-    call klook.khd_find_reg
+    mov ecx, khd.GEN_AMD_GFX103
+    call klook.find_reg
     test rax, rax
     jnz .fail_t2
     // Adreno SP_CS_CNTL_0 @ 0xa9b0
     lea rdi, [adreno_khd_bin]
-    mov esi, khd.KHD_SPACE_ADRENO_REG
+    mov esi, khd.SPACE_ADRENO_REG
     mov edx, 0xa9b0
-    mov ecx, khd.KHD_GEN_ADRENO_A7XX
-    call klook.khd_find_reg
+    mov ecx, khd.GEN_ADRENO_A7XX
+    call klook.find_reg
     test rax, rax
     jz .fail_t2
     // Generation guard: PKT3_SET_CONTEXT_REG_PAIRS (0xb8) is gfx11-only!
     lea rdi, [amd_khd_bin]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, 0xb8
-    mov ecx, khd.KHD_GEN_AMD_GFX103
-    call klook.khd_find_opcode
+    mov ecx, khd.GEN_AMD_GFX103
+    call klook.find_opcode
     test rax, rax
     jnz .fail_t2                            // must NOT match gfx10.3
     lea rdi, [amd_khd_bin]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, 0xb8
-    mov ecx, khd.KHD_GEN_AMD_GFX11
-    call klook.khd_find_opcode
+    mov ecx, khd.GEN_AMD_GFX11
+    call klook.find_opcode
     test rax, rax
     jz .fail_t2                             // MUST match gfx11
     lea rdi, [p_t2]
@@ -293,9 +293,9 @@ _start:
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
     mov rax, amd_khd_end - amd_khd_bin
     mov [rbx + dec.Pm4DecodeOpts.khd_len], rax
-    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
-    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_AMD_GFX103
-    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.PM4_VIEW_ALL
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.VENDOR_AMD
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.GEN_AMD_GFX103
+    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.VIEW_ALL
     mov dword [rbx + dec.Pm4DecodeOpts.max_ib_depth], 4
     lea rax, [test_ib_resolver]
     mov [rbx + dec.Pm4DecodeOpts.ib_resolver], rax
@@ -307,7 +307,7 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
+    call dec.decode_stream
     test eax, eax
     jnz .fail_t3
     cmp dword [stats_buf + dec.Pm4DecodeStats.ib_followed], 2
@@ -324,8 +324,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t4
     cmp dword [stats_buf + dec.Pm4DecodeStats.ib_cycles], 1
     jne .fail_t4
@@ -340,8 +340,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t5
     cmp dword [stats_buf + dec.Pm4DecodeStats.ib_depth_hits], 1
     jne .fail_t5
@@ -357,8 +357,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t6
     cmp dword [stats_buf + dec.Pm4DecodeStats.undescribed_ops], 1
     jne .fail_t6
@@ -374,9 +374,9 @@ _start:
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
     mov rax, adreno_khd_end - adreno_khd_bin
     mov [rbx + dec.Pm4DecodeOpts.khd_len], rax
-    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_QCOM
-    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_ADRENO_A7XX
-    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.PM4_VIEW_ALL
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.VENDOR_QCOM
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.GEN_ADRENO_A7XX
+    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.VIEW_ALL
 
     mov rdi, rbx
     lea rsi, [adreno_bad_parity_stream]
@@ -384,8 +384,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t7
     cmp dword [stats_buf + dec.Pm4DecodeStats.parity_errs], 6
     jne .fail_t7
@@ -399,8 +399,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t8
     cmp dword [stats_buf + dec.Pm4DecodeStats.packets_err], 1
     jne .fail_t8
@@ -458,18 +458,18 @@ _start:
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
     mov rax, amd_khd_end - amd_khd_bin
     mov [rbx + dec.Pm4DecodeOpts.khd_len], rax
-    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
-    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_AMD_GFX103
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.VENDOR_AMD
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.GEN_AMD_GFX103
     jmp .fuzz_run
 .fuzz_adreno:
     lea rax, [adreno_khd_bin]
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
     mov rax, adreno_khd_end - adreno_khd_bin
     mov [rbx + dec.Pm4DecodeOpts.khd_len], rax
-    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_QCOM
-    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_ADRENO_A7XX
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.VENDOR_QCOM
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.GEN_ADRENO_A7XX
 .fuzz_run:
-    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.PM4_VIEW_ALL
+    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.VIEW_ALL
     mov dword [rbx + dec.Pm4DecodeOpts.max_ib_depth], 2
     mov qword [rbx + dec.Pm4DecodeOpts.ib_resolver], 0
 
@@ -480,7 +480,7 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 512
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
+    call dec.decode_stream
     cmp rax, 0
     jl .fail_t9
     cmp qword [stats_buf + dec.Pm4DecodeStats.bytes_written], 512
@@ -497,9 +497,9 @@ _start:
     lea rax, [amd_khd_bin]
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
     mov qword [rbx + dec.Pm4DecodeOpts.khd_len], amd_khd_end - amd_khd_bin
-    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
-    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_AMD_GFX103
-    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.PM4_VIEW_SYMBOLIC | dec.PM4_VIEW_PROTOCOL
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.VENDOR_AMD
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.GEN_AMD_GFX103
+    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.VIEW_SYMBOLIC | dec.VIEW_PROTOCOL
     mov dword [rbx + dec.Pm4DecodeOpts.max_ib_depth], 2
     mov qword [rbx + dec.Pm4DecodeOpts.ib_resolver], 0
     mov rdi, rbx
@@ -508,7 +508,7 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
+    call dec.decode_stream
     test eax, eax
     jnz .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 0
@@ -521,7 +521,7 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
+    call dec.decode_stream
     test eax, eax
     jnz .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 0
@@ -534,8 +534,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 2
     jne .fail_t10
@@ -547,8 +547,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 2
     jne .fail_t10
@@ -560,8 +560,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 1
     jne .fail_t10
@@ -570,15 +570,15 @@ _start:
     lea rax, [adreno_khd_bin]
     mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
     mov qword [rbx + dec.Pm4DecodeOpts.khd_len], adreno_khd_end - adreno_khd_bin
-    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_QCOM
-    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_ADRENO_A7XX
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.VENDOR_QCOM
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.GEN_ADRENO_A7XX
     mov rdi, rbx
     lea rsi, [adr_proto_valid]
     mov edx, adr_proto_valid_end - adr_proto_valid
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
+    call dec.decode_stream
     test eax, eax
     jnz .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 0
@@ -591,8 +591,8 @@ _start:
     lea rcx, [out_buf]
     mov r8d, 65536
     lea r9, [stats_buf]
-    call dec.pm4_decode_stream
-    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    call dec.decode_stream
+    cmp eax, dec.DEC_HAS_ERRORS
     jne .fail_t10
     cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 1
     jne .fail_t10

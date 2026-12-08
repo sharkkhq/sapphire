@@ -74,7 +74,7 @@ if_arch x86_64
         stack_max 272
         stack_net 0
     end
-    contract ct_offline_run
+    contract run
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -347,15 +347,15 @@ _off_a64_apply_step:
     xor edx, edx
     test ecx, rsc.A64_FP_EVID_SIMD
     jz .oas_fc_sve
-    or edx, ct.CT_EVID_A64_SIMD
+    or edx, ct.EVID_A64_SIMD
 .oas_fc_sve:
     test ecx, rsc.A64_FP_EVID_SVE
     jz .oas_fc_fp
-    or edx, ct.CT_EVID_A64_SVE
+    or edx, ct.EVID_A64_SVE
 .oas_fc_fp:
     test ecx, rsc.A64_FP_EVID_FP_FLAGS
     jz .oas_fc_st
-    or edx, ct.CT_EVID_A64_FP_FLAGS
+    or edx, ct.EVID_A64_FP_FLAGS
 .oas_fc_st:
     mov dword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.evid], edx
     jmp .oas_dl_nx
@@ -368,9 +368,9 @@ _off_a64_apply_step:
     jae .oas_dl_nx
     shl eax, 4
     mov rcx, qword [r13 + rsc.KdbrDeltaA64Vreg.xor_lo]
-    xor qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF + rax + 0], rcx
+    xor qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax + 0], rcx
     mov rcx, qword [r13 + rsc.KdbrDeltaA64Vreg.xor_hi]
-    xor qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF + rax + 8], rcx
+    xor qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax + 8], rcx
     jmp .oas_dl_nx
 
 .oas_zreg:
@@ -406,9 +406,9 @@ _off_a64_apply_step:
     mov rax, r15
     shl rax, 4
     mov rcx, qword [rbx + OffA64State.z_raw + rbp + 0]
-    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF + rax + 0], rcx
+    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax + 0], rcx
     mov rcx, qword [rbx + OffA64State.z_raw + rbp + 8]
-    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF + rax + 8], rcx
+    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax + 8], rcx
     // If sve_vl > 16, update z_hi_lo64 and z_hi_hash (FNV-1a of [16..vl-1])
     mov esi, dword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.sve_vl]
     cmp esi, 16
@@ -416,11 +416,11 @@ _off_a64_apply_step:
     cmp esi, 256
     ja .oas_dl_nx
     mov rcx, qword [rbx + OffA64State.z_raw + rbp + 16]
-    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_Z_HI64_OFF + r15*8], rcx
+    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_Z_HI64_OFF + r15*8], rcx
     lea rdi, [rbx + OffA64State.z_raw + rbp + 16]
     sub esi, 16
     call _off_fnv1a
-    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_Z_HASH_OFF + r15*8], rax
+    mov qword [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_Z_HASH_OFF + r15*8], rax
     jmp .oas_dl_nx
 
 .oas_preg:
@@ -437,7 +437,7 @@ _off_a64_apply_step:
     ja .oas_dl_nx
     mov rbp, r15
     shl rbp, 5
-    lea r8, [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_P_OFF + rbp]
+    lea r8, [rbx + OffA64State.a64_snap + ct.A64FpSveSnap.vec + ct.A64_P_OFF + rbp]
     lea r9, [r13 + rsc.KdbrDeltaA64PregHdr.SIZE]
     xor eax, eax
 .oas_px_lp:
@@ -495,9 +495,9 @@ _off_a64_apply_step:
     pop rbx
     ret
 
-// ct_offline_run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=ktr_path, rcx=bin_buf_or_0, r8=bin_len, r9=ContractOpts*) -> rax=0_ok_or_-1
+// run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=ktr_path, rcx=bin_buf_or_0, r8=bin_len, r9=ContractOpts*) -> rax=0_ok_or_-1
 // opts.work_buf must point to a caller-owned OFF_KTR_MAX-byte buffer.
-ct_offline_run:
+run:
     push rbx
     push r12
     push r13
@@ -673,7 +673,7 @@ ct_offline_run:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r15
-    call eng.ct_find_matching_act
+    call eng.find_matching_act
     test rax, rax
     js .or_chk_unwind
 
@@ -694,7 +694,7 @@ ct_offline_run:
     pop rsi                     // act_slot
     mov rdi, rbx
     lea rdx, [rsp + 208]
-    call eng.ct_on_exit
+    call eng.on_exit
     jmp .or_chk_ret
 
     // 2. Check stack unwind / longjmp
@@ -702,7 +702,7 @@ ct_offline_run:
     mov rdi, rbx
     mov rsi, r15
     mov rdx, r14
-    call eng.ct_on_unwind
+    call eng.on_unwind
 
     // 3. Check contracted symbol entry
 .or_chk_entry:
@@ -778,7 +778,7 @@ ct_offline_run:
 .or_call_en:
     mov rdi, rbx
     lea rsi, [rsp + 128]
-    call eng.ct_on_entry
+    call eng.on_entry
 
     // 4. Step active activations (exact min_rsp + decode instruction)
 .or_do_step:
@@ -814,7 +814,7 @@ ct_offline_run:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r15
-    call eng.ct_on_step
+    call eng.on_step
 
 .or_snap_nx:
     add r13, ct.KtrRegSnapX64.SIZE
@@ -825,7 +825,7 @@ ct_offline_run:
     cmp rax, qword [rsp + 328]
     ja .or_chunk_lp
 
-    mov dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    mov dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
 
     // Apply AArch64 FP/SIMD/SVE/FFR delta records for this step (if present)
     mov rdi, qword [rsp + 344]  // OffA64State*
@@ -847,7 +847,7 @@ ct_offline_run:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r15
-    call eng.ct_find_matching_act
+    call eng.find_matching_act
     test rax, rax
     js .or_a64_chk_unwind
 
@@ -868,7 +868,7 @@ ct_offline_run:
     pop rsi                     // act_slot
     mov rdi, rbx
     lea rdx, [rsp + 208]
-    call eng.ct_on_exit
+    call eng.on_exit
     jmp .or_a64_chk_ret
 
     // 2. Check stack unwind / longjmp
@@ -876,7 +876,7 @@ ct_offline_run:
     mov rdi, rbx
     mov rsi, r15
     mov rdx, r14
-    call eng.ct_on_unwind
+    call eng.on_unwind
 
     // 3. Check contracted symbol entry
     mov rdi, r12                // DefoggerView*
@@ -951,7 +951,7 @@ ct_offline_run:
 .or_a64_call_en:
     mov rdi, rbx
     lea rsi, [rsp + 128]
-    call eng.ct_on_entry
+    call eng.on_entry
 
     // 4. Step active activations (exact min_rsp + A64 decode for tier & output dataflow)
 .or_a64_step:
@@ -982,7 +982,7 @@ ct_offline_run:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r15
-    call eng.ct_on_step
+    call eng.on_step
 
     mov rax, qword [rsp + 344]
     inc qword [rax + OffA64State.global_step]
@@ -1001,7 +1001,7 @@ ct_offline_run:
     mov rdi, rbx
     mov esi, 1
     mov rdx, qword [rsp + 304]
-    call eng.ct_finalize
+    call eng.finalize
     xor eax, eax
     jmp .or_ret
 

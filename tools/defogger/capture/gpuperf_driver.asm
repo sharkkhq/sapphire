@@ -573,9 +573,9 @@ _start:
     lea rax, [g_dfg_buf]
     mov qword [rdi + pm4dec.Pm4DecodeOpts.khd_base], rax
     mov qword [rdi + pm4dec.Pm4DecodeOpts.khd_len], r15
-    mov dword [rdi + pm4dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
-    mov dword [rdi + pm4dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_AMD_GFX103
-    mov dword [rdi + pm4dec.Pm4DecodeOpts.view_mask], pm4dec.PM4_VIEW_ALL
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.vendor], khd.VENDOR_AMD
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.gen_mask], khd.GEN_AMD_GFX103
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.view_mask], pm4dec.VIEW_ALL
     mov dword [rdi + pm4dec.Pm4DecodeOpts.max_ib_depth], 0
     mov qword [rdi + pm4dec.Pm4DecodeOpts.ib_resolver], 0
     mov qword [rdi + pm4dec.Pm4DecodeOpts.ib_ctx], 0
@@ -586,7 +586,7 @@ _start:
     lea rcx, [g_scratch]
     mov r8d, 65535
     lea r9, [g_pm4_stats]
-    call pm4dec.pm4_decode_stream
+    call pm4dec.decode_stream
     mov rdx, qword [g_pm4_stats + pm4dec.Pm4DecodeStats.bytes_written]
     mov eax, 1                      // SYS_WRITE stdout
     mov edi, 1

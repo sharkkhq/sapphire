@@ -1201,7 +1201,7 @@ _start:
     mov r14, rax
     mov rdi, r14
     mov rsi, qword [rel g_tmp_len]
-    call klook.khd_validate
+    call klook.validate
     test eax, eax
     jnz .index_code
     mov qword [rbx + off.OfflineModel.khd_base], r14

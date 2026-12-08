@@ -692,8 +692,8 @@ _start:
     jz .err_io
     lea rdi, [g_khd_buf]
     mov rsi, rax
-    call klook.khd_validate
-    cmp eax, khd.KHD_OK
+    call klook.validate
+    cmp eax, khd.OK
     jne .err_io
 
     // Load rdna2 stream
@@ -716,7 +716,7 @@ _start:
 
     // Parse RDNA2 (KHD_GEN_AMD_GFX103)
     lea rdi, [g_khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     lea rdx, [g_str_r2]
     mov rcx, qword [rsp + 0]
     lea r8, [g_pkts_r2]
@@ -726,7 +726,7 @@ _start:
 
     // Parse RDNA3 (KHD_GEN_AMD_GFX11)
     lea rdi, [g_khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX11
+    mov esi, khd.GEN_AMD_GFX11
     lea rdx, [g_str_r3]
     mov rcx, qword [rsp + 8]
     lea r8, [g_pkts_r3]

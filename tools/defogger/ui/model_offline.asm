@@ -1312,9 +1312,9 @@ off_pkt_decode_stream:
     // Lookup opcode in KHD table (family=3 AMD_TYPE3, gen=GFX103)
     mov rbx, qword [rsp + 0]
     mov rdi, qword [rbx + OfflineModel.khd_base]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
-    mov ecx, khd.KHD_GEN_AMD_GFX103
-    call klook.khd_find_opcode
+    mov esi, khd.FAM_AMD_TYPE3
+    mov ecx, khd.GEN_AMD_GFX103
+    call klook.find_opcode
     mov qword [rsp + 80], rax       // KhdPktOpcode* or 0
 
     // Symbolic view
@@ -1332,7 +1332,7 @@ off_pkt_decode_stream:
     mov rbx, qword [rsp + 0]
     mov rdi, qword [rbx + OfflineModel.khd_base]
     mov esi, dword [rax + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     test rax, rax
     jz .pds_sym_unk
     mov rcx, rax
@@ -1418,7 +1418,7 @@ off_pkt_decode_stream:
     mov rax, qword [rsp + 80]
     test rax, rax
     jz .pds_skip_pay
-    test dword [rax + khd.KhdPktOpcode.flags], khd.KHD_OPF_NESTED_IB
+    test dword [rax + khd.KhdPktOpcode.flags], khd.OPF_NESTED_IB
     jz .pds_skip_pay
     cmp qword [rsp + 32], 3
     jae .pds_skip_pay

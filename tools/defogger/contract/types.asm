@@ -6,51 +6,51 @@ if_arch x86
 end
 
 // ---- Runtime Contract Status ----
-CT_STATUS_OBSERVED_OK   = 0
-CT_STATUS_VIOLATION     = 1
-CT_STATUS_INCONCLUSIVE  = 2
-CT_STATUS_NOT_OBSERVED  = 3
+STATUS_OBSERVED_OK   = 0
+STATUS_VIOLATION     = 1
+STATUS_INCONCLUSIVE  = 2
+STATUS_NOT_OBSERVED  = 3
 
 // ---- Violation Kinds ----
-CT_VIOL_NONE              = 0
-CT_VIOL_GP_CLOBBER        = 1
-CT_VIOL_VEC_CLOBBER       = 2
-CT_VIOL_FLAGS_CLOBBER     = 3
-CT_VIOL_STACK_NET         = 4
-CT_VIOL_STACK_MAX         = 5
-CT_VIOL_CPU_TIER          = 6
-CT_VIOL_NORETURN_RETURNED = 7
-CT_VIOL_OUTPUT_UNDEF      = 8
-CT_VIOL_FPCR_CLOBBER      = 9
-CT_VIOL_FPSR_CLOBBER      = 10
+VIOL_NONE              = 0
+VIOL_GP_CLOBBER        = 1
+VIOL_VEC_CLOBBER       = 2
+VIOL_FLAGS_CLOBBER     = 3
+VIOL_STACK_NET         = 4
+VIOL_STACK_MAX         = 5
+VIOL_CPU_TIER          = 6
+VIOL_NORETURN_RETURNED = 7
+VIOL_OUTPUT_UNDEF      = 8
+VIOL_FPCR_CLOBBER      = 9
+VIOL_FPSR_CLOBBER      = 10
 
 // ---- Inconclusive Reasons ----
-CT_INC_NONE                   = 0
-CT_INC_UNWIND_LONGJMP         = 1
-CT_INC_RECURSION_OVERFLOW     = 2
-CT_INC_TARGET_SIGNAL          = 3
-CT_INC_UNDEF_NO_DATAFLOW      = 4
-CT_INC_STACK_MAX_LOWER_BOUND  = 5
-CT_INC_TAIL_CALL_UNMATCHED    = 6
+INC_NONE                   = 0
+INC_UNWIND_LONGJMP         = 1
+INC_RECURSION_OVERFLOW     = 2
+INC_TARGET_SIGNAL          = 3
+INC_UNDEF_NO_DATAFLOW      = 4
+INC_STACK_MAX_LOWER_BOUND  = 5
+INC_TAIL_CALL_UNMATCHED    = 6
 
 // ---- Evidence Quality Bitmask ----
-CT_EVID_EXACT_TRACE       = 1 << 0
-CT_EVID_ENTRY_EXIT        = 1 << 1
-CT_EVID_POISON_LB         = 1 << 2
-CT_EVID_DECODED_TIER      = 1 << 3
-CT_EVID_DATAFLOW_OUT      = 1 << 4
-CT_EVID_XSTATE_XMM        = 1 << 5
-CT_EVID_XSTATE_YMM        = 1 << 6
-CT_EVID_XSTATE_ZMM        = 1 << 7
-CT_EVID_A64_SIMD          = 1 << 8
-CT_EVID_A64_SVE           = 1 << 9
-CT_EVID_A64_FP_FLAGS      = 1 << 10
+EVID_EXACT_TRACE       = 1 << 0
+EVID_ENTRY_EXIT        = 1 << 1
+EVID_POISON_LB         = 1 << 2
+EVID_DECODED_TIER      = 1 << 3
+EVID_DATAFLOW_OUT      = 1 << 4
+EVID_XSTATE_XMM        = 1 << 5
+EVID_XSTATE_YMM        = 1 << 6
+EVID_XSTATE_ZMM        = 1 << 7
+EVID_A64_SIMD          = 1 << 8
+EVID_A64_SVE           = 1 << 9
+EVID_A64_FP_FLAGS      = 1 << 10
 
 // ---- Contract Flag Bits (matches sidecar.asm CT_FLAGS / docs/defogger/defogger-format.md) ----
-CT_F_CLOB_FLAGS    = 1 << 0
-CT_F_HAS_STACK_MAX = 1 << 1
-CT_F_HAS_STACK_NET = 1 << 2
-CT_F_NORETURN      = 1 << 3
+F_CLOB_FLAGS    = 1 << 0
+F_HAS_STACK_MAX = 1 << 1
+F_HAS_STACK_NET = 1 << 2
+F_NORETURN      = 1 << 3
 
 // ---- Kyogre CPU Feature Tier Bits (matches src/kyogre.asm CPU_FEAT_*) ----
 CPU_FEAT_ASIMD   = 1
@@ -72,8 +72,8 @@ A64_FPSR_MASK        = 0xF800009F       // AArch64 FPSR N|Z|C|V|QC|IDC|IXC|UFC|O
 A64_FPCR_MASK        = 0xFFFFFFFF       // AArch64 FPCR (32-bit callee-saved control state)
 
 // ---- Contract Target Architecture ----
-CT_ARCH_X86_64       = 0
-CT_ARCH_AARCH64      = 1
+ARCH_X86_64       = 0
+ARCH_AARCH64      = 1
 
 // ---- Vector Clobber Width Tags ----
 VEC_W_XMM   = 128
@@ -85,12 +85,12 @@ VEC_W_SVE_Z = 2048                      // AArch64 SVE z0..z31 upper lanes
 VEC_W_SVE_P = 257                       // AArch64 SVE predicate p0..p15
 
 // ---- Limits ----
-CT_MAX_ACTIVATIONS = 64
-CT_MAX_FINDINGS    = 256
-CT_MAX_ENTRIES     = 128
-CT_MAX_RET_BPS     = 64
-CT_POISON_PATTERN  = 0xA55AA55AA55AA55A
-CT_DEFAULT_POISON  = 4096
+MAX_ACTIVATIONS = 64
+MAX_FINDINGS    = 256
+MAX_ENTRIES     = 128
+MAX_RET_BPS     = 64
+POISON_PATTERN  = 0xA55AA55AA55AA55A
+DEFAULT_POISON  = 4096
 
 // ---- Compact Snapshot of XSTATE Vectors (2048 bytes) ----
 // Layout:
@@ -98,21 +98,21 @@ CT_DEFAULT_POISON  = 4096
 //   +256..+511  : YMM0..15 hi128 (16 * 16 bytes)
 //   +512..+1023 : ZMM0..15 hi256 (16 * 32 bytes)
 //   +1024..+2047: ZMM16..31 full512 (16 * 64 bytes)
-CT_VEC_XMM_OFF    = 0
-CT_VEC_YMM_HI_OFF = 256
-CT_VEC_ZMM_HI_OFF = 512
-CT_VEC_ZMM16_OFF  = 1024
-CT_VEC_SNAP_SIZE  = 2048
+VEC_XMM_OFF    = 0
+VEC_YMM_HI_OFF = 256
+VEC_ZMM_HI_OFF = 512
+VEC_ZMM16_OFF  = 1024
+VEC_SNAP_SIZE  = 2048
 
 // AArch64 normalized vector/SVE layout inside the same 2048B entry_vec buffer:
 //   +0..+511    : v0..v31 (32 * 16 bytes; low 128 bits of z0..z31 when SVE present)
 //   +512..+1023 : p0..p15 (16 * 32 bytes; SVE predicates, up to 256 bits each)
 //   +1024..+1279: z_hi_hash[0..31] (32 * 8 bytes; FNV-1a of z[i][16..vl-1])
 //   +1280..+1535: z_hi_lo64[0..31] (32 * 8 bytes; z[i][16..23] for exact diff display)
-CT_A64_V_OFF      = 0
-CT_A64_P_OFF      = 512
-CT_A64_Z_HASH_OFF = 1024
-CT_A64_Z_HI64_OFF = 1280
+A64_V_OFF      = 0
+A64_P_OFF      = 512
+A64_Z_HASH_OFF = 1024
+A64_Z_HI64_OFF = 1280
 
 // AArch64 FP/SIMD/SVE snapshot passed via EntryParams.xmm_raw_ptr / ExitParams.xmm_raw_ptr
 struct A64FpSveSnap
@@ -145,7 +145,7 @@ struct ContractActivation
     first_tier_viol_feat: u32   // +112 offending CPU_FEAT_* mask
     tier_viol_count:      u32   // +116 number of tier violations in activation
     tail_parent_id:       u32   // +120 parent activation ID if tail-called, else 0
-    is_noreturn:          u32   // +124 1 if contract has CT_F_NORETURN
+    is_noreturn:          u32   // +124 1 if contract has F_NORETURN
     has_xstate:           u32   // +128 1 if xstate snapshot valid
     vec_evid_flags:       u32   // +132 CT_EVID_XSTATE_* bits captured
     entry_xstate_bv:      u64   // +136 XSTATE_BV at entry
@@ -225,7 +225,7 @@ struct ContractEngine
     poison_bytes: u64   // +56
     stats:        u8[64] // +64..+127 ContractStats
     cur_tid:      u32   // +128 active stopping thread ID for per-thread stacks (0=single)
-    arch:         u32   // +132 CT_ARCH_X86_64 or CT_ARCH_AARCH64
+    arch:         u32   // +132 ARCH_X86_64 or ARCH_AARCH64
 end
 assert ContractEngine.SIZE == 136
 assert ContractEngine.stats == 64

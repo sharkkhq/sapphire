@@ -20,7 +20,7 @@ CONTRACT_CMD_COUNT = 3
 CONTRACT_REG_COUNT = 1
 
 if_arch x86_64
-    contract contract_fill_cmd_descs
+    contract fill_descs
         inputs    rdi, rsi
         outputs   rax
         clobbers  rdx, flags
@@ -34,7 +34,7 @@ s_ct_top_name: byte "contract", 0
 s_ct_top_args: byte "[sym] | check|live|offline|watch|report ...", 0
 s_ct_top_help: byte "Static .defogger contracts and live/offline runtime contract checking", 0
 
-contract_cmd_table:
+entries:
     // 1. contract live
     qword .s_name_live
     qword .s_use_live
@@ -68,8 +68,8 @@ end
 
 region text, align=16
 if_arch x86_64
-    // contract_fill_cmd_descs(out_descs=rdi, handler=rsi) -> rax = CONTRACT_REG_COUNT
-    contract_fill_cmd_descs:
+    // fill_descs(out_descs=rdi, handler=rsi) -> rax = CONTRACT_REG_COUNT
+    fill_descs:
         lea rdx, [rel s_ct_top_name]
         mov qword [rdi + 0], rdx
         mov qword [rdi + 8], 0

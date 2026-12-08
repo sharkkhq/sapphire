@@ -128,21 +128,21 @@ gpu_parse_stream:
 
     // Look up opcode in KHD
     mov rdi, qword [rsp + 0]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, r15d
     mov rcx, qword [rsp + 8]
-    call klook.khd_find_opcode
+    call klook.find_opcode
     mov rbx, rax                // KhdPktOpcode* (or 0)
 
     // Skip NOP opcodes (KHD_OPF_NOP)
     test rbx, rbx
     jz .gp_emit_generic
     mov eax, dword [rbx + khd.KhdPktOpcode.flags]
-    test eax, khd.KHD_OPF_NOP
+    test eax, khd.OPF_NOP
     jnz .gp_lp
 
     // If KHD_OPF_REG_WRITE and payload_dwords >= 2, expand each written register!
-    test eax, khd.KHD_OPF_REG_WRITE
+    test eax, khd.OPF_REG_WRITE
     jz .gp_emit_generic
     cmp r14d, 2
     jb .gp_emit_generic
@@ -150,7 +150,7 @@ gpu_parse_stream:
     // Look up space base_addr for reg_space_id (e.g. SH=0xb000, CONTEXT=0x28000, UCONFIG=0x30000)
     mov rdi, qword [rsp + 0]
     movzx esi, word [rbx + khd.KhdPktOpcode.reg_space_id]
-    call klook.khd_find_space
+    call klook.find_space
     xor r8d, r8d
     test rax, rax
     jz .gp_sp_zero
@@ -209,7 +209,7 @@ gpu_parse_stream:
     movzx esi, word [rbx + khd.KhdPktOpcode.reg_space_id]
     mov rdx, r8
     mov rcx, qword [rsp + 8 + 32]
-    call klook.khd_find_reg
+    call klook.find_reg
     pop rdx
     mov qword [rdx + dt.GpuDiffPacket.reg_ptr], rax
 
@@ -219,7 +219,7 @@ gpu_parse_stream:
     push rdx
     mov rdi, qword [rsp + 0 + 32]
     mov esi, dword [rax + khd.KhdReg.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call aln.diff_fnv1a
     pop rdx
@@ -267,22 +267,22 @@ gpu_parse_stream:
     test rbx, rbx
     jz .gp_set_sem
     mov ecx, dword [rbx + khd.KhdPktOpcode.flags]
-    test ecx, khd.KHD_OPF_DISPATCH
+    test ecx, khd.OPF_DISPATCH
     jz .gp_c_draw
     mov eax, dt.GPU_SEM_DISPATCH
     jmp .gp_set_sem
 .gp_c_draw:
-    test ecx, khd.KHD_OPF_DRAW
+    test ecx, khd.OPF_DRAW
     jz .gp_c_bar
     mov eax, dt.GPU_SEM_DRAW
     jmp .gp_set_sem
 .gp_c_bar:
-    test ecx, khd.KHD_OPF_BARRIER
+    test ecx, khd.OPF_BARRIER
     jz .gp_c_ib
     mov eax, dt.GPU_SEM_BARRIER
     jmp .gp_set_sem
 .gp_c_ib:
-    test ecx, khd.KHD_OPF_NESTED_IB
+    test ecx, khd.OPF_NESTED_IB
     jz .gp_set_sem
     mov eax, dt.GPU_SEM_IB
 .gp_set_sem:
@@ -294,7 +294,7 @@ gpu_parse_stream:
     push rdx
     mov rdi, qword [rsp + 8]
     mov esi, dword [rbx + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call aln.diff_fnv1a
     pop rdx
@@ -420,7 +420,7 @@ gpu_diff_streams:
     jz .gd_pw_unk
     mov rdi, qword [rsp + 0 + 24]
     mov esi, dword [rax + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call io.write_cstr
     jmp .gd_pw_idx
@@ -512,7 +512,7 @@ gpu_diff_streams:
     call io.write_cstr
     mov rdi, qword [rsp + 0 + 24]
     mov esi, dword [rbx + khd.KhdReg.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call io.write_cstr
     lea rdi, [s_gpu_fld]
@@ -520,7 +520,7 @@ gpu_diff_streams:
     mov rax, qword [rsp + 16]   // KhdField*
     mov rdi, qword [rsp + 0 + 24]
     mov esi, dword [rax + khd.KhdField.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call io.write_cstr
     lea rdi, [s_gpu_r2]
@@ -557,7 +557,7 @@ gpu_diff_streams:
     jz .gd_rr_unk
     mov rdi, qword [rsp + 0]
     mov esi, dword [rbx + khd.KhdReg.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call io.write_cstr
     jmp .gd_rr_vals
@@ -589,7 +589,7 @@ gpu_diff_streams:
     jz .gd_sm_u2
     mov rdi, qword [rsp + 0]
     mov esi, dword [rax + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call io.write_cstr
     jmp .gd_sm_3
@@ -604,7 +604,7 @@ gpu_diff_streams:
     jz .gd_sm_u3
     mov rdi, qword [rsp + 0]
     mov esi, dword [rax + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rax
     call io.write_cstr
     jmp .gd_sm_nl

@@ -24,8 +24,8 @@ end
 struct CommonLiveWork
     entry_n:      u32
     pad0:         u32
-    entries:      u8[ct.CT_MAX_ENTRIES * live.EntryBpRec.SIZE]
-    retbps:       u8[ct.CT_MAX_RET_BPS * live.RetBpRec.SIZE]
+    entries:      u8[ct.MAX_ENTRIES * live.EntryBpRec.SIZE]
+    retbps:       u8[ct.MAX_RET_BPS * live.RetBpRec.SIZE]
     desc:         u8[ctgt.TargetDesc.SIZE]
     stop:         u8[ctgt.TargetStopInfo.SIZE]
     reg_idx:      u8[34 * 4]    // u32[34]: A64 x0..x30,sp,pc,cpsr/pstate OR x64 rax..r15,rip,eflags
@@ -115,7 +115,7 @@ if_arch x86_64
         stack_max 1704
         stack_net 0
     end
-    contract ct_live_common_run
+    contract run
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -279,7 +279,7 @@ _clc_init_regs:
     xor eax, eax
     cmp dword [rbx + ctgt.TargetDesc.arch], ctgt.TARCH_AARCH64
     jne .ir_ret
-    mov eax, ct.CT_ARCH_AARCH64
+    mov eax, ct.ARCH_AARCH64
     jmp .ir_ret
 .ir_err:
     mov rax, -1
@@ -535,7 +535,7 @@ _clc_read_a64_fp_sve:
     jl .ra_kdp_sve
 
     // Copy Q0..Q31 (512B) -> a64_snap.vec + CT_A64_V_OFF
-    lea rdi, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF]
+    lea rdi, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF]
     lea rsi, [r12 + CommonLiveWork.raw_reg_buf]
     mov edx, 512
     call mem.copy
@@ -543,7 +543,7 @@ _clc_read_a64_fp_sve:
     mov dword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.fpcr], eax
     mov eax, dword [r12 + CommonLiveWork.raw_reg_buf + 520]
     mov dword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.fpsr], eax
-    or r13d, ct.CT_EVID_A64_SIMD | ct.CT_EVID_A64_FP_FLAGS
+    or r13d, ct.EVID_A64_SIMD | ct.EVID_A64_FP_FLAGS
 
 .ra_kdp_sve:
     mov rdi, qword [rbx + ctgt.TargetHandle.self]
@@ -560,7 +560,7 @@ _clc_read_a64_fp_sve:
     cmp r14d, 256
     ja .ra_done
     mov dword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.sve_vl], r14d
-    or r13d, ct.CT_EVID_A64_SVE
+    or r13d, ct.EVID_A64_SVE
 
     // Hash Z0..Z31 upper lanes [16..vl-1] if vl > 16
     cmp r14d, 16
@@ -577,10 +577,10 @@ _clc_read_a64_fp_sve:
     ja .ra_kdp_p
     lea rdi, [r12 + CommonLiveWork.raw_reg_buf + rax + 16]
     mov rcx, qword [rdi]
-    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_Z_HI64_OFF + r15*8], rcx
+    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_Z_HI64_OFF + r15*8], rcx
     lea rsi, [r14 - 16]
     call _clc_fnv1a
-    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_Z_HASH_OFF + r15*8], rax
+    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_Z_HASH_OFF + r15*8], rax
     inc r15d
     jmp .ra_kz_lp
 
@@ -603,7 +603,7 @@ _clc_read_a64_fp_sve:
     jae .ra_done
     mov rax, r15
     shl rax, 5                  // p * 32
-    lea rdi, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_P_OFF + rax]
+    lea rdi, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_P_OFF + rax]
     lea rsi, [r12 + CommonLiveWork.raw_reg_buf + r14]
     mov edx, ebp
     call mem.copy
@@ -634,7 +634,7 @@ _clc_read_a64_fp_sve:
     js .ra_rsp_vec
     mov eax, dword [rsp]
     mov dword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.fpsr], eax
-    or r13d, ct.CT_EVID_A64_FP_FLAGS
+    or r13d, ct.EVID_A64_FP_FLAGS
 
 .ra_rsp_vec:
     cmp dword [r12 + CommonLiveWork.a64_has_sve], 0
@@ -681,7 +681,7 @@ _clc_read_a64_fp_sve:
     mov rbp, rax                // bytes read
     mov rax, r15
     shl rax, 4                  // * 16
-    lea rdi, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF + rax]
+    lea rdi, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax]
     lea rsi, [r12 + CommonLiveWork.raw_reg_buf]
     mov edx, 16
     call mem.copy
@@ -692,11 +692,11 @@ _clc_read_a64_fp_sve:
     cmp rbp, r14
     jb .ra_rz_nx
     mov rax, qword [r12 + CommonLiveWork.raw_reg_buf + 16]
-    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_Z_HI64_OFF + r15*8], rax
+    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_Z_HI64_OFF + r15*8], rax
     lea rdi, [r12 + CommonLiveWork.raw_reg_buf + 16]
     lea rsi, [r14 - 16]
     call _clc_fnv1a
-    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_Z_HASH_OFF + r15*8], rax
+    mov qword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_Z_HASH_OFF + r15*8], rax
 .ra_rz_nx:
     inc r15d
     jmp .ra_rz_lp
@@ -713,7 +713,7 @@ _clc_read_a64_fp_sve:
     mov rdi, qword [rbx + ctgt.TargetHandle.self]
     mov rax, r15
     shl rax, 5                  // * 32
-    lea rdx, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_P_OFF + rax]
+    lea rdx, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_P_OFF + rax]
     mov ecx, 32
     call rcli.rsp_read_reg
 .ra_rp_nx:
@@ -721,7 +721,7 @@ _clc_read_a64_fp_sve:
     jmp .ra_rp_lp
 
 .ra_rsp_sve_done:
-    or r13d, ct.CT_EVID_A64_SIMD | ct.CT_EVID_A64_SVE
+    or r13d, ct.EVID_A64_SIMD | ct.EVID_A64_SVE
     jmp .ra_done
 
 .ra_rsp_v:
@@ -737,14 +737,14 @@ _clc_read_a64_fp_sve:
     mov rdi, qword [rbx + ctgt.TargetHandle.self]
     mov rax, r15
     shl rax, 4
-    lea rdx, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.CT_A64_V_OFF + rax]
+    lea rdx, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax]
     mov ecx, 16
     call rcli.rsp_read_reg
 .ra_rv_nx:
     inc r15d
     jmp .ra_rv_lp
 .ra_rsp_v_done:
-    or r13d, ct.CT_EVID_A64_SIMD
+    or r13d, ct.EVID_A64_SIMD
 
 .ra_done:
     mov dword [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.evid], r13d
@@ -778,7 +778,7 @@ _clc_read_regs:
     mov qword [rsp + 8], r9
 
     mov ebp, 16                 // gp_cnt = 16 (x64)
-    cmp r14d, ct.CT_ARCH_AARCH64
+    cmp r14d, ct.ARCH_AARCH64
     jne .rr_gp
     mov ebp, 32                 // gp_cnt = 32 (A64: x0..x30 + sp)
 
@@ -852,7 +852,7 @@ _clc_paint_poison:
 .cpp_fill:
     test r13, r13
     jz .cpp_zero
-    mov rax, ct.CT_POISON_PATTERN
+    mov rax, ct.POISON_PATTERN
     xor r8d, r8d
 .cpp_lp:
     cmp r8, r13
@@ -901,7 +901,7 @@ _clc_scan_poison:
     jnz .csp_fail
 
     xor r13d, r13d
-    mov rcx, ct.CT_POISON_PATTERN
+    mov rcx, ct.POISON_PATTERN
 .csp_lp:
     cmp r13, rbx
     jae .csp_zero
@@ -941,7 +941,7 @@ _clc_add_ret_bp:
     // Check if already tracked in retbps[]
     xor ecx, ecx
 .car_find:
-    cmp ecx, ct.CT_MAX_RET_BPS
+    cmp ecx, ct.MAX_RET_BPS
     jae .car_new
     imul rax, rcx, live.RetBpRec.SIZE
     lea r8, [rbx + CommonLiveWork.retbps]
@@ -961,7 +961,7 @@ _clc_add_ret_bp:
     // Find free slot in retbps[]
     xor ecx, ecx
 .car_free:
-    cmp ecx, ct.CT_MAX_RET_BPS
+    cmp ecx, ct.MAX_RET_BPS
     jae .car_err
     imul rax, rcx, live.RetBpRec.SIZE
     lea r8, [rbx + CommonLiveWork.retbps]
@@ -1030,7 +1030,7 @@ _clc_del_ret_bp:
     mov r13, rdx
     xor ecx, ecx
 .cdr_lp:
-    cmp ecx, ct.CT_MAX_RET_BPS
+    cmp ecx, ct.MAX_RET_BPS
     jae .cdr_done
     imul rax, rcx, live.RetBpRec.SIZE
     lea r8, [rbx + CommonLiveWork.retbps]
@@ -1113,7 +1113,7 @@ _clc_step_over_bp:
 .sob_chk_ret:
     xor ecx, ecx
 .sob_ret_lp:
-    cmp ecx, ct.CT_MAX_RET_BPS
+    cmp ecx, ct.MAX_RET_BPS
     jae .sob_none
     imul rax, rcx, live.RetBpRec.SIZE
     lea r8, [rbx + CommonLiveWork.retbps]
@@ -1168,10 +1168,10 @@ _clc_step_over_bp:
     ret
 
 // ============================================================================
-// ct_live_common_run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=TargetHandle*,
+// run(rdi=ContractEngine*, rsi=DefoggerView*, rdx=TargetHandle*,
 //                    rcx=ContractOpts*, r8=CommonLiveWork*) -> rax=0_ok_or_-1
 // ============================================================================
-ct_live_common_run:
+run:
     push rbx
     push rbp
     push r12
@@ -1240,7 +1240,7 @@ ct_live_common_run:
     cmp r14, r13
     jae .clc_loop
     mov r15, qword [rsp + 192]
-    cmp dword [r15 + CommonLiveWork.entry_n], ct.CT_MAX_ENTRIES
+    cmp dword [r15 + CommonLiveWork.entry_n], ct.MAX_ENTRIES
     jae .clc_loop
 
     imul rbp, r14, sidecar.DFG_CONTRACT_SZ
@@ -1356,7 +1356,7 @@ ct_live_common_run:
     js .clc_signaled
 
     // On AArch64, also capture SIMD/FP (v0..v31), FPCR/FPSR, and SVE (z0..z31, p0..p15)
-    cmp dword [rsp + 212], ct.CT_ARCH_AARCH64
+    cmp dword [rsp + 212], ct.ARCH_AARCH64
     jne .clc_got_regs
     mov rdi, qword [rsp + 176]
     mov rsi, r15
@@ -1365,7 +1365,7 @@ ct_live_common_run:
 .clc_got_regs:
     mov r13, qword [rsp + 152]  // pc
     // sp = gp_vals[31] (A64) or gp_vals[4] (x64)
-    cmp dword [rsp + 212], ct.CT_ARCH_AARCH64
+    cmp dword [rsp + 212], ct.ARCH_AARCH64
     je .clc_sp_a64
     mov r14, qword [r15 + CommonLiveWork.gp_vals + 4*8]
     jmp .clc_chk_ret
@@ -1377,14 +1377,14 @@ ct_live_common_run:
     mov rdi, rbx
     mov rsi, r13
     mov rdx, r14
-    call eng.ct_find_matching_act
+    call eng.find_matching_act
     test rax, rax
     js .clc_chk_unwind
     mov rbp, rax                // matching act_slot
 
     mov rdi, rbx
     mov rsi, rbp
-    call eng.ct_act_ptr
+    call eng.act_ptr
     push rax                    // save act*
 
     lea rdi, [rsp + 80 + 8]
@@ -1396,7 +1396,7 @@ ct_live_common_run:
     mov r15, qword [rsp + 192 + 8]
     lea rax, [r15 + CommonLiveWork.gp_vals]
     mov qword [rsp + 80 + 8 + eng.ExitParams.gp_ptr], rax
-    cmp dword [rsp + 212 + 8], ct.CT_ARCH_AARCH64
+    cmp dword [rsp + 212 + 8], ct.ARCH_AARCH64
     jne .clc_ex_psn
     cmp dword [r15 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.evid], 0
     je .clc_ex_psn
@@ -1419,7 +1419,7 @@ ct_live_common_run:
     mov rdi, rbx
     mov rsi, rbp
     lea rdx, [rsp + 80]
-    call eng.ct_on_exit
+    call eng.on_exit
 
     mov rdi, qword [rsp + 192]
     mov rsi, qword [rsp + 176]
@@ -1432,7 +1432,7 @@ ct_live_common_run:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r13
-    call eng.ct_on_unwind
+    call eng.on_unwind
 
     // 3. Check contracted symbol entry
     mov r15, qword [rsp + 192]
@@ -1450,7 +1450,7 @@ ct_live_common_run:
 .clc_ent_hit:
     mov rbp, r8                 // EntryBpRec*
     // Obtain return address: x30 (gp_vals[30]) on AArch64, [rsp] via tgt_read_mem on x86-64
-    cmp dword [rsp + 212], ct.CT_ARCH_AARCH64
+    cmp dword [rsp + 212], ct.ARCH_AARCH64
     je .clc_ret_a64
     mov rdi, qword [rsp + 176]
     mov rsi, r14
@@ -1483,7 +1483,7 @@ ct_live_common_run:
     mov qword [rsp + eng.EntryParams.rflags], rax
     lea rax, [r15 + CommonLiveWork.gp_vals]
     mov qword [rsp + eng.EntryParams.gp_ptr], rax
-    cmp dword [rsp + 212], ct.CT_ARCH_AARCH64
+    cmp dword [rsp + 212], ct.ARCH_AARCH64
     jne .clc_call_en
     cmp dword [r15 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.evid], 0
     je .clc_call_en
@@ -1493,7 +1493,7 @@ ct_live_common_run:
 .clc_call_en:
     mov rdi, rbx
     mov rsi, rsp
-    call eng.ct_on_entry
+    call eng.on_entry
     test rax, rax
     js .clc_step_cont
     push rax                    // [rsp] = act_slot
@@ -1518,7 +1518,7 @@ ct_live_common_run:
     mov rsi, qword [rsp]        // act_slot
     lea rdx, [r15 + CommonLiveWork.code_buf]
     mov r8, r13                 // base_va
-    call eng.ct_check_code_tier
+    call eng.check_code_tier
 
 .clc_en_psn:
     // Optional live stack poison painting (if poison_bytes > 0 and CT_F_HAS_STACK_MAX)
@@ -1526,7 +1526,7 @@ ct_live_common_run:
     test rcx, rcx
     jz .clc_en_retbp
     mov rax, qword [rbp + live.EntryBpRec.contract_ptr]
-    test dword [rax + sidecar.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
+    test dword [rax + sidecar.CT_FLAGS], ct.F_HAS_STACK_MAX
     jz .clc_en_retbp
 
     mov rdi, qword [rsp + 176 + 8]
@@ -1540,7 +1540,7 @@ ct_live_common_run:
     push rax                    // painted_bytes
     mov rdi, rbx
     mov rsi, qword [rsp + 8]    // act_slot
-    call eng.ct_act_ptr
+    call eng.act_ptr
     pop rdx                     // painted_bytes
     mov rcx, r14
     and rcx, -8
@@ -1575,7 +1575,7 @@ ct_live_common_run:
     mov rdi, rbx
     xor esi, esi
     mov rdx, qword [r15 + CommonLiveWork.stop + ctgt.TargetStopInfo.pc]
-    call eng.ct_finalize
+    call eng.finalize
     test qword [r15 + CommonLiveWork.desc + ctgt.TargetDesc.caps], ctgt.TCAP_KILL
     jz .clc_sig_ok
     mov rdi, qword [rsp + 176]
@@ -1588,7 +1588,7 @@ ct_live_common_run:
     mov rdi, rbx
     mov esi, 1
     xor edx, edx
-    call eng.ct_finalize
+    call eng.finalize
     xor eax, eax
     jmp .clc_done
 

@@ -15,69 +15,69 @@ APF_OP_COUNT    = 9
 APF_PROTO_COUNT = 0
 
 khd_base:
-    dword khd.KHD_MAGIC
-    word  khd.KHD_VER_MAJOR, khd.KHD_VER_MINOR
+    dword khd.MAGIC
+    word  khd.VER_MAJOR, khd.VER_MINOR
     dword khd_end - khd_base
-    dword khd.KHD_FLAG_REGS_SORTED | khd.KHD_FLAG_OPCODES_SORTED | khd.KHD_FLAG_ENUMS_SORTED
+    dword khd.FLAG_REGS_SORTED | khd.FLAG_OPCODES_SORTED | khd.FLAG_ENUMS_SORTED
     dword 9
     dword sec_dir - khd_base
     dword sec_str - khd_base
     dword sec_str_end - sec_str
 
 sec_dir:
-    dword khd.KHD_KIND_DEVICE,     APF_DEV_COUNT,               sec_dev - khd_base,   khd.KhdDevice.SIZE
-    dword khd.KHD_KIND_SPACE,      APF_SPACE_COUNT,             sec_space - khd_base, khd.KhdSpace.SIZE
-    dword khd.KHD_KIND_REG,        preggen.amd_p_REG_COUNT,     sec_regs - khd_base,  khd.KhdReg.SIZE
-    dword khd.KHD_KIND_FIELD,      preggen.amd_p_FIELD_COUNT,   sec_fields - khd_base, khd.KhdField.SIZE
-    dword khd.KHD_KIND_ENUM,       (sec_enums_end - sec_enums) >> 4, sec_enums - khd_base, khd.KhdEnum.SIZE
-    dword khd.KHD_KIND_PKT_FAMILY, APF_FAM_COUNT,               sec_fam - khd_base,   khd.KhdPktFamily.SIZE
-    dword khd.KHD_KIND_PKT_OPCODE, APF_OP_COUNT,                sec_ops - khd_base,   khd.KhdPktOpcode.SIZE
-    dword khd.KHD_KIND_PKT_FIELD,  9, sec_pflds - khd_base, khd.KhdPktField.SIZE
-    dword khd.KHD_KIND_PROTOCOL,   APF_PROTO_COUNT,             sec_proto - khd_base, khd.KhdProtocol.SIZE
+    dword khd.KIND_DEVICE,     APF_DEV_COUNT,               sec_dev - khd_base,   khd.KhdDevice.SIZE
+    dword khd.KIND_SPACE,      APF_SPACE_COUNT,             sec_space - khd_base, khd.KhdSpace.SIZE
+    dword khd.KIND_REG,        preggen.amd_p_REG_COUNT,     sec_regs - khd_base,  khd.KhdReg.SIZE
+    dword khd.KIND_FIELD,      preggen.amd_p_FIELD_COUNT,   sec_fields - khd_base, khd.KhdField.SIZE
+    dword khd.KIND_ENUM,       (sec_enums_end - sec_enums) >> 4, sec_enums - khd_base, khd.KhdEnum.SIZE
+    dword khd.KIND_PKT_FAMILY, APF_FAM_COUNT,               sec_fam - khd_base,   khd.KhdPktFamily.SIZE
+    dword khd.KIND_PKT_OPCODE, APF_OP_COUNT,                sec_ops - khd_base,   khd.KhdPktOpcode.SIZE
+    dword khd.KIND_PKT_FIELD,  9, sec_pflds - khd_base, khd.KhdPktField.SIZE
+    dword khd.KIND_PROTOCOL,   APF_PROTO_COUNT,             sec_proto - khd_base, khd.KhdProtocol.SIZE
 
 sec_dev:
     // gfx1032 (Navi 22, RDNA2)
-    dword s_dev_gfx1032 - khd_base, khd.KHD_VENDOR_AMD, 0x1032, khd.KHD_GEN_AMD_GFX103
-    word  khd.KHD_FAM_AMD_TYPE3, khd.KHD_SPACE_AMD_UCONFIG
+    dword s_dev_gfx1032 - khd_base, khd.VENDOR_AMD, 0x1032, khd.GEN_AMD_GFX103
+    word  khd.FAM_AMD_TYPE3, khd.SPACE_AMD_UCONFIG
     dword s_prov_apf - khd_base, 1, 0
     // gfx1036 (Raphael, RDNA2)
-    dword s_dev_gfx1036 - khd_base, khd.KHD_VENDOR_AMD, 0x1036, khd.KHD_GEN_AMD_GFX103
-    word  khd.KHD_FAM_AMD_TYPE3, khd.KHD_SPACE_AMD_UCONFIG
+    dword s_dev_gfx1036 - khd_base, khd.VENDOR_AMD, 0x1036, khd.GEN_AMD_GFX103
+    word  khd.FAM_AMD_TYPE3, khd.SPACE_AMD_UCONFIG
     dword s_prov_apf - khd_base, 1, 0
 
 sec_space:
-    dword khd.KHD_SPACE_AMD_MMIO,    s_sp_mmio - khd_base
+    dword khd.SPACE_AMD_MMIO,    s_sp_mmio - khd_base
     qword 0x00000000
     word  1, 32
-    dword khd.KHD_SPACE_F_LITTLE_ENDIAN | khd.KHD_SPACE_F_PRIVILEGED
+    dword khd.SPACE_F_LITTLE_ENDIAN | khd.SPACE_F_PRIVILEGED
 
-    dword khd.KHD_SPACE_AMD_SH,      s_sp_sh - khd_base
+    dword khd.SPACE_AMD_SH,      s_sp_sh - khd_base
     qword 0x0000b000
     word  1, 32
-    dword khd.KHD_SPACE_F_LITTLE_ENDIAN
+    dword khd.SPACE_F_LITTLE_ENDIAN
 
-    dword khd.KHD_SPACE_AMD_CONTEXT, s_sp_ctx - khd_base
+    dword khd.SPACE_AMD_CONTEXT, s_sp_ctx - khd_base
     qword 0x00028000
     word  1, 32
-    dword khd.KHD_SPACE_F_LITTLE_ENDIAN
+    dword khd.SPACE_F_LITTLE_ENDIAN
 
-    dword khd.KHD_SPACE_AMD_UCONFIG, s_sp_ucfg - khd_base
+    dword khd.SPACE_AMD_UCONFIG, s_sp_ucfg - khd_base
     qword 0x00030000
     word  1, 32
-    dword khd.KHD_SPACE_F_LITTLE_ENDIAN
+    dword khd.SPACE_F_LITTLE_ENDIAN
 
 sec_fam:
-    dword khd.KHD_FAM_AMD_TYPE3, s_fam_t3 - khd_base
+    dword khd.FAM_AMD_TYPE3, s_fam_t3 - khd_base
     dword 0xc0000000, 0xc0000000
-    byte  16, 14, 1, 8, 8, khd.KHD_PKTF_AMD_NOP_3FFF
+    byte  16, 14, 1, 8, 8, khd.PKTF_AMD_NOP_3FFF
     word  0
-    dword 0xffff1000, khd.KHD_GEN_ALL
+    dword 0xffff1000, khd.GEN_ALL
 
-    dword khd.KHD_FAM_AMD_TYPE2, s_fam_t2 - khd_base
+    dword khd.FAM_AMD_TYPE2, s_fam_t2 - khd_base
     dword 0xc0000000, 0x80000000
-    byte  0, 0, 0, 0, 0, khd.KHD_PKTF_HEADER_ONLY
+    byte  0, 0, 0, 0, 0, khd.PKTF_HEADER_ONLY
     word  0
-    dword 0, khd.KHD_GEN_ALL
+    dword 0, khd.GEN_ALL
 
 sec_regs:
     emit preggen.regs(base=khd_base)
@@ -88,21 +88,21 @@ sec_fields:
 sec_enums:
 en_perf_ev:
     qword 0x07
-    dword s_ev_cs_pflush - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_cs_pflush - khd_base, khd.GEN_ALL
     qword 0x17
-    dword s_ev_pc_start - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_pc_start - khd_base, khd.GEN_ALL
     qword 0x18
-    dword s_ev_pc_stop - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_pc_stop - khd_base, khd.GEN_ALL
     qword 0x1b
-    dword s_ev_pc_sample - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_pc_sample - khd_base, khd.GEN_ALL
     qword 0x28
-    dword s_ev_bop_ts - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_bop_ts - khd_base, khd.GEN_ALL
     qword 0x33
-    dword s_ev_tt_start - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_tt_start - khd_base, khd.GEN_ALL
     qword 0x34
-    dword s_ev_tt_stop - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_tt_stop - khd_base, khd.GEN_ALL
     qword 0x37
-    dword s_ev_tt_finish - khd_base, khd.KHD_GEN_ALL
+    dword s_ev_tt_finish - khd_base, khd.GEN_ALL
 en_perf_ev_end:
     emit preggen.enums(base=khd_base)
 sec_enums_end:
@@ -110,58 +110,58 @@ sec_enums_end:
 sec_pflds:
 pf_event_write:
     dword s_f_ev_type - khd_base
-    byte  0, 0, 6, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ALL, en_perf_ev - khd_base, (en_perf_ev_end - en_perf_ev) >> 4, 0
+    byte  0, 0, 6, khd.PFLD_ENUM
+    dword khd.GEN_ALL, en_perf_ev - khd_base, (en_perf_ev_end - en_perf_ev) >> 4, 0
     dword s_f_ev_idx - khd_base
-    byte  0, 8, 4, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  0, 8, 4, khd.PFLD_HEX
+    dword khd.GEN_ALL, 0, 0, 0
 pf_event_write_end:
 
 pf_copy_data:
     dword s_f_src_sel - khd_base
-    byte  0, 0, 4, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  0, 0, 4, khd.PFLD_HEX
+    dword khd.GEN_ALL, 0, 0, 0
     dword s_f_dst_sel - khd_base
-    byte  0, 8, 4, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  0, 8, 4, khd.PFLD_HEX
+    dword khd.GEN_ALL, 0, 0, 0
     dword s_f_cnt_sel - khd_base
-    byte  0, 16, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  0, 16, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ALL, 0, 0, 0
     dword s_f_wr_conf - khd_base
-    byte  0, 20, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  0, 20, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ALL, 0, 0, 0
     dword s_f_src_lo - khd_base
-    byte  1, 0, 32, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  1, 0, 32, khd.PFLD_HEX
+    dword khd.GEN_ALL, 0, 0, 0
     dword s_f_dst_lo - khd_base
-    byte  3, 0, 32, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  3, 0, 32, khd.PFLD_HEX
+    dword khd.GEN_ALL, 0, 0, 0
     dword s_f_dst_hi - khd_base
-    byte  4, 0, 32, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ALL, 0, 0, 0
+    byte  4, 0, 32, khd.PFLD_HEX
+    dword khd.GEN_ALL, 0, 0, 0
 pf_copy_data_end:
 sec_pflds_end:
 
 // Opcodes sorted ascending by (family_id, opcode)
 sec_ops:
     // 0x10 NOP
-    dword khd.KHD_FAM_AMD_TYPE3, 0x10, s_op_nop - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x10, s_op_nop - khd_base, khd.GEN_ALL
     word  0, 0xffff
-    dword khd.KHD_OPF_NOP
+    dword khd.OPF_NOP
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x15 DISPATCH_DIRECT
-    dword khd.KHD_FAM_AMD_TYPE3, 0x15, s_op_dispatch - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x15, s_op_dispatch - khd_base, khd.GEN_ALL
     word  4, 4
-    dword khd.KHD_OPF_DISPATCH
+    dword khd.OPF_DISPATCH
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x37 WRITE_DATA
-    dword khd.KHD_FAM_AMD_TYPE3, 0x37, s_op_write_data - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x37, s_op_write_data - khd_base, khd.GEN_ALL
     word  4, 0xffff
     dword 0
     word  0
@@ -169,15 +169,15 @@ sec_ops:
     dword 0, 0
 
     // 0x3c WAIT_REG_MEM
-    dword khd.KHD_FAM_AMD_TYPE3, 0x3c, s_op_wait_reg_mem - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x3c, s_op_wait_reg_mem - khd_base, khd.GEN_ALL
     word  6, 6
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x40 COPY_DATA
-    dword khd.KHD_FAM_AMD_TYPE3, 0x40, s_op_copy_data - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x40, s_op_copy_data - khd_base, khd.GEN_ALL
     word  5, 5
     dword 0
     word  0
@@ -185,34 +185,34 @@ sec_ops:
     dword pf_copy_data - khd_base, 7
 
     // 0x46 EVENT_WRITE
-    dword khd.KHD_FAM_AMD_TYPE3, 0x46, s_op_event_write - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x46, s_op_event_write - khd_base, khd.GEN_ALL
     word  1, 3
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword pf_event_write - khd_base, 2
 
     // 0x49 RELEASE_MEM
-    dword khd.KHD_FAM_AMD_TYPE3, 0x49, s_op_release_mem - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x49, s_op_release_mem - khd_base, khd.GEN_ALL
     word  7, 7
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x76 SET_SH_REG
-    dword khd.KHD_FAM_AMD_TYPE3, 0x76, s_op_set_sh_reg - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x76, s_op_set_sh_reg - khd_base, khd.GEN_ALL
     word  2, 0xffff
-    dword khd.KHD_OPF_REG_WRITE
-    word  khd.KHD_SPACE_AMD_SH
+    dword khd.OPF_REG_WRITE
+    word  khd.SPACE_AMD_SH
     byte  0, 0, 0, 0, 0, 1
     dword 0, 0
 
     // 0x79 SET_UCONFIG_REG
-    dword khd.KHD_FAM_AMD_TYPE3, 0x79, s_op_set_ucfg_reg - khd_base, khd.KHD_GEN_ALL
+    dword khd.FAM_AMD_TYPE3, 0x79, s_op_set_ucfg_reg - khd_base, khd.GEN_ALL
     word  2, 0xffff
-    dword khd.KHD_OPF_REG_WRITE
-    word  khd.KHD_SPACE_AMD_UCONFIG
+    dword khd.OPF_REG_WRITE
+    word  khd.SPACE_AMD_UCONFIG
     byte  0, 0, 0, 0, 0, 1
     dword 0, 0
 

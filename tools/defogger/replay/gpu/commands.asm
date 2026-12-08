@@ -649,7 +649,7 @@ _gr_cmd_plan:
     mov qword [rsp + 3648], r9  // ib_len
 
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, r8
     mov rcx, r9
     mov r8, rsp                 // GpuDispatchInfo[32]
@@ -703,7 +703,7 @@ _gr_cmd_plan:
     mov qword [rsp + 3584 + gext.GpuExtractCfg.out_ib_cap], rax
     mov qword [rsp + 3584 + gext.GpuExtractCfg.out_info], rsp
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, qword [rsp + 3640]
     mov rcx, qword [rsp + 3648]
     lea r8, [rsp + 3584]
@@ -946,7 +946,7 @@ _gr_cmd_replay:
     mov qword [rsp + 176 + gext.GpuExtractCfg.out_info], rax
 
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, r8
     mov rcx, r9
     lea r8, [rsp + 176]
@@ -1516,7 +1516,7 @@ _gr_cmd_diff_replay:
     add r8, qword [r15 + rsch.GpuReplayPlan.ib_pool_ptr]
     mov r9d, dword [rdx + rsch.GpuReplayIb.pool_len]
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, r8
     mov rcx, r9
     lea r8, [rsp + 208]
@@ -1992,7 +1992,7 @@ _gr_cmd_diff_cap:
 
     // Scan dispatches in IB A for writer attribution
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, r8
     mov rcx, r9
     lea r8, [rsp + 80]
@@ -2002,7 +2002,7 @@ _gr_cmd_diff_cap:
 
     // Parse IB A -> pkt_buf[0..511], IB B -> pkt_buf[512..1023]
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, qword [rsp + 3848]
     mov rcx, qword [rsp + 3856]
     mov r8, qword [rbx + GpuRepCliCtx.pkt_buf]
@@ -2011,7 +2011,7 @@ _gr_cmd_diff_cap:
     mov qword [rsp + 3880], rax // cnt_a
 
     mov rdi, qword [rbx + GpuRepCliCtx.khd_buf]
-    mov esi, khd.KHD_GEN_AMD_GFX103
+    mov esi, khd.GEN_AMD_GFX103
     mov rdx, qword [rsp + 3864]
     mov rcx, qword [rsp + 3872]
     mov r8, qword [rbx + GpuRepCliCtx.pkt_buf]

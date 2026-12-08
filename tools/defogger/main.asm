@@ -265,11 +265,11 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_cmd_refs]
     mov edx, cmdt.MAX_CMD_TABLES
-    call cmdt.cmd_reg_init
+    call cmdt.init
     lea rdi, [g_cmd_reg]
     lea rsi, [g_core_cmds]
     mov edx, CORE_CMD_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
 
     lea rdi, [g_replay_cmds]
     lea rsi, [g_replay_handlers]
@@ -277,7 +277,7 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_replay_cmds]
     mov edx, rcmd.KDBR_REG_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
 
     lea rdi, [g_perf_cmds]
     lea rsi, [cmd_perf]
@@ -285,15 +285,15 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_perf_cmds]
     mov edx, pcmds.PERF_REG_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
 
     lea rdi, [g_contract_cmds]
     lea rsi, [cmd_contract]
-    call ctbl.contract_fill_cmd_descs
+    call ctbl.fill_descs
     lea rdi, [g_cmd_reg]
     lea rsi, [g_contract_cmds]
     mov edx, ctbl.CONTRACT_REG_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
 
     lea rdi, [g_diff_cmds]
     lea rsi, [g_diff_handler_ptr]
@@ -302,7 +302,7 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_diff_cmds]
     mov edx, dctbl.DIFF_REG_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
 
     // Initialize KFD wave-debug session + signal cleanup handlers + GPU capture subsystem
     lea rdi, [g_kfd_sess]
@@ -421,14 +421,14 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_gpu_cmds]
     mov edx, gcmds.GPU_REG_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
     lea rdi, [g_gbreak_cmds]
     lea rsi, [cmd_gbreak]
     call kfdbcmd.kfd_gbreak_fill_cmd_descs
     lea rdi, [g_cmd_reg]
     lea rsi, [g_gbreak_cmds]
     mov edx, kfdbcmd.KFD_GBREAK_REG_COUNT
-    call cmdt.cmd_reg_add
+    call cmdt.register
 
     mov dword [g_live_rec_active], 0
     mov dword [g_rev_open], 0
@@ -2454,10 +2454,10 @@ exec_line:
     mov rdx, r15
     mov rcx, rbx
     mov r8, r13
-    call cmdt.cmd_dispatch
-    cmp eax, cmdt.CMD_DISPATCH_UNKNOWN
+    call cmdt.dispatch
+    cmp eax, cmdt.DISPATCH_UNKNOWN
     je .el_unknown
-    cmp eax, cmdt.CMD_DISPATCH_NOCAP
+    cmp eax, cmdt.DISPATCH_NOCAP
     je .el_nocap
     jmp .el_done
 
@@ -4961,7 +4961,7 @@ cmd_help:
     lea rdi, [r12 + rcx]
     lea rsi, [g_dec_buf]
     mov edx, 255
-    call cmdt.cmd_format_help_line
+    call cmdt.format_help_line
     lea rdi, [g_dec_buf]
     mov rsi, rax
     call io.write_str
@@ -7546,7 +7546,7 @@ cmd_contract:
     cmp dword [g_ct_has_res], 0
     je .ct_no_res
     lea rdi, [g_ct_engine]
-    call crep.ct_print_report
+    call crep.print_report
     jmp .ct_out_ok
 .ct_no_res:
     lea rdi, [s_ct_no_res]
@@ -7675,10 +7675,10 @@ cmd_contract:
     lea rdi, [g_ct_engine]
     mov rsi, r12
     lea rdx, [g_ct_acts]
-    mov ecx, ctt.CT_MAX_ACTIVATIONS
+    mov ecx, ctt.MAX_ACTIVATIONS
     lea r8, [g_ct_finds]
-    mov r9d, ctt.CT_MAX_FINDINGS
-    call ceng.ct_init
+    mov r9d, ctt.MAX_FINDINGS
+    call ceng.init
 
     lea rax, [g_work_arena + 524288]
     mov qword [g_ct_opts + ctt.ContractOpts.work_buf], rax
@@ -7687,12 +7687,12 @@ cmd_contract:
     mov rdx, r13
     mov rcx, r14
     lea r8, [g_ct_opts]
-    call clive.ct_live_run
+    call clive.run
     test rax, rax
     js .ctl_err
     mov dword [g_ct_has_res], 1
     lea rdi, [g_ct_engine]
-    call crep.ct_print_report
+    call crep.print_report
     jmp .ct_out_ok
 
 .ct_do_offline:
@@ -7726,22 +7726,22 @@ cmd_contract:
     lea rdi, [g_ct_engine]
     lea rsi, [g_ct_dfg_view]
     lea rdx, [g_ct_acts]
-    mov ecx, ctt.CT_MAX_ACTIVATIONS
+    mov ecx, ctt.MAX_ACTIVATIONS
     lea r8, [g_ct_finds]
-    mov r9d, ctt.CT_MAX_FINDINGS
-    call ceng.ct_init
+    mov r9d, ctt.MAX_FINDINGS
+    call ceng.init
     lea rdi, [g_ct_engine]
     lea rsi, [g_ct_dfg_view]
     mov rdx, qword [g_sub_argv + 8]
     xor ecx, ecx
     xor r8d, r8d
     lea r9, [g_ct_opts]
-    call coff.ct_offline_run
+    call coff.run
     test rax, rax
     js .ctl_err
     mov dword [g_ct_has_res], 1
     lea rdi, [g_ct_engine]
-    call crep.ct_print_report
+    call crep.print_report
     jmp .ct_out_ok
 
 .ctl_err:
@@ -9610,7 +9610,7 @@ _cmd_gpu_unify_sub:
         lea rdi, [g_gpu_subcmds]
         lea rcx, [g_wave_scratch]
         mov r8d, 256
-        call cmdt.cmd_complete_list
+        call cmdt.complete_list
         lea rdi, [g_wave_scratch]
         call io.write_cstr
         call io.write_nl
@@ -10799,7 +10799,7 @@ g_core_cmds:
     dword 0, 0
     // 21. x/ (prefix match)
     qword s_cn_x, 0, s_ca_x, s_ch_x, cmd_x, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
-    dword cmdt.CMD_FLAG_PREFIX, 0
+    dword cmdt.FLAG_PREFIX, 0
     // 22. maps
     qword s_cn_maps, 0, 0, s_ch_maps, cmd_maps, ct.TCAP_STOPPED | ct.TCAP_MAPS
     dword 0, 0
@@ -10941,8 +10941,8 @@ region bss, address=crc_bss_end
     g_ct_dfg_view:   reserve sidecar.DefoggerView, align=8
     g_ct_opts:        reserve u8[ctt.ContractOpts.SIZE], align=8
     g_ct_engine:      reserve u8[ctt.ContractEngine.SIZE], align=16
-    g_ct_acts:        reserve u8[ctt.CT_MAX_ACTIVATIONS * ctt.ContractActivation.SIZE], align=16
-    g_ct_finds:       reserve u8[ctt.CT_MAX_FINDINGS * ctt.ContractFinding.SIZE], align=16
+    g_ct_acts:        reserve u8[ctt.MAX_ACTIVATIONS * ctt.ContractActivation.SIZE], align=16
+    g_ct_finds:       reserve u8[ctt.MAX_FINDINGS * ctt.ContractFinding.SIZE], align=16
     g_diff_view_a:    reserve sidecar.DefoggerView, align=8
     g_diff_view_b:    reserve sidecar.DefoggerView, align=8
     g_diff_res:       reserve u8[dft.DiffResult.SIZE], align=8

@@ -264,10 +264,10 @@ _start:
     lea rdi, [g_engine]
     lea rsi, [g_dfg_view]
     lea rdx, [g_acts]
-    mov ecx, ct.CT_MAX_ACTIVATIONS
+    mov ecx, ct.MAX_ACTIVATIONS
     lea r8, [g_finds]
-    mov r9d, ct.CT_MAX_FINDINGS
-    call eng.ct_init
+    mov r9d, ct.MAX_FINDINGS
+    call eng.init
 
     mov rbx, qword [rsp + 24]
     inc rbx
@@ -286,7 +286,7 @@ _start:
     mov rdx, qword [r13 + rbx * 8]
     lea rcx, [r13 + rbx * 8]
     lea r8, [g_opts]
-    call live.ct_live_run
+    call live.run
     test rax, rax
     js .err_run
     jmp .report_and_exit
@@ -322,7 +322,7 @@ _start:
     lea rdx, [g_tgt_handle]
     lea rcx, [g_opts]
     lea r8, [g_clive_work]
-    call clive.ct_live_common_run
+    call clive.run
     test rax, rax
     js .err_run
     jmp .report_and_exit
@@ -349,7 +349,7 @@ _start:
     lea rdx, [g_tgt_handle]
     lea rcx, [g_opts]
     lea r8, [g_clive_work]
-    call clive.ct_live_common_run
+    call clive.run
     test rax, rax
     js .err_run
     jmp .report_and_exit
@@ -381,13 +381,13 @@ _start:
     lea rsi, [g_dfg_view]
     mov rdx, qword [r13 + rbx * 8]
     lea r9, [g_opts]
-    call off.ct_offline_run
+    call off.run
     test rax, rax
     js .err_run
 
 .report_and_exit:
     lea rdi, [g_engine]
-    call rep.ct_print_report
+    call rep.print_report
 
     cmp qword [g_engine + ct.ContractEngine.stats + ct.ContractStats.violations], 0
     jne .exit_viol
@@ -515,8 +515,8 @@ region bss, address=crc_bss_end
     g_bin_buf:     reserve u8[BIN_MAX_SIZE], align=16
     g_dfg_view:   reserve sidecar.DefoggerView, align=8
     g_engine:      reserve ct.ContractEngine, align=8
-    g_acts:        reserve ct.ContractActivation[ct.CT_MAX_ACTIVATIONS], align=16
-    g_finds:       reserve ct.ContractFinding[ct.CT_MAX_FINDINGS], align=8
+    g_acts:        reserve ct.ContractActivation[ct.MAX_ACTIVATIONS], align=16
+    g_finds:       reserve ct.ContractFinding[ct.MAX_FINDINGS], align=8
     g_opts:        reserve ct.ContractOpts, align=8
     bss_end:       reserve u8[1], align=1
 end

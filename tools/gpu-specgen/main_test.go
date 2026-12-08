@@ -223,7 +223,7 @@ CB_COLOR0_BASE_EXT_BASE_256B_MASK = 0xff
 	if len(regs) != 3 {
 		t.Fatalf("got %d regs, want 3: %+v", len(regs), regs)
 	}
-	if regs[0].Name != "COMPUTE_PGM_RSRC1" || regs[0].SpaceExpr != "khd.KHD_SPACE_AMD_SH" {
+	if regs[0].Name != "COMPUTE_PGM_RSRC1" || regs[0].SpaceExpr != "khd.SPACE_AMD_SH" {
 		t.Fatalf("unexpected regs[0]: %+v", regs[0])
 	}
 	if len(regs[0].Fields) != 2 || regs[0].Fields[0].Name != "VGPRS" || regs[0].Fields[0].Width != 6 {

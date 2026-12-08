@@ -3,132 +3,132 @@
 // All offsets in KHD binary images are u32 byte offsets relative to image base (zero host pointers).
 
 // ---- Header Magic & Version ----
-KHD_MAGIC              = 0x3144484b    // "KHD1" little-endian
-KHD_VER_MAJOR          = 1
-KHD_VER_MINOR          = 0
+MAGIC              = 0x3144484b    // "KHD1" little-endian
+VER_MAJOR          = 1
+VER_MINOR          = 0
 
 // ---- Header Flags ----
-KHD_FLAG_REGS_SORTED    = 1 << 0
-KHD_FLAG_OPCODES_SORTED = 1 << 1
-KHD_FLAG_ENUMS_SORTED   = 1 << 2
+FLAG_REGS_SORTED    = 1 << 0
+FLAG_OPCODES_SORTED = 1 << 1
+FLAG_ENUMS_SORTED   = 1 << 2
 
 // ---- Directory Section Kinds ----
-KHD_KIND_DEVICE         = 1
-KHD_KIND_SPACE          = 2
-KHD_KIND_REG            = 3
-KHD_KIND_FIELD          = 4
-KHD_KIND_ENUM           = 5
-KHD_KIND_PKT_FAMILY     = 6
-KHD_KIND_PKT_OPCODE     = 7
-KHD_KIND_PKT_FIELD      = 8
-KHD_KIND_PROTOCOL       = 9
+KIND_DEVICE         = 1
+KIND_SPACE          = 2
+KIND_REG            = 3
+KIND_FIELD          = 4
+KIND_ENUM           = 5
+KIND_PKT_FAMILY     = 6
+KIND_PKT_OPCODE     = 7
+KIND_PKT_FIELD      = 8
+KIND_PROTOCOL       = 9
 
 // ---- Validation Error Codes ----
-KHD_OK                  = 0
-KHD_ERR_NULL            = 1
-KHD_ERR_TOO_SMALL       = 2
-KHD_ERR_BAD_MAGIC       = 3
-KHD_ERR_BAD_VERSION     = 4
-KHD_ERR_BAD_SIZE        = 5
-KHD_ERR_BAD_STRTAB      = 6
-KHD_ERR_BAD_DIR         = 7
-KHD_ERR_BAD_ENTRY_SIZE  = 8
-KHD_ERR_BAD_SECTION     = 9
-KHD_ERR_UNSORTED_REGS   = 10
-KHD_ERR_UNSORTED_OPS    = 11
-KHD_ERR_BAD_SLICE       = 12
+OK                  = 0
+ERR_NULL            = 1
+ERR_TOO_SMALL       = 2
+ERR_BAD_MAGIC       = 3
+ERR_BAD_VERSION     = 4
+ERR_BAD_SIZE        = 5
+ERR_BAD_STRTAB      = 6
+ERR_BAD_DIR         = 7
+ERR_BAD_ENTRY_SIZE  = 8
+ERR_BAD_SECTION     = 9
+ERR_UNSORTED_REGS   = 10
+ERR_UNSORTED_OPS    = 11
+ERR_BAD_SLICE       = 12
 
 // ---- Vendor IDs ----
-KHD_VENDOR_AMD          = 0x1002
-KHD_VENDOR_QCOM         = 0x5143
+VENDOR_AMD          = 0x1002
+VENDOR_QCOM         = 0x5143
 
 // ---- Generation Bitmasks ----
-KHD_GEN_ALL             = 0xffffffff
+GEN_ALL             = 0xffffffff
 // AMD RDNA generations
-KHD_GEN_AMD_GFX103      = 1 << 0        // RDNA2 (gfx1032 Navi 22, gfx1036 Raphael)
-KHD_GEN_AMD_GFX11       = 1 << 1        // RDNA3 (gfx1100 Navi 31, etc.)
+GEN_AMD_GFX103      = 1 << 0        // RDNA2 (gfx1032 Navi 22, gfx1036 Raphael)
+GEN_AMD_GFX11       = 1 << 1        // RDNA3 (gfx1100 Navi 31, etc.)
 // Adreno generations
-KHD_GEN_ADRENO_A7XX     = 1 << 0        // Adreno 7xx (a730/a740/a750)
+GEN_ADRENO_A7XX     = 1 << 0        // Adreno 7xx (a730/a740/a750)
 
 // ---- Address Space IDs ----
 // AMD spaces (byte-addressed, unit=1)
-KHD_SPACE_AMD_MMIO      = 1
-KHD_SPACE_AMD_SH        = 2             // base 0x0000b000
-KHD_SPACE_AMD_CONTEXT   = 3             // base 0x00028000
-KHD_SPACE_AMD_UCONFIG   = 4             // base 0x00030000
+SPACE_AMD_MMIO      = 1
+SPACE_AMD_SH        = 2             // base 0x0000b000
+SPACE_AMD_CONTEXT   = 3             // base 0x00028000
+SPACE_AMD_UCONFIG   = 4             // base 0x00030000
 // Adreno space (dword-addressed, unit=4)
-KHD_SPACE_ADRENO_REG    = 10            // dword register index
+SPACE_ADRENO_REG    = 10            // dword register index
 
 // ---- Address Space Flags ----
-KHD_SPACE_F_READ_SAFE     = 1 << 0
-KHD_SPACE_F_LITTLE_ENDIAN = 1 << 1
-KHD_SPACE_F_PRIVILEGED    = 1 << 2
+SPACE_F_READ_SAFE     = 1 << 0
+SPACE_F_LITTLE_ENDIAN = 1 << 1
+SPACE_F_PRIVILEGED    = 1 << 2
 
 // ---- Register Access & Side-Effect Flags ----
-KHD_REG_R               = 1 << 0        // Readable
-KHD_REG_W               = 1 << 1        // Writable
-KHD_REG_RC              = 1 << 2        // Read-Clear
-KHD_REG_W1C             = 1 << 3        // Write-1-to-Clear
-KHD_REG_READ_EFFECT     = 1 << 4        // Reading triggers hardware side effect
-KHD_REG_READ_SAFE       = 1 << 5        // Verified safe to read passively
-KHD_REG_RESET_KNOWN     = 1 << 6        // reset_val is documented
+REG_R               = 1 << 0        // Readable
+REG_W               = 1 << 1        // Writable
+REG_RC              = 1 << 2        // Read-Clear
+REG_W1C             = 1 << 3        // Write-1-to-Clear
+REG_READ_EFFECT     = 1 << 4        // Reading triggers hardware side effect
+REG_READ_SAFE       = 1 << 5        // Verified safe to read passively
+REG_RESET_KNOWN     = 1 << 6        // reset_val is documented
 
 // ---- Register Field Flags ----
-KHD_FLD_SIGNED          = 1 << 0
-KHD_FLD_HEX             = 1 << 1
-KHD_FLD_RESERVED        = 1 << 2
-KHD_FLD_UNIT_BYTES      = 1 << 3
-KHD_FLD_UNIT_DWORDS     = 1 << 4
-KHD_FLD_UNIT_SHIFT8     = 1 << 5
+FLD_SIGNED          = 1 << 0
+FLD_HEX             = 1 << 1
+FLD_RESERVED        = 1 << 2
+FLD_UNIT_BYTES      = 1 << 3
+FLD_UNIT_DWORDS     = 1 << 4
+FLD_UNIT_SHIFT8     = 1 << 5
 
 // ---- Packet Family IDs ----
-KHD_FAM_AMD_TYPE3       = 1
-KHD_FAM_AMD_TYPE2       = 2
-KHD_FAM_AMD_TYPE0       = 3
-KHD_FAM_ADRENO_TYPE4    = 4
-KHD_FAM_ADRENO_TYPE7    = 5
+FAM_AMD_TYPE3       = 1
+FAM_AMD_TYPE2       = 2
+FAM_AMD_TYPE0       = 3
+FAM_ADRENO_TYPE4    = 4
+FAM_ADRENO_TYPE7    = 5
 
 // ---- Packet Family Flags ----
-KHD_PKTF_PARITY_ODD     = 1 << 0        // Adreno odd parity on count + reg/opcode
-KHD_PKTF_AMD_NOP_3FFF   = 1 << 1        // AMD 0xffff1000 header-only NOP exception
-KHD_PKTF_REG_WRITE_HDR  = 1 << 2        // Header encodes target register (Type-0 / Type-4)
-KHD_PKTF_HEADER_ONLY    = 1 << 3        // Zero payload dwords (AMD Type-2 filler)
+PKTF_PARITY_ODD     = 1 << 0        // Adreno odd parity on count + reg/opcode
+PKTF_AMD_NOP_3FFF   = 1 << 1        // AMD 0xffff1000 header-only NOP exception
+PKTF_REG_WRITE_HDR  = 1 << 2        // Header encodes target register (Type-0 / Type-4)
+PKTF_HEADER_ONLY    = 1 << 3        // Zero payload dwords (AMD Type-2 filler)
 
 // ---- Packet Opcode Semantic Flags ----
-KHD_OPF_REG_WRITE       = 1 << 0        // Writes consecutive registers in reg_space_id
-KHD_OPF_NESTED_IB       = 1 << 1        // References an Indirect Buffer (VA + size)
-KHD_OPF_NOP             = 1 << 2        // No-op / padding packet
-KHD_OPF_BARRIER         = 1 << 3        // Sync / cache / memory barrier
-KHD_OPF_DRAW            = 1 << 4        // Graphics draw command
-KHD_OPF_DISPATCH        = 1 << 5        // Compute dispatch command
-KHD_OPF_REG_INDEXED     = 1 << 6        // SET_*_REG_INDEX (index in upper bits of reg_off)
-KHD_OPF_IB_CHAIN        = 1 << 7        // IB chain variant
+OPF_REG_WRITE       = 1 << 0        // Writes consecutive registers in reg_space_id
+OPF_NESTED_IB       = 1 << 1        // References an Indirect Buffer (VA + size)
+OPF_NOP             = 1 << 2        // No-op / padding packet
+OPF_BARRIER         = 1 << 3        // Sync / cache / memory barrier
+OPF_DRAW            = 1 << 4        // Graphics draw command
+OPF_DISPATCH        = 1 << 5        // Compute dispatch command
+OPF_REG_INDEXED     = 1 << 6        // SET_*_REG_INDEX (index in upper bits of reg_off)
+OPF_IB_CHAIN        = 1 << 7        // IB chain variant
 
 // ---- Packet Body Field Flags ----
-KHD_PFLD_HEX            = 1 << 0
-KHD_PFLD_SIGNED         = 1 << 1
-KHD_PFLD_REPEAT         = 1 << 2        // Repeating dword from word_idx to end of payload
-KHD_PFLD_ADDR_LO        = 1 << 3
-KHD_PFLD_ADDR_HI        = 1 << 4
-KHD_PFLD_REG_OFFSET     = 1 << 5
-KHD_PFLD_ENUM           = 1 << 6
-KHD_PFLD_FLAG_BIT       = 1 << 7
+PFLD_HEX            = 1 << 0
+PFLD_SIGNED         = 1 << 1
+PFLD_REPEAT         = 1 << 2        // Repeating dword from word_idx to end of payload
+PFLD_ADDR_LO        = 1 << 3
+PFLD_ADDR_HI        = 1 << 4
+PFLD_REG_OFFSET     = 1 << 5
+PFLD_ENUM           = 1 << 6
+PFLD_FLAG_BIT       = 1 << 7
 
 // ---- Protocol Edge Flags & Step Status ----
-KHD_PROTO_F_ALLOW_REPEAT = 1 << 0       // Allow repeated packet in to_state (self-loop)
+PROTO_F_ALLOW_REPEAT = 1 << 0       // Allow repeated packet in to_state (self-loop)
 
-KHD_PROTO_UNCONSTRAINED  = 0
-KHD_PROTO_OK             = 1
-KHD_PROTO_VIOLATION      = -1
+PROTO_UNCONSTRAINED  = 0
+PROTO_OK             = 1
+PROTO_VIOLATION      = -1
 
 // ============================================================================
 // Binary Table Structures (all sizes are multiples of 8 bytes)
 // ============================================================================
 
 struct KhdHeader
-    magic:      u32     // +0  KHD_MAGIC ("KHD1")
-    ver_major:  u16     // +4  KHD_VER_MAJOR (1)
-    ver_minor:  u16     // +6  KHD_VER_MINOR (0)
+    magic:      u32     // +0  MAGIC ("KHD1")
+    ver_major:  u16     // +4  VER_MAJOR (1)
+    ver_minor:  u16     // +6  VER_MINOR (0)
     total_size: u32     // +8  total image size in bytes
     flags:      u32     // +12 KHD_FLAG_*
     dir_count:  u32     // +16 number of KhdDirEntry records

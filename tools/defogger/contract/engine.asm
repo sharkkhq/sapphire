@@ -50,112 +50,112 @@ end
 assert ExitParams.SIZE == 72
 
 if_arch x86_64
-    contract ct_init
+    contract init
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 64
         stack_net 0
     end
-    contract ct_expand_cpu_tier
+    contract expand_cpu_tier
         inputs    rdi
         outputs   rax
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract ct_expand_cpu_tier_arch
+    contract expand_cpu_tier_arch
         inputs    rdi, rsi
         outputs   rax
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract ct_x86_feat_to_tier
+    contract x86_feat_to_tier
         inputs    rdi
         outputs   rax
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract ct_a64_feat_to_tier
+    contract a64_feat_to_tier
         inputs    rdi
         outputs   rax
         clobbers  rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract ct_user_regs_to_gp
+    contract user_regs_to_gp
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, flags
         stack_max 0
         stack_net 0
     end
-    contract ct_unpack_xstate
+    contract unpack_xstate
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 80
         stack_net 0
     end
-    contract ct_add_finding
+    contract add_finding
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 32
         stack_net 0
     end
-    contract ct_act_ptr
+    contract act_ptr
         inputs    rdi, rsi
         outputs   rax
         clobbers  rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract ct_on_entry
+    contract on_entry
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract ct_check_code_tier
+    contract check_code_tier
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 640
         stack_net 0
     end
-    contract ct_on_step
+    contract on_step
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 640
         stack_net 0
     end
-    contract ct_on_exit
+    contract on_exit
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 2432
         stack_net 0
     end
-    contract ct_on_unwind
+    contract on_unwind
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 192
         stack_net 0
     end
-    contract ct_finalize
+    contract finalize
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 192
         stack_net 0
     end
-    contract ct_find_matching_act
+    contract find_matching_act
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, r8, r9, flags
@@ -174,8 +174,8 @@ end
 region text, align=16
 if_arch x86_64
 
-// ct_init(rdi=eng, rsi=dfg_view, rdx=acts_buf, rcx=max_acts, r8=finds_buf, r9=max_finds)
-ct_init:
+// init(rdi=eng, rsi=dfg_view, rdx=acts_buf, rcx=max_acts, r8=finds_buf, r9=max_finds)
+init:
     push rbx
     push r12
     push r13
@@ -221,9 +221,9 @@ ct_init:
     pop rbx
     ret
 
-// ct_expand_cpu_tier(rdi=req_tier) -> rax=allowed_tier
+// expand_cpu_tier(rdi=req_tier) -> rax=allowed_tier
 // Matches src/advise.asm expand_cpu_features + x86-64 architectural SSE2 baseline.
-ct_expand_cpu_tier:
+expand_cpu_tier:
     mov rax, rdi
     or rax, ct.CPU_FEAT_SSE2
     test rax, ct.CPU_FEAT_AVX2 | ct.CPU_FEAT_FMA3
@@ -240,10 +240,10 @@ ct_expand_cpu_tier:
 .done:
     ret
 
-// ct_expand_cpu_tier_arch(rdi=req_tier, rsi=arch) -> rax=allowed_tier
-ct_expand_cpu_tier_arch:
-    cmp esi, ct.CT_ARCH_AARCH64
-    jne ct_expand_cpu_tier
+// expand_cpu_tier_arch(rdi=req_tier, rsi=arch) -> rax=allowed_tier
+expand_cpu_tier_arch:
+    cmp esi, ct.ARCH_AARCH64
+    jne expand_cpu_tier
     mov rax, rdi
     or rax, ct.CPU_FEAT_ASIMD           // ARMv8.0-A FP/ASIMD architectural baseline
     test rax, ct.CPU_FEAT_SME
@@ -256,8 +256,8 @@ ct_expand_cpu_tier_arch:
 .a64_done:
     ret
 
-// ct_a64_feat_to_tier(rdi=a64_feat_u64) -> rax=CPU_FEAT_* bitmask
-ct_a64_feat_to_tier:
+// a64_feat_to_tier(rdi=a64_feat_u64) -> rax=CPU_FEAT_* bitmask
+a64_feat_to_tier:
     xor eax, eax
     test rdi, rdi
     jz .af_done
@@ -286,8 +286,8 @@ ct_a64_feat_to_tier:
 .af_done:
     ret
 
-// ct_x86_feat_to_tier(rdi=x86_feat_u32) -> rax=CPU_FEAT_* bitmask
-ct_x86_feat_to_tier:
+// x86_feat_to_tier(rdi=x86_feat_u32) -> rax=CPU_FEAT_* bitmask
+x86_feat_to_tier:
     xor eax, eax
     test edi, t.FEAT_SSE | t.FEAT_SSE2
     jz .f_sse41
@@ -319,9 +319,9 @@ ct_x86_feat_to_tier:
 .f_done:
     ret
 
-// ct_user_regs_to_gp(rdi=dst_128B, rsi=UserRegsX64*)
+// user_regs_to_gp(rdi=dst_128B, rsi=UserRegsX64*)
 // Maps Linux UserRegsX64 -> x86 canonical GP order 0=rax..15=r15
-ct_user_regs_to_gp:
+user_regs_to_gp:
     mov rax, qword [rsi + pt.UserRegsX64.rax]
     mov qword [rdi + 0*8], rax
     mov rax, qword [rsi + pt.UserRegsX64.rcx]
@@ -356,9 +356,9 @@ ct_user_regs_to_gp:
     mov qword [rdi + 15*8], rax
     ret
 
-// ct_unpack_xstate(rdi=dst_2048B, rsi=xstate_buf, rdx=xstate_len, rcx=XstateLayout*) -> rax=CT_EVID_XSTATE_*
+// unpack_xstate(rdi=dst_2048B, rsi=xstate_buf, rdx=xstate_len, rcx=XstateLayout*) -> rax=CT_EVID_XSTATE_*
 // Respects XSTATE_BV: if component bit is 0, architectural value is 0 (zero-initialized).
-ct_unpack_xstate:
+unpack_xstate:
     push rbx
     push r12
     push r13
@@ -372,7 +372,7 @@ ct_unpack_xstate:
 
     // Zero dst (2048B)
     mov rdi, rbx
-    mov esi, ct.CT_VEC_SNAP_SIZE
+    mov esi, ct.VEC_SNAP_SIZE
     call mem.zero
 
     test r12, r12
@@ -384,10 +384,10 @@ ct_unpack_xstate:
     push rax                    // [rsp] = xstate_bv
 
     // XMM0..15 (legacy area +160, 256 bytes)
-    or r15d, ct.CT_EVID_XSTATE_XMM
+    or r15d, ct.EVID_XSTATE_XMM
     bt qword [rsp], 1           // XSTATE_BV bit 1 = SSE
     jnc .ux_ymm
-    lea rdi, [rbx + ct.CT_VEC_XMM_OFF]
+    lea rdi, [rbx + ct.VEC_XMM_OFF]
     lea rsi, [r12 + pt.XSAVE_XMM_OFF]
     mov edx, 256
     call mem.copy
@@ -401,10 +401,10 @@ ct_unpack_xstate:
     lea rcx, [rax + 256]
     cmp rcx, r13
     ja .ux_zmm
-    or r15d, ct.CT_EVID_XSTATE_YMM
+    or r15d, ct.EVID_XSTATE_YMM
     bt qword [rsp], 2           // XSTATE_BV bit 2 = YMM_Hi128
     jnc .ux_zmm
-    lea rdi, [rbx + ct.CT_VEC_YMM_HI_OFF]
+    lea rdi, [rbx + ct.VEC_YMM_HI_OFF]
     lea rsi, [r12 + rax]
     mov edx, 256
     call mem.copy
@@ -416,10 +416,10 @@ ct_unpack_xstate:
     lea rcx, [rax + 512]
     cmp rcx, r13
     ja .ux_zmm16
-    or r15d, ct.CT_EVID_XSTATE_ZMM
+    or r15d, ct.EVID_XSTATE_ZMM
     bt qword [rsp], 6           // XSTATE_BV bit 6 = ZMM_Hi256
     jnc .ux_zmm16
-    lea rdi, [rbx + ct.CT_VEC_ZMM_HI_OFF]
+    lea rdi, [rbx + ct.VEC_ZMM_HI_OFF]
     lea rsi, [r12 + rax]
     mov edx, 512
     call mem.copy
@@ -431,10 +431,10 @@ ct_unpack_xstate:
     lea rcx, [rax + 1024]
     cmp rcx, r13
     ja .ux_pop
-    or r15d, ct.CT_EVID_XSTATE_ZMM
+    or r15d, ct.EVID_XSTATE_ZMM
     bt qword [rsp], 7           // XSTATE_BV bit 7 = Hi16_ZMM
     jnc .ux_pop
-    lea rdi, [rbx + ct.CT_VEC_ZMM16_OFF]
+    lea rdi, [rbx + ct.VEC_ZMM16_OFF]
     lea rsi, [r12 + rax]
     mov edx, 1024
     call mem.copy
@@ -450,15 +450,15 @@ ct_unpack_xstate:
     pop rbx
     ret
 
-// ct_act_ptr(rdi=eng, rsi=slot_idx) -> rax=ContractActivation*
-ct_act_ptr:
+// act_ptr(rdi=eng, rsi=slot_idx) -> rax=ContractActivation*
+act_ptr:
     mov rax, rsi
     imul rax, ct.ContractActivation.SIZE
     add rax, qword [rdi + ct.ContractEngine.acts_buf]
     ret
 
-// ct_add_finding(rdi=eng, rsi=ContractFinding*) -> rax=1_added_0_dropped
-ct_add_finding:
+// add_finding(rdi=eng, rsi=ContractFinding*) -> rax=1_added_0_dropped
+add_finding:
     mov eax, dword [rdi + ct.ContractEngine.finds_cnt]
     cmp eax, dword [rdi + ct.ContractEngine.max_finds]
     jae .af_drop
@@ -480,8 +480,8 @@ ct_add_finding:
     xor eax, eax
     ret
 
-// ct_on_entry(rdi=eng, rsi=EntryParams*) -> rax=act_slot_or_-1
-ct_on_entry:
+// on_entry(rdi=eng, rsi=EntryParams*) -> rax=act_slot_or_-1
+on_entry:
     push rbx
     push r12
     push r13
@@ -515,8 +515,8 @@ ct_on_entry:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + EntryParams.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_INCONCLUSIVE
-    mov dword [rsp + ct.ContractFinding.inc_reason], ct.CT_INC_RECURSION_OVERFLOW
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_INCONCLUSIVE
+    mov dword [rsp + ct.ContractFinding.inc_reason], ct.INC_RECURSION_OVERFLOW
     mov rax, qword [r12 + EntryParams.entry_va]
     mov qword [rsp + ct.ContractFinding.pc], rax
     mov qword [rsp + ct.ContractFinding.entry_va], rax
@@ -524,7 +524,7 @@ ct_on_entry:
     mov qword [rsp + ct.ContractFinding.contract_ptr], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.inconclusive]
     mov rax, -1
     jmp .en_ret
@@ -533,7 +533,7 @@ ct_on_entry:
     // r14 = &acts_buf[r13]
     mov rdi, rbx
     mov esi, r13d
-    call ct_act_ptr
+    call act_ptr
     mov r14, rax
 
     // Zero activation record
@@ -575,14 +575,14 @@ ct_on_entry:
     lea rdi, [r14 + ct.ContractActivation.entry_gp]
     mov rsi, qword [r12 + EntryParams.gp_ptr]
     mov edx, 128
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     jne .en_cp_gp
     mov edx, 256
 .en_cp_gp:
     call mem.copy
 
     // Set entry_rsp and min_rsp (entry_gp[31] = SP on AArch64, entry_gp[4] = RSP on x86-64)
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .en_sp_a64
     mov rax, qword [r14 + ct.ContractActivation.entry_gp + 4*8]
     jmp .en_sp_st
@@ -649,7 +649,7 @@ ct_on_entry:
 
 .en_vec:
     // On AArch64, xmm_raw_ptr optionally points to A64FpSveSnap
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .en_vec_a64
 
     // Unpack XSTATE if provided, else copy xmm_raw_ptr if provided
@@ -659,7 +659,7 @@ ct_on_entry:
     lea rdi, [r14 + ct.ContractActivation.entry_vec]
     mov rdx, qword [r12 + EntryParams.xstate_len]
     mov rcx, qword [r12 + EntryParams.xstate_layout]
-    call ct_unpack_xstate
+    call unpack_xstate
     mov dword [r14 + ct.ContractActivation.vec_evid_flags], eax
     test eax, eax
     jz .en_finish
@@ -678,15 +678,15 @@ ct_on_entry:
     mov dword [r14 + ct.ContractActivation.entry_sve_vl], eax
     mov eax, dword [rsi + ct.A64FpSveSnap.evid]
     mov dword [r14 + ct.ContractActivation.vec_evid_flags], eax
-    test eax, ct.CT_EVID_A64_FP_FLAGS
+    test eax, ct.EVID_A64_FP_FLAGS
     jz .en_a64_chk_vec
     mov dword [r14 + ct.ContractActivation.has_fp_flags], 1
 .en_a64_chk_vec:
-    test eax, ct.CT_EVID_A64_SIMD | ct.CT_EVID_A64_SVE
+    test eax, ct.EVID_A64_SIMD | ct.EVID_A64_SVE
     jz .en_finish
     lea rdi, [r14 + ct.ContractActivation.entry_vec]
     add rsi, ct.A64FpSveSnap.vec
-    mov edx, ct.CT_VEC_SNAP_SIZE
+    mov edx, ct.VEC_SNAP_SIZE
     call mem.copy
     mov dword [r14 + ct.ContractActivation.has_xstate], 1
     jmp .en_finish
@@ -695,11 +695,11 @@ ct_on_entry:
     mov rsi, qword [r12 + EntryParams.xmm_raw_ptr]
     test rsi, rsi
     jz .en_finish
-    lea rdi, [r14 + ct.ContractActivation.entry_vec + ct.CT_VEC_XMM_OFF]
+    lea rdi, [r14 + ct.ContractActivation.entry_vec + ct.VEC_XMM_OFF]
     mov edx, 256
     call mem.copy
     mov dword [r14 + ct.ContractActivation.has_xstate], 1
-    mov dword [r14 + ct.ContractActivation.vec_evid_flags], ct.CT_EVID_XSTATE_XMM
+    mov dword [r14 + ct.ContractActivation.vec_evid_flags], ct.EVID_XSTATE_XMM
 
 .en_finish:
     inc dword [rbx + ct.ContractEngine.active_cnt]
@@ -715,9 +715,9 @@ ct_on_entry:
     pop rbx
     ret
 
-// ct_check_code_tier(rdi=eng, rsi=act_slot, rdx=code_buf, rcx=code_len, r8=base_va) -> rax=viol_cnt
+// check_code_tier(rdi=eng, rsi=act_slot, rdx=code_buf, rcx=code_len, r8=base_va) -> rax=viol_cnt
 // Decodes code_buf[0..code_len) and validates every instruction's CPU feature against contract req_cpu_tier.
-ct_check_code_tier:
+check_code_tier:
     push rbx
     push r12
     push r13
@@ -732,18 +732,18 @@ ct_check_code_tier:
     mov eax, dword [rbx + ct.ContractEngine.arch]
     mov dword [rsp + 304], eax
 
-    call ct_act_ptr             // rdi=eng, rsi=act_slot
+    call act_ptr             // rdi=eng, rsi=act_slot
     mov r15, rax                // ContractActivation*
 
     mov rax, qword [r15 + ct.ContractActivation.contract_ptr]
     mov rdi, qword [rax + sidecar.CT_REQ_TIER]
     mov esi, dword [rsp + 304]
-    call ct_expand_cpu_tier_arch
+    call expand_cpu_tier_arch
     mov qword [rsp + 288], rax  // allowed_tier
     mov qword [rsp + 296], 0    // viol_cnt
 
     xor ebx, ebx                // offset = 0
-    cmp dword [rsp + 304], ct.CT_ARCH_AARCH64
+    cmp dword [rsp + 304], ct.ARCH_AARCH64
     je .cct_a64_lp
 
 .cct_lp:
@@ -775,7 +775,7 @@ ct_check_code_tier:
     // Check feature vs allowed_tier
     mov edi, dword [rsp + 32 + t.X86Insn.feature]
     push rcx
-    call ct_x86_feat_to_tier
+    call x86_feat_to_tier
     pop rcx
     mov rdx, qword [rsp + 288]  // allowed_tier
     not rdx
@@ -820,7 +820,7 @@ ct_check_code_tier:
     jnz .cct_a64_nx
 
     mov rdi, qword [rsp + 32 + a64t.A64Insn.feature]
-    call ct_a64_feat_to_tier
+    call a64_feat_to_tier
     mov rdx, qword [rsp + 288]  // allowed_tier
     not rdx
     and rax, rdx
@@ -850,10 +850,10 @@ ct_check_code_tier:
     pop rbx
     ret
 
-// ct_on_step(rdi=eng, rsi=pc, rdx=rsp_val, rcx=insn_bytes, r8=insn_len)
+// on_step(rdi=eng, rsi=pc, rdx=rsp_val, rcx=insn_bytes, r8=insn_len)
 // Updates exact min_rsp for all active activations; decodes instruction on top activation
 // to check CPU tier and track defined output registers (GP + VEC).
-ct_on_step:
+on_step:
     push rbx
     push r12
     push r13
@@ -911,7 +911,7 @@ ct_on_step:
     test r15, r15
     jz .os_done
 
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .os_a64
 
     mov qword [rsp + t.X86DecodeCtx.bytes], r14
@@ -931,11 +931,11 @@ ct_on_step:
     // 1. Check CPU tier against top activation's contract
     mov rax, qword [r13 + ct.ContractActivation.contract_ptr]
     mov rdi, qword [rax + sidecar.CT_REQ_TIER]
-    call ct_expand_cpu_tier
+    call expand_cpu_tier
     mov rdx, rax                // allowed_tier
     mov edi, dword [rsp + 32 + t.X86Insn.feature]
     push rdx
-    call ct_x86_feat_to_tier
+    call x86_feat_to_tier
     pop rdx
     not rdx
     and rax, rdx
@@ -1022,12 +1022,12 @@ ct_on_step:
     // 1. Check AArch64 CPU tier against top activation's contract
     mov rax, qword [r13 + ct.ContractActivation.contract_ptr]
     mov rdi, qword [rax + sidecar.CT_REQ_TIER]
-    mov esi, ct.CT_ARCH_AARCH64
-    call ct_expand_cpu_tier_arch
+    mov esi, ct.ARCH_AARCH64
+    call expand_cpu_tier_arch
     mov rdx, rax                // allowed_tier
     mov rdi, qword [rsp + 32 + a64t.A64Insn.feature]
     push rdx
-    call ct_a64_feat_to_tier
+    call a64_feat_to_tier
     pop rdx
     not rdx
     and rax, rdx
@@ -1173,16 +1173,16 @@ _ct_check_single_exit:
     mov qword [rsp + 120], r14
 
     // Compute base evidence flags
-    mov eax, ct.CT_EVID_ENTRY_EXIT
+    mov eax, ct.EVID_ENTRY_EXIT
     cmp dword [r12 + ct.ContractActivation.mode_exact], 0
     je .cse_ev_live
-    mov eax, ct.CT_EVID_EXACT_TRACE | ct.CT_EVID_DATAFLOW_OUT | ct.CT_EVID_DECODED_TIER
+    mov eax, ct.EVID_EXACT_TRACE | ct.EVID_DATAFLOW_OUT | ct.EVID_DECODED_TIER
     jmp .cse_ev_vec
 .cse_ev_live:
-    or eax, ct.CT_EVID_DECODED_TIER
+    or eax, ct.EVID_DECODED_TIER
     cmp dword [r13 + ExitParams.poison_valid], 0
     je .cse_ev_vec
-    or eax, ct.CT_EVID_POISON_LB
+    or eax, ct.EVID_POISON_LB
 .cse_ev_vec:
     or eax, dword [r12 + ct.ContractActivation.vec_evid_flags]
     mov dword [rsp + 112], eax
@@ -1200,8 +1200,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_NORETURN_RETURNED
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_NORETURN_RETURNED
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -1211,13 +1211,13 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_gp:
     // 2. Check GP preservation (x86-64: 0..15 excl out|clob|RSP(4); AArch64: 0..30 excl out|clob)
     mov r15, qword [r14 + sidecar.CT_OUT_GP]
     or r15, qword [r14 + sidecar.CT_CLOB_GP]
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .cse_gp_a64
     bts r15, 4                  // RSP checked via stack_net on x86-64
     mov qword [rsp + 136], 16   // gp_limit = 16
@@ -1254,8 +1254,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_GP_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_GP_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1268,7 +1268,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 .cse_gp_nx:
     inc qword [rsp + 128]
     jmp .cse_gp_lp
@@ -1283,7 +1283,7 @@ _ct_check_single_exit:
 
     mov r15, qword [r14 + sidecar.CT_OUT_VEC]
     or r15, qword [r14 + sidecar.CT_CLOB_VEC]
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .cse_vec_a64
     mov qword [rsp + 128], 0    // vec_idx = 0..15
 .cse_vec_lp:
@@ -1297,10 +1297,10 @@ _ct_check_single_exit:
     mov rdx, rcx
     shl rdx, 4
     mov rsi, qword [rsp + 104]
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_VEC_XMM_OFF + rdx]
-    mov r9, qword [rsi + ct.CT_VEC_XMM_OFF + rdx]
-    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_VEC_XMM_OFF + rdx + 8]
-    mov r11, qword [rsi + ct.CT_VEC_XMM_OFF + rdx + 8]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.VEC_XMM_OFF + rdx]
+    mov r9, qword [rsi + ct.VEC_XMM_OFF + rdx]
+    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.VEC_XMM_OFF + rdx + 8]
+    mov r11, qword [rsi + ct.VEC_XMM_OFF + rdx + 8]
     cmp r8, r9
     jne .cse_xmm_viol
     cmp r10, r11
@@ -1324,8 +1324,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_VEC_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1344,20 +1344,20 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
     jmp .cse_vec_nx
 
 .cse_chk_ymm:
-    test dword [rsp + 112], ct.CT_EVID_XSTATE_YMM
+    test dword [rsp + 112], ct.EVID_XSTATE_YMM
     jz .cse_vec_nx
     mov rcx, qword [rsp + 128]
     mov rdx, rcx
     shl rdx, 4
     mov rsi, qword [rsp + 104]
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_VEC_YMM_HI_OFF + rdx]
-    mov r9, qword [rsi + ct.CT_VEC_YMM_HI_OFF + rdx]
-    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_VEC_YMM_HI_OFF + rdx + 8]
-    mov r11, qword [rsi + ct.CT_VEC_YMM_HI_OFF + rdx + 8]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.VEC_YMM_HI_OFF + rdx]
+    mov r9, qword [rsi + ct.VEC_YMM_HI_OFF + rdx]
+    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.VEC_YMM_HI_OFF + rdx + 8]
+    mov r11, qword [rsi + ct.VEC_YMM_HI_OFF + rdx + 8]
     cmp r8, r9
     jne .cse_ymm_viol
     cmp r10, r11
@@ -1381,8 +1381,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_VEC_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1401,11 +1401,11 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
     jmp .cse_vec_nx
 
 .cse_chk_zmm:
-    test dword [rsp + 112], ct.CT_EVID_XSTATE_ZMM
+    test dword [rsp + 112], ct.EVID_XSTATE_ZMM
     jz .cse_vec_nx
     mov rcx, qword [rsp + 128]
     mov rdx, rcx
@@ -1416,8 +1416,8 @@ _ct_check_single_exit:
     cmp eax, 32
     jae .cse_vec_nx
     lea r10, [rdx + rax]
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_VEC_ZMM_HI_OFF + r10]
-    mov r9, qword [rsi + ct.CT_VEC_ZMM_HI_OFF + r10]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.VEC_ZMM_HI_OFF + r10]
+    mov r9, qword [rsi + ct.VEC_ZMM_HI_OFF + r10]
     cmp r8, r9
     jne .cse_zmm_viol
     add eax, 8
@@ -1436,8 +1436,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_VEC_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1453,7 +1453,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_vec_nx:
     inc qword [rsp + 128]
@@ -1461,7 +1461,7 @@ _ct_check_single_exit:
 
 .cse_vec16:
     // Check ZMM16..31 if ZMM evidence captured
-    test dword [rsp + 112], ct.CT_EVID_XSTATE_ZMM
+    test dword [rsp + 112], ct.EVID_XSTATE_ZMM
     jz .cse_flags
     mov qword [rsp + 128], 16
 .cse_v16_lp:
@@ -1478,8 +1478,8 @@ _ct_check_single_exit:
     cmp eax, 64
     jae .cse_v16_nx
     lea r10, [rdx + rax]
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_VEC_ZMM16_OFF + r10]
-    mov r9, qword [rsi + ct.CT_VEC_ZMM16_OFF + r10]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.VEC_ZMM16_OFF + r10]
+    mov r9, qword [rsi + ct.VEC_ZMM16_OFF + r10]
     cmp r8, r9
     jne .cse_v16_viol
     add eax, 8
@@ -1498,8 +1498,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_VEC_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1515,7 +1515,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 .cse_v16_nx:
     inc qword [rsp + 128]
     jmp .cse_v16_lp
@@ -1534,8 +1534,8 @@ _ct_check_single_exit:
     mov rdx, rcx
     shl rdx, 4                  // * 16 bytes
     mov rsi, qword [rsp + 104]  // exit_vec
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_V_OFF + rdx]
-    mov r9, qword [rsi + ct.CT_A64_V_OFF + rdx]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.A64_V_OFF + rdx]
+    mov r9, qword [rsi + ct.A64_V_OFF + rdx]
 
     // AAPCS64 d8..d15 (indices 8..15): callee-saved low 64 bits only!
     cmp rcx, 8
@@ -1550,24 +1550,24 @@ _ct_check_single_exit:
     jmp .cse_a64v_emit
 
 .cse_a64v_full128:
-    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_V_OFF + rdx + 8]
-    mov r11, qword [rsi + ct.CT_A64_V_OFF + rdx + 8]
+    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.A64_V_OFF + rdx + 8]
+    mov r11, qword [rsi + ct.A64_V_OFF + rdx + 8]
     cmp r8, r9
     jne .cse_a64v_128_viol
     cmp r10, r11
     jne .cse_a64v_128_viol
 
     // Check SVE Z upper lanes [16..vl-1] when SVE present and vl > 16
-    test dword [rsp + 112], ct.CT_EVID_A64_SVE
+    test dword [rsp + 112], ct.EVID_A64_SVE
     jz .cse_a64v_nx
     cmp dword [r12 + ct.ContractActivation.entry_sve_vl], 16
     jbe .cse_a64v_nx
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_Z_HASH_OFF + rcx * 8]
-    mov r9, qword [rsi + ct.CT_A64_Z_HASH_OFF + rcx * 8]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.A64_Z_HASH_OFF + rcx * 8]
+    mov r9, qword [rsi + ct.A64_Z_HASH_OFF + rcx * 8]
     cmp r8, r9
     je .cse_a64v_nx
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_Z_HI64_OFF + rcx * 8]
-    mov r9, qword [rsi + ct.CT_A64_Z_HI64_OFF + rcx * 8]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.A64_Z_HI64_OFF + rcx * 8]
+    mov r9, qword [rsi + ct.A64_Z_HI64_OFF + rcx * 8]
     mov qword [rsp + 136], r8
     mov qword [rsp + 144], r9
     mov qword [rsp + 152], ct.VEC_W_SVE_Z
@@ -1590,8 +1590,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_VEC_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1608,7 +1608,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_a64v_nx:
     inc qword [rsp + 128]
@@ -1616,7 +1616,7 @@ _ct_check_single_exit:
 
 .cse_a64p_start:
     // Check SVE predicate registers P0..P15 when SVE state captured
-    test dword [rsp + 112], ct.CT_EVID_A64_SVE
+    test dword [rsp + 112], ct.EVID_A64_SVE
     jz .cse_flags
     mov eax, dword [r12 + ct.ContractActivation.entry_sve_vl]
     shr eax, 3                  // pl_bytes = vl / 8
@@ -1653,16 +1653,16 @@ _ct_check_single_exit:
     cmp rax, r10
     jae .cse_a64p_nx
     lea r11, [rdx + rax]
-    mov r8b, byte [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_P_OFF + r11]
-    mov r9b, byte [rsi + ct.CT_A64_P_OFF + r11]
+    mov r8b, byte [r12 + ct.ContractActivation.entry_vec + ct.A64_P_OFF + r11]
+    mov r9b, byte [rsi + ct.A64_P_OFF + r11]
     cmp r8b, r9b
     jne .cse_a64p_viol
     inc rax
     jmp .cse_a64p_cmp
 
 .cse_a64p_viol:
-    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_P_OFF + rdx]
-    mov r9, qword [rsi + ct.CT_A64_P_OFF + rdx]
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.A64_P_OFF + rdx]
+    mov r9, qword [rsi + ct.A64_P_OFF + rdx]
     mov qword [rsp + 136], r8
     mov qword [rsp + 144], r9
     inc qword [rsp + 96]
@@ -1676,8 +1676,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_VEC_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -1693,7 +1693,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_a64p_nx:
     inc qword [rsp + 128]
@@ -1702,10 +1702,10 @@ _ct_check_single_exit:
 .cse_flags:
     // 4. Check flags contract (if !(CT_FLAGS & CT_F_CLOB_FLAGS))
     mov eax, dword [r14 + sidecar.CT_FLAGS]
-    test eax, ct.CT_F_CLOB_FLAGS
+    test eax, ct.F_CLOB_FLAGS
     jnz .cse_fp_flags
     mov ecx, ct.RFLAGS_CONTRACT_MASK
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     jne .cse_fl_cmp
     mov ecx, ct.A64_NZCV_MASK
 .cse_fl_cmp:
@@ -1730,8 +1730,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_FLAGS_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_FLAGS_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -1748,18 +1748,18 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_fp_flags:
     // 4b. AArch64 FPCR (always callee-saved per AAPCS64) and FPSR (governed by CT_F_CLOB_FLAGS)
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     jne .cse_snet
     cmp dword [r12 + ct.ContractActivation.has_fp_flags], 0
     je .cse_snet
     mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
     test rsi, rsi
     jz .cse_snet
-    test dword [rsi + ct.A64FpSveSnap.evid], ct.CT_EVID_A64_FP_FLAGS
+    test dword [rsi + ct.A64FpSveSnap.evid], ct.EVID_A64_FP_FLAGS
     jz .cse_snet
 
     // Check FPCR (callee-saved control register)
@@ -1779,8 +1779,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_FPCR_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_FPCR_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -1794,10 +1794,10 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_chk_fpsr:
-    test dword [r14 + sidecar.CT_FLAGS], ct.CT_F_CLOB_FLAGS
+    test dword [r14 + sidecar.CT_FLAGS], ct.F_CLOB_FLAGS
     jnz .cse_snet
     mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
     mov r8d, dword [r12 + ct.ContractActivation.entry_fpsr]
@@ -1820,8 +1820,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_FPSR_CLOBBER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_FPSR_CLOBBER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -1835,15 +1835,15 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_snet:
     // 5. Check stack_net (if CT_FLAGS & CT_F_HAS_STACK_NET)
     mov eax, dword [r14 + sidecar.CT_FLAGS]
-    test eax, ct.CT_F_HAS_STACK_NET
+    test eax, ct.F_HAS_STACK_NET
     jz .cse_smax
     mov rax, qword [r13 + ExitParams.gp_ptr]
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .cse_snet_a64
     mov r8, qword [rax + 4*8]   // exit_rsp (x86-64)
     mov r9, qword [r12 + ct.ContractActivation.entry_rsp]
@@ -1871,8 +1871,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_STACK_NET
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_STACK_NET
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -1886,12 +1886,12 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_smax:
     // 6. Check stack_max (if CT_FLAGS & CT_F_HAS_STACK_MAX)
     mov eax, dword [r14 + sidecar.CT_FLAGS]
-    test eax, ct.CT_F_HAS_STACK_MAX
+    test eax, ct.F_HAS_STACK_MAX
     jz .cse_tier
     mov r9, qword [r14 + sidecar.CT_STACK_MAX]
     cmp dword [r12 + ct.ContractActivation.mode_exact], 0
@@ -1922,8 +1922,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_STACK_MAX
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_STACK_MAX
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -1937,7 +1937,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_tier:
     // 7. Check CPU tier violations collected during activation
@@ -1954,8 +1954,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_CPU_TIER
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_CPU_TIER
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r12 + ct.ContractActivation.first_tier_viol_pc]
@@ -1969,7 +1969,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_out_def:
     // 8. Check output definedness (exact trace mode only — live snapshots cannot prove definedness)
@@ -1997,8 +1997,8 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_OUTPUT_UNDEF
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_OUTPUT_UNDEF
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
@@ -2009,7 +2009,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_out_def_vec:
     mov r8, qword [r14 + sidecar.CT_OUT_VEC]
@@ -2033,13 +2033,13 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
-    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_OUTPUT_UNDEF
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.VIOL_OUTPUT_UNDEF
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
     mov eax, ct.VEC_W_XMM
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     jne .cse_odv_w
     mov eax, ct.VEC_W_A64_V
 .cse_odv_w:
@@ -2051,7 +2051,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
 .cse_summary:
     cmp qword [rsp + 96], 0
@@ -2066,7 +2066,7 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r12 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_OBSERVED_OK
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_OBSERVED_OK
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
@@ -2089,7 +2089,7 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.completed_ok]
     jmp .cse_ret
 
@@ -2107,9 +2107,9 @@ _ct_check_single_exit:
     pop rbx
     ret
 
-// ct_on_exit(rdi=eng, rsi=act_slot, rdx=ExitParams*) -> rax=total_viol_count
+// on_exit(rdi=eng, rsi=act_slot, rdx=ExitParams*) -> rax=total_viol_count
 // Validates the activation at act_slot, closes it, and if it was a tail call, also closes its tail parent.
-ct_on_exit:
+on_exit:
     push rbx
     push r12
     push r13
@@ -2124,7 +2124,7 @@ ct_on_exit:
 
     // Unpack exit XSTATE / XMM / A64FpSveSnap once
     xor r14d, r14d              // exit_vec_ptr = 0
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .oe_a64_vec
     mov rsi, qword [r13 + ExitParams.xstate_buf]
     test rsi, rsi
@@ -2132,7 +2132,7 @@ ct_on_exit:
     mov rdi, rsp
     mov rdx, qword [r13 + ExitParams.xstate_len]
     mov rcx, qword [r13 + ExitParams.xstate_layout]
-    call ct_unpack_xstate
+    call unpack_xstate
     test eax, eax
     jz .oe_loop
     mov r14, rsp
@@ -2142,7 +2142,7 @@ ct_on_exit:
     mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
     test rsi, rsi
     jz .oe_loop
-    test dword [rsi + ct.A64FpSveSnap.evid], ct.CT_EVID_A64_SIMD | ct.CT_EVID_A64_SVE
+    test dword [rsi + ct.A64FpSveSnap.evid], ct.EVID_A64_SIMD | ct.EVID_A64_SVE
     jz .oe_loop
     lea r14, [rsi + ct.A64FpSveSnap.vec]
     jmp .oe_loop
@@ -2152,9 +2152,9 @@ ct_on_exit:
     test rsi, rsi
     jz .oe_loop
     mov rdi, rsp
-    mov esi, ct.CT_VEC_SNAP_SIZE
+    mov esi, ct.VEC_SNAP_SIZE
     call mem.zero
-    lea rdi, [rsp + ct.CT_VEC_XMM_OFF]
+    lea rdi, [rsp + ct.VEC_XMM_OFF]
     mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
     mov edx, 256
     call mem.copy
@@ -2163,7 +2163,7 @@ ct_on_exit:
 .oe_loop:
     mov rdi, rbx
     mov rsi, r12
-    call ct_act_ptr
+    call act_ptr
     mov r15, rax                // act*
     cmp dword [r15 + ct.ContractActivation.active], 0
     je .oe_done
@@ -2239,10 +2239,10 @@ ct_on_exit:
     pop rbx
     ret
 
-// ct_find_matching_act(rdi=eng, rsi=pc, rdx=rsp_val) -> rax=slot_or_-1
+// find_matching_act(rdi=eng, rsi=pc, rdx=rsp_val) -> rax=slot_or_-1
 // Searches all active activations on eng.cur_tid for ret_addr == pc and entry_rsp <= rsp_val,
 // returning the one with the highest act.id (true per-thread LIFO order for recursion!).
-ct_find_matching_act:
+find_matching_act:
     push r10
     push r11
     xor ecx, ecx
@@ -2276,10 +2276,10 @@ ct_find_matching_act:
     pop r10
     ret
 
-// ct_on_unwind(rdi=eng, rsi=current_rsp, rdx=current_pc) -> rax=unwound_cnt
+// on_unwind(rdi=eng, rsi=current_rsp, rdx=current_pc) -> rax=unwound_cnt
 // Closes any active activation on eng.cur_tid whose stack frame was unwound past
 // (current_rsp > entry_rsp + call_push) as explicit INCONCLUSIVE (CT_INC_UNWIND_LONGJMP).
-ct_on_unwind:
+on_unwind:
     push rbx
     push r12
     push r13
@@ -2299,7 +2299,7 @@ ct_on_unwind:
     jae .uw_done
     mov rdi, rbx
     mov esi, ecx
-    call ct_act_ptr
+    call act_ptr
     mov r15, rax
     inc dword [rsp + 96]
     cmp dword [r15 + ct.ContractActivation.active], 0
@@ -2308,7 +2308,7 @@ ct_on_unwind:
     cmp dword [r15 + ct.ContractActivation.tid], eax
     jne .uw_lp
     mov rax, qword [r15 + ct.ContractActivation.entry_rsp]
-    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    cmp dword [rbx + ct.ContractEngine.arch], ct.ARCH_AARCH64
     je .uw_cmp_a64
     add rax, 8
     cmp r12, rax
@@ -2329,8 +2329,8 @@ ct_on_unwind:
     mov dword [rsp + ct.ContractFinding.sym_id], eax
     mov eax, dword [r15 + ct.ContractActivation.contract_idx]
     mov dword [rsp + ct.ContractFinding.contract_idx], eax
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_INCONCLUSIVE
-    mov dword [rsp + ct.ContractFinding.inc_reason], ct.CT_INC_UNWIND_LONGJMP
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_INCONCLUSIVE
+    mov dword [rsp + ct.ContractFinding.inc_reason], ct.INC_UNWIND_LONGJMP
     mov qword [rsp + ct.ContractFinding.pc], r13
     mov rax, qword [r15 + ct.ContractActivation.entry_rsp]
     mov qword [rsp + ct.ContractFinding.expected], rax
@@ -2341,7 +2341,7 @@ ct_on_unwind:
     mov qword [rsp + ct.ContractFinding.entry_va], rax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
 
     mov dword [r15 + ct.ContractActivation.active], 0
     dec dword [rbx + ct.ContractEngine.active_cnt]
@@ -2360,9 +2360,9 @@ ct_on_unwind:
     pop rbx
     ret
 
-// ct_finalize(rdi=eng, rsi=exited_normally, rdx=exit_pc)
+// finalize(rdi=eng, rsi=exited_normally, rdx=exit_pc)
 // Closes any remaining open activations across all threads on process exit or trace end.
-ct_finalize:
+finalize:
     push rbx
     push r12
     push r13
@@ -2380,7 +2380,7 @@ ct_finalize:
     jae .fin_done
     mov rdi, rbx
     mov esi, r15d
-    call ct_act_ptr
+    call act_ptr
     mov r14, rax
     inc r15d
     cmp dword [r14 + ct.ContractActivation.active], 0
@@ -2406,25 +2406,25 @@ ct_finalize:
     je .fin_inc
     test r12, r12
     jz .fin_inc
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_OBSERVED_OK
-    mov dword [rsp + ct.ContractFinding.evid_flags], ct.CT_EVID_ENTRY_EXIT
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_OBSERVED_OK
+    mov dword [rsp + ct.ContractFinding.evid_flags], ct.EVID_ENTRY_EXIT
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.completed_ok]
     jmp .fin_deact
 
 .fin_inc:
-    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_INCONCLUSIVE
-    mov eax, ct.CT_INC_UNWIND_LONGJMP
+    mov dword [rsp + ct.ContractFinding.status], ct.STATUS_INCONCLUSIVE
+    mov eax, ct.INC_UNWIND_LONGJMP
     test r12, r12
     jnz .fin_set_r
-    mov eax, ct.CT_INC_TARGET_SIGNAL
+    mov eax, ct.INC_TARGET_SIGNAL
 .fin_set_r:
     mov dword [rsp + ct.ContractFinding.inc_reason], eax
     mov rdi, rbx
     mov rsi, rsp
-    call ct_add_finding
+    call add_finding
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.inconclusive]
 
 .fin_deact:

@@ -13,16 +13,16 @@ import "defogger/desc/lookup.asm" as klook
 import "std/fmt.asm" as fmt
 
 // ---- View Mode Bitmask ----
-PM4_VIEW_SYMBOLIC       = 1 << 0
-PM4_VIEW_BITFIELD       = 1 << 1
-PM4_VIEW_RAW            = 1 << 2
-PM4_VIEW_PROTOCOL       = 1 << 3
-PM4_VIEW_ALL            = PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD | PM4_VIEW_RAW
+VIEW_SYMBOLIC       = 1 << 0
+VIEW_BITFIELD       = 1 << 1
+VIEW_RAW            = 1 << 2
+VIEW_PROTOCOL       = 1 << 3
+VIEW_ALL            = VIEW_SYMBOLIC | VIEW_BITFIELD | VIEW_RAW
 
 // ---- Return Status Codes ----
-PM4_DEC_OK              = 0
-PM4_DEC_HAS_ERRORS      = 1
-PM4_DEC_BAD_ARGS        = -1
+DEC_OK              = 0
+DEC_HAS_ERRORS      = 1
+DEC_BAD_ARGS        = -1
 
 PM4_DEFAULT_IB_DEPTH    = 4
 PM4_MAX_IB_DEPTH        = 8
@@ -207,7 +207,7 @@ contract _decode_buffer
     stack_net 0
 end
 
-contract pm4_odd_parity
+contract odd_parity
     inputs    rdi
     outputs   rax
     clobbers  rcx, flags
@@ -215,7 +215,7 @@ contract pm4_odd_parity
     stack_net 0
 end
 
-contract pm4_decode_stream
+contract decode_stream
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -229,9 +229,9 @@ end
 
 region text, align=16
 
-// pm4_odd_parity(rdi=u64 val) -> rax=1 if popcount(val) is even, else 0
+// odd_parity(rdi=u64 val) -> rax=1 if popcount(val) is even, else 0
 // Ensures (popcount(val) + parity_bit) is odd, matching Adreno PM4 Type-4/7 encoding.
-pm4_odd_parity:
+odd_parity:
     mov rax, rdi
     mov rcx, rax
     shr rcx, 32
@@ -520,18 +520,18 @@ _decode_reg_write_one:
     mov rsi, [rsp + 0]
     mov rdx, [rsp + 8]
     mov ecx, r14d
-    call klook.khd_find_reg
+    call klook.find_reg
     mov [rsp + 24], rax
 
     // Lookup space name
     mov rdi, r13
     mov rsi, [rsp + 0]
-    call klook.khd_find_space
+    call klook.find_space
     test rax, rax
     jz .sp_unk
     mov rdi, r13
     mov esi, [rax + khd.KhdSpace.name_off]
-    call klook.khd_str
+    call klook.str
     mov r15, rax
     jmp .sp_ready
 .sp_unk:
@@ -539,7 +539,7 @@ _decode_reg_write_one:
 .sp_ready:
     // Emit symbolic register line if VIEW_SYMBOLIC or VIEW_BITFIELD
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test eax, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .done
 
     mov rdi, rbx
@@ -587,7 +587,7 @@ _decode_reg_write_one:
 .reg_found:
     mov rdi, r13
     mov esi, [r15 + khd.KhdReg.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
@@ -632,7 +632,7 @@ _decode_reg_write_one:
     // In symbolic-only mode, skip zero fields if there are many, OR always show non-zero + show all in bitfield mode.
     // To keep output concise and readable: show non-zero fields in symbolic mode, and ALL fields in bitfield mode.
     mov edx, [r12 + Pm4DecodeOpts.view_mask]
-    test edx, PM4_VIEW_BITFIELD
+    test edx, VIEW_BITFIELD
     jnz .fld_emit
     test eax, eax
     jz .fld_next
@@ -647,14 +647,14 @@ _decode_reg_write_one:
     inc r14d
     mov rdi, r13
     mov esi, [r15 + khd.KhdField.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
 
     // If VIEW_BITFIELD, emit [hi:lo]
     mov edx, [r12 + Pm4DecodeOpts.view_mask]
-    test edx, PM4_VIEW_BITFIELD
+    test edx, VIEW_BITFIELD
     jz .fld_eq
     mov rdi, rbx
     mov sil, 91                             // '['
@@ -688,12 +688,12 @@ _decode_reg_write_one:
     mov esi, [r15 + khd.KhdField.enum_off]
     mov rcx, rax
     mov r8d, [r12 + Pm4DecodeOpts.gen_mask]
-    call klook.khd_find_enum
+    call klook.find_enum
     test rax, rax
     jz .fld_no_enum
     mov rdi, r13
     mov esi, [rax + khd.KhdEnum.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
@@ -757,7 +757,7 @@ _decode_pkt_fields:
 
     mov r12, [rbx + Pm4DecCtx.opts]
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test eax, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .done
 
     mov ecx, [rsi + khd.KhdPktOpcode.field_count]
@@ -796,7 +796,7 @@ _decode_pkt_fields:
 
     // Check PFLD_REPEAT
     movzx edx, byte [r15 + khd.KhdPktField.flags]
-    test edx, khd.KHD_PFLD_REPEAT
+    test edx, khd.PFLD_REPEAT
     jnz .repeat_field
 
     // Single field
@@ -809,14 +809,14 @@ _decode_pkt_fields:
     inc r14d
     mov rdi, r13
     mov esi, [r15 + khd.KhdPktField.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
 
     // If VIEW_BITFIELD, emit @wN[hi:lo]
     mov edx, [r12 + Pm4DecodeOpts.view_mask]
-    test edx, PM4_VIEW_BITFIELD
+    test edx, VIEW_BITFIELD
     jz .do_eq
     mov rdi, rbx
     lea rsi, [s_at_w]
@@ -863,12 +863,12 @@ _decode_pkt_fields:
     mov esi, [r15 + khd.KhdPktField.enum_off]
     mov rcx, [rsp + 0]
     mov r8d, [r12 + Pm4DecodeOpts.gen_mask]
-    call klook.khd_find_enum
+    call klook.find_enum
     test rax, rax
     jz .not_enum
     mov rdi, r13
     mov esi, [rax + khd.KhdEnum.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
@@ -887,7 +887,7 @@ _decode_pkt_fields:
 .not_enum:
     pop rax
     movzx edx, byte [r15 + khd.KhdPktField.flags]
-    test edx, khd.KHD_PFLD_HEX
+    test edx, khd.PFLD_HEX
     jnz .val_hex
     mov rdi, rbx
     mov rsi, rax
@@ -916,7 +916,7 @@ _decode_pkt_fields:
     inc r14d
     mov rdi, r13
     mov esi, [r15 + khd.KhdPktField.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
@@ -1207,7 +1207,7 @@ _decode_buffer:
     mov [rsp + 24], r15
 
     // Dispatch by vendor
-    cmp dword [r12 + Pm4DecodeOpts.vendor], khd.KHD_VENDOR_QCOM
+    cmp dword [r12 + Pm4DecodeOpts.vendor], khd.VENDOR_QCOM
     je .decode_adreno
 
 // ---------------- AMD PM4 Decode ----------------
@@ -1245,7 +1245,7 @@ _decode_buffer:
 .amd_type2:
     // Header-only Type-2 filler
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_RAW
+    test eax, VIEW_RAW
     jz .amd_t2_sym
     mov rdi, rbx
     mov rsi, r13
@@ -1254,7 +1254,7 @@ _decode_buffer:
     call _emit_raw_line
 .amd_t2_sym:
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test eax, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .amd_t2_done
     mov rdi, rbx
     mov rsi, r13
@@ -1294,7 +1294,7 @@ _decode_buffer:
     ja .pkt_truncated
 
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_RAW
+    test eax, VIEW_RAW
     jz .amd_t0_sym
     mov rdi, rbx
     mov rsi, r13
@@ -1304,7 +1304,7 @@ _decode_buffer:
     call _emit_raw_line
 .amd_t0_sym:
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test eax, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .amd_t0_ok
     mov rdi, rbx
     mov rsi, r13
@@ -1338,7 +1338,7 @@ _decode_buffer:
     add eax, ecx
     shl eax, 2                              // byte offset
     mov rdi, rbx
-    mov esi, khd.KHD_SPACE_AMD_MMIO
+    mov esi, khd.SPACE_AMD_MMIO
     mov edx, eax
     mov ecx, [r14 + 4 + rcx * 4]
     call _decode_reg_write_one
@@ -1382,7 +1382,7 @@ _decode_buffer:
 
     // RAW view
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_RAW
+    test eax, VIEW_RAW
     jz .amd_t3_lookup
     mov rdi, rbx
     mov rsi, r13
@@ -1397,15 +1397,15 @@ _decode_buffer:
     shr eax, 8
     and eax, 0xff                           // opcode
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, eax
     mov ecx, [r12 + Pm4DecodeOpts.gen_mask]
-    call klook.khd_find_opcode
+    call klook.find_opcode
     mov [rsp + 40], rax
 
     // Emit symbolic header line
     mov ecx, [r12 + Pm4DecodeOpts.view_mask]
-    test ecx, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test ecx, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .amd_t3_body
     mov rdi, rbx
     mov rsi, r13
@@ -1429,7 +1429,7 @@ _decode_buffer:
 .amd_t3_op_known:
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
     mov esi, [rax + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
@@ -1467,7 +1467,7 @@ _decode_buffer:
 
     // Bitfield header line if VIEW_BITFIELD
     mov ecx, [r12 + Pm4DecodeOpts.view_mask]
-    test ecx, PM4_VIEW_BITFIELD
+    test ecx, VIEW_BITFIELD
     jz .amd_t3_body
     mov rdi, rbx
     call _out_indent
@@ -1525,12 +1525,12 @@ _decode_buffer:
 
     // Check OPF_REG_WRITE (SET_SH_REG, SET_CONTEXT_REG, SET_UCONFIG_REG, *_INDEX)
     mov edx, [rax + khd.KhdPktOpcode.flags]
-    test edx, khd.KHD_OPF_REG_WRITE
+    test edx, khd.OPF_REG_WRITE
     jz .amd_t3_fields
     // Expand consecutive register writes!
     movzx esi, word [rax + khd.KhdPktOpcode.reg_space_id]
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
-    call klook.khd_find_space
+    call klook.find_space
     xor r8d, r8d
     test rax, rax
     jz .amd_reg_loop_init
@@ -1571,7 +1571,7 @@ _decode_buffer:
 
     // Check OPF_NESTED_IB
     mov rax, [rsp + 40]
-    test dword [rax + khd.KhdPktOpcode.flags], khd.KHD_OPF_NESTED_IB
+    test dword [rax + khd.KhdPktOpcode.flags], khd.OPF_NESTED_IB
     jz .amd_t3_ok
     mov rdi, rbx
     mov rsi, rax
@@ -1606,7 +1606,7 @@ _decode_buffer:
     inc dword [rcx + Pm4DecodeStats.packets_ok]
 .amd_t3_proto:
     mov rdi, rbx
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, r15d
     shr edx, 8
     and edx, 0xff
@@ -1655,7 +1655,7 @@ _decode_buffer:
     jnz .adr_t4_parity_err
     mov edi, r15d
     and edi, 0x7f
-    call pm4_odd_parity
+    call odd_parity
     mov ecx, r15d
     shr ecx, 7
     and ecx, 1
@@ -1664,7 +1664,7 @@ _decode_buffer:
     mov edi, r15d
     shr edi, 8
     and edi, 0x3ffff
-    call pm4_odd_parity
+    call odd_parity
     mov ecx, r15d
     shr ecx, 27
     and ecx, 1
@@ -1683,7 +1683,7 @@ _decode_buffer:
     ja .pkt_truncated
 
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_RAW
+    test eax, VIEW_RAW
     jz .adr_t4_sym
     mov rdi, rbx
     mov rsi, r13
@@ -1694,7 +1694,7 @@ _decode_buffer:
 
 .adr_t4_sym:
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test eax, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .adr_t4_ok
     mov rdi, rbx
     mov rsi, r13
@@ -1720,7 +1720,7 @@ _decode_buffer:
 
     // Bitfield header if VIEW_BITFIELD
     mov ecx, [r12 + Pm4DecodeOpts.view_mask]
-    test ecx, PM4_VIEW_BITFIELD
+    test ecx, VIEW_BITFIELD
     jz .adr_t4_regs
     mov rdi, rbx
     call _out_indent
@@ -1774,7 +1774,7 @@ _decode_buffer:
     and eax, 0x3ffff
     add eax, ecx                            // Adreno dword register index
     mov rdi, rbx
-    mov esi, khd.KHD_SPACE_ADRENO_REG
+    mov esi, khd.SPACE_ADRENO_REG
     mov edx, eax
     mov ecx, [r14 + 4 + rcx * 4]
     call _decode_reg_write_one
@@ -1823,7 +1823,7 @@ _decode_buffer:
     jnz .adr_t7_parity_err
     mov edi, r15d
     and edi, 0x3fff
-    call pm4_odd_parity
+    call odd_parity
     mov ecx, r15d
     shr ecx, 15
     and ecx, 1
@@ -1832,7 +1832,7 @@ _decode_buffer:
     mov edi, r15d
     shr edi, 16
     and edi, 0x7f
-    call pm4_odd_parity
+    call odd_parity
     mov ecx, r15d
     shr ecx, 23
     and ecx, 1
@@ -1851,7 +1851,7 @@ _decode_buffer:
     ja .pkt_truncated
 
     mov eax, [r12 + Pm4DecodeOpts.view_mask]
-    test eax, PM4_VIEW_RAW
+    test eax, VIEW_RAW
     jz .adr_t7_lookup
     mov rdi, rbx
     mov rsi, r13
@@ -1865,14 +1865,14 @@ _decode_buffer:
     shr eax, 16
     and eax, 0x7f                           // 7-bit opcode
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
-    mov esi, khd.KHD_FAM_ADRENO_TYPE7
+    mov esi, khd.FAM_ADRENO_TYPE7
     mov edx, eax
     mov ecx, [r12 + Pm4DecodeOpts.gen_mask]
-    call klook.khd_find_opcode
+    call klook.find_opcode
     mov [rsp + 40], rax
 
     mov ecx, [r12 + Pm4DecodeOpts.view_mask]
-    test ecx, PM4_VIEW_SYMBOLIC | PM4_VIEW_BITFIELD
+    test ecx, VIEW_SYMBOLIC | VIEW_BITFIELD
     jz .adr_t7_body
     mov rdi, rbx
     mov rsi, r13
@@ -1895,7 +1895,7 @@ _decode_buffer:
 .adr_t7_op_known:
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
     mov esi, [rax + khd.KhdPktOpcode.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr
@@ -1920,7 +1920,7 @@ _decode_buffer:
     call _out_cstr
 
     mov ecx, [r12 + Pm4DecodeOpts.view_mask]
-    test ecx, PM4_VIEW_BITFIELD
+    test ecx, VIEW_BITFIELD
     jz .adr_t7_body
     mov rdi, rbx
     call _out_indent
@@ -1982,7 +1982,7 @@ _decode_buffer:
     call _decode_pkt_fields
 
     mov rax, [rsp + 40]
-    test dword [rax + khd.KhdPktOpcode.flags], khd.KHD_OPF_NESTED_IB
+    test dword [rax + khd.KhdPktOpcode.flags], khd.OPF_NESTED_IB
     jz .adr_t7_ok
     mov rdi, rbx
     mov rsi, rax
@@ -2017,7 +2017,7 @@ _decode_buffer:
     inc dword [rcx + Pm4DecodeStats.packets_ok]
 .adr_t7_proto:
     mov rdi, rbx
-    mov esi, khd.KHD_FAM_ADRENO_TYPE7
+    mov esi, khd.FAM_ADRENO_TYPE7
     mov edx, r15d
     shr edx, 16
     and edx, 0x7f
@@ -2097,8 +2097,8 @@ _decode_buffer:
     pop rbx
     ret
 
-// pm4_decode_stream(rdi=Pm4DecodeOpts*, rsi=stream, rdx=len, rcx=out_buf, r8=out_cap, r9=Pm4DecodeStats*) -> rax
-pm4_decode_stream:
+// decode_stream(rdi=Pm4DecodeOpts*, rsi=stream, rdx=len, rcx=out_buf, r8=out_cap, r9=Pm4DecodeStats*) -> rax
+decode_stream:
     push rbx
     push r12
     push r13
@@ -2142,7 +2142,7 @@ pm4_decode_stream:
     // Validate KHD binary table before decoding
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
     mov rsi, [r12 + Pm4DecodeOpts.khd_len]
-    call klook.khd_validate
+    call klook.validate
     test eax, eax
     jnz .bad_args
 
@@ -2165,7 +2165,7 @@ pm4_decode_stream:
     call _decode_buffer
 
     // End-of-stream stateful protocol check: must return to idle state 0
-    test dword [r12 + Pm4DecodeOpts.view_mask], PM4_VIEW_PROTOCOL
+    test dword [r12 + Pm4DecodeOpts.view_mask], VIEW_PROTOCOL
     jz .after_proto_eof
     mov eax, [rsp + Pm4DecCtx.proto_state]
     test eax, eax
@@ -2197,10 +2197,10 @@ pm4_decode_stream:
     xor eax, eax
     jmp .done
 .ret_has_err:
-    mov eax, PM4_DEC_HAS_ERRORS
+    mov eax, DEC_HAS_ERRORS
     jmp .done
 .bad_args:
-    mov rax, PM4_DEC_BAD_ARGS
+    mov rax, DEC_BAD_ARGS
 .done:
     add rsp, 128
     pop r15
@@ -2211,7 +2211,7 @@ pm4_decode_stream:
     ret
 
 // _check_protocol(rdi=Pm4DecCtx*, esi=family_id, edx=opcode)
-// Validates stateful protocol edge transitions when PM4_VIEW_PROTOCOL is enabled.
+// Validates stateful protocol edge transitions when VIEW_PROTOCOL is enabled.
 _check_protocol:
     push rbx
     push r12
@@ -2219,17 +2219,17 @@ _check_protocol:
     push r14
     mov rbx, rdi                            // ctx
     mov r12, [rbx + Pm4DecCtx.opts]
-    test dword [r12 + Pm4DecodeOpts.view_mask], PM4_VIEW_PROTOCOL
+    test dword [r12 + Pm4DecodeOpts.view_mask], VIEW_PROTOCOL
     jz .cp_ret
 
     mov r13d, edx                           // opcode
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
     mov ecx, [r12 + Pm4DecodeOpts.gen_mask]
     mov r8d, [rbx + Pm4DecCtx.proto_state]
-    call klook.khd_proto_step
-    cmp rax, khd.KHD_PROTO_OK
+    call klook.proto_step
+    cmp rax, khd.PROTO_OK
     je .cp_ok
-    cmp rax, khd.KHD_PROTO_VIOLATION
+    cmp rax, khd.PROTO_VIOLATION
     jne .cp_ret
 
     // Protocol violation: rdx = first matching KhdProtocol*
@@ -2247,7 +2247,7 @@ _check_protocol:
     call _out_cstr
     mov rdi, [r12 + Pm4DecodeOpts.khd_base]
     mov esi, [r14 + khd.KhdProtocol.name_off]
-    call klook.khd_str
+    call klook.str
     mov rdi, rbx
     mov rsi, rax
     call _out_cstr

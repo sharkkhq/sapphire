@@ -12,7 +12,7 @@ import "defogger/desc/schema.asm" as khd
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract khd_validate
+contract validate
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8..r11, flags
@@ -20,7 +20,7 @@ contract khd_validate
     stack_net 0
 end
 
-contract khd_find_section
+contract find_section
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -28,7 +28,7 @@ contract khd_find_section
     stack_net 0
 end
 
-contract khd_str
+contract str
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, flags
@@ -36,7 +36,7 @@ contract khd_str
     stack_net 0
 end
 
-contract khd_find_device
+contract find_device
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -44,7 +44,7 @@ contract khd_find_device
     stack_net 0
 end
 
-contract khd_find_space
+contract find_space
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r10, flags
@@ -52,7 +52,7 @@ contract khd_find_space
     stack_net 0
 end
 
-contract khd_find_family
+contract find_family
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r10, flags
@@ -60,7 +60,7 @@ contract khd_find_family
     stack_net 0
 end
 
-contract khd_find_reg
+contract find_reg
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -68,7 +68,7 @@ contract khd_find_reg
     stack_net 0
 end
 
-contract khd_find_opcode
+contract find_opcode
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -76,7 +76,7 @@ contract khd_find_opcode
     stack_net 0
 end
 
-contract khd_find_enum
+contract find_enum
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  r9..r11, flags
@@ -84,7 +84,7 @@ contract khd_find_enum
     stack_net 0
 end
 
-contract khd_proto_step
+contract proto_step
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax, rdx
     clobbers  rcx, rsi, r8..r11, flags
@@ -98,10 +98,10 @@ end
 
 region text, align=16
 
-// khd_validate(rdi=base, rsi=len) -> rax=KHD_OK (0) or KHD_ERR_*
+// validate(rdi=base, rsi=len) -> rax=KHD_OK (0) or KHD_ERR_*
 // Validates header, bounds, string table NUL termination, directory, section sizes,
 // sortedness of REG and PKT_OPCODE tables, and nested field slice bounds.
-khd_validate:
+validate:
     push rbx
     push r12
     push r13
@@ -110,24 +110,24 @@ khd_validate:
 
     test rdi, rdi
     jnz .non_null
-    mov eax, khd.KHD_ERR_NULL
+    mov eax, khd.ERR_NULL
     jmp .done
 .non_null:
     cmp rsi, khd.KhdHeader.SIZE
     jae .len_ok
-    mov eax, khd.KHD_ERR_TOO_SMALL
+    mov eax, khd.ERR_TOO_SMALL
     jmp .done
 .len_ok:
     mov eax, [rdi + khd.KhdHeader.magic]
-    cmp eax, khd.KHD_MAGIC
+    cmp eax, khd.MAGIC
     je .magic_ok
-    mov eax, khd.KHD_ERR_BAD_MAGIC
+    mov eax, khd.ERR_BAD_MAGIC
     jmp .done
 .magic_ok:
     movzx eax, word [rdi + khd.KhdHeader.ver_major]
-    cmp eax, khd.KHD_VER_MAJOR
+    cmp eax, khd.VER_MAJOR
     je .ver_ok
-    mov eax, khd.KHD_ERR_BAD_VERSION
+    mov eax, khd.ERR_BAD_VERSION
     jmp .done
 .ver_ok:
     // r12 = total_size (zero-extended u64)
@@ -137,7 +137,7 @@ khd_validate:
     cmp r12, rsi
     jbe .size_ok
 .bad_size:
-    mov eax, khd.KHD_ERR_BAD_SIZE
+    mov eax, khd.ERR_BAD_SIZE
     jmp .done
 .size_ok:
     // Validate string table: str_off + str_size <= total_size, NUL-terminated if non-empty
@@ -151,7 +151,7 @@ khd_validate:
     cmp byte [rdi + rdx - 1], 0
     je .strtab_ok
 .bad_strtab:
-    mov eax, khd.KHD_ERR_BAD_STRTAB
+    mov eax, khd.ERR_BAD_STRTAB
     jmp .done
 .strtab_ok:
     // Validate directory bounds: dir_off + dir_count * 16 <= total_size
@@ -162,7 +162,7 @@ khd_validate:
     add rax, r13
     cmp rax, r12
     jbe .dir_ok
-    mov eax, khd.KHD_ERR_BAD_DIR
+    mov eax, khd.ERR_BAD_DIR
     jmp .done
 .dir_ok:
     // Walk each directory entry: r15 = index (0..r14-1)
@@ -182,54 +182,54 @@ khd_validate:
 
     // Expected entry_size by kind
     xor ecx, ecx
-    cmp r8d, khd.KHD_KIND_DEVICE
+    cmp r8d, khd.KIND_DEVICE
     jne .ck_space
     mov ecx, khd.KhdDevice.SIZE
     jmp .ck_esize
 .ck_space:
-    cmp r8d, khd.KHD_KIND_SPACE
+    cmp r8d, khd.KIND_SPACE
     jne .ck_reg
     mov ecx, khd.KhdSpace.SIZE
     jmp .ck_esize
 .ck_reg:
-    cmp r8d, khd.KHD_KIND_REG
+    cmp r8d, khd.KIND_REG
     jne .ck_field
     mov ecx, khd.KhdReg.SIZE
     jmp .ck_esize
 .ck_field:
-    cmp r8d, khd.KHD_KIND_FIELD
+    cmp r8d, khd.KIND_FIELD
     jne .ck_enum
     mov ecx, khd.KhdField.SIZE
     jmp .ck_esize
 .ck_enum:
-    cmp r8d, khd.KHD_KIND_ENUM
+    cmp r8d, khd.KIND_ENUM
     jne .ck_fam
     mov ecx, khd.KhdEnum.SIZE
     jmp .ck_esize
 .ck_fam:
-    cmp r8d, khd.KHD_KIND_PKT_FAMILY
+    cmp r8d, khd.KIND_PKT_FAMILY
     jne .ck_op
     mov ecx, khd.KhdPktFamily.SIZE
     jmp .ck_esize
 .ck_op:
-    cmp r8d, khd.KHD_KIND_PKT_OPCODE
+    cmp r8d, khd.KIND_PKT_OPCODE
     jne .ck_pfld
     mov ecx, khd.KhdPktOpcode.SIZE
     jmp .ck_esize
 .ck_pfld:
-    cmp r8d, khd.KHD_KIND_PKT_FIELD
+    cmp r8d, khd.KIND_PKT_FIELD
     jne .ck_proto
     mov ecx, khd.KhdPktField.SIZE
     jmp .ck_esize
 .ck_proto:
-    cmp r8d, khd.KHD_KIND_PROTOCOL
+    cmp r8d, khd.KIND_PROTOCOL
     jne .bad_esize
     mov ecx, khd.KhdProtocol.SIZE
 .ck_esize:
     cmp r11d, ecx
     je .esize_ok
 .bad_esize:
-    mov eax, khd.KHD_ERR_BAD_ENTRY_SIZE
+    mov eax, khd.ERR_BAD_ENTRY_SIZE
     jmp .done
 .esize_ok:
     // Section bounds: offset + count * entry_size <= total_size
@@ -242,13 +242,13 @@ khd_validate:
     cmp rax, r12
     jbe .sec_ok
 .bad_sec:
-    mov eax, khd.KHD_ERR_BAD_SECTION
+    mov eax, khd.ERR_BAD_SECTION
     jmp .done
 .sec_ok:
     // Extra checks for sorted sections (REG and PKT_OPCODE)
-    cmp r8d, khd.KHD_KIND_REG
+    cmp r8d, khd.KIND_REG
     je .check_regs
-    cmp r8d, khd.KHD_KIND_PKT_OPCODE
+    cmp r8d, khd.KIND_PKT_OPCODE
     je .check_ops
     jmp .dir_next
 
@@ -268,7 +268,7 @@ khd_validate:
     add rax, rdx
     cmp rax, r12
     jbe .reg_slice_ok
-    mov eax, khd.KHD_ERR_BAD_SLICE
+    mov eax, khd.ERR_BAD_SLICE
     jmp .done
 .reg_slice_ok:
     test rcx, rcx
@@ -283,7 +283,7 @@ khd_validate:
     cmp rax, [rbx + khd.KhdReg.offset]
     jbe .reg_next
 .unsorted_regs:
-    mov eax, khd.KHD_ERR_UNSORTED_REGS
+    mov eax, khd.ERR_UNSORTED_REGS
     jmp .done
 .reg_next:
     add rbx, khd.KhdReg.SIZE
@@ -305,7 +305,7 @@ khd_validate:
     add rax, rdx
     cmp rax, r12
     jbe .op_slice_ok
-    mov eax, khd.KHD_ERR_BAD_SLICE
+    mov eax, khd.ERR_BAD_SLICE
     jmp .done
 .op_slice_ok:
     test rcx, rcx
@@ -319,7 +319,7 @@ khd_validate:
     cmp eax, [rbx + khd.KhdPktOpcode.opcode]
     jbe .op_next
 .unsorted_ops:
-    mov eax, khd.KHD_ERR_UNSORTED_OPS
+    mov eax, khd.ERR_UNSORTED_OPS
     jmp .done
 .op_next:
     add rbx, khd.KhdPktOpcode.SIZE
@@ -340,8 +340,8 @@ khd_validate:
     pop rbx
     ret
 
-// khd_find_section(rdi=base, rsi=kind) -> rax=KhdDirEntry* (or 0)
-khd_find_section:
+// find_section(rdi=base, rsi=kind) -> rax=KhdDirEntry* (or 0)
+find_section:
     test rdi, rdi
     jz .not_found
     mov ecx, [rdi + khd.KhdHeader.dir_count]
@@ -362,8 +362,8 @@ khd_find_section:
     mov rax, r8
     ret
 
-// khd_str(rdi=base, rsi=str_off) -> rax=cstr_ptr (or 0 if out of string pool)
-khd_str:
+// str(rdi=base, rsi=str_off) -> rax=cstr_ptr (or 0 if out of string pool)
+str:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + khd.KhdHeader.str_off]
@@ -379,15 +379,15 @@ khd_str:
     xor eax, eax
     ret
 
-// khd_find_device(rdi=base, rsi=vendor_id, rdx=gen_mask) -> rax=KhdDevice* (or 0)
+// find_device(rdi=base, rsi=vendor_id, rdx=gen_mask) -> rax=KhdDevice* (or 0)
 // If vendor_id == 0, matches any vendor. If gen_mask == 0, matches any gen.
-khd_find_device:
+find_device:
     push rbx
     push r12
     mov r12, rsi                            // vendor_id
     mov rbx, rdx                            // gen_mask
-    mov esi, khd.KHD_KIND_DEVICE
-    call khd_find_section
+    mov esi, khd.KIND_DEVICE
+    call find_section
     test rax, rax
     jz .not_found
     mov r9d, [rax + khd.KhdDirEntry.count]
@@ -421,12 +421,12 @@ khd_find_device:
     pop rbx
     ret
 
-// khd_find_space(rdi=base, rsi=space_id) -> rax=KhdSpace* (or 0)
-khd_find_space:
+// find_space(rdi=base, rsi=space_id) -> rax=KhdSpace* (or 0)
+find_space:
     push rbx
     mov ebx, esi
-    mov esi, khd.KHD_KIND_SPACE
-    call khd_find_section
+    mov esi, khd.KIND_SPACE
+    call find_section
     test rax, rax
     jz .not_found
     mov r9d, [rax + khd.KhdDirEntry.count]
@@ -449,12 +449,12 @@ khd_find_space:
     pop rbx
     ret
 
-// khd_find_family(rdi=base, rsi=family_id) -> rax=KhdPktFamily* (or 0)
-khd_find_family:
+// find_family(rdi=base, rsi=family_id) -> rax=KhdPktFamily* (or 0)
+find_family:
     push rbx
     mov ebx, esi
-    mov esi, khd.KHD_KIND_PKT_FAMILY
-    call khd_find_section
+    mov esi, khd.KIND_PKT_FAMILY
+    call find_section
     test rax, rax
     jz .not_found
     mov r9d, [rax + khd.KhdDirEntry.count]
@@ -477,9 +477,9 @@ khd_find_family:
     pop rbx
     ret
 
-// khd_find_reg(rdi=base, rsi=space_id, rdx=offset, rcx=gen_mask) -> rax=KhdReg* (or 0)
+// find_reg(rdi=base, rsi=space_id, rdx=offset, rcx=gen_mask) -> rax=KhdReg* (or 0)
 // O(log n) binary search on sorted (space_id, offset), with gen_mask filtering.
-khd_find_reg:
+find_reg:
     push rbx
     push r12
     push r13
@@ -490,8 +490,8 @@ khd_find_reg:
     mov r13, rdx                            // offset
     mov r14d, ecx                           // gen_mask
 
-    mov esi, khd.KHD_KIND_REG
-    call khd_find_section
+    mov esi, khd.KIND_REG
+    call find_section
     test rax, rax
     jz .not_found
     mov r15d, [rax + khd.KhdDirEntry.count]
@@ -570,9 +570,9 @@ khd_find_reg:
     pop rbx
     ret
 
-// khd_find_opcode(rdi=base, rsi=family_id, rdx=opcode, rcx=gen_mask) -> rax=KhdPktOpcode* (or 0)
+// find_opcode(rdi=base, rsi=family_id, rdx=opcode, rcx=gen_mask) -> rax=KhdPktOpcode* (or 0)
 // O(log n) binary search on sorted (family_id, opcode), with gen_mask filtering.
-khd_find_opcode:
+find_opcode:
     push rbx
     push r12
     push r13
@@ -583,8 +583,8 @@ khd_find_opcode:
     mov r13d, edx                           // opcode
     mov r14d, ecx                           // gen_mask
 
-    mov esi, khd.KHD_KIND_PKT_OPCODE
-    call khd_find_section
+    mov esi, khd.KIND_PKT_OPCODE
+    call find_section
     test rax, rax
     jz .not_found
     mov r15d, [rax + khd.KhdDirEntry.count]
@@ -660,9 +660,9 @@ khd_find_opcode:
     pop rbx
     ret
 
-// khd_find_enum(rdi=base, rsi=enum_off, rdx=enum_count, rcx=value, r8=gen_mask) -> rax=KhdEnum* (or 0)
+// find_enum(rdi=base, rsi=enum_off, rdx=enum_count, rcx=value, r8=gen_mask) -> rax=KhdEnum* (or 0)
 // O(log n) binary search on sorted enum values within [enum_off, enum_off + enum_count*16).
-khd_find_enum:
+find_enum:
     push rbx
     push r12
     push r13
@@ -737,10 +737,10 @@ khd_find_enum:
     pop rbx
     ret
 
-// khd_proto_step(rdi=base, rsi=family_id, rdx=opcode, rcx=gen_mask, r8=cur_state)
+// proto_step(rdi=base, rsi=family_id, rdx=opcode, rcx=gen_mask, r8=cur_state)
 //   -> rax = KHD_PROTO_UNCONSTRAINED (0) | KHD_PROTO_OK (1) | KHD_PROTO_VIOLATION (-1)
 //      rdx = next_state (when OK), first matching KhdProtocol* (when VIOLATION), or cur_state (when UNCONSTRAINED)
-khd_proto_step:
+proto_step:
     push rbx
     push r12
     push r13
@@ -752,8 +752,8 @@ khd_proto_step:
     mov r14d, ecx                           // gen_mask
     mov r15d, r8d                           // cur_state
 
-    mov esi, khd.KHD_KIND_PROTOCOL
-    call khd_find_section
+    mov esi, khd.KIND_PROTOCOL
+    call find_section
     test rax, rax
     jz .unconstrained
     mov r9d, [rax + khd.KhdDirEntry.count]
@@ -782,7 +782,7 @@ khd_proto_step:
     cmp eax, r15d
     je .matched
     // Also allow self-loop in to_state if KHD_PROTO_F_ALLOW_REPEAT is set
-    test dword [r11 + khd.KhdProtocol.flags], khd.KHD_PROTO_F_ALLOW_REPEAT
+    test dword [r11 + khd.KhdProtocol.flags], khd.PROTO_F_ALLOW_REPEAT
     jz .next
     movzx eax, word [r11 + khd.KhdProtocol.to_state]
     cmp eax, r15d
@@ -794,13 +794,13 @@ khd_proto_step:
 
     test rbx, rbx
     jz .unconstrained
-    mov rax, khd.KHD_PROTO_VIOLATION
+    mov rax, khd.PROTO_VIOLATION
     mov rdx, rbx
     jmp .done
 
 .matched:
     movzx edx, word [r11 + khd.KhdProtocol.to_state]
-    mov eax, khd.KHD_PROTO_OK
+    mov eax, khd.PROTO_OK
     jmp .done
 
 .unconstrained:

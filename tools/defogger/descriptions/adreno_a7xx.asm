@@ -18,10 +18,10 @@ ADR_PROTO_COUNT = 4
 // KHD v1 Header (32 bytes)
 // ============================================================================
 khd_base:
-    dword khd.KHD_MAGIC
-    word  khd.KHD_VER_MAJOR, khd.KHD_VER_MINOR
+    dword khd.MAGIC
+    word  khd.VER_MAJOR, khd.VER_MINOR
     dword khd_end - khd_base
-    dword khd.KHD_FLAG_REGS_SORTED | khd.KHD_FLAG_OPCODES_SORTED | khd.KHD_FLAG_ENUMS_SORTED
+    dword khd.FLAG_REGS_SORTED | khd.FLAG_OPCODES_SORTED | khd.FLAG_ENUMS_SORTED
     dword 9
     dword sec_dir - khd_base
     dword sec_str - khd_base
@@ -31,50 +31,50 @@ khd_base:
 // Directory (9 * 16 = 144 bytes)
 // ============================================================================
 sec_dir:
-    dword khd.KHD_KIND_DEVICE,     ADR_DEV_COUNT,               sec_dev - khd_base,     khd.KhdDevice.SIZE
-    dword khd.KHD_KIND_SPACE,      ADR_SPACE_COUNT,             sec_space - khd_base,   khd.KhdSpace.SIZE
-    dword khd.KHD_KIND_REG,        reggen.adr_g_REG_COUNT,      sec_regs - khd_base,    khd.KhdReg.SIZE
-    dword khd.KHD_KIND_FIELD,      reggen.adr_g_FIELD_COUNT,    sec_fields - khd_base,  khd.KhdField.SIZE
-    dword khd.KHD_KIND_ENUM,       (sec_enums_end - sec_enums) >> 4, sec_enums - khd_base, khd.KhdEnum.SIZE
-    dword khd.KHD_KIND_PKT_FAMILY, ADR_FAM_COUNT,               sec_fam - khd_base,     khd.KhdPktFamily.SIZE
-    dword khd.KHD_KIND_PKT_OPCODE, ADR_OP_COUNT,                sec_ops - khd_base,     khd.KhdPktOpcode.SIZE
-    dword khd.KHD_KIND_PKT_FIELD,  39, sec_pflds - khd_base, khd.KhdPktField.SIZE
-    dword khd.KHD_KIND_PROTOCOL,   ADR_PROTO_COUNT,             sec_proto - khd_base,   khd.KhdProtocol.SIZE
+    dword khd.KIND_DEVICE,     ADR_DEV_COUNT,               sec_dev - khd_base,     khd.KhdDevice.SIZE
+    dword khd.KIND_SPACE,      ADR_SPACE_COUNT,             sec_space - khd_base,   khd.KhdSpace.SIZE
+    dword khd.KIND_REG,        reggen.adr_g_REG_COUNT,      sec_regs - khd_base,    khd.KhdReg.SIZE
+    dword khd.KIND_FIELD,      reggen.adr_g_FIELD_COUNT,    sec_fields - khd_base,  khd.KhdField.SIZE
+    dword khd.KIND_ENUM,       (sec_enums_end - sec_enums) >> 4, sec_enums - khd_base, khd.KhdEnum.SIZE
+    dword khd.KIND_PKT_FAMILY, ADR_FAM_COUNT,               sec_fam - khd_base,     khd.KhdPktFamily.SIZE
+    dword khd.KIND_PKT_OPCODE, ADR_OP_COUNT,                sec_ops - khd_base,     khd.KhdPktOpcode.SIZE
+    dword khd.KIND_PKT_FIELD,  39, sec_pflds - khd_base, khd.KhdPktField.SIZE
+    dword khd.KIND_PROTOCOL,   ADR_PROTO_COUNT,             sec_proto - khd_base,   khd.KhdProtocol.SIZE
 
 // ============================================================================
 // Device (1 * 32 bytes)
 // ============================================================================
 sec_dev:
-    dword s_dev_a7xx - khd_base, khd.KHD_VENDOR_QCOM, 0x0700, khd.KHD_GEN_ADRENO_A7XX
-    word  khd.KHD_FAM_ADRENO_TYPE7, khd.KHD_SPACE_ADRENO_REG
+    dword s_dev_a7xx - khd_base, khd.VENDOR_QCOM, 0x0700, khd.GEN_ADRENO_A7XX
+    word  khd.FAM_ADRENO_TYPE7, khd.SPACE_ADRENO_REG
     dword s_prov_adr - khd_base, 1, 0
 
 // ============================================================================
 // Address Space (1 * 24 bytes) — dword-addressed register file
 // ============================================================================
 sec_space:
-    dword khd.KHD_SPACE_ADRENO_REG, s_sp_a7xx - khd_base
+    dword khd.SPACE_ADRENO_REG, s_sp_a7xx - khd_base
     qword 0
     word  4, 32
-    dword khd.KHD_SPACE_F_LITTLE_ENDIAN
+    dword khd.SPACE_F_LITTLE_ENDIAN
 
 // ============================================================================
 // Packet Families (2 * 32 bytes)
 // ============================================================================
 sec_fam:
     // Adreno PM4 Type-4: 0x40000000 | cnt[6:0] | odd(cnt)<<7 | reg[25:8] | odd(reg)<<27
-    dword khd.KHD_FAM_ADRENO_TYPE4, s_fam_t4 - khd_base
+    dword khd.FAM_ADRENO_TYPE4, s_fam_t4 - khd_base
     dword 0xf0000000, 0x40000000
-    byte  0, 7, 0, 8, 18, khd.KHD_PKTF_PARITY_ODD | khd.KHD_PKTF_REG_WRITE_HDR
-    word  khd.KHD_SPACE_ADRENO_REG
-    dword 0, khd.KHD_GEN_ADRENO_A7XX
+    byte  0, 7, 0, 8, 18, khd.PKTF_PARITY_ODD | khd.PKTF_REG_WRITE_HDR
+    word  khd.SPACE_ADRENO_REG
+    dword 0, khd.GEN_ADRENO_A7XX
 
     // Adreno PM4 Type-7: 0x70000000 | cnt[13:0] | odd(cnt)<<15 | op[22:16] | odd(op)<<23
-    dword khd.KHD_FAM_ADRENO_TYPE7, s_fam_t7 - khd_base
+    dword khd.FAM_ADRENO_TYPE7, s_fam_t7 - khd_base
     dword 0xf0000000, 0x70000000
-    byte  0, 14, 0, 16, 7, khd.KHD_PKTF_PARITY_ODD
+    byte  0, 14, 0, 16, 7, khd.PKTF_PARITY_ODD
     word  0
-    dword 0, khd.KHD_GEN_ADRENO_A7XX
+    dword 0, khd.GEN_ADRENO_A7XX
 
 // ============================================================================
 // Registers & Fields (generated from std/gpu/adreno/a7xx_*_regs.asm, pre-sorted)
@@ -91,74 +91,74 @@ sec_fields:
 sec_enums:
 en_a7_event:
     qword 0x04
-    dword s_ev_cache_flush_ts - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_cache_flush_ts - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x05
-    dword s_ev_context_done - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_context_done - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x18
-    dword s_ev_ccu_inv_depth - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_ccu_inv_depth - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x19
-    dword s_ev_ccu_inv_color - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_ccu_inv_color - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x1c
-    dword s_ev_ccu_flush_depth - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_ccu_flush_depth - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x1d
-    dword s_ev_ccu_flush_color - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_ccu_flush_color - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x1e
-    dword s_ev_ccu_resolve - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_ccu_resolve - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x30
-    dword s_ev_cache_reset - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_cache_reset - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x31
-    dword s_ev_cache_clean - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_cache_clean - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x32
-    dword s_ev_cache_flush7 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_cache_flush7 - khd_base, khd.GEN_ADRENO_A7XX
     qword 0x33
-    dword s_ev_cache_inv7 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ev_cache_inv7 - khd_base, khd.GEN_ADRENO_A7XX
 en_a7_event_end:
 
 en_st6_type:
     qword 0
-    dword s_st6_shader - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_st6_shader - khd_base, khd.GEN_ADRENO_A7XX
     qword 1
-    dword s_st6_const - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_st6_const - khd_base, khd.GEN_ADRENO_A7XX
     qword 2
-    dword s_st6_ubo - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_st6_ubo - khd_base, khd.GEN_ADRENO_A7XX
 en_st6_type_end:
 
 en_st6_src:
     qword 0
-    dword s_ss6_direct - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ss6_direct - khd_base, khd.GEN_ADRENO_A7XX
     qword 1
-    dword s_ss6_bindless - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ss6_bindless - khd_base, khd.GEN_ADRENO_A7XX
     qword 2
-    dword s_ss6_indirect - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_ss6_indirect - khd_base, khd.GEN_ADRENO_A7XX
 en_st6_src_end:
 
 en_st6_block:
     qword 4
-    dword s_sb6_fs_tex - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_sb6_fs_tex - khd_base, khd.GEN_ADRENO_A7XX
     qword 8
-    dword s_sb6_vs_shader - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_sb6_vs_shader - khd_base, khd.GEN_ADRENO_A7XX
     qword 12
-    dword s_sb6_fs_shader - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_sb6_fs_shader - khd_base, khd.GEN_ADRENO_A7XX
     qword 13
-    dword s_sb6_cs_shader - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_sb6_cs_shader - khd_base, khd.GEN_ADRENO_A7XX
 en_st6_block_end:
 
 en_ev_wsrc:
     qword 0
-    dword s_wsrc_u32 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_wsrc_u32 - khd_base, khd.GEN_ADRENO_A7XX
     qword 1
-    dword s_wsrc_u64 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_wsrc_u64 - khd_base, khd.GEN_ADRENO_A7XX
     qword 2
-    dword s_wsrc_ts - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_wsrc_ts - khd_base, khd.GEN_ADRENO_A7XX
 en_ev_wsrc_end:
 
 en_marker_mode:
     qword 0
-    dword s_mk_gmem - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_mk_gmem - khd_base, khd.GEN_ADRENO_A7XX
     qword 1
-    dword s_mk_bypass - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_mk_bypass - khd_base, khd.GEN_ADRENO_A7XX
     qword 4
-    dword s_mk_compute - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword s_mk_compute - khd_base, khd.GEN_ADRENO_A7XX
 en_marker_mode_end:
     emit reggen.enums(base=khd_base)
 sec_enums_end:
@@ -169,146 +169,146 @@ sec_enums_end:
 sec_pflds:
 pf_thread_ctl:
     dword s_f_thread - khd_base
-    byte  0, 0, 2, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 0, 2, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_sync_th - khd_base
-    byte  0, 31, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 31, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_thread_ctl_end:
 
 pf_load_state6:
     dword s_f_dst_off - khd_base
-    byte  0, 0, 14, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 0, 14, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_st_type - khd_base
-    byte  0, 14, 2, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ADRENO_A7XX, en_st6_type - khd_base, (en_st6_type_end - en_st6_type) >> 4, 0
+    byte  0, 14, 2, khd.PFLD_ENUM
+    dword khd.GEN_ADRENO_A7XX, en_st6_type - khd_base, (en_st6_type_end - en_st6_type) >> 4, 0
     dword s_f_st_src - khd_base
-    byte  0, 16, 2, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ADRENO_A7XX, en_st6_src - khd_base, (en_st6_src_end - en_st6_src) >> 4, 0
+    byte  0, 16, 2, khd.PFLD_ENUM
+    dword khd.GEN_ADRENO_A7XX, en_st6_src - khd_base, (en_st6_src_end - en_st6_src) >> 4, 0
     dword s_f_st_blk - khd_base
-    byte  0, 18, 4, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ADRENO_A7XX, en_st6_block - khd_base, (en_st6_block_end - en_st6_block) >> 4, 0
+    byte  0, 18, 4, khd.PFLD_ENUM
+    dword khd.GEN_ADRENO_A7XX, en_st6_block - khd_base, (en_st6_block_end - en_st6_block) >> 4, 0
     dword s_f_num_unit - khd_base
     byte  0, 22, 10, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_ext_lo - khd_base
-    byte  1, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_LO
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  1, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_LO
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_ext_hi - khd_base
-    byte  2, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_HI
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  2, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_HI
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_load_state6_end:
 
 pf_exec_cs:
     dword s_f_ngroup_x - khd_base
     byte  1, 0, 32, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_ngroup_y - khd_base
     byte  2, 0, 32, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_ngroup_z - khd_base
     byte  3, 0, 32, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_exec_cs_end:
 
 pf_draw_indx_off:
     dword s_f_prim_type - khd_base
-    byte  0, 0, 6, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 0, 6, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_src_sel - khd_base
-    byte  0, 6, 2, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 6, 2, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_idx_sz - khd_base
-    byte  0, 11, 2, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 11, 2, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_num_inst - khd_base
     byte  1, 0, 32, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_num_idx - khd_base
     byte  2, 0, 32, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_draw_indx_off_end:
 
 pf_mem_write:
     dword s_f_addr_lo - khd_base
-    byte  0, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_LO
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_LO
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_addr_hi - khd_base
-    byte  1, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_HI
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  1, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_HI
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_data - khd_base
-    byte  2, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_REPEAT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  2, 0, 32, khd.PFLD_HEX | khd.PFLD_REPEAT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_mem_write_end:
 
 pf_reg_to_mem:
     dword s_f_reg - khd_base
-    byte  0, 0, 18, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 0, 18, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_cnt - khd_base
     byte  0, 18, 12, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_is64 - khd_base
-    byte  0, 30, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 30, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_accum - khd_base
-    byte  0, 31, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 31, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_dest_lo - khd_base
-    byte  1, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_LO
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  1, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_LO
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_dest_hi - khd_base
-    byte  2, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_HI
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  2, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_HI
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_reg_to_mem_end:
 
 pf_ib:
     dword s_f_ib_lo - khd_base
-    byte  0, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_LO
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_LO
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_ib_hi - khd_base
-    byte  1, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_HI
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  1, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_HI
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_ib_sz - khd_base
     byte  2, 0, 20, 0
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_ib_end:
 
 pf_event_write7:
     dword s_f_event - khd_base
-    byte  0, 0, 8, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ADRENO_A7XX, en_a7_event - khd_base, (en_a7_event_end - en_a7_event) >> 4, 0
+    byte  0, 0, 8, khd.PFLD_ENUM
+    dword khd.GEN_ADRENO_A7XX, en_a7_event - khd_base, (en_a7_event_end - en_a7_event) >> 4, 0
     dword s_f_wsrc - khd_base
-    byte  0, 20, 3, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ADRENO_A7XX, en_ev_wsrc - khd_base, (en_ev_wsrc_end - en_ev_wsrc) >> 4, 0
+    byte  0, 20, 3, khd.PFLD_ENUM
+    dword khd.GEN_ADRENO_A7XX, en_ev_wsrc - khd_base, (en_ev_wsrc_end - en_ev_wsrc) >> 4, 0
     dword s_f_wdst - khd_base
-    byte  0, 24, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 24, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_wena - khd_base
-    byte  0, 27, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 27, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_irq - khd_base
-    byte  0, 31, 1, khd.KHD_PFLD_FLAG_BIT
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  0, 31, 1, khd.PFLD_FLAG_BIT
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_addr_lo - khd_base
-    byte  1, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_LO
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  1, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_LO
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_addr_hi - khd_base
-    byte  2, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_HI
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  2, 0, 32, khd.PFLD_HEX | khd.PFLD_ADDR_HI
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_pay0 - khd_base
-    byte  3, 0, 32, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  3, 0, 32, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
     dword s_f_pay1 - khd_base
-    byte  4, 0, 32, khd.KHD_PFLD_HEX
-    dword khd.KHD_GEN_ADRENO_A7XX, 0, 0, 0
+    byte  4, 0, 32, khd.PFLD_HEX
+    dword khd.GEN_ADRENO_A7XX, 0, 0, 0
 pf_event_write7_end:
 
 pf_set_marker:
     dword s_f_mode - khd_base
-    byte  0, 0, 4, khd.KHD_PFLD_ENUM
-    dword khd.KHD_GEN_ADRENO_A7XX, en_marker_mode - khd_base, (en_marker_mode_end - en_marker_mode) >> 4, 0
+    byte  0, 0, 4, khd.PFLD_ENUM
+    dword khd.GEN_ADRENO_A7XX, en_marker_mode - khd_base, (en_marker_mode_end - en_marker_mode) >> 4, 0
 pf_set_marker_end:
 sec_pflds_end:
 
@@ -317,71 +317,71 @@ sec_pflds_end:
 // ============================================================================
 sec_ops:
     // 0x10 CP_NOP
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x10, s_op_nop - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x10, s_op_nop - khd_base, khd.GEN_ADRENO_A7XX
     word  0, 0xffff
-    dword khd.KHD_OPF_NOP
+    dword khd.OPF_NOP
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x12 CP_WAIT_MEM_WRITES
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x12, s_op_wait_mw - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x12, s_op_wait_mw - khd_base, khd.GEN_ADRENO_A7XX
     word  0, 0
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x13 CP_WAIT_FOR_ME
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x13, s_op_wait_me - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x13, s_op_wait_me - khd_base, khd.GEN_ADRENO_A7XX
     word  0, 0
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x17 CP_THREAD_CONTROL
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x17, s_op_th_ctl - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x17, s_op_th_ctl - khd_base, khd.GEN_ADRENO_A7XX
     word  1, 1
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword pf_thread_ctl - khd_base, 2
 
     // 0x24 CP_DRAW_AUTO
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x24, s_op_draw_auto - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x24, s_op_draw_auto - khd_base, khd.GEN_ADRENO_A7XX
     word  1, 8
-    dword khd.KHD_OPF_DRAW
+    dword khd.OPF_DRAW
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x26 CP_WAIT_FOR_IDLE
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x26, s_op_wait_idle - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x26, s_op_wait_idle - khd_base, khd.GEN_ADRENO_A7XX
     word  0, 0
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x28 CP_DRAW_INDIRECT
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x28, s_op_draw_ind - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x28, s_op_draw_ind - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 6
-    dword khd.KHD_OPF_DRAW
+    dword khd.OPF_DRAW
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x29 CP_DRAW_INDX_INDIRECT
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x29, s_op_draw_indx_ind - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x29, s_op_draw_indx_ind - khd_base, khd.GEN_ADRENO_A7XX
     word  5, 8
-    dword khd.KHD_OPF_DRAW
+    dword khd.OPF_DRAW
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x2c CP_BLIT
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x2c, s_op_blit - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x2c, s_op_blit - khd_base, khd.GEN_ADRENO_A7XX
     word  1, 8
     dword 0
     word  0
@@ -389,7 +389,7 @@ sec_ops:
     dword 0, 0
 
     // 0x2f CP_SET_BIN_DATA5
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x2f, s_op_bin_data5 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x2f, s_op_bin_data5 - khd_base, khd.GEN_ADRENO_A7XX
     word  5, 12
     dword 0
     word  0
@@ -397,7 +397,7 @@ sec_ops:
     dword 0, 0
 
     // 0x32 CP_LOAD_STATE6_GEOM
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x32, s_op_ls6_geom - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x32, s_op_ls6_geom - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 0xffff
     dword 0
     word  0
@@ -405,15 +405,15 @@ sec_ops:
     dword pf_load_state6 - khd_base, 7
 
     // 0x33 CP_EXEC_CS
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x33, s_op_exec_cs - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x33, s_op_exec_cs - khd_base, khd.GEN_ADRENO_A7XX
     word  4, 4
-    dword khd.KHD_OPF_DISPATCH
+    dword khd.OPF_DISPATCH
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword pf_exec_cs - khd_base, 3
 
     // 0x34 CP_LOAD_STATE6_FRAG
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x34, s_op_ls6_frag - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x34, s_op_ls6_frag - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 0xffff
     dword 0
     word  0
@@ -421,7 +421,7 @@ sec_ops:
     dword pf_load_state6 - khd_base, 7
 
     // 0x36 CP_LOAD_STATE6
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x36, s_op_ls6 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x36, s_op_ls6 - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 0xffff
     dword 0
     word  0
@@ -429,31 +429,31 @@ sec_ops:
     dword pf_load_state6 - khd_base, 7
 
     // 0x38 CP_DRAW_INDX_OFFSET
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x38, s_op_draw_indx_off - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x38, s_op_draw_indx_off - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 8
-    dword khd.KHD_OPF_DRAW
+    dword khd.OPF_DRAW
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword pf_draw_indx_off - khd_base, 5
 
     // 0x3b CP_INVALIDATE_STATE
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x3b, s_op_inv_state - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x3b, s_op_inv_state - khd_base, khd.GEN_ADRENO_A7XX
     word  1, 1
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x3c CP_WAIT_REG_MEM
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x3c, s_op_wait_rm - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x3c, s_op_wait_rm - khd_base, khd.GEN_ADRENO_A7XX
     word  6, 6
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x3d CP_MEM_WRITE
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x3d, s_op_mem_write - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x3d, s_op_mem_write - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 0xffff
     dword 0
     word  0
@@ -461,7 +461,7 @@ sec_ops:
     dword pf_mem_write - khd_base, 3
 
     // 0x3e CP_REG_TO_MEM
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x3e, s_op_reg_to_mem - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x3e, s_op_reg_to_mem - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 3
     dword 0
     word  0
@@ -469,23 +469,23 @@ sec_ops:
     dword pf_reg_to_mem - khd_base, 6
 
     // 0x3f CP_INDIRECT_BUFFER
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x3f, s_op_ib - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x3f, s_op_ib - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 3
-    dword khd.KHD_OPF_NESTED_IB
+    dword khd.OPF_NESTED_IB
     word  0
     byte  0, 1, 2, 20, 0, 0
     dword pf_ib - khd_base, 3
 
     // 0x41 CP_EXEC_CS_INDIRECT
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x41, s_op_exec_cs_ind - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x41, s_op_exec_cs_ind - khd_base, khd.GEN_ADRENO_A7XX
     word  4, 4
-    dword khd.KHD_OPF_DISPATCH
+    dword khd.OPF_DISPATCH
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword 0, 0
 
     // 0x43 CP_SET_DRAW_STATE
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x43, s_op_set_draw_st - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x43, s_op_set_draw_st - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 0xffff
     dword 0
     word  0
@@ -493,7 +493,7 @@ sec_ops:
     dword 0, 0
 
     // 0x44 CP_COND_EXEC
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x44, s_op_cond_exec - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x44, s_op_cond_exec - khd_base, khd.GEN_ADRENO_A7XX
     word  4, 4
     dword 0
     word  0
@@ -501,23 +501,23 @@ sec_ops:
     dword 0, 0
 
     // 0x46 CP_EVENT_WRITE7
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x46, s_op_ev7 - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x46, s_op_ev7 - khd_base, khd.GEN_ADRENO_A7XX
     word  1, 5
-    dword khd.KHD_OPF_BARRIER
+    dword khd.OPF_BARRIER
     word  0
     byte  0, 0, 0, 0, 0, 0
     dword pf_event_write7 - khd_base, 9
 
     // 0x57 CP_INDIRECT_BUFFER_CHAIN
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x57, s_op_ib_chain - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x57, s_op_ib_chain - khd_base, khd.GEN_ADRENO_A7XX
     word  3, 3
-    dword khd.KHD_OPF_NESTED_IB | khd.KHD_OPF_IB_CHAIN
+    dword khd.OPF_NESTED_IB | khd.OPF_IB_CHAIN
     word  0
     byte  0, 1, 2, 20, 0, 0
     dword pf_ib - khd_base, 3
 
     // 0x5c CP_CONTEXT_REG_BUNCH
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x5c, s_op_ctx_bunch - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x5c, s_op_ctx_bunch - khd_base, khd.GEN_ADRENO_A7XX
     word  2, 0xffff
     dword 0
     word  0
@@ -525,7 +525,7 @@ sec_ops:
     dword 0, 0
 
     // 0x5d CP_NON_CONTEXT_REG_BUNCH
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x5d, s_op_nctx_bunch - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x5d, s_op_nctx_bunch - khd_base, khd.GEN_ADRENO_A7XX
     word  2, 0xffff
     dword 0
     word  0
@@ -533,7 +533,7 @@ sec_ops:
     dword 0, 0
 
     // 0x65 CP_SET_MARKER
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x65, s_op_set_marker - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x65, s_op_set_marker - khd_base, khd.GEN_ADRENO_A7XX
     word  1, 1
     dword 0
     word  0
@@ -541,7 +541,7 @@ sec_ops:
     dword pf_set_marker - khd_base, 1
 
     // 0x73 CP_MEM_TO_MEM
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x73, s_op_m2m - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x73, s_op_m2m - khd_base, khd.GEN_ADRENO_A7XX
     word  5, 0xffff
     dword 0
     word  0
@@ -549,7 +549,7 @@ sec_ops:
     dword 0, 0
 
     // 0x78 CP_REG_WR_NO_CTXT
-    dword khd.KHD_FAM_ADRENO_TYPE7, 0x78, s_op_reg_wr_nc - khd_base, khd.KHD_GEN_ADRENO_A7XX
+    dword khd.FAM_ADRENO_TYPE7, 0x78, s_op_reg_wr_nc - khd_base, khd.GEN_ADRENO_A7XX
     word  2, 0xffff
     dword 0
     word  0
@@ -560,18 +560,18 @@ sec_ops:
 // Protocols (Adreno Compute Dispatch Sequence: 4 * 24 bytes)
 // ============================================================================
 sec_proto:
-    dword s_pr_load - khd_base, khd.KHD_FAM_ADRENO_TYPE7
+    dword s_pr_load - khd_base, khd.FAM_ADRENO_TYPE7
     word  0, 1
-    dword 0x36, khd.KHD_GEN_ADRENO_A7XX, 0
-    dword s_pr_exec - khd_base, khd.KHD_FAM_ADRENO_TYPE7
+    dword 0x36, khd.GEN_ADRENO_A7XX, 0
+    dword s_pr_exec - khd_base, khd.FAM_ADRENO_TYPE7
     word  1, 2
-    dword 0x33, khd.KHD_GEN_ADRENO_A7XX, 0
-    dword s_pr_wait - khd_base, khd.KHD_FAM_ADRENO_TYPE7
+    dword 0x33, khd.GEN_ADRENO_A7XX, 0
+    dword s_pr_wait - khd_base, khd.FAM_ADRENO_TYPE7
     word  2, 3
-    dword 0x26, khd.KHD_GEN_ADRENO_A7XX, 0
-    dword s_pr_ev7 - khd_base, khd.KHD_FAM_ADRENO_TYPE7
+    dword 0x26, khd.GEN_ADRENO_A7XX, 0
+    dword s_pr_ev7 - khd_base, khd.FAM_ADRENO_TYPE7
     word  3, 0
-    dword 0x46, khd.KHD_GEN_ADRENO_A7XX, 0
+    dword 0x46, khd.GEN_ADRENO_A7XX, 0
 
 // ============================================================================
 // String Pool (NUL-terminated ASCII)

@@ -6,12 +6,12 @@ if_arch x86
     bits 64
 end
 
-CMD_FLAG_PREFIX = 1             // Match token prefix (e.g. "x/" matches "x/16bx")
+FLAG_PREFIX = 1             // Match token prefix (e.g. "x/" matches "x/16bx")
 MAX_CMD_TABLES  = 16
 
-CMD_DISPATCH_OK      = 0
-CMD_DISPATCH_UNKNOWN = 1
-CMD_DISPATCH_NOCAP   = 2
+DISPATCH_OK      = 0
+DISPATCH_UNKNOWN = 1
+DISPATCH_NOCAP   = 2
 
 // Declarative command descriptor (56 bytes)
 struct CmdDesc
@@ -50,14 +50,14 @@ if_arch x86_64
         stack_max 6464
         stack_net 0
     end
-    contract cmd_reg_init
+    contract init
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract cmd_reg_add
+    contract register
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, r9, flags
@@ -78,28 +78,28 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract cmd_lookup
+    contract lookup
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 96
         stack_net 0
     end
-    contract cmd_dispatch
+    contract dispatch
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
         stack_max 6512
         stack_net 0
     end
-    contract cmd_format_help_line
+    contract format_help_line
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8..r11, flags
         stack_max 32
         stack_net 0
     end
-    contract cmd_complete_list
+    contract complete_list
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -110,15 +110,15 @@ end
 
 region text
 if_arch x86_64
-    // cmd_reg_init(reg=rdi, refs_buf=rsi, cap=rdx)
-    cmd_reg_init:
+    // init(reg=rdi, refs_buf=rsi, cap=rdx)
+    init:
         mov qword [rdi + CmdRegistry.tables_ptr], rsi
         mov dword [rdi + CmdRegistry.table_cnt], 0
         mov dword [rdi + CmdRegistry.table_cap], edx
         ret
 
-    // cmd_reg_add(reg=rdi, descs=rsi, count=rdx) -> rax (1=ok, 0=full)
-    cmd_reg_add:
+    // register(reg=rdi, descs=rsi, count=rdx) -> rax (1=ok, 0=full)
+    register:
         mov ecx, dword [rdi + CmdRegistry.table_cnt]
         cmp ecx, dword [rdi + CmdRegistry.table_cap]
         jae .full
@@ -201,8 +201,8 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // cmd_lookup(reg=rdi, tok_ptr=rsi, tok_len=rdx) -> rax (CmdDesc* or 0)
-    cmd_lookup:
+    // lookup(reg=rdi, tok_ptr=rsi, tok_len=rdx) -> rax (CmdDesc* or 0)
+    lookup:
         push rbx
         push r12
         push r13
@@ -230,7 +230,7 @@ if_arch x86_64
         lea r9, [r15 + rcx]             // CmdDesc*
         mov qword [rsp + 16], r9
         // Check prefix flag first (e.g. "x/")
-        test dword [r9 + CmdDesc.flags], CMD_FLAG_PREFIX
+        test dword [r9 + CmdDesc.flags], FLAG_PREFIX
         jz .exact
         mov rdi, qword [r9 + CmdDesc.name_ptr]
         xor ecx, ecx
@@ -278,9 +278,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // cmd_dispatch(reg=rdi, tok_ptr=rsi, tok_len=rdx, args_ptr=rcx, args_end=r8, cur_caps=r9)
+    // dispatch(reg=rdi, tok_ptr=rsi, tok_len=rdx, args_ptr=rcx, args_end=r8, cur_caps=r9)
     //   -> (rax=status, rdx=missing_caps_if_NOCAP)
-    cmd_dispatch:
+    dispatch:
         push rbx
         push r12
         push r13
@@ -291,7 +291,7 @@ if_arch x86_64
         mov r14, rcx                    // args_ptr
         mov r15, r8                     // args_end
         mov rbx, r9                     // cur_caps
-        call cmd_lookup
+        call lookup
         test rax, rax
         jz .unknown
         mov r8, qword [rax + CmdDesc.req_caps]
@@ -309,11 +309,11 @@ if_arch x86_64
         xor edx, edx
         jmp .out
     .unknown:
-        mov eax, CMD_DISPATCH_UNKNOWN
+        mov eax, DISPATCH_UNKNOWN
         xor edx, edx
         jmp .out
     .nocap:
-        mov eax, CMD_DISPATCH_NOCAP
+        mov eax, DISPATCH_NOCAP
     .out:
         pop r15
         pop r14
@@ -322,9 +322,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // cmd_format_help_line(desc=rdi, out_buf=rsi, out_cap=rdx) -> rax (bytes written)
+    // format_help_line(desc=rdi, out_buf=rsi, out_cap=rdx) -> rax (bytes written)
     // Formats: "  <name>[|<aliases>] [<args>] - <help>\n"
-    cmd_format_help_line:
+    format_help_line:
         push rbx
         push r12
         mov rbx, rdi
@@ -441,9 +441,9 @@ if_arch x86_64
         pop rbx
         ret
 
-    // cmd_complete_list(names_arr=rdi, pfx_ptr=rsi, pfx_len=rdx, out_buf=rcx, out_cap=r8) -> rax (match_count)
+    // complete_list(names_arr=rdi, pfx_ptr=rsi, pfx_len=rdx, out_buf=rcx, out_cap=r8) -> rax (match_count)
     // Writes space-separated matching C-strings from NULL-terminated names_arr[] into out_buf (NUL-terminated).
-    cmd_complete_list:
+    complete_list:
         push rbx
         push r12
         push r13

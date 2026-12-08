@@ -458,11 +458,11 @@ gfxstate_set_reg:
     mov ecx, r8d
     shl r9, cl
     mov ecx, r10d
-    cmp esi, khd.KHD_SPACE_AMD_CONTEXT
+    cmp esi, khd.SPACE_AMD_CONTEXT
     je .sr_ctx
-    cmp esi, khd.KHD_SPACE_AMD_SH
+    cmp esi, khd.SPACE_AMD_SH
     je .sr_sh
-    cmp esi, khd.KHD_SPACE_AMD_UCONFIG
+    cmp esi, khd.SPACE_AMD_UCONFIG
     je .sr_ucfg
     ret
 .sr_ctx:
@@ -491,11 +491,11 @@ gfxstate_get_reg:
     and ecx, 63
     mov r8d, 1
     shl r8, cl
-    cmp esi, khd.KHD_SPACE_AMD_CONTEXT
+    cmp esi, khd.SPACE_AMD_CONTEXT
     je .gr_ctx
-    cmp esi, khd.KHD_SPACE_AMD_SH
+    cmp esi, khd.SPACE_AMD_SH
     je .gr_sh
-    cmp esi, khd.KHD_SPACE_AMD_UCONFIG
+    cmp esi, khd.SPACE_AMD_UCONFIG
     je .gr_ucfg
 .gr_miss:
     xor eax, eax
@@ -1117,7 +1117,7 @@ _gfx_emit_draw_snap:
     .ed_prim:
         // Primitive topology: VGT_PRIMITIVE_TYPE (0x30908)
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
         mov edx, (g3d.VGT_PRIMITIVE_TYPE - GFX_UCFG_BASE) >> 2
         call gfxstate_get_reg
         test edx, edx
@@ -1127,29 +1127,29 @@ _gfx_emit_draw_snap:
 
     .ed_ge:
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
         mov edx, (g3d.GE_MIN_VTX_INDX - GFX_UCFG_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.ge_min_vtx_indx], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
         mov edx, (g3d.GE_MAX_VTX_INDX - GFX_UCFG_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.ge_max_vtx_indx], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
         mov edx, (g3d.GE_INDX_OFFSET - GFX_UCFG_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.ge_indx_offset], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
         mov edx, (g3d.VGT_INSTANCE_BASE_ID - GFX_UCFG_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vgt_inst_base_id], eax
 
         // ---- VS Shader (SPI_SHADER_PGM_LO/HI/RSRC1/RSRC2_VS + USER_DATA_VS_0..15) ----
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_LO_VS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         test edx, edx
@@ -1157,7 +1157,7 @@ _gfx_emit_draw_snap:
         mov r15, rax
         shl r15, 8
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_HI_VS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         and eax, 0xff
@@ -1167,12 +1167,12 @@ _gfx_emit_draw_snap:
         or dword [r13 + GfxDrawSnap.vs + GfxShaderSnap.flags], GFX_SH_F_BOUND
 
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_RSRC1_VS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vs + GfxShaderSnap.rsrc1], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_RSRC2_VS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vs + GfxShaderSnap.rsrc2], eax
@@ -1181,7 +1181,7 @@ _gfx_emit_draw_snap:
         xor r15d, r15d
     .ed_vs_ud:
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_USER_DATA_VS_0 - GFX_SH_BASE) >> 2
         add edx, r15d
         call gfxstate_get_reg
@@ -1229,7 +1229,7 @@ _gfx_emit_draw_snap:
     .ed_ps:
         // ---- PS Shader (SPI_SHADER_PGM_LO/HI/RSRC1/RSRC2_PS + USER_DATA_PS_0..15) ----
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_LO_PS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         test edx, edx
@@ -1237,7 +1237,7 @@ _gfx_emit_draw_snap:
         mov r15, rax
         shl r15, 8
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_HI_PS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         and eax, 0xff
@@ -1247,12 +1247,12 @@ _gfx_emit_draw_snap:
         or dword [r13 + GfxDrawSnap.ps + GfxShaderSnap.flags], GFX_SH_F_BOUND
 
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_RSRC1_PS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.ps + GfxShaderSnap.rsrc1], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_PGM_RSRC2_PS - GFX_SH_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.ps + GfxShaderSnap.rsrc2], eax
@@ -1260,7 +1260,7 @@ _gfx_emit_draw_snap:
         xor r15d, r15d
     .ed_ps_ud:
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov edx, (g3d.SPI_SHADER_USER_DATA_PS_0 - GFX_SH_BASE) >> 2
         add edx, r15d
         call gfxstate_get_reg
@@ -1311,7 +1311,7 @@ _gfx_emit_draw_snap:
         add edx, eax
         shr edx, 2
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         test edx, edx
         jz .ed_rt_nx
@@ -1348,14 +1348,14 @@ _gfx_emit_draw_snap:
         add edx, eax
         shr edx, 2
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         mov r8, rax
         shl r8, 8
         mov edx, (g3d.CB_COLOR0_BASE_EXT - GFX_CTX_BASE) >> 2
         add edx, r15d
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         push r8
         call gfxstate_get_reg
         pop r8
@@ -1370,7 +1370,7 @@ _gfx_emit_draw_snap:
         add edx, eax
         shr edx, 2
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         mov dword [r12 + GfxRtSnap.view], eax
 
@@ -1379,7 +1379,7 @@ _gfx_emit_draw_snap:
         add edx, eax
         shr edx, 2
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         mov dword [r12 + GfxRtSnap.attrib], eax
 
@@ -1388,14 +1388,14 @@ _gfx_emit_draw_snap:
         add edx, eax
         shr edx, 2
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         mov dword [r12 + GfxRtSnap.dcc_control], eax
 
         mov edx, (g3d.CB_COLOR0_ATTRIB2 - GFX_CTX_BASE) >> 2
         add edx, r15d
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         mov dword [r12 + GfxRtSnap.attrib2], eax
         mov ecx, eax
@@ -1410,7 +1410,7 @@ _gfx_emit_draw_snap:
         mov edx, (g3d.CB_COLOR0_ATTRIB3 - GFX_CTX_BASE) >> 2
         add edx, r15d
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         call gfxstate_get_reg
         mov dword [r12 + GfxRtSnap.attrib3], eax
 
@@ -1438,24 +1438,24 @@ _gfx_emit_draw_snap:
 
         // CB_TARGET_MASK, CB_SHADER_MASK, CB_COLOR_CONTROL
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.CB_TARGET_MASK - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.cb_target_mask], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.CB_SHADER_MASK - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.cb_shader_mask], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.CB_COLOR_CONTROL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.cb_color_control], eax
 
         // ---- Depth / Stencil ----
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_Z_INFO - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_z_info], eax
@@ -1466,13 +1466,13 @@ _gfx_emit_draw_snap:
         or dword [r13 + GfxDrawSnap.depth_flags], GFX_DB_F_VALID
 
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_Z_READ_BASE - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov r15, rax
         shl r15, 8
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_Z_READ_BASE_HI - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         and eax, 0xff
@@ -1481,13 +1481,13 @@ _gfx_emit_draw_snap:
         mov qword [r13 + GfxDrawSnap.z_read_va], r15
 
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_Z_WRITE_BASE - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov r15, rax
         shl r15, 8
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_Z_WRITE_BASE_HI - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         and eax, 0xff
@@ -1497,12 +1497,12 @@ _gfx_emit_draw_snap:
 
     .ed_db_ctl:
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_STENCIL_INFO - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_stencil_info], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_DEPTH_CONTROL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_depth_control], eax
@@ -1519,29 +1519,29 @@ _gfx_emit_draw_snap:
         or dword [r13 + GfxDrawSnap.depth_flags], GFX_DB_F_STENCIL_EN
     .ed_db_nost:
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_DEPTH_SIZE_XY - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_depth_size_xy], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_DEPTH_VIEW - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_depth_view], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_SHADER_CONTROL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_shader_control], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.DB_RENDER_CONTROL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.db_render_control], eax
 
         // ---- Viewport & Scissor ----
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VPORT_XSCALE - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_xscale], eax
@@ -1549,44 +1549,44 @@ _gfx_emit_draw_snap:
         jz .ed_scis
         or dword [r13 + GfxDrawSnap.vp_flags], GFX_VP_F_VP_VALID
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VPORT_XOFFSET - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_xoffset], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VPORT_YSCALE - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_yscale], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VPORT_YOFFSET - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_yoffset], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VPORT_ZSCALE - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_zscale], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VPORT_ZOFFSET - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_zoffset], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_VPORT_ZMIN_0 - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_zmin], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_VPORT_ZMAX_0 - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vp_zmax], eax
 
     .ed_scis:
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_VPORT_SCISSOR_0_TL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.scissor_tl], eax
@@ -1594,17 +1594,17 @@ _gfx_emit_draw_snap:
         jz .ed_blend
         or dword [r13 + GfxDrawSnap.vp_flags], GFX_VP_F_SCISSOR_VALID
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_VPORT_SCISSOR_0_BR - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.scissor_br], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_SCREEN_SCISSOR_TL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.screen_tl], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_SCREEN_SCISSOR_BR - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.screen_br], eax
@@ -1612,42 +1612,42 @@ _gfx_emit_draw_snap:
     .ed_blend:
         // ---- Blend & Rasterizer ----
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.CB_BLEND0_CONTROL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.cb_blend0_control], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SU_SC_MODE_CNTL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.pa_su_sc_mode_cntl], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_CLIP_CNTL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.pa_cl_clip_cntl], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_SC_MODE_CNTL_0 - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.pa_sc_mode_cntl_0], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.PA_CL_VTE_CNTL - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.pa_cl_vte_cntl], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.VGT_SHADER_STAGES_EN - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.vgt_shader_stages_en], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.SPI_SHADER_COL_FORMAT - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.spi_shader_col_fmt], eax
         mov rdi, r14
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov edx, (g3d.SPI_SHADER_Z_FORMAT - GFX_CTX_BASE) >> 2
         call gfxstate_get_reg
         mov dword [r13 + GfxDrawSnap.spi_shader_z_fmt], eax
@@ -1713,10 +1713,10 @@ _gfx_walk_ib_bytes:
         push rdx
         push r9
         push r10
-        mov esi, khd.KHD_FAM_AMD_TYPE3
+        mov esi, khd.FAM_AMD_TYPE3
         mov edx, r9d
-        mov ecx, khd.KHD_GEN_AMD_GFX103
-        call klook.khd_find_opcode
+        mov ecx, khd.GEN_AMD_GFX103
+        call klook.find_opcode
         pop r10
         pop r9
         pop rdx
@@ -1779,13 +1779,13 @@ _gfx_walk_ib_bytes:
         jmp .wk_next
 
     .op_set_ctx:
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         jmp .op_set_reg_loop
     .op_set_sh:
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         jmp .op_set_reg_loop
     .op_set_ucfg:
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
     .op_set_reg_loop:
         cmp ecx, 2
         jb .wk_next
@@ -1828,23 +1828,23 @@ _gfx_walk_ib_bytes:
         jmp .wk_next
 
     .op_ld_ctx:
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         xor r8d, r8d
         jmp .op_ld_go
     .op_ld_ctx_idx:
-        mov esi, khd.KHD_SPACE_AMD_CONTEXT
+        mov esi, khd.SPACE_AMD_CONTEXT
         mov r8d, 1
         jmp .op_ld_go
     .op_ld_sh:
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         xor r8d, r8d
         jmp .op_ld_go
     .op_ld_sh_idx:
-        mov esi, khd.KHD_SPACE_AMD_SH
+        mov esi, khd.SPACE_AMD_SH
         mov r8d, 1
         jmp .op_ld_go
     .op_ld_ucfg:
-        mov esi, khd.KHD_SPACE_AMD_UCONFIG
+        mov esi, khd.SPACE_AMD_UCONFIG
         xor r8d, r8d
     .op_ld_go:
         mov rdi, rbx

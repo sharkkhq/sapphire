@@ -600,7 +600,7 @@ if_arch x86_64
         mov edx, dword [r9 + gst.GpuIbRef.pool_len]
         lea rdi, [rsp + 32]
         lea r9, [rsp + 96]
-        call pm4.pm4_decode_stream
+        call pm4.decode_stream
 
         mov rax, qword [rsp + 96 + pm4.Pm4DecodeStats.bytes_written]
         add qword [rsp + GpuOutBuf.pos], rax

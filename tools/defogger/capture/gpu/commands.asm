@@ -666,7 +666,7 @@ if_arch x86_64
         mov rdi, qword [r13 + 8]
         call _gpu_parse_u64
         mov r14, rax                // submit_idx
-        mov r15d, pm4.PM4_VIEW_ALL  // default view
+        mov r15d, pm4.VIEW_ALL  // default view
         cmp r12, 3
         jb .gd_ib_do
         mov rdi, qword [r13 + 16]
@@ -691,16 +691,16 @@ if_arch x86_64
         jnz .ib_v_all
         jmp .gd_ib_do
     .ib_v_sym:
-        mov r15d, pm4.PM4_VIEW_SYMBOLIC
+        mov r15d, pm4.VIEW_SYMBOLIC
         jmp .gd_ib_do
     .ib_v_bit:
-        mov r15d, pm4.PM4_VIEW_BITFIELD
+        mov r15d, pm4.VIEW_BITFIELD
         jmp .gd_ib_do
     .ib_v_raw:
-        mov r15d, pm4.PM4_VIEW_RAW
+        mov r15d, pm4.VIEW_RAW
         jmp .gd_ib_do
     .ib_v_all:
-        mov r15d, pm4.PM4_VIEW_ALL
+        mov r15d, pm4.VIEW_ALL
     .gd_ib_do:
         mov rdi, qword [rbx + GpuCliCtx.session]
         mov esi, r14d

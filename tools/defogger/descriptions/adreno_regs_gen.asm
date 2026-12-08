@@ -9,1919 +9,1919 @@ adr_g_ENUM_COUNT  = 6
 
 region regs(base)
     // [0] GRAS_CL_CNTL @ 0x8000 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8000
     dword adr_g_s_0 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [1] GRAS_VS_CL_CNTL @ 0x8001 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8001
     dword adr_g_s_1 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [2] GRAS_CNTL @ 0x8005 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8005
     dword adr_g_s_2 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [3] GRAS_CL_GUARDBAND_CLIP_ADJ @ 0x8006 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8006
     dword adr_g_s_3 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [4] GRAS_UNKNOWN_8007 @ 0x8007 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8007
     dword adr_g_s_4 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [5] GRAS_CL_VPORT_XOFFSET_0 @ 0x8010 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8010
     dword adr_g_s_5 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [6] GRAS_CL_VPORT_XSCALE_0 @ 0x8011 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8011
     dword adr_g_s_6 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [7] GRAS_CL_VPORT_YOFFSET_0 @ 0x8012 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8012
     dword adr_g_s_7 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [8] GRAS_CL_VPORT_YSCALE_0 @ 0x8013 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8013
     dword adr_g_s_8 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [9] GRAS_CL_VPORT_ZOFFSET_0 @ 0x8014 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8014
     dword adr_g_s_9 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [10] GRAS_CL_VPORT_ZSCALE_0 @ 0x8015 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8015
     dword adr_g_s_10 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [11] GRAS_CL_Z_CLAMP_MIN_0 @ 0x8070 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8070
     dword adr_g_s_11 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [12] GRAS_CL_Z_CLAMP_MAX_0 @ 0x8071 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8071
     dword adr_g_s_12 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [13] GRAS_SU_CNTL @ 0x8090 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8090
     dword adr_g_s_13 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [14] GRAS_SU_DEPTH_PLANE_CNTL @ 0x8094 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8094
     dword adr_g_s_14 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [15] GRAS_SU_DEPTH_BUFFER_INFO @ 0x8098 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8098
     dword adr_g_s_15 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [16] GRAS_SU_CONSERVATIVE_RAS_CNTL_OFF @ 0x8099 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8099
     dword adr_g_s_16 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [17] GRAS_VS_LAYER_CNTL @ 0x809b (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x809b
     dword adr_g_s_17 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [18] GRAS_SC_CNTL @ 0x80a0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80a0
     dword adr_g_s_18 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [19] GRAS_BIN_CONTROL @ 0x80a1 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80a1
     dword adr_g_s_19 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [20] GRAS_RAS_MSAA_CNTL @ 0x80a2 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80a2
     dword adr_g_s_20 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [21] GRAS_DEST_MSAA_CNTL @ 0x80a3 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80a3
     dword adr_g_s_21 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [22] GRAS_SC_SCREEN_SCISSOR_TL_0 @ 0x80b0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80b0
     dword adr_g_s_22 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [23] GRAS_SC_SCREEN_SCISSOR_BR_0 @ 0x80b1 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80b1
     dword adr_g_s_23 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [24] GRAS_SC_VIEWPORT_SCISSOR_TL_0 @ 0x80d0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80d0
     dword adr_g_s_24 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [25] GRAS_SC_VIEWPORT_SCISSOR_BR_0 @ 0x80d1 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80d1
     dword adr_g_s_25 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [26] GRAS_SC_WINDOW_SCISSOR_TL @ 0x80f0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80f0
     dword adr_g_s_26 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [27] GRAS_SC_WINDOW_SCISSOR_BR @ 0x80f1 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80f1
     dword adr_g_s_27 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [28] GRAS_FSR_CONFIG @ 0x80f4 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x80f4
     dword adr_g_s_28 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [29] GRAS_LRZ_CNTL @ 0x8100 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8100
     dword adr_g_s_29 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [30] GRAS_LRZ_CNTL2 @ 0x810b (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x810b
     dword adr_g_s_30 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [31] GRAS_UNKNOWN_8110 @ 0x8110 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8110
     dword adr_g_s_31 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [32] GRAS_LRZ_DEPTH_BUFFER_INFO @ 0x8113 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8113
     dword adr_g_s_32 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [33] GRAS_SU_DEPTH_CNTL @ 0x8114 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8114
     dword adr_g_s_33 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [34] GRAS_SU_STENCIL_CNTL @ 0x8115 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8115
     dword adr_g_s_34 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [35] GRAS_SU_RENDER_CNTL @ 0x8116 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8116
     dword adr_g_s_35 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [36] RB_BIN_CONTROL @ 0x8800 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8800
     dword adr_g_s_36 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [37] RB_RENDER_CNTL @ 0x8801 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8801
     dword adr_g_s_37 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [38] RB_RAS_MSAA_CNTL @ 0x8802 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8802
     dword adr_g_s_38 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [39] RB_DEST_MSAA_CNTL @ 0x8803 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8803
     dword adr_g_s_39 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [40] RB_RENDER_CONTROL0 @ 0x8809 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8809
     dword adr_g_s_40 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [41] RB_RENDER_CONTROL1 @ 0x880a (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x880a
     dword adr_g_s_41 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [42] RB_FS_OUTPUT_CNTL0 @ 0x880b (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x880b
     dword adr_g_s_42 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [43] RB_FS_OUTPUT_CNTL1 @ 0x880c (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x880c
     dword adr_g_s_43 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [44] RB_RENDER_COMPONENTS @ 0x880d (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x880d
     dword adr_g_s_44 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [45] RB_DITHER_CNTL @ 0x880e (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x880e
     dword adr_g_s_45 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [46] RB_SRGB_CNTL @ 0x880f (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x880f
     dword adr_g_s_46 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [47] RB_UNKNOWN_8811 @ 0x8811 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8811
     dword adr_g_s_47 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [48] RB_UNKNOWN_8812 @ 0x8812 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8812
     dword adr_g_s_48 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [49] RB_MRT_CONTROL_0 @ 0x8820 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8820
     dword adr_g_s_49 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [50] RB_MRT_BLEND_CONTROL_0 @ 0x8821 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8821
     dword adr_g_s_50 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [51] RB_MRT_BUF_INFO_0 @ 0x8822 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8822
     dword adr_g_s_51 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [52] RB_MRT_PITCH_0 @ 0x8823 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8823
     dword adr_g_s_52 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [53] RB_MRT_ARRAY_PITCH_0 @ 0x8824 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8824
     dword adr_g_s_53 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [54] RB_MRT_BASE_0 @ 0x8825 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8825
     dword adr_g_s_54 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [55] RB_MRT_BASE_GMEM_0 @ 0x8827 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8827
     dword adr_g_s_55 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [56] RB_ALPHA_CONTROL @ 0x8864 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8864
     dword adr_g_s_56 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [57] RB_BLEND_CNTL @ 0x8865 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8865
     dword adr_g_s_57 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [58] RB_DEPTH_PLANE_CNTL @ 0x8870 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8870
     dword adr_g_s_58 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [59] RB_DEPTH_CNTL @ 0x8871 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8871
     dword adr_g_s_59 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [60] RB_DEPTH_BUFFER_INFO @ 0x8872 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8872
     dword adr_g_s_60 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [61] RB_DEPTH_BUFFER_PITCH @ 0x8873 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8873
     dword adr_g_s_61 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [62] RB_DEPTH_BUFFER_ARRAY_PITCH @ 0x8874 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8874
     dword adr_g_s_62 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [63] RB_DEPTH_BUFFER_BASE @ 0x8875 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8875
     dword adr_g_s_63 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [64] RB_DEPTH_BUFFER_BASE_GMEM @ 0x8877 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8877
     dword adr_g_s_64 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [65] RB_STENCIL_CONTROL @ 0x8880 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8880
     dword adr_g_s_65 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [66] RB_STENCILREF @ 0x8887 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8887
     dword adr_g_s_66 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [67] RB_STENCILMASK @ 0x8888 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8888
     dword adr_g_s_67 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [68] RB_STENCILWRMASK @ 0x8889 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8889
     dword adr_g_s_68 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [69] RB_WINDOW_OFFSET @ 0x8890 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8890
     dword adr_g_s_69 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [70] RB_SAMPLE_COUNT_CONTROL @ 0x8891 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8891
     dword adr_g_s_70 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [71] RB_LRZ_CNTL @ 0x8898 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8898
     dword adr_g_s_71 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [72] RB_WINDOW_OFFSET2 @ 0x88d4 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x88d4
     dword adr_g_s_72 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [73] RB_BLIT_CLEAR_MODE @ 0x88e4 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x88e4
     dword adr_g_s_73 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [74] RB_CCU_CNTL2 @ 0x88e5 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x88e5
     dword adr_g_s_74 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [75] RB_UNKNOWN_88F0 @ 0x88f0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x88f0
     dword adr_g_s_75 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [76] RB_FSR_CONFIG @ 0x88f4 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x88f4
     dword adr_g_s_76 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [77] RB_UNKNOWN_8E06 @ 0x8e06 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8e06
     dword adr_g_s_77 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [78] RB_CCU_CNTL @ 0x8e07 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8e07
     dword adr_g_s_78 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [79] RB_UNKNOWN_8E09 @ 0x8e09 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x8e09
     dword adr_g_s_79 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [80] VPC_VS_CLIP_CNTL @ 0x9101 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9101
     dword adr_g_s_80 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [81] VPC_VS_LAYER_CNTL @ 0x9104 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9104
     dword adr_g_s_81 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [82] PC_RASTER_CNTL @ 0x9107 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9107
     dword adr_g_s_82 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [83] VPC_PRIMITIVE_CNTL_0 @ 0x9109 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9109
     dword adr_g_s_83 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [84] VPC_VARYING_INTERP_0 @ 0x9200 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9200
     dword adr_g_s_84 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [85] VPC_VARYING_PS_REPL_0 @ 0x9208 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9208
     dword adr_g_s_85 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [86] VPC_VAR_DISABLE_0 @ 0x9212 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9212
     dword adr_g_s_86 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [87] VPC_VS_PACK @ 0x9301 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9301
     dword adr_g_s_87 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [88] VPC_CNTL_0 @ 0x9304 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9304
     dword adr_g_s_88 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [89] VPC_SO_DISABLE @ 0x9306 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9306
     dword adr_g_s_89 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [90] VPC_POLYGON_MODE2 @ 0x9307 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9307
     dword adr_g_s_90 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [91] VPC_VS_CLIP_CNTL_V2 @ 0x9311 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9311
     dword adr_g_s_91 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [92] VPC_VS_LAYER_CNTL_V2 @ 0x9314 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9314
     dword adr_g_s_92 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [93] PC_RASTER_CNTL_V2 @ 0x9317 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9317
     dword adr_g_s_93 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [94] PC_MODE_CNTL @ 0x9804 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9804
     dword adr_g_s_94 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [95] PC_PS_CNTL @ 0x9806 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9806
     dword adr_g_s_95 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [96] PC_POLYGON_MODE @ 0x9809 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9809
     dword adr_g_s_96 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [97] PC_DGEN_SU_CONSERVATIVE_RAS_CNTL @ 0x980a (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x980a
     dword adr_g_s_97 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [98] PC_PRIMITIVE_CNTL_0 @ 0x9b00 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9b00
     dword adr_g_s_98 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [99] PC_VS_OUT_CNTL @ 0x9b01 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0x9b01
     dword adr_g_s_99 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [100] VFD_CONTROL_0 @ 0xa000 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa000
     dword adr_g_s_100 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [101] VFD_CONTROL_1 @ 0xa001 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa001
     dword adr_g_s_101 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [102] VFD_CONTROL_2 @ 0xa002 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa002
     dword adr_g_s_102 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [103] VFD_CONTROL_3 @ 0xa003 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa003
     dword adr_g_s_103 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [104] VFD_CONTROL_4 @ 0xa004 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa004
     dword adr_g_s_104 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [105] VFD_CONTROL_5 @ 0xa005 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa005
     dword adr_g_s_105 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [106] VFD_CONTROL_6 @ 0xa006 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa006
     dword adr_g_s_106 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [107] VFD_MODE_CNTL @ 0xa007 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa007
     dword adr_g_s_107 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [108] VFD_ADD_OFFSET @ 0xa009 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa009
     dword adr_g_s_108 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [109] VFD_INDEX_OFFSET @ 0xa00e (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa00e
     dword adr_g_s_109 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [110] VFD_INSTANCE_START_OFFSET @ 0xa00f (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa00f
     dword adr_g_s_110 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [111] VFD_FETCH_0_BASE @ 0xa010 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa010
     dword adr_g_s_111 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [112] VFD_FETCH_0_SIZE @ 0xa012 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa012
     dword adr_g_s_112 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [113] VFD_FETCH_0_STRIDE @ 0xa013 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa013
     dword adr_g_s_113 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [114] VFD_DECODE_0_INSTR @ 0xa090 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa090
     dword adr_g_s_114 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [115] VFD_DECODE_0_STEP_RATE @ 0xa091 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa091
     dword adr_g_s_115 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [116] VFD_DECODE_1_INSTR @ 0xa092 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa092
     dword adr_g_s_116 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [117] VFD_DECODE_1_STEP_RATE @ 0xa093 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa093
     dword adr_g_s_117 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [118] VFD_DECODE_2_INSTR @ 0xa094 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa094
     dword adr_g_s_118 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [119] VFD_DECODE_2_STEP_RATE @ 0xa095 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa095
     dword adr_g_s_119 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [120] VFD_DEST_CNTL_0 @ 0xa0d0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa0d0
     dword adr_g_s_120 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [121] VFD_DEST_CNTL_1 @ 0xa0d1 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa0d1
     dword adr_g_s_121 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [122] VFD_DEST_CNTL_2 @ 0xa0d2 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa0d2
     dword adr_g_s_122 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [123] SP_VS_CTRL_REG0 @ 0xa800 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa800
     dword adr_g_s_123 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [124] SP_VS_PRIMITIVE_CNTL @ 0xa802 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa802
     dword adr_g_s_124 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [125] SP_VS_OUT_0 @ 0xa803 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa803
     dword adr_g_s_125 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [126] SP_VS_OUT_1 @ 0xa804 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa804
     dword adr_g_s_126 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [127] SP_VS_VPC_DST_0 @ 0xa813 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa813
     dword adr_g_s_127 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [128] SP_VS_OBJ_FIRST_EXEC @ 0xa81b (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa81b
     dword adr_g_s_128 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [129] SP_VS_OBJ_START @ 0xa81c (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa81c
     dword adr_g_s_129 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [130] SP_VS_PVT_MEM_PARAM @ 0xa81e (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa81e
     dword adr_g_s_130 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [131] SP_VS_PVT_MEM_ADDR @ 0xa81f (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa81f
     dword adr_g_s_131 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [132] SP_VS_PVT_MEM_SIZE @ 0xa821 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa821
     dword adr_g_s_132 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [133] SP_VS_CONFIG @ 0xa823 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa823
     dword adr_g_s_133 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [134] SP_VS_INSTRLEN @ 0xa824 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa824
     dword adr_g_s_134 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [135] SP_VS_PVT_MEM_HW_STACK @ 0xa825 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa825
     dword adr_g_s_135 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [136] HLSQ_VS_CNTL @ 0xa827 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa827
     dword adr_g_s_136 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [137] SP_VS_VGPR_CONFIG @ 0xa82d (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa82d
     dword adr_g_s_137 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [138] SP_HS_CONFIG @ 0xa83b (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa83b
     dword adr_g_s_138 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [139] HLSQ_HS_CNTL @ 0xa83f (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa83f
     dword adr_g_s_139 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [140] SP_DS_CONFIG @ 0xa863 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa863
     dword adr_g_s_140 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [141] HLSQ_DS_CNTL @ 0xa867 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa867
     dword adr_g_s_141 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [142] SP_GS_CONFIG @ 0xa894 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa894
     dword adr_g_s_142 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [143] HLSQ_GS_CNTL @ 0xa898 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa898
     dword adr_g_s_143 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [144] SP_FS_CTRL_REG0 @ 0xa980 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa980
     dword adr_g_s_144 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [145] SP_FS_OBJ_FIRST_EXEC @ 0xa982 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa982
     dword adr_g_s_145 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [146] SP_FS_OBJ_START @ 0xa983 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa983
     dword adr_g_s_146 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [147] SP_FS_PVT_MEM_PARAM @ 0xa985 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa985
     dword adr_g_s_147 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [148] SP_FS_PVT_MEM_ADDR @ 0xa986 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa986
     dword adr_g_s_148 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [149] SP_FS_PVT_MEM_SIZE @ 0xa988 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa988
     dword adr_g_s_149 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [150] SP_BLEND_CNTL @ 0xa989 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa989
     dword adr_g_s_150 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [151] SP_SRGB_CNTL @ 0xa98a (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa98a
     dword adr_g_s_151 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [152] SP_FS_RENDER_COMPONENTS @ 0xa98b (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa98b
     dword adr_g_s_152 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [153] SP_FS_OUTPUT_CNTL0 @ 0xa98c (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa98c
     dword adr_g_s_153 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [154] SP_FS_OUTPUT_CNTL1 @ 0xa98d (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa98d
     dword adr_g_s_154 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [155] SP_FS_OUTPUT_0 @ 0xa98e (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa98e
     dword adr_g_s_155 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [156] SP_FS_MRT_0 @ 0xa996 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa996
     dword adr_g_s_156 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [157] SP_FS_PREFETCH_CNTL @ 0xa99e (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa99e
     dword adr_g_s_157 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [158] SP_PS_TSIZE @ 0xa9a7 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9a7
     dword adr_g_s_158 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [159] SP_FS_PVT_MEM_HW_STACK @ 0xa9a9 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9a9
     dword adr_g_s_159 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [160] HLSQ_FS_UNKNOWN_A9AA @ 0xa9aa (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9aa
     dword adr_g_s_160 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [161] SP_DITHER_CNTL @ 0xa9ac (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9ac
     dword adr_g_s_161 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [162] SP_FSR_CONFIG @ 0xa9ad (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9ad
     dword adr_g_s_162 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [163] HLSQ_UNKNOWN_A9AE @ 0xa9ae (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9ae
     dword adr_g_s_163 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [164] SP_CS_CNTL_0 @ 0xa9b0 (9 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b0
     dword adr_g_s_164 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_164 - base
     dword 9
     qword 0
     // [165] SP_CS_CNTL_1 @ 0xa9b1 (3 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b1
     dword adr_g_s_174 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_165 - base
     dword 3
     qword 0
     // [166] SP_CS_PROGRAM_COUNTER_OFFSET @ 0xa9b3 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b3
     dword adr_g_s_178 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [167] SP_CS_BASE @ 0xa9b4 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b4
     dword adr_g_s_179 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [168] SP_CS_PVT_MEM_PARAM @ 0xa9b6 (2 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b6
     dword adr_g_s_180 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_168 - base
     dword 2
     qword 0
     // [169] SP_CS_PVT_MEM_BASE @ 0xa9b7 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b7
     dword adr_g_s_183 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [170] SP_CS_PVT_MEM_SIZE @ 0xa9b9 (2 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9b9
     dword adr_g_s_184 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_170 - base
     dword 2
     qword 0
     // [171] SP_CS_CONFIG @ 0xa9bb (8 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9bb
     dword adr_g_s_187 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_171 - base
     dword 8
     qword 0
     // [172] SP_CS_INSTR_SIZE @ 0xa9bc (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9bc
     dword adr_g_s_196 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [173] SP_CS_PVT_MEM_STACK_OFFSET @ 0xa9bd (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9bd
     dword adr_g_s_197 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_173 - base
     dword 1
     qword 0
     // [174] SP_CS_HYSTERESIS @ 0xa9be (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9be
     dword adr_g_s_199 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [175] SP_CS_WIE_CNTL_0 @ 0xa9c2 (4 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c2
     dword adr_g_s_200 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_175 - base
     dword 4
     qword 0
     // [176] SP_CS_WIE_CNTL_1 @ 0xa9c3 (4 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c3
     dword adr_g_s_205 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_176 - base
     dword 4
     qword 0
     // [177] SP_CS_VGS_CNTL @ 0xa9c5 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c5
     dword adr_g_s_209 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [178] HLSQ_FS_CNTL_0 @ 0xa9c6 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c6
     dword adr_g_s_210 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [179] HLSQ_CONTROL_1_REG @ 0xa9c7 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c7
     dword adr_g_s_211 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [180] HLSQ_CONTROL_2_REG @ 0xa9c8 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c8
     dword adr_g_s_212 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [181] HLSQ_CONTROL_3_REG @ 0xa9c9 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9c9
     dword adr_g_s_213 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [182] HLSQ_CONTROL_4_REG @ 0xa9ca (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9ca
     dword adr_g_s_214 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [183] HLSQ_CONTROL_5_REG @ 0xa9cb (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9cb
     dword adr_g_s_215 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [184] SP_CS_CONST_CONFIG @ 0xa9cd (3 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9cd
     dword adr_g_s_216 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_184 - base
     dword 3
     qword 0
     // [185] SP_CS_NDRANGE_0 @ 0xa9d4 (4 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9d4
     dword adr_g_s_219 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_185 - base
     dword 4
     qword 0
     // [186] SP_CS_NDRANGE_1 @ 0xa9d5 (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9d5
     dword adr_g_s_224 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_186 - base
     dword 1
     qword 0
     // [187] SP_CS_NDRANGE_2 @ 0xa9d6 (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9d6
     dword adr_g_s_226 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_187 - base
     dword 1
     qword 0
     // [188] SP_CS_NDRANGE_3 @ 0xa9d7 (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9d7
     dword adr_g_s_228 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_188 - base
     dword 1
     qword 0
     // [189] SP_CS_NDRANGE_4 @ 0xa9d8 (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9d8
     dword adr_g_s_230 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_189 - base
     dword 1
     qword 0
     // [190] SP_CS_NDRANGE_5 @ 0xa9d9 (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9d9
     dword adr_g_s_232 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_190 - base
     dword 1
     qword 0
     // [191] SP_CS_NDRANGE_6 @ 0xa9da (1 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9da
     dword adr_g_s_234 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_191 - base
     dword 1
     qword 0
     // [192] SP_CS_WGE_CNTL @ 0xa9db (5 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9db
     dword adr_g_s_236 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_192 - base
     dword 5
     qword 0
     // [193] SP_CS_KERNEL_GROUP_X @ 0xa9dc (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9dc
     dword adr_g_s_240 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [194] SP_CS_KERNEL_GROUP_Y @ 0xa9dd (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9dd
     dword adr_g_s_241 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [195] SP_CS_KERNEL_GROUP_Z @ 0xa9de (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9de
     dword adr_g_s_242 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [196] SP_CS_NDRANGE_7 @ 0xa9df (3 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9df
     dword adr_g_s_243 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_196 - base
     dword 3
     qword 0
     // [197] SP_PS_SAMPLER_BASE @ 0xa9e0 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9e0
     dword adr_g_s_244 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [198] SP_PS_TEXMEMOBJ_BASE @ 0xa9e4 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xa9e4
     dword adr_g_s_245 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [199] SP_FS_VGPR_CONFIG @ 0xaa01 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xaa01
     dword adr_g_s_246 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [200] SP_PS_ALIASED_COMPONENTS_CTRL @ 0xaa02 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xaa02
     dword adr_g_s_247 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [201] SP_PS_ALIASED_COMPONENTS @ 0xaa03 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xaa03
     dword adr_g_s_248 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [202] SP_MODE_CNTL @ 0xab00 (3 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xab00
     dword adr_g_s_249 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_202 - base
     dword 3
     qword 0
     // [203] HLSQ_FS_CNTL @ 0xab03 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xab03
     dword adr_g_s_253 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [204] SP_FS_CONFIG @ 0xab04 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xab04
     dword adr_g_s_254 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [205] SP_FS_INSTRLEN @ 0xab05 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xab05
     dword adr_g_s_255 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [206] HLSQ_INVALIDATE_CMD @ 0xab1f (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xab1f
     dword adr_g_s_256 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [207] SP_WINDOW_OFFSET @ 0xab21 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xab21
     dword adr_g_s_257 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [208] SP_PS_2D_WINDOW_OFFSET @ 0xb2d1 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xb2d1
     dword adr_g_s_258 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [209] SP_TP_RAS_MSAA_CNTL @ 0xb300 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xb300
     dword adr_g_s_259 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [210] SP_TP_DEST_MSAA_CNTL @ 0xb301 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xb301
     dword adr_g_s_260 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [211] SP_TP_WINDOW_OFFSET @ 0xb307 (0 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xb307
     dword adr_g_s_261 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0
     dword 0
     qword 0
     // [212] TPL1_MODE_CNTL @ 0xb309 (7 fields)
-    dword khd.KHD_SPACE_ADRENO_REG
+    dword khd.SPACE_ADRENO_REG
     word 32, 3
     qword 0xb309
     dword adr_g_s_262 - base
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_f_212 - base
     dword 7
     qword 0
@@ -1932,359 +1932,359 @@ adr_g_f_164:
     dword adr_g_s_165 - base
     byte 0, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_166 - base
     byte 1, 6
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_167 - base
     byte 7, 6
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_168 - base
     byte 13, 7
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_169 - base
     byte 20, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_e_1 - base, 2, 0
     dword adr_g_s_170 - base
     byte 21, 1
     word 4
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_171 - base
     byte 22, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_172 - base
     byte 23, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_173 - base
     byte 31, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_165:
     dword adr_g_s_175 - base
     byte 0, 5
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_176 - base
     byte 5, 2
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword adr_g_e_0 - base, 4, 0
     dword adr_g_s_177 - base
     byte 26, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_168:
     dword adr_g_s_181 - base
     byte 0, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_182 - base
     byte 24, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_170:
     dword adr_g_s_185 - base
     byte 0, 18
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_186 - base
     byte 31, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_171:
     dword adr_g_s_188 - base
     byte 0, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_189 - base
     byte 1, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_190 - base
     byte 2, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_191 - base
     byte 3, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_192 - base
     byte 8, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_193 - base
     byte 9, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_194 - base
     byte 17, 5
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_195 - base
     byte 22, 7
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_173:
     dword adr_g_s_198 - base
     byte 0, 19
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_175:
     dword adr_g_s_201 - base
     byte 0, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_202 - base
     byte 8, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_203 - base
     byte 16, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_204 - base
     byte 24, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_176:
     dword adr_g_s_206 - base
     byte 0, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_169 - base
     byte 8, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_207 - base
     byte 9, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_208 - base
     byte 15, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_184:
     dword adr_g_s_217 - base
     byte 0, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_192 - base
     byte 8, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_218 - base
     byte 9, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_185:
     dword adr_g_s_220 - base
     byte 0, 2
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_221 - base
     byte 2, 10
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_222 - base
     byte 12, 10
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_223 - base
     byte 22, 10
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_186:
     dword adr_g_s_225 - base
     byte 0, 32
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_187:
     dword adr_g_s_227 - base
     byte 0, 32
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_188:
     dword adr_g_s_229 - base
     byte 0, 32
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_189:
     dword adr_g_s_231 - base
     byte 0, 32
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_190:
     dword adr_g_s_233 - base
     byte 0, 32
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_191:
     dword adr_g_s_235 - base
     byte 0, 32
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_192:
     dword adr_g_s_206 - base
     byte 0, 8
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_169 - base
     byte 9, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_237 - base
     byte 11, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_238 - base
     byte 20, 6
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_239 - base
     byte 26, 6
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_196:
     dword adr_g_s_221 - base
     byte 2, 10
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_222 - base
     byte 12, 10
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_223 - base
     byte 22, 10
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_202:
     dword adr_g_s_250 - base
     byte 0, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_251 - base
     byte 1, 2
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_252 - base
     byte 3, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 adr_g_f_212:
     dword adr_g_s_251 - base
     byte 0, 2
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_263 - base
     byte 2, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_264 - base
     byte 3, 2
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_265 - base
     byte 5, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_266 - base
     byte 6, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_267 - base
     byte 7, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
     dword adr_g_s_268 - base
     byte 8, 1
     word 0
-    dword khd.KHD_GEN_ADRENO_A7XX
+    dword khd.GEN_ADRENO_A7XX
     dword 0, 0, 0
 end
 
 region enums(base)
 adr_g_e_0: // adr_constlen
     qword 0x0
-    dword adr_g_s_269 - base, khd.KHD_GEN_ADRENO_A7XX
+    dword adr_g_s_269 - base, khd.GEN_ADRENO_A7XX
     qword 0x1
-    dword adr_g_s_270 - base, khd.KHD_GEN_ADRENO_A7XX
+    dword adr_g_s_270 - base, khd.GEN_ADRENO_A7XX
     qword 0x2
-    dword adr_g_s_271 - base, khd.KHD_GEN_ADRENO_A7XX
+    dword adr_g_s_271 - base, khd.GEN_ADRENO_A7XX
     qword 0x3
-    dword adr_g_s_272 - base, khd.KHD_GEN_ADRENO_A7XX
+    dword adr_g_s_272 - base, khd.GEN_ADRENO_A7XX
 adr_g_e_1: // adr_threadsize
     qword 0x0
-    dword adr_g_s_273 - base, khd.KHD_GEN_ADRENO_A7XX
+    dword adr_g_s_273 - base, khd.GEN_ADRENO_A7XX
     qword 0x1
-    dword adr_g_s_274 - base, khd.KHD_GEN_ADRENO_A7XX
+    dword adr_g_s_274 - base, khd.GEN_ADRENO_A7XX
 end
 
 region strings

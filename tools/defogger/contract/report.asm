@@ -12,21 +12,21 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract ct_print_provenance
+    contract print_provenance
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    contract ct_print_finding
+    contract print_finding
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 192
         stack_net 0
     end
-    contract ct_print_report
+    contract print_report
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -127,9 +127,9 @@ end
 region text, align=16
 if_arch x86_64
 
-// ct_print_provenance(rdi=DefoggerView*, rsi=va, rdx=load_bias)
+// print_provenance(rdi=DefoggerView*, rsi=va, rdx=load_bias)
 // Prints " at <file>:<line>" and walks EXPANSIONS chain (" via <file>:<line>").
-ct_print_provenance:
+print_provenance:
     push rbx
     push r12
     push r13
@@ -228,8 +228,8 @@ ct_print_provenance:
     pop rbx
     ret
 
-// ct_print_finding(rdi=DefoggerView*, rsi=ContractFinding*, rdx=load_bias)
-ct_print_finding:
+// print_finding(rdi=DefoggerView*, rsi=ContractFinding*, rdx=load_bias)
+print_finding:
     push rbx
     push r12
     push r13
@@ -241,9 +241,9 @@ ct_print_finding:
 
     // Status prefix
     mov eax, dword [r12 + ct.ContractFinding.status]
-    cmp eax, ct.CT_STATUS_OBSERVED_OK
+    cmp eax, ct.STATUS_OBSERVED_OK
     je .pf_st_ok
-    cmp eax, ct.CT_STATUS_VIOLATION
+    cmp eax, ct.STATUS_VIOLATION
     je .pf_st_viol
     lea rdi, [s_status_inc]
     jmp .pf_st_pr
@@ -283,34 +283,34 @@ ct_print_finding:
 
 .pf_body:
     mov eax, dword [r12 + ct.ContractFinding.status]
-    test eax, eax               // ct.CT_STATUS_OBSERVED_OK == 0
+    test eax, eax               // ct.STATUS_OBSERVED_OK == 0
     jz .pf_body_ok
-    cmp eax, ct.CT_STATUS_INCONCLUSIVE
+    cmp eax, ct.STATUS_INCONCLUSIVE
     je .pf_body_inc
 
     // VIOLATION details
     lea rdi, [s_sp]
     call io.write_cstr
     mov eax, dword [r12 + ct.ContractFinding.viol_kind]
-    cmp eax, ct.CT_VIOL_GP_CLOBBER
+    cmp eax, ct.VIOL_GP_CLOBBER
     je .pf_v_gp
-    cmp eax, ct.CT_VIOL_VEC_CLOBBER
+    cmp eax, ct.VIOL_VEC_CLOBBER
     je .pf_v_vec
-    cmp eax, ct.CT_VIOL_FLAGS_CLOBBER
+    cmp eax, ct.VIOL_FLAGS_CLOBBER
     je .pf_v_flags
-    cmp eax, ct.CT_VIOL_STACK_NET
+    cmp eax, ct.VIOL_STACK_NET
     je .pf_v_snet
-    cmp eax, ct.CT_VIOL_STACK_MAX
+    cmp eax, ct.VIOL_STACK_MAX
     je .pf_v_smax
-    cmp eax, ct.CT_VIOL_CPU_TIER
+    cmp eax, ct.VIOL_CPU_TIER
     je .pf_v_tier
-    cmp eax, ct.CT_VIOL_NORETURN_RETURNED
+    cmp eax, ct.VIOL_NORETURN_RETURNED
     je .pf_v_noret
-    cmp eax, ct.CT_VIOL_OUTPUT_UNDEF
+    cmp eax, ct.VIOL_OUTPUT_UNDEF
     je .pf_v_undef
-    cmp eax, ct.CT_VIOL_FPCR_CLOBBER
+    cmp eax, ct.VIOL_FPCR_CLOBBER
     je .pf_v_fpcr
-    cmp eax, ct.CT_VIOL_FPSR_CLOBBER
+    cmp eax, ct.VIOL_FPSR_CLOBBER
     je .pf_v_fpsr
     jmp .pf_evid
 
@@ -319,7 +319,7 @@ ct_print_finding:
     call io.write_cstr
     test rbx, rbx
     jz .pf_v_gp_x64
-    cmp byte [rbx + sidecar.DefoggerView.arch], ct.CT_ARCH_AARCH64
+    cmp byte [rbx + sidecar.DefoggerView.arch], ct.ARCH_AARCH64
     jne .pf_v_gp_x64
     mov eax, dword [r12 + ct.ContractFinding.reg_id]
     cmp eax, 31
@@ -461,7 +461,7 @@ ct_print_finding:
     jnz .pf_v_undef_vec
     test rbx, rbx
     jz .pf_v_undef_x64
-    cmp byte [rbx + sidecar.DefoggerView.arch], ct.CT_ARCH_AARCH64
+    cmp byte [rbx + sidecar.DefoggerView.arch], ct.ARCH_AARCH64
     jne .pf_v_undef_x64
     lea rdi, [s_a64_x]
     call io.write_cstr
@@ -516,9 +516,9 @@ ct_print_finding:
 
 .pf_body_ok:
     mov eax, dword [r12 + ct.ContractFinding.evid_flags]
-    test eax, ct.CT_EVID_EXACT_TRACE
+    test eax, ct.EVID_EXACT_TRACE
     jnz .pf_ok_exact
-    test eax, ct.CT_EVID_POISON_LB
+    test eax, ct.EVID_POISON_LB
     jz .pf_evid
     lea rdi, [s_peak_lb]
     call io.write_cstr
@@ -536,13 +536,13 @@ ct_print_finding:
     lea rdi, [s_sp]
     call io.write_cstr
     mov eax, dword [r12 + ct.ContractFinding.inc_reason]
-    cmp eax, ct.CT_INC_UNWIND_LONGJMP
+    cmp eax, ct.INC_UNWIND_LONGJMP
     je .pf_i_uw
-    cmp eax, ct.CT_INC_RECURSION_OVERFLOW
+    cmp eax, ct.INC_RECURSION_OVERFLOW
     je .pf_i_rec
-    cmp eax, ct.CT_INC_TARGET_SIGNAL
+    cmp eax, ct.INC_TARGET_SIGNAL
     je .pf_i_sig
-    cmp eax, ct.CT_INC_UNDEF_NO_DATAFLOW
+    cmp eax, ct.INC_UNDEF_NO_DATAFLOW
     je .pf_i_und
     lea rdi, [s_i_other]
     jmp .pf_i_pr
@@ -562,17 +562,17 @@ ct_print_finding:
 
 .pf_evid:
     mov r14d, dword [r12 + ct.ContractFinding.evid_flags]
-    test r14d, ct.CT_EVID_EXACT_TRACE
+    test r14d, ct.EVID_EXACT_TRACE
     jz .pf_ev_chk_live
     lea rdi, [s_ev_exact]
     call io.write_cstr
     jmp .pf_prov
 .pf_ev_chk_live:
-    test r14d, ct.CT_EVID_ENTRY_EXIT
+    test r14d, ct.EVID_ENTRY_EXIT
     jz .pf_prov
     lea rdi, [s_ev_live]
     call io.write_cstr
-    test r14d, ct.CT_EVID_POISON_LB
+    test r14d, ct.EVID_POISON_LB
     jz .pf_ev_out
     lea rdi, [s_ev_lb]
     call io.write_cstr
@@ -585,7 +585,7 @@ ct_print_finding:
     or rcx, qword [rax + sidecar.CT_OUT_VEC]
     test rcx, rcx
     jz .pf_prov
-    test r14d, ct.CT_EVID_DATAFLOW_OUT
+    test r14d, ct.EVID_DATAFLOW_OUT
     jnz .pf_prov
     lea rdi, [s_ev_out_inc]
     call io.write_cstr
@@ -601,7 +601,7 @@ ct_print_finding:
     jz .pf_nl
     mov rdi, rbx
     mov rdx, r13
-    call ct_print_provenance
+    call print_provenance
 .pf_nl:
     call io.write_nl
 
@@ -612,8 +612,8 @@ ct_print_finding:
     pop rbx
     ret
 
-// ct_print_report(rdi=ContractEngine*)
-ct_print_report:
+// print_report(rdi=ContractEngine*)
+print_report:
     push rbx
     push r12
     push r13
@@ -632,7 +632,7 @@ ct_print_report:
     mov rdi, r12
     mov rsi, rax
     mov rdx, r13
-    call ct_print_finding
+    call print_finding
     inc r14d
     jmp .pr_lp
 

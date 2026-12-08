@@ -143,7 +143,7 @@ _fill_dispatch_info:
     cmp ebx, edx
     jae .fdi_set_va
     imul rax, rbx, rsch.GpuRegStateEntry.SIZE
-    cmp dword [rsi + rax + rsch.GpuRegStateEntry.space_id], khd.KHD_SPACE_AMD_SH
+    cmp dword [rsi + rax + rsch.GpuRegStateEntry.space_id], khd.SPACE_AMD_SH
     jne .fdi_rnx
     mov ecx, dword [rsi + rax + rsch.GpuRegStateEntry.reg_dw_off]
     cmp ecx, SH_DW_COMPUTE_PGM_LO
@@ -224,21 +224,21 @@ gpurep_scan_dispatches:
 
     // KHD lookup for opcode flags
     mov rdi, qword [rsp + 0]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, r15d
     mov rcx, qword [rsp + 8]
-    call klook.khd_find_opcode
+    call klook.find_opcode
     test rax, rax
     jz .sd_lp
     mov rbx, rax
     mov eax, dword [rbx + khd.KhdPktOpcode.flags]
 
     // Track register writes
-    test eax, khd.KHD_OPF_REG_WRITE
+    test eax, khd.OPF_REG_WRITE
     jnz .sd_reg_wr
 
     // Dispatch packet?
-    test eax, khd.KHD_OPF_DISPATCH
+    test eax, khd.OPF_DISPATCH
     jz .sd_lp
 
     mov ecx, dword [rsp + 52]   // disp_idx
@@ -348,19 +348,19 @@ gpurep_extract_dispatch:
     mov qword [rsp + 56], rcx
 
     mov rdi, qword [rsp + 0]
-    mov esi, khd.KHD_FAM_AMD_TYPE3
+    mov esi, khd.FAM_AMD_TYPE3
     mov edx, r15d
     mov rcx, qword [rsp + 8]
-    call klook.khd_find_opcode
+    call klook.find_opcode
     test rax, rax
     jz .ed_lp
     mov rbx, rax
     mov eax, dword [rbx + khd.KhdPktOpcode.flags]
 
-    test eax, khd.KHD_OPF_REG_WRITE
+    test eax, khd.OPF_REG_WRITE
     jnz .ed_reg_wr
 
-    test eax, khd.KHD_OPF_DISPATCH
+    test eax, khd.OPF_DISPATCH
     jz .ed_lp
 
     mov ecx, dword [rsp + 52]
@@ -425,7 +425,7 @@ gpurep_extract_dispatch:
     mov eax, dword [rsi + rsch.GpuRegStateEntry.pkt_opcode]
     shl eax, apm4r.PM4_OPCODE_SHIFT
     or eax, (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT)
-    cmp dword [rsi + rsch.GpuRegStateEntry.space_id], khd.KHD_SPACE_AMD_SH
+    cmp dword [rsi + rsch.GpuRegStateEntry.space_id], khd.SPACE_AMD_SH
     jne .ed_er_hdr
     or eax, (apm4r.PM4_SHADER_TYPE_COMPUTE << apm4r.PM4_SHADER_TYPE_SHIFT)
 .ed_er_hdr:
