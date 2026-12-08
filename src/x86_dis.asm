@@ -10,6 +10,35 @@ DC_BITS  = 32
 DC_PFX   = 40                   // bit0=lock, bits1..2=rep, bit3=66, bit4=67, bit5=has_rex, bits8..15=rex, bits16..23=seg+1
 DC_SIZE  = 48
 
+// Zero-operand table entry kinds (4 qwords: meta = op | (kind << 8), p0, p1, p2; end: -1)
+ZOP_FIX       = 0               // emit p0
+ZOP_NOT64     = 1               // fail if bits==64; emit p0
+ZOP_PFX       = 2               // fmt_pfx; emit p0
+ZOP_PFX_W_D   = 3               // fmt_pfx; emit osz==2 ? p0 : p1
+ZOP_OSZ_WDQ   = 4               // emit osz==2 ? p0 : (osz==4 ? p1 : p2)
+ZOP_PFX_WDQ   = 5               // fmt_pfx; emit osz==2 ? p0 : (osz==4 ? p1 : p2)
+ZOP_B16_OSZ   = 6               // bits==16 ? (osz==4 ? p2 : p0) : (osz==2 ? p1 : p0)
+ZOP_B16_NOT64 = 7               // fail if bits==64; same as ZOP_B16_OSZ
+ZOP_REXW      = 8               // emit (pfx & 0x800) ? p1 : p0
+ZOP_IRET      = 9               // (pfx & 0x800) ? iretq : ZOP_B16_OSZ
+
+// emit_modrm_2op flags (arg2: bits 0..7 = rm_sz, bits 8..15 = reg_sz, bits 16+ = flags)
+M2F_DIR_RM_R  = 0x10000         // emit rm, reg (default: reg, rm)
+M2F_SHOW_SZ   = 0x20000         // pass show_sz=1 to decode_modrm_str
+M2F_PFX       = 0x40000         // call fmt_pfx(pfx) before mnemonic
+M2F_MEM_ONLY  = 0x80000         // require mod != 3
+M2F_MOD3_OSZ  = 0x100000        // if mod==3 use (rm_sz=reg_sz, show_sz=0) else (rm_sz=2, show_sz=1)
+
+// ModRM 2-op table flags (2 qwords: meta = op | (rm_mode<<8) | (reg_mode<<10) | flags, mnem_ptr; end: -1)
+// size modes: 0=osz, 1=1(byte), 2=2(word), 3=4(dword)
+M2T_RM_1      = 0x100
+M2T_RM_2      = 0x200
+M2T_RM_4      = 0x300
+M2T_REG_1     = 0x400
+M2T_REG_2     = 0x800
+M2T_REG_4     = 0xc00
+M2T_NOT64     = 0x200000        // fail if bits == 64
+
 // ============================================================================
 // Portable Contracts (19/19 routines contracted and PROVEN)
 // ============================================================================
@@ -93,6 +122,46 @@ contract emit_moffs_mem
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.volatile_gp, flags
     stack_max 128
+    stack_net 0
+end
+contract emit_gp_reg
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.volatile_gp, flags
+    stack_max 128
+    stack_net 0
+end
+contract emit_rel_target
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.volatile_gp, flags
+    stack_max 128
+    stack_net 0
+end
+contract emit_modrm_1op
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 368
+    stack_net 0
+end
+contract emit_modrm_2op
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 368
+    stack_net 0
+end
+contract disasm_zop_tbl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 192
+    stack_net 0
+end
+contract disasm_m2_tbl
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 368
     stack_net 0
 end
 contract disasm_evex
@@ -837,6 +906,336 @@ emit_moffs_mem:
         ret
     end
 
+// emit_gp_reg(sz, idx, pfx) -> emits GP register name
+emit_gp_reg:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        frame save abi.lr, align 16
+            a2 >>= 5
+            a2 &= 1
+            invoke gp_name
+            a0 := r0
+            invoke sys.out_cstr
+        end
+        ret
+    end
+
+// emit_rel_target(dc, rel_val) -> emits (dc.pc + dc.pos + rel_val) [& 0xffff in 16-bit]
+emit_rel_target:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+        t0 = mem64[a0 + DC_PC]
+        t1 = mem64[a0 + DC_POS]
+        t0 += t1
+        t0 += a1
+        t1 = mem64[a0 + DC_BITS]
+        if t1 == 16 then
+            t0 &= 0xffff
+        end
+        a0 = t0
+        tail_invoke sys.out_hex
+    end
+
+// emit_modrm_1op(dc, mnem_ptr, rm_sz, flags) -> ok (0/1); flags: bit0=show_sz, bit1=fmt_pfx
+emit_modrm_1op:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_dc @ abi.s0, s_mnem @ abi.s1, s_flg @ abi.s2, s_rm @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_dc = a0
+            s_mnem = a1
+            a1 = a2
+            s_flg = a3
+            a2 = a3
+            a2 &= 1
+            a3 = 0
+            invoke decode_modrm_str
+            if r0 == 0 then
+                goto .ret
+            end
+            s_rm = a2
+            t0 = s_flg
+            t0 &= 2
+            if t0 ~= 0 then
+                a0 = mem64[s_dc + DC_PFX]
+                invoke fmt_pfx
+            end
+            a0 = s_mnem
+            invoke sys.out_cstr
+            a0 = s_rm
+            invoke sys.out_cstr
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+// emit_modrm_2op(dc, mnem_ptr, cfg) -> ok (0/1)
+// cfg: bits 0..7 = rm_sz, bits 8..15 = reg_sz, bits 16..20 = M2F_* flags
+emit_modrm_2op:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_dc @ abi.s0, s_mnem @ abi.s1, s_cfg @ abi.s2, s_reg @ abi.s3, s_rm @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_dc = a0
+            s_mnem = a1
+            s_cfg = a2
+            a1 = a2
+            a1 &= 255
+            a2 >>= 17
+            a2 &= 1
+            t0 = s_cfg
+            t0 &= 0x180000          // M2F_MEM_ONLY | M2F_MOD3_OSZ
+            if t0 ~= 0 then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    r0 = 0
+                    goto .ret
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t0 &= 192
+                t1 = s_cfg
+                t1 &= M2F_MEM_ONLY
+                if t1 ~= 0 then
+                    if t0 == 192 then
+                        r0 = 0
+                        goto .ret
+                    end
+                end
+                t1 = s_cfg
+                t1 &= M2F_MOD3_OSZ
+                if t1 ~= 0 then
+                    if t0 == 192 then
+                        a1 = s_cfg
+                        a1 >>= 8
+                        a1 &= 255
+                        a2 = 0
+                    else
+                        a1 = 2
+                        a2 = 1
+                    end
+                end
+            end
+            a0 = s_dc
+            a3 = 0
+            invoke decode_modrm_str
+            if r0 == 0 then
+                goto .ret
+            end
+            s_reg = a1
+            s_rm = a2
+            t0 = s_cfg
+            t0 &= M2F_PFX
+            if t0 ~= 0 then
+                a0 = mem64[s_dc + DC_PFX]
+                invoke fmt_pfx
+            end
+            a0 = s_mnem
+            invoke sys.out_cstr
+            t0 = s_cfg
+            t0 &= M2F_DIR_RM_R
+            if t0 ~= 0 then
+                a0 = s_rm
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = s_cfg
+                a0 >>= 8
+                a0 &= 255
+                a1 = s_reg
+                a2 = mem64[s_dc + DC_PFX]
+                invoke emit_gp_reg
+            else
+                a0 = s_cfg
+                a0 >>= 8
+                a0 &= 255
+                a1 = s_reg
+                a2 = mem64[s_dc + DC_PFX]
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = s_rm
+                invoke sys.out_cstr
+            end
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+// disasm_zop_tbl(dc, op, osz, tbl_ptr) -> 0=unk, 1=ok, 2=not_in_table
+disasm_zop_tbl:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_dc @ abi.s0, s_osz @ abi.s1, s_ent @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_dc = a0
+            s_osz = a2
+            s_ent = a3
+        .lp:
+            t0 = mem64[s_ent]
+            if t0 <s 0 then
+                r0 = 2
+                goto .ret
+            end
+            t1 = t0
+            t1 &= 255
+            if t1 == a1 then
+                goto .hit
+            end
+            s_ent += 32
+            goto .lp
+        .hit:
+            t0 >>= 8
+            match t0
+            when ZOP_FIX then
+                a0 = mem64[s_ent + 8]
+                goto .emit
+            when ZOP_NOT64 then
+                t1 = mem64[s_dc + DC_BITS]
+                if t1 == 64 then
+                    r0 = 0
+                    goto .ret
+                end
+                a0 = mem64[s_ent + 8]
+                goto .emit
+            when ZOP_PFX then
+                a0 = mem64[s_dc + DC_PFX]
+                invoke fmt_pfx
+                a0 = mem64[s_ent + 8]
+                goto .emit
+            when ZOP_PFX_W_D then
+                a0 = mem64[s_dc + DC_PFX]
+                invoke fmt_pfx
+                a0 = mem64[s_ent + 8]
+                if s_osz ~= 2 then
+                    a0 = mem64[s_ent + 16]
+                end
+                goto .emit
+            when ZOP_PFX_WDQ then
+                a0 = mem64[s_dc + DC_PFX]
+                invoke fmt_pfx
+                goto .wdq
+            when ZOP_OSZ_WDQ goto .wdq
+            when ZOP_B16_NOT64 then
+                t1 = mem64[s_dc + DC_BITS]
+                if t1 == 64 then
+                    r0 = 0
+                    goto .ret
+                end
+                goto .b16
+            when ZOP_B16_OSZ goto .b16
+            when ZOP_REXW then
+                a0 = mem64[s_ent + 8]
+                t1 = mem64[s_dc + DC_PFX]
+                t1 &= 0x800
+                if t1 ~= 0 then
+                    a0 = mem64[s_ent + 16]
+                end
+                goto .emit
+            when ZOP_IRET then
+                t1 = mem64[s_dc + DC_PFX]
+                t1 &= 0x800
+                if t1 ~= 0 then
+                    addr.near @a0, t_s_iretq
+                    goto .emit
+                end
+                goto .b16
+            end
+        .wdq:
+            a0 = mem64[s_ent + 8]
+            if s_osz == 2 then
+                goto .emit
+            end
+            a0 = mem64[s_ent + 16]
+            if s_osz == 4 then
+                goto .emit
+            end
+            a0 = mem64[s_ent + 24]
+            goto .emit
+        .b16:
+            a0 = mem64[s_ent + 8]
+            t1 = mem64[s_dc + DC_BITS]
+            if t1 == 16 then
+                if s_osz == 4 then
+                    a0 = mem64[s_ent + 24]
+                end
+            else
+                if s_osz == 2 then
+                    a0 = mem64[s_ent + 16]
+                end
+            end
+        .emit:
+            invoke sys.out_cstr
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+// disasm_m2_tbl(dc, op, osz, tbl_ptr) -> 0=unk, 1=ok, 2=not_in_table
+disasm_m2_tbl:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        .lp:
+            t0 = mem64[a3]
+            if t0 <s 0 then
+                r0 = 2
+                ret
+            end
+            t1 = t0
+            t1 &= 255
+            if t1 == a1 then
+                goto .hit
+            end
+            a3 += 16
+            goto .lp
+        .hit:
+            t1 = t0
+            t1 &= M2T_NOT64
+            if t1 ~= 0 then
+                t1 = mem64[a0 + DC_BITS]
+                if t1 == 64 then
+                    r0 = 0
+                    ret
+                end
+            end
+            // Decode rm_sz (bits 8..9) and reg_sz (bits 10..11): 0=osz, 1=1, 2=2, 3=4
+            a4 = t0
+            a4 >>= 8
+            a4 &= 3
+            if a4 == 0 then
+                a4 = a2
+            else
+                if a4 == 3 then
+                    a4 = 4
+                end
+            end
+            a5 = t0
+            a5 >>= 10
+            a5 &= 3
+            if a5 == 0 then
+                a5 = a2
+            else
+                if a5 == 3 then
+                    a5 = 4
+                end
+            end
+            a5 <<= 8
+            a4 |= a5
+            t0 &= 0x1f0000
+            a2 = t0
+            a2 |= a4
+            a1 = mem64[a3 + 8]
+            tail_invoke emit_modrm_2op
+    end
+
 disasm_evex:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -1070,281 +1469,16 @@ disasm_vex:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_v26 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_v23: u64, f_v25: u64, f_v27: u64, f_x6: u64, f_x7: u64, f_x8: u64, f_x9: u64, f_x10: u64, f_x11: u64, f_x12: u64, f_stk0: u64, f_stk1: u64, f_stk2: u64, f_stk3: u64), align 16
+        let s_dc @ abi.s0, s_op @ abi.s1, s_sz @ abi.s2, s_pfx @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_a: u64, f_b: u64), align 16
             s_dc = a0
             s_op = a1
             s_pfx = mem64[s_dc + DC_PFX]
             t0 = mem64[s_dc + DC_BITS]
             if t0 == 16 then
-                goto .sec_unk
+                goto .unk
             end
-            a4 = s_pfx
-            a4 >>= 28
-            a4 &= 31
-            if a4 ~= 1 then
-                goto .vex_bmi
-            end
-            t0 = s_pfx
-            movi @t1, 0x1000000000
-            t0 &= t1
-            if t0 ~= 0 then
-                goto .vex_simd
-            end
-            a4 = s_pfx
-            a4 >>= 40
-            a4 &= 15
-            if a4 ~= 0 then
-                goto .vex_simd
-            end
-            if s_op <s 144 then
-                goto .vex_simd
-            end
-            if s_op >s 147 then
-                goto .vex_simd
-            end
-            s_v26 = s_pfx
-            s_v26 >>= 37
-            s_v26 &= 1
-            a5 = s_pfx
-            a5 >>= 34
-            a5 &= 3
-            if s_op >=s 146 then
-                goto .vk_gp
-            end
-            if a5 ~= 0 then
-                goto .vex_simd
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 == 192 then
-                goto .vk_kk
-            end
-            a1 = 2
-            a4 = 8
-            if s_v26 ~= 0 then
-                a1 = a4
-            end
-            a0 = s_dc
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_kmovw
-            addr.near @a4, t_s_kmovq
-            if s_v26 ~= 0 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            if s_op == 145 then
-                goto .vk_mk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            mem64[stack + frame.f_stk2] = a1
-            a0 = 107
-            invoke sys.out_push_byte
-            a0 = mem64[stack + frame.f_stk2]
-            invoke sys.out_dec
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .vk_mk:
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = 107
-            invoke sys.out_push_byte
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_dec
-            goto .sec_ok
-        .vk_kk:
-            if s_op ~= 144 then
-                goto .sec_unk
-            end
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            t0 = mem64[stack + frame.f_x6]
-            t0 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 7
-            mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x6]
-            t0 &= 7
-            mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x7]
-            mem64[stack + frame.f_stk0] = t0
-            t0 = mem64[stack + frame.f_x8]
-            mem64[stack + frame.f_stk1] = t0
-            addr.near @a0, t_s_kmovw
-            addr.near @a4, t_s_kmovq
-            if s_v26 ~= 0 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_stk0]
-            mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_x8] = t0
-            mem64[stack + frame.f_stk0] = t0
-            t0 = mem64[stack + frame.f_x7]
-            mem64[stack + frame.f_stk2] = t0
-            a0 = 107
-            invoke sys.out_push_byte
-            a0 = mem64[stack + frame.f_stk2]
-            invoke sys.out_dec
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = 107
-            invoke sys.out_push_byte
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_dec
-            goto .sec_ok
-        .vk_gp:
-            t0 = 0
-            mem64[stack + frame.f_x6] = t0
-            t0 = 3
-            mem64[stack + frame.f_x7] = t0
-            if s_v26 ~= 0 then
-                t0 = mem64[stack + frame.f_x7]
-                mem64[stack + frame.f_x6] = t0
-            end
-            t1 = mem64[stack + frame.f_x6]
-            if a5 ~= t1 then
-                goto .vex_simd
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            a4 = a0
-            a4 &= 192
-            if a4 ~= 192 then
-                goto .sec_unk
-            end
-            t0 = a0
-            t0 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 7
-            mem64[stack + frame.f_x7] = t0
-            t0 = a0
-            t0 &= 7
-            mem64[stack + frame.f_x8] = t0
-            t0 = s_pfx
-            t0 >>= 8
-            mem64[stack + frame.f_x9] = t0
-            if s_op == 146 then
-                goto .vk_kr
-            end
-            t0 = mem64[stack + frame.f_x9]
-            t0 &= 4
-            if t0 == 0 then
-                goto .vk_rk_nr
-            end
-            t0 = mem64[stack + frame.f_x7]
-            t0 |= 8
-            mem64[stack + frame.f_x7] = t0
-        .vk_rk_nr:
-            t0 = mem64[stack + frame.f_x7]
-            mem64[stack + frame.f_stk0] = t0
-            t0 = mem64[stack + frame.f_x8]
-            mem64[stack + frame.f_stk1] = t0
-            addr.near @a0, t_s_kmovw
-            addr.near @a4, t_s_kmovq
-            if s_v26 ~= 0 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_stk0]
-            mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_x8] = t0
-            mem64[stack + frame.f_stk0] = t0
-            a0 = 4
-            a4 = 8
-            if s_v26 ~= 0 then
-                a0 = a4
-            end
-            t0 = mem64[stack + frame.f_x7]
-            a1 = t0
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = 107
-            invoke sys.out_push_byte
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_dec
-            goto .sec_ok
-        .vk_kr:
-            t0 = mem64[stack + frame.f_x9]
-            t0 &= 1
-            if t0 == 0 then
-                goto .vk_kr_nb
-            end
-            t0 = mem64[stack + frame.f_x8]
-            t0 |= 8
-            mem64[stack + frame.f_x8] = t0
-        .vk_kr_nb:
-            t0 = mem64[stack + frame.f_x7]
-            mem64[stack + frame.f_stk0] = t0
-            t0 = mem64[stack + frame.f_x8]
-            mem64[stack + frame.f_stk1] = t0
-            addr.near @a0, t_s_kmovw
-            addr.near @a4, t_s_kmovq
-            if s_v26 ~= 0 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_stk0]
-            mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_x8] = t0
-            mem64[stack + frame.f_stk0] = t0
-            t0 = mem64[stack + frame.f_x7]
-            mem64[stack + frame.f_stk2] = t0
-            a0 = 107
-            invoke sys.out_push_byte
-            a0 = mem64[stack + frame.f_stk2]
-            invoke sys.out_dec
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = 4
-            a4 = 8
-            if s_v26 ~= 0 then
-                a0 = a4
-            end
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .vex_bmi:
+            // VEX.L == 1 is always SIMD
             t0 = s_pfx
             t0 >>= 36
             t0 &= 1
@@ -1353,268 +1487,341 @@ disasm_vex:
             end
             a4 = s_pfx
             a4 >>= 28
-            a4 &= 31
+            a4 &= 31                    // map
             a5 = s_pfx
             a5 >>= 34
-            a5 &= 3
-            s_v26 = 4
+            a5 &= 3                     // pp
+
+            // Map 1: kmovw / kmovq (0x90..0x93, vvvv==0)
+            if a4 == 1 then
+                t0 = s_pfx
+                t0 >>= 40
+                t0 &= 15
+                if t0 ~= 0 then
+                    goto .vex_simd
+                end
+                if s_op <s 0x90 then
+                    goto .vex_simd
+                end
+                if s_op >s 0x93 then
+                    goto .vex_simd
+                end
+                s_sz = s_pfx
+                s_sz >>= 37
+                s_sz &= 1               // W
+                addr.near @a0, t_s_kmovw
+                if s_sz ~= 0 then
+                    addr.near @a0, t_s_kmovq
+                end
+                mem64[stack + frame.f_b] = a0
+                if s_op <=s 0x91 then
+                    if a5 ~= 0 then
+                        goto .vex_simd
+                    end
+                    a4 = mem64[s_dc + DC_POS]
+                    a5 = mem64[s_dc + DC_LEN]
+                    if a4 >=s a5 then
+                        goto .unk
+                    end
+                    t0 = mem64[s_dc + DC_CODE]
+                    t0 = mem8[t0 + a4]
+                    t1 = t0
+                    t1 &= 192
+                    if t1 == 192 then
+                        if s_op ~= 0x90 then
+                            goto .unk
+                        end
+                        a4 += 1
+                        mem64[s_dc + DC_POS] = a4
+                        s_tmp = t0
+                        s_tmp >>= 3
+                        s_tmp &= 7
+                        t0 &= 7
+                        mem64[stack + frame.f_a] = t0
+                        a0 = mem64[stack + frame.f_b]
+                        invoke sys.out_cstr
+                        a0 = 107
+                        invoke sys.out_push_byte
+                        a0 = s_tmp
+                        invoke sys.out_dec
+                        addr.near @a0, t_s_cm
+                        invoke sys.out_cstr
+                        a0 = 107
+                        invoke sys.out_push_byte
+                        a0 = mem64[stack + frame.f_a]
+                        invoke sys.out_dec
+                        goto .ok
+                    end
+                    a1 = 2
+                    if s_sz ~= 0 then
+                        a1 = 8
+                    end
+                    a0 = s_dc
+                    a2 = 1
+                    a3 = 0
+                    invoke decode_modrm_str
+                    if r0 == 0 then
+                        goto .unk
+                    end
+                    a1 &= 7
+                    s_tmp = a1
+                    mem64[stack + frame.f_a] = a2
+                    a0 = mem64[stack + frame.f_b]
+                    invoke sys.out_cstr
+                    if s_op == 0x90 then
+                        a0 = 107
+                        invoke sys.out_push_byte
+                        a0 = s_tmp
+                        invoke sys.out_dec
+                        addr.near @a0, t_s_cm
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.f_a]
+                        invoke sys.out_cstr
+                    else
+                        a0 = mem64[stack + frame.f_a]
+                        invoke sys.out_cstr
+                        addr.near @a0, t_s_cm
+                        invoke sys.out_cstr
+                        a0 = 107
+                        invoke sys.out_push_byte
+                        a0 = s_tmp
+                        invoke sys.out_dec
+                    end
+                    goto .ok
+                end
+                // 0x92 (kmov k, r) / 0x93 (kmov r, k)
+                t0 = 0
+                if s_sz ~= 0 then
+                    t0 = 3
+                end
+                if a5 ~= t0 then
+                    goto .vex_simd
+                end
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                t0 = r0
+                t1 = t0
+                t1 &= 192
+                if t1 ~= 192 then
+                    goto .unk
+                end
+                s_tmp = t0
+                s_tmp >>= 3
+                s_tmp &= 7              // reg
+                a4 = t0
+                a4 &= 7                 // rm
+                a5 = s_pfx
+                a5 >>= 8
+                if s_op == 0x93 then
+                    t0 = a5
+                    t0 &= 4
+                    if t0 ~= 0 then
+                        s_tmp |= 8
+                    end
+                    mem64[stack + frame.f_a] = a4
+                    a0 = mem64[stack + frame.f_b]
+                    invoke sys.out_cstr
+                    a0 = 4
+                    if s_sz ~= 0 then
+                        a0 = 8
+                    end
+                    a1 = s_tmp
+                    a2 = 0x20
+                    invoke emit_gp_reg
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = 107
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.f_a]
+                    invoke sys.out_dec
+                else
+                    t0 = a5
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        a4 |= 8
+                    end
+                    mem64[stack + frame.f_a] = a4
+                    a0 = mem64[stack + frame.f_b]
+                    invoke sys.out_cstr
+                    a0 = 107
+                    invoke sys.out_push_byte
+                    a0 = s_tmp
+                    invoke sys.out_dec
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = 4
+                    if s_sz ~= 0 then
+                        a0 = 8
+                    end
+                    a1 = mem64[stack + frame.f_a]
+                    a2 = 0x20
+                    invoke emit_gp_reg
+                end
+                goto .ok
+            end
+
+            // BMI1 / BMI2 (map 2 & map 3)
+            s_sz = 4
             t0 = s_pfx
             t0 >>= 37
             t0 &= 1
-            if t0 == 0 then
-                goto .vbmi_sz
+            if t0 ~= 0 then
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 ~= 64 then
+                    goto .vex_simd
+                end
+                s_sz = 8
             end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .vex_simd
-            end
-            s_v26 = 8
-        .vbmi_sz:
             if a4 == 3 then
-                goto .vbmi_map3
+                if s_op ~= 0xf0 then
+                    goto .vex_simd
+                end
+                if a5 ~= 3 then
+                    goto .vex_simd
+                end
+                a0 = s_dc
+                a1 = s_sz
+                a2 = 1
+                a3 = 1
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_b] = r0
+                addr.near @a0, t_s_rorx_sp
+                invoke sys.out_cstr
+                a0 = s_sz
+                a1 = s_tmp
+                a2 = 0x20
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_b]
+                invoke sys.out_hex
+                goto .ok
             end
             if a4 ~= 2 then
                 goto .vex_simd
             end
-            match s_op
-            when 242 goto .vbmi_f2
-            when 243 goto .vbmi_f3
-            when 245 goto .vbmi_f5
-            when 246 goto .vbmi_f6
-            when 247 then
+            // 0xF3 /1..3: blsr, blsmsk, blsi
+            if s_op == 0xf3 then
+                if a5 ~= 0 then
+                    goto .vex_simd
+                end
+                a0 = s_dc
+                a1 = s_sz
+                a2 = 1
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                mem64[stack + frame.f_a] = a2
+                match a1
+                when 1 then
+                    addr.near @a0, t_s_blsr_sp
+                when 2 then
+                    addr.near @a0, t_s_blsmsk_sp
+                when 3 then
+                    addr.near @a0, t_s_blsi_sp
+                else
+                    goto .unk
+                end
+                invoke sys.out_cstr
+                a0 = s_sz
+                a1 = s_pfx
+                a1 >>= 40
+                a1 &= 15
+                a2 = 0x20
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            end
+            // Table-driven BMI1/BMI2 3-operand instructions
+            t0 = a5
+            t0 <<= 8
+            t0 |= s_op
+            addr.near @a4, t_vex_bmi_tbl
+        .vbmi_lp:
+            t1 = mem64[a4]
+            if t1 == 0 then
+                goto .vex_simd
+            end
+            a3 = t1
+            a3 &= 0x3ff
+            if a3 == t0 then
+                goto .vbmi_hit
+            end
+            a4 += 16
+            goto .vbmi_lp
+        .vbmi_hit:
+            s_tmp = t1                  // bit 10 = order (0: r,v,rm; 1: r,rm,v)
+            t0 = mem64[a4 + 8]
+            mem64[stack + frame.f_b] = t0
+            a0 = s_dc
+            a1 = s_sz
+            a2 = 1
+            a3 = 0
+            invoke decode_modrm_str
+            if r0 == 0 then
+                goto .unk
+            end
+            mem64[stack + frame.f_a] = a2
+            a4 = a1
+            a0 = mem64[stack + frame.f_b]
+            mem64[stack + frame.f_b] = a4
+            invoke sys.out_cstr
+            a0 = s_sz
+            a1 = mem64[stack + frame.f_b]
+            a2 = 0x20
+            invoke emit_gp_reg
+            addr.near @a0, t_s_cm
+            invoke sys.out_cstr
+            t0 = s_tmp
+            t0 &= 0x400
+            if t0 == 0 then
+                a0 = s_sz
+                a1 = s_pfx
+                a1 >>= 40
+                a1 &= 15
+                a2 = 0x20
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
             else
-                goto .vex_simd
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = s_sz
+                a1 = s_pfx
+                a1 >>= 40
+                a1 &= 15
+                a2 = 0x20
+                invoke emit_gp_reg
             end
-            addr.near @t0, t_s_bextr_sp
-            mem64[stack + frame.f_x6] = t0
-            if a5 == 0 then
-                goto .vbmi_r_rm_v
-            end
-            addr.near @t0, t_s_shlx_sp
-            mem64[stack + frame.f_x6] = t0
-            if a5 == 1 then
-                goto .vbmi_r_rm_v
-            end
-            addr.near @t0, t_s_sarx_sp
-            mem64[stack + frame.f_x6] = t0
-            if a5 == 2 then
-                goto .vbmi_r_rm_v
-            end
-            addr.near @t0, t_s_shrx_sp
-            mem64[stack + frame.f_x6] = t0
-            goto .vbmi_r_rm_v
-        .vbmi_f2:
-            if a5 ~= 0 then
-                goto .vex_simd
-            end
-            addr.near @t0, t_s_andn_sp
-            mem64[stack + frame.f_x6] = t0
-            goto .vbmi_r_v_rm
-        .vbmi_f6:
-            if a5 ~= 3 then
-                goto .vex_simd
-            end
-            addr.near @t0, t_s_mulx_sp
-            mem64[stack + frame.f_x6] = t0
-            goto .vbmi_r_v_rm
-        .vbmi_f5:
-            addr.near @t0, t_s_bzhi_sp
-            mem64[stack + frame.f_x6] = t0
-            if a5 == 0 then
-                goto .vbmi_r_rm_v
-            end
-            addr.near @t0, t_s_pext_sp
-            mem64[stack + frame.f_x6] = t0
-            if a5 == 2 then
-                goto .vbmi_r_v_rm
-            end
-            addr.near @t0, t_s_pdep_sp
-            mem64[stack + frame.f_x6] = t0
-            if a5 == 3 then
-                goto .vbmi_r_v_rm
-            end
-            goto .vex_simd
-        .vbmi_f3:
-            if a5 ~= 0 then
-                goto .vex_simd
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            addr.near @t0, t_s_blsr_sp
-            mem64[stack + frame.f_x6] = t0
-            if a1 == 1 then
-                goto .vbmi_f3_em
-            end
-            addr.near @t0, t_s_blsmsk_sp
-            mem64[stack + frame.f_x6] = t0
-            if a1 == 2 then
-                goto .vbmi_f3_em
-            end
-            addr.near @t0, t_s_blsi_sp
-            mem64[stack + frame.f_x6] = t0
-            if a1 ~= 3 then
-                goto .sec_unk
-            end
-        .vbmi_f3_em:
-            mem64[stack + frame.f_stk0] = a2
-            t0 = mem64[stack + frame.f_x6]
-            a0 = t0
-            invoke sys.out_cstr
-            a0 = s_v26
-            a1 = s_pfx
-            a1 >>= 40
-            a1 &= 15
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .vbmi_r_v_rm:
-            t0 = mem64[stack + frame.f_x6]
-            mem64[stack + frame.f_stk0] = t0
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            t0 = mem64[stack + frame.f_stk0]
-            mem64[stack + frame.f_x6] = t0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_x6]
-            a0 = t0
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_v26
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = s_v26
-            a1 = s_pfx
-            a1 >>= 40
-            a1 &= 15
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .vbmi_r_rm_v:
-            t0 = mem64[stack + frame.f_x6]
-            mem64[stack + frame.f_stk0] = t0
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            t0 = mem64[stack + frame.f_stk0]
-            mem64[stack + frame.f_x6] = t0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_x6]
-            a0 = t0
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_v26
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = s_v26
-            a1 = s_pfx
-            a1 >>= 40
-            a1 &= 15
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .vbmi_map3:
-            if s_op ~= 240 then
-                goto .vex_simd
-            end
-            if a5 ~= 3 then
-                goto .vex_simd
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 1
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            a5 = mem64[stack + frame.f_stk1]
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a0
-            mem64[stack + frame.f_stk1] = a5
-            mem64[stack + frame.f_stk2] = a4
-            addr.near @a0, t_s_rorx_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk2]
-            a0 = s_v26
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_stk0]
-            mem64[stack + frame.f_v27] = t0
-            a0 = mem64[stack + frame.f_stk1]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_hex
-            goto .sec_ok
+            goto .ok
+
         .vex_simd:
             a0 = s_dc
             a1 = s_pfx
@@ -1626,17 +1833,15 @@ disasm_vex:
             a3 = s_op
             a4 = 1
             invoke x86_simd.disasm_simd_op
-            a0 := r0
-            if a0 ~= 0 then
-                goto .sec_ok
+            if r0 ~= 0 then
+                goto .ok
             end
-            goto .sec_unk
-        .sec_unk:
+        .unk:
             r0 = 0
-            goto .sec_ret
-        .sec_ok:
+            goto .ret
+        .ok:
             r0 = 1
-        .sec_ret:
+        .ret:
         end
         ret
     end
@@ -1646,2522 +1851,1227 @@ disasm_0f:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_v26 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_v23: u64, f_v25: u64, f_v27: u64, f_x6: u64, f_x7: u64, f_x8: u64, f_x9: u64, f_x10: u64, f_x11: u64, f_x12: u64, f_stk0: u64, f_stk1: u64, f_stk2: u64, f_stk3: u64), align 16
+        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_a: u64, f_b: u64), align 16
             s_dc = a0
             s_osz = a1
-            mem64[stack + frame.f_v23] = a2
             s_pfx = mem64[s_dc + DC_PFX]
             a0 = s_dc
             invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
+            if r1 == 0 then
+                goto .unk
             end
-            s_op = a0
-            if s_op ~= 0 then
-                goto .e_01
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 >u 5 then
-                goto .sec_unk
-            end
-            a1 = 2
-            a2 = 1
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 >=s 2 then
-                goto .e00_dec
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 ~= 192 then
-                goto .e00_dec
-            end
-            a1 = s_osz
-            a2 = 0
-        .e00_dec:
+            s_op = r0
+
+            // Table-driven 0F zero-operand & ModRM 2-operand opcodes
             a0 = s_dc
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a4, t_0f00_names
-            a0 = mem64[a4 + a1 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_01:
-            if s_op ~= 1 then
-                goto .e_02
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x7] = t0
-            if t0 ~= 1 then
-                goto .e01_nof3
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .e01_f3_fix
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 ~= 5 then
-                goto .sec_unk
+            a1 = s_op
+            a2 = s_osz
+            addr.near @a3, t_zop_0f
+            invoke disasm_zop_tbl
+            if r0 ~= 2 then
+                goto .ret
             end
             a0 = s_dc
-            a1 = 8
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
+            a1 = s_op
+            a2 = s_osz
+            addr.near @a3, t_m2_0f
+            invoke disasm_m2_tbl
+            if r0 ~= 2 then
+                goto .ret
             end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_rstorssp_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e01_f3_fix:
-            addr.near @a0, t_s_setssbsy
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 232 then
-                goto .e01_fix
-            end
-            addr.near @a0, t_s_saveprevssp
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 234 then
-                goto .e01_fix
-            end
-            addr.near @a0, t_s_mcommit
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 250 then
-                goto .e01_fix
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_uiret
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 236 then
-                goto .e01_fix
-            end
-            addr.near @a0, t_s_testui
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 237 then
-                goto .e01_fix
-            end
-            addr.near @a0, t_s_clui
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 238 then
-                goto .e01_fix
-            end
-            addr.near @a0, t_s_stui
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 239 then
-                goto .e01_fix
-            end
-            goto .sec_unk
-        .e01_nof3:
-            t0 = mem64[stack + frame.f_x7]
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            addr.near @t0, t_0f01_fix_tbl
-            mem64[stack + frame.f_x8] = t0
-        .e01_fl:
-            t0 = mem64[stack + frame.f_x8]
-            t0 = mem64[t0]
-            mem64[stack + frame.f_x9] = t0
-            if t0 == 0 then
-                goto .e01_nfix
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t1 = mem64[stack + frame.f_x9]
-            if t0:32 == t1:32 then
-                goto .e01_fhit
-            end
-            t0 = mem64[stack + frame.f_x8]
-            t0 += 16
-            mem64[stack + frame.f_x8] = t0
-            goto .e01_fl
-        .e01_fhit:
-            t0 = mem64[stack + frame.f_x8]
-            a0 = mem64[t0 + 8]
-            goto .e01_fix
-        .e01_nfix:
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 == 4 then
-                goto .e01_smsw
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 6 then
-                goto .e01_lmsw
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 <=s 3 then
-                goto .e01_mem
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 7 then
-                goto .sec_unk
-            end
-        .e01_mem:
-            a0 = s_dc
-            a1 = 0
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a4, t_0f01_names
-            a0 = mem64[a4 + a1 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e01_smsw:
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            a1 = 2
-            t0 = mem64[stack + frame.f_x8]
-            if t0:32 == 192 then
+
+            // 0x40..0x4F: cmovcc r, rm
+            t0 = s_op
+            t0 &= 240
+            if t0 == 0x40 then
+                a0 = s_dc
                 a1 = s_osz
-            end
-            a0 = s_dc
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_smsw_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e01_lmsw:
-            a0 = s_dc
-            a1 = 2
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_lmsw_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e01_mon:
-            addr.near @a0, t_s_monitor
-            goto .e01_fix
-        .e01_mw:
-            addr.near @a0, t_s_mwait
-            goto .e01_fix
-        .e01_clac:
-            addr.near @a0, t_s_clac
-            goto .e01_fix
-        .e01_stac:
-            addr.near @a0, t_s_stac
-            goto .e01_fix
-        .e01_xgetbv:
-            addr.near @a0, t_s_xgetbv
-            goto .e01_fix
-        .e01_xsetbv:
-            addr.near @a0, t_s_xsetbv
-            goto .e01_fix
-        .e01_swapgs:
-            addr.near @a0, t_s_swapgs
-            goto .e01_fix
-        .e01_rdtscp:
-            addr.near @a0, t_s_rdtscp
-        .e01_fix:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_02:
-            if s_op == 2 then
-                goto .e_lar_lsl
-            end
-            if s_op ~= 3 then
-                goto .e0
-            end
-        .e_lar_lsl:
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            a1 = 2
-            a2 = 1
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 ~= 192 then
-                goto .ell_dec
-            end
-            a1 = s_osz
-            a2 = 0
-        .ell_dec:
-            a0 = s_dc
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_lar_sp
-            addr.near @a1, t_s_lsl_sp
-            if s_op == 3 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e0:
-            match s_op
-            when 5 then
-                addr.near @a0, t_s_syscall
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 6 then
-                addr.near @a0, t_s_clts
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 7 then
-                addr.near @a0, t_s_sysret
-                addr.near @a1, t_s_sysretq
-                t0 = s_pfx
-                t0 &= 0x800
-                if t0 ~= 0 then
-                    a0 = a1
+                a2 = 0
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
                 end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                addr.near @a0, t_s_cmov
                 invoke sys.out_cstr
-                goto .sec_ok
-            when 8 then
-                addr.near @a0, t_s_invd
+                a4 = s_op
+                a4 &= 15
+                addr.near @a5, t_cc_names
+                a0 = mem64[a5 + a4 * 8]
                 invoke sys.out_cstr
-                goto .sec_ok
-            when 9 then
+                a0 = 32
+                invoke sys.out_push_byte
+                a0 = s_osz
+                a1 = s_tmp
+                a2 = s_pfx
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            end
+
+            // 0x80..0x8F: jcc near rel16/32
+            if t0 == 0x80 then
+                t1 = mem64[s_dc + DC_BITS]
+                if t1 == 64 then
+                    t1 = s_pfx
+                    t1 &= 8
+                    if t1 ~= 0 then
+                        goto .unk
+                    end
+                    goto .ej32
+                end
+                if s_osz == 2 then
+                    a0 = s_dc
+                    invoke dec_u16
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    s_tmp = sext16(r0)
+                    goto .ej_em
+                end
+            .ej32:
+                a0 = s_dc
+                invoke dec_u32
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = sext32(r0)
+            .ej_em:
+                a0 = 106
+                invoke sys.out_push_byte
+                a4 = s_op
+                a4 &= 15
+                addr.near @a5, t_cc_names
+                a0 = mem64[a5 + a4 * 8]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_near_sp
+                invoke sys.out_cstr
+                a0 = s_dc
+                a1 = s_tmp
+                invoke emit_rel_target
+                goto .ok
+            end
+
+            // 0x90..0x9F: setcc rm8
+            if t0 == 0x90 then
+                a0 = s_dc
+                a1 = 1
+                a2 = 1
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                s_tmp = a2
+                addr.near @a0, t_s_set
+                invoke sys.out_cstr
+                a4 = s_op
+                a4 &= 15
+                addr.near @a5, t_cc_names
+                a0 = mem64[a5 + a4 * 8]
+                invoke sys.out_cstr
+                a0 = 32
+                invoke sys.out_push_byte
+                a0 = s_tmp
+                invoke sys.out_cstr
+                goto .ok
+            end
+
+            // 0xC8..0xCF: bswap r
+            if s_op >=s 0xc8 then
+                if s_op <=s 0xcf then
+                    addr.near @a0, t_s_bswap_sp
+                    invoke sys.out_cstr
+                    a1 = s_op
+                    a1 &= 7
+                    t0 = s_pfx
+                    t0 &= 0x100
+                    if t0 ~= 0 then
+                        a1 |= 8
+                    end
+                    a0 = s_osz
+                    a2 = 0x20
+                    invoke emit_gp_reg
+                    goto .ok
+                end
+            end
+
+            match s_op
+            when 0x00 then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t1 = t0
+                t1 >>= 3
+                t1 &= 7
+                if t1 >u 5 then
+                    goto .unk
+                end
+                a2 = 2
+                a3 = 1
+                if t1 <s 2 then
+                    t0 &= 192
+                    if t0 == 192 then
+                        a2 = s_osz
+                        a3 = 0
+                    end
+                end
+                addr.near @a4, t_0f00_names
+                a1 = mem64[a4 + t1 * 8]
+                a0 = s_dc
+                invoke emit_modrm_1op
+                goto .ret
+            when 0x01 then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t1 = s_pfx
+                t1 >>= 1
+                t1 &= 3
+                if t1 == 1 then
+                    a3 = t0
+                    a3 &= 192
+                    if a3 == 192 then
+                        addr.near @a5, t_0f01_f3_tbl
+                    .e01_f3l:
+                        a1 = mem64[a5]
+                        if a1 == 0 then
+                            goto .unk
+                        end
+                        a2 = a1
+                        a2 &= 255
+                        if a2 == t0 then
+                            a1 &= 256
+                            if a1 ~= 0 then
+                                t1 = mem64[s_dc + DC_BITS]
+                                if t1 ~= 64 then
+                                    goto .unk
+                                end
+                            end
+                            a4 += 1
+                            mem64[s_dc + DC_POS] = a4
+                            a0 = mem64[a5 + 8]
+                            invoke sys.out_cstr
+                            goto .ok
+                        end
+                        a5 += 16
+                        goto .e01_f3l
+                    end
+                    t0 >>= 3
+                    t0 &= 7
+                    if t0 ~= 5 then
+                        goto .unk
+                    end
+                    a0 = s_dc
+                    addr.near @a1, t_s_rstorssp_sp
+                    a2 = 8
+                    a3 = 1
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                if t1 ~= 0 then
+                    goto .unk
+                end
+                addr.near @a5, t_0f01_fix_tbl
+            .e01_fl:
+                a1 = mem64[a5]
+                if a1 == 0 then
+                    goto .e01_nfix
+                end
+                if a1 == t0 then
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    a0 = mem64[a5 + 8]
+                    invoke sys.out_cstr
+                    goto .ok
+                end
+                a5 += 16
+                goto .e01_fl
+            .e01_nfix:
+                t1 = t0
+                t1 >>= 3
+                t1 &= 7
+                if t1 == 4 then
+                    a2 = 2
+                    t0 &= 192
+                    if t0 == 192 then
+                        a2 = s_osz
+                    end
+                    a0 = s_dc
+                    addr.near @a1, t_s_smsw_sp
+                    a3 = 1
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                if t1 == 6 then
+                    a0 = s_dc
+                    addr.near @a1, t_s_lmsw_sp
+                    a2 = 2
+                    a3 = 1
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                t0 &= 192
+                if t0 == 192 then
+                    goto .unk
+                end
+                if t1 >s 3 then
+                    if t1 ~= 7 then
+                        goto .unk
+                    end
+                end
+                addr.near @a4, t_0f01_names
+                a1 = mem64[a4 + t1 * 8]
+                a0 = s_dc
+                a2 = 0
+                a3 = 0
+                invoke emit_modrm_1op
+                goto .ret
+            when 0x09 then
                 a4 = s_pfx
                 a4 >>= 1
                 a4 &= 3
                 if a4 == 1 then
                     addr.near @a0, t_s_wbnoinvd
                     invoke sys.out_cstr
-                    goto .sec_ok
+                    goto .ok
                 end
                 t0 = s_pfx
                 t0 &= 14
                 if t0 ~= 0 then
-                    goto .sec_unk
+                    goto .unk
                 end
                 addr.near @a0, t_s_wbinvd
                 invoke sys.out_cstr
-                goto .sec_ok
-            when 11 then
-                addr.near @a0, t_s_ud2
-                invoke sys.out_cstr
-                goto .sec_ok
-            end
-        .e_crdr:
-            if s_op <s 32 then
-                goto .e_30
-            end
-            if s_op >s 35 then
-                goto .e_30
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            a4 = a0
-            a4 &= 192
-            if a4 ~= 192 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            s_v26 >>= 3
-            s_v26 &= 7
-            t0 = a0
-            t0 &= 7
-            mem64[stack + frame.f_v27] = t0
-            a4 = s_pfx
-            a4 >>= 8
-            t0 = a4
-            t0 &= 1
-            if t0 == 0 then
-                goto .ecd_nb
-            end
-            t0 = mem64[stack + frame.f_v27]
-            t0 |= 8
-            mem64[stack + frame.f_v27] = t0
-        .ecd_nb:
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .ecd_dr
-            end
-            t0 = a4
-            t0 &= 4
-            if t0 == 0 then
-                goto .ecd_cr_chk
-            end
-            s_v26 |= 8
-        .ecd_cr_chk:
-            if s_v26 == 0 then
-                goto .ecd_ok
-            end
-            if s_v26 == 2 then
-                goto .ecd_ok
-            end
-            if s_v26 == 3 then
-                goto .ecd_ok
-            end
-            if s_v26 == 4 then
-                goto .ecd_ok
-            end
-            if s_v26 ~= 8 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .sec_unk
-            end
-            goto .ecd_ok
-        .ecd_dr:
-            t0 = a4
-            t0 &= 4
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            if s_v26 <=s 3 then
-                goto .ecd_ok
-            end
-            if s_v26 == 6 then
-                goto .ecd_ok
-            end
-            if s_v26 ~= 7 then
-                goto .sec_unk
-            end
-        .ecd_ok:
-            addr.near @a0, t_s_mov_sp
-            invoke sys.out_cstr
-            a4 = 4
-            a5 = 8
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                a4 = a5
-            end
-            t0 = s_op
-            t0 &= 2
-            if t0 ~= 0 then
-                goto .ecd_to_cd
-            end
-            a0 = a4
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = 99
-            a1 = 100
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                a0:32 = a1:32
-            end
-            invoke sys.out_push_byte
-            a0 = 114
-            invoke sys.out_push_byte
-            a0 = s_v26
-            invoke sys.out_dec
-            goto .sec_ok
-        .ecd_to_cd:
-            mem64[stack + frame.f_stk0] = a4
-            a0 = 99
-            a1 = 100
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                a0:32 = a1:32
-            end
-            invoke sys.out_push_byte
-            a0 = 114
-            invoke sys.out_push_byte
-            a0 = s_v26
-            invoke sys.out_dec
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_30:
-            match s_op
-            when 48 then
-                addr.near @a0, t_s_wrmsr
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 49 then
-                addr.near @a0, t_s_rdtsc
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 50 then
-                addr.near @a0, t_s_rdmsr
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 51 then
-                addr.near @a0, t_s_rdpmc
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 52 then
-                addr.near @a0, t_s_sysenter
-                invoke sys.out_cstr
-                goto .sec_ok
-            when 53 then
-                addr.near @a0, t_s_sysexit
-                addr.near @a1, t_s_sysexitq
+                goto .ok
+            when 0x1e then
+                a4 = s_pfx
+                a4 >>= 1
+                a4 &= 3
+                if a4 ~= 1 then
+                    goto .e_simd
+                end
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                if t0 == 250 then
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    addr.near @a0, t_s_endbr64
+                    invoke sys.out_cstr
+                    goto .ok
+                end
+                if t0 == 251 then
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    addr.near @a0, t_s_endbr32
+                    invoke sys.out_cstr
+                    goto .ok
+                end
+                t0 &= 248
+                if t0 ~= 200 then
+                    goto .unk
+                end
+                a2 = 4
+                addr.near @a1, t_s_rdsspd_sp
                 t0 = s_pfx
                 t0 &= 0x800
                 if t0 ~= 0 then
-                    a0 = a1
+                    a2 = 8
+                    addr.near @a1, t_s_rdsspq_sp
+                end
+                a0 = s_dc
+                a3 = 0
+                invoke emit_modrm_1op
+                goto .ret
+            when 0x1f then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t0 >>= 3
+                t0 &= 7
+                if t0 ~= 0 then
+                    goto .unk
+                end
+                a0 = s_dc
+                addr.near @a1, t_s_nop_sp
+                a2 = s_osz
+                a3 = 1
+                invoke emit_modrm_1op
+                goto .ret
+            when 0x20, 0x21, 0x22, 0x23 then
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                t0 = r0
+                t1 = t0
+                t1 &= 192
+                if t1 ~= 192 then
+                    goto .unk
+                end
+                s_tmp = t0
+                s_tmp >>= 3
+                s_tmp &= 7
+                a5 = t0
+                a5 &= 7
+                a4 = s_pfx
+                a4 >>= 8
+                t1 = a4
+                t1 &= 1
+                if t1 ~= 0 then
+                    a5 |= 8
+                end
+                mem64[stack + frame.f_a] = a5
+                t1 = s_op
+                t1 &= 1
+                if t1 == 0 then
+                    t1 = a4
+                    t1 &= 4
+                    if t1 ~= 0 then
+                        s_tmp |= 8
+                    end
+                    if s_tmp ~= 0 then
+                        if s_tmp ~= 2 then
+                            if s_tmp ~= 3 then
+                                if s_tmp ~= 4 then
+                                    if s_tmp ~= 8 then
+                                        goto .unk
+                                    end
+                                    t1 = mem64[s_dc + DC_BITS]
+                                    if t1 ~= 64 then
+                                        goto .unk
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    t1 = a4
+                    t1 &= 4
+                    if t1 ~= 0 then
+                        goto .unk
+                    end
+                    if s_tmp >s 3 then
+                        if s_tmp ~= 6 then
+                            if s_tmp ~= 7 then
+                                goto .unk
+                            end
+                        end
+                    end
+                end
+                addr.near @a0, t_s_mov_sp
+                invoke sys.out_cstr
+                a4 = 4
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    a4 = 8
+                end
+                mem64[stack + frame.f_b] = a4
+                t0 = s_op
+                t0 &= 2
+                if t0 == 0 then
+                    a0 = a4
+                    a1 = mem64[stack + frame.f_a]
+                    a2 = 0x20
+                    invoke emit_gp_reg
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = 99
+                    t0 = s_op
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        a0 = 100
+                    end
+                    invoke sys.out_push_byte
+                    a0 = 114
+                    invoke sys.out_push_byte
+                    a0 = s_tmp
+                    invoke sys.out_dec
+                else
+                    a0 = 99
+                    t0 = s_op
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        a0 = 100
+                    end
+                    invoke sys.out_push_byte
+                    a0 = 114
+                    invoke sys.out_push_byte
+                    a0 = s_tmp
+                    invoke sys.out_dec
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.f_b]
+                    a1 = mem64[stack + frame.f_a]
+                    a2 = 0x20
+                    invoke emit_gp_reg
+                end
+                goto .ok
+            when 0x38 then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .e_simd
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                match t0
+                when 0x80, 0x81, 0x82 then
+                    t1 = s_pfx
+                    t1 &= 8
+                    if t1 == 0 then
+                        goto .e_simd
+                    end
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    addr.near @a1, t_s_invept_sp
+                    if t0 == 0x81 then
+                        addr.near @a1, t_s_invvpid_sp
+                    else
+                        if t0 == 0x82 then
+                            addr.near @a1, t_s_invpcid_sp
+                        end
+                    end
+                    a2 = 4
+                    t1 = mem64[s_dc + DC_BITS]
+                    if t1 == 64 then
+                        a2 = 8
+                    end
+                    a2 <<= 8
+                    a2 |= 16
+                    a2 |= M2F_SHOW_SZ
+                    a2 |= M2F_MEM_ONLY
+                    a0 = s_dc
+                    invoke emit_modrm_2op
+                    goto .ret
+                when 0xf5 then
+                    t1 = s_pfx
+                    t1 &= 8
+                    if t1 == 0 then
+                        goto .e_simd
+                    end
+                    t1 = s_pfx
+                    t1 &= 6
+                    if t1 ~= 0 then
+                        goto .e_simd
+                    end
+                    addr.near @a1, t_s_wrussd_sp
+                    t1 = s_pfx
+                    t1 &= 0x800
+                    if t1 ~= 0 then
+                        addr.near @a1, t_s_wrussq_sp
+                    end
+                    goto .e38_st_m_r
+                when 0xf9 then
+                    t1 = s_pfx
+                    t1 &= 14
+                    if t1 ~= 0 then
+                        goto .e_simd
+                    end
+                    addr.near @a1, t_s_movdiri_sp
+                .e38_st_m_r:
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    a2 = 4
+                    t1 = s_pfx
+                    t1 &= 0x800
+                    if t1 ~= 0 then
+                        a2 = 8
+                    end
+                    t1 = a2
+                    a2 <<= 8
+                    a2 |= t1
+                    a2 |= M2F_DIR_RM_R
+                    a2 |= M2F_SHOW_SZ
+                    a2 |= M2F_MEM_ONLY
+                    a0 = s_dc
+                    invoke emit_modrm_2op
+                    goto .ret
+                when 0xf8 then
+                    t1 = a4
+                    t1 += 1
+                    if t1 >=s a5 then
+                        goto .unk
+                    end
+                    a0 = mem64[s_dc + DC_CODE]
+                    t1 = mem8[a0 + t1]
+                    t1 &= 192
+                    if t1 == 192 then
+                        goto .unk
+                    end
+                    t1 = s_pfx
+                    t1 >>= 1
+                    t1 &= 3
+                    if t1 == 1 then
+                        addr.near @a1, t_s_enqcmds_sp
+                    else
+                        if t1 == 2 then
+                            addr.near @a1, t_s_enqcmd_sp
+                        else
+                            t1 = s_pfx
+                            t1 &= 8
+                            if t1 == 0 then
+                                goto .e_simd
+                            end
+                            addr.near @a1, t_s_movdir64b_sp
+                        end
+                    end
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    s_tmp = a1
+                    a0 = s_dc
+                    invoke dec_asize
+                    a2 = r0
+                    a2 >>= 3
+                    a2 <<= 8
+                    a0 = s_dc
+                    a1 = s_tmp
+                    invoke emit_modrm_2op
+                    goto .ret
+                when 0xf6 then
+                    t1 = s_pfx
+                    t1 >>= 1
+                    t1 &= 3
+                    if t1 == 1 then
+                        addr.near @a1, t_s_adox_sp
+                    else
+                        if t1 ~= 0 then
+                            goto .e_simd
+                        end
+                        t1 = s_pfx
+                        t1 &= 8
+                        if t1 == 0 then
+                            addr.near @a1, t_s_wrssd_sp
+                            t1 = s_pfx
+                            t1 &= 0x800
+                            if t1 ~= 0 then
+                                addr.near @a1, t_s_wrssq_sp
+                            end
+                            goto .e38_st_m_r
+                        end
+                        addr.near @a1, t_s_adcx_sp
+                    end
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    a2 = 4
+                    t1 = s_pfx
+                    t1 &= 0x800
+                    if t1 ~= 0 then
+                        a2 = 8
+                    end
+                    t1 = a2
+                    a2 <<= 8
+                    a2 |= t1
+                    a2 |= M2F_SHOW_SZ
+                    a0 = s_dc
+                    invoke emit_modrm_2op
+                    goto .ret
+                when 0xf0, 0xf1 then
+                    t1 = s_pfx
+                    t1 >>= 1
+                    t1 &= 3
+                    if t1 == 2 then
+                        a4 += 1
+                        mem64[s_dc + DC_POS] = a4
+                        a2 = 4
+                        t1 = s_pfx
+                        t1 &= 0x800
+                        if t1 ~= 0 then
+                            a2 = 8
+                        end
+                        a2 <<= 8
+                        if t0 == 0xf0 then
+                            a2 |= 1
+                        else
+                            a2 |= s_osz
+                        end
+                        a2 |= M2F_SHOW_SZ
+                        a0 = s_dc
+                        addr.near @a1, t_s_crc32_sp
+                        invoke emit_modrm_2op
+                        goto .ret
+                    end
+                    if t1 ~= 0 then
+                        goto .e_simd
+                    end
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    a2 = s_osz
+                    a2 <<= 8
+                    a2 |= s_osz
+                    a2 |= M2F_MEM_ONLY
+                    if t0 == 0xf1 then
+                        a2 |= M2F_DIR_RM_R
+                    end
+                    a0 = s_dc
+                    addr.near @a1, t_s_movbe_sp
+                    invoke emit_modrm_2op
+                    goto .ret
+                end
+                goto .e_simd
+            when 0x3a then
+                a4 = s_pfx
+                a4 >>= 1
+                a4 &= 3
+                if a4 ~= 1 then
+                    goto .e_simd
+                end
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                t0 = a4
+                t0 += 2
+                if t0 >=s a5 then
+                    goto .e_simd
+                end
+                a3 = mem64[s_dc + DC_CODE]
+                t0 = mem8[a3 + a4]
+                if t0 ~= 240 then
+                    goto .e_simd
+                end
+                t1 = a4
+                t1 += 1
+                t0 = mem8[a3 + t1]
+                if t0 ~= 192 then
+                    goto .e_simd
+                end
+                a4 += 2
+                mem64[s_dc + DC_POS] = a4
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                addr.near @a0, t_s_hreset_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_hex
+                goto .ok
+            when 0x78, 0x79 then
+                t0 = s_pfx
+                t0 &= 14
+                if t0 ~= 0 then
+                    goto .e_simd
+                end
+                a2 = 4
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    a2 = 8
+                end
+                t0 = a2
+                a2 <<= 8
+                a2 |= t0
+                a2 |= M2F_SHOW_SZ
+                if s_op == 0x78 then
+                    a2 |= M2F_DIR_RM_R
+                    addr.near @a1, t_s_vmread_sp
+                else
+                    addr.near @a1, t_s_vmwrite_sp
+                end
+                a0 = s_dc
+                invoke emit_modrm_2op
+                goto .ret
+            when 0xa3, 0xab, 0xb3, 0xbb then
+                a4 = s_op
+                a4 -= 163
+                a4 >>= 3
+                addr.near @a5, t_bt_names
+                a1 = mem64[a5 + a4 * 8]
+                a2 = s_osz
+                a2 <<= 8
+                a2 |= s_osz
+                a2 |= M2F_DIR_RM_R
+                a2 |= M2F_PFX
+                a0 = s_dc
+                invoke emit_modrm_2op
+                goto .ret
+            when 0xa4, 0xa5, 0xac, 0xad then
+                a0 = s_dc
+                a1 = s_osz
+                a2 = 0
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                addr.near @a0, t_s_shld_sp
+                if s_op >=s 0xac then
+                    addr.near @a0, t_s_shrd_sp
                 end
                 invoke sys.out_cstr
-                goto .sec_ok
-            end
-        .e_38_crc:
-            if s_op ~= 30 then
-                goto .e_1f_chk
-            end
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            if a4 ~= 1 then
-                goto .e_1f_chk
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 == 250 then
-                goto .e_eb64
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 251 then
-                goto .e_eb32
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 248
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 ~= 200 then
-                goto .sec_unk
-            end
-            a1 = 4
-            a5 = 8
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a1 = a5
-            end
-            a0 = s_dc
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_rdsspd_sp
-            addr.near @a4, t_s_rdsspq_sp
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_eb32:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            addr.near @a0, t_s_endbr32
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_eb64:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            addr.near @a0, t_s_endbr64
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_1f_chk:
-            match s_op
-            when 55 goto .e_getsec
-            when 170 goto .e_rsm
-            when 120, 121 goto .e_vmrw
-            when 58 goto .e_3a_hreset
-            else
-                goto .e_1f_real
-            end
-        .e_getsec:
-            addr.near @a0, t_s_getsec
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_rsm:
-            addr.near @a0, t_s_rsm
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_vmrw:
-            t0 = s_pfx
-            t0 &= 14
-            if t0 ~= 0 then
-                goto .e_simd
-            end
-            s_v26 = 4
-            a4 = 8
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                s_v26 = a4
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            if s_op == 121 then
-                goto .e_vmw_out
-            end
-            addr.near @a0, t_s_vmread_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_vmw_out:
-            addr.near @a0, t_s_vmwrite_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_3a_hreset:
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            if a4 ~= 1 then
-                goto .e_simd
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            t0 = a4
-            t0 += 2
-            mem64[stack + frame.f_x6] = t0
-            if t0 >=s a5 then
-                goto .e_simd
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 ~= 240 then
-                goto .e_simd
-            end
-            t0 = a4
-            t0 += 1
-            mem64[stack + frame.f_x7] = t0
-            t0 = mem64[s_dc + DC_CODE]
-            t1 = mem64[stack + frame.f_x7]
-            t0 = mem8[t0 + t1]
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 ~= 192 then
-                goto .e_simd
-            end
-            a4 += 2
-            mem64[s_dc + DC_POS] = a4
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_hreset_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .e_1f_real:
-            if s_op ~= 31 then
-                goto .e_38_chk
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 ~= 0 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_nop_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_38_chk:
-            if s_op ~= 56 then
-                goto .e3
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .e3
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 == 128 then
-                goto .e38_invpcid
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 129 then
-                goto .e38_invpcid
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 130 then
-                goto .e38_invpcid
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 245 then
-                goto .e38_wruss
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 246 then
-                goto .e38_adx
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 248 then
-                goto .e38_dir64
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 249 then
-                goto .e38_movdiri
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 240 then
-                goto .e38_f01
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 ~= 241 then
-                goto .e3
-            end
-            goto .e38_f01
-        .e38_invpcid:
-            t0 = s_pfx
-            t0 &= 8
-            if t0 == 0 then
-                goto .e3
-            end
-            t0 = a4
-            t0 += 1
-            mem64[stack + frame.f_x8] = t0
-            if t0 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t1 = mem64[stack + frame.f_x8]
-            t0 = mem8[t0 + t1]
-            mem64[stack + frame.f_x8] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            t0 = mem64[stack + frame.f_x6]
-            mem64[stack + frame.f_v27] = t0
-            a0 = s_dc
-            a1 = 16
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_invept_sp
-            t0 = mem64[stack + frame.f_v27]
-            if t0 == 128 then
-                goto .e38_ip_nm
-            end
-            addr.near @a0, t_s_invvpid_sp
-            t0 = mem64[stack + frame.f_v27]
-            if t0 == 129 then
-                goto .e38_ip_nm
-            end
-            addr.near @a0, t_s_invpcid_sp
-        .e38_ip_nm:
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = 4
-            a4 = 8
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                a0 = a4
-            end
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e38_wruss:
-            t0 = s_pfx
-            t0 &= 8
-            if t0 == 0 then
-                goto .e3
-            end
-            t0 = s_pfx
-            t0 &= 6
-            if t0 ~= 0 then
-                goto .e3
-            end
-            addr.near @t0, t_s_wrussd_sp
-            mem64[stack + frame.f_v27] = t0
-            addr.near @t0, t_s_wrussq_sp
-            mem64[stack + frame.f_x8] = t0
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                t0 = mem64[stack + frame.f_x8]
-                mem64[stack + frame.f_v27] = t0
-            end
-            goto .e38_st_m_r
-        .e38_movdiri:
-            t0 = s_pfx
-            t0 &= 14
-            if t0 ~= 0 then
-                goto .e3
-            end
-            addr.near @t0, t_s_movdiri_sp
-            mem64[stack + frame.f_v27] = t0
-        .e38_st_m_r:
-            t0 = a4
-            t0 += 1
-            mem64[stack + frame.f_x8] = t0
-            if t0 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t1 = mem64[stack + frame.f_x8]
-            t0 = mem8[t0 + t1]
-            mem64[stack + frame.f_x8] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            s_v26 = 4
-            a5 = 8
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                s_v26 = a5
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e38_dir64:
-            t0 = a4
-            t0 += 1
-            mem64[stack + frame.f_x8] = t0
-            if t0 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t1 = mem64[stack + frame.f_x8]
-            t0 = mem8[t0 + t1]
-            mem64[stack + frame.f_x8] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x7] = t0
-            addr.near @t0, t_s_enqcmds_sp
-            mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_x7]
-            if t0 == 1 then
-                goto .e38_d64_go
-            end
-            addr.near @t0, t_s_enqcmd_sp
-            mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_x7]
-            if t0 == 2 then
-                goto .e38_d64_go
-            end
-            t0 = s_pfx
-            t0 &= 8
-            if t0 == 0 then
-                goto .e3
-            end
-            addr.near @t0, t_s_movdir64b_sp
-            mem64[stack + frame.f_v27] = t0
-        .e38_d64_go:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            a0 = s_dc
-            a1 = 0
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a0 = s_dc
-            invoke dec_asize
-            a0 := r0
-            a0 >>= 3
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e38_adx:
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x7] = t0
-            if t0 == 1 then
-                goto .e38_adox
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0 ~= 0 then
-                goto .e3
-            end
-            t0 = s_pfx
-            t0 &= 8
-            if t0 == 0 then
-                goto .e38_wrss
-            end
-            addr.near @t0, t_s_adcx_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .e38_adx_go
-        .e38_wrss:
-            addr.near @t0, t_s_wrssd_sp
-            mem64[stack + frame.f_v27] = t0
-            addr.near @t0, t_s_wrssq_sp
-            mem64[stack + frame.f_x8] = t0
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                t0 = mem64[stack + frame.f_x8]
-                mem64[stack + frame.f_v27] = t0
-            end
-            goto .e38_st_m_r
-        .e38_adox:
-            addr.near @t0, t_s_adox_sp
-            mem64[stack + frame.f_v27] = t0
-        .e38_adx_go:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            s_v26 = 4
-            a5 = 8
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                s_v26 = a5
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e38_f01:
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x7] = t0
-            if t0 == 2 then
-                goto .do_crc32
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0 ~= 0 then
-                goto .e3
-            end
-            t0 = a4
-            t0 += 1
-            mem64[stack + frame.f_x8] = t0
-            if t0 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t1 = mem64[stack + frame.f_x8]
-            t0 = mem8[t0 + t1]
-            mem64[stack + frame.f_x8] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            t0 = mem64[stack + frame.f_x6]
-            mem64[stack + frame.f_v27] = t0
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_movbe_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            t0 = mem64[stack + frame.f_v27]
-            if t0 == 241 then
-                goto .mbe_d_st
-            end
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_osz
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .mbe_d_st:
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_osz
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_crc32:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            t0 = mem64[stack + frame.f_x6]
-            mem64[stack + frame.f_v27] = t0
-            a1 = 1
-            t0 = mem64[stack + frame.f_v27]
-            if t0 == 240 then
-            else
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = s_osz
+                a1 = s_tmp
+                a2 = s_pfx
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                t0 = s_op
+                t0 &= 1
+                if t0 ~= 0 then
+                    addr.near @a0, t_r_cl
+                    invoke sys.out_cstr
+                    goto .ok
+                end
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                a0 := r0
+                invoke sys.out_hex
+                goto .ok
+            when 0xae then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .e_simd
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                a3 = s_pfx
+                a3 >>= 1
+                a3 &= 3                 // rep: 0=none, 1=F3, 2=F2
+                t1 = t0
+                t1 >>= 3
+                t1 &= 7                 // reg
+                a2 = t0
+                a2 &= 192               // mod
+                if a2 == 192 then
+                    // F3 + 64-bit + reg 0..3: rdfsbase/rdgsbase/wrfsbase/wrgsbase
+                    if a3 == 1 then
+                        if t1 <=u 3 then
+                            a1 = mem64[s_dc + DC_BITS]
+                            if a1 == 64 then
+                                a4 += 1
+                                mem64[s_dc + DC_POS] = a4
+                                s_tmp = t0
+                                s_tmp &= 7
+                                a1 = s_pfx
+                                a1 &= 0x100
+                                if a1 ~= 0 then
+                                    s_tmp |= 8
+                                end
+                                addr.near @a4, t_fsgs_names
+                                a0 = mem64[a4 + t1 * 8]
+                                invoke sys.out_cstr
+                                a0 = 4
+                                a1 = s_pfx
+                                a1 &= 0x800
+                                if a1 ~= 0 then
+                                    a0 = 8
+                                end
+                                a1 = s_tmp
+                                a2 = 0x20
+                                invoke emit_gp_reg
+                                goto .ok
+                            end
+                        end
+                    end
+                    // lfence / mfence / sfence (no 66/F2/F3)
+                    a1 = s_pfx
+                    a1 &= 14
+                    if a1 == 0 then
+                        if t0 == 232 then
+                            a4 += 1
+                            mem64[s_dc + DC_POS] = a4
+                            addr.near @a0, t_s_lfence
+                            invoke sys.out_cstr
+                            goto .ok
+                        end
+                        if t0 == 240 then
+                            a4 += 1
+                            mem64[s_dc + DC_POS] = a4
+                            addr.near @a0, t_s_mfence
+                            invoke sys.out_cstr
+                            goto .ok
+                        end
+                        if t0 == 248 then
+                            a4 += 1
+                            mem64[s_dc + DC_POS] = a4
+                            addr.near @a0, t_s_sfence
+                            invoke sys.out_cstr
+                            goto .ok
+                        end
+                    end
+                    // F3 /5: incsspd/incsspq; F3 /6: umonitor; F2 /6: umwait; 66 /6: tpause
+                    if a3 == 1 then
+                        if t1 == 5 then
+                            addr.near @a1, t_s_incsspd_sp
+                            a2 = 4
+                            t0 = s_pfx
+                            t0 &= 0x800
+                            if t0 ~= 0 then
+                                addr.near @a1, t_s_incsspq_sp
+                                a2 = 8
+                            end
+                            a0 = s_dc
+                            a3 = 0
+                            invoke emit_modrm_1op
+                            goto .ret
+                        end
+                        if t1 == 6 then
+                            a0 = s_dc
+                            invoke dec_asize
+                            a2 = r0
+                            a2 >>= 3
+                            a0 = s_dc
+                            addr.near @a1, t_s_umonitor_sp
+                            a3 = 0
+                            invoke emit_modrm_1op
+                            goto .ret
+                        end
+                        goto .e_simd
+                    end
+                    if t1 ~= 6 then
+                        goto .e_simd
+                    end
+                    if a3 == 2 then
+                        addr.near @a1, t_s_umwait_sp
+                    else
+                        t0 = s_pfx
+                        t0 &= 8
+                        if t0 == 0 then
+                            goto .e_simd
+                        end
+                        addr.near @a1, t_s_tpause_sp
+                    end
+                    a0 = s_dc
+                    a2 = 4
+                    a3 = 0
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                // Memory forms of 0F AE
+                if a3 == 1 then
+                    if t1 ~= 6 then
+                        goto .e_simd
+                    end
+                    addr.near @a1, t_s_clrssbsy_sp
+                else
+                    if a3 ~= 0 then
+                        goto .e_simd
+                    end
+                    t0 = s_pfx
+                    t0 &= 8
+                    if t0 ~= 0 then
+                        if t1 == 6 then
+                            addr.near @a1, t_s_clwb_sp
+                        else
+                            if t1 ~= 7 then
+                                goto .e_simd
+                            end
+                            addr.near @a1, t_s_clfo_sp
+                        end
+                    else
+                        if t1 == 7 then
+                            addr.near @a1, t_s_clf_sp
+                        else
+                            addr.near @a4, t_0fae_names
+                            t0 = s_pfx
+                            t0 &= 0x800
+                            if t0 ~= 0 then
+                                addr.near @a4, t_0fae64_names
+                            end
+                            a1 = mem64[a4 + t1 * 8]
+                            if a1 == 0 then
+                                goto .e_simd
+                            end
+                        end
+                    end
+                end
+                a0 = s_dc
+                a2 = 0
+                a3 = 0
+                invoke emit_modrm_1op
+                goto .ret
+            when 0xb8 then
+                a4 = s_pfx
+                a4 >>= 1
+                a4 &= 3
+                if a4 ~= 1 then
+                    goto .e_simd
+                end
+                a2 = s_osz
+                a2 <<= 8
+                a2 |= s_osz
+                a0 = s_dc
+                addr.near @a1, t_s_popcnt_sp
+                invoke emit_modrm_2op
+                goto .ret
+            when 0xba then
+                a0 = s_dc
                 a1 = s_osz
-            end
-            a0 = s_dc
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_crc32_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = 4
-            a4 = 8
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a4
-            end
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e3:
-            if s_op ~= 162 then
-                goto .e3_ae
-            end
-            addr.near @a0, t_s_cpuid
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e3_ae:
-            if s_op ~= 174 then
-                goto .e4
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .e4
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x7] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x7] = t0
-            if t0 ~= 1 then
-                goto .e3_ae_fence
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .e3_ae_fence
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 ~= 192 then
-                goto .e3_ae_fence
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 >u 3 then
-                goto .e3_ae_fence
-            end
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            t0 = mem64[stack + frame.f_x6]
-            s_v26 = t0
-            s_v26 &= 7
-            t0 = s_pfx
-            t0 >>= 8
-            mem64[stack + frame.f_x8] = t0
-            t0 &= 1
-            if t0 == 0 then
-                goto .efg_nb
-            end
-            s_v26 |= 8
-        .efg_nb:
-            addr.near @t0, t_fsgs_names
-            mem64[stack + frame.f_x9] = t0
-            t1 = mem64[stack + frame.f_x7]
-            a0 = mem64[t0 + t1 * 8]
-            invoke sys.out_cstr
-            a0 = 4
-            a1 = 8
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a1
-            end
-            a1 = s_v26
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e3_ae_fence:
-            t0 = s_pfx
-            t0 &= 14
-            if t0 ~= 0 then
-                goto .eae_pfx_chk
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 232 then
-                goto .e3_lf
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 240 then
-                goto .e3_mf
-            end
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 == 248 then
-                goto .e3_sf
-            end
-        .eae_pfx_chk:
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .eae_mod3
-            end
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x8] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x8] = t0
-            if t0 ~= 1 then
-                goto .eae_m_nf3
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 6 then
-                goto .e4
-            end
-            addr.near @t0, t_s_clrssbsy_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .eae_clf_go
-        .eae_m_nf3:
-            t0 = s_pfx
-            t0 &= 6
-            if t0 ~= 0 then
-                goto .e4
-            end
-            t0 = s_pfx
-            t0 &= 8
-            if t0 == 0 then
-                goto .eae_no66
-            end
-            addr.near @t0, t_s_clwb_sp
-            mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 6 then
-                goto .eae_clf_go
-            end
-            addr.near @t0, t_s_clfo_sp
-            mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 7 then
-                goto .e4
-            end
-            goto .eae_clf_go
-        .eae_mod3:
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x8] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x8] = t0
-            if t0 == 1 then
-                goto .eae_m3_f3
-            end
-            t0 = mem64[stack + frame.f_x8]
-            if t0 == 2 then
-                goto .eae_m3_f2
-            end
-            t0 = s_pfx
-            t0 &= 8
-            if t0 == 0 then
-                goto .e4
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 6 then
-                goto .e4
-            end
-            addr.near @t0, t_s_tpause_sp
-            mem64[stack + frame.f_v27] = t0
-            a1 = 4
-            goto .eae_m3_go
-        .eae_m3_f2:
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 6 then
-                goto .e4
-            end
-            addr.near @t0, t_s_umwait_sp
-            mem64[stack + frame.f_v27] = t0
-            a1 = 4
-            goto .eae_m3_go
-        .eae_m3_f3:
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 5 then
-                goto .eae_incssp
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 6 then
-                goto .e4
-            end
-            addr.near @t0, t_s_umonitor_sp
-            mem64[stack + frame.f_v27] = t0
-            a0 = s_dc
-            invoke dec_asize
-            a0 := r0
-            a1 = a0
-            a1 >>= 3
-            goto .eae_m3_go
-        .eae_incssp:
-            addr.near @t0, t_s_incsspd_sp
-            mem64[stack + frame.f_v27] = t0
-            addr.near @t0, t_s_incsspq_sp
-            mem64[stack + frame.f_x8] = t0
-            a1 = 4
-            t0 = 8
-            mem64[stack + frame.f_x9] = t0
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                t0 = mem64[stack + frame.f_x8]
-                mem64[stack + frame.f_v27] = t0
-            end
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                t0 = mem64[stack + frame.f_x9]
-                a1 = t0
-            end
-        .eae_m3_go:
-            a0 = s_dc
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .eae_no66:
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 7 then
-                goto .eae_xs
-            end
-            addr.near @t0, t_s_clf_sp
-            mem64[stack + frame.f_v27] = t0
-        .eae_clf_go:
-            a0 = s_dc
-            a1 = 0
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .eae_xs:
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 0 then
-                goto .eae_mem
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 1 then
-                goto .eae_mem
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 4 then
-                goto .eae_mem
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 5 then
-                goto .eae_mem
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 6 then
-                goto .e4
-            end
-        .eae_mem:
-            a0 = s_dc
-            a1 = 0
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a4, t_0fae_names
-            addr.near @a5, t_0fae64_names
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a4 = a5
-            end
-            a0 = mem64[a4 + a1 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e3_sf:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            addr.near @a0, t_s_sfence
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e3_lf:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            addr.near @a0, t_s_lfence
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e3_mf:
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            addr.near @a0, t_s_mfence
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e4:
-            a4 = s_op
-            a4 &= 240
-            if a4 ~= 64 then
-                goto .e_jcc
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_cmov
-            invoke sys.out_cstr
-            a4 = s_op
-            a4 &= 15
-            addr.near @a5, t_cc_names
-            a0 = mem64[a5 + a4 * 8]
-            invoke sys.out_cstr
-            a0 = 32
-            invoke sys.out_push_byte
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_jcc:
-            if a4 ~= 128 then
-                goto .e_setcc
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .ej_1632
-            end
-            t0 = s_pfx
-            t0 &= 8
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            goto .ej32
-        .ej_1632:
-            if s_osz == 2 then
-                goto .ej16
-            end
-        .ej32:
-            a0 = s_dc
-            invoke dec_u32
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext32(a0)
-            goto .ej_em
-        .ej16:
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext16(a0)
-        .ej_em:
-            a0 = 106
-            invoke sys.out_push_byte
-            a4 = s_op
-            a4 &= 15
-            addr.near @a5, t_cc_names
-            a0 = mem64[a5 + a4 * 8]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_near_sp
-            invoke sys.out_cstr
-            a4 = mem64[s_dc + DC_PC]
-            a5 = mem64[s_dc + DC_POS]
-            a0 = a4
-            a0 += a5
-            a0 += s_v26
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 16 then
-                goto .ej_h
-            end
-            a0 &= 0xffff
-        .ej_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .e_setcc:
-            if a4 ~= 144 then
-                goto .e_mzx
-            end
-            a0 = s_dc
-            a1 = 1
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_set
-            invoke sys.out_cstr
-            a4 = s_op
-            a4 &= 15
-            addr.near @a5, t_cc_names
-            a0 = mem64[a5 + a4 * 8]
-            invoke sys.out_cstr
-            a0 = 32
-            invoke sys.out_push_byte
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_mzx:
-            match s_op
-            when 163, 171, 179, 187 then
-            else
-                goto .e_af
-            end
-        .e_btr_reg:
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_pfx
-            invoke fmt_pfx
-            a4 = s_op
-            a4 -= 163
-            a4 >>= 3
-            addr.near @a5, t_bt_names
-            a0 = mem64[a5 + a4 * 8]
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_osz
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_af:
-            match s_op
-            when 160 goto .e_push_fs
-            when 161 goto .e_pop_fs
-            when 168 goto .e_push_gs
-            when 169 goto .e_pop_gs
-            when 164, 165, 172, 173 goto .e_shd
-            when 176, 177, 192, 193 goto .e_cx_xadd
-            when 178 goto .e_lss
-            when 180 goto .e_lfs
-            when 181 goto .e_lgs
-            when 185 goto .e_ud1
-            when 255 goto .e_ud0
-            else
-                goto .e_af_real
-            end
-        .e_lss:
-            addr.near @t0, t_s_lss_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .e_r_m_2op
-        .e_lfs:
-            addr.near @t0, t_s_lfs_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .e_r_m_2op
-        .e_lgs:
-            addr.near @t0, t_s_lgs_sp
-            mem64[stack + frame.f_v27] = t0
-        .e_r_m_2op:
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            goto .e_r_rm_2op
-        .e_ud1:
-            addr.near @t0, t_s_ud1_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .e_r_rm_2op
-        .e_ud0:
-            addr.near @t0, t_s_ud0_sp
-            mem64[stack + frame.f_v27] = t0
-        .e_r_rm_2op:
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_osz
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_push_fs:
-            addr.near @a0, t_s_push_fs
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_pop_fs:
-            addr.near @a0, t_s_pop_fs
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_push_gs:
-            addr.near @a0, t_s_push_gs
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_pop_gs:
-            addr.near @a0, t_s_pop_gs
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_shd:
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_shld_sp
-            addr.near @a4, t_s_shrd_sp
-            if s_op >=s 172 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_osz
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .e_shd_cl
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            invoke sys.out_hex
-            goto .sec_ok
-        .e_shd_cl:
-            addr.near @a0, t_r_cl
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_cx_xadd:
-            s_v26 = 1
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                s_v26 = s_osz
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_cmpxchg_sp
-            addr.near @a4, t_s_xadd_sp
-            if s_op >=s 192 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_af_real:
-            if s_op ~= 175 then
-                goto .e_b8
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_imul_sp
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_b8:
-            if s_op ~= 184 then
-                goto .e_ba
-            end
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            if a4 ~= 1 then
-                goto .e_ba
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_popcnt_sp
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_ba:
-            if s_op ~= 186 then
-                goto .e_mzx_chk
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 1
-            a3 = 1
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 <s 4 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            a5 = mem64[stack + frame.f_stk1]
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a0
-            mem64[stack + frame.f_stk1] = a5
-            mem64[stack + frame.f_stk2] = a4
-            a0 = s_pfx
-            invoke fmt_pfx
-            a4 = mem64[stack + frame.f_stk2]
-            a4 -= 4
-            addr.near @t0, t_bt_names
-            mem64[stack + frame.f_x6] = t0
-            a0 = mem64[t0 + a4 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            a5 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a0
-            a0 = a5
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_hex
-            goto .sec_ok
-        .e_mzx_chk:
-            if s_op == 182 then
-                goto .emzx
-            end
-            if s_op == 183 then
-                goto .emzx
-            end
-            if s_op == 190 then
-                goto .emzx
-            end
-            if s_op ~= 191 then
-                goto .e_bsf
-            end
-        .emzx:
-            a4 = s_op
-            a4 &= 1
-            a1 = a4
-            a1 += 1
-            a0 = s_dc
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_movzx_sp
-            addr.near @a1, t_s_movsx_sp
-            if s_op >=s 190 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_bsf:
-            if s_op == 188 then
-                goto .ebsf
-            end
-            if s_op ~= 189 then
-                goto .e_bswap
-            end
-        .ebsf:
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            if a4 == 2 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            if a4 == 1 then
-                goto .ecnt
-            end
-            addr.near @a0, t_s_bsf_sp
-            addr.near @a1, t_s_bsr_sp
-            if s_op == 189 then
-                a0 = a1
-            end
-            goto .ebsf_go
-        .ecnt:
-            addr.near @a0, t_s_tzcnt_sp
-            addr.near @a1, t_s_lzcnt_sp
-            if s_op == 189 then
-                a0 = a1
-            end
-        .ebsf_go:
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_bswap:
-            if s_op ~= 199 then
-                goto .e_bswap_chk
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 == 192 then
-                goto .e_c7_reg
-            end
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 == 6 then
-                goto .e_c7_vm6
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 7 then
-                goto .e_c7_vm7
-            end
-            t0 = s_pfx
-            t0 &= 14
-            if t0 ~= 0 then
-                goto .e_simd
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 1 then
-                goto .e_c7_cx8
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 <s 3 then
-                goto .e_simd
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 >s 5 then
-                goto .e_simd
-            end
-            goto .e_c7_xsave
-        .e_c7_vm6:
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x8] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x8] = t0
-            addr.near @t0, t_s_vmxon_sp
-            mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_x8]
-            if t0 == 1 then
-                goto .e_c7_vm_go
-            end
-            t0 = mem64[stack + frame.f_x8]
-            if t0 ~= 0 then
-                goto .e_simd
-            end
-            addr.near @t0, t_s_vmclear_sp
-            mem64[stack + frame.f_v27] = t0
-            t0 = s_pfx
-            t0 &= 8
-            if t0 ~= 0 then
-                goto .e_c7_vm_go
-            end
-            addr.near @t0, t_s_vmptrld_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .e_c7_vm_go
-        .e_c7_vm7:
-            t0 = s_pfx
-            t0 &= 14
-            if t0 ~= 0 then
-                goto .e_simd
-            end
-            addr.near @t0, t_s_vmptrst_sp
-            mem64[stack + frame.f_v27] = t0
-        .e_c7_vm_go:
-            a0 = s_dc
-            a1 = 8
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_c7_xsave:
-            a0 = s_dc
-            a1 = 0
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a4, t_0fc7_names
-            addr.near @a5, t_0fc764_names
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a4 = a5
-            end
-            a0 = mem64[a4 + a1 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_c7_cx8:
-            a0 = s_dc
-            a1 = 8
-            a4 = 16
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a1 = a4
-            end
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_cx8b_sp
-            addr.near @a4, t_s_cx16b_sp
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_c7_reg:
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            t0 = s_pfx
-            t0 >>= 1
-            mem64[stack + frame.f_x8] = t0
-            t0 &= 3
-            mem64[stack + frame.f_x8] = t0
-            if t0 ~= 1 then
-                goto .e_c7_rr
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 6 then
-                goto .e_c7_senduipi
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 ~= 7 then
-                goto .e_simd
-            end
-            a0 = s_dc
-            a1 = 4
-            a4 = 8
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                a1 = a4
-            end
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_rdpid_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_c7_senduipi:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = 8
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_senduipi_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_c7_rr:
-            t0 = s_pfx
-            t0 &= 6
-            if t0 ~= 0 then
-                goto .e_simd
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 <s 6 then
-                goto .e_simd
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_rdrand_sp
-            addr.near @a4, t_s_rdseed_sp
-            if a1 == 7 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_bswap_chk:
-            if s_op <s 200 then
-                goto .e_simd
-            end
-            if s_op >s 207 then
-                goto .e_simd
-            end
-            addr.near @a0, t_s_bswap_sp
-            invoke sys.out_cstr
-            a4 = s_pfx
-            a4 >>= 8
-            a0 = s_osz
-            a1 = s_op
-            a1 &= 7
-            t0 = a4
-            t0 &= 1
-            if t0 == 0 then
-                goto .eb_nb
-            end
-            a1 |= 8
-        .eb_nb:
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
+                a2 = 1
+                a3 = 1
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 <s 4 then
+                    goto .unk
+                end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_b] = r0
+                a0 = s_pfx
+                invoke fmt_pfx
+                s_tmp -= 4
+                addr.near @a5, t_bt_names
+                a0 = mem64[a5 + s_tmp * 8]
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_b]
+                invoke sys.out_hex
+                goto .ok
+            when 0xbc, 0xbd then
+                a4 = s_pfx
+                a4 >>= 1
+                a4 &= 3
+                if a4 == 2 then
+                    goto .unk
+                end
+                if a4 == 1 then
+                    addr.near @a1, t_s_tzcnt_sp
+                    if s_op == 0xbd then
+                        addr.near @a1, t_s_lzcnt_sp
+                    end
+                else
+                    addr.near @a1, t_s_bsf_sp
+                    if s_op == 0xbd then
+                        addr.near @a1, t_s_bsr_sp
+                    end
+                end
+                a2 = s_osz
+                a2 <<= 8
+                a2 |= s_osz
+                a0 = s_dc
+                invoke emit_modrm_2op
+                goto .ret
+            when 0xc7 then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t1 = t0
+                t1 >>= 3
+                t1 &= 7
+                a3 = s_pfx
+                a3 >>= 1
+                a3 &= 3
+                t0 &= 192
+                if t0 == 192 then
+                    if a3 == 1 then
+                        if t1 == 6 then
+                            t0 = mem64[s_dc + DC_BITS]
+                            if t0 ~= 64 then
+                                goto .unk
+                            end
+                            a0 = s_dc
+                            addr.near @a1, t_s_senduipi_sp
+                            a2 = 8
+                            a3 = 0
+                            invoke emit_modrm_1op
+                            goto .ret
+                        end
+                        if t1 ~= 7 then
+                            goto .e_simd
+                        end
+                        a2 = 4
+                        t0 = mem64[s_dc + DC_BITS]
+                        if t0 == 64 then
+                            a2 = 8
+                        end
+                        a0 = s_dc
+                        addr.near @a1, t_s_rdpid_sp
+                        a3 = 0
+                        invoke emit_modrm_1op
+                        goto .ret
+                    end
+                    if a3 ~= 0 then
+                        goto .e_simd
+                    end
+                    if t1 <s 6 then
+                        goto .e_simd
+                    end
+                    addr.near @a1, t_s_rdrand_sp
+                    if t1 == 7 then
+                        addr.near @a1, t_s_rdseed_sp
+                    end
+                    a0 = s_dc
+                    a2 = s_osz
+                    a3 = 0
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                // Memory forms of 0F C7
+                if t1 == 6 then
+                    if a3 == 1 then
+                        addr.near @a1, t_s_vmxon_sp
+                    else
+                        if a3 ~= 0 then
+                            goto .e_simd
+                        end
+                        addr.near @a1, t_s_vmptrld_sp
+                        t0 = s_pfx
+                        t0 &= 8
+                        if t0 ~= 0 then
+                            addr.near @a1, t_s_vmclear_sp
+                        end
+                    end
+                    a0 = s_dc
+                    a2 = 8
+                    a3 = 1
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                if t1 == 7 then
+                    t0 = s_pfx
+                    t0 &= 14
+                    if t0 ~= 0 then
+                        goto .e_simd
+                    end
+                    a0 = s_dc
+                    addr.near @a1, t_s_vmptrst_sp
+                    a2 = 8
+                    a3 = 1
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                t0 = s_pfx
+                t0 &= 14
+                if t0 ~= 0 then
+                    goto .e_simd
+                end
+                if t1 == 1 then
+                    a2 = 8
+                    addr.near @a1, t_s_cx8b_sp
+                    t0 = s_pfx
+                    t0 &= 0x800
+                    if t0 ~= 0 then
+                        a2 = 16
+                        addr.near @a1, t_s_cx16b_sp
+                    end
+                    a0 = s_dc
+                    a3 = 3              // show_sz | fmt_pfx
+                    invoke emit_modrm_1op
+                    goto .ret
+                end
+                addr.near @a4, t_0fc7_names
+                t0 = s_pfx
+                t0 &= 0x800
+                if t0 ~= 0 then
+                    addr.near @a4, t_0fc764_names
+                end
+                a1 = mem64[a4 + t1 * 8]
+                if a1 == 0 then
+                    goto .e_simd
+                end
+                a0 = s_dc
+                a2 = 0
+                a3 = 0
+                invoke emit_modrm_1op
+                goto .ret
+            end
+
         .e_simd:
-            s_v26 = 0
+            s_tmp = 0
             t0 = s_pfx
             t0 &= 8
-            if t0 == 0 then
-                goto .es_p1
+            if t0 ~= 0 then
+                s_tmp = 1
             end
-            s_v26 = 1
-        .es_p1:
             t0 = s_pfx
             t0 &= 2
-            if t0 == 0 then
-                goto .es_p2
+            if t0 ~= 0 then
+                s_tmp = 2
             end
-            s_v26 = 2
-        .es_p2:
             t0 = s_pfx
             t0 &= 4
-            if t0 == 0 then
-                goto .es_m
+            if t0 ~= 0 then
+                s_tmp = 3
             end
-            s_v26 = 3
-        .es_m:
-            if s_op == 56 then
+            if s_op == 0x38 then
                 goto .es_m23
             end
-            if s_op == 58 then
+            if s_op == 0x3a then
                 goto .es_m23
             end
             a0 = s_dc
             a1 = 1
-            a2 = s_v26
+            a2 = s_tmp
             a3 = s_op
             a4 = 0
             invoke x86_simd.disasm_simd_op
-            a0 := r0
-            if a0 ~= 0 then
-                goto .sec_ok
+            if r0 ~= 0 then
+                goto .ok
             end
-            goto .sec_unk
+            goto .unk
         .es_m23:
             a0 = s_dc
             invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
+            if r1 == 0 then
+                goto .unk
             end
-            a3 = a0
+            a3 = r0
             a1 = 2
-            a4 = 3
-            if s_op == 58 then
-                a1 = a4
+            if s_op == 0x3a then
+                a1 = 3
             end
             a0 = s_dc
-            a2 = s_v26
+            a2 = s_tmp
             a4 = 0
             invoke x86_simd.disasm_simd_op
-            a0 := r0
-            if a0 ~= 0 then
-                goto .sec_ok
+            if r0 ~= 0 then
+                goto .ok
             end
-            goto .sec_unk
-        .sec_unk:
+        .unk:
             r0 = 0
-            goto .sec_ret
-        .sec_ok:
+            goto .ret
+        .ok:
             r0 = 1
-        .sec_ret:
+        .ret:
         end
         ret
     end
@@ -4171,1060 +3081,457 @@ disasm_1byte_lo:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_v26 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_v23: u64, f_v25: u64, f_v27: u64, f_x6: u64, f_x7: u64, f_x8: u64, f_x9: u64, f_x10: u64, f_x11: u64, f_x12: u64, f_stk0: u64, f_stk1: u64, f_stk2: u64, f_stk3: u64), align 16
+        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_osz64: u64, f_a: u64, f_b: u64), align 16
             s_dc = a0
             s_op = a1
             s_osz = a2
-            mem64[stack + frame.f_v23] = a3
+            mem64[stack + frame.f_osz64] = a3
             s_pfx = mem64[s_dc + DC_PFX]
-            if s_op >=s 64 then
-                goto .not_alu1
-            end
-            a4 = s_op
-            a4 &= 7
-            if a4 >s 5 then
-                goto .not_alu1
-            end
-            s_v26 = s_op
-            s_v26 >>= 3
-            s_v26 &= 7
-            t0 = s_op
-            t0 &= 7
-            mem64[stack + frame.f_v27] = t0
-            if t0 >=s 4 then
-                goto .alu_acc
-            end
-            a1 = 1
-            t0 = mem64[stack + frame.f_v27]
-            t0 &= 1
-            if t0 ~= 0 then
-                a1 = s_osz
-            end
-            mem64[stack + frame.f_stk0] = a1
-            a0 = s_dc
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            a4 = mem64[stack + frame.f_stk0]
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            mem64[stack + frame.f_stk2] = a4
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a5, t_alu_names
-            a0 = mem64[a5 + s_v26 * 8]
-            invoke sys.out_cstr
-            s_v26 = mem64[stack + frame.f_stk2]
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_v27]
-            if t0 >=s 2 then
-                goto .al_r_rm
-            end
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .al_r_rm:
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            a0 = a2
-            invoke sys.out_cstr
-            goto .sec_ok
-        .alu_acc:
-            t0 = mem64[stack + frame.f_v27]
-            if t0 >=s 6 then
-                goto .not_alu1
-            end
-            a4 = 1
-            t0 = mem64[stack + frame.f_v27]
-            if t0 == 5 then
-                a4 = s_osz
-            end
-            a5 = 4
-            if a4 == 8 then
-            else
-                a5 = a4
+
+            // Table-driven zero-operand & ModRM 2-operand opcodes
+            addr.near @a3, t_zop_1byte_lo
+            invoke disasm_zop_tbl
+            if r0 ~= 2 then
+                goto .ret
             end
             a0 = s_dc
-            a1 = a5
-            mem64[stack + frame.f_stk0] = a4
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            if a1 == 0 then
-                goto .sec_unk
+            a1 = s_op
+            a2 = s_osz
+            addr.near @a3, t_m2_1byte_lo
+            invoke disasm_m2_tbl
+            if r0 ~= 2 then
+                goto .ret
             end
-            mem64[stack + frame.f_v27] = a0
-            addr.near @a5, t_alu_names
-            a0 = mem64[a5 + s_v26 * 8]
-            s_v26 = a4
-            invoke sys.out_cstr
-            a0 = s_v26
-            a1 = 0
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            if s_v26 ~= 8 then
-                goto .aa_u
-            end
-            t0 = mem64[stack + frame.f_v27]
-            a0 = sext32(t0)
-            invoke sys.out_shex
-            goto .sec_ok
-        .aa_u:
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_alu1:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .not_40
-            end
+
+            // 0x00..0x3F: ALU (add/or/adc/sbb/and/sub/xor/cmp)
             if s_op <s 64 then
-                goto .not_40
-            end
-            if s_op >s 79 then
-                goto .not_40
-            end
-            t0 = s_pfx
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_inc_sp
-            addr.near @a1, t_s_dec_sp
-            if s_op >=s 72 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_op
-            a1 &= 7
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_40:
-            if s_op <s 80 then
-                goto .not_50
-            end
-            if s_op >s 95 then
-                goto .not_50
-            end
-            t0 = s_pfx
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_push_sp
-            addr.near @a1, t_s_pop_sp
-            if s_op >=s 88 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            a4 = s_pfx
-            a4 >>= 8
-            a1 = s_op
-            a1 &= 7
-            t0 = a4
-            t0 &= 1
-            if t0 == 0 then
-                goto .p5_nb
-            end
-            a1 |= 8
-        .p5_nb:
-            t0 = mem64[stack + frame.f_v23]
-            a0 = t0
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_50:
-            if s_op == 96 then
-                goto .do_pusha
-            end
-            if s_op == 97 then
-                goto .do_popa
-            end
-            if s_op == 98 then
-                goto .do_bound
-            end
-            if s_op ~= 99 then
-                goto .not_63
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .do_arpl
-            end
-            a0 = s_dc
-            a1 = 4
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a1
-            mem64[stack + frame.f_v27] = a2
-            addr.near @a0, t_s_movsxd_sp
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_pusha:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_pusha
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 16 then
-                goto .dpa_16
-            end
-            addr.near @a4, t_s_pushaw
-            if s_osz == 2 then
-                a0 = a4
-            end
-            goto .dpa_em
-        .dpa_16:
-            addr.near @a4, t_s_pushad
-            if s_osz == 4 then
-                a0 = a4
-            end
-        .dpa_em:
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_popa:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_popa
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 16 then
-                goto .dpo_16
-            end
-            addr.near @a4, t_s_popaw
-            if s_osz == 2 then
-                a0 = a4
-            end
-            goto .dpa_em
-        .dpo_16:
-            addr.near @a4, t_s_popad
-            if s_osz == 4 then
-                a0 = a4
-            end
-            goto .dpa_em
-        .do_bound:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_bound_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_osz
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_arpl:
-            a0 = s_dc
-            a1 = 2
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_arpl_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = 2
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_63:
-            if s_op == 105 then
-                goto .do_69
-            end
-            if s_op ~= 107 then
-                goto .not_69
-            end
-        .do_69:
-            s_v26 = 1
-            if s_op == 107 then
-                goto .im_w
-            end
-            s_v26 = 4
-            if s_osz == 8 then
-            else
-                s_v26 = s_osz
-            end
-        .im_w:
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = s_v26
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v27] = a1
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_dc
-            a1 = s_v26
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a0
-            mem64[stack + frame.f_stk2] = a4
-            addr.near @a0, t_s_imul_sp
-            invoke sys.out_cstr
-            a0 = s_osz
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk2]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            if s_v26 ~= 1 then
-                goto .im_s4
-            end
-            a0 = sext8(a0)
-            goto .im_sh
-        .im_s4:
-            a0 = sext32(a0)
-        .im_sh:
-            invoke sys.out_shex
-            goto .sec_ok
-        .not_69:
-            if s_op <s 108 then
-                goto .not_6c
-            end
-            if s_op >s 111 then
-                goto .not_6c
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            if s_op ~= 108 then
-                goto .n6c
-            end
-            addr.near @a0, t_s_insb
-            invoke sys.out_cstr
-            goto .sec_ok
-        .n6c:
-            if s_op ~= 109 then
-                goto .n6d
-            end
-            addr.near @a0, t_s_insw
-            addr.near @a1, t_s_insd
-            if s_osz == 2 then
-            else
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
-        .n6d:
-            if s_op ~= 110 then
-                goto .n6e
-            end
-            addr.near @a0, t_s_outsb
-            invoke sys.out_cstr
-            goto .sec_ok
-        .n6e:
-            addr.near @a0, t_s_outsw
-            addr.near @a1, t_s_outsd
-            if s_osz == 2 then
-            else
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_6c:
-            a4 = s_op
-            a4 &= 240
-            if a4 ~= 112 then
-                goto .not_70
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext8(a0)
-            a0 = 106
-            invoke sys.out_push_byte
-            a4 = s_op
-            a4 &= 15
-            addr.near @a5, t_cc_names
-            a0 = mem64[a5 + a4 * 8]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_short_sp
-            invoke sys.out_cstr
-            a4 = mem64[s_dc + DC_PC]
-            a5 = mem64[s_dc + DC_POS]
-            a0 = a4
-            a0 += a5
-            a0 += s_v26
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 16 then
-                goto .j7_h
-            end
-            a0 &= 0xffff
-        .j7_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_70:
-            if s_op == 128 then
-                goto .do_80
-            end
-            if s_op == 129 then
-                goto .do_80
-            end
-            if s_op == 130 then
-                goto .do_82
-            end
-            if s_op ~= 131 then
-                goto .not_80
-            end
-            goto .do_80
-        .do_82:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-        .do_80:
-            s_v26 = 1
-            if s_op == 128 then
-                goto .d80_b
-            end
-            if s_op == 130 then
-                goto .d80_b
-            end
-            s_v26 = s_osz
-        .d80_b:
-            t0 = 1
-            mem64[stack + frame.f_v27] = t0
-            if s_op ~= 129 then
-                goto .d80_m
-            end
-            t0 = 4
-            mem64[stack + frame.f_v27] = t0
-            if s_v26 == 8 then
-                t0 = mem64[stack + frame.f_v27]
-                mem64[stack + frame.f_v27] = t0
-            else
-                mem64[stack + frame.f_v27] = s_v26
-            end
-        .d80_m:
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            t0 = mem64[stack + frame.f_v27]
-            a3 = t0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_dc
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            a5 = mem64[stack + frame.f_stk1]
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a0
-            mem64[stack + frame.f_stk1] = a5
-            mem64[stack + frame.f_stk2] = a4
-            a0 = s_pfx
-            invoke fmt_pfx
-            a4 = mem64[stack + frame.f_stk2]
-            a4 &= 7
-            addr.near @t0, t_alu_names
-            mem64[stack + frame.f_x6] = t0
-            a0 = mem64[t0 + a4 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            a5 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a0
-            a0 = a5
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            if s_op ~= 131 then
-                goto .d80_u
-            end
-            a0 = sext8(a0)
-            invoke sys.out_shex
-            goto .sec_ok
-        .d80_u:
-            if s_v26 ~= 8 then
-                goto .d80_h
-            end
-            a0 = sext32(a0)
-            invoke sys.out_shex
-            goto .sec_ok
-        .d80_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_80:
-            if s_op == 132 then
-                goto .do_84
-            end
-            if s_op == 133 then
-                goto .do_84
-            end
-            if s_op <s 136 then
-                goto .not_88
-            end
-            if s_op <=s 139 then
-                goto .do_88
-            end
-            if s_op == 140 then
-                goto .do_8c
-            end
-            if s_op == 141 then
-                goto .do_8d
-            end
-            if s_op == 142 then
-                goto .do_8e
-            end
-            goto .not_88
-        .do_84:
-            s_v26 = 1
+                t0 = s_op
+                t0 &= 7
+                if t0 <=s 5 then
+                    s_tmp = s_op
+                    s_tmp >>= 3
+                    s_tmp &= 7
+                    if t0 <s 4 then
+                        a4 = 1
+                        t1 = s_op
+                        t1 &= 1
+                        if t1 ~= 0 then
+                            a4 = s_osz
+                        end
+                        a2 = a4
+                        a2 <<= 8
+                        a2 |= a4
+                        a2 |= M2F_PFX
+                        if t0 <s 2 then
+                            a2 |= M2F_DIR_RM_R
+                        end
+                        addr.near @a5, t_alu_names
+                        a1 = mem64[a5 + s_tmp * 8]
+                        a0 = s_dc
+                        invoke emit_modrm_2op
+                        goto .ret
+                    end
+                    // ALU acc, imm8/imm16/imm32
+                    a4 = 1
+                    if t0 == 5 then
+                        a4 = s_osz
+                    end
+                    a1 = 4
+                    if a4 ~= 8 then
+                        a1 = a4
+                    end
+                    mem64[stack + frame.f_a] = a4
+                    a0 = s_dc
+                    invoke dec_imm_n
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    mem64[stack + frame.f_b] = r0
+                    addr.near @a5, t_alu_names
+                    a0 = mem64[a5 + s_tmp * 8]
+                    invoke sys.out_cstr
+                    s_tmp = mem64[stack + frame.f_a]
+                    a0 = s_tmp
+                    a1 = 0
+                    a2 = s_pfx
+                    invoke emit_gp_reg
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.f_b]
+                    if s_tmp == 8 then
+                        a0 = sext32(a0)
+                        invoke sys.out_shex
+                    else
+                        invoke sys.out_hex
+                    end
+                    goto .ok
+                end
+                // 0x06/07/0E/16/17/1E/1F: push/pop sreg (not 64-bit, no lock)
+                if s_op <=s 31 then
+                    t0 = s_pfx
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        goto .unk
+                    end
+                    t0 = mem64[s_dc + DC_BITS]
+                    if t0 == 64 then
+                        goto .unk
+                    end
+                    if s_op == 15 then
+                        goto .unk
+                    end
+                    s_tmp = s_op
+                    s_tmp >>= 3
+                    addr.near @a0, t_s_push_sp
+                    t0 = s_op
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        addr.near @a0, t_s_pop_sp
+                    end
+                    invoke sys.out_cstr
+                    addr.near @a4, t_sreg_names
+                    a0 = mem64[a4 + s_tmp * 8]
+                    invoke sys.out_cstr
+                    goto .ok
+                end
+                goto .pass
+            end
+
+            // 0x40..0x4F: inc/dec r (not 64-bit)
+            if s_op <=s 79 then
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    goto .pass
+                end
+                t0 = s_pfx
+                t0 &= 1
+                if t0 ~= 0 then
+                    goto .unk
+                end
+                addr.near @a0, t_s_inc_sp
+                if s_op >=s 72 then
+                    addr.near @a0, t_s_dec_sp
+                end
+                invoke sys.out_cstr
+                a0 = s_osz
+                a1 = s_op
+                a1 &= 7
+                a2 = 0
+                invoke emit_gp_reg
+                goto .ok
+            end
+
+            // 0x50..0x5F: push/pop r
+            if s_op <=s 95 then
+                t0 = s_pfx
+                t0 &= 1
+                if t0 ~= 0 then
+                    goto .unk
+                end
+                addr.near @a0, t_s_push_sp
+                if s_op >=s 88 then
+                    addr.near @a0, t_s_pop_sp
+                end
+                invoke sys.out_cstr
+                a1 = s_op
+                a1 &= 7
+                t0 = s_pfx
+                t0 &= 0x100
+                if t0 ~= 0 then
+                    a1 |= 8
+                end
+                a0 = mem64[stack + frame.f_osz64]
+                a2 = s_pfx
+                invoke emit_gp_reg
+                goto .ok
+            end
+
+            // 0x70..0x7F: jcc short rel8
             t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                s_v26 = s_osz
+            t0 &= 240
+            if t0 == 112 then
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = sext8(r0)
+                a0 = 106
+                invoke sys.out_push_byte
+                a4 = s_op
+                a4 &= 15
+                addr.near @a5, t_cc_names
+                a0 = mem64[a5 + a4 * 8]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_short_sp
+                invoke sys.out_cstr
+                a0 = s_dc
+                a1 = s_tmp
+                invoke emit_rel_target
+                goto .ok
             end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
+
+            match s_op
+            when 0x63 then
+                // movsxd (64-bit) / arpl (16/32-bit)
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    a2 = s_osz
+                    a2 <<= 8
+                    a2 |= 4
+                    a2 |= M2F_SHOW_SZ
+                    a0 = s_dc
+                    addr.near @a1, t_s_movsxd_sp
+                else
+                    a0 = s_dc
+                    addr.near @a1, t_s_arpl_sp
+                    movi @a2, 0x10202   // rm=2, reg=2, M2F_DIR_RM_R
+                end
+                invoke emit_modrm_2op
+                goto .ret
+            when 0x68 then
+                a1 = 4
+                if s_osz == 2 then
+                    a1 = 2
+                end
+                a0 = s_dc
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                addr.near @a0, t_s_push_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_hex
+                goto .ok
+            when 0x6a then
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = sext8(r0)
+                addr.near @a0, t_s_push_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_shex
+                goto .ok
+            when 0x69, 0x6b then
+                s_tmp = 1
+                if s_op == 0x69 then
+                    s_tmp = 4
+                    if s_osz ~= 8 then
+                        s_tmp = s_osz
+                    end
+                end
+                a0 = s_dc
+                a1 = s_osz
+                a2 = 0
+                a3 = s_tmp
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = a1
+                mem64[stack + frame.f_b] = a2
+                a0 = s_dc
+                a1 = s_tmp
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_osz64] = r0
+                addr.near @a0, t_s_imul_sp
+                invoke sys.out_cstr
+                a0 = s_osz
+                a1 = mem64[stack + frame.f_a]
+                a2 = s_pfx
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_b]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_osz64]
+                if s_tmp == 1 then
+                    a0 = sext8(a0)
+                else
+                    a0 = sext32(a0)
+                end
+                invoke sys.out_shex
+                goto .ok
+            when 0x80, 0x81, 0x82, 0x83 then
+                if s_op == 0x82 then
+                    t0 = mem64[s_dc + DC_BITS]
+                    if t0 == 64 then
+                        goto .unk
+                    end
+                end
+                s_tmp = 1
+                if s_op == 0x81 then
+                    s_tmp = s_osz
+                else
+                    if s_op == 0x83 then
+                        s_tmp = s_osz
+                    end
+                end
+                a3 = 1
+                if s_op == 0x81 then
+                    a3 = 4
+                    if s_tmp ~= 8 then
+                        a3 = s_tmp
+                    end
+                end
+                mem64[stack + frame.f_osz64] = a3
+                a0 = s_dc
+                a1 = s_tmp
+                a2 = 1
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = a1
+                mem64[stack + frame.f_b] = a2
+                a0 = s_dc
+                a1 = mem64[stack + frame.f_osz64]
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_osz64] = r0
+                a0 = s_pfx
+                invoke fmt_pfx
+                a4 = mem64[stack + frame.f_a]
+                a4 &= 7
+                addr.near @a5, t_alu_names
+                a0 = mem64[a5 + a4 * 8]
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_b]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_osz64]
+                if s_op == 0x83 then
+                    a0 = sext8(a0)
+                    invoke sys.out_shex
+                else
+                    if s_tmp == 8 then
+                        a0 = sext32(a0)
+                        invoke sys.out_shex
+                    else
+                        invoke sys.out_hex
+                    end
+                end
+                goto .ok
+            when 0x8c then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t0 &= 192
+                a1 = 2
+                a2 = 1
+                if t0 == 192 then
+                    a1 = s_osz
+                    a2 = 0
+                end
+                a0 = s_dc
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 >=s 6 then
+                    goto .unk
+                end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                addr.near @a0, t_s_mov_sp
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                addr.near @a4, t_sreg_names
+                a0 = mem64[a4 + s_tmp * 8]
+                invoke sys.out_cstr
+                goto .ok
+            when 0x8e then
+                a1 = 2
+                t0 = s_pfx
+                t0 &= 0x800
+                if t0 ~= 0 then
+                    a4 = mem64[s_dc + DC_POS]
+                    a5 = mem64[s_dc + DC_LEN]
+                    if a4 >=s a5 then
+                        goto .unk
+                    end
+                    t0 = mem64[s_dc + DC_CODE]
+                    t0 = mem8[t0 + a4]
+                    t0 &= 192
+                    if t0 == 192 then
+                        a1 = 8
+                    end
+                end
+                a0 = s_dc
+                a2 = 1
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 >=s 6 then
+                    goto .unk
+                end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                addr.near @a0, t_s_mov_sp
+                invoke sys.out_cstr
+                addr.near @a4, t_sreg_names
+                a0 = mem64[a4 + s_tmp * 8]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            when 0x8f then
+                a0 = s_dc
+                a1 = mem64[stack + frame.f_osz64]
+                a2 = 1
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 ~= 0 then
+                    goto .unk
+                end
+                s_tmp = a2
+                addr.near @a0, t_s_pop_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_cstr
+                goto .ok
             end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_test_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_88:
-            s_v26 = 1
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                s_v26 = s_osz
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_mov_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            if s_op >=s 138 then
-                goto .m8a
-            end
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .m8a:
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            a0 = a2
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_8c:
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            a1 = 2
-            a2 = 1
-            t0 = mem64[stack + frame.f_x6]
-            if t0:32 ~= 192 then
-                goto .d8c_dec
-            end
-            a1 = s_osz
-            a2 = 0
-        .d8c_dec:
-            a0 = s_dc
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 >=s 6 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_mov_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            addr.near @a3, t_sreg_names
-            a0 = mem64[a3 + a1 * 8]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_8e:
-            a1 = 2
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 == 0 then
-                goto .d8e_sz
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 ~= 192 then
-                goto .d8e_sz
-            end
-            a1 = 8
-        .d8e_sz:
-            a0 = s_dc
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 >=s 6 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_mov_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a3, t_sreg_names
-            a0 = mem64[a3 + a1 * 8]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_8d:
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a0, t_s_lea_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_osz
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_88:
-            if s_op >s 31 then
-                goto .chk_68_6a
-            end
-            a4 = s_op
-            a4 &= 7
-            if a4 <s 6 then
-                goto .chk_68_6a
-            end
-            t0 = s_pfx
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            if s_op == 15 then
-                goto .sec_unk
-            end
-            a5 = s_op
-            a5 >>= 3
-            addr.near @a0, t_s_push_sp
-            addr.near @t0, t_s_pop_sp
-            mem64[stack + frame.f_x6] = t0
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                t0 = mem64[stack + frame.f_x6]
-                a0 = t0
-            end
-            mem64[stack + frame.f_stk0] = a5
-            invoke sys.out_cstr
-            a5 = mem64[stack + frame.f_stk0]
-            addr.near @t0, t_sreg_names
-            mem64[stack + frame.f_x6] = t0
-            a0 = mem64[t0 + a5 * 8]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .chk_68_6a:
-            if s_op == 39 then
-                goto .do_daa
-            end
-            if s_op == 47 then
-                goto .do_das
-            end
-            if s_op == 55 then
-                goto .do_aaa
-            end
-            if s_op == 63 then
-                goto .do_aas
-            end
-            if s_op == 106 then
-                goto .do_6a
-            end
-            if s_op ~= 104 then
-                goto .chk_86_8f
-            end
-            goto .do_68_go
-        .do_daa:
-            addr.near @a0, t_s_daa
-            goto .do_leg16_z
-        .do_das:
-            addr.near @a0, t_s_das
-            goto .do_leg16_z
-        .do_aaa:
-            addr.near @a0, t_s_aaa
-            goto .do_leg16_z
-        .do_aas:
-            addr.near @a0, t_s_aas
-        .do_leg16_z:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_68_go:
-            a1 = 4
-            a4 = 2
-            if s_osz == 2 then
-                a1 = a4
-            end
-            a0 = s_dc
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_push_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .do_6a:
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext8(a0)
-            addr.near @a0, t_s_push_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_shex
-            goto .sec_ok
-        .chk_86_8f:
-            if s_op == 134 then
-                goto .do_86
-            end
-            if s_op ~= 135 then
-                goto .chk_8f
-            end
-        .do_86:
-            s_v26 = 1
-            if s_op == 135 then
-                s_v26 = s_osz
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_xchg_sp
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a1
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .chk_8f:
-            if s_op ~= 143 then
-                goto .chk_90_97
-            end
-            a0 = s_dc
-            t0 = mem64[stack + frame.f_v23]
-            a1 = t0
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 ~= 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_pop_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .chk_90_97:
+        .pass:
             r0 = 2
-            goto .sec_ret
-        .sec_unk:
+            goto .ret
+        .unk:
             r0 = 0
-            goto .sec_ret
-        .sec_ok:
+            goto .ret
+        .ok:
             r0 = 1
-        .sec_ret:
+        .ret:
         end
         ret
     end
@@ -5234,1589 +3541,804 @@ disasm_1byte_hi:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
-        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_v26 @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_v23: u64, f_v25: u64, f_v27: u64, f_x6: u64, f_x7: u64, f_x8: u64, f_x9: u64, f_x10: u64, f_x11: u64, f_x12: u64, f_stk0: u64, f_stk1: u64), align 16
+        let s_dc @ abi.s0, s_op @ abi.s1, s_osz @ abi.s2, s_pfx @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_osz64: u64, f_a: u64, f_b: u64), align 16
             s_dc = a0
             s_op = a1
             s_osz = a2
-            mem64[stack + frame.f_v23] = a3
+            mem64[stack + frame.f_osz64] = a3
             s_pfx = mem64[s_dc + DC_PFX]
-            if s_op <s 144 then
-                goto .n90
-            end
-            if s_op >s 151 then
-                goto .n90
-            end
-            if s_op ~= 144 then
-                goto .do_xchg_90
-            end
-            t0 = s_pfx
-            t0 &= 0x100
-            if t0 ~= 0 then
-                goto .do_xchg_90
-            end
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            addr.near @a0, t_s_nop
-            addr.near @a1, t_s_pause
-            if a4 == 1 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_xchg_90:
-            addr.near @a0, t_s_xchg_sp
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = s_osz
-            a1 = s_op
-            a1 &= 7
-            t0 = s_pfx
-            t0 &= 0x100
-            if t0 == 0 then
-                goto .x90_nb
-            end
-            a1 |= 8
-        .x90_nb:
-            a2 = 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .n90:
-            if s_op ~= 152 then
-                goto .n98
-            end
-            addr.near @a0, t_s_cbw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_cwde
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_cdqe
-            goto .out_cstr_ok
-        .n98:
-            if s_op ~= 153 then
-                goto .n99
-            end
-            addr.near @a0, t_s_cwd
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_cdq
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_cqo
-            goto .out_cstr_ok
-        .n99:
-            if s_op ~= 156 then
-                goto .n9c
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 16 then
-                goto .n9c_16
-            end
-            addr.near @a0, t_s_pushfw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_pushf
-            goto .out_cstr_ok
-        .n9c_16:
-            addr.near @a0, t_s_pushfd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_pushf
-            goto .out_cstr_ok
-        .n9c:
-            if s_op ~= 157 then
-                goto .n9d
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 16 then
-                goto .n9d_16
-            end
-            addr.near @a0, t_s_popfw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_popf
-            goto .out_cstr_ok
-        .n9d_16:
-            addr.near @a0, t_s_popfd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_popf
-            goto .out_cstr_ok
-        .n9d:
-            if s_op ~= 158 then
-                goto .n9e
-            end
-            addr.near @a0, t_s_sahf
-            goto .out_cstr_ok
-        .n9e:
-            if s_op ~= 159 then
-                goto .n9f
-            end
-            addr.near @a0, t_s_lahf
-        .out_cstr_ok:
-            invoke sys.out_cstr
-            goto .sec_ok
-        .n9f:
-            if s_op ~= 154 then
-                goto .n9a
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            goto .do_far_ptr
-        .n9a:
-            if s_op <s 160 then
-                goto .na4_chk
-            end
-            if s_op >s 163 then
-                goto .na4_chk
-            end
-            a0 = s_dc
-            invoke dec_asize
-            a0 := r0
-            a1 = a0
-            a1 >>= 3
-            a0 = s_dc
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v25] = a0
-            s_v26 = 1
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                s_v26 = s_osz
-            end
-            addr.near @a0, t_s_mov_sp
-            addr.near @a4, t_s_movabs_sp
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            t0 = s_op
-            t0 &= 2
-            if t0 ~= 0 then
-                goto .moffs_st
-            end
-            a0 = s_v26
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = s_pfx
-            a1 = mem64[stack + frame.f_v25]
-            invoke emit_moffs_mem
-            goto .sec_ok
-        .moffs_st:
-            a0 = s_pfx
-            a1 = mem64[stack + frame.f_v25]
-            invoke emit_moffs_mem
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = s_v26
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .na4_chk:
-            if s_op ~= 164 then
-                goto .na4
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_movsb
-            invoke sys.out_cstr
-            goto .sec_ok
-        .na4:
-            if s_op ~= 165 then
-                goto .na5
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_movsw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_movsd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_movsq
-            goto .out_cstr_ok
-        .na5:
-            if s_op ~= 166 then
-                goto .na6
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_cmpsb
-            goto .out_cstr_ok
-        .na6:
-            if s_op ~= 167 then
-                goto .na7
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_cmpsw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_cmpsd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_cmpsq
-            goto .out_cstr_ok
-        .na7:
-            if s_op == 168 then
-                goto .do_a8
-            end
-            if s_op ~= 169 then
-                goto .na9
-            end
-        .do_a8:
-            s_v26 = 1
-            if s_op == 169 then
-                s_v26 = s_osz
-            end
-            t0 = 4
-            mem64[stack + frame.f_v27] = t0
-            if s_v26 == 8 then
-                t0 = mem64[stack + frame.f_v27]
-                mem64[stack + frame.f_v27] = t0
-            else
-                mem64[stack + frame.f_v27] = s_v26
-            end
-            a0 = s_dc
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v25] = a0
-            addr.near @a0, t_s_test_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v25]
-            a0 = t0
-            invoke sys.out_hex
-            goto .sec_ok
-        .na9:
-            if s_op ~= 170 then
-                goto .naa
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_stosb
-            invoke sys.out_cstr
-            goto .sec_ok
-        .naa:
-            if s_op ~= 171 then
-                goto .nab
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_stosw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_stosd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_stosq
-            goto .out_cstr_ok
-        .nab:
-            if s_op ~= 172 then
-                goto .nac
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_lodsb
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nac:
-            if s_op ~= 173 then
-                goto .nad
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_lodsw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_lodsd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_lodsq
-            goto .out_cstr_ok
-        .nad:
-            if s_op ~= 174 then
-                goto .nae
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_scasb
-            goto .out_cstr_ok
-        .nae:
-            if s_op ~= 175 then
-                goto .naf
-            end
-            a0 = s_pfx
-            invoke fmt_pfx
-            addr.near @a0, t_s_scasw
-            if s_osz == 2 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_scasd
-            if s_osz == 4 then
-                goto .out_cstr_ok
-            end
-            addr.near @a0, t_s_scasq
-            goto .out_cstr_ok
-        .naf:
-            if s_op ~= 194 then
-                goto .nc2
-            end
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_ret_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .nc2:
-            if s_op ~= 195 then
-                goto .nc3
-            end
-            addr.near @a0, t_s_ret
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nc3:
-            if s_op == 196 then
-                goto .do_les
-            end
-            if s_op == 197 then
-                goto .do_lds
-            end
-            if s_op == 212 then
-                goto .do_aam_d
-            end
-            if s_op == 213 then
-                goto .do_aad_d
-            end
-            if s_op == 214 then
-                goto .do_salc_d
-            end
-            if s_op == 215 then
-                goto .do_xlat_d
-            end
-            goto .nc3_c8
-        .do_les:
-            addr.near @t0, t_s_les_sp
-            mem64[stack + frame.f_v27] = t0
-            goto .do_lseg16
-        .do_lds:
-            addr.near @t0, t_s_lds_sp
-            mem64[stack + frame.f_v27] = t0
-        .do_lseg16:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 &= 192
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = s_osz
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_osz
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_aam_d:
-            addr.near @t0, t_s_aam
-            mem64[stack + frame.f_v27] = t0
-            goto .do_aamd_go
-        .do_aad_d:
-            addr.near @t0, t_s_aad
-            mem64[stack + frame.f_v27] = t0
-        .do_aamd_go:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_cstr
-            if s_v26 == 10 then
-                goto .sec_ok
-            end
-            a0 = 32
-            invoke sys.out_push_byte
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .do_salc_d:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_salc
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_xlat_d:
-            addr.near @a0, t_s_xlatb
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nc3_c8:
-            if s_op ~= 200 then
-                goto .nc8
-            end
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v27] = a0
-            addr.near @a0, t_s_enter_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_hex
-            goto .sec_ok
-        .nc8:
-            if s_op ~= 201 then
-                goto .nc9
-            end
-            addr.near @a0, t_s_leave
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nc9:
-            if s_op ~= 202 then
-                goto .nca
-            end
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_retf_sp
-            addr.near @a1, t_s_retfq_sp
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .nca:
-            if s_op ~= 203 then
-                goto .ncb
-            end
-            addr.near @a0, t_s_retf
-            addr.near @a1, t_s_retfq
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ncb:
-            if s_op ~= 204 then
-                goto .ncc
-            end
-            addr.near @a0, t_s_int3
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ncc:
-            if s_op ~= 206 then
-                goto .nce
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_into
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nce:
-            if s_op ~= 207 then
-                goto .ncf
-            end
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                goto .ncf_q
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 16 then
-                goto .ncf_16
-            end
-            if s_osz ~= 2 then
-                goto .ncf_def
-            end
-            addr.near @a0, t_s_iretw
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ncf_16:
-            if s_osz ~= 4 then
-                goto .ncf_def
-            end
-            addr.near @a0, t_s_iretd
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ncf_q:
-            addr.near @a0, t_s_iretq
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ncf_def:
-            addr.near @a0, t_s_iret
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ncf:
-            if s_op ~= 241 then
-                goto .nf1
-            end
-            addr.near @a0, t_s_icebp
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nf1:
-            if s_op ~= 244 then
-                goto .nf4
-            end
-            addr.near @a0, t_s_hlt
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nf4:
-            if s_op ~= 245 then
-                goto .nf5
-            end
-            addr.near @a0, t_s_cmc
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nf5:
-            if s_op == 246 then
-                goto .do_f6
-            end
-            if s_op ~= 247 then
-                goto .nf7
-            end
-        .do_f6:
-            s_v26 = 1
-            if s_op == 247 then
-                s_v26 = s_osz
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            t0 = 0
-            mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 >s 1 then
-                goto .f6_ni
-            end
-            t0 = 4
-            mem64[stack + frame.f_v27] = t0
-            if s_v26 == 8 then
-                t0 = mem64[stack + frame.f_v27]
-                mem64[stack + frame.f_v27] = t0
-            else
-                mem64[stack + frame.f_v27] = s_v26
-            end
-        .f6_ni:
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            t0 = mem64[stack + frame.f_v27]
-            a3 = t0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 >s 1 then
-                goto .f6_unary
-            end
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_dc
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v25] = a0
-            mem64[stack + frame.f_stk0] = a4
-            addr.near @a0, t_s_test_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v25]
-            a0 = t0
-            invoke sys.out_hex
-            goto .sec_ok
-        .f6_unary:
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            if a1 <=s 3 then
-                goto .f6_lk
-            end
-            t0 = s_pfx
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .f6_lk_bad
-            end
-            goto .f6_nl
-        .f6_lk_bad:
-            goto .sec_unk
-        .f6_lk:
-            a0 = s_pfx
-            invoke fmt_pfx
-        .f6_nl:
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a4, t_g3_names
-            a0 = mem64[a4 + a1 * 8]
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nf7:
-            if s_op ~= 248 then
-                goto .nf8
-            end
-            addr.near @a0, t_s_clc
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nf8:
-            if s_op ~= 249 then
-                goto .nf9
-            end
-            addr.near @a0, t_s_stc
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nf9:
-            if s_op ~= 250 then
-                goto .nfa
-            end
-            addr.near @a0, t_s_cli
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nfa:
-            if s_op ~= 251 then
-                goto .nfb
-            end
-            addr.near @a0, t_s_sti
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nfb:
-            if s_op ~= 252 then
-                goto .nfc
-            end
-            addr.near @a0, t_s_cld
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nfc:
-            if s_op ~= 253 then
-                goto .nfd
-            end
-            addr.near @a0, t_s_std
-            invoke sys.out_cstr
-            goto .sec_ok
-        .nfd:
-            if s_op <s 176 then
-                goto .not_b0
-            end
-            if s_op >s 191 then
-                goto .not_b0
-            end
-            t0 = s_pfx
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            s_v26 = 1
-            if s_op >=s 184 then
-                s_v26 = s_osz
-            end
-            a0 = s_dc
-            a1 = s_v26
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v27] = a0
-            addr.near @a0, t_s_mov_sp
-            invoke sys.out_cstr
-            a4 = s_pfx
-            a4 >>= 8
-            a1 = s_op
-            a1 &= 7
-            t0 = a4
-            t0 &= 1
-            if t0 == 0 then
-                goto .mb_nb
-            end
-            a1 |= 8
-        .mb_nb:
-            a0 = s_v26
-            a2 = s_pfx
-            a2 >>= 5
-            a2 &= 1
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_b0:
-            if s_op == 192 then
-                goto .do_sh
-            end
-            if s_op == 193 then
-                goto .do_sh
-            end
-            if s_op <s 208 then
-                goto .not_sh
-            end
-            if s_op >s 211 then
-                goto .not_sh
-            end
-        .do_sh:
-            t0 = s_pfx
-            t0 &= 1
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            s_v26 = 1
-            t0 = s_op
-            t0 &= 1
-            if t0 ~= 0 then
-                s_v26 = s_osz
-            end
-            a3 = 0
-            a3 = 0
-            if s_op <=s 193 then
-                a3 = 1
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 == 6 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            addr.near @a4, t_sh_names
-            a0 = mem64[a4 + a1 * 8]
-            invoke sys.out_cstr
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            a0 = a2
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            if s_op <=s 193 then
-                goto .dsh_ib
-            end
-            if s_op <=s 209 then
-                goto .dsh_1
-            end
-            addr.near @a0, t_s_cl
-            invoke sys.out_cstr
-            goto .sec_ok
-        .dsh_1:
-            a0 = 49
-            invoke sys.out_push_byte
-            goto .sec_ok
-        .dsh_ib:
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_sh:
-            if s_op == 155 then
-                goto .do_x87
-            end
-            if s_op <s 216 then
-                goto .not_x87
-            end
-            if s_op >s 223 then
-                goto .not_x87
-            end
+
+            // Table-driven zero-operand opcodes
+            addr.near @a3, t_zop_1byte_hi
+            invoke disasm_zop_tbl
+            if r0 ~= 2 then
+                goto .ret
+            end
+
+            // 0x90..0x97: nop/pause or xchg ax, r
+            if s_op >=s 0x90 then
+                if s_op <=s 0x97 then
+                    if s_op == 0x90 then
+                        t0 = s_pfx
+                        t0 &= 0x100
+                        if t0 == 0 then
+                            a4 = s_pfx
+                            a4 >>= 1
+                            a4 &= 3
+                            addr.near @a0, t_s_nop
+                            if a4 == 1 then
+                                addr.near @a0, t_s_pause
+                            end
+                            invoke sys.out_cstr
+                            goto .ok
+                        end
+                    end
+                    addr.near @a0, t_s_xchg_sp
+                    invoke sys.out_cstr
+                    a0 = s_osz
+                    a1 = 0
+                    a2 = 0
+                    invoke emit_gp_reg
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a1 = s_op
+                    a1 &= 7
+                    t0 = s_pfx
+                    t0 &= 0x100
+                    if t0 ~= 0 then
+                        a1 |= 8
+                    end
+                    a0 = s_osz
+                    a2 = 0x20
+                    invoke emit_gp_reg
+                    goto .ok
+                end
+            end
+
+            // 0xB0..0xBF: mov r, imm
+            if s_op >=s 0xb0 then
+                if s_op <=s 0xbf then
+                    t0 = s_pfx
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        goto .unk
+                    end
+                    s_tmp = 1
+                    if s_op >=s 0xb8 then
+                        s_tmp = s_osz
+                    end
+                    a0 = s_dc
+                    a1 = s_tmp
+                    invoke dec_imm_n
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    mem64[stack + frame.f_a] = r0
+                    addr.near @a0, t_s_mov_sp
+                    invoke sys.out_cstr
+                    a1 = s_op
+                    a1 &= 7
+                    t0 = s_pfx
+                    t0 &= 0x100
+                    if t0 ~= 0 then
+                        a1 |= 8
+                    end
+                    a0 = s_tmp
+                    a2 = s_pfx
+                    invoke emit_gp_reg
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.f_a]
+                    invoke sys.out_hex
+                    goto .ok
+                end
+            end
+
+            // 0xD8..0xDF (and 0x9B): x87
+            if s_op >=s 0xd8 then
+                if s_op <=s 0xdf then
+                    goto .do_x87
+                end
+            end
+
+            match s_op
+            when 0x9b goto .do_x87
+            when 0x9a, 0xea then
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    goto .unk
+                end
+                a0 = s_dc
+                a1 = s_osz
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                a0 = s_dc
+                invoke dec_u16
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = r0
+                addr.near @a0, t_s_jmp_sp
+                if s_op == 0x9a then
+                    addr.near @a0, t_s_call_sp
+                end
+                invoke sys.out_cstr
+                a4 = mem64[s_dc + DC_BITS]
+                a4 >>= 3
+                if s_osz ~= a4 then
+                    addr.near @a0, t_sz_w
+                    if s_osz == 4 then
+                        addr.near @a0, t_sz_d
+                    end
+                    invoke sys.out_cstr
+                end
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_hex
+                a0 = 58
+                invoke sys.out_push_byte
+                a0 = s_tmp
+                invoke sys.out_hex
+                goto .ok
+            when 0xa0, 0xa1, 0xa2, 0xa3 then
+                a0 = s_dc
+                invoke dec_asize
+                a1 = r0
+                a1 >>= 3
+                a0 = s_dc
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = r0
+                s_tmp = 1
+                t0 = s_op
+                t0 &= 1
+                if t0 ~= 0 then
+                    s_tmp = s_osz
+                end
+                addr.near @a0, t_s_mov_sp
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    addr.near @a0, t_s_movabs_sp
+                end
+                invoke sys.out_cstr
+                t0 = s_op
+                t0 &= 2
+                if t0 == 0 then
+                    a0 = s_tmp
+                    a1 = 0
+                    a2 = 0
+                    invoke emit_gp_reg
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = s_pfx
+                    a1 = mem64[stack + frame.f_a]
+                    invoke emit_moffs_mem
+                else
+                    a0 = s_pfx
+                    a1 = mem64[stack + frame.f_a]
+                    invoke emit_moffs_mem
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = s_tmp
+                    a1 = 0
+                    a2 = 0
+                    invoke emit_gp_reg
+                end
+                goto .ok
+            when 0xa8, 0xa9 then
+                s_tmp = 1
+                if s_op == 0xa9 then
+                    s_tmp = s_osz
+                end
+                a1 = 4
+                if s_tmp ~= 8 then
+                    a1 = s_tmp
+                end
+                a0 = s_dc
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = r0
+                addr.near @a0, t_s_test_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                a1 = 0
+                a2 = 0
+                invoke emit_gp_reg
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_hex
+                goto .ok
+            when 0xc0, 0xc1, 0xd0, 0xd1, 0xd2, 0xd3 then
+                t0 = s_pfx
+                t0 &= 1
+                if t0 ~= 0 then
+                    goto .unk
+                end
+                s_tmp = 1
+                t0 = s_op
+                t0 &= 1
+                if t0 ~= 0 then
+                    s_tmp = s_osz
+                end
+                a3 = 0
+                if s_op <=s 0xc1 then
+                    a3 = 1
+                end
+                a0 = s_dc
+                a1 = s_tmp
+                a2 = 1
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 == 6 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = a2
+                addr.near @a4, t_sh_names
+                a0 = mem64[a4 + a1 * 8]
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                if s_op <=s 0xc1 then
+                    a0 = s_dc
+                    invoke dec_u8
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    a0 := r0
+                    invoke sys.out_hex
+                else
+                    if s_op <=s 0xd1 then
+                        a0 = 49
+                        invoke sys.out_push_byte
+                    else
+                        addr.near @a0, t_s_cl
+                        invoke sys.out_cstr
+                    end
+                end
+                goto .ok
+            when 0xc2, 0xca then
+                a0 = s_dc
+                invoke dec_u16
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                if s_op == 0xc2 then
+                    addr.near @a0, t_s_ret_sp
+                else
+                    addr.near @a0, t_s_retf_sp
+                    t0 = s_pfx
+                    t0 &= 0x800
+                    if t0 ~= 0 then
+                        addr.near @a0, t_s_retfq_sp
+                    end
+                end
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_hex
+                goto .ok
+            when 0xc4, 0xc5 then
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    goto .unk
+                end
+                addr.near @a1, t_s_les_sp
+                if s_op == 0xc5 then
+                    addr.near @a1, t_s_lds_sp
+                end
+                a2 = s_osz
+                a2 <<= 8
+                a2 |= s_osz
+                a2 |= M2F_MEM_ONLY
+                a0 = s_dc
+                invoke emit_modrm_2op
+                goto .ret
+            when 0xc6, 0xc7 then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                if t0 == 248 then
+                    a4 += 1
+                    mem64[s_dc + DC_POS] = a4
+                    if s_op == 0xc6 then
+                        a0 = s_dc
+                        invoke dec_u8
+                        if r1 == 0 then
+                            goto .unk
+                        end
+                        s_tmp = r0
+                        addr.near @a0, t_s_xabort_sp
+                        invoke sys.out_cstr
+                        a0 = s_tmp
+                        invoke sys.out_hex
+                        goto .ok
+                    end
+                    a0 = s_dc
+                    if s_osz == 2 then
+                        invoke dec_u16
+                        if r1 == 0 then
+                            goto .unk
+                        end
+                        s_tmp = sext16(r0)
+                    else
+                        invoke dec_u32
+                        if r1 == 0 then
+                            goto .unk
+                        end
+                        s_tmp = sext32(r0)
+                    end
+                    addr.near @a0, t_s_xbegin_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[s_dc + DC_PC]
+                    t0 = mem64[s_dc + DC_POS]
+                    a0 += t0
+                    a0 += s_tmp
+                    if s_osz == 2 then
+                        a0 &= 0xffff
+                    end
+                    invoke sys.out_hex
+                    goto .ok
+                end
+                s_tmp = 1
+                if s_op == 0xc7 then
+                    s_tmp = s_osz
+                end
+                a3 = 4
+                if s_tmp ~= 8 then
+                    a3 = s_tmp
+                end
+                mem64[stack + frame.f_b] = a3
+                a0 = s_dc
+                a1 = s_tmp
+                a2 = 1
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 ~= 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = a2
+                a0 = s_dc
+                a1 = mem64[stack + frame.f_b]
+                invoke dec_imm_n
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_b] = r0
+                addr.near @a0, t_s_mov_sp
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_b]
+                if s_tmp == 8 then
+                    a0 = sext32(a0)
+                    invoke sys.out_shex
+                else
+                    invoke sys.out_hex
+                end
+                goto .ok
+            when 0xc8 then
+                a0 = s_dc
+                invoke dec_u16
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.f_a] = r0
+                addr.near @a0, t_s_enter_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_hex
+                addr.near @a0, t_s_cm
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_hex
+                goto .ok
+            when 0xcd then
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                addr.near @a0, t_s_int_sp
+                invoke sys.out_cstr
+                a0 = s_tmp
+                invoke sys.out_hex
+                goto .ok
+            when 0xd4, 0xd5 then
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    goto .unk
+                end
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = r0
+                addr.near @a0, t_s_aam
+                if s_op == 0xd5 then
+                    addr.near @a0, t_s_aad
+                end
+                invoke sys.out_cstr
+                if s_tmp ~= 10 then
+                    a0 = 32
+                    invoke sys.out_push_byte
+                    a0 = s_tmp
+                    invoke sys.out_hex
+                end
+                goto .ok
+            when 0xe0, 0xe1, 0xe2, 0xe3 then
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = sext8(r0)
+                if s_op == 0xe3 then
+                    a0 = s_dc
+                    invoke dec_asize
+                    t0 = r0
+                    addr.near @a0, t_s_jcxz_sp
+                    if t0 == 32 then
+                        addr.near @a0, t_s_jecxz_sp
+                    else
+                        if t0 ~= 16 then
+                            addr.near @a0, t_s_jrcxz_sp
+                        end
+                    end
+                else
+                    addr.near @a0, t_s_loopne_sp
+                    if s_op == 0xe1 then
+                        addr.near @a0, t_s_loope_sp
+                    else
+                        if s_op == 0xe2 then
+                            addr.near @a0, t_s_loop_sp
+                        end
+                    end
+                end
+                invoke sys.out_cstr
+                a0 = s_dc
+                a1 = s_tmp
+                invoke emit_rel_target
+                goto .ok
+            when 0xe4, 0xe5, 0xe6, 0xe7, 0xec, 0xed, 0xee, 0xef then
+                a4 = 1
+                t0 = s_op
+                t0 &= 1
+                if t0 ~= 0 then
+                    a4 = s_osz
+                    if a4 == 8 then
+                        a4 = 4
+                    end
+                end
+                mem64[stack + frame.f_a] = a4
+                if s_op <=s 0xe7 then
+                    a0 = s_dc
+                    invoke dec_u8
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    s_tmp = r0
+                    if s_op <=s 0xe5 then
+                        addr.near @a0, t_s_in_sp
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.f_a]
+                        a1 = 0
+                        a2 = 0
+                        invoke emit_gp_reg
+                        addr.near @a0, t_s_cm
+                        invoke sys.out_cstr
+                        a0 = s_tmp
+                        invoke sys.out_hex
+                    else
+                        addr.near @a0, t_s_out_sp
+                        invoke sys.out_cstr
+                        a0 = s_tmp
+                        invoke sys.out_hex
+                        addr.near @a0, t_s_cm
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.f_a]
+                        a1 = 0
+                        a2 = 0
+                        invoke emit_gp_reg
+                    end
+                else
+                    if s_op <=s 0xed then
+                        addr.near @a0, t_s_in_sp
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.f_a]
+                        a1 = 0
+                        a2 = 0
+                        invoke emit_gp_reg
+                        addr.near @a0, t_s_cm_dx
+                        invoke sys.out_cstr
+                    else
+                        addr.near @a0, t_s_out_dx
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.f_a]
+                        a1 = 0
+                        a2 = 0
+                        invoke emit_gp_reg
+                    end
+                end
+                goto .ok
+            when 0xe8, 0xe9 then
+                t0 = mem64[s_dc + DC_BITS]
+                if t0 == 64 then
+                    t0 = s_pfx
+                    t0 &= 8
+                    if t0 ~= 0 then
+                        goto .unk
+                    end
+                    goto .e8_32
+                end
+                if s_osz == 2 then
+                    a0 = s_dc
+                    invoke dec_u16
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    s_tmp = sext16(r0)
+                    goto .e8_em
+                end
+            .e8_32:
+                a0 = s_dc
+                invoke dec_u32
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = sext32(r0)
+            .e8_em:
+                addr.near @a0, t_s_call_sp
+                if s_op == 0xe9 then
+                    addr.near @a0, t_s_jmpn_sp
+                end
+                invoke sys.out_cstr
+                a0 = s_dc
+                a1 = s_tmp
+                invoke emit_rel_target
+                goto .ok
+            when 0xeb then
+                a0 = s_dc
+                invoke dec_u8
+                if r1 == 0 then
+                    goto .unk
+                end
+                s_tmp = sext8(r0)
+                addr.near @a0, t_s_jmps_sp
+                invoke sys.out_cstr
+                a0 = s_dc
+                a1 = s_tmp
+                invoke emit_rel_target
+                goto .ok
+            when 0xf6, 0xf7 then
+                s_tmp = 1
+                if s_op == 0xf7 then
+                    s_tmp = s_osz
+                end
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t0 >>= 3
+                t0 &= 7
+                a3 = 0
+                if t0 <=s 1 then
+                    a3 = 4
+                    if s_tmp ~= 8 then
+                        a3 = s_tmp
+                    end
+                end
+                mem64[stack + frame.f_b] = a3
+                a0 = s_dc
+                a1 = s_tmp
+                a2 = 1
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                mem64[stack + frame.f_a] = a2
+                if a1 <=s 1 then
+                    a0 = s_dc
+                    a1 = mem64[stack + frame.f_b]
+                    invoke dec_imm_n
+                    if r1 == 0 then
+                        goto .unk
+                    end
+                    s_tmp = r0
+                    addr.near @a0, t_s_test_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.f_a]
+                    invoke sys.out_cstr
+                    addr.near @a0, t_s_cm
+                    invoke sys.out_cstr
+                    a0 = s_tmp
+                    invoke sys.out_hex
+                    goto .ok
+                end
+                s_tmp = a1
+                if s_tmp <=s 3 then
+                    a0 = s_pfx
+                    invoke fmt_pfx
+                else
+                    t0 = s_pfx
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        goto .unk
+                    end
+                end
+                addr.near @a4, t_g3_names
+                a0 = mem64[a4 + s_tmp * 8]
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            when 0xfe then
+                a0 = s_dc
+                a1 = 1
+                a2 = 1
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                if a1 >u 1 then
+                    goto .unk
+                end
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                a0 = s_pfx
+                invoke fmt_pfx
+                addr.near @a0, t_s_inc_sp
+                if s_tmp == 1 then
+                    addr.near @a0, t_s_dec_sp
+                end
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            when 0xff then
+                a4 = mem64[s_dc + DC_POS]
+                a5 = mem64[s_dc + DC_LEN]
+                if a4 >=s a5 then
+                    goto .unk
+                end
+                t0 = mem64[s_dc + DC_CODE]
+                t0 = mem8[t0 + a4]
+                t1 = t0
+                t1 >>= 3
+                t1 &= 7
+                if t1 == 3 then
+                    goto .ff_far
+                end
+                if t1 == 5 then
+                    goto .ff_far
+                end
+                a1 = mem64[stack + frame.f_osz64]
+                if t1 <=u 1 then
+                    a1 = s_osz
+                end
+                a0 = s_dc
+                a2 = 1
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                s_tmp = a1
+                mem64[stack + frame.f_a] = a2
+                if s_tmp <=u 1 then
+                    a0 = s_pfx
+                    invoke fmt_pfx
+                end
+                match s_tmp
+                when 0 then
+                    addr.near @a0, t_s_inc_sp
+                when 1 then
+                    addr.near @a0, t_s_dec_sp
+                when 2 then
+                    addr.near @a0, t_s_call_sp
+                when 4 then
+                    addr.near @a0, t_s_jmp_sp
+                when 6 then
+                    addr.near @a0, t_s_push_sp
+                else
+                    goto .unk
+                end
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            .ff_far:
+                t0 &= 192
+                if t0 == 192 then
+                    goto .unk
+                end
+                a0 = s_dc
+                a1 = 0
+                a2 = 0
+                a3 = 0
+                invoke decode_modrm_str
+                if r0 == 0 then
+                    goto .unk
+                end
+                a1 &= 7
+                mem64[stack + frame.f_a] = a2
+                addr.near @a0, t_s_call_far
+                if a1 == 5 then
+                    addr.near @a0, t_s_jmp_far
+                end
+                invoke sys.out_cstr
+                if s_osz == 8 then
+                    addr.near @a0, t_sz_q
+                    invoke sys.out_cstr
+                else
+                    t0 = mem64[s_dc + DC_BITS]
+                    if t0 == 16 then
+                        if s_osz == 4 then
+                            addr.near @a0, t_sz_f
+                            invoke sys.out_cstr
+                        end
+                    else
+                        if s_osz == 2 then
+                            addr.near @a0, t_sz_d
+                            invoke sys.out_cstr
+                        end
+                    end
+                end
+                a0 = mem64[stack + frame.f_a]
+                invoke sys.out_cstr
+                goto .ok
+            end
+            goto .unk
+
         .do_x87:
             a0 = s_dc
             a1 = s_op
             invoke x86_x87.disasm_x87
-            a0 := r0
-            if a0 ~= 0 then
-                goto .sec_ok
+            if r0 ~= 0 then
+                goto .ok
             end
-            goto .sec_unk
-        .not_x87:
-            if s_op == 198 then
-                goto .do_c6
-            end
-            if s_op ~= 199 then
-                goto .not_c6
-            end
-        .do_c6:
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            if t0:32 ~= 248 then
-                goto .do_c6_mov
-            end
-            a4 += 1
-            mem64[s_dc + DC_POS] = a4
-            if s_op == 199 then
-                goto .do_xbegin_d
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_xabort_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .do_xbegin_d:
-            if s_osz == 2 then
-                goto .dxb_16
-            end
-            a0 = s_dc
-            invoke dec_u32
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext32(a0)
-            goto .dxb_out
-        .dxb_16:
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext16(a0)
-        .dxb_out:
-            addr.near @a0, t_s_xbegin_sp
-            invoke sys.out_cstr
-            a4 = mem64[s_dc + DC_PC]
-            a5 = mem64[s_dc + DC_POS]
-            a0 = a4
-            a0 += a5
-            a0 += s_v26
-            if s_osz ~= 2 then
-                goto .dxb_h
-            end
-            a0 &= 0xffff
-        .dxb_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .do_c6_mov:
-            s_v26 = 1
-            if s_op == 199 then
-                s_v26 = s_osz
-            end
-            t0 = 4
-            mem64[stack + frame.f_v27] = t0
-            if s_v26 == 8 then
-                t0 = mem64[stack + frame.f_v27]
-                mem64[stack + frame.f_v27] = t0
-            else
-                mem64[stack + frame.f_v27] = s_v26
-            end
-            a0 = s_dc
-            a1 = s_v26
-            a2 = 1
-            t0 = mem64[stack + frame.f_v27]
-            a3 = t0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 ~= 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a2
-            a0 = s_dc
-            t0 = mem64[stack + frame.f_v27]
-            a1 = t0
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            a4 = mem64[stack + frame.f_stk0]
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a0
-            mem64[stack + frame.f_stk1] = a4
-            addr.near @a0, t_s_mov_sp
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            a4 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a0
-            a0 = a4
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            if s_v26 ~= 8 then
-                goto .dc6_u
-            end
-            a0 = sext32(a0)
-            invoke sys.out_shex
-            goto .sec_ok
-        .dc6_u:
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_c6:
-            if s_op ~= 205 then
-                goto .not_cd
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_int_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_cd:
-            if s_op == 228 then
-                goto .do_in_imm
-            end
-            if s_op == 229 then
-                goto .do_in_imm
-            end
-            if s_op == 230 then
-                goto .do_out_imm
-            end
-            if s_op == 231 then
-                goto .do_out_imm
-            end
-            if s_op == 236 then
-                goto .do_in_dx
-            end
-            if s_op == 237 then
-                goto .do_in_dx
-            end
-            if s_op == 238 then
-                goto .do_out_dx
-            end
-            if s_op ~= 239 then
-                goto .not_inout
-            end
-        .do_out_dx:
-            addr.near @a0, t_s_out_dx
-            invoke sys.out_cstr
-            goto .io_ax_name
-        .do_in_dx:
-            addr.near @a0, t_s_in_sp
-            invoke sys.out_cstr
-            a0 = 1
-            if s_op ~= 237 then
-                goto .ind_ax
-            end
-            a0 = s_osz
-            if a0 ~= 8 then
-                goto .ind_ax
-            end
-            a0 = 4
-        .ind_ax:
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm_dx
-            invoke sys.out_cstr
-            goto .sec_ok
-        .do_in_imm:
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_in_sp
-            invoke sys.out_cstr
-            a0 = 1
-            if s_op ~= 229 then
-                goto .ini_ax
-            end
-            a0 = s_osz
-            if a0 ~= 8 then
-                goto .ini_ax
-            end
-            a0 = 4
-        .ini_ax:
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .do_out_imm:
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            addr.near @a0, t_s_out_sp
-            invoke sys.out_cstr
-            a0 = s_v26
-            invoke sys.out_hex
-            addr.near @a0, t_s_cm
-            invoke sys.out_cstr
-        .io_ax_name:
-            a0 = 1
-            t0 = s_op
-            t0 &= 1
-            if t0 == 0 then
-                goto .io_ax_p
-            end
-            a0 = s_osz
-            if a0 ~= 8 then
-                goto .io_ax_p
-            end
-            a0 = 4
-        .io_ax_p:
-            a1 = 0
-            a2 = 0
-            invoke gp_name
-            a0 := r0
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_inout:
-            if s_op <s 224 then
-                goto .not_lp_dis
-            end
-            if s_op >s 227 then
-                goto .not_lp_dis
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext8(a0)
-            if s_op == 227 then
-                goto .dis_jcxz
-            end
-            addr.near @a0, t_s_loopne_sp
-            if s_op == 224 then
-                goto .dis_lp_out
-            end
-            addr.near @a0, t_s_loope_sp
-            if s_op == 225 then
-                goto .dis_lp_out
-            end
-            addr.near @a0, t_s_loop_sp
-            goto .dis_lp_out
-        .dis_jcxz:
-            a0 = s_dc
-            invoke dec_asize
-            a0 := r0
-            addr.near @a4, t_s_jcxz_sp
-            if a0 == 16 then
-                goto .dis_jcxz_s
-            end
-            addr.near @a4, t_s_jecxz_sp
-            if a0 == 32 then
-                goto .dis_jcxz_s
-            end
-            addr.near @a4, t_s_jrcxz_sp
-        .dis_jcxz_s:
-            a0 = a4
-        .dis_lp_out:
-            invoke sys.out_cstr
-            a4 = mem64[s_dc + DC_PC]
-            a5 = mem64[s_dc + DC_POS]
-            a0 = a4
-            a0 += a5
-            a0 += s_v26
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 16 then
-                goto .dis_lp_h
-            end
-            a0 &= 0xffff
-        .dis_lp_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_lp_dis:
-            if s_op ~= 234 then
-                goto .chk_e8_e9
-            end
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 64 then
-                goto .sec_unk
-            end
-        .do_far_ptr:
-            a0 = s_dc
-            a1 = s_osz
-            invoke dec_imm_n
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = a0
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_v27] = a0
-            addr.near @a0, t_s_jmp_sp
-            addr.near @a1, t_s_call_sp
-            if s_op == 154 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            t0 = mem64[s_dc + DC_BITS]
-            a4 = t0
-            a4 >>= 3
-            if s_osz == a4 then
-                goto .fp_no_sz
-            end
-            addr.near @a0, t_sz_w
-            addr.near @a1, t_sz_d
-            if s_osz == 4 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-        .fp_no_sz:
-            t0 = mem64[stack + frame.f_v27]
-            a0 = t0
-            invoke sys.out_hex
-            a0 = 58
-            invoke sys.out_push_byte
-            a0 = s_v26
-            invoke sys.out_hex
-            goto .sec_ok
-        .chk_e8_e9:
-            if s_op == 232 then
-                goto .do_e8
-            end
-            if s_op == 233 then
-                goto .do_e8
-            end
-            if s_op ~= 235 then
-                goto .not_e8
-            end
-            a0 = s_dc
-            invoke dec_u8
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext8(a0)
-            addr.near @a0, t_s_jmps_sp
-            invoke sys.out_cstr
-            a4 = mem64[s_dc + DC_PC]
-            a5 = mem64[s_dc + DC_POS]
-            a0 = a4
-            a0 += a5
-            a0 += s_v26
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 16 then
-                goto .jeb_h
-            end
-            a0 &= 0xffff
-        .jeb_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .do_e8:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 64 then
-                goto .de8_1632
-            end
-            t0 = s_pfx
-            t0 &= 8
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            goto .de8_32
-        .de8_1632:
-            if s_osz == 2 then
-                goto .de8_16
-            end
-        .de8_32:
-            a0 = s_dc
-            invoke dec_u32
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext32(a0)
-            goto .de8_em
-        .de8_16:
-            a0 = s_dc
-            invoke dec_u16
-            a0 := r0
-            a1 := r1
-            if a1 == 0 then
-                goto .sec_unk
-            end
-            s_v26 = sext16(a0)
-        .de8_em:
-            addr.near @a0, t_s_call_sp
-            addr.near @a1, t_s_jmpn_sp
-            if s_op == 233 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            a4 = mem64[s_dc + DC_PC]
-            a5 = mem64[s_dc + DC_POS]
-            a0 = a4
-            a0 += a5
-            a0 += s_v26
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 ~= 16 then
-                goto .de8_h
-            end
-            a0 &= 0xffff
-        .de8_h:
-            invoke sys.out_hex
-            goto .sec_ok
-        .not_e8:
-            if s_op ~= 254 then
-                goto .not_fe
-            end
-            a0 = s_dc
-            a1 = 1
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 >u 1 then
-                goto .sec_unk
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_pfx
-            invoke fmt_pfx
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_inc_sp
-            addr.near @a4, t_s_dec_sp
-            if a1 == 1 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .not_fe:
-            if s_op ~= 255 then
-                goto .sec_unk
-            end
-            a4 = mem64[s_dc + DC_POS]
-            a5 = mem64[s_dc + DC_LEN]
-            if a4 >=s a5 then
-                goto .sec_unk
-            end
-            t0 = mem64[s_dc + DC_CODE]
-            t0 = mem8[t0 + a4]
-            mem64[stack + frame.f_x6] = t0
-            t0:32 >>= 3
-            mem64[stack + frame.f_x7] = t0
-            t0:32 &= 7
-            mem64[stack + frame.f_x7] = t0
-            if t0:32 == 3 then
-                goto .ff_far
-            end
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 == 5 then
-                goto .ff_far
-            end
-            t0 = mem64[stack + frame.f_v23]
-            a1 = t0
-            t0 = mem64[stack + frame.f_x7]
-            if t0:32 <=u 1 then
-                a1 = s_osz
-            end
-            a0 = s_dc
-            a2 = 1
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            if a1 >u 1 then
-                goto .ff_nlock
-            end
-            mem64[stack + frame.f_stk0] = a1
-            mem64[stack + frame.f_stk1] = a2
-            a0 = s_pfx
-            invoke fmt_pfx
-            a1 = mem64[stack + frame.f_stk0]
-            a2 = mem64[stack + frame.f_stk1]
-        .ff_nlock:
-            addr.near @a0, t_s_inc_sp
-            if a1 == 0 then
-                goto .ff_em
-            end
-            addr.near @a0, t_s_dec_sp
-            if a1 == 1 then
-                goto .ff_em
-            end
-            addr.near @a0, t_s_call_sp
-            if a1 == 2 then
-                goto .ff_em
-            end
-            addr.near @a0, t_s_jmp_sp
-            if a1 == 4 then
-                goto .ff_em
-            end
-            addr.near @a0, t_s_push_sp
-            if a1 ~= 6 then
-                goto .sec_unk
-            end
-        .ff_em:
-            mem64[stack + frame.f_stk0] = a2
-            invoke sys.out_cstr
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .ff_far:
-            t0 = mem64[stack + frame.f_x6]
-            t0:32 &= 192
-            mem64[stack + frame.f_x8] = t0
-            if t0:32 == 192 then
-                goto .sec_unk
-            end
-            a0 = s_dc
-            a1 = 0
-            a2 = 0
-            a3 = 0
-            invoke decode_modrm_str
-            a0 := r0
-            if a0 == 0 then
-                goto .sec_unk
-            end
-            a1 &= 7
-            mem64[stack + frame.f_stk0] = a2
-            addr.near @a0, t_s_call_far
-            addr.near @a4, t_s_jmp_far
-            if a1 == 5 then
-                a0 = a4
-            end
-            invoke sys.out_cstr
-            if s_osz ~= 8 then
-                goto .fff_n8
-            end
-            addr.near @a0, t_sz_q
-            invoke sys.out_cstr
-            goto .fff_mem
-        .fff_n8:
-            t0 = mem64[s_dc + DC_BITS]
-            if t0 == 16 then
-                goto .fff_16
-            end
-            if s_osz ~= 2 then
-                goto .fff_mem
-            end
-            addr.near @a0, t_sz_d
-            invoke sys.out_cstr
-            goto .fff_mem
-        .fff_16:
-            if s_osz ~= 4 then
-                goto .fff_mem
-            end
-            addr.near @a0, t_sz_f
-            invoke sys.out_cstr
-        .fff_mem:
-            a0 = mem64[stack + frame.f_stk0]
-            invoke sys.out_cstr
-            goto .sec_ok
-        .sec_unk:
+        .unk:
             r0 = 0
-            goto .sec_ret
-        .sec_ok:
+            goto .ret
+        .ok:
             r0 = 1
-        .sec_ret:
+        .ret:
         end
         ret
     end
@@ -7753,3 +5275,125 @@ t_rm16_names: qword t_rm0,t_rm1,t_rm2,t_rm3,t_rm4,t_rm5,t_rm6,t_rm7
 t_cc_names: qword t_c0,t_c1,t_c2,t_c3,t_c4,t_c5,t_c6,t_c7,t_c8,t_c9,t_c10,t_c11,t_c12,t_c13,t_c14,t_c15
 t_alu_names: qword t_al0,t_al1,t_al2,t_al3,t_al4,t_al5,t_al6,t_al7
 t_sh_names: qword t_sh0,t_sh1,t_sh2,t_sh3,t_sh4,t_sh5,t_sh6,t_sh7
+
+// ---- Table-driven 1-byte & 0F opcode descriptors ----
+align 8
+t_zop_1byte_lo:
+    qword 0x27 | (ZOP_NOT64     << 8), t_s_daa,    0,          0
+    qword 0x2f | (ZOP_NOT64     << 8), t_s_das,    0,          0
+    qword 0x37 | (ZOP_NOT64     << 8), t_s_aaa,    0,          0
+    qword 0x3f | (ZOP_NOT64     << 8), t_s_aas,    0,          0
+    qword 0x60 | (ZOP_B16_NOT64 << 8), t_s_pusha,  t_s_pushaw, t_s_pushad
+    qword 0x61 | (ZOP_B16_NOT64 << 8), t_s_popa,   t_s_popaw,  t_s_popad
+    qword 0x6c | (ZOP_PFX       << 8), t_s_insb,   0,          0
+    qword 0x6d | (ZOP_PFX_W_D   << 8), t_s_insw,   t_s_insd,   0
+    qword 0x6e | (ZOP_PFX       << 8), t_s_outsb,  0,          0
+    qword 0x6f | (ZOP_PFX_W_D   << 8), t_s_outsw,  t_s_outsd,  0
+    qword -1, 0, 0, 0
+
+t_zop_1byte_hi:
+    qword 0x98 | (ZOP_OSZ_WDQ   << 8), t_s_cbw,    t_s_cwde,   t_s_cdqe
+    qword 0x99 | (ZOP_OSZ_WDQ   << 8), t_s_cwd,    t_s_cdq,    t_s_cqo
+    qword 0x9c | (ZOP_B16_OSZ   << 8), t_s_pushf,  t_s_pushfw, t_s_pushfd
+    qword 0x9d | (ZOP_B16_OSZ   << 8), t_s_popf,   t_s_popfw,  t_s_popfd
+    qword 0x9e | (ZOP_FIX       << 8), t_s_sahf,   0,          0
+    qword 0x9f | (ZOP_FIX       << 8), t_s_lahf,   0,          0
+    qword 0xa4 | (ZOP_PFX       << 8), t_s_movsb,  0,          0
+    qword 0xa5 | (ZOP_PFX_WDQ   << 8), t_s_movsw,  t_s_movsd,  t_s_movsq
+    qword 0xa6 | (ZOP_PFX       << 8), t_s_cmpsb,  0,          0
+    qword 0xa7 | (ZOP_PFX_WDQ   << 8), t_s_cmpsw,  t_s_cmpsd,  t_s_cmpsq
+    qword 0xaa | (ZOP_PFX       << 8), t_s_stosb,  0,          0
+    qword 0xab | (ZOP_PFX_WDQ   << 8), t_s_stosw,  t_s_stosd,  t_s_stosq
+    qword 0xac | (ZOP_PFX       << 8), t_s_lodsb,  0,          0
+    qword 0xad | (ZOP_PFX_WDQ   << 8), t_s_lodsw,  t_s_lodsd,  t_s_lodsq
+    qword 0xae | (ZOP_PFX       << 8), t_s_scasb,  0,          0
+    qword 0xaf | (ZOP_PFX_WDQ   << 8), t_s_scasw,  t_s_scasd,  t_s_scasq
+    qword 0xc3 | (ZOP_FIX       << 8), t_s_ret,    0,          0
+    qword 0xc9 | (ZOP_FIX       << 8), t_s_leave,  0,          0
+    qword 0xcb | (ZOP_REXW      << 8), t_s_retf,   t_s_retfq,  0
+    qword 0xcc | (ZOP_FIX       << 8), t_s_int3,   0,          0
+    qword 0xce | (ZOP_NOT64     << 8), t_s_into,   0,          0
+    qword 0xcf | (ZOP_IRET      << 8), t_s_iret,   t_s_iretw,  t_s_iretd
+    qword 0xd6 | (ZOP_NOT64     << 8), t_s_salc,   0,          0
+    qword 0xd7 | (ZOP_FIX       << 8), t_s_xlatb,  0,          0
+    qword 0xf1 | (ZOP_FIX       << 8), t_s_icebp,  0,          0
+    qword 0xf4 | (ZOP_FIX       << 8), t_s_hlt,    0,          0
+    qword 0xf5 | (ZOP_FIX       << 8), t_s_cmc,    0,          0
+    qword 0xf8 | (ZOP_FIX       << 8), t_s_clc,    0,          0
+    qword 0xf9 | (ZOP_FIX       << 8), t_s_stc,    0,          0
+    qword 0xfa | (ZOP_FIX       << 8), t_s_cli,    0,          0
+    qword 0xfb | (ZOP_FIX       << 8), t_s_sti,    0,          0
+    qword 0xfc | (ZOP_FIX       << 8), t_s_cld,    0,          0
+    qword 0xfd | (ZOP_FIX       << 8), t_s_std,    0,          0
+    qword -1, 0, 0, 0
+
+t_m2_1byte_lo:
+    qword 0x62 | M2F_MEM_ONLY | M2T_NOT64,                          t_s_bound_sp
+    qword 0x84 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R,               t_s_test_sp
+    qword 0x85 | M2F_DIR_RM_R,                                      t_s_test_sp
+    qword 0x86 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_xchg_sp
+    qword 0x87 | M2F_DIR_RM_R | M2F_PFX,                            t_s_xchg_sp
+    qword 0x88 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R,               t_s_mov_sp
+    qword 0x89 | M2F_DIR_RM_R,                                      t_s_mov_sp
+    qword 0x8a | M2T_RM_1 | M2T_REG_1,                              t_s_mov_sp
+    qword 0x8b,                                                     t_s_mov_sp
+    qword 0x8d | M2F_MEM_ONLY,                                      t_s_lea_sp
+    qword -1, 0
+
+t_zop_0f:
+    qword 0x05 | (ZOP_FIX       << 8), t_s_syscall,  0,            0
+    qword 0x06 | (ZOP_FIX       << 8), t_s_clts,     0,            0
+    qword 0x07 | (ZOP_REXW      << 8), t_s_sysret,   t_s_sysretq,  0
+    qword 0x08 | (ZOP_FIX       << 8), t_s_invd,     0,            0
+    qword 0x0b | (ZOP_FIX       << 8), t_s_ud2,      0,            0
+    qword 0x30 | (ZOP_FIX       << 8), t_s_wrmsr,    0,            0
+    qword 0x31 | (ZOP_FIX       << 8), t_s_rdtsc,    0,            0
+    qword 0x32 | (ZOP_FIX       << 8), t_s_rdmsr,    0,            0
+    qword 0x33 | (ZOP_FIX       << 8), t_s_rdpmc,    0,            0
+    qword 0x34 | (ZOP_FIX       << 8), t_s_sysenter, 0,            0
+    qword 0x35 | (ZOP_REXW      << 8), t_s_sysexit,  t_s_sysexitq, 0
+    qword 0x37 | (ZOP_FIX       << 8), t_s_getsec,   0,            0
+    qword 0xa0 | (ZOP_FIX       << 8), t_s_push_fs,  0,            0
+    qword 0xa1 | (ZOP_FIX       << 8), t_s_pop_fs,   0,            0
+    qword 0xa2 | (ZOP_FIX       << 8), t_s_cpuid,    0,            0
+    qword 0xa8 | (ZOP_FIX       << 8), t_s_push_gs,  0,            0
+    qword 0xa9 | (ZOP_FIX       << 8), t_s_pop_gs,   0,            0
+    qword 0xaa | (ZOP_FIX       << 8), t_s_rsm,      0,            0
+    qword -1, 0, 0, 0
+
+t_m2_0f:
+    qword 0x02 | M2F_MOD3_OSZ,                                      t_s_lar_sp
+    qword 0x03 | M2F_MOD3_OSZ,                                      t_s_lsl_sp
+    qword 0xaf,                                                     t_s_imul_sp
+    qword 0xb0 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_cmpxchg_sp
+    qword 0xb1 | M2F_DIR_RM_R | M2F_PFX,                            t_s_cmpxchg_sp
+    qword 0xb2 | M2F_MEM_ONLY,                                      t_s_lss_sp
+    qword 0xb4 | M2F_MEM_ONLY,                                      t_s_lfs_sp
+    qword 0xb5 | M2F_MEM_ONLY,                                      t_s_lgs_sp
+    qword 0xb6 | M2T_RM_1 | M2F_SHOW_SZ,                            t_s_movzx_sp
+    qword 0xb7 | M2T_RM_2 | M2F_SHOW_SZ,                            t_s_movzx_sp
+    qword 0xb9,                                                     t_s_ud1_sp
+    qword 0xbe | M2T_RM_1 | M2F_SHOW_SZ,                            t_s_movsx_sp
+    qword 0xbf | M2T_RM_2 | M2F_SHOW_SZ,                            t_s_movsx_sp
+    qword 0xc0 | M2T_RM_1 | M2T_REG_1 | M2F_DIR_RM_R | M2F_PFX,     t_s_xadd_sp
+    qword 0xc1 | M2F_DIR_RM_R | M2F_PFX,                            t_s_xadd_sp
+    qword 0xff,                                                     t_s_ud0_sp
+    qword -1, 0
+
+t_0f01_f3_tbl:
+    qword 0xe8,  t_s_setssbsy,  0xea,  t_s_saveprevssp, 0xfa,  t_s_mcommit
+    qword 0x1ec, t_s_uiret,     0x1ed, t_s_testui,      0x1ee, t_s_clui,     0x1ef, t_s_stui
+    qword 0, 0
+
+// VEX BMI1/BMI2 3-operand table: (op | (pp << 8) | (order << 10), mnem_ptr); order 0=(r,v,rm), 1=(r,rm,v)
+t_vex_bmi_tbl:
+    qword 0xf2 | (0 << 8) | (0 << 10), t_s_andn_sp
+    qword 0xf6 | (3 << 8) | (0 << 10), t_s_mulx_sp
+    qword 0xf5 | (0 << 8) | (1 << 10), t_s_bzhi_sp
+    qword 0xf5 | (2 << 8) | (0 << 10), t_s_pext_sp
+    qword 0xf5 | (3 << 8) | (0 << 10), t_s_pdep_sp
+    qword 0xf7 | (0 << 8) | (1 << 10), t_s_bextr_sp
+    qword 0xf7 | (1 << 8) | (1 << 10), t_s_shlx_sp
+    qword 0xf7 | (2 << 8) | (1 << 10), t_s_sarx_sp
+    qword 0xf7 | (3 << 8) | (1 << 10), t_s_shrx_sp
+    qword 0, 0
