@@ -188,12 +188,12 @@ _start:
             // PART A: ByteBuf (`std/ds/bytebuf.asm`)
             // ================================================================
 
-            // A1. bb_init validation
+            // A1. init validation
             // NULL bb -> 0
             a0 = 0
             addr.near @a1, rw_bb_buf
             a2 = 64
-            invoke bb.bb_init
+            invoke bb.init
             if res ~= 0 then
                 a0 = 1
                 invoke fail_code
@@ -203,7 +203,7 @@ _start:
             addr.near @a0, rw_bb
             a1 = 0
             a2 = 16
-            invoke bb.bb_init
+            invoke bb.init
             if res ~= 0 then
                 a0 = 2
                 invoke fail_code
@@ -213,19 +213,19 @@ _start:
             addr.near @a0, rw_bb
             a1 = 0
             a2 = 0
-            invoke bb.bb_init
+            invoke bb.init
             if res ~= 1 then
                 a0 = 3
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_cap
+            invoke bb.capacity
             if res ~= 0 then
                 a0 = 4
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_data
+            invoke bb.data
             if res ~= 0 then
                 a0 = 5
                 invoke fail_code
@@ -235,7 +235,7 @@ _start:
             addr.near @a0, rw_bb
             movi @a1, 0xFFFFFFFFFFFFFFFC
             a2 = 8
-            invoke bb.bb_init
+            invoke bb.init
             if res ~= 0 then
                 a0 = 6
                 invoke fail_code
@@ -245,7 +245,7 @@ _start:
             addr.near @a0, rw_bb
             addr.near @a1, rw_bb_buf
             a2 = 64
-            invoke bb.bb_init
+            invoke bb.init
             if res ~= 1 then
                 a0 = 7
                 invoke fail_code
@@ -253,32 +253,32 @@ _start:
 
             // Verify getters on fresh ByteBuf
             addr.near @a0, rw_bb
-            invoke bb.bb_len
+            invoke bb.len
             if res ~= 0 then
                 a0 = 8
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_cap
+            invoke bb.capacity
             if res ~= 64 then
                 a0 = 9
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_data
+            invoke bb.data
             addr.near @t0, rw_bb_buf
             if res ~= t0 then
                 a0 = 10
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_remaining
+            invoke bb.remaining
             if res ~= 64 then
                 a0 = 11
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_err
+            invoke bb.error
             if res ~= 0 then
                 a0 = 12
                 invoke fail_code
@@ -288,7 +288,7 @@ _start:
             // [0]: u8 0xA5
             addr.near @a0, rw_bb
             a1 = 0xA5
-            invoke bb.bb_push_u8
+            invoke bb.push_u8
             if res ~= 1 then
                 a0 = 13
                 invoke fail_code
@@ -297,7 +297,7 @@ _start:
             // [1..2]: u16_le 0x1234 -> 34 12
             addr.near @a0, rw_bb
             movi @a1, 0x1234
-            invoke bb.bb_push_u16_le
+            invoke bb.push_u16_le
             if res ~= 1 then
                 a0 = 14
                 invoke fail_code
@@ -306,7 +306,7 @@ _start:
             // [3..4]: u16_be 0x5678 -> 56 78
             addr.near @a0, rw_bb
             movi @a1, 0x5678
-            invoke bb.bb_push_u16_be
+            invoke bb.push_u16_be
             if res ~= 1 then
                 a0 = 15
                 invoke fail_code
@@ -315,7 +315,7 @@ _start:
             // [5..8]: u32_le 0x89ABCDEF -> EF CD AB 89
             addr.near @a0, rw_bb
             movi @a1, 0x89ABCDEF
-            invoke bb.bb_push_u32_le
+            invoke bb.push_u32_le
             if res ~= 1 then
                 a0 = 16
                 invoke fail_code
@@ -324,7 +324,7 @@ _start:
             // [9..12]: u32_be 0x01020304 -> 01 02 03 04
             addr.near @a0, rw_bb
             movi @a1, 0x01020304
-            invoke bb.bb_push_u32_be
+            invoke bb.push_u32_be
             if res ~= 1 then
                 a0 = 17
                 invoke fail_code
@@ -333,7 +333,7 @@ _start:
             // [13..20]: u64_le 0x1122334455667788 -> 88 77 66 55 44 33 22 11
             addr.near @a0, rw_bb
             movi @a1, 0x1122334455667788
-            invoke bb.bb_push_u64_le
+            invoke bb.push_u64_le
             if res ~= 1 then
                 a0 = 18
                 invoke fail_code
@@ -342,7 +342,7 @@ _start:
             // [21..28]: u64_be 0x0123456789ABCDEF -> 01 23 45 67 89 AB CD EF
             addr.near @a0, rw_bb
             movi @a1, 0x0123456789ABCDEF
-            invoke bb.bb_push_u64_be
+            invoke bb.push_u64_be
             if res ~= 1 then
                 a0 = 19
                 invoke fail_code
@@ -350,13 +350,13 @@ _start:
 
             // Verify len == 29, remaining == 35, and exact 29 emitted bytes
             addr.near @a0, rw_bb
-            invoke bb.bb_len
+            invoke bb.len
             if res ~= 29 then
                 a0 = 20
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_remaining
+            invoke bb.remaining
             if res ~= 35 then
                 a0 = 21
                 invoke fail_code
@@ -375,18 +375,18 @@ _start:
                 p2 += 1
             end
 
-            // A3. bb_push_bytes: n==0 with src==NULL, overlapping self-append, exact-fit + canary, overflow, reserve, truncate, reset
+            // A3. push_bytes: n==0 with src==NULL, overlapping self-append, exact-fit + canary, overflow, reserve, truncate, reset
             // n == 0 with src == NULL succeeds
             addr.near @a0, rw_bb
             a1 = 0
             a2 = 0
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             if res ~= 1 then
                 a0 = 23
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_err
+            invoke bb.error
             if res ~= 0 then
                 a0 = 24
                 invoke fail_code
@@ -399,7 +399,7 @@ _start:
             addr.near @a0, rw_bb
             a1 = p0
             a2 = 32
-            invoke bb.bb_init
+            invoke bb.init
             if res ~= 1 then
                 a0 = 25
                 invoke fail_code
@@ -411,14 +411,14 @@ _start:
             addr.near @a0, rw_bb
             addr.near @a1, ro_hex16
             a2 = 16
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             if res ~= 1 then
                 a0 = 26
                 invoke fail_code
             end
             addr.near @a0, rw_bb
             a1 = 8
-            invoke bb.bb_truncate
+            invoke bb.truncate
             if res ~= 1 then
                 a0 = 27
                 invoke fail_code
@@ -427,7 +427,7 @@ _start:
             addr.near @a1, rw_bb_buf
             a1 += 4
             a2 = 8
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             if res ~= 1 then
                 a0 = 28
                 invoke fail_code
@@ -451,13 +451,13 @@ _start:
             addr.near @a0, rw_bb
             addr.near @a1, ro_hex16
             a2 = 16
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             if res ~= 1 then
                 a0 = 30
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_len
+            invoke bb.len
             if res ~= 32 then
                 a0 = 31
                 invoke fail_code
@@ -469,23 +469,23 @@ _start:
                 invoke fail_code
             end
 
-            // Overflow sets BB_ERR_OVERFLOW without changing len or canary
+            // Overflow sets ERR_OVERFLOW without changing len or canary
             addr.near @a0, rw_bb
             addr.near @a1, ro_hex16
             a2 = 1
-            invoke bb.bb_push_bytes
+            invoke bb.push_bytes
             if res ~= 0 then
                 a0 = 33
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_err
-            if res ~= bb.BB_ERR_OVERFLOW then
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
                 a0 = 34
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_len
+            invoke bb.len
             if res ~= 32 then
                 a0 = 35
                 invoke fail_code
@@ -497,79 +497,79 @@ _start:
                 invoke fail_code
             end
 
-            // bb_reset clears len and err
+            // reset clears len and err
             addr.near @a0, rw_bb
-            invoke bb.bb_reset
+            invoke bb.reset
             addr.near @a0, rw_bb
-            invoke bb.bb_len
+            invoke bb.len
             if res ~= 0 then
                 a0 = 37
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_err
+            invoke bb.error
             if res ~= 0 then
                 a0 = 38
                 invoke fail_code
             end
 
-            // bb_reserve overflow check with UINT64_MAX
+            // reserve overflow check with UINT64_MAX
             addr.near @a0, rw_bb
             movi @a1, 0xFFFFFFFFFFFFFFFF
-            invoke bb.bb_reserve
+            invoke bb.ensure_capacity
             if res ~= 0 then
                 a0 = 39
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_err
-            if res ~= bb.BB_ERR_OVERFLOW then
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
                 a0 = 40
                 invoke fail_code
             end
 
-            // bb_truncate rejects new_len > len
+            // truncate rejects new_len > len
             addr.near @a0, rw_bb
             a1 = 1
-            invoke bb.bb_truncate
+            invoke bb.truncate
             if res ~= 0 then
                 a0 = 41
                 invoke fail_code
             end
 
-            // A4. Non-owned ByteBuf rejected by bb_reserve_mmap (when growth needed) & bb_destroy_mmap
+            // A4. Non-owned ByteBuf rejected by reserve_mmap (when growth needed) & destroy_mmap
             addr.near @a0, rw_bb
-            invoke bb.bb_reset
+            invoke bb.reset
             addr.near @a0, rw_bb
             a1 = 64
-            invoke bb.bb_reserve_mmap
+            invoke bb.ensure_capacity_mmap
             if res ~= 0 then
                 a0 = 42
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_err
-            if res ~= bb.BB_ERR_OVERFLOW then
+            invoke bb.error
+            if res ~= bb.ERR_OVERFLOW then
                 a0 = 43
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_destroy_mmap
+            invoke bb.destroy_mmap
             if res ~= 0 then
                 a0 = 44
                 invoke fail_code
             end
 
-            // A5. bb_init_mmap -> bb_push_bytes_mmap forcing multi-page mremap growth -> verify prefix -> bb_destroy_mmap x2
+            // A5. init_mmap -> push_bytes_mmap forcing multi-page mremap growth -> verify prefix -> destroy_mmap x2
             addr.near @a0, rw_bb
             movi @a1, 4096
-            invoke bb.bb_init_mmap
+            invoke bb.init_mmap
             if res ~= 1 then
                 a0 = 45
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_cap
+            invoke bb.capacity
             movi @t0, 4096
             if res ~= t0 then
                 a0 = 46
@@ -580,7 +580,7 @@ _start:
             addr.near @a0, rw_bb
             addr.near @a1, ro_hex16
             a2 = 16
-            invoke bb.bb_push_bytes_mmap
+            invoke bb.push_bytes_mmap
             if res ~= 1 then
                 a0 = 47
                 invoke fail_code
@@ -602,7 +602,7 @@ _start:
             addr.near @a0, rw_bb
             addr.near @a1, rw_big_src
             movi @a2, 9000
-            invoke bb.bb_push_bytes_mmap
+            invoke bb.push_bytes_mmap
             if res ~= 1 then
                 a0 = 48
                 invoke fail_code
@@ -610,14 +610,14 @@ _start:
 
             // Verify len == 9016 and cap >= 9016
             addr.near @a0, rw_bb
-            invoke bb.bb_len
+            invoke bb.len
             movi @t0, 9016
             if res ~= t0 then
                 a0 = 49
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_cap
+            invoke bb.capacity
             movi @t0, 9016
             if res <u t0 then
                 a0 = 50
@@ -626,7 +626,7 @@ _start:
 
             // Verify prefix bytes preserved intact + payload bytes intact
             addr.near @a0, rw_bb
-            invoke bb.bb_data
+            invoke bb.data
             p0 = res
             addr.near @p1, ro_hex16
             p2 = 0
@@ -657,13 +657,13 @@ _start:
 
             // Destroy mmap -> 1; second destroy -> 0
             addr.near @a0, rw_bb
-            invoke bb.bb_destroy_mmap
+            invoke bb.destroy_mmap
             if res ~= 1 then
                 a0 = 53
                 invoke fail_code
             end
             addr.near @a0, rw_bb
-            invoke bb.bb_destroy_mmap
+            invoke bb.destroy_mmap
             if res ~= 0 then
                 a0 = 54
                 invoke fail_code
@@ -673,7 +673,7 @@ _start:
             // PART B: StringInterner (`std/ds/interner.asm`)
             // ================================================================
 
-            // B1. intern_init validation
+            // B1. init validation
             // Unaligned scratch (+1) -> 0
             addr.near @a0, rw_intern
             addr.near @a1, rw_intern_scratch
@@ -681,7 +681,7 @@ _start:
             movi @a2, 512
             a3 = 8
             a4 = 4
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 0 then
                 a0 = 55
                 invoke fail_code
@@ -693,7 +693,7 @@ _start:
             movi @a2, 512
             a3 = 6
             a4 = 2
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 0 then
                 a0 = 56
                 invoke fail_code
@@ -705,7 +705,7 @@ _start:
             movi @a2, 512
             a3 = 8
             a4 = 0
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 0 then
                 a0 = 57
                 invoke fail_code
@@ -717,7 +717,7 @@ _start:
             movi @a2, 512
             a3 = 8
             a4 = 5
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 0 then
                 a0 = 58
                 invoke fail_code
@@ -729,7 +729,7 @@ _start:
             a2 = 128
             a3 = 8
             a4 = 4
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 0 then
                 a0 = 59
                 invoke fail_code
@@ -741,7 +741,7 @@ _start:
             movi @a2, 256
             a3 = 8
             a4 = 4
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 1 then
                 a0 = 60
                 invoke fail_code
@@ -751,7 +751,7 @@ _start:
             addr.near @a0, rw_intern
             a1 = 0
             a2 = 0
-            invoke strint.intern_lookup
+            invoke strint.lookup
             if res1 ~= 0 then
                 a0 = 61
                 invoke fail_code
@@ -760,7 +760,7 @@ _start:
             addr.near @a0, rw_intern
             a1 = 0
             a2 = 0
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 62
                 invoke fail_code
@@ -769,7 +769,7 @@ _start:
 
             addr.near @a0, rw_intern
             a1 = p0
-            invoke strint.intern_get
+            invoke strint.get
             if res == 0 then
                 a0 = 63
                 invoke fail_code
@@ -788,7 +788,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_a0b
             a2 = 3
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 66
                 invoke fail_code
@@ -798,7 +798,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_a0c
             a2 = 3
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 67
                 invoke fail_code
@@ -808,7 +808,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_a0b
             a2 = 1
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 68
                 invoke fail_code
@@ -833,10 +833,10 @@ _start:
                 invoke fail_code
             end
 
-            // Verify intern_get exact lengths & bytes for "a\0b", "a\0c", "a"
+            // Verify get exact lengths & bytes for "a\0b", "a\0c", "a"
             addr.near @a0, rw_intern
             a1 = p1
-            invoke strint.intern_get
+            invoke strint.get
             if res1 ~= 3 then
                 a0 = 73
                 invoke fail_code
@@ -864,7 +864,7 @@ _start:
 
             addr.near @a0, rw_intern
             a1 = p2
-            invoke strint.intern_get
+            invoke strint.get
             if res1 ~= 3 then
                 a0 = 78
                 invoke fail_code
@@ -877,7 +877,7 @@ _start:
 
             addr.near @a0, rw_intern
             a1 = p3
-            invoke strint.intern_get
+            invoke strint.get
             if res1 ~= 1 then
                 a0 = 80
                 invoke fail_code
@@ -893,11 +893,11 @@ _start:
                 invoke fail_code
             end
 
-            // B4. Duplicate inserts & intern_lookup match intern_put
+            // B4. Duplicate inserts & lookup match put
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_a0b
             a2 = 3
-            invoke strint.intern_lookup
+            invoke strint.lookup
             if res1 ~= 1 then
                 a0 = 83
                 invoke fail_code
@@ -910,7 +910,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_a0c
             a2 = 3
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 85
                 invoke fail_code
@@ -924,7 +924,7 @@ _start:
             // New string fails (0, 0) without corrupting existing entries;
             // already-interned string STILL returns (existing_id, 1)!
             addr.near @a0, rw_intern
-            invoke strint.intern_count
+            invoke strint.count
             if res ~= 4 then
                 a0 = 87
                 invoke fail_code
@@ -933,7 +933,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_new
             a2 = 3
-            invoke strint.intern_put
+            invoke strint.put
             if res ~= 0 then
                 a0 = 88
                 invoke fail_code
@@ -946,7 +946,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_a0b
             a2 = 3
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 90
                 invoke fail_code
@@ -956,10 +956,10 @@ _start:
                 invoke fail_code
             end
 
-            // Invalid ID >= count in intern_get -> (0, 0)
+            // Invalid ID >= count in get -> (0, 0)
             addr.near @a0, rw_intern
             a1 = 4
-            invoke strint.intern_get
+            invoke strint.get
             if res ~= 0 then
                 a0 = 92
                 invoke fail_code
@@ -975,7 +975,7 @@ _start:
             a2 = 134
             a3 = 8
             a4 = 4
-            invoke strint.intern_init
+            invoke strint.init
             if res ~= 1 then
                 a0 = 94
                 invoke fail_code
@@ -985,7 +985,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_ab
             a2 = 2
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 95
                 invoke fail_code
@@ -996,7 +996,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_new
             a2 = 3
-            invoke strint.intern_put
+            invoke strint.put
             if res ~= 0 then
                 a0 = 96
                 invoke fail_code
@@ -1010,7 +1010,7 @@ _start:
             addr.near @a0, rw_intern
             addr.near @a1, ro_str_ab
             a2 = 2
-            invoke strint.intern_put
+            invoke strint.put
             if res1 ~= 1 then
                 a0 = 98
                 invoke fail_code
@@ -1021,7 +1021,7 @@ _start:
             end
 
             addr.near @a0, rw_intern
-            invoke strint.intern_arena_used
+            invoke strint.bytes_used
             if res ~= 3 then
                 a0 = 100
                 invoke fail_code
@@ -1031,14 +1031,14 @@ _start:
             // PART C: SpscRing (`std/ds/spsc.asm`)
             // ================================================================
 
-            // C1. spsc_init validation
+            // C1. init validation
             // Unaligned (< 64B) header rejected
             addr.near @a0, rw_spsc
             a0 += 8
             addr.near @a1, rw_spsc_buf
             a2 = 4
             a3 = 13
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 0 then
                 a0 = 101
                 invoke fail_code
@@ -1049,7 +1049,7 @@ _start:
             addr.near @a1, rw_spsc_buf
             a2 = 6
             a3 = 13
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 0 then
                 a0 = 102
                 invoke fail_code
@@ -1060,7 +1060,7 @@ _start:
             addr.near @a1, rw_spsc_buf
             a2 = 1
             a3 = 13
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 0 then
                 a0 = 103
                 invoke fail_code
@@ -1071,7 +1071,7 @@ _start:
             addr.near @a1, rw_spsc_buf
             a2 = 4
             a3 = 0
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 0 then
                 a0 = 104
                 invoke fail_code
@@ -1082,7 +1082,7 @@ _start:
             addr.near @a1, rw_spsc_buf
             movi @a2, 0x80000000
             movi @a3, 0x200000000
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 0 then
                 a0 = 105
                 invoke fail_code
@@ -1093,32 +1093,32 @@ _start:
             addr.near @a1, rw_spsc_buf
             a2 = 4
             a3 = 13
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 1 then
                 a0 = 106
                 invoke fail_code
             end
 
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_cap
+            invoke spsc.capacity
             if res ~= 4 then
                 a0 = 107
                 invoke fail_code
             end
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_len
+            invoke spsc.len
             if res ~= 0 then
                 a0 = 108
                 invoke fail_code
             end
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_is_empty
+            invoke spsc.is_empty
             if res ~= 1 then
                 a0 = 109
                 invoke fail_code
             end
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_is_full
+            invoke spsc.is_full
             if res ~= 0 then
                 a0 = 110
                 invoke fail_code
@@ -1127,7 +1127,7 @@ _start:
             // Pop from empty -> 0
             addr.near @a0, rw_spsc
             addr.near @a1, rw_spsc_tmp
-            invoke spsc.spsc_pop
+            invoke spsc.pop
             if res ~= 0 then
                 a0 = 111
                 invoke fail_code
@@ -1147,7 +1147,7 @@ _start:
                 end
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp
-                invoke spsc.spsc_push
+                invoke spsc.push
                 if res ~= 1 then
                     a0 = 112
                     invoke fail_code
@@ -1157,19 +1157,19 @@ _start:
 
             // Full checks
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_len
+            invoke spsc.len
             if res ~= 4 then
                 a0 = 113
                 invoke fail_code
             end
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_is_full
+            invoke spsc.is_full
             if res ~= 1 then
                 a0 = 114
                 invoke fail_code
             end
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_is_empty
+            invoke spsc.is_empty
             if res ~= 0 then
                 a0 = 115
                 invoke fail_code
@@ -1178,7 +1178,7 @@ _start:
             // Push when full -> 0
             addr.near @a0, rw_spsc
             addr.near @a1, rw_spsc_tmp
-            invoke spsc.spsc_push
+            invoke spsc.push
             if res ~= 0 then
                 a0 = 116
                 invoke fail_code
@@ -1189,7 +1189,7 @@ _start:
             while p0 <=u 2 do
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp
-                invoke spsc.spsc_pop
+                invoke spsc.pop
                 if res ~= 1 then
                     a0 = 117
                     invoke fail_code
@@ -1225,7 +1225,7 @@ _start:
                 end
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp
-                invoke spsc.spsc_push
+                invoke spsc.push
                 if res ~= 1 then
                     a0 = 119
                     invoke fail_code
@@ -1236,7 +1236,7 @@ _start:
             // Discard pop (dst == 0) drops id = 3
             addr.near @a0, rw_spsc
             a1 = 0
-            invoke spsc.spsc_pop
+            invoke spsc.pop
             if res ~= 1 then
                 a0 = 120
                 invoke fail_code
@@ -1247,7 +1247,7 @@ _start:
             while p0 <=u 6 do
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp
-                invoke spsc.spsc_pop
+                invoke spsc.pop
                 if res ~= 1 then
                     a0 = 121
                     invoke fail_code
@@ -1270,7 +1270,7 @@ _start:
             end
 
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_is_empty
+            invoke spsc.is_empty
             if res ~= 1 then
                 a0 = 123
                 invoke fail_code
@@ -1281,7 +1281,7 @@ _start:
             addr.near @a1, rw_spsc_buf
             a2 = 4
             a3 = 24
-            invoke spsc.spsc_init
+            invoke spsc.init
             if res ~= 1 then
                 a0 = 124
                 invoke fail_code
@@ -1299,7 +1299,7 @@ _start:
                 mem64[p1 + 16] = t0
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp
-                invoke spsc.spsc_push
+                invoke spsc.push
                 if res ~= 1 then
                     a0 = 125
                     invoke fail_code
@@ -1307,7 +1307,7 @@ _start:
 
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp2
-                invoke spsc.spsc_pop
+                invoke spsc.pop
                 if res ~= 1 then
                     a0 = 126
                     invoke fail_code
@@ -1358,7 +1358,7 @@ _start:
                 mem64[p1 + 16] = t0
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp
-                invoke spsc.spsc_push
+                invoke spsc.push
                 if res ~= 1 then
                     a0 = 130
                     invoke fail_code
@@ -1367,13 +1367,13 @@ _start:
             end
 
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_len
+            invoke spsc.len
             if res ~= 4 then
                 a0 = 131
                 invoke fail_code
             end
             addr.near @a0, rw_spsc
-            invoke spsc.spsc_is_full
+            invoke spsc.is_full
             if res ~= 1 then
                 a0 = 132
                 invoke fail_code
@@ -1383,7 +1383,7 @@ _start:
             while p0 <=u 4 do
                 addr.near @a0, rw_spsc
                 addr.near @a1, rw_spsc_tmp2
-                invoke spsc.spsc_pop
+                invoke spsc.pop
                 if res ~= 1 then
                     a0 = 133
                     invoke fail_code
@@ -1429,12 +1429,12 @@ _start:
             // PART D: Seqlock (`std/ds/seqlock.asm`)
             // ================================================================
 
-            // D1. seqlock_init sets seq == 0
+            // D1. init sets seq == 0
             addr.near @p0, rw_seqlock
             movi @t0, 0x1234
             mem64[p0 + sl.Seqlock.seq] = t0
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_init
+            invoke sl.init
             addr.near @p0, rw_seqlock
             t0 = mem64[p0 + sl.Seqlock.seq]
             if t0 ~= 0 then
@@ -1442,9 +1442,9 @@ _start:
                 invoke fail_code
             end
 
-            // D2. seqlock_write_begin -> seq == 1 (odd), seqlock_read_copy returns 0 immediately
+            // D2. write_begin -> seq == 1 (odd), read_copy returns 0 immediately
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_write_begin
+            invoke sl.write_begin
             addr.near @p0, rw_seqlock
             t0 = mem64[p0 + sl.Seqlock.seq]
             if t0 ~= 1 then
@@ -1455,15 +1455,15 @@ _start:
             addr.near @a1, rw_sl_shared
             addr.near @a2, rw_sl_dst
             a3 = 32
-            invoke sl.seqlock_read_copy
+            invoke sl.read_copy
             if res ~= 0 then
                 a0 = 141
                 invoke fail_code
             end
 
-            // D3. seqlock_write_end -> seq == 2 (even), read_begin -> 2, read_retry(sl, 2) -> 0
+            // D3. write_end -> seq == 2 (even), read_begin -> 2, read_retry(sl, 2) -> 0
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_write_end
+            invoke sl.write_end
             addr.near @p0, rw_seqlock
             t0 = mem64[p0 + sl.Seqlock.seq]
             if t0 ~= 2 then
@@ -1471,14 +1471,14 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_read_begin
+            invoke sl.read_begin
             if res ~= 2 then
                 a0 = 143
                 invoke fail_code
             end
             addr.near @a0, rw_seqlock
             a1 = 2
-            invoke sl.seqlock_read_retry
+            invoke sl.read_retry
             if res ~= 0 then
                 a0 = 144
                 invoke fail_code
@@ -1486,21 +1486,21 @@ _start:
 
             // D4. Simulated concurrent write between read_begin and read_retry -> read_retry returns 1
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_read_begin
+            invoke sl.read_begin
             p0 = res
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_write_begin
+            invoke sl.write_begin
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_write_end
+            invoke sl.write_end
             addr.near @a0, rw_seqlock
             a1 = p0
-            invoke sl.seqlock_read_retry
+            invoke sl.read_retry
             if res ~= 1 then
                 a0 = 145
                 invoke fail_code
             end
 
-            // D5. seqlock_write_copy + seqlock_read_copy round-trip of 32-byte struct
+            // D5. write_copy + read_copy round-trip of 32-byte struct
             addr.near @p0, rw_sl_src
             movi @t0, 0x0102030405060708
             mem64[p0 + 0] = t0
@@ -1515,13 +1515,13 @@ _start:
             addr.near @a1, rw_sl_shared
             addr.near @a2, rw_sl_src
             a3 = 32
-            invoke sl.seqlock_write_copy
+            invoke sl.write_copy
 
             addr.near @a0, rw_seqlock
             addr.near @a1, rw_sl_shared
             addr.near @a2, rw_sl_dst
             a3 = 32
-            invoke sl.seqlock_read_copy
+            invoke sl.read_copy
             if res ~= 1 then
                 a0 = 146
                 invoke fail_code
@@ -1547,7 +1547,7 @@ _start:
             invoke atom.atomic_store_rel_u64
 
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_write_begin
+            invoke sl.write_begin
             addr.near @p0, rw_seqlock
             t0 = mem64[p0 + sl.Seqlock.seq]
             movi @t1, 0xFFFFFFFFFFFFFFFF
@@ -1557,7 +1557,7 @@ _start:
             end
 
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_write_end
+            invoke sl.write_end
             addr.near @p0, rw_seqlock
             t0 = mem64[p0 + sl.Seqlock.seq]
             if t0 ~= 0 then
@@ -1566,7 +1566,7 @@ _start:
             end
 
             addr.near @a0, rw_seqlock
-            invoke sl.seqlock_read_begin
+            invoke sl.read_begin
             if res ~= 0 then
                 a0 = 150
                 invoke fail_code
@@ -1574,7 +1574,7 @@ _start:
 
             addr.near @a0, rw_seqlock
             a1 = 0
-            invoke sl.seqlock_read_retry
+            invoke sl.read_retry
             if res ~= 0 then
                 a0 = 151
                 invoke fail_code

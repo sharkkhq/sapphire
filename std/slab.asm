@@ -20,16 +20,16 @@ end
 
 // ---- Constants ----
 
-SLAB_NONE             = 0xFFFFFFFF
-SLAB_OK               = 0
-SLAB_ERR_INVALID      = -1
-SLAB_ERR_OOM          = -2
-SLAB_ERR_BAD_PTR      = -3
-SLAB_ERR_OVERFLOW     = -4
-SLAB_ERR_MMAP         = -5
+NONE             = 0xFFFFFFFF
+OK               = 0
+ERR_INVALID      = -1
+ERR_OOM          = -2
+ERR_BAD_PTR      = -3
+ERR_OVERFLOW     = -4
+ERR_MMAP         = -5
 
-SLAB_FLAG_ZERO_ALLOC  = 1
-SLAB_FLAG_GUARD_PAGES = 2
+FLAG_ZERO_ALLOC  = 1
+FLAG_GUARD_PAGES = 2
 SLAB_FLAGS_MASK       = 3
 
 // ---- SlabPool Header (80 bytes, 8-byte aligned) ----
@@ -64,8 +64,8 @@ assert SlabPool.page_size   == 72
 
 // ---- Routine Contracts ----
 
-// hydro: function slab_buf_size(slot_size: usize, slot_count: u64): (usize, i64)
-contract slab_buf_size
+// hydro: function buffer_size(slot_size: usize, slot_count: u64): (usize, i64)
+contract buffer_size
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.t0, abi.t1, flags
@@ -73,8 +73,8 @@ contract slab_buf_size
     stack_net 0
 end
 
-// hydro: function slab_init_buf(pool: *SlabPool, buf: *u8, buf_len: usize, slot_size: usize, slot_count: u64, flags: u32): i64
-contract slab_init_buf
+// hydro: function init_buffer(pool: *SlabPool, buf: *u8, buf_len: usize, slot_size: usize, slot_count: u64, flags: u32): i64
+contract init_buffer
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.t1, flags
@@ -82,8 +82,8 @@ contract slab_init_buf
     stack_net 0
 end
 
-// hydro: function slab_alloc(pool: *SlabPool): (*u8, i64)
-contract slab_alloc
+// hydro: function alloc(pool: *SlabPool): (*u8, i64)
+contract alloc
     inputs    abi.arg0
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
@@ -91,8 +91,8 @@ contract slab_alloc
     stack_net 0
 end
 
-// hydro: function slab_free(pool: *SlabPool, ptr: *u8): i64
-contract slab_free
+// hydro: function free(pool: *SlabPool, ptr: *u8): i64
+contract free
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.t1, flags
@@ -100,8 +100,8 @@ contract slab_free
     stack_net 0
 end
 
-// hydro: function slab_capacity(pool: *const SlabPool): u64
-contract slab_capacity
+// hydro: function capacity(pool: *const SlabPool): u64
+contract capacity
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -109,8 +109,8 @@ contract slab_capacity
     stack_net 0
 end
 
-// hydro: function slab_in_use(pool: *const SlabPool): u64
-contract slab_in_use
+// hydro: function in_use(pool: *const SlabPool): u64
+contract in_use
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, flags
@@ -118,8 +118,8 @@ contract slab_in_use
     stack_net 0
 end
 
-// hydro: function slab_stride(pool: *const SlabPool): u64
-contract slab_stride
+// hydro: function stride(pool: *const SlabPool): u64
+contract stride
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -127,8 +127,8 @@ contract slab_stride
     stack_net 0
 end
 
-// hydro: function slab_init_mmap(pool: *SlabPool, slot_size: usize, slot_count: u64, flags: u32, page_size: usize): i64
-contract slab_init_mmap
+// hydro: function init_mmap(pool: *SlabPool, slot_size: usize, slot_count: u64, flags: u32, page_size: usize): i64
+contract init_mmap
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -136,8 +136,8 @@ contract slab_init_mmap
     stack_net 0
 end
 
-// hydro: function slab_destroy_mmap(pool: *SlabPool): i64
-contract slab_destroy_mmap
+// hydro: function destroy_mmap(pool: *SlabPool): i64
+contract destroy_mmap
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, abi.syscall_clobbers, flags
@@ -153,8 +153,8 @@ region text
 
 align 4
 
-// slab_buf_size(arg0=slot_size, arg1=slot_count) -> (ret0=total_bytes, ret1=err)
-slab_buf_size:
+// buffer_size(arg0=slot_size, arg1=slot_count) -> (ret0=total_bytes, ret1=err)
+buffer_size:
     do
         let slot_size @ abi.arg0, slot_count @ abi.arg1
         let lo @ abi.ret0, hi @ abi.ret1
@@ -162,18 +162,18 @@ slab_buf_size:
 
         if slot_size == 0 then
             lo = 0
-            hi = SLAB_ERR_INVALID
+            hi = ERR_INVALID
             ret
         end
         if slot_count == 0 then
             lo = 0
-            hi = SLAB_ERR_INVALID
+            hi = ERR_INVALID
             ret
         end
         movi @t0, 0xFFFFFFFE
         if slot_count >u t0 then
             lo = 0
-            hi = SLAB_ERR_INVALID
+            hi = ERR_INVALID
             ret
         end
 
@@ -185,7 +185,7 @@ slab_buf_size:
             t0 += 7
             if t0 <u slot_size then
                 lo = 0
-                hi = SLAB_ERR_OVERFLOW
+                hi = ERR_OVERFLOW
                 ret
             end
             movi @t1, -8
@@ -203,7 +203,7 @@ slab_buf_size:
         end
         if hi ~= 0 then
             lo = 0
-            hi = SLAB_ERR_OVERFLOW
+            hi = ERR_OVERFLOW
             ret
         end
 
@@ -218,16 +218,16 @@ slab_buf_size:
         lo += t1
         if lo <u t0 then
             lo = 0
-            hi = SLAB_ERR_OVERFLOW
+            hi = ERR_OVERFLOW
             ret
         end
 
-        hi = SLAB_OK
+        hi = OK
         ret
     end
 
-// slab_init_buf(arg0=pool, arg1=buf, arg2=buf_len, arg3=slot_size, arg4=slot_count, arg5=flags) -> ret0=err
-slab_init_buf:
+// init_buffer(arg0=pool, arg1=buf, arg2=buf_len, arg3=slot_size, arg4=slot_count, arg5=flags) -> ret0=err
+init_buffer:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, res1 @ abi.ret1
@@ -235,17 +235,17 @@ slab_init_buf:
         let pool_s @ abi.s0, buf_s @ abi.s1, blen_s @ abi.s2, ssz_s @ abi.s3, scnt_s @ abi.s4
 
         if a0 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         if a1 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         t0 = a1
         t0 &= 7
         if t0 ~= 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         t0:32 = a5:32
@@ -253,13 +253,13 @@ slab_init_buf:
         t1 = ~t1
         t0 &= t1
         if t0 ~= 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         t0:32 = a5:32
-        t0 &= SLAB_FLAG_GUARD_PAGES
+        t0 &= FLAG_GUARD_PAGES
         if t0 ~= 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
 
@@ -274,17 +274,17 @@ slab_init_buf:
 
             a0 = ssz_s
             a1 = scnt_s
-            invoke slab_buf_size
-            if res1 ~= SLAB_OK then
+            invoke buffer_size
+            if res1 ~= OK then
                 res = res1
             elseif blen_s <u res then
-                res = SLAB_ERR_INVALID
+                res = ERR_INVALID
             else
                 // Check buf + total does not wrap 64-bit address space
                 t0 = buf_s
                 t0 += res
                 if t0 <u buf_s then
-                    res = SLAB_ERR_OVERFLOW
+                    res = ERR_OVERFLOW
                 else
                     // stride = align_up(max(slot_size, 8), 8)
                     if ssz_s <u 8 then
@@ -316,7 +316,7 @@ slab_init_buf:
                     mem64[pool_s + SlabPool.map_len] = a0
                     mem64[pool_s + SlabPool.page_size] = a0
 
-                    // Initialize next_table[0..slot_count-2] = i + 1, next_table[slot_count-1] = SLAB_NONE
+                    // Initialize next_table[0..slot_count-2] = i + 1, next_table[slot_count-1] = NONE
                     t0 = 0
                     t1 = scnt_s
                     t1 -= 1
@@ -327,7 +327,7 @@ slab_init_buf:
                         a2 += 4
                         t0 += 1
                     end
-                    movi @a1, SLAB_NONE
+                    movi @a1, NONE
                     mem32[a2] = a1:32
 
                     // Publish free_head = 0 (gen=0, head=0) with release semantics
@@ -335,15 +335,15 @@ slab_init_buf:
                     a1 = 0
                     invoke atom.atomic_store_rel_u64
 
-                    res = SLAB_OK
+                    res = OK
                 end
             end
         end
         ret
     end
 
-// slab_alloc(arg0=pool) -> (ret0=ptr, ret1=err)
-slab_alloc:
+// alloc(arg0=pool) -> (ret0=ptr, ret1=err)
+alloc:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0, res1 @ abi.ret1
@@ -352,7 +352,7 @@ slab_alloc:
 
         if a0 == 0 then
             res = 0
-            res1 = SLAB_ERR_INVALID
+            res1 = ERR_INVALID
             ret
         end
 
@@ -366,10 +366,10 @@ slab_alloc:
             old_s = res
 
             // Lock-free pop loop
-            movi @idx_s, SLAB_NONE
+            movi @idx_s, NONE
             while old_s >=u 0 do
                 t0:32 = old_s:32
-                movi @t1, SLAB_NONE
+                movi @t1, NONE
                 if t0 == t1 then
                     break
                 end
@@ -398,14 +398,14 @@ slab_alloc:
                     break
                 end
                 old_s = res
-                movi @idx_s, SLAB_NONE
+                movi @idx_s, NONE
                 invoke atom.cpu_relax
             end
 
-            movi @t1, SLAB_NONE
+            movi @t1, NONE
             if idx_s == t1 then
                 res = 0
-                res1 = SLAB_ERR_OOM
+                res1 = ERR_OOM
             else
                 // Increment in_use
                 a0 = pool_s
@@ -422,7 +422,7 @@ slab_alloc:
 
                 // Optional zeroing (slot_stride is a multiple of 8)
                 a0:32 = mem32[pool_s + SlabPool.flags]
-                a0 &= SLAB_FLAG_ZERO_ALLOC
+                a0 &= FLAG_ZERO_ALLOC
                 if a0 ~= 0 then
                     a1 = 0
                     a2 = 0
@@ -433,14 +433,14 @@ slab_alloc:
                 end
 
                 res = old_s
-                res1 = SLAB_OK
+                res1 = OK
             end
         end
         ret
     end
 
-// slab_free(arg0=pool, arg1=ptr) -> ret0=err
-slab_free:
+// free(arg0=pool, arg1=ptr) -> ret0=err
+free:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0, res1 @ abi.ret1
@@ -448,7 +448,7 @@ slab_free:
         let pool_s @ abi.s0, idx_s @ abi.s1, link_s @ abi.s2, old_s @ abi.s3
 
         if a0 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
 
@@ -458,13 +458,13 @@ slab_free:
             t1 = mem64[pool_s + SlabPool.endp]
 
             if a1 <u t0 then
-                res = SLAB_ERR_BAD_PTR
+                res = ERR_BAD_PTR
             elseif a1 >=u t1 then
-                res = SLAB_ERR_BAD_PTR
+                res = ERR_BAD_PTR
             else
                 t1 = mem64[pool_s + SlabPool.slot_stride]
                 if t1 == 0 then
-                    res = SLAB_ERR_BAD_PTR
+                    res = ERR_BAD_PTR
                 else
                     // offset = ptr - base; (idx, rem) = udivmod(offset, slot_stride)
                     a2 = mem64[pool_s + SlabPool.base]
@@ -481,9 +481,9 @@ slab_free:
 
                     t0:32 = mem32[pool_s + SlabPool.slot_count]
                     if res1 ~= 0 then
-                        res = SLAB_ERR_BAD_PTR
+                        res = ERR_BAD_PTR
                     elseif res >=u t0 then
-                        res = SLAB_ERR_BAD_PTR
+                        res = ERR_BAD_PTR
                     else
                         idx_s = res
 
@@ -530,7 +530,7 @@ slab_free:
                             invoke atom.cpu_relax
                         end
 
-                        res = SLAB_OK
+                        res = OK
                     end
                 end
             end
@@ -538,8 +538,8 @@ slab_free:
         ret
     end
 
-// slab_capacity(arg0=pool) -> ret0=slot_count (0 if pool == NULL)
-slab_capacity:
+// capacity(arg0=pool) -> ret0=slot_count (0 if pool == NULL)
+capacity:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -552,8 +552,8 @@ slab_capacity:
         ret
     end
 
-// slab_in_use(arg0=pool) -> ret0=in_use (0 if pool == NULL)
-slab_in_use:
+// in_use(arg0=pool) -> ret0=in_use (0 if pool == NULL)
+in_use:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -566,8 +566,8 @@ slab_in_use:
         tail_invoke atom.atomic_load_acq_u64
     end
 
-// slab_stride(arg0=pool) -> ret0=slot_stride (0 if pool == NULL)
-slab_stride:
+// stride(arg0=pool) -> ret0=slot_stride (0 if pool == NULL)
+stride:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -590,8 +590,8 @@ region linux
 
 align 4
 
-// slab_init_mmap(arg0=pool, arg1=slot_size, arg2=slot_count, arg3=flags, arg4=page_size) -> ret0=err
-slab_init_mmap:
+// init_mmap(arg0=pool, arg1=slot_size, arg2=slot_count, arg3=flags, arg4=page_size) -> ret0=err
+init_mmap:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0, res1 @ abi.ret1
@@ -599,7 +599,7 @@ slab_init_mmap:
         let pool_s @ abi.s0, ssz_s @ abi.s1, scnt_s @ abi.s2, flg_s @ abi.s3, pgsz_s @ abi.s4
 
         if a0 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         t0:32 = a3:32
@@ -607,7 +607,7 @@ slab_init_mmap:
         t1 = ~t1
         t0 &= t1
         if t0 ~= 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         // Validate page_size (0 -> 4096; else >= 4096 and power of two)
@@ -616,14 +616,14 @@ slab_init_mmap:
         else
             movi @t1, 4096
             if a4 <u t1 then
-                res = SLAB_ERR_INVALID
+                res = ERR_INVALID
                 ret
             end
             t1 = a4
             t1 -= 1
             t1 &= a4
             if t1 ~= 0 then
-                res = SLAB_ERR_INVALID
+                res = ERR_INVALID
                 ret
             end
             t0 = a4
@@ -638,8 +638,8 @@ slab_init_mmap:
 
             a0 = ssz_s
             a1 = scnt_s
-            invoke slab_buf_size
-            if res1 ~= SLAB_OK then
+            invoke buffer_size
+            if res1 ~= OK then
                 res = res1
             else
                 // data_len = align_up(total, page_size) (overflow-checked)
@@ -648,26 +648,26 @@ slab_init_mmap:
                 t1 = res
                 t1 += t0
                 if t1 <u res then
-                    res = SLAB_ERR_OVERFLOW
+                    res = ERR_OVERFLOW
                 else
                     t0 = ~t0
                     t1 &= t0
                     mem64[stack + frame.dlen] = t1
 
                     t0 = flg_s
-                    t0 &= SLAB_FLAG_GUARD_PAGES
+                    t0 &= FLAG_GUARD_PAGES
                     if t0 ~= 0 then
                         // Guarded: map_len = data_len + 2 * page_size (overflow-checked)
                         t0 = pgsz_s
                         t0 <<= 1
                         if t0 <u pgsz_s then
-                            res = SLAB_ERR_OVERFLOW
+                            res = ERR_OVERFLOW
                         else
                             a0 = mem64[stack + frame.dlen]
                             t1 = a0
                             t1 += t0
                             if t1 <u a0 then
-                                res = SLAB_ERR_OVERFLOW
+                                res = ERR_OVERFLOW
                             else
                                 mem64[stack + frame.mlen] = t1
 
@@ -686,7 +686,7 @@ slab_init_mmap:
                                 end
                                 movi @t0, -4095
                                 if res >=u t0 then
-                                    res = SLAB_ERR_MMAP
+                                    res = ERR_MMAP
                                 else
                                     mem64[stack + frame.mbase] = res
                                     t0 = res
@@ -710,9 +710,9 @@ slab_init_mmap:
                                         elseif_arch aarch64
                                             sys_trap sys.SYS_MUNMAP
                                         end
-                                        res = SLAB_ERR_MMAP
+                                        res = ERR_MMAP
                                     else
-                                        res = SLAB_OK
+                                        res = OK
                                     end
                                 end
                             end
@@ -737,15 +737,15 @@ slab_init_mmap:
                         end
                         movi @t0, -4095
                         if res >=u t0 then
-                            res = SLAB_ERR_MMAP
+                            res = ERR_MMAP
                         else
                             mem64[stack + frame.mbase] = res
                             mem64[stack + frame.ubase] = res
-                            res = SLAB_OK
+                            res = OK
                         end
                     end
 
-                    if res == SLAB_OK then
+                    if res == OK then
                         // Initialize pool over usable region with guard bit cleared
                         a0 = pool_s
                         a1 = mem64[stack + frame.ubase]
@@ -753,9 +753,9 @@ slab_init_mmap:
                         a3 = ssz_s
                         a4 = scnt_s
                         a5 = flg_s
-                        a5 &= SLAB_FLAG_ZERO_ALLOC
-                        invoke slab_init_buf
-                        if res ~= SLAB_OK then
+                        a5 &= FLAG_ZERO_ALLOC
+                        invoke init_buffer
+                        if res ~= OK then
                             mem64[stack + frame.dlen] = res
                             a0 = mem64[stack + frame.mbase]
                             a1 = mem64[stack + frame.mlen]
@@ -772,7 +772,7 @@ slab_init_mmap:
                             t0 = mem64[stack + frame.mlen]
                             mem64[pool_s + SlabPool.map_len] = t0
                             mem64[pool_s + SlabPool.page_size] = pgsz_s
-                            res = SLAB_OK
+                            res = OK
                         end
                     end
                 end
@@ -781,8 +781,8 @@ slab_init_mmap:
         ret
     end
 
-// slab_destroy_mmap(arg0=pool) -> ret0=err
-slab_destroy_mmap:
+// destroy_mmap(arg0=pool) -> ret0=err
+destroy_mmap:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let res @ abi.ret0
@@ -790,17 +790,17 @@ slab_destroy_mmap:
         let pool_s @ abi.s0
 
         if a0 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         t0 = mem64[a0 + SlabPool.map_base]
         if t0 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
         a1 = mem64[a0 + SlabPool.map_len]
         if a1 == 0 then
-            res = SLAB_ERR_INVALID
+            res = ERR_INVALID
             ret
         end
 
@@ -814,7 +814,7 @@ slab_destroy_mmap:
                 sys_trap sys.SYS_MUNMAP
             end
             if res <s 0 then
-                res = SLAB_ERR_MMAP
+                res = ERR_MMAP
             else
                 t0 = 0
                 mem64[pool_s + 0]  = t0
@@ -827,7 +827,7 @@ slab_destroy_mmap:
                 mem64[pool_s + 56] = t0
                 mem64[pool_s + 64] = t0
                 mem64[pool_s + 72] = t0
-                res = SLAB_OK
+                res = OK
             end
         end
         ret

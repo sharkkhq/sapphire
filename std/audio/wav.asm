@@ -31,8 +31,8 @@ assert WavInfo.data_len == 24
 
 // ---- Public Contracts ----
 
-// hydro: function wav_parse(src: *const u8, src_len: usize, out: *WavInfo): bool
-contract wav_parse
+// hydro: function parse(src: *const u8, src_len: usize, out: *WavInfo): bool
+contract parse
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -40,8 +40,8 @@ contract wav_parse
     stack_net 0
 end
 
-// hydro: function wav_write_header(dst: *u8, dst_cap: usize, sample_rate: u32, channels: u32, bits_per_sample: u32, num_frames: u32): (usize, bool)
-contract wav_write_header
+// hydro: function write_header(dst: *u8, dst_cap: usize, sample_rate: u32, channels: u32, bits_per_sample: u32, num_frames: u32): (usize, bool)
+contract write_header
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -49,8 +49,8 @@ contract wav_write_header
     stack_net 0
 end
 
-// hydro: function pcm_mix_i16(dst: *i16, src: *const i16, num_samples: usize, gain_q15: i32)
-contract pcm_mix_i16
+// hydro: function mix_pcm_i16(dst: *i16, src: *const i16, num_samples: usize, gain_q15: i32)
+contract mix_pcm_i16
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
@@ -98,8 +98,8 @@ _udiv64:
         ret
     end
 
-// wav_parse(src: *const u8, src_len: usize, out: *WavInfo) -> bool
-wav_parse:
+// parse(src: *const u8, src_len: usize, out: *WavInfo) -> bool
+parse:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -289,8 +289,8 @@ wav_parse:
         ret
     end
 
-// wav_write_header(dst: *u8, dst_cap: usize, sample_rate: u32, channels: u32, bits_per_sample: u32, num_frames: u32) -> (usize, bool)
-wav_write_header:
+// write_header(dst: *u8, dst_cap: usize, sample_rate: u32, channels: u32, bits_per_sample: u32, num_frames: u32) -> (usize, bool)
+write_header:
     do
         let dst @ abi.arg0, cap @ abi.arg1, srate @ abi.arg2
         let chans @ abi.arg3, bps @ abi.arg4, frames @ abi.arg5
@@ -388,8 +388,8 @@ wav_write_header:
         ret
     end
 
-// pcm_mix_i16(dst: *i16, src: *const i16, num_samples: usize, gain_q15: i32)
-pcm_mix_i16:
+// mix_pcm_i16(dst: *i16, src: *const i16, num_samples: usize, gain_q15: i32)
+mix_pcm_i16:
     do
         let dst @ abi.arg0, src @ abi.arg1, cnt @ abi.arg2, gain @ abi.arg3
         let max_v @ abi.arg4, min_v @ abi.arg5

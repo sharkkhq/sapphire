@@ -3,9 +3,9 @@
 // Portable dual-arch (`aapcs64`, `sysv_x64`), explicit caller-owned storage.
 // Regions: text
 
-HM_EMPTY = 0
-HM_USED  = 1
-HM_TOMB  = 2
+EMPTY = 0
+USED  = 1
+TOMBSTONE  = 2
 
 struct HmEntry, layout=c
     key:   u64
@@ -37,8 +37,8 @@ end
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function hm_hash_u64(k: u64): u64
-contract hm_hash_u64
+// hydro: function hash_u64(k: u64): u64
+contract hash_u64
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -46,8 +46,8 @@ contract hm_hash_u64
     stack_net 0
 end
 
-// hydro: function hm_hash_bytes(ptr: *const u8, len: usize): u64
-contract hm_hash_bytes
+// hydro: function hash_bytes(ptr: *const u8, len: usize): u64
+contract hash_bytes
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -55,8 +55,8 @@ contract hm_hash_bytes
     stack_net 0
 end
 
-// hydro: function hm_init(hm: *HashMap, entries: *HmEntry, cap_pow2: usize): bool
-contract hm_init
+// hydro: function init(hm: *HashMap, entries: *HmEntry, cap_pow2: usize): bool
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -64,8 +64,8 @@ contract hm_init
     stack_net 0
 end
 
-// hydro: function hm_get(hm: *const HashMap, key: u64): (u64, bool)
-contract hm_get
+// hydro: function get(hm: *const HashMap, key: u64): (u64, bool)
+contract get
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -73,8 +73,8 @@ contract hm_get
     stack_net 0
 end
 
-// hydro: function hm_put(hm: *HashMap, key: u64, val: u64): (u64, bool)
-contract hm_put
+// hydro: function put(hm: *HashMap, key: u64, val: u64): (u64, bool)
+contract put
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -82,8 +82,8 @@ contract hm_put
     stack_net 0
 end
 
-// hydro: function hm_del(hm: *HashMap, key: u64): (u64, bool)
-contract hm_del
+// hydro: function remove(hm: *HashMap, key: u64): (u64, bool)
+contract remove
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -97,7 +97,7 @@ end
 region text, align=16
 
 // SplitMix64 finalizer for strong 64-bit integer mixing
-hm_hash_u64:
+hash_u64:
     do
         let k @ abi.arg0, z @ abi.ret0
         let tmp @ abi.t0, c @ abi.t1
@@ -123,7 +123,7 @@ hm_hash_u64:
     end
 
 // 64-bit FNV-1a hash over [ptr, ptr + len)
-hm_hash_bytes:
+hash_bytes:
     do
         let ptr @ abi.arg0, len @ abi.arg1
         let idx @ abi.arg2, b @ abi.arg3
@@ -148,7 +148,7 @@ hm_hash_bytes:
     end
 
 // Validate cap_pow2 >= 2 and power-of-2, zero entry states, initialize HashMap
-hm_init:
+init:
     do
         let hm @ abi.arg0, entries @ abi.arg1, cap @ abi.arg2
         let mask @ abi.arg3, tst @ abi.arg4
@@ -178,7 +178,7 @@ hm_init:
 
         cur = entries
         rem = cap
-        tst = HM_EMPTY
+        tst = EMPTY
         while rem ~= 0 do
             mem64[cur + HmEntry.state] = tst
             cur += HmEntry.SIZE
@@ -194,7 +194,7 @@ hm_init:
     end
 
 // Lookup key in HashMap -> (val, 1) or (0, 0)
-hm_get:
+get:
     do
         let hm_in @ abi.arg0, key_in @ abi.arg1
         let hm @ abi.s0, key @ abi.s1, entries @ abi.s2
@@ -209,7 +209,7 @@ hm_get:
             entries = mem64[hm + HashMap.entries]
 
             h_arg = key
-            invoke hm_hash_u64
+            invoke hash_u64
 
             cap_mask = mem64[hm + HashMap.cap_mask]
             idx = h_ret
@@ -226,12 +226,12 @@ hm_get:
                 ep += entries
 
                 st = mem64[ep + HmEntry.state]
-                if st == HM_EMPTY then
+                if st == EMPTY then
                     r0 = 0
                     r1 = 0
                     break
                 end
-                if st == HM_USED then
+                if st == USED then
                     tmp = mem64[ep + HmEntry.key]
                     if tmp == key then
                         r0 = mem64[ep + HmEntry.val]
@@ -252,7 +252,7 @@ hm_get:
     end
 
 // Insert or update (key, val) in HashMap, reusing first tombstone -> (old_val, 1) or (0, 0)
-hm_put:
+put:
     do
         let hm_in @ abi.arg0, key_in @ abi.arg1, val_in @ abi.arg2
         let hm @ abi.s0, key @ abi.s1, val @ abi.s2
@@ -270,7 +270,7 @@ hm_put:
             first_tomb = 0
 
             h_arg = key
-            invoke hm_hash_u64
+            invoke hash_u64
 
             cap_mask = mem64[hm + HashMap.cap_mask]
             idx = h_ret
@@ -286,11 +286,11 @@ hm_put:
                 ep += entries
 
                 st = mem64[ep + HmEntry.state]
-                if st == HM_EMPTY then
+                if st == EMPTY then
                     if first_tomb ~= 0 then
                         mem64[first_tomb + HmEntry.key] = key
                         mem64[first_tomb + HmEntry.val] = val
-                        tmp = HM_USED
+                        tmp = USED
                         mem64[first_tomb + HmEntry.state] = tmp
                         tmp = mem64[hm + HashMap.len]
                         tmp += 1
@@ -301,7 +301,7 @@ hm_put:
                     else
                         mem64[ep + HmEntry.key] = key
                         mem64[ep + HmEntry.val] = val
-                        tmp = HM_USED
+                        tmp = USED
                         mem64[ep + HmEntry.state] = tmp
                         tmp = mem64[hm + HashMap.len]
                         tmp += 1
@@ -311,7 +311,7 @@ hm_put:
                     r1 = 1
                     break
                 end
-                if st == HM_USED then
+                if st == USED then
                     tmp = mem64[ep + HmEntry.key]
                     if tmp == key then
                         tmp = mem64[ep + HmEntry.val]
@@ -321,7 +321,7 @@ hm_put:
                         break
                     end
                 else
-                    // HM_TOMB
+                    // TOMBSTONE
                     if first_tomb == 0 then
                         first_tomb = ep
                     end
@@ -335,7 +335,7 @@ hm_put:
                 if first_tomb ~= 0 then
                     mem64[first_tomb + HmEntry.key] = key
                     mem64[first_tomb + HmEntry.val] = val
-                    tmp = HM_USED
+                    tmp = USED
                     mem64[first_tomb + HmEntry.state] = tmp
                     tmp = mem64[hm + HashMap.len]
                     tmp += 1
@@ -354,8 +354,8 @@ hm_put:
         ret
     end
 
-// Delete key from HashMap (marks HM_TOMB) -> (old_val, 1) or (0, 0)
-hm_del:
+// Delete key from HashMap (marks TOMBSTONE) -> (old_val, 1) or (0, 0)
+remove:
     do
         let hm_in @ abi.arg0, key_in @ abi.arg1
         let hm @ abi.s0, key @ abi.s1, entries @ abi.s2
@@ -370,7 +370,7 @@ hm_del:
             entries = mem64[hm + HashMap.entries]
 
             h_arg = key
-            invoke hm_hash_u64
+            invoke hash_u64
 
             cap_mask = mem64[hm + HashMap.cap_mask]
             idx = h_ret
@@ -386,16 +386,16 @@ hm_del:
                 ep += entries
 
                 st = mem64[ep + HmEntry.state]
-                if st == HM_EMPTY then
+                if st == EMPTY then
                     r0 = 0
                     r1 = 0
                     break
                 end
-                if st == HM_USED then
+                if st == USED then
                     tmp = mem64[ep + HmEntry.key]
                     if tmp == key then
                         r0 = mem64[ep + HmEntry.val]
-                        tmp = HM_TOMB
+                        tmp = TOMBSTONE
                         mem64[ep + HmEntry.state] = tmp
                         tmp = mem64[hm + HashMap.len]
                         tmp -= 1

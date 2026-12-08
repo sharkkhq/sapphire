@@ -151,46 +151,46 @@ _start:
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(wstat: u64), align 16
 
             // ================================================================
-            // A. slab_buf_size validation & overflow checks
+            // A. buffer_size validation & overflow checks
             // ================================================================
 
-            // slot_size == 0 -> (0, SLAB_ERR_INVALID)
+            // slot_size == 0 -> (0, ERR_INVALID)
             a0 = 0
             a1 = 4
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 0 then
                 a0 = 1
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_INVALID
+            movi @t0, slab.ERR_INVALID
             if res1 ~= t0 then
                 a0 = 2
                 invoke fail_code
             end
 
-            // slot_count == 0 -> (0, SLAB_ERR_INVALID)
+            // slot_count == 0 -> (0, ERR_INVALID)
             a0 = 16
             a1 = 0
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 0 then
                 a0 = 3
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_INVALID
+            movi @t0, slab.ERR_INVALID
             if res1 ~= t0 then
                 a0 = 4
                 invoke fail_code
             end
 
-            // slot_count == 0xFFFFFFFF (SLAB_NONE) -> (0, SLAB_ERR_INVALID)
+            // slot_count == 0xFFFFFFFF (NONE) -> (0, ERR_INVALID)
             a0 = 16
             movi @a1, 0xFFFFFFFF
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 0 then
                 a0 = 5
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_INVALID
+            movi @t0, slab.ERR_INVALID
             if res1 ~= t0 then
                 a0 = 6
                 invoke fail_code
@@ -199,12 +199,12 @@ _start:
             // stride align_up overflow: slot_size = 0xFFFFFFFFFFFFFFF9, slot_count = 1
             movi @a0, 0xFFFFFFFFFFFFFFF9
             a1 = 1
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 0 then
                 a0 = 7
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_OVERFLOW
+            movi @t0, slab.ERR_OVERFLOW
             if res1 ~= t0 then
                 a0 = 8
                 invoke fail_code
@@ -213,12 +213,12 @@ _start:
             // 64x64 multiply overflow: slot_size = 0x1000000000000, slot_count = 0x100000
             movi @a0, 0x0001000000000000
             movi @a1, 0x00100000
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 0 then
                 a0 = 9
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_OVERFLOW
+            movi @t0, slab.ERR_OVERFLOW
             if res1 ~= t0 then
                 a0 = 10
                 invoke fail_code
@@ -227,12 +227,12 @@ _start:
             // slots_bytes + next_bytes overflow: slot_size = 0xFFFFFFFFFFFFFFF8, slot_count = 1
             movi @a0, 0xFFFFFFFFFFFFFFF8
             a1 = 1
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 0 then
                 a0 = 11
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_OVERFLOW
+            movi @t0, slab.ERR_OVERFLOW
             if res1 ~= t0 then
                 a0 = 12
                 invoke fail_code
@@ -241,12 +241,12 @@ _start:
             // Valid: (slot_size=1, slot_count=4) -> stride=8, slots=32, next=16, total=48
             a0 = 1
             a1 = 4
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 48 then
                 a0 = 13
                 invoke fail_code
             end
-            if res1 ~= slab.SLAB_OK then
+            if res1 ~= slab.OK then
                 a0 = 14
                 invoke fail_code
             end
@@ -254,18 +254,18 @@ _start:
             // Valid: (slot_size=13, slot_count=3) -> stride=16, slots=48, next=align_up(12,8)=16, total=64
             a0 = 13
             a1 = 3
-            invoke slab.slab_buf_size
+            invoke slab.buffer_size
             if res ~= 64 then
                 a0 = 15
                 invoke fail_code
             end
-            if res1 ~= slab.SLAB_OK then
+            if res1 ~= slab.OK then
                 a0 = 16
                 invoke fail_code
             end
 
             // ================================================================
-            // B. slab_init_buf invalid arguments & guard-page rejection
+            // B. init_buffer invalid arguments & guard-page rejection
             // ================================================================
 
             // NULL pool
@@ -275,8 +275,8 @@ _start:
             a3 = 16
             a4 = 4
             a5 = 0
-            invoke slab.slab_init_buf
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.init_buffer
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 17
                 invoke fail_code
@@ -290,22 +290,22 @@ _start:
             a3 = 16
             a4 = 4
             a5 = 0
-            invoke slab.slab_init_buf
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.init_buffer
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 18
                 invoke fail_code
             end
 
-            // Reject SLAB_FLAG_GUARD_PAGES on slab_init_buf
+            // Reject FLAG_GUARD_PAGES on init_buffer
             addr.near @a0, rw_pool
             addr.near @a1, rw_buf
             a2 = 1024
             a3 = 16
             a4 = 4
-            a5 = slab.SLAB_FLAG_GUARD_PAGES
-            invoke slab.slab_init_buf
-            movi @t0, slab.SLAB_ERR_INVALID
+            a5 = slab.FLAG_GUARD_PAGES
+            invoke slab.init_buffer
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 19
                 invoke fail_code
@@ -318,8 +318,8 @@ _start:
             a3 = 16
             a4 = 4
             a5 = 0x10
-            invoke slab.slab_init_buf
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.init_buffer
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 20
                 invoke fail_code
@@ -332,15 +332,15 @@ _start:
             a3 = 13
             a4 = 4
             a5 = 0
-            invoke slab.slab_init_buf
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.init_buffer
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 21
                 invoke fail_code
             end
 
             // ================================================================
-            // C. slab_init_buf, alloc, exhaustion -> OOM, LIFO reuse, ABA gen
+            // C. init_buffer, alloc, exhaustion -> OOM, LIFO reuse, ABA gen
             // ================================================================
 
             // Valid init: slot_size=13 (stride=16), slot_count=4, flags=0
@@ -350,27 +350,27 @@ _start:
             a3 = 13
             a4 = 4
             a5 = 0
-            invoke slab.slab_init_buf
-            if res ~= slab.SLAB_OK then
+            invoke slab.init_buffer
+            if res ~= slab.OK then
                 a0 = 22
                 invoke fail_code
             end
 
             // Check capacity == 4, stride == 16, in_use == 0
             addr.near @a0, rw_pool
-            invoke slab.slab_capacity
+            invoke slab.capacity
             if res ~= 4 then
                 a0 = 23
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke slab.slab_stride
+            invoke slab.stride
             if res ~= 16 then
                 a0 = 24
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke slab.slab_in_use
+            invoke slab.in_use
             if res ~= 0 then
                 a0 = 25
                 invoke fail_code
@@ -378,32 +378,32 @@ _start:
 
             // Alloc all 4 slots: should return base+0, base+16, base+32, base+48
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 26
                 invoke fail_code
             end
             p0 = res
 
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 27
                 invoke fail_code
             end
             p1 = res
 
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 28
                 invoke fail_code
             end
             p2 = res
 
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 29
                 invoke fail_code
             end
@@ -432,7 +432,7 @@ _start:
             end
 
             addr.near @a0, rw_pool
-            invoke slab.slab_in_use
+            invoke slab.in_use
             if res ~= 4 then
                 a0 = 34
                 invoke fail_code
@@ -447,20 +447,20 @@ _start:
                 invoke fail_code
             end
 
-            // 5th alloc -> SLAB_ERR_OOM, in_use remains 4, free_head unchanged
+            // 5th alloc -> ERR_OOM, in_use remains 4, free_head unchanged
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
+            invoke slab.alloc
             if res ~= 0 then
                 a0 = 36
                 invoke fail_code
             end
-            movi @t0, slab.SLAB_ERR_OOM
+            movi @t0, slab.ERR_OOM
             if res1 ~= t0 then
                 a0 = 37
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke slab.slab_in_use
+            invoke slab.in_use
             if res ~= 4 then
                 a0 = 38
                 invoke fail_code
@@ -469,15 +469,15 @@ _start:
             // LIFO reuse: free p2 (idx 2), then p0 (idx 0) -> gen becomes 6, head == 0
             addr.near @a0, rw_pool
             a1 = p2
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 39
                 invoke fail_code
             end
             addr.near @a0, rw_pool
             a1 = p0
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 40
                 invoke fail_code
             end
@@ -492,8 +492,8 @@ _start:
 
             // Next alloc must return p0 (LIFO), gen -> 7, head -> 2
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 42
                 invoke fail_code
             end
@@ -509,10 +509,10 @@ _start:
                 invoke fail_code
             end
 
-            // Next alloc must return p2, gen -> 8, head -> SLAB_NONE
+            // Next alloc must return p2, gen -> 8, head -> NONE
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 45
                 invoke fail_code
             end
@@ -525,11 +525,11 @@ _start:
             // D. ABA generation 0xFFFFFFFF -> 0 wrap test preserving low word
             // ================================================================
 
-            // Free p1 (idx 1) so head_idx == 1, next_table[1] == SLAB_NONE
+            // Free p1 (idx 1) so head_idx == 1, next_table[1] == NONE
             addr.near @a0, rw_pool
             a1 = p1
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 47
                 invoke fail_code
             end
@@ -541,8 +541,8 @@ _start:
 
             // Alloc must return p1 and wrap gen to 0 with head_idx == 0xFFFFFFFF
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 48
                 invoke fail_code
             end
@@ -566,8 +566,8 @@ _start:
 
             addr.near @a0, rw_pool
             a1 = p1
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 51
                 invoke fail_code
             end
@@ -579,25 +579,25 @@ _start:
             end
 
             // ================================================================
-            // E. SLAB_FLAG_ZERO_ALLOC scrubbing dirty freed slots & bad_ptr
+            // E. FLAG_ZERO_ALLOC scrubbing dirty freed slots & bad_ptr
             // ================================================================
 
-            // Init with slot_size=24 (stride=24), slot_count=2, SLAB_FLAG_ZERO_ALLOC
+            // Init with slot_size=24 (stride=24), slot_count=2, FLAG_ZERO_ALLOC
             addr.near @a0, rw_pool
             addr.near @a1, rw_buf
             a2 = 1024
             a3 = 24
             a4 = 2
-            a5 = slab.SLAB_FLAG_ZERO_ALLOC
-            invoke slab.slab_init_buf
-            if res ~= slab.SLAB_OK then
+            a5 = slab.FLAG_ZERO_ALLOC
+            invoke slab.init_buffer
+            if res ~= slab.OK then
                 a0 = 53
                 invoke fail_code
             end
 
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 54
                 invoke fail_code
             end
@@ -612,16 +612,16 @@ _start:
             // Free p0
             addr.near @a0, rw_pool
             a1 = p0
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 55
                 invoke fail_code
             end
 
             // Re-alloc must return p0 scrubbed to all zeros
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 56
                 invoke fail_code
             end
@@ -639,63 +639,63 @@ _start:
                 invoke fail_code
             end
 
-            // Save in_use and free_head before bad slab_free calls
+            // Save in_use and free_head before bad free calls
             addr.near @a0, rw_pool
-            invoke slab.slab_in_use
+            invoke slab.in_use
             saved_a = res
             addr.near @a0, rw_pool
             invoke atom.atomic_load_acq_u64
             saved_b = res
 
-            // NULL pool -> SLAB_ERR_INVALID
+            // NULL pool -> ERR_INVALID
             a0 = 0
             a1 = p0
-            invoke slab.slab_free
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.free
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 59
                 invoke fail_code
             end
 
-            // Below base (base - 1) -> SLAB_ERR_BAD_PTR
+            // Below base (base - 1) -> ERR_BAD_PTR
             addr.near @a0, rw_pool
             a1 = p0
             a1 -= 1
-            invoke slab.slab_free
-            movi @t0, slab.SLAB_ERR_BAD_PTR
+            invoke slab.free
+            movi @t0, slab.ERR_BAD_PTR
             if res ~= t0 then
                 a0 = 60
                 invoke fail_code
             end
 
-            // At endp (base + 48) -> SLAB_ERR_BAD_PTR
+            // At endp (base + 48) -> ERR_BAD_PTR
             addr.near @a0, rw_pool
             a1 = p0
             a1 += 48
-            invoke slab.slab_free
-            movi @t0, slab.SLAB_ERR_BAD_PTR
+            invoke slab.free
+            movi @t0, slab.ERR_BAD_PTR
             if res ~= t0 then
                 a0 = 61
                 invoke fail_code
             end
 
-            // Misaligned inside slot (base + 1) -> SLAB_ERR_BAD_PTR
+            // Misaligned inside slot (base + 1) -> ERR_BAD_PTR
             addr.near @a0, rw_pool
             a1 = p0
             a1 += 1
-            invoke slab.slab_free
-            movi @t0, slab.SLAB_ERR_BAD_PTR
+            invoke slab.free
+            movi @t0, slab.ERR_BAD_PTR
             if res ~= t0 then
                 a0 = 62
                 invoke fail_code
             end
 
-            // 8-byte aligned but NOT 24-byte stride aligned (base + 8) -> SLAB_ERR_BAD_PTR
+            // 8-byte aligned but NOT 24-byte stride aligned (base + 8) -> ERR_BAD_PTR
             addr.near @a0, rw_pool
             a1 = p0
             a1 += 8
-            invoke slab.slab_free
-            movi @t0, slab.SLAB_ERR_BAD_PTR
+            invoke slab.free
+            movi @t0, slab.ERR_BAD_PTR
             if res ~= t0 then
                 a0 = 63
                 invoke fail_code
@@ -703,7 +703,7 @@ _start:
 
             // Verify in_use and free_head were NOT mutated by any bad free
             addr.near @a0, rw_pool
-            invoke slab.slab_in_use
+            invoke slab.in_use
             if res ~= saved_a then
                 a0 = 64
                 invoke fail_code
@@ -715,40 +715,40 @@ _start:
                 invoke fail_code
             end
 
-            // slab_destroy_mmap on buffer-backed pool must fail with SLAB_ERR_INVALID
+            // destroy_mmap on buffer-backed pool must fail with ERR_INVALID
             addr.near @a0, rw_pool
-            invoke slab.slab_destroy_mmap
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.destroy_mmap
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 66
                 invoke fail_code
             end
 
             // ================================================================
-            // F. slab_init_mmap + slab_destroy_mmap (unguarded & guarded)
+            // F. init_mmap + destroy_mmap (unguarded & guarded)
             // ================================================================
 
-            // Invalid page_size (2048 < 4096) -> SLAB_ERR_INVALID
+            // Invalid page_size (2048 < 4096) -> ERR_INVALID
             addr.near @a0, rw_pool
             a1 = 32
             a2 = 16
             a3 = 0
             movi @a4, 2048
-            invoke slab.slab_init_mmap
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.init_mmap
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 67
                 invoke fail_code
             end
 
-            // Invalid page_size (6000 non-pow2) -> SLAB_ERR_INVALID
+            // Invalid page_size (6000 non-pow2) -> ERR_INVALID
             addr.near @a0, rw_pool
             a1 = 32
             a2 = 16
             a3 = 0
             movi @a4, 6000
-            invoke slab.slab_init_mmap
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.init_mmap
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 68
                 invoke fail_code
@@ -760,15 +760,15 @@ _start:
             a2 = 16
             a3 = 0
             a4 = 0
-            invoke slab.slab_init_mmap
-            if res ~= slab.SLAB_OK then
+            invoke slab.init_mmap
+            if res ~= slab.OK then
                 a0 = 69
                 invoke fail_code
             end
 
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 70
                 invoke fail_code
             end
@@ -783,20 +783,20 @@ _start:
 
             addr.near @a0, rw_pool
             a1 = p0
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 72
                 invoke fail_code
             end
 
             addr.near @a0, rw_pool
-            invoke slab.slab_destroy_mmap
-            if res ~= slab.SLAB_OK then
+            invoke slab.destroy_mmap
+            if res ~= slab.OK then
                 a0 = 73
                 invoke fail_code
             end
 
-            // Header must be zeroed after destroy; second destroy -> SLAB_ERR_INVALID
+            // Header must be zeroed after destroy; second destroy -> ERR_INVALID
             addr.near @p0, rw_pool
             t0 = mem64[p0 + slab.SlabPool.map_base]
             t1 = mem64[p0 + slab.SlabPool.map_len]
@@ -808,8 +808,8 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke slab.slab_destroy_mmap
-            movi @t0, slab.SLAB_ERR_INVALID
+            invoke slab.destroy_mmap
+            movi @t0, slab.ERR_INVALID
             if res ~= t0 then
                 a0 = 75
                 invoke fail_code
@@ -820,10 +820,10 @@ _start:
             addr.near @a0, rw_pool
             a1 = 24
             a2 = 100
-            a3 = slab.SLAB_FLAG_GUARD_PAGES | slab.SLAB_FLAG_ZERO_ALLOC
+            a3 = slab.FLAG_GUARD_PAGES | slab.FLAG_ZERO_ALLOC
             a4 = 0
-            invoke slab.slab_init_mmap
-            if res ~= slab.SLAB_OK then
+            invoke slab.init_mmap
+            if res ~= slab.OK then
                 a0 = 76
                 invoke fail_code
             end
@@ -853,8 +853,8 @@ _start:
 
             // Alloc, dirty, free, re-alloc (verify zeroed), free
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 80
                 invoke fail_code
             end
@@ -866,15 +866,15 @@ _start:
 
             addr.near @a0, rw_pool
             a1 = saved_a
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 81
                 invoke fail_code
             end
 
             addr.near @a0, rw_pool
-            invoke slab.slab_alloc
-            if res1 ~= slab.SLAB_OK then
+            invoke slab.alloc
+            if res1 ~= slab.OK then
                 a0 = 82
                 invoke fail_code
             end
@@ -894,8 +894,8 @@ _start:
 
             addr.near @a0, rw_pool
             a1 = saved_a
-            invoke slab.slab_free
-            if res ~= slab.SLAB_OK then
+            invoke slab.free
+            if res ~= slab.OK then
                 a0 = 85
                 invoke fail_code
             end
@@ -977,8 +977,8 @@ _start:
 
             // Destroy guarded mmap pool
             addr.near @a0, rw_pool
-            invoke slab.slab_destroy_mmap
-            if res ~= slab.SLAB_OK then
+            invoke slab.destroy_mmap
+            if res ~= slab.OK then
                 a0 = 92
                 invoke fail_code
             end

@@ -6,8 +6,8 @@ if_arch x86
     bits 64
 end
 
-// hydro: function crc32c_update(crc: u32, src: *const u8, len: usize): u32
-contract crc32c_update
+// hydro: function update(crc: u32, src: *const u8, len: usize): u32
+contract update
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -15,8 +15,8 @@ contract crc32c_update
     stack_net 0
 end
 
-// hydro: function crc32c_hash(src: *const u8, len: usize): u32
-contract crc32c_hash
+// hydro: function hash(src: *const u8, len: usize): u32
+contract hash
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -61,7 +61,7 @@ crc32c_tbl:
 end
 
 region text, align=16
-crc32c_update:
+update:
     do
         let in_crc @ abi.arg0, src @ abi.arg1, len @ abi.arg2
         let tbl @ abi.arg3, idx @ abi.t0, entry @ abi.t1
@@ -86,12 +86,12 @@ crc32c_update:
         ret
     end
 
-crc32c_hash:
+hash:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         a2 = a1
         a1 = a0
         a0 = 0
-        tail_invoke crc32c_update
+        tail_invoke update
     end
 end

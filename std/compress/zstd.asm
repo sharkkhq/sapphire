@@ -4,7 +4,7 @@
 // Regions: text (0 bytes emitted on import)
 //
 // Capabilities:
-//   - Full dictionary-free bounded-window RFC 8878 decoder (`zstd_decompress`):
+//   - Full dictionary-free bounded-window RFC 8878 decoder (`decompress`):
 //     * Standard frames (0xFD2FB528), skippable frames (0x184D2A50..0x184D2A5F), concatenated frames
 //     * Window_Descriptor (up to ZSTD_MAX_WINDOW_SZ = 8 MiB), Dictionary_ID check, FCS (0/1/2/4/8B)
 //     * Raw, RLE, and Compressed blocks (<= min(window_size, 128 KiB))
@@ -13,7 +13,7 @@
 //     * FSE Predefined, RLE, FSE-compressed (NCount), and Repeat sequence tables (LL, OF, ML)
 //     * Exact repeat-offset state machine (incl. lit_len == 0 & raw_off == 3 -> rep1 - 1)
 //     * XXH64(seed=0) low-32-bit Content_Checksum verification
-//   - Metadata & sizing helpers: `zstd_frame_content_size`, `zstd_compress_bound`
+//   - Metadata & sizing helpers: `content_size`, `compress_bound`
 
 if_arch x86
     bits 64
@@ -32,7 +32,7 @@ ZSTD_DECOMPRESS_SCRATCH_SZ = 147456         // 144 KiB caller-owned decoder scra
 ZSTD_COMPRESS_SCRATCH_SZ   = 163840         // 160 KiB caller-owned encoder scratch (8-byte aligned)
 
 ZSTD_OK                    = 0
-ZSTD_SIZE_UNKNOWN          = 1              // returned by zstd_frame_content_size when FCS absent
+ZSTD_SIZE_UNKNOWN          = 1              // returned by content_size when FCS absent
 ZSTD_ERR_INVALID           = -1
 ZSTD_ERR_CORRUPT           = -2
 ZSTD_ERR_DST_TOO_SMALL     = -3
@@ -227,8 +227,8 @@ end
 
 // ---- Public Routine Contracts ----
 
-// hydro: function zstd_compress_bound(src_len: usize): usize
-contract zstd_compress_bound
+// hydro: function compress_bound(src_len: usize): usize
+contract compress_bound
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -236,8 +236,8 @@ contract zstd_compress_bound
     stack_net 0
 end
 
-// hydro: function zstd_frame_content_size(src: *const u8, src_len: usize): (u64, i64)
-contract zstd_frame_content_size
+// hydro: function content_size(src: *const u8, src_len: usize): (u64, i64)
+contract content_size
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -245,8 +245,8 @@ contract zstd_frame_content_size
     stack_net 0
 end
 
-// hydro: function zstd_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
-contract zstd_decompress
+// hydro: function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
+contract decompress
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -295,8 +295,8 @@ contract _zstd_ml_code
     stack_net 0
 end
 
-// hydro: function zstd_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
-contract zstd_compress
+// hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, i64)
+contract compress
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -2701,11 +2701,11 @@ _zstd_decode_sequences:
     end
 
 // ============================================================================
-// Public API: zstd_compress_bound, zstd_frame_content_size, zstd_decompress
+// Public API: compress_bound, content_size, decompress
 // ============================================================================
 
-// zstd_compress_bound(arg0=src_len) -> ret0=max_compressed_bytes (0 on overflow)
-zstd_compress_bound:
+// compress_bound(arg0=src_len) -> ret0=max_compressed_bytes (0 on overflow)
+compress_bound:
     do
         let n @ abi.arg0
         let res @ abi.ret0
@@ -2729,9 +2729,9 @@ zstd_compress_bound:
         ret
     end
 
-// zstd_frame_content_size(arg0=src, arg1=src_len) -> (ret0=size, ret1=ZSTD_OK | ZSTD_SIZE_UNKNOWN | ZSTD_ERR_*)
+// content_size(arg0=src, arg1=src_len) -> (ret0=size, ret1=ZSTD_OK | ZSTD_SIZE_UNKNOWN | ZSTD_ERR_*)
 // Queries header of first physical frame (skippable frame returns (0, ZSTD_OK)).
-zstd_frame_content_size:
+content_size:
     do
         let src @ abi.arg0, slen @ abi.arg1
         let fhd @ abi.arg2, pos @ abi.arg3, fcs_f @ abi.arg4
@@ -2873,8 +2873,8 @@ zstd_frame_content_size:
         end
     end
 
-// zstd_decompress(arg0=src, arg1=src_len, arg2=dst, arg3=dst_cap, arg4=scratch) -> (ret0=written, ret1=err)
-zstd_decompress:
+// decompress(arg0=src, arg1=src_len, arg2=dst, arg3=dst_cap, arg4=scratch) -> (ret0=written, ret1=err)
+decompress:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -3525,10 +3525,10 @@ _zstd_ml_code:
         ret
     end
 
-// zstd_compress(arg0=src, arg1=src_len, arg2=dst, arg3=dst_cap, arg4=scratch) -> (ret0=written, ret1=err)
+// compress(arg0=src, arg1=src_len, arg2=dst, arg3=dst_cap, arg4=scratch) -> (ret0=written, ret1=err)
 // Emits 100% RFC 8878 compliant Zstandard frames with XXH64 checksum using RLE blocks,
 // greedy LZ77 + Predefined-FSE Compressed blocks, and automatic Raw block fallback.
-zstd_compress:
+compress:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1

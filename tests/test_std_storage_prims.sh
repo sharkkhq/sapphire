@@ -134,29 +134,29 @@ _start:
             t0 = 0x9283
             exp_crc:32 |= t0:32
 
-            // ---- Test 1: crc32c_hash("123456789", 9) == 0xE3069283 ----
+            // ---- Test 1: hash("123456789", 9) == 0xE3069283 ----
             addr.near @a0, s_digits
             a1 = 9
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             if r0:32 ~= exp_crc:32 then
                 a0 = 1
                 invoke fail_code
             end
 
-            // ---- Test 2: crc32c_hash("", 0) == 0 ----
+            // ---- Test 2: hash("", 0) == 0 ----
             addr.near @a0, s_digits
             a1 = 0
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             if r0 ~= 0 then
                 a0 = 2
                 invoke fail_code
             end
 
-            // ---- Test 3: crc32c_update(0xE3069283, "", 0) == 0xE3069283 ----
+            // ---- Test 3: update(0xE3069283, "", 0) == 0xE3069283 ----
             a0 = exp_crc
             addr.near @a1, s_digits
             a2 = 0
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             if r0:32 ~= exp_crc:32 then
                 a0 = 3
                 invoke fail_code
@@ -166,12 +166,12 @@ _start:
             a0 = 0
             addr.near @a1, s_digits
             a2 = 4
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             a0 = r0
             addr.near @a1, s_digits
             a1 += 4
             a2 = 5
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             if r0:32 ~= exp_crc:32 then
                 a0 = 4
                 invoke fail_code
@@ -182,7 +182,7 @@ _start:
             addr.near @a0, s_unaligned
             a0 += 3
             a1 = 9
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             if r0:32 ~= exp_crc:32 then
                 a0 = 5
                 invoke fail_code
@@ -199,7 +199,7 @@ _start:
             end
             a0 = p_buf
             a1 = 9
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             if r0:32 ~= exp_crc:32 then
                 a0 = 6
                 invoke fail_code
@@ -214,21 +214,21 @@ _start:
             end
             a0 = p_buf
             a1 = 9
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             if r0:32 ~= exp_crc:32 then
                 a0 = 7
                 invoke fail_code
             end
 
-            // ---- Test 6: lz4_compress_bound formula ----
+            // ---- Test 6: compress_bound formula ----
             a0 = 0
-            invoke lz4.lz4_compress_bound
+            invoke lz4.compress_bound
             if r0 ~= 16 then
                 a0 = 8
                 invoke fail_code
             end
             a0 = 4096
-            invoke lz4.lz4_compress_bound
+            invoke lz4.compress_bound
             // 4096 + (4096 >> 8) + 16 = 4096 + 16 + 16 = 4128
             t0 = 4128
             if r0 ~= t0 then
@@ -242,7 +242,7 @@ _start:
             addr.near @a2, buf_comp
             a3 = 64
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 1 then
                 a0 = 10
                 invoke fail_code
@@ -255,7 +255,7 @@ _start:
             a1 = 0
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 1 then
                 a0 = 12
                 invoke fail_code
@@ -271,7 +271,7 @@ _start:
             addr.near @a2, buf_comp
             a3 = 64
             a4 = 0
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 0 then
                 a0 = 14
                 invoke fail_code
@@ -287,7 +287,7 @@ _start:
             addr.near @a2, buf_comp
             a3 = 64
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 1 then
                 a0 = 16
                 invoke fail_code
@@ -297,7 +297,7 @@ _start:
             a1 = comp_len
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 1 then
                 a0 = 17
                 invoke fail_code
@@ -328,7 +328,7 @@ _start:
             addr.near @a2, buf_comp
             a3 = 4096
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 1 then
                 a0 = 20
                 invoke fail_code
@@ -344,7 +344,7 @@ _start:
             a1 = comp_len
             addr.near @a2, buf_decomp
             a3 = 2048
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 1 then
                 a0 = 22
                 invoke fail_code
@@ -368,7 +368,7 @@ _start:
             addr.near @a2, buf_comp
             a3 = comp_len
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 1 then
                 a0 = 25
                 invoke fail_code
@@ -383,7 +383,7 @@ _start:
             a3 = comp_len
             a3 -= 1
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 0 then
                 a0 = 27
                 invoke fail_code
@@ -399,14 +399,14 @@ _start:
             addr.near @a2, buf_comp
             a3 = 4096
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             comp_len = r0
             // Decompress into dst_cap = 2047 (1 byte too small) -> must fail (0, 0)
             addr.near @a0, buf_comp
             a1 = comp_len
             addr.near @a2, buf_decomp
             a3 = 2047
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 29
                 invoke fail_code
@@ -441,7 +441,7 @@ _start:
             // Hash original 4 KiB
             a0 = p_buf
             a1 = 4096
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             aux = r0                            // orig_crc
             // Compress 4 KiB
             a0 = p_buf
@@ -449,7 +449,7 @@ _start:
             addr.near @a2, buf_comp
             a3 = 8192
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 1 then
                 a0 = 31
                 invoke fail_code
@@ -465,7 +465,7 @@ _start:
             a1 = comp_len
             addr.near @a2, buf_decomp
             a3 = 4096
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 1 then
                 a0 = 33
                 invoke fail_code
@@ -478,7 +478,7 @@ _start:
             // Verify CRC32C and byte-by-byte equality
             addr.near @a0, buf_decomp
             a1 = 4096
-            invoke crc32c.crc32c_hash
+            invoke crc32c.hash
             if r0:32 ~= aux:32 then
                 a0 = 35
                 invoke fail_code
@@ -513,14 +513,14 @@ _start:
                 aux += 1
             end
             a0 = 1024
-            invoke lz4.lz4_compress_bound
+            invoke lz4.compress_bound
             idx = r0                            // bound
             addr.near @a0, buf_orig
             a1 = 1024
             addr.near @a2, buf_comp
             a3 = idx
             addr.near @a4, lz4_scratch
-            invoke lz4.lz4_compress
+            invoke lz4.compress
             if r1 ~= 1 then
                 a0 = 37
                 invoke fail_code
@@ -530,7 +530,7 @@ _start:
             a1 = comp_len
             addr.near @a2, buf_decomp
             a3 = 1024
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 1 then
                 a0 = 38
                 invoke fail_code
@@ -554,7 +554,7 @@ _start:
             a1 = 3
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 41
                 invoke fail_code
@@ -569,7 +569,7 @@ _start:
             a1 = 1
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 43
                 invoke fail_code
@@ -584,7 +584,7 @@ _start:
             a1 = 7
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 45
                 invoke fail_code
@@ -599,7 +599,7 @@ _start:
             a1 = 7
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 47
                 invoke fail_code
@@ -614,7 +614,7 @@ _start:
             a1 = 7
             addr.near @a2, buf_decomp
             a3 = 64
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 49
                 invoke fail_code
@@ -629,7 +629,7 @@ _start:
             a1 = 5
             addr.near @a2, buf_decomp
             a3 = 3
-            invoke lz4.lz4_decompress
+            invoke lz4.decompress
             if r1 ~= 0 then
                 a0 = 51
                 invoke fail_code

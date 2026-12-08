@@ -131,8 +131,8 @@ contract crc32_ieee_update
     stack_net 0
 end
 
-// hydro: function deflate_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
-contract deflate_decompress
+// hydro: function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+contract decompress
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -149,8 +149,8 @@ contract zlib_decompress
     stack_net 0
 end
 
-// hydro: function deflate_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
-contract deflate_compress
+// hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8): (usize, bool)
+contract compress
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -167,8 +167,8 @@ contract zlib_compress
     stack_net 0
 end
 
-// hydro: function deflate_stream_init(st: *DeflateStream, win32k: *u8): bool
-contract deflate_stream_init
+// hydro: function stream_init(st: *DeflateStream, win32k: *u8): bool
+contract stream_init
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
@@ -185,8 +185,8 @@ contract zlib_stream_init
     stack_net 0
 end
 
-// hydro: function deflate_stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize): (usize, i64)
-contract deflate_stream_step
+// hydro: function stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize): (usize, i64)
+contract stream_step
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -588,8 +588,8 @@ _huff_decode:
         ret
     end
 
-// deflate_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
-deflate_decompress:
+// decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
+decompress:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1144,14 +1144,14 @@ zlib_decompress:
                 goto .zd_err
             end
 
-            // Run deflate_decompress on [src + 2 .. src + src_len - 4)
+            // Run decompress on [src + 2 .. src + src_len - 4)
             a0 = s_src
             a0 += 2
             a1 = s_slen
             a1 -= 6
             a2 = s_dst
             a4 = s_scr
-            invoke deflate_decompress
+            invoke decompress
             if r1 == 0 then
                 goto .zd_err
             end
@@ -1261,8 +1261,8 @@ _write_bits_rev:
         tail_invoke _write_bits
     end
 
-// deflate_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
-deflate_compress:
+// compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u8) -> (usize, bool)
+compress:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1617,7 +1617,7 @@ zlib_compress:
             // Compress payload into dst + 2, cap = dst_cap - 6
             a2 += 2
             a3 -= 6
-            invoke deflate_compress
+            invoke compress
             if r1 == 0 then
                 goto .zc_err
             end
@@ -1699,8 +1699,8 @@ _ds_init:
         ret
     end
 
-// deflate_stream_init(st: *DeflateStream, win32k: *u8) -> bool
-deflate_stream_init:
+// stream_init(st: *DeflateStream, win32k: *u8) -> bool
+stream_init:
     do
         let a2 @ abi.arg2
         a2 = 0
@@ -1907,8 +1907,8 @@ _ds_huff_validate:
         ret
     end
 
-// deflate_stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize) -> (usize, i64)
-deflate_stream_step:
+// stream_step(st: *DeflateStream, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, out_consumed: *usize) -> (usize, i64)
+stream_step:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1

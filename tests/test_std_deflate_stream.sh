@@ -508,7 +508,7 @@ run_schedule:
             addr.near @a1, win_buf
             t0 = mem64[stack + frame.is_zlib]
             if t0 == 0 then
-                invoke deflate.deflate_stream_init
+                invoke deflate.stream_init
             else
                 invoke deflate.zlib_stream_init
             end
@@ -538,7 +538,7 @@ run_schedule:
             addr.near @a3, small_out_buf
             a4 = mem64[stack + frame.out_chunk]
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             mem64[stack + frame.step_out] = r0
             mem64[stack + frame.step_st] = r1
 
@@ -623,7 +623,7 @@ run_schedule:
             addr.near @a3, small_out_buf
             a4 = 16
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 0 then
                 a0 = s_err
                 a0 += 105
@@ -734,7 +734,7 @@ check_corrupt:
             a0 = s_st
             addr.near @a1, win_buf
             if a2 == 0 then
-                invoke deflate.deflate_stream_init
+                invoke deflate.stream_init
             else
                 invoke deflate.zlib_stream_init
             end
@@ -749,7 +749,7 @@ check_corrupt:
             addr.near @a3, small_out_buf
             movi @a4, 4096
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             t0 = deflate.DEFLATE_STREAM_ERR
             if r1 ~= t0 then
                 a0 = s_err
@@ -765,7 +765,7 @@ check_corrupt:
             addr.near @a3, small_out_buf
             movi @a4, 4096
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 0 then
                 a0 = s_err
                 a0 += 50
@@ -867,7 +867,7 @@ _start:
             // 3a. init rejects NULL st or NULL win32k
             a0 = 0
             addr.near @a1, win_buf
-            invoke deflate.deflate_stream_init
+            invoke deflate.stream_init
             if r0 ~= 0 then
                 a0 = 50
                 invoke fail_code
@@ -889,7 +889,7 @@ _start:
             a3 = 0
             a4 = 0
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             t0 = deflate.DEFLATE_STREAM_ERR
             if r1 ~= t0 then
                 a0 = 52
@@ -904,14 +904,14 @@ _start:
             // 3c. dst == NULL, dst_cap == 0 with empty streams (stored, fixed, zlib) + NULL out_consumed
             a0 = s_st
             addr.near @a1, win_buf
-            invoke deflate.deflate_stream_init
+            invoke deflate.stream_init
             a0 = s_st
             addr.near @a1, vec_c_empty_stored
             a2 = LEN_c_empty_stored
             a3 = 0
             a4 = 0
             a5 = 0                      // NULL out_consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 0 then
                 a0 = 54
                 invoke fail_code
@@ -923,14 +923,14 @@ _start:
 
             a0 = s_st
             addr.near @a1, win_buf
-            invoke deflate.deflate_stream_init
+            invoke deflate.stream_init
             a0 = s_st
             addr.near @a1, vec_c_empty_fixed
             a2 = LEN_c_empty_fixed
             a3 = 0
             a4 = 0
             a5 = 0
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r1 ~= deflate.DEFLATE_STREAM_DONE then
                 a0 = 56
                 invoke fail_code
@@ -945,7 +945,7 @@ _start:
             a3 = 0
             a4 = 0
             a5 = 0
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r1 ~= deflate.DEFLATE_STREAM_DONE then
                 a0 = 57
                 invoke fail_code
@@ -954,7 +954,7 @@ _start:
             // 3d. src == NULL, src_len == 0 draining pending match!
             a0 = s_st
             addr.near @a1, win_buf
-            invoke deflate.deflate_stream_init
+            invoke deflate.stream_init
             // First step: feed full c_match with dst_cap = 10 -> emits 10 bytes, pauses in MATCH_COPY with NEED_OUT
             a0 = s_st
             addr.near @a1, vec_c_match
@@ -962,7 +962,7 @@ _start:
             addr.near @a3, accum_buf
             a4 = 10
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 10 then
                 a0 = 58
                 invoke fail_code
@@ -980,7 +980,7 @@ _start:
             a3 += s_off
             a4 = 50
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 50 then
                 a0 = 60
                 invoke fail_code
@@ -999,7 +999,7 @@ _start:
             a3 += s_off
             a4 = 200
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 141 then
                 a0 = 62
                 invoke fail_code
@@ -1016,7 +1016,7 @@ _start:
                 a3 += s_off
                 a4 = 64
                 a5 = 0
-                invoke deflate.deflate_stream_step
+                invoke deflate.stream_step
             end
             if r1 ~= deflate.DEFLATE_STREAM_DONE then
                 a0 = 63
@@ -1077,14 +1077,14 @@ _start:
             // ---- 5. Decompression bomb early abort at 256B budget + clean reinit ----
             a0 = s_st
             addr.near @a1, win_buf
-            invoke deflate.deflate_stream_init
+            invoke deflate.stream_init
             a0 = s_st
             addr.near @a1, vec_c_bomb
             a2 = LEN_c_bomb
             addr.near @a3, small_out_buf
             a4 = 256
             addr_stack @a5, frame.consumed
-            invoke deflate.deflate_stream_step
+            invoke deflate.stream_step
             if r0 ~= 256 then
                 a0 = 80
                 invoke fail_code

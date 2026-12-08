@@ -7,11 +7,11 @@
 //   - Single 64-byte cache-line isolated monotonic sequence counter (`seq`).
 //     Even = stable, odd = write in progress.
 //   - Strict ARMv8/AArch64 + x86-64 TSO memory ordering:
-//       * `seqlock_write_begin`: store odd `seq` (release) followed by
+//       * `write_begin`: store odd `seq` (release) followed by
 //         `fence_release` (`dmb ish`) so payload writes cannot hoist before it.
-//       * `seqlock_write_end`: store even `seq` with `stlr` (release) so prior
+//       * `write_end`: store even `seq` with `stlr` (release) so prior
 //         payload writes are visible before the even counter.
-//       * `seqlock_read_retry`: `fence_acquire` (`dmb ishld`) BEFORE reloading
+//       * `read_retry`: `fence_acquire` (`dmb ishld`) BEFORE reloading
 //         `seq` so earlier payload reads cannot sink past the reload.
 
 import "../atomic.asm" as atom
@@ -35,8 +35,8 @@ assert Seqlock.seq   == 0
 // Routine Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function seqlock_init(sl: *Seqlock)
-contract seqlock_init
+// hydro: function init(sl: *Seqlock)
+contract init
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg1, flags
@@ -44,8 +44,8 @@ contract seqlock_init
     stack_net 0
 end
 
-// hydro: function seqlock_write_begin(sl: *Seqlock)
-contract seqlock_write_begin
+// hydro: function write_begin(sl: *Seqlock)
+contract write_begin
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.ret0, flags
@@ -53,8 +53,8 @@ contract seqlock_write_begin
     stack_net 0
 end
 
-// hydro: function seqlock_write_end(sl: *Seqlock)
-contract seqlock_write_end
+// hydro: function write_end(sl: *Seqlock)
+contract write_end
     inputs    abi.arg0
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.ret0, flags
@@ -62,8 +62,8 @@ contract seqlock_write_end
     stack_net 0
 end
 
-// hydro: function seqlock_read_begin(sl: *const Seqlock): u64
-contract seqlock_read_begin
+// hydro: function read_begin(sl: *const Seqlock): u64
+contract read_begin
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -71,8 +71,8 @@ contract seqlock_read_begin
     stack_net 0
 end
 
-// hydro: function seqlock_read_retry(sl: *const Seqlock, start_seq: u64): bool
-contract seqlock_read_retry
+// hydro: function read_retry(sl: *const Seqlock, start_seq: u64): bool
+contract read_retry
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, flags
@@ -80,8 +80,8 @@ contract seqlock_read_retry
     stack_net 0
 end
 
-// hydro: function seqlock_write_copy(sl: *Seqlock, dst: *u8, src: *const u8, len: usize)
-contract seqlock_write_copy
+// hydro: function write_copy(sl: *Seqlock, dst: *u8, src: *const u8, len: usize)
+contract write_copy
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.ret0, abi.t0, flags
@@ -89,8 +89,8 @@ contract seqlock_write_copy
     stack_net 0
 end
 
-// hydro: function seqlock_read_copy(sl: *const Seqlock, src: *const u8, dst: *u8, len: usize): bool
-contract seqlock_read_copy
+// hydro: function read_copy(sl: *const Seqlock, src: *const u8, dst: *u8, len: usize): bool
+contract read_copy
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, flags
@@ -106,8 +106,8 @@ region text
 
 align 4
 
-// seqlock_init(arg0=sl)
-seqlock_init:
+// init(arg0=sl)
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
 
@@ -122,8 +122,8 @@ seqlock_init:
         ret
     end
 
-// seqlock_write_begin(arg0=sl)
-seqlock_write_begin:
+// write_begin(arg0=sl)
+write_begin:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let res @ abi.ret0
@@ -146,8 +146,8 @@ seqlock_write_begin:
         ret
     end
 
-// seqlock_write_end(arg0=sl)
-seqlock_write_end:
+// write_end(arg0=sl)
+write_end:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let res @ abi.ret0
@@ -169,8 +169,8 @@ seqlock_write_end:
         ret
     end
 
-// seqlock_read_begin(arg0=sl) -> ret0=u64 (even seq)
-seqlock_read_begin:
+// read_begin(arg0=sl) -> ret0=u64 (even seq)
+read_begin:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -199,8 +199,8 @@ seqlock_read_begin:
         ret
     end
 
-// seqlock_read_retry(arg0=sl, arg1=start_seq) -> ret0=bool
-seqlock_read_retry:
+// read_retry(arg0=sl, arg1=start_seq) -> ret0=bool
+read_retry:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let res @ abi.ret0
@@ -229,8 +229,8 @@ seqlock_read_retry:
         ret
     end
 
-// seqlock_write_copy(arg0=sl, arg1=dst, arg2=src, arg3=len)
-seqlock_write_copy:
+// write_copy(arg0=sl, arg1=dst, arg2=src, arg3=len)
+write_copy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0
@@ -255,7 +255,7 @@ seqlock_write_copy:
             len_s = a3
 
             a0 = sl_s
-            invoke seqlock_write_begin
+            invoke write_begin
 
             a0 = 0
             while a0 <u len_s do
@@ -265,13 +265,13 @@ seqlock_write_copy:
             end
 
             a0 = sl_s
-            invoke seqlock_write_end
+            invoke write_end
         end
         ret
     end
 
-// seqlock_read_copy(arg0=sl, arg1=src, arg2=dst, arg3=len) -> ret0=bool
-seqlock_read_copy:
+// read_copy(arg0=sl, arg1=src, arg2=dst, arg3=len) -> ret0=bool
+read_copy:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -317,7 +317,7 @@ seqlock_read_copy:
 
                 a0 = sl_s
                 a1 = seq_s
-                invoke seqlock_read_retry
+                invoke read_retry
                 if res ~= 0 then
                     res = 0
                 else

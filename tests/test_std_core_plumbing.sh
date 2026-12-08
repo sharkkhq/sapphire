@@ -248,42 +248,42 @@ end
         addr.near @sv0, hm_state
         addr.near @sv1, hm_entries
 
-        // hm_hash_bytes("") == 0xcbf29ce484222325
+        // hm.hash_bytes("") == 0xcbf29ce484222325
         a0 = sv0
         a1 = 0
-        invoke hm.hm_hash_bytes
+        invoke hm.hash_bytes
         movi @t0, 0xcbf29ce484222325
         if r0 ~= t0 then
             a0 = 10
             tail_invoke fail
         end
 
-        // hm_hash_bytes("a") == 0xaf63dc4c8601ec8c
+        // hm.hash_bytes("a") == 0xaf63dc4c8601ec8c
         addr.near @a0, str_fnv_a
         a1 = 1
-        invoke hm.hm_hash_bytes
+        invoke hm.hash_bytes
         movi @t0, 0xaf63dc4c8601ec8c
         if r0 ~= t0 then
             a0 = 11
             tail_invoke fail
         end
 
-        // hm_hash_u64(0) != hm_hash_u64(1)
+        // hm.hash_u64(0) != hm.hash_u64(1)
         a0 = 0
-        invoke hm.hm_hash_u64
+        invoke hm.hash_u64
         sv2 = r0
         a0 = 1
-        invoke hm.hm_hash_u64
+        invoke hm.hash_u64
         if r0 == sv2 then
             a0 = 12
             tail_invoke fail
         end
 
-        // hm_init validation: reject cap=0, cap=1, cap=3, null
+        // hm.init validation: reject cap=0, cap=1, cap=3, null
         a0 = 0
         a1 = sv1
         a2 = 8
-        invoke hm.hm_init
+        invoke hm.init
         if r0 ~= 0 then
             a0 = 13
             tail_invoke fail
@@ -291,7 +291,7 @@ end
         a0 = sv0
         a1 = sv1
         a2 = 1
-        invoke hm.hm_init
+        invoke hm.init
         if r0 ~= 0 then
             a0 = 14
             tail_invoke fail
@@ -299,17 +299,17 @@ end
         a0 = sv0
         a1 = sv1
         a2 = 3
-        invoke hm.hm_init
+        invoke hm.init
         if r0 ~= 0 then
             a0 = 15
             tail_invoke fail
         end
 
-        // Valid hm_init(cap=8)
+        // Valid hm.init(cap=8)
         a0 = sv0
         a1 = sv1
         a2 = 8
-        invoke hm.hm_init
+        invoke hm.init
         if r0 ~= 1 then
             a0 = 16
             tail_invoke fail
@@ -323,7 +323,7 @@ end
             a1 += 100
             a2 = sv2
             a2 += 1000
-            invoke hm.hm_put
+            invoke hm.put
             if r1 ~= 1 then
                 a0 = 17
                 tail_invoke fail
@@ -346,7 +346,7 @@ end
         a0 = sv0
         a1 = 999
         a2 = 5555
-        invoke hm.hm_put
+        invoke hm.put
         if r1 ~= 0 then
             a0 = 20
             tail_invoke fail
@@ -359,7 +359,7 @@ end
         // Lookup missing key on full table returns (0, 0) cleanly
         a0 = sv0
         a1 = 999
-        invoke hm.hm_get
+        invoke hm.get
         if r1 ~= 0 then
             a0 = 21
             tail_invoke fail
@@ -369,7 +369,7 @@ end
         a0 = sv0
         a1 = 103
         a2 = 2003
-        invoke hm.hm_put
+        invoke hm.put
         if r1 ~= 1 then
             a0 = 22
             tail_invoke fail
@@ -380,7 +380,7 @@ end
         end
         a0 = sv0
         a1 = 103
-        invoke hm.hm_get
+        invoke hm.get
         if r1 ~= 1 then
             a0 = 23
             tail_invoke fail
@@ -393,7 +393,7 @@ end
         // Delete keys 102 and 105 -> tombstones == 2, len == 6
         a0 = sv0
         a1 = 102
-        invoke hm.hm_del
+        invoke hm.remove
         if r1 ~= 1 then
             a0 = 24
             tail_invoke fail
@@ -404,7 +404,7 @@ end
         end
         a0 = sv0
         a1 = 105
-        invoke hm.hm_del
+        invoke hm.remove
         if r1 ~= 1 then
             a0 = 25
             tail_invoke fail
@@ -427,14 +427,14 @@ end
         // Verify deleted key not found, remaining keys still found
         a0 = sv0
         a1 = 102
-        invoke hm.hm_get
+        invoke hm.get
         if r1 ~= 0 then
             a0 = 27
             tail_invoke fail
         end
         a0 = sv0
         a1 = 107
-        invoke hm.hm_get
+        invoke hm.get
         if r1 ~= 1 then
             a0 = 27
             tail_invoke fail
@@ -448,7 +448,7 @@ end
         a0 = sv0
         a1 = 200
         a2 = 3000
-        invoke hm.hm_put
+        invoke hm.put
         if r1 ~= 1 then
             a0 = 28
             tail_invoke fail
@@ -456,7 +456,7 @@ end
         a0 = sv0
         a1 = 201
         a2 = 3001
-        invoke hm.hm_put
+        invoke hm.put
         if r1 ~= 1 then
             a0 = 28
             tail_invoke fail
@@ -473,7 +473,7 @@ end
         end
         a0 = sv0
         a1 = 201
-        invoke hm.hm_get
+        invoke hm.get
         if r1 ~= 1 then
             a0 = 29
             tail_invoke fail

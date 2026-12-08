@@ -43,8 +43,8 @@ end
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function intern_init(si: *StringInterner, scratch: *u8, scratch_cap: usize, bucket_cap_pow2: usize, max_strings: u32): bool
-contract intern_init
+// hydro: function init(si: *StringInterner, scratch: *u8, scratch_cap: usize, bucket_cap_pow2: usize, max_strings: u32): bool
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg5, abi.t0, abi.t1, flags
@@ -52,8 +52,8 @@ contract intern_init
     stack_net 0
 end
 
-// hydro: function intern_lookup(si: *const StringInterner, ptr: *const u8, len: usize): (u32, bool)
-contract intern_lookup
+// hydro: function lookup(si: *const StringInterner, ptr: *const u8, len: usize): (u32, bool)
+contract lookup
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -61,8 +61,8 @@ contract intern_lookup
     stack_net 0
 end
 
-// hydro: function intern_put(si: *StringInterner, ptr: *const u8, len: usize): (u32, bool)
-contract intern_put
+// hydro: function put(si: *StringInterner, ptr: *const u8, len: usize): (u32, bool)
+contract put
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -70,8 +70,8 @@ contract intern_put
     stack_net 0
 end
 
-// hydro: function intern_get(si: *const StringInterner, id: u32): (*const u8, usize)
-contract intern_get
+// hydro: function get(si: *const StringInterner, id: u32): (*const u8, usize)
+contract get
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -79,8 +79,8 @@ contract intern_get
     stack_net 0
 end
 
-// hydro: function intern_count(si: *const StringInterner): u32
-contract intern_count
+// hydro: function count(si: *const StringInterner): u32
+contract count
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -88,8 +88,8 @@ contract intern_count
     stack_net 0
 end
 
-// hydro: function intern_arena_used(si: *const StringInterner): u64
-contract intern_arena_used
+// hydro: function bytes_used(si: *const StringInterner): u64
+contract bytes_used
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -104,7 +104,7 @@ region text, align=16
 
 // Initialize StringInterner using caller-owned 8-byte-aligned scratch buffer.
 // Layout: [buckets: u32[bucket_cap_pow2]] [entries: InternEntry[max_strings]] [arena: remaining >= 1]
-intern_init:
+init:
     do
         let it @ abi.arg0, scratch @ abi.arg1, scap @ abi.arg2
         let bcap @ abi.arg3, maxs @ abi.arg4
@@ -222,7 +222,7 @@ intern_init:
 
 // Lookup [ptr, ptr + len) in StringInterner -> (id, 1) or (0, 0).
 // Accepts (NULL, 0) as the empty string.
-intern_lookup:
+lookup:
     do
         let it_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
         let it @ abi.s0, ptr @ abi.s1, len @ abi.s2
@@ -333,7 +333,7 @@ intern_lookup:
 
 // Intern [ptr, ptr + len) -> (id, 1) or (0, 0).
 // Searches existing buckets first; accepts (NULL, 0) as the empty string.
-intern_put:
+put:
     do
         let it_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
         let it @ abi.s0, ptr @ abi.s1, len @ abi.s2
@@ -497,7 +497,7 @@ intern_put:
     end
 
 // Retrieve (ptr, len) for interned string `id`, or (0, 0) if invalid.
-intern_get:
+get:
     do
         let it @ abi.arg0, id @ abi.arg1, cnt @ abi.arg2
         let t0 @ abi.t0, t1 @ abi.t1
@@ -534,7 +534,7 @@ intern_get:
     end
 
 // Return number of interned strings (0 if si == NULL).
-intern_count:
+count:
     do
         let it @ abi.arg0, out @ abi.ret0
 
@@ -547,7 +547,7 @@ intern_count:
     end
 
 // Return bytes used in the string arena (0 if si == NULL).
-intern_arena_used:
+bytes_used:
     do
         let it @ abi.arg0, out @ abi.ret0
 

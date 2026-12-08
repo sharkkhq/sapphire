@@ -51,8 +51,8 @@ assert Kkv.SIZE == 96
 // Public Routine Contracts
 // ============================================================================
 
-// hydro: function kkv_open(db: *Kkv, path: *const u8, entries: *HmEntry, cap_pow2: usize, scratch: *u8, scratch_cap: usize): isize
-contract kkv_open
+// hydro: function open(db: *Kkv, path: *const u8, entries: *HmEntry, cap_pow2: usize, scratch: *u8, scratch_cap: usize): isize
+contract open
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -60,8 +60,8 @@ contract kkv_open
     stack_net 0
 end
 
-// hydro: function kkv_set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
-contract kkv_set_lz4_scratch
+// hydro: function set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
+contract set_lz4_scratch
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  flags
@@ -69,8 +69,8 @@ contract kkv_set_lz4_scratch
     stack_net 0
 end
 
-// hydro: function kkv_put(db: *Kkv, key: u64, val: *const u8, val_len: usize): isize
-contract kkv_put
+// hydro: function put(db: *Kkv, key: u64, val: *const u8, val_len: usize): isize
+contract put
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -78,8 +78,8 @@ contract kkv_put
     stack_net 0
 end
 
-// hydro: function kkv_get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize): (usize, bool)
-contract kkv_get
+// hydro: function get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize): (usize, bool)
+contract get
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -87,8 +87,8 @@ contract kkv_get
     stack_net 0
 end
 
-// hydro: function kkv_del(db: *Kkv, key: u64): isize
-contract kkv_del
+// hydro: function remove(db: *Kkv, key: u64): isize
+contract remove
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -96,8 +96,8 @@ contract kkv_del
     stack_net 0
 end
 
-// hydro: function kkv_sync(db: *Kkv): i32
-contract kkv_sync
+// hydro: function sync(db: *Kkv): i32
+contract sync
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.syscall_clobbers, flags
@@ -105,8 +105,8 @@ contract kkv_sync
     stack_net 0
 end
 
-// hydro: function kkv_compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8): isize
-contract kkv_compact
+// hydro: function compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8): isize
+contract compact
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -114,8 +114,8 @@ contract kkv_compact
     stack_net 0
 end
 
-// hydro: function kkv_close(db: *Kkv): i32
-contract kkv_close
+// hydro: function close(db: *Kkv): i32
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -128,8 +128,8 @@ end
 // ============================================================================
 region text, align=16
 
-// kkv_open(db, path, entries, cap_pow2, scratch, scratch_cap) -> recovered record count or -errno
-kkv_open:
+// open(db, path, entries, cap_pow2, scratch, scratch_cap) -> recovered record count or -errno
+open:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
@@ -175,7 +175,7 @@ kkv_open:
             a0 += Kkv.index
             a1 = entries
             a2 = cap
-            invoke hm.hm_init
+            invoke hm.init
             if r0 == 0 then
                 r0 = -sys.EINVAL
                 goto .ko_done
@@ -184,7 +184,7 @@ kkv_open:
             // Open WAL
             a0 = db
             a1 = path
-            invoke wal.wal_open
+            invoke wal.open
             if r0 <s 0 then
                 goto .ko_done
             end
@@ -193,11 +193,11 @@ kkv_open:
             a0 = db
             a1 = scratch
             a2 = scap
-            invoke wal.wal_recover
+            invoke wal.recover
             if r0 <s 0 then
                 mem64[stack + frame.err] = r0
                 a0 = db
-                invoke wal.wal_close
+                invoke wal.close
                 r0 = mem64[stack + frame.err]
                 goto .ko_done
             end
@@ -221,7 +221,7 @@ kkv_open:
             addr_stack @a1, frame.hdr
             a2 = wal.WalRecHdr.SIZE
             // a3 is already off
-            invoke wal.wal_pread_all
+            invoke wal.pread_all
             if r0 <s 0 then
                 mem64[stack + frame.err] = r0
                 goto .ko_fail_close
@@ -241,7 +241,7 @@ kkv_open:
                 a2 = KkvRecSubHdr.SIZE
                 a3 = mem64[stack + frame.off]
                 a3 += wal.WalRecHdr.SIZE
-                invoke wal.wal_pread_all
+                invoke wal.pread_all
                 if r0 <s 0 then
                     mem64[stack + frame.err] = r0
                     goto .ko_fail_close
@@ -258,7 +258,7 @@ kkv_open:
                     a0 += Kkv.index
                     a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
                     a2 = mem64[stack + frame.off]
-                    invoke hm.hm_put
+                    invoke hm.put
                     if r1 == 0 then
                         t0 = -sys.ENOSPC
                         mem64[stack + frame.err] = t0
@@ -269,7 +269,7 @@ kkv_open:
                     a0 += Kkv.index
                     a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
                     a2 = mem64[stack + frame.off]
-                    invoke hm.hm_put
+                    invoke hm.put
                     if r1 == 0 then
                         t0 = -sys.ENOSPC
                         mem64[stack + frame.err] = t0
@@ -279,7 +279,7 @@ kkv_open:
                     a0 = db
                     a0 += Kkv.index
                     a1 = mem64[stack + frame.sub + KkvRecSubHdr.key]
-                    invoke hm.hm_del
+                    invoke hm.remove
                 end
             end
 
@@ -293,7 +293,7 @@ kkv_open:
 
         .ko_fail_close:
             a0 = db
-            invoke wal.wal_close
+            invoke wal.close
             r0 = mem64[stack + frame.err]
             goto .ko_done
 
@@ -306,8 +306,8 @@ kkv_open:
         ret
     end
 
-// kkv_set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
-kkv_set_lz4_scratch:
+// set_lz4_scratch(db: *Kkv, lz4_scratch_4k: *u32)
+set_lz4_scratch:
     do
         let db @ abi.arg0, sc @ abi.arg1
         if db ~= 0 then
@@ -316,8 +316,8 @@ kkv_set_lz4_scratch:
         ret
     end
 
-// kkv_put(db: *Kkv, key: u64, val: *const u8, val_len: usize) -> 0 or -errno
-kkv_put:
+// put(db: *Kkv, key: u64, val: *const u8, val_len: usize) -> 0 or -errno
+put:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
@@ -356,7 +356,7 @@ kkv_put:
                 a0 = db
                 a0 += Kkv.index
                 a1 = key
-                invoke hm.hm_get
+                invoke hm.get
                 if r1 == 0 then
                     r0 = -sys.ENOSPC
                     goto .kp_done
@@ -373,7 +373,7 @@ kkv_put:
                     a2 += KkvRecSubHdr.SIZE
                     a3 = data_cap
                     // a4 is lz4_scratch
-                    invoke lz4.lz4_compress
+                    invoke lz4.compress
                     if r1 == 1 then
                         if r0 <u vlen then
                             mem64[stack + frame.stored_len] = r0
@@ -425,7 +425,7 @@ kkv_put:
             a2 = scratch
             a3 = t0
             a3 += KkvRecSubHdr.SIZE
-            invoke wal.wal_append
+            invoke wal.append
             if r0 <s 0 then
                 goto .kp_done
             end
@@ -435,7 +435,7 @@ kkv_put:
             a0 = db
             a0 += Kkv.index
             a1 = key
-            invoke hm.hm_put
+            invoke hm.put
             if r1 == 0 then
                 r0 = -sys.ENOSPC
                 goto .kp_done
@@ -448,8 +448,8 @@ kkv_put:
         ret
     end
 
-// kkv_get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize) -> (val_len, 1) or (0, 0)
-kkv_get:
+// get(db: *Kkv, key: u64, dst: *u8, dst_cap: usize) -> (val_len, 1) or (0, 0)
+get:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
@@ -468,7 +468,7 @@ kkv_get:
             a0 = db
             a0 += Kkv.index
             a1 = key
-            invoke hm.hm_get
+            invoke hm.get
             if r1 == 0 then
                 goto .kg_miss
             end
@@ -480,7 +480,7 @@ kkv_get:
             addr_stack @a2, frame.hdr
             a3 = scratch
             a4 = mem64[db + Kkv.scratch_cap]
-            invoke wal.wal_read_at
+            invoke wal.read_at
             if r0 <s KkvRecSubHdr.SIZE then
                 goto .kg_miss
             end
@@ -540,7 +540,7 @@ kkv_get:
                 // a1 is already stored_len
                 a2 = dst
                 a3 = uncomp_len
-                invoke lz4.lz4_decompress
+                invoke lz4.decompress
                 if r1 == 0 then
                     goto .kg_miss
                 end
@@ -559,8 +559,8 @@ kkv_get:
         ret
     end
 
-// kkv_del(db: *Kkv, key: u64) -> 0 or -errno
-kkv_del:
+// remove(db: *Kkv, key: u64) -> 0 or -errno
+remove:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, r0 @ abi.ret0
@@ -584,7 +584,7 @@ kkv_del:
             a1 = KKV_REC_DEL
             addr_stack @a2, frame.sub
             a3 = KkvRecSubHdr.SIZE
-            invoke wal.wal_append
+            invoke wal.append
             if r0 <s 0 then
                 goto .kd_done
             end
@@ -593,7 +593,7 @@ kkv_del:
             a0 = db
             a0 += Kkv.index
             a1 = key
-            invoke hm.hm_del
+            invoke hm.remove
             t0 = mem64[db + Kkv.index + hm.HashMap.len]
             mem64[db + Kkv.live_count] = t0
             r0 = 0
@@ -602,14 +602,14 @@ kkv_del:
         ret
     end
 
-// kkv_sync(db: *Kkv) -> 0 or -errno
-kkv_sync:
+// sync(db: *Kkv) -> 0 or -errno
+sync:
     do
-        tail_invoke wal.wal_sync
+        tail_invoke wal.sync
     end
 
-// kkv_compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8) -> live entry count or -errno
-kkv_compact:
+// compact(db: *Kkv, tmp_path: *const u8, db_path: *const u8) -> live entry count or -errno
+compact:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, r0 @ abi.ret0
@@ -642,12 +642,12 @@ kkv_compact:
             // Open fresh temporary WAL at tmp_path
             addr_stack @a0, frame.tmp_wal
             a1 = tmp_path
-            invoke wal.wal_open
+            invoke wal.open
             if r0 <s 0 then
                 goto .kc_done
             end
 
-            // Iterate all slots in db.index and copy live (HM_USED) records
+            // Iterate all slots in db.index and copy live (USED) records
             entries = mem64[db + Kkv.index + hm.HashMap.entries]
             cap = mem64[db + Kkv.index + hm.HashMap.cap_mask]
             cap += 1
@@ -665,14 +665,14 @@ kkv_compact:
             a0 += entries
 
             t0 = mem64[a0 + hm.HmEntry.state]
-            if t0 == hm.HM_USED then
+            if t0 == hm.USED then
                 // Read live record from old WAL into db.scratch
                 a1 = mem64[a0 + hm.HmEntry.val]
                 a0 = db
                 addr_stack @a2, frame.hdr
                 a3 = mem64[db + Kkv.scratch]
                 a4 = mem64[db + Kkv.scratch_cap]
-                invoke wal.wal_read_at
+                invoke wal.read_at
                 if r0 <s 0 then
                     mem64[stack + frame.err] = r0
                     goto .kc_fail_tmp
@@ -683,7 +683,7 @@ kkv_compact:
                 addr_stack @a0, frame.tmp_wal
                 a1 = mem32[stack + frame.hdr + wal.WalRecHdr.flags]
                 a2 = mem64[db + Kkv.scratch]
-                invoke wal.wal_append
+                invoke wal.append
                 if r0 <s 0 then
                     mem64[stack + frame.err] = r0
                     goto .kc_fail_tmp
@@ -696,13 +696,13 @@ kkv_compact:
         .kc_finish_tmp:
             // Sync and close tmp_wal
             addr_stack @a0, frame.tmp_wal
-            invoke wal.wal_sync
+            invoke wal.sync
             if r0 <s 0 then
                 mem64[stack + frame.err] = r0
                 goto .kc_fail_tmp
             end
             addr_stack @a0, frame.tmp_wal
-            invoke wal.wal_close
+            invoke wal.close
             if r0 <s 0 then
                 mem64[stack + frame.err] = r0
                 goto .kc_unlink_tmp
@@ -729,7 +729,7 @@ kkv_compact:
             mem64[stack + frame.saved_scap] = t0
 
             a0 = db
-            invoke wal.wal_close
+            invoke wal.close
 
             a0 = db
             a1 = db_path
@@ -737,7 +737,7 @@ kkv_compact:
             a3 = cap
             a4 = mem64[stack + frame.saved_sc]
             a5 = mem64[stack + frame.saved_scap]
-            invoke kkv_open
+            invoke open
             // Always restore caller's lz4_scratch setting
             t0 = mem64[stack + frame.saved_lz4]
             mem64[db + Kkv.lz4_scratch] = t0
@@ -749,7 +749,7 @@ kkv_compact:
 
         .kc_fail_tmp:
             addr_stack @a0, frame.tmp_wal
-            invoke wal.wal_close
+            invoke wal.close
         .kc_unlink_tmp:
             a0 = sys.AT_FDCWD
             a1 = tmp_path
@@ -761,10 +761,10 @@ kkv_compact:
         ret
     end
 
-// kkv_close(db: *Kkv) -> 0 or -errno
-kkv_close:
+// close(db: *Kkv) -> 0 or -errno
+close:
     do
-        tail_invoke wal.wal_close
+        tail_invoke wal.close
     end
 
 end

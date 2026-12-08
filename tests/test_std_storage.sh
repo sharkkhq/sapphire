@@ -126,13 +126,13 @@ _start:
 
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(hdr: u8[16]), align 16
             // ================================================================
-            // PART A: Direct WAL Unit Tests (wal_open, wal_append, wal_read_at,
-            //         wal_sync, -EINVAL/-ENOSPC/-EIO, wal_recover, wal_close)
+            // PART A: Direct WAL Unit Tests (open, append, read_at,
+            //         sync, -EINVAL/-ENOSPC/-EIO, recover, close)
             // ================================================================
             addr.near @p_db, g_wal
             a0 = p_db
             addr.near @a1, s_wal_path
-            invoke wal.wal_open
+            invoke wal.open
             if r0 ~= 0 then
                 a0 = 1
                 invoke fail_code
@@ -143,7 +143,7 @@ _start:
             a1 = 1
             addr.near @a2, s_val_small
             movi @a3, 0x01000001
-            invoke wal.wal_append
+            invoke wal.append
             t0 = -sys.EINVAL
             if r0 ~= t0 then
                 a0 = 2
@@ -155,7 +155,7 @@ _start:
             a1 = 7
             addr.near @a2, s_val_small
             a3 = 9
-            invoke wal.wal_append
+            invoke wal.append
             if r0 ~= 0 then
                 a0 = 3
                 invoke fail_code
@@ -167,7 +167,7 @@ _start:
             a1 = 9
             addr.near @a2, s_val_old
             a3 = 6
-            invoke wal.wal_append
+            invoke wal.append
             if r0 ~= 25 then
                 a0 = 4
                 invoke fail_code
@@ -176,32 +176,32 @@ _start:
 
             // Sync WAL
             a0 = p_db
-            invoke wal.wal_sync
+            invoke wal.sync
             if r0 ~= 0 then
                 a0 = 5
                 invoke fail_code
             end
 
-            // wal_read_at with too-small dst_cap returns -ENOSPC
+            // read_at with too-small dst_cap returns -ENOSPC
             a0 = p_db
             a1 = off0
             addr_stack @a2, frame.hdr
             addr.near @a3, g_read_buf
             a4 = 4
-            invoke wal.wal_read_at
+            invoke wal.read_at
             t0 = -sys.ENOSPC
             if r0 ~= t0 then
                 a0 = 6
                 invoke fail_code
             end
 
-            // wal_read_at valid record 0
+            // read_at valid record 0
             a0 = p_db
             a1 = off0
             addr_stack @a2, frame.hdr
             addr.near @a3, g_read_buf
             a4 = 256
-            invoke wal.wal_read_at
+            invoke wal.read_at
             if r0 ~= 9 then
                 a0 = 7
                 invoke fail_code
@@ -220,7 +220,7 @@ _start:
                 invoke fail_code
             end
 
-            // Append 11 bytes of corrupt tail directly to WAL fd, then wal_recover
+            // Append 11 bytes of corrupt tail directly to WAL fd, then recover
             a0 = mem64[p_db + wal.Wal.fd]
             addr.near @a1, s_corrupt_tail
             a2 = 11
@@ -234,7 +234,7 @@ _start:
             a0 = p_db
             addr.near @a1, g_scratch
             a2 = 1024
-            invoke wal.wal_recover
+            invoke wal.recover
             if r0 ~= 2 then
                 a0 = 11
                 invoke fail_code
@@ -251,7 +251,7 @@ _start:
                 invoke fail_code
             end
 
-            // Flip 1 byte in record 1's payload -> wal_read_at must return -EIO
+            // Flip 1 byte in record 1's payload -> read_at must return -EIO
             a0 = mem64[p_db + wal.Wal.fd]
             addr.near @a1, s_bad_byte
             a2 = 1
@@ -262,7 +262,7 @@ _start:
             addr_stack @a2, frame.hdr
             addr.near @a3, g_read_buf
             a4 = 256
-            invoke wal.wal_read_at
+            invoke wal.read_at
             t0 = -sys.EIO
             if r0 ~= t0 then
                 a0 = 14
@@ -270,7 +270,7 @@ _start:
             end
 
             a0 = p_db
-            invoke wal.wal_close
+            invoke wal.close
             if r0 ~= 0 then
                 a0 = 15
                 invoke fail_code
@@ -302,7 +302,7 @@ _start:
             a3 = 64
             addr.near @a4, g_scratch
             movi @a5, 8192
-            invoke kkv.kkv_open
+            invoke kkv.open
             if r0 ~= 0 then
                 a0 = 20
                 invoke fail_code
@@ -311,14 +311,14 @@ _start:
             // Enable LZ4 compression
             a0 = p_db
             addr.near @a1, g_lz4_scratch
-            invoke kkv.kkv_set_lz4_scratch
+            invoke kkv.set_lz4_scratch
 
             // Put key 10 -> small raw "hello-kkv" (9B)
             a0 = p_db
             a1 = 10
             addr.near @a2, s_val_small
             a3 = 9
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 21
                 invoke fail_code
@@ -330,7 +330,7 @@ _start:
             a1 = 20
             addr.near @a2, g_big_val
             a3 = 2048
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 22
                 invoke fail_code
@@ -348,7 +348,7 @@ _start:
             a1 = 30
             addr.near @a2, s_val_old
             a3 = 6
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 24
                 invoke fail_code
@@ -359,7 +359,7 @@ _start:
             a1 = 40
             addr.near @a2, s_val_del
             a3 = 13
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 25
                 invoke fail_code
@@ -370,18 +370,18 @@ _start:
             a1 = 50
             addr.near @a2, s_val_small
             a3 = 0
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 26
                 invoke fail_code
             end
 
-            // Verify kkv_get(10)
+            // Verify get(10)
             a0 = p_db
             a1 = 10
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 27
                 invoke fail_code
@@ -399,12 +399,12 @@ _start:
                 invoke fail_code
             end
 
-            // Verify kkv_get(20) decompresses 2048B byte-for-byte
+            // Verify get(20) decompresses 2048B byte-for-byte
             a0 = p_db
             a1 = 20
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 30
                 invoke fail_code
@@ -422,23 +422,23 @@ _start:
                 invoke fail_code
             end
 
-            // Verify kkv_get(999) missing -> (0, 0)
+            // Verify get(999) missing -> (0, 0)
             a0 = p_db
             a1 = 999
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 0 then
                 a0 = 33
                 invoke fail_code
             end
 
-            // Verify kkv_get(20) with undersized dst_cap=100 -> (0, 0)
+            // Verify get(20) with undersized dst_cap=100 -> (0, 0)
             a0 = p_db
             a1 = 20
             addr.near @a2, g_read_buf
             a3 = 100
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 0 then
                 a0 = 34
                 invoke fail_code
@@ -449,7 +449,7 @@ _start:
             a1 = 30
             addr.near @a2, s_val_new
             a3 = 20
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 35
                 invoke fail_code
@@ -458,7 +458,7 @@ _start:
             // Delete key 40
             a0 = p_db
             a1 = 40
-            invoke kkv.kkv_del
+            invoke kkv.remove
             if r0 ~= 0 then
                 a0 = 36
                 invoke fail_code
@@ -469,7 +469,7 @@ _start:
             a1 = 40
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 0 then
                 a0 = 37
                 invoke fail_code
@@ -482,13 +482,13 @@ _start:
 
             // Sync and close
             a0 = p_db
-            invoke kkv.kkv_sync
+            invoke kkv.sync
             if r0 ~= 0 then
                 a0 = 39
                 invoke fail_code
             end
             a0 = p_db
-            invoke kkv.kkv_close
+            invoke kkv.close
             if r0 ~= 0 then
                 a0 = 40
                 invoke fail_code
@@ -541,14 +541,14 @@ _start:
                 sys_trap sys.SYS_CLOSE
             end
 
-            // Reopen with kkv_open -> must recover, truncate torn tail, replay 7 valid records
+            // Reopen with open -> must recover, truncate torn tail, replay 7 valid records
             a0 = p_db
             addr.near @a1, s_kkv_path
             addr.near @a2, g_hm_entries
             a3 = 64
             addr.near @a4, g_scratch
             movi @a5, 8192
-            invoke kkv.kkv_open
+            invoke kkv.open
             if r0 ~= 7 then
                 a0 = 44
                 invoke fail_code
@@ -575,7 +575,7 @@ _start:
             a1 = 10
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 48
                 invoke fail_code
@@ -598,7 +598,7 @@ _start:
             a1 = 20
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 51
                 invoke fail_code
@@ -621,7 +621,7 @@ _start:
             a1 = 30
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 54
                 invoke fail_code
@@ -644,7 +644,7 @@ _start:
             a1 = 40
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 0 then
                 a0 = 57
                 invoke fail_code
@@ -655,7 +655,7 @@ _start:
             a1 = 50
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 58
                 invoke fail_code
@@ -666,7 +666,7 @@ _start:
             end
 
             // ================================================================
-            // PART E: Compaction Test (many overwrites -> kkv_compact ->
+            // PART E: Compaction Test (many overwrites -> compact ->
             //         verify dramatic WAL shrink + reopen byte-for-byte check)
             // ================================================================
             // Overwrite key 30 25 times with 256B incompressible-ish / raw values (lz4_scratch = 0)
@@ -686,7 +686,7 @@ _start:
                 a1 = 30
                 addr.near @a2, g_junk_val
                 a3 = 256
-                invoke kkv.kkv_put
+                invoke kkv.put
                 if r0 ~= 0 then
                     a0 = 60
                     invoke fail_code
@@ -699,7 +699,7 @@ _start:
             a1 = 30
             addr.near @a2, s_val_new
             a3 = 20
-            invoke kkv.kkv_put
+            invoke kkv.put
             if r0 ~= 0 then
                 a0 = 61
                 invoke fail_code
@@ -713,16 +713,16 @@ _start:
                 invoke fail_code
             end
 
-            // Re-enable LZ4 scratch before compacting to verify kkv_compact preserves it
+            // Re-enable LZ4 scratch before compacting to verify compact preserves it
             a0 = p_db
             addr.near @a1, g_lz4_scratch
-            invoke kkv.kkv_set_lz4_scratch
+            invoke kkv.set_lz4_scratch
 
             // Compact!
             a0 = p_db
             addr.near @a1, s_kkv_tmp
             addr.near @a2, s_kkv_path
-            invoke kkv.kkv_compact
+            invoke kkv.compact
             if r0 ~= 4 then
                 a0 = 63
                 invoke fail_code
@@ -745,7 +745,7 @@ _start:
 
             // Close and reopen after compaction
             a0 = p_db
-            invoke kkv.kkv_close
+            invoke kkv.close
             if r0 ~= 0 then
                 a0 = 66
                 invoke fail_code
@@ -757,7 +757,7 @@ _start:
             a3 = 64
             addr.near @a4, g_scratch
             movi @a5, 8192
-            invoke kkv.kkv_open
+            invoke kkv.open
             if r0 ~= 4 then
                 a0 = 67
                 invoke fail_code
@@ -778,7 +778,7 @@ _start:
             a1 = 10
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 70
                 invoke fail_code
@@ -800,7 +800,7 @@ _start:
             a1 = 20
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 73
                 invoke fail_code
@@ -822,7 +822,7 @@ _start:
             a1 = 30
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 76
                 invoke fail_code
@@ -844,7 +844,7 @@ _start:
             a1 = 40
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 0 then
                 a0 = 79
                 invoke fail_code
@@ -854,7 +854,7 @@ _start:
             a1 = 50
             addr.near @a2, g_read_buf
             a3 = 4096
-            invoke kkv.kkv_get
+            invoke kkv.get
             if r1 ~= 1 then
                 a0 = 80
                 invoke fail_code
@@ -865,7 +865,7 @@ _start:
             end
 
             a0 = p_db
-            invoke kkv.kkv_close
+            invoke kkv.close
             if r0 ~= 0 then
                 a0 = 82
                 invoke fail_code

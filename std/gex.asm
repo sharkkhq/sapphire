@@ -13,9 +13,9 @@ if_arch x86
 end
 
 // ---- Validation Policy Flags (GexPolicy.flags) ----
-GEX_VAL_F_CHECK_ISA0    = 1 << 0    // also run gex_validate_isa0 against host_isa_mask
-GEX_VAL_F_CHECK_REL0    = 1 << 1    // also run gex_validate_rel0 if REL0 is present
-GEX_VAL_F_CHECK_TLS0    = 1 << 2    // also run gex_validate_tls0 if TLS0 is present
+GEX_VAL_F_CHECK_ISA0    = 1 << 0    // also run validate_isa0 against host_isa_mask
+GEX_VAL_F_CHECK_REL0    = 1 << 1    // also run validate_rel0 if REL0 is present
+GEX_VAL_F_CHECK_TLS0    = 1 << 2    // also run validate_tls0 if TLS0 is present
 GEX_VAL_F_ALL           = GEX_VAL_F_CHECK_ISA0 | GEX_VAL_F_CHECK_REL0 | GEX_VAL_F_CHECK_TLS0
 
 // ---- Caller-Owned Validation Policy (16 bytes; fits <= 4 GP args cleanly) ----
@@ -61,7 +61,7 @@ struct GexInfo, layout=c
     unw0_size:       u32        // +112
     cap0_off:        u32        // +116
     cap0_size:       u32        // +120
-    sym0_off:        u32        // +124 (sym0_size queried via gex_find_ext if needed)
+    sym0_off:        u32        // +124 (sym0_size queried via find_ext if needed)
 end
 assert GexInfo.SIZE == 128
 
@@ -72,7 +72,7 @@ else
 // Machine-Checkable Contracts (all <= 4 GP args, <= 1 KiB stack, --no-simd)
 // ============================================================================
 
-contract gex_header_crc32c
+contract header_crc32c
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -80,7 +80,7 @@ contract gex_header_crc32c
     stack_net 0
 end
 
-contract gex_get_seg
+contract segment
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg1, flags
@@ -88,7 +88,7 @@ contract gex_get_seg
     stack_net 0
 end
 
-contract gex_find_ext
+contract find_ext
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -96,7 +96,7 @@ contract gex_find_ext
     stack_net 0
 end
 
-contract gex_validate_isa0
+contract validate_isa0
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
@@ -104,7 +104,7 @@ contract gex_validate_isa0
     stack_net 0
 end
 
-contract gex_validate_tls0
+contract validate_tls0
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -112,7 +112,7 @@ contract gex_validate_tls0
     stack_net 0
 end
 
-contract gex_validate_rel0
+contract validate_rel0
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -120,7 +120,7 @@ contract gex_validate_rel0
     stack_net 0
 end
 
-contract gex_validate
+contract validate
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -134,8 +134,8 @@ end
 
 region text, align=4
 
-// gex_header_crc32c(arg0=buf, arg1=meta_end) -> ret0=u32 Castagnoli CRC32C with [0x3C..0x40)=0
-gex_header_crc32c:
+// header_crc32c(arg0=buf, arg1=meta_end) -> ret0=u32 Castagnoli CRC32C with [0x3C..0x40)=0
+header_crc32c:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let r0 @ abi.ret0
@@ -161,13 +161,13 @@ gex_header_crc32c:
             a0:32 = 0
             a1 = buf_s
             a2 = gex.GexHeader.header_crc32c
-            invoke crc.crc32c_update
+            invoke crc.update
 
             // 2. CRC 4 zero bytes for [0x3C .. 0x40)
             a0:32 := r0:32
             addr_stack @a1, frame.z4
             a2 = 4
-            invoke crc.crc32c_update
+            invoke crc.update
 
             // 3. CRC trailing segment & extension tables [0x40 .. meta_end)
             if end_s >u gex.GexHeader.SIZE then
@@ -176,15 +176,15 @@ gex_header_crc32c:
                 a1 += gex.GexHeader.SIZE
                 a2 = end_s
                 a2 -= gex.GexHeader.SIZE
-                invoke crc.crc32c_update
+                invoke crc.update
             end
         end
         ret
     end
 
-// gex_get_seg(arg0=validated_buf, arg1=idx) -> ret0=GexSegment*
+// segment(arg0=validated_buf, arg1=idx) -> ret0=GexSegment*
 // Unchecked accessor for already-validated GEX1 header buffer with idx < seg_count.
-gex_get_seg:
+segment:
     do
         let buf @ abi.arg0, idx @ abi.arg1, res @ abi.ret0
         res := buf
@@ -194,8 +194,8 @@ gex_get_seg:
         ret
     end
 
-// gex_find_ext(arg0=buf, arg1=buf_len, arg2=tag:u32) -> (ret0=GexExt*_or_0, ret1=1_found/0_not)
-gex_find_ext:
+// find_ext(arg0=buf, arg1=buf_len, arg2=tag:u32) -> (ret0=GexExt*_or_0, ret1=1_found/0_not)
+find_ext:
     do
         let buf @ abi.arg0, blen @ abi.arg1, tag @ abi.arg2, cnt @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -248,8 +248,8 @@ gex_find_ext:
         ret
     end
 
-// gex_validate_isa0(arg0=buf, arg1=len, arg2=const GexInfo*, arg3=host_isa_mask) -> GEX_OK / GEX_ERR_INVAL / GEX_ERR_UNSUPPORTED
-gex_validate_isa0:
+// validate_isa0(arg0=buf, arg1=len, arg2=const GexInfo*, arg3=host_isa_mask) -> GEX_OK / GEX_ERR_INVAL / GEX_ERR_UNSUPPORTED
+validate_isa0:
     do
         let buf @ abi.arg0, blen @ abi.arg1, info @ abi.arg2, host_m @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -289,8 +289,8 @@ gex_validate_isa0:
         ret
     end
 
-// gex_validate_tls0(arg0=buf, arg1=len, arg2=const GexInfo*, arg3=GexTlsDesc*_or_0) -> GEX_OK / GEX_ERR_INVAL
-gex_validate_tls0:
+// validate_tls0(arg0=buf, arg1=len, arg2=const GexInfo*, arg3=GexTlsDesc*_or_0) -> GEX_OK / GEX_ERR_INVAL
+validate_tls0:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -420,10 +420,10 @@ gex_validate_tls0:
         ret
     end
 
-// gex_validate_rel0(arg0=buf, arg1=len, arg2=const GexInfo*) -> GEX_OK / GEX_ERR_INVAL
+// validate_rel0(arg0=buf, arg1=len, arg2=const GexInfo*) -> GEX_OK / GEX_ERR_INVAL
 // Validates REL0: size % 8 == 0, 1..65536 u64 RVAs, strictly ascending, 8B-aligned, each [rva, rva+8)
 // strictly inside a SEG_RO_REL or SEG_RW file-backed range (rejects SEG_RX, SEG_RO, .bss, unmapped).
-gex_validate_rel0:
+validate_rel0:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -545,9 +545,9 @@ gex_validate_rel0:
         ret
     end
 
-// gex_validate(arg0=buf, arg1=buf_len, arg2=const GexPolicy*_or_0, arg3=GexInfo*_or_0) -> GEX_OK / GEX_ERR_*
+// validate(arg0=buf, arg1=buf_len, arg2=const GexPolicy*_or_0, arg3=GexInfo*_or_0) -> GEX_OK / GEX_ERR_*
 // Full §5.1 validation using a one-time 448B stack snapshot (P0-1 TOCTOU-safe), 0 heap, 0 SIMD.
-gex_validate:
+validate:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -805,7 +805,7 @@ gex_validate:
             mem32[snap_s + gex.GexHeader.header_crc32c] = t1:32
             a0 = snap_s
             a1 = a5
-            invoke crc.crc32c_hash
+            invoke crc.hash
             t0 = mem64[stack + frame.prev_tag]
             if r0:32 ~= t0:32 then
                 movi @r0, gex.GEX_ERR_INVAL
@@ -1268,7 +1268,7 @@ gex_validate:
                     a1 = len_s
                     a2 = info_s
                     a3 = mem64[pol_s + GexPolicy.host_isa_mask]
-                    invoke gex_validate_isa0
+                    invoke validate_isa0
                     if r0 ~= 0 then
                         goto .gv_done
                     end
@@ -1280,7 +1280,7 @@ gex_validate:
                     a0 = buf_s
                     a1 = len_s
                     a2 = info_s
-                    invoke gex_validate_rel0
+                    invoke validate_rel0
                     if r0 ~= 0 then
                         goto .gv_done
                     end
@@ -1293,7 +1293,7 @@ gex_validate:
                     a1 = len_s
                     a2 = info_s
                     a3 = 0
-                    invoke gex_validate_tls0
+                    invoke validate_tls0
                     if r0 ~= 0 then
                         goto .gv_done
                     end

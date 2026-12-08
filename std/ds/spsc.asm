@@ -44,8 +44,8 @@ assert SpscRing.cap       == 148
 // Routine Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function spsc_init(ring: *SpscRing, buf: *u8, cap_pow2: usize, elem_size: usize): bool
-contract spsc_init
+// hydro: function init(ring: *SpscRing, buf: *u8, cap_pow2: usize, elem_size: usize): bool
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.ret1, abi.t0, abi.t1, flags
@@ -53,8 +53,8 @@ contract spsc_init
     stack_net 0
 end
 
-// hydro: function spsc_push(ring: *SpscRing, src: *const u8): bool
-contract spsc_push
+// hydro: function push(ring: *SpscRing, src: *const u8): bool
+contract push
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
@@ -62,8 +62,8 @@ contract spsc_push
     stack_net 0
 end
 
-// hydro: function spsc_pop(ring: *SpscRing, dst: *u8): bool
-contract spsc_pop
+// hydro: function pop(ring: *SpscRing, dst: *u8): bool
+contract pop
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, flags
@@ -71,8 +71,8 @@ contract spsc_pop
     stack_net 0
 end
 
-// hydro: function spsc_len(ring: *const SpscRing): u32
-contract spsc_len
+// hydro: function len(ring: *const SpscRing): u32
+contract len
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, flags
@@ -80,8 +80,8 @@ contract spsc_len
     stack_net 0
 end
 
-// hydro: function spsc_cap(ring: *const SpscRing): u32
-contract spsc_cap
+// hydro: function capacity(ring: *const SpscRing): u32
+contract capacity
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -89,8 +89,8 @@ contract spsc_cap
     stack_net 0
 end
 
-// hydro: function spsc_is_empty(ring: *const SpscRing): bool
-contract spsc_is_empty
+// hydro: function is_empty(ring: *const SpscRing): bool
+contract is_empty
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, flags
@@ -98,8 +98,8 @@ contract spsc_is_empty
     stack_net 0
 end
 
-// hydro: function spsc_is_full(ring: *const SpscRing): bool
-contract spsc_is_full
+// hydro: function is_full(ring: *const SpscRing): bool
+contract is_full
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, flags
@@ -115,8 +115,8 @@ region text
 
 align 4
 
-// spsc_init(arg0=ring, arg1=buf, arg2=cap_pow2, arg3=elem_size) -> ret0=bool
-spsc_init:
+// init(arg0=ring, arg1=buf, arg2=cap_pow2, arg3=elem_size) -> ret0=bool
+init:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let lo @ abi.ret0, hi @ abi.ret1
@@ -207,8 +207,8 @@ spsc_init:
         ret
     end
 
-// spsc_push(arg0=ring, arg1=src) -> ret0=bool
-spsc_push:
+// push(arg0=ring, arg1=src) -> ret0=bool
+push:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let res @ abi.ret0
@@ -274,8 +274,8 @@ spsc_push:
         ret
     end
 
-// spsc_pop(arg0=ring, arg1=dst) -> ret0=bool
-spsc_pop:
+// pop(arg0=ring, arg1=dst) -> ret0=bool
+pop:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1
         let res @ abi.ret0
@@ -334,8 +334,8 @@ spsc_pop:
         ret
     end
 
-// spsc_len(arg0=ring) -> ret0=u32
-spsc_len:
+// len(arg0=ring) -> ret0=u32
+len:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -363,8 +363,8 @@ spsc_len:
         ret
     end
 
-// spsc_cap(arg0=ring) -> ret0=u32
-spsc_cap:
+// capacity(arg0=ring) -> ret0=u32
+capacity:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -377,8 +377,8 @@ spsc_cap:
         ret
     end
 
-// spsc_is_empty(arg0=ring) -> ret0=bool
-spsc_is_empty:
+// is_empty(arg0=ring) -> ret0=bool
+is_empty:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -389,7 +389,7 @@ spsc_is_empty:
         end
 
         frame save abi.lr, align 16
-            invoke spsc_len
+            invoke len
             if res:32 == 0 then
                 res = 1
             else
@@ -399,8 +399,8 @@ spsc_is_empty:
         ret
     end
 
-// spsc_is_full(arg0=ring) -> ret0=bool
-spsc_is_full:
+// is_full(arg0=ring) -> ret0=bool
+is_full:
     do
         let a0 @ abi.arg0
         let res @ abi.ret0
@@ -414,7 +414,7 @@ spsc_is_full:
 
         frame save abi.lr, abi.s0, align 16
             ring_s = a0
-            invoke spsc_len
+            invoke len
             t0:32 = mem32[ring_s + SpscRing.cap]
             if res:32 == t0:32 then
                 res = 1

@@ -370,7 +370,7 @@ _start:
             a1 = sv2
             addr_stack @a2, frame.pol
             addr_stack @a3, frame.info
-            invoke sgex.gex_validate
+            invoke sgex.validate
             if r0 == 0 then
                 a0 = 0
                 invoke sys_exit_group

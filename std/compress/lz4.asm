@@ -13,8 +13,8 @@ LZ4_MIN_MATCH     = 4
 LZ4_LAST_LITS     = 5
 LZ4_MFLIMIT       = 12
 
-// hydro: function lz4_compress_bound(src_len: usize): usize
-contract lz4_compress_bound
+// hydro: function compress_bound(src_len: usize): usize
+contract compress_bound
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, flags
@@ -22,8 +22,8 @@ contract lz4_compress_bound
     stack_net 0
 end
 
-// hydro: function lz4_compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u32): (usize, bool)
-contract lz4_compress
+// hydro: function compress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize, scratch: *u32): (usize, bool)
+contract compress
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -31,8 +31,8 @@ contract lz4_compress
     stack_net 0
 end
 
-// hydro: function lz4_decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
-contract lz4_decompress
+// hydro: function decompress(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+contract decompress
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, flags
@@ -41,7 +41,7 @@ contract lz4_decompress
 end
 
 region text, align=16
-lz4_compress_bound:
+compress_bound:
     do
         let src_len @ abi.arg0, tmp @ abi.t0, res @ abi.ret0
         tmp = src_len
@@ -52,7 +52,7 @@ lz4_compress_bound:
         ret
     end
 
-lz4_compress:
+compress:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -386,7 +386,7 @@ lz4_compress:
         ret
     end
 
-lz4_decompress:
+decompress:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0

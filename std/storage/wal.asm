@@ -46,7 +46,7 @@ assert Wal.SIZE == 32
 // Internal Helper Contracts
 // ============================================================================
 
-contract wal_pread_all
+contract pread_all
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
@@ -54,7 +54,7 @@ contract wal_pread_all
     stack_net 0
 end
 
-contract wal_pwrite_all
+contract pwrite_all
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
@@ -66,8 +66,8 @@ end
 // Public Routine Contracts
 // ============================================================================
 
-// hydro: function wal_open(w: *Wal, path: *const u8): isize
-contract wal_open
+// hydro: function open(w: *Wal, path: *const u8): isize
+contract open
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
@@ -75,8 +75,8 @@ contract wal_open
     stack_net 0
 end
 
-// hydro: function wal_append(w: *Wal, flags: u32, payload: *const u8, len: usize): isize
-contract wal_append
+// hydro: function append(w: *Wal, flags: u32, payload: *const u8, len: usize): isize
+contract append
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -84,8 +84,8 @@ contract wal_append
     stack_net 0
 end
 
-// hydro: function wal_sync(w: *Wal): i32
-contract wal_sync
+// hydro: function sync(w: *Wal): i32
+contract sync
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.syscall_clobbers, flags
@@ -93,8 +93,8 @@ contract wal_sync
     stack_net 0
 end
 
-// hydro: function wal_read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize): isize
-contract wal_read_at
+// hydro: function read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize): isize
+contract read_at
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -102,8 +102,8 @@ contract wal_read_at
     stack_net 0
 end
 
-// hydro: function wal_recover(w: *Wal, scratch: *u8, scratch_cap: usize): isize
-contract wal_recover
+// hydro: function recover(w: *Wal, scratch: *u8, scratch_cap: usize): isize
+contract recover
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -111,8 +111,8 @@ contract wal_recover
     stack_net 0
 end
 
-// hydro: function wal_close(w: *Wal): i32
-contract wal_close
+// hydro: function close(w: *Wal): i32
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -125,8 +125,8 @@ end
 // ============================================================================
 region text, align=16
 
-// Internal: wal_pread_all(fd, dst, len, off) -> bytes read (0..len) or -errno
-wal_pread_all:
+// Internal: pread_all(fd, dst, len, off) -> bytes read (0..len) or -errno
+pread_all:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -165,8 +165,8 @@ wal_pread_all:
         ret
     end
 
-// Internal: wal_pwrite_all(fd, src, len, off) -> len on success or -errno
-wal_pwrite_all:
+// Internal: pwrite_all(fd, src, len, off) -> len on success or -errno
+pwrite_all:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0
@@ -206,8 +206,8 @@ wal_pwrite_all:
         ret
     end
 
-// wal_open(w: *Wal, path: *const u8) -> 0 or -errno
-wal_open:
+// open(w: *Wal, path: *const u8) -> 0 or -errno
+open:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, res @ abi.ret0
@@ -268,8 +268,8 @@ wal_open:
         ret
     end
 
-// wal_append(w: *Wal, flags: u32, payload: *const u8, len: usize) -> record offset (>= 0) or -errno
-wal_append:
+// append(w: *Wal, flags: u32, payload: *const u8, len: usize) -> record offset (>= 0) or -errno
+append:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, res @ abi.ret0
@@ -308,12 +308,12 @@ wal_append:
             a0 = 0
             addr_stack @a1, frame.hdr + WalRecHdr.flags
             a2 = 8
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             if plen ~= 0 then
                 a0 := res
                 a1 = payload
                 a2 = plen
-                invoke crc32c.crc32c_update
+                invoke crc32c.update
             end
             mem32[stack + frame.hdr + WalRecHdr.crc32c] = res:32
 
@@ -322,7 +322,7 @@ wal_append:
             addr_stack @a1, frame.hdr
             a2 = WalRecHdr.SIZE
             a3 = off
-            invoke wal_pwrite_all
+            invoke pwrite_all
             if res <s 0 then
                 goto .wa_done
             end
@@ -334,7 +334,7 @@ wal_append:
                 a2 = plen
                 a3 = off
                 a3 += WalRecHdr.SIZE
-                invoke wal_pwrite_all
+                invoke pwrite_all
                 if res <s 0 then
                     goto .wa_done
                 end
@@ -354,16 +354,16 @@ wal_append:
         ret
     end
 
-// wal_sync(w: *Wal) -> 0 or -errno
-wal_sync:
+// sync(w: *Wal) -> 0 or -errno
+sync:
     do
         let w @ abi.arg0
         w = mem64[w + Wal.fd]
         tail_invoke lfs.fdatasync
     end
 
-// wal_read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize) -> payload_len (>= 0) or -errno
-wal_read_at:
+// read_at(w: *Wal, off: u64, hdr_out: *WalRecHdr, dst: *u8, dst_cap: usize) -> payload_len (>= 0) or -errno
+read_at:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, res @ abi.ret0
@@ -385,7 +385,7 @@ wal_read_at:
             addr_stack @a1, frame.hdr
             a2 = WalRecHdr.SIZE
             a3 = off
-            invoke wal_pread_all
+            invoke pread_all
             if res <s 0 then
                 goto .wr_done
             end
@@ -425,7 +425,7 @@ wal_read_at:
                 a2 = plen
                 a3 = off
                 a3 += WalRecHdr.SIZE
-                invoke wal_pread_all
+                invoke pread_all
                 if res <s 0 then
                     goto .wr_done
                 end
@@ -439,12 +439,12 @@ wal_read_at:
             a0 = 0
             addr_stack @a1, frame.hdr + WalRecHdr.flags
             a2 = 8
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             if plen ~= 0 then
                 a0 := res
                 a1 = dst
                 a2 = plen
-                invoke crc32c.crc32c_update
+                invoke crc32c.update
             end
             t0 = mem32[stack + frame.hdr + WalRecHdr.crc32c]
             if res:32 ~= t0:32 then
@@ -465,8 +465,8 @@ wal_read_at:
         ret
     end
 
-// wal_recover(w: *Wal, scratch: *u8, scratch_cap: usize) -> valid record count (>= 0) or -errno
-wal_recover:
+// recover(w: *Wal, scratch: *u8, scratch_cap: usize) -> valid record count (>= 0) or -errno
+recover:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, res @ abi.ret0
@@ -520,7 +520,7 @@ wal_recover:
             addr_stack @a1, frame.hdr
             a2 = WalRecHdr.SIZE
             a3 = off
-            invoke wal_pread_all
+            invoke pread_all
             if res <s 0 then
                 goto .wrec_done
             end
@@ -557,7 +557,7 @@ wal_recover:
             a0 = 0
             addr_stack @a1, frame.hdr + WalRecHdr.flags
             a2 = 8
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             mem64[stack + frame.crc] = res
 
         .wrec_pay_loop:
@@ -574,7 +574,7 @@ wal_recover:
             a1 = scratch
             a2 = t0
             a3 = mem64[stack + frame.pay_off]
-            invoke wal_pread_all
+            invoke pread_all
             if res <s 0 then
                 goto .wrec_done
             end
@@ -586,7 +586,7 @@ wal_recover:
             a0 = mem64[stack + frame.crc]
             a1 = scratch
             a2 = t0
-            invoke crc32c.crc32c_update
+            invoke crc32c.update
             mem64[stack + frame.crc] = res
 
             t0 = mem64[stack + frame.chunk]
@@ -641,8 +641,8 @@ wal_recover:
         ret
     end
 
-// wal_close(w: *Wal) -> 0 or -errno
-wal_close:
+// close(w: *Wal) -> 0 or -errno
+close:
     do
         let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
         assert_distinct a0, t0

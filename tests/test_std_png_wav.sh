@@ -621,7 +621,7 @@ _start:
             addr.near @a0, vec_wav_canon
             a1 = LEN_wav_canon
             addr.near @a2, wav_info
-            invoke wav.wav_parse
+            invoke wav.parse
             if r0 ~= 1 then
                 a0 = 30
                 invoke fail_code
@@ -668,7 +668,7 @@ _start:
             addr.near @a0, vec_wav_junk
             a1 = LEN_wav_junk
             addr.near @a2, wav_info
-            invoke wav.wav_parse
+            invoke wav.parse
             if r0 ~= 1 then
                 a0 = 38
                 invoke fail_code
@@ -694,7 +694,7 @@ _start:
             addr.near @a0, vec_wav_float
             a1 = LEN_wav_float
             addr.near @a2, wav_info
-            invoke wav.wav_parse
+            invoke wav.parse
             if r0 ~= 1 then
                 a0 = 42
                 invoke fail_code
@@ -731,7 +731,7 @@ _start:
             addr.near @a0, vec_wav_bad_sig
             a1 = LEN_wav_bad_sig
             addr.near @a2, wav_info
-            invoke wav.wav_parse
+            invoke wav.parse
             if r0 ~= 0 then
                 a0 = 48
                 invoke fail_code
@@ -740,20 +740,20 @@ _start:
             addr.near @a0, vec_wav_bad_trunc
             a1 = LEN_wav_bad_trunc
             addr.near @a2, wav_info
-            invoke wav.wav_parse
+            invoke wav.parse
             if r0 ~= 0 then
                 a0 = 49
                 invoke fail_code
             end
 
-            // 9. wav_write_header: error cases + canonical 44-byte header + 4 stereo frames dumped to stdout
+            // 9. write_header: error cases + canonical 44-byte header + 4 stereo frames dumped to stdout
             addr.near @a0, wav_out_buf
             a1 = 43
             movi @a2, 44100
             a3 = 2
             a4 = 16
             a5 = 4
-            invoke wav.wav_write_header
+            invoke wav.write_header
             if r0 ~= 0 then
                 a0 = 50
                 invoke fail_code
@@ -769,7 +769,7 @@ _start:
             a3 = 2
             a4 = 16
             a5 = 4
-            invoke wav.wav_write_header
+            invoke wav.write_header
             if r0 ~= 44 then
                 a0 = 52
                 invoke fail_code
@@ -796,7 +796,7 @@ _start:
             a1 = 60
             invoke dump_chunk
 
-            // 10. pcm_mix_i16 saturation & gain_q15 tests
+            // 10. mix_pcm_i16 saturation & gain_q15 tests
             // dst = [30000, -30000, 1000, -500]
             // src = [20000, -20000, 2000, 1000]
             // Pass 1: gain_q15 = 32768 (1.0x) ->
@@ -828,7 +828,7 @@ _start:
             a1 = p1
             a2 = 4
             movi @a3, 32768
-            invoke wav.pcm_mix_i16
+            invoke wav.mix_pcm_i16
 
             t0 = smem16[p0]
             t1 = 32767
@@ -864,7 +864,7 @@ _start:
             a1 += 4
             a2 = 2
             movi @a3, 16384
-            invoke wav.pcm_mix_i16
+            invoke wav.mix_pcm_i16
 
             t0 = smem16[p0 + 4]
             t1 = 4000
@@ -975,7 +975,7 @@ with wave.open(io.BytesIO(gen_wav), "rb") as wf:
     exp_pcm = open(os.path.join(tmp, "wav_canon.bin"), "rb").read()[44:]
     assert frames == exp_pcm, "Generated WAV PCM mismatch!"
 
-print(f"PASS [{target}]: All 5 PNG color types, all 5 filters, multi-IDAT, corrupt rejections, png_encode ({len(enc_png)}B), wav_parse (canon+JUNK+float), wav_write_header ({len(gen_wav)}B via wave.open), and pcm_mix_i16 saturation verified!")
+print(f"PASS [{target}]: All 5 PNG color types, all 5 filters, multi-IDAT, corrupt rejections, png_encode ({len(enc_png)}B), parse (canon+JUNK+float), write_header ({len(gen_wav)}B via wave.open), and mix_pcm_i16 saturation verified!")
 PYEOF
 done
 

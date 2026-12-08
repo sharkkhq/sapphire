@@ -5,17 +5,17 @@
 
 import "../abi/linux.asm" as sys
 
-BB_FLAG_MMAP     = 1
-BB_ERR_OVERFLOW  = 1
-BB_ERR_INVALID   = 2
-BB_ERR_MMAP      = 4
+FLAG_MMAP     = 1
+ERR_OVERFLOW  = 1
+ERR_INVALID   = 2
+ERR_MMAP      = 4
 
 struct ByteBuf, layout=c
     data:  u64      // +0
     len:   u64      // +8
     cap:   u64      // +16
     flags: u32      // +24
-    err:   u32      // +28 (sticky error bitmask; cleared by bb_reset)
+    err:   u32      // +28 (sticky error bitmask; cleared by reset)
 end
 assert ByteBuf.SIZE == 32
 assert ByteBuf.ALIGN == 8
@@ -33,8 +33,8 @@ end
 // Contracts (Unified Portable ABI) — Core Freestanding (`region text`)
 // ============================================================================
 
-// hydro: function bb_init(bb: *ByteBuf, buf: *u8, cap: usize): bool
-contract bb_init
+// hydro: function init(bb: *ByteBuf, buf: *u8, cap: usize): bool
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.t0, flags
@@ -42,8 +42,8 @@ contract bb_init
     stack_net 0
 end
 
-// hydro: function bb_reset(bb: *ByteBuf)
-contract bb_reset
+// hydro: function reset(bb: *ByteBuf)
+contract reset
     inputs    abi.arg0
     outputs   none
     clobbers  abi.t0, flags
@@ -51,8 +51,8 @@ contract bb_reset
     stack_net 0
 end
 
-// hydro: function bb_truncate(bb: *ByteBuf, new_len: usize): bool
-contract bb_truncate
+// hydro: function truncate(bb: *ByteBuf, new_len: usize): bool
+contract truncate
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, flags
@@ -60,8 +60,8 @@ contract bb_truncate
     stack_net 0
 end
 
-// hydro: function bb_len(bb: *const ByteBuf): usize
-contract bb_len
+// hydro: function len(bb: *const ByteBuf): usize
+contract len
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -69,8 +69,8 @@ contract bb_len
     stack_net 0
 end
 
-// hydro: function bb_cap(bb: *const ByteBuf): usize
-contract bb_cap
+// hydro: function capacity(bb: *const ByteBuf): usize
+contract capacity
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -78,8 +78,8 @@ contract bb_cap
     stack_net 0
 end
 
-// hydro: function bb_data(bb: *const ByteBuf): *u8
-contract bb_data
+// hydro: function data(bb: *const ByteBuf): *u8
+contract data
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -87,8 +87,8 @@ contract bb_data
     stack_net 0
 end
 
-// hydro: function bb_remaining(bb: *const ByteBuf): usize
-contract bb_remaining
+// hydro: function remaining(bb: *const ByteBuf): usize
+contract remaining
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -96,8 +96,8 @@ contract bb_remaining
     stack_net 0
 end
 
-// hydro: function bb_err(bb: *const ByteBuf): u32
-contract bb_err
+// hydro: function error(bb: *const ByteBuf): u32
+contract error
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  flags
@@ -105,8 +105,8 @@ contract bb_err
     stack_net 0
 end
 
-// hydro: function bb_reserve(bb: *ByteBuf, extra: usize): bool
-contract bb_reserve
+// hydro: function ensure_capacity(bb: *ByteBuf, extra: usize): bool
+contract ensure_capacity
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -114,8 +114,8 @@ contract bb_reserve
     stack_net 0
 end
 
-// hydro: function bb_push_bytes(bb: *ByteBuf, src: *const u8, n: usize): bool
-contract bb_push_bytes
+// hydro: function push_bytes(bb: *ByteBuf, src: *const u8, n: usize): bool
+contract push_bytes
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -123,8 +123,8 @@ contract bb_push_bytes
     stack_net 0
 end
 
-// hydro: function bb_push_u8(bb: *ByteBuf, v: u8): bool
-contract bb_push_u8
+// hydro: function push_u8(bb: *ByteBuf, v: u8): bool
+contract push_u8
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -132,8 +132,8 @@ contract bb_push_u8
     stack_net 0
 end
 
-// hydro: function bb_push_u16_le(bb: *ByteBuf, v: u16): bool
-contract bb_push_u16_le
+// hydro: function push_u16_le(bb: *ByteBuf, v: u16): bool
+contract push_u16_le
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -141,8 +141,8 @@ contract bb_push_u16_le
     stack_net 0
 end
 
-// hydro: function bb_push_u16_be(bb: *ByteBuf, v: u16): bool
-contract bb_push_u16_be
+// hydro: function push_u16_be(bb: *ByteBuf, v: u16): bool
+contract push_u16_be
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -150,8 +150,8 @@ contract bb_push_u16_be
     stack_net 0
 end
 
-// hydro: function bb_push_u32_le(bb: *ByteBuf, v: u32): bool
-contract bb_push_u32_le
+// hydro: function push_u32_le(bb: *ByteBuf, v: u32): bool
+contract push_u32_le
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -159,8 +159,8 @@ contract bb_push_u32_le
     stack_net 0
 end
 
-// hydro: function bb_push_u32_be(bb: *ByteBuf, v: u32): bool
-contract bb_push_u32_be
+// hydro: function push_u32_be(bb: *ByteBuf, v: u32): bool
+contract push_u32_be
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -168,8 +168,8 @@ contract bb_push_u32_be
     stack_net 0
 end
 
-// hydro: function bb_push_u64_le(bb: *ByteBuf, v: u64): bool
-contract bb_push_u64_le
+// hydro: function push_u64_le(bb: *ByteBuf, v: u64): bool
+contract push_u64_le
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -177,8 +177,8 @@ contract bb_push_u64_le
     stack_net 0
 end
 
-// hydro: function bb_push_u64_be(bb: *ByteBuf, v: u64): bool
-contract bb_push_u64_be
+// hydro: function push_u64_be(bb: *ByteBuf, v: u64): bool
+contract push_u64_be
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -190,8 +190,8 @@ end
 // Contracts (Unified Portable ABI) — Optional Linux Region (`region linux`)
 // ============================================================================
 
-// hydro: function bb_init_mmap(bb: *ByteBuf, initial_cap: usize): bool
-contract bb_init_mmap
+// hydro: function init_mmap(bb: *ByteBuf, initial_cap: usize): bool
+contract init_mmap
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -199,8 +199,8 @@ contract bb_init_mmap
     stack_net 0
 end
 
-// hydro: function bb_reserve_mmap(bb: *ByteBuf, extra: usize): bool
-contract bb_reserve_mmap
+// hydro: function ensure_capacity_mmap(bb: *ByteBuf, extra: usize): bool
+contract ensure_capacity_mmap
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -208,8 +208,8 @@ contract bb_reserve_mmap
     stack_net 0
 end
 
-// hydro: function bb_push_bytes_mmap(bb: *ByteBuf, src: *const u8, n: usize): bool
-contract bb_push_bytes_mmap
+// hydro: function push_bytes_mmap(bb: *ByteBuf, src: *const u8, n: usize): bool
+contract push_bytes_mmap
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -217,8 +217,8 @@ contract bb_push_bytes_mmap
     stack_net 0
 end
 
-// hydro: function bb_destroy_mmap(bb: *ByteBuf): bool
-contract bb_destroy_mmap
+// hydro: function destroy_mmap(bb: *ByteBuf): bool
+contract destroy_mmap
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -231,7 +231,7 @@ end
 // ============================================================================
 region text, align=16
 
-bb_init:
+init:
     do
         let bb @ abi.arg0, buf @ abi.arg1, cap @ abi.arg2
         let tmp @ abi.t0
@@ -264,7 +264,7 @@ bb_init:
         ret
     end
 
-bb_reset:
+reset:
     do
         let bb @ abi.arg0
         let z @ abi.t0
@@ -277,7 +277,7 @@ bb_reset:
         ret
     end
 
-bb_truncate:
+truncate:
     do
         let bb @ abi.arg0, new_len @ abi.arg1
         let cur @ abi.t0
@@ -297,7 +297,7 @@ bb_truncate:
         ret
     end
 
-bb_len:
+len:
     do
         let bb @ abi.arg0
         let out @ abi.ret0
@@ -310,7 +310,7 @@ bb_len:
         ret
     end
 
-bb_cap:
+capacity:
     do
         let bb @ abi.arg0
         let out @ abi.ret0
@@ -323,7 +323,7 @@ bb_cap:
         ret
     end
 
-bb_data:
+data:
     do
         let bb @ abi.arg0
         let out @ abi.ret0
@@ -336,7 +336,7 @@ bb_data:
         ret
     end
 
-bb_remaining:
+remaining:
     do
         let bb @ abi.arg0
         let c @ abi.t0, l @ abi.t1
@@ -357,7 +357,7 @@ bb_remaining:
         ret
     end
 
-bb_err:
+error:
     do
         let bb @ abi.arg0
         let out @ abi.ret0
@@ -370,7 +370,7 @@ bb_err:
         ret
     end
 
-bb_reserve:
+ensure_capacity:
     do
         let bb @ abi.arg0, extra @ abi.arg1
         let c @ abi.t0, l @ abi.t1
@@ -389,7 +389,7 @@ bb_reserve:
         end
         if extra >u c then
             l = mem32[bb + ByteBuf.err]
-            l |= BB_ERR_OVERFLOW
+            l |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = l:32
             out = 0
             ret
@@ -398,7 +398,7 @@ bb_reserve:
         ret
     end
 
-bb_push_bytes:
+push_bytes:
     do
         let bb @ abi.arg0, src @ abi.arg1, n @ abi.arg2
         let dst @ abi.arg3, l @ abi.arg4, c @ abi.arg5
@@ -415,7 +415,7 @@ bb_push_bytes:
         end
         if src == 0 then
             b = mem32[bb + ByteBuf.err]
-            b |= BB_ERR_INVALID
+            b |= ERR_INVALID
             mem32[bb + ByteBuf.err] = b:32
             out = 0
             ret
@@ -430,7 +430,7 @@ bb_push_bytes:
         end
         if n >u c then
             b = mem32[bb + ByteBuf.err]
-            b |= BB_ERR_OVERFLOW
+            b |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = b:32
             out = 0
             ret
@@ -473,7 +473,7 @@ bb_push_bytes:
         ret
     end
 
-bb_push_u8:
+push_u8:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -493,7 +493,7 @@ bb_push_u8:
         end
         if c <u 1 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -507,7 +507,7 @@ bb_push_u8:
         ret
     end
 
-bb_push_u16_le:
+push_u16_le:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -527,7 +527,7 @@ bb_push_u16_le:
         end
         if c <u 2 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -544,7 +544,7 @@ bb_push_u16_le:
         ret
     end
 
-bb_push_u16_be:
+push_u16_be:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -564,7 +564,7 @@ bb_push_u16_be:
         end
         if c <u 2 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -581,7 +581,7 @@ bb_push_u16_be:
         ret
     end
 
-bb_push_u32_le:
+push_u32_le:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -601,7 +601,7 @@ bb_push_u32_le:
         end
         if c <u 4 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -622,7 +622,7 @@ bb_push_u32_le:
         ret
     end
 
-bb_push_u32_be:
+push_u32_be:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -642,7 +642,7 @@ bb_push_u32_be:
         end
         if c <u 4 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -663,7 +663,7 @@ bb_push_u32_be:
         ret
     end
 
-bb_push_u64_le:
+push_u64_le:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -683,7 +683,7 @@ bb_push_u64_le:
         end
         if c <u 8 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -712,7 +712,7 @@ bb_push_u64_le:
         ret
     end
 
-bb_push_u64_be:
+push_u64_be:
     do
         let bb @ abi.arg0, v @ abi.arg1
         let dst @ abi.arg2
@@ -732,7 +732,7 @@ bb_push_u64_be:
         end
         if c <u 8 then
             c = mem32[bb + ByteBuf.err]
-            c |= BB_ERR_OVERFLOW
+            c |= ERR_OVERFLOW
             mem32[bb + ByteBuf.err] = c:32
             out = 0
             ret
@@ -767,7 +767,7 @@ end
 // ============================================================================
 region linux, align=16
 
-bb_init_mmap:
+init_mmap:
     do
         let bb_in @ abi.arg0, cap_in @ abi.arg1
         let bb @ abi.s0, cap @ abi.s1
@@ -810,7 +810,7 @@ bb_init_mmap:
                 t1 = 0
                 mem64[bb + ByteBuf.len] = t1
                 mem64[bb + ByteBuf.cap] = cap
-                t0 = BB_FLAG_MMAP
+                t0 = FLAG_MMAP
                 mem32[bb + ByteBuf.flags] = t0:32
                 mem32[bb + ByteBuf.err] = t1:32
                 out = 1
@@ -819,7 +819,7 @@ bb_init_mmap:
         ret
     end
 
-bb_reserve_mmap:
+ensure_capacity_mmap:
     do
         let bb_in @ abi.arg0, extra_in @ abi.arg1
         let bb @ abi.s0, new_cap @ abi.s1
@@ -846,10 +846,10 @@ bb_reserve_mmap:
 
         // Must be mmap-backed to grow
         t0 = mem32[bb_in + ByteBuf.flags]
-        t0 &= BB_FLAG_MMAP
+        t0 &= FLAG_MMAP
         if t0 == 0 then
             t1 = mem32[bb_in + ByteBuf.err]
-            t1 |= BB_ERR_OVERFLOW
+            t1 |= ERR_OVERFLOW
             mem32[bb_in + ByteBuf.err] = t1:32
             out = 0
             ret
@@ -861,7 +861,7 @@ bb_reserve_mmap:
         t0 -= t1
         if extra_in >u t0 then
             t1 = mem32[bb_in + ByteBuf.err]
-            t1 |= BB_ERR_OVERFLOW
+            t1 |= ERR_OVERFLOW
             mem32[bb_in + ByteBuf.err] = t1:32
             out = 0
             ret
@@ -901,7 +901,7 @@ bb_reserve_mmap:
             movi @t0, -4095
             if out >=u t0 then
                 t1 = mem32[bb + ByteBuf.err]
-                t1 |= BB_ERR_MMAP
+                t1 |= ERR_MMAP
                 mem32[bb + ByteBuf.err] = t1:32
                 out = 0
             else
@@ -913,7 +913,7 @@ bb_reserve_mmap:
         ret
     end
 
-bb_push_bytes_mmap:
+push_bytes_mmap:
     do
         let bb_in @ abi.arg0, src_in @ abi.arg1, n_in @ abi.arg2
         let bb @ abi.s0, src @ abi.s1, n @ abi.s2
@@ -931,7 +931,7 @@ bb_push_bytes_mmap:
         end
         if src_in == 0 then
             t0 = mem32[bb_in + ByteBuf.err]
-            t0 |= BB_ERR_INVALID
+            t0 |= ERR_INVALID
             mem32[bb_in + ByteBuf.err] = t0:32
             out = 0
             ret
@@ -944,18 +944,18 @@ bb_push_bytes_mmap:
 
             a0 = bb
             a1 = n
-            invoke bb_reserve_mmap
+            invoke ensure_capacity_mmap
             if out ~= 0 then
                 a0 = bb
                 a1 = src
                 a2 = n
-                invoke bb_push_bytes
+                invoke push_bytes
             end
         end
         ret
     end
 
-bb_destroy_mmap:
+destroy_mmap:
     do
         let bb_in @ abi.arg0
         let bb @ abi.s0
@@ -968,7 +968,7 @@ bb_destroy_mmap:
             ret
         end
         t0 = mem32[bb_in + ByteBuf.flags]
-        t0 &= BB_FLAG_MMAP
+        t0 &= FLAG_MMAP
         if t0 == 0 then
             out = 0
             ret

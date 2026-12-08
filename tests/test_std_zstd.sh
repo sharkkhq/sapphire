@@ -206,7 +206,7 @@ _start:
                 addr.near @a2, rw_out
                 a3 = mem64[stack + frame.cap_ov]
                 a4 = sv4
-                invoke zstd.zstd_decompress
+                invoke zstd.decompress
                 if r1 ~= zstd.ZSTD_OK then
                     a0 = 100
                     a0 -= r1                // e.g. -7 -> exit 107
@@ -220,7 +220,7 @@ _start:
                 addr.near @a2, rw_out
                 a3 = mem64[stack + frame.cap_ov]
                 a4 = sv4
-                invoke zstd.zstd_compress
+                invoke zstd.compress
                 if r1 ~= zstd.ZSTD_OK then
                     a0 = 100
                     a0 -= r1
@@ -229,10 +229,10 @@ _start:
                 sv2 = r0
                 addr.near @sv3, rw_out
             else
-                // 'f': zstd_frame_content_size -> write 16 bytes (u64 size, i64 status)
+                // 'f': content_size -> write 16 bytes (u64 size, i64 status)
                 a0 = sv3
                 a1 = sv2
-                invoke zstd.zstd_frame_content_size
+                invoke zstd.content_size
                 mem64[stack + frame.fcs_res + 0] = r0
                 mem64[stack + frame.fcs_res + 8] = r1
                 addr_stack @sv3, frame.fcs_res
@@ -340,7 +340,7 @@ for name, hx, exp in edge_hex:
     assert rc == 0 and got == exp, f"FAIL edge fixture {name}: rc={rc}, got={got!r}, exp={exp!r}"
 print("PASS: All 5 tricky RFC 8878 edge fixtures decoded bit-exactly.")
 
-# ---- 2. Real libzstd -> Kyogre zstd_decompress across levels 1, 3, 9, 15, 19 ----
+# ---- 2. Real libzstd -> Kyogre decompress across levels 1, 3, 9, 15, 19 ----
 rng = random.Random(42)
 src_code = open(os.path.join(root, "std/compress/zstd.asm"), "rb").read()
 corpora = [
@@ -384,9 +384,9 @@ rc, got = run_cli("d", multi)
 assert rc == 0 and got == (b"FrameOne!" * 100 + b"FrameTwo?" * 200), f"FAIL multi+skip: rc={rc}"
 rc, fcs_raw = run_cli("f", skip_frame)
 assert struct.unpack("<Qq", fcs_raw) == (0, 0), "skippable frame FCS should be (0, OK)"
-print("PASS: Real libzstd -> Kyogre zstd_decompress verified across levels 1/3/9/15/19, streaming, skippable & multi-frame.")
+print("PASS: Real libzstd -> Kyogre decompress verified across levels 1/3/9/15/19, streaming, skippable & multi-frame.")
 
-# ---- 3. Kyogre zstd_compress -> BOTH libzstd AND Kyogre zstd_decompress ----
+# ---- 3. Kyogre compress -> BOTH libzstd AND Kyogre decompress ----
 enc_cases = [
     ("empty", b"", None),
     ("1byte", b"Q", None),
@@ -398,20 +398,20 @@ enc_cases = [
 ]
 for cname, payload, max_ratio in enc_cases:
     rc, comp = run_cli("e", payload)
-    assert rc == 0, f"FAIL zstd_compress {cname}: rc={rc}"
+    assert rc == 0, f"FAIL compress {cname}: rc={rc}"
     if max_ratio is not None:
         ratio = len(comp) / len(payload)
         assert ratio < max_ratio, f"FAIL ratio {cname}: {len(comp)}/{len(payload)} = {ratio:.3f} >= {max_ratio}"
     # Decode with REAL libzstd!
     dec_ref = ref_zstd.decompress(comp)
     assert dec_ref == payload, f"FAIL kyogre->libzstd {cname}: len {len(dec_ref)} vs {len(payload)}"
-    # Decode with Kyogre's own zstd_decompress!
+    # Decode with Kyogre's own decompress!
     rc2, dec_ky = run_cli("d", comp)
     assert rc2 == 0 and dec_ky == payload, f"FAIL kyogre->kyogre {cname}: rc={rc2}"
-    # Check zstd_frame_content_size matches exact len(payload)!
+    # Check content_size matches exact len(payload)!
     rc3, fcs_raw = run_cli("f", comp)
     assert rc3 == 0 and struct.unpack("<Qq", fcs_raw) == (len(payload), 0), f"FAIL fcs {cname}"
-print("PASS: Kyogre zstd_compress -> libzstd & Kyogre round-trip verified with real compression ratios.")
+print("PASS: Kyogre compress -> libzstd & Kyogre round-trip verified with real compression ratios.")
 
 # ---- 4. Negative / Corrupt / Policy Oracle ----
 good = ref_zstd.compress(b"Hello Zstd Checksum!" * 20, options={
