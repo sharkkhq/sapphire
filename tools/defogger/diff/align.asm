@@ -6,11 +6,11 @@
 // Dependencies: diff/types.asm, contract/types.asm, provenance/sidecar.asm, trace/{format,crc}.asm, std/mem.asm
 // Regions: text
 
-import "types.asm" as dt
-import "../contract/types.asm" as ct
-import "../provenance/sidecar.asm" as sidecar
-import "../trace/format.asm" as kfmt
-import "../trace/crc.asm" as kcrc
+import "defogger/diff/types.asm" as dt
+import "defogger/contract/types.asm" as ct
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/crc.asm" as kcrc
 import "std/mem.asm" as mem
 
 if_arch x86

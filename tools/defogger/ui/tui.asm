@@ -9,11 +9,11 @@ end
 
 bits 64
 
-import "../api/event.asm" as ev
-import "../trace/format.asm" as fmt
-import "term.asm" as term
-import "model.asm" as mdl
-import "widgets.asm" as wid
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/ui/term.asm" as term
+import "defogger/ui/model.asm" as mdl
+import "defogger/ui/widgets.asm" as wid
 
 TUI_MAX_PANES      = 4
 TUI_CMD_CAP        = 96

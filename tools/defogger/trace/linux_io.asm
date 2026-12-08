@@ -4,7 +4,7 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "io.asm" as io
+import "defogger/trace/io.asm" as io
 
 if_arch x86
     bits 64

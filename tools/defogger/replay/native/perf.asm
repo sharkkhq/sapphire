@@ -3,10 +3,10 @@
 //               abi.asm, sys.asm
 // Regions: text
 
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "abi.asm" as abi
-import "sys.asm" as rsys
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/replay/native/abi.asm" as abi
+import "defogger/replay/native/sys.asm" as rsys
 
 if_arch x86
     bits 64

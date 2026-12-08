@@ -5,15 +5,15 @@
 //               arch/x86/{types,tables,decode,format}.asm, platform/linux/io.asm, perf/abi.asm
 // Regions: rodata, text
 
-import "../../api/event.asm" as ev
-import "../../trace/format.asm" as fmt
-import "../../trace/reader.asm" as rdr
-import "../../provenance/sidecar.asm" as sidecar
-import "../../arch/x86/types.asm" as t
-import "../../arch/x86/decode.asm" as x86d
-import "../../arch/x86/format.asm" as x86f
-import "out.asm" as pout
-import "abi.asm" as pabi
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/reader.asm" as rdr
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/arch/x86/types.asm" as t
+import "defogger/arch/x86/decode.asm" as x86d
+import "defogger/arch/x86/format.asm" as x86f
+import "defogger/capture/perf/out.asm" as pout
+import "defogger/capture/perf/abi.asm" as pabi
 
 if_arch x86
     bits 64

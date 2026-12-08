@@ -5,16 +5,16 @@
 // Regions: text
 
 import "std/mem.asm" as mem
-import "tools/defogger/api/event.asm" as ev
-import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/defogger/trace/format.asm" as fmt
-import "tools/defogger/trace/io.asm" as io
-import "tools/defogger/trace/crc.asm" as crc
-import "tools/defogger/trace/lz4.asm" as lz4
-import "tools/defogger/trace/reader.asm" as rdr
-import "tools/defogger/trace/index.asm" as kidx
-import "tools/defogger/replay/schema.asm" as sch
-import "tools/defogger/replay/delta_codec.asm" as dcod
+import "defogger/api/event.asm" as ev
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/io.asm" as io
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/lz4.asm" as lz4
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/index.asm" as kidx
+import "defogger/replay/schema.asm" as sch
+import "defogger/replay/delta_codec.asm" as dcod
 
 if_arch x86
     bits 64

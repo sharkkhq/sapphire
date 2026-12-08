@@ -2,8 +2,8 @@
 // Dependencies: abi.asm, mem.asm
 // Regions: text
 
-import "abi.asm" as abi
-import "mem.asm" as rmem
+import "defogger/replay/native/abi.asm" as abi
+import "defogger/replay/native/mem.asm" as rmem
 
 if_arch x86
     bits 64

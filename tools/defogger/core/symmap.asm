@@ -2,7 +2,7 @@
 // Dependencies: tools/defogger/api/types.asm, std/str.asm
 // Regions: text
 
-import "../api/types.asm" as kapi
+import "defogger/api/types.asm" as kapi
 import "std/str.asm" as str
 
 if_arch x86

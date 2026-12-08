@@ -6,10 +6,10 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "tools/defogger/target/rsp/types.asm" as t
-import "tools/defogger/target/rsp/client.asm" as rspc
-import "tools/defogger/target/rsp/transport_linux.asm" as rsptr
-import "tools/defogger/replay/qemu.asm" as qrev
+import "defogger/target/rsp/types.asm" as t
+import "defogger/target/rsp/client.asm" as rspc
+import "defogger/target/rsp/transport_linux.asm" as rsptr
+import "defogger/replay/qemu.asm" as qrev
 
 if_arch x86
     bits 64

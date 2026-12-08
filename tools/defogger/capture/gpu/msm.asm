@@ -25,12 +25,12 @@ if_arch x86
 end
 
 import "std/abi/drm.asm" as drm
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../api/event.asm" as ev
-import "state.asm" as gst
-import "ktr_emit.asm" as gktr
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/api/event.asm" as ev
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/capture/gpu/ktr_emit.asm" as gktr
 
 // ---- Additional MSM uAPI constants/structs (<drm/msm_drm.h>) ----
 MSM_PIPE_ID_MASK             = 0xffff

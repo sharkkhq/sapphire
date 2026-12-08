@@ -2,7 +2,7 @@
 // Dependencies: std/abi/linux.asm, tools/defogger/target/linux/abi/ptrace_x64.asm
 // Regions: text
 
-import "../../target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 
 if_arch x86
     bits 64

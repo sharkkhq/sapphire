@@ -10,15 +10,15 @@ end
 
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
-import "abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "drm_abi.asm" as dabi
-import "../../api/event.asm" as ev
-import "../../capture/gpu/state.asm" as gst
-import "../../capture/gpu/ktr_emit.asm" as gktr
-import "../../capture/gpu/msm.asm" as msm
-import "../../capture/gpu/dxg.asm" as dxgcap
-import "../../replay/gpu/schema.asm" as rsch
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/api/event.asm" as ev
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/capture/gpu/ktr_emit.asm" as gktr
+import "defogger/capture/gpu/msm.asm" as msm
+import "defogger/capture/gpu/dxg.asm" as dxgcap
+import "defogger/replay/gpu/schema.asm" as rsch
 
 // Pending syscall kind tags for GpuTidState.pending_kind
 PEND_NONE   = 0

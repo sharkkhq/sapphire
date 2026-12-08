@@ -2,7 +2,7 @@
 // Dependencies: tools/defogger/capture/perf/abi.asm
 // Regions: text
 
-import "abi.asm" as pabi
+import "defogger/capture/perf/abi.asm" as pabi
 
 if_arch x86
     bits 64

@@ -3,7 +3,7 @@
 // Regions: text
 
 import "std/abi/linux.asm" as sys
-import "abi.asm" as abi
+import "defogger/replay/native/abi.asm" as abi
 
 if_arch x86
     bits 64

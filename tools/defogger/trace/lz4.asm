@@ -2,7 +2,7 @@
 // Dependencies: tools/defogger/trace/format.asm (zero OS calls, zero global state)
 // Regions: text
 
-import "format.asm" as fmt
+import "defogger/trace/format.asm" as fmt
 
 if_arch x86
     bits 64

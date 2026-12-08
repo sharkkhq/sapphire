@@ -3,8 +3,8 @@
 // Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "abi.asm" as abi
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/replay/native/abi.asm" as abi
 
 if_arch x86
     bits 64

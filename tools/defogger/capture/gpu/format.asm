@@ -8,9 +8,9 @@ end
 
 import "std/fmt.asm" as fmt
 import "std/abi/drm.asm" as drm
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../decode/pm4.asm" as pm4
-import "state.asm" as gst
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/decode/pm4.asm" as pm4
+import "defogger/capture/gpu/state.asm" as gst
 
 // Internal output cursor (24 bytes)
 struct GpuOutBuf

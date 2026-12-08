@@ -1,7 +1,7 @@
 // tools/defogger/replay/native/abi.asm — Layer 0: Native rr-style record/replay ABI & formats (0 bytes emitted)
 // Dependencies: tools/defogger/target/linux/abi/ptrace_x64.asm
 
-import "../../target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 
 // ---- Linux x86-64 Syscall Numbers ----
 SYS_READ             = 0

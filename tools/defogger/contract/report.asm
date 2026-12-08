@@ -3,9 +3,9 @@
 // Dependencies: contract/types.asm, provenance/sidecar.asm, platform/linux/io.asm
 // Regions: text, rodata
 
-import "types.asm" as ct
-import "../provenance/sidecar.asm" as sidecar
-import "../platform/linux/io.asm" as io
+import "defogger/contract/types.asm" as ct
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/platform/linux/io.asm" as io
 
 if_arch x86
     bits 64

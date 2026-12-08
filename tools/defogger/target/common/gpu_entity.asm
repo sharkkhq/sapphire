@@ -8,10 +8,10 @@ end
 
 import "std/mem.asm" as mem
 import "std/crypto/sha256.asm" as sha
-import "types.asm" as ct
-import "../kfd/abi.asm" as kabi
-import "../kfd/client.asm" as kfd
-import "../../provenance/sidecar.asm" as sidecar
+import "defogger/target/common/types.asm" as ct
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/client.asm" as kfd
+import "defogger/provenance/sidecar.asm" as sidecar
 
 GPU_ENT_MAX_DEVICES    = 8
 GPU_ENT_MAX_QUEUES     = 16

@@ -14,9 +14,9 @@ end
 import "std/abi/linux.asm" as sys
 import "std/abi/drm.asm" as drm
 import "std/os/linux.asm" as linux
-import "../../target/linux/drm_abi.asm" as dabi
-import "schema.asm" as rsch
-import "plan.asm" as gplan
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/replay/gpu/schema.asm" as rsch
+import "defogger/replay/gpu/plan.asm" as gplan
 
 // Bounded WAIT_CS timeout: 5 seconds (5,000,000,000 ns)
 GREP_WAIT_TIMEOUT_NS = 5000000000

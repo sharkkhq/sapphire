@@ -8,8 +8,8 @@ if_arch x86
     bits 64
 end
 
-import "../replay/gpu/schema.asm" as rsch
-import "../provenance/sidecar.asm" as sidecar
+import "defogger/replay/gpu/schema.asm" as rsch
+import "defogger/provenance/sidecar.asm" as sidecar
 
 if_arch x86_64
     contract gpu_f32_ulp_dist

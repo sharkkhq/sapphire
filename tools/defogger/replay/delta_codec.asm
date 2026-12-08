@@ -6,7 +6,7 @@
 // Regions: text
 
 import "std/mem.asm" as mem
-import "tools/defogger/replay/schema.asm" as sch
+import "defogger/replay/schema.asm" as sch
 
 if_arch x86
     bits 64

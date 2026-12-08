@@ -10,10 +10,10 @@ if_arch x86_64
 bits 64
 
 import "std/str.asm" as str
-import "../platform/linux/io.asm" as io
-import "../ui/gpuimg.asm" as gimg
-import "gfxstate.asm" as gxs
-import "gfxstate_fmt.asm" as gfmt
+import "defogger/platform/linux/io.asm" as io
+import "defogger/ui/gpuimg.asm" as gimg
+import "defogger/decode/gfxstate.asm" as gxs
+import "defogger/decode/gfxstate_fmt.asm" as gfmt
 
 // Caller-owned CLI context (80 bytes)
 struct GfxCliCtx

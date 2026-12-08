@@ -2,15 +2,15 @@
 // Dependencies: tools/defogger/arch/gpu/{rdna,ir3,spirv}/{types,tables,decode,format}.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
-import "rdna/types.asm" as rt
-import "rdna/decode.asm" as rd
-import "rdna/format.asm" as rf
-import "ir3/types.asm" as it
-import "ir3/decode.asm" as id
-import "ir3/format.asm" as ifmt
-import "spirv/types.asm" as st
-import "spirv/decode.asm" as sd
-import "spirv/format.asm" as sf
+import "defogger/arch/gpu/rdna/types.asm" as rt
+import "defogger/arch/gpu/rdna/decode.asm" as rd
+import "defogger/arch/gpu/rdna/format.asm" as rf
+import "defogger/arch/gpu/ir3/types.asm" as it
+import "defogger/arch/gpu/ir3/decode.asm" as id
+import "defogger/arch/gpu/ir3/format.asm" as ifmt
+import "defogger/arch/gpu/spirv/types.asm" as st
+import "defogger/arch/gpu/spirv/decode.asm" as sd
+import "defogger/arch/gpu/spirv/format.asm" as sf
 
 bits 64
 

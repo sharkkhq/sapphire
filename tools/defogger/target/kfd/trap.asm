@@ -8,13 +8,13 @@
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "../../api/types.asm" as kapi
-import "../../core/effects.asm" as eff
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "abi.asm" as kabi
-import "sys.asm" as ksys
-import "client.asm" as kfd
+import "defogger/api/types.asm" as kapi
+import "defogger/core/effects.asm" as eff
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/sys.asm" as ksys
+import "defogger/target/kfd/client.asm" as kfd
 
 if_arch x86
     bits 64

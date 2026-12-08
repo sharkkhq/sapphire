@@ -5,8 +5,8 @@
 
 org 0
 
-import "../desc/schema.asm" as khd
-import "amd_regs_gen.asm" as reggen
+import "defogger/desc/schema.asm" as khd
+import "defogger/descriptions/amd_regs_gen.asm" as reggen
 
 AMD_DEV_COUNT   = 3
 AMD_SPACE_COUNT = 4

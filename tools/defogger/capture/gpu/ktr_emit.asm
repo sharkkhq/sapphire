@@ -6,12 +6,12 @@ if_arch x86
     bits 64
 end
 
-import "../../api/event.asm" as ev
-import "../../trace/format.asm" as kfmt
-import "../../trace/writer.asm" as wr
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../replay/gpu/schema.asm" as rsch
-import "state.asm" as gst
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/writer.asm" as wr
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/replay/gpu/schema.asm" as rsch
+import "defogger/capture/gpu/state.asm" as gst
 
 // GPU actor ID encoding: high 16 bits = 0x4750 ('GP'), bits 15:8 = ip_type, bits 7:0 = ring
 GPU_ACTOR_PREFIX = 0x47500000

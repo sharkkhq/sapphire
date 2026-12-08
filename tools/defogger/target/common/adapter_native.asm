@@ -3,12 +3,12 @@
 //               tools/defogger/target/linux/{abi/ptrace_x64,ptrace,memory,breakpoints}.asm
 // Regions: text, rodata
 
-import "../../api/types.asm" as kapi
-import "types.asm" as t
-import "../linux/abi/ptrace_x64.asm" as pt
-import "../linux/ptrace.asm" as ptc
-import "../linux/memory.asm" as tmem
-import "../linux/breakpoints.asm" as bpt
+import "defogger/api/types.asm" as kapi
+import "defogger/target/common/types.asm" as t
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/target/linux/breakpoints.asm" as bpt
 
 if_arch x86
     bits 64

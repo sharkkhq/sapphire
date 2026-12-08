@@ -5,11 +5,11 @@
 // Regions: text, rodata
 
 import "std/mem.asm" as mem
-import "../../api/types.asm" as kapi
-import "types.asm" as t
-import "../kdp/proto.asm" as kproto
-import "../kdp/transport_unix.asm" as kxport
-import "../kdp/client.asm" as kcli
+import "defogger/api/types.asm" as kapi
+import "defogger/target/common/types.asm" as t
+import "defogger/target/kdp/proto.asm" as kproto
+import "defogger/target/kdp/transport_unix.asm" as kxport
+import "defogger/target/kdp/client.asm" as kcli
 
 if_arch x86
     bits 64

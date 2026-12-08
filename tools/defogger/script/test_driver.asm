@@ -9,13 +9,13 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/fmt.asm" as fmt
-import "tools/defogger/trace/crc.asm" as crc
-import "tools/defogger/script/types.asm" as ks
-import "tools/defogger/script/verifier.asm" as ver
-import "tools/defogger/script/vm.asm" as vm
-import "tools/defogger/script/compiler.asm" as comp
-import "tools/defogger/script/pred_stub.asm" as pstub
-import "tools/defogger/script/pred_jit.asm" as pjit
+import "defogger/trace/crc.asm" as crc
+import "defogger/script/types.asm" as ks
+import "defogger/script/verifier.asm" as ver
+import "defogger/script/vm.asm" as vm
+import "defogger/script/compiler.asm" as comp
+import "defogger/script/pred_stub.asm" as pstub
+import "defogger/script/pred_jit.asm" as pjit
 
 SYS_MPROTECT      = 10
 SYS_CLOCK_GETTIME = 228

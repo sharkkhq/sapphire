@@ -9,29 +9,29 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 
-import "../api/event.asm" as ev
-import "../trace/format.asm" as fmt
-import "../trace/io.asm" as io
-import "../trace/crc.asm" as crc
-import "../trace/lz4.asm" as lz4
-import "../trace/codecs.asm" as codecs
-import "../trace/writer.asm" as wr
-import "../trace/reader.asm" as rdr
-import "../trace/linux_io.asm" as lio
-import "../provenance/sidecar.asm" as sidecar
-import "../arch/x86/types.asm" as t
-import "../arch/x86/tables.asm" as tbl
-import "../arch/x86/decode.asm" as x86d
-import "../arch/x86/format.asm" as x86f
-import "perf/out.asm" as pout
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/io.asm" as io
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/lz4.asm" as lz4
+import "defogger/trace/codecs.asm" as codecs
+import "defogger/trace/writer.asm" as wr
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/arch/x86/types.asm" as t
+import "defogger/arch/x86/tables.asm" as tbl
+import "defogger/arch/x86/decode.asm" as x86d
+import "defogger/arch/x86/format.asm" as x86f
+import "defogger/capture/perf/out.asm" as pout
 
-import "perf/abi.asm" as pabi
-import "perf/sys.asm" as psys
-import "perf/ring.asm" as pring
-import "perf/ktr_emit.asm" as pkemit
-import "perf/report.asm" as prep
-import "perf/commands.asm" as pcmds
-import "../export/perfetto.asm" as pexp
+import "defogger/capture/perf/abi.asm" as pabi
+import "defogger/capture/perf/sys.asm" as psys
+import "defogger/capture/perf/ring.asm" as pring
+import "defogger/capture/perf/ktr_emit.asm" as pkemit
+import "defogger/capture/perf/report.asm" as prep
+import "defogger/capture/perf/commands.asm" as pcmds
+import "defogger/export/perfetto.asm" as pexp
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:

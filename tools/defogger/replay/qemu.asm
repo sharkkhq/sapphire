@@ -3,9 +3,9 @@
 // Adds reverse-step (`bs`) and reverse-continue (`bc`) over QEMU's gdbstub in rr=replay mode.
 // Regions: rodata, text
 
-import "tools/defogger/target/rsp/types.asm" as t
-import "tools/defogger/target/rsp/proto.asm" as proto
-import "tools/defogger/target/rsp/client.asm" as rspc
+import "defogger/target/rsp/types.asm" as t
+import "defogger/target/rsp/proto.asm" as proto
+import "defogger/target/rsp/client.asm" as rspc
 
 if_arch x86
     bits 64

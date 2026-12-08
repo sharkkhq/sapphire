@@ -6,12 +6,12 @@
 
 import "std/abi/linux.asm" as sys
 import "std/fmt.asm" as sfmt
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "../../target/linux/memory.asm" as tmem
-import "../../trace/crc.asm" as crc
-import "abi.asm" as abi
-import "sys.asm" as rsys
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/trace/crc.asm" as crc
+import "defogger/replay/native/abi.asm" as abi
+import "defogger/replay/native/sys.asm" as rsys
 
 if_arch x86
     bits 64

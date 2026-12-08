@@ -4,15 +4,15 @@
 //               target/linux/abi/ptrace_x64.asm, api/types.asm, std/mem.asm
 // Regions: text, rodata
 
-import "types.asm" as ct
-import "../provenance/sidecar.asm" as sidecar
-import "tools/defogger/arch/x86/types.asm" as t
-import "tools/defogger/arch/x86/decode.asm" as x86dec
-import "tools/defogger/arch/a64/types.asm" as a64t
-import "tools/defogger/arch/a64/tables.asm" as a64tbl
-import "tools/defogger/arch/a64/decode.asm" as a64dec
-import "../target/linux/abi/ptrace_x64.asm" as pt
-import "../api/types.asm" as kapi
+import "defogger/contract/types.asm" as ct
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/arch/x86/types.asm" as t
+import "defogger/arch/x86/decode.asm" as x86dec
+import "defogger/arch/a64/types.asm" as a64t
+import "defogger/arch/a64/tables.asm" as a64tbl
+import "defogger/arch/a64/decode.asm" as a64dec
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/api/types.asm" as kapi
 import "std/mem.asm" as mem
 
 if_arch x86

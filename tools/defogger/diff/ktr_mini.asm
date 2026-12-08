@@ -3,8 +3,8 @@
 // Dependencies: trace/format.asm (as kfmt), trace/crc.asm (as kcrc), std/os/linux.asm, std/mem.asm
 // Regions: text
 
-import "../trace/format.asm" as kfmt
-import "../trace/crc.asm" as kcrc
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/crc.asm" as kcrc
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem

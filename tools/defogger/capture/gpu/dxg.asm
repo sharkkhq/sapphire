@@ -23,11 +23,11 @@ if_arch x86
 end
 
 import "std/abi/dxg.asm" as dxg
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../api/event.asm" as ev
-import "state.asm" as gst
-import "ktr_emit.asm" as gktr
-import "msm.asm" as msm
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/api/event.asm" as ev
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/capture/gpu/ktr_emit.asm" as gktr
+import "defogger/capture/gpu/msm.asm" as msm
 
 // ---- Additional WSL2 dxgkrnl uAPI structs & ioctls (include/uapi/misc/d3dkmthk.h) ----
 

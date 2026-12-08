@@ -5,8 +5,8 @@
 // Regions: text, rodata
 
 import "std/mem.asm" as mem
-import "types.asm" as t
-import "proto.asm" as proto
+import "defogger/target/rsp/types.asm" as t
+import "defogger/target/rsp/proto.asm" as proto
 
 if_arch x86
     bits 64

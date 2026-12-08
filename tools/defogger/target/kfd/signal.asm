@@ -8,7 +8,7 @@
 // Zero libc, zero heap allocation, atomic re-entrancy guard, 100% offline testable via
 // kfd_sig_set_test_mode(1) + mock KfdOpsVtable.
 
-import "client.asm" as kfd
+import "defogger/target/kfd/client.asm" as kfd
 
 if_arch x86
     bits 64

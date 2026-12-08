@@ -10,22 +10,22 @@ end
 
 bits 64
 
-import "../api/event.asm" as ev
-import "../trace/format.asm" as fmt
-import "../trace/reader.asm" as rdr
-import "../trace/index.asm" as idx
-import "../provenance/sidecar.asm" as sidecar
-import "../arch/x86/types.asm" as t
-import "../arch/x86/decode.asm" as x86d
-import "../arch/x86/format.asm" as x86f
-import "../arch/a64/types.asm" as a64t
-import "../arch/a64/decode.asm" as a64d
-import "../arch/a64/format.asm" as a64f
-import "../target/common/types.asm" as ct
-import "../target/common/dispatch.asm" as disp
-import "model.asm" as mdl
-import "path_elide.asm" as pe
-import "tui.asm" as tui
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/index.asm" as idx
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/arch/x86/types.asm" as t
+import "defogger/arch/x86/decode.asm" as x86d
+import "defogger/arch/x86/format.asm" as x86f
+import "defogger/arch/a64/types.asm" as a64t
+import "defogger/arch/a64/decode.asm" as a64d
+import "defogger/arch/a64/format.asm" as a64f
+import "defogger/target/common/types.asm" as ct
+import "defogger/target/common/dispatch.asm" as disp
+import "defogger/ui/model.asm" as mdl
+import "defogger/ui/path_elide.asm" as pe
+import "defogger/ui/tui.asm" as tui
 
 LIVE_MAX_REGS    = 32
 LIVE_CODE_CAP    = 512

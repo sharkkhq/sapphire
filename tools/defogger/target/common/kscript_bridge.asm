@@ -6,16 +6,16 @@
 // Regions: text, rodata
 
 import "std/mem.asm" as mem
-import "../../script/types.asm" as ks
-import "../../script/compiler.asm" as ksc
-import "../../script/verifier.asm" as ksv
-import "../../script/vm.asm" as ksvm
-import "../../script/pred_stub.asm" as ksp
-import "../../script/pred_jit.asm" as ksj
-import "types.asm" as ct
-import "dispatch.asm" as disp
-import "../linux/abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
+import "defogger/script/types.asm" as ks
+import "defogger/script/compiler.asm" as ksc
+import "defogger/script/verifier.asm" as ksv
+import "defogger/script/vm.asm" as ksvm
+import "defogger/script/pred_stub.asm" as ksp
+import "defogger/script/pred_jit.asm" as ksj
+import "defogger/target/common/types.asm" as ct
+import "defogger/target/common/dispatch.asm" as disp
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
 
 if_arch x86
     bits 64

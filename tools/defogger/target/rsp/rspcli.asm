@@ -17,11 +17,11 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 
-import "types.asm" as t
-import "proto.asm" as proto
-import "xml.asm" as xml
-import "client.asm" as rcli
-import "transport_linux.asm" as tr
+import "defogger/target/rsp/types.asm" as t
+import "defogger/target/rsp/proto.asm" as proto
+import "defogger/target/rsp/xml.asm" as xml
+import "defogger/target/rsp/client.asm" as rcli
+import "defogger/target/rsp/transport_linux.asm" as tr
 
 MAX_BATCH     = 64
 MAX_REGS      = 4096

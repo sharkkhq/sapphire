@@ -5,13 +5,13 @@
 // Regions: rodata, text
 
 import "std/mem.asm" as mem
-import "tools/defogger/trace/format.asm" as fmt
-import "tools/defogger/trace/io.asm" as io
-import "tools/defogger/trace/reader.asm" as rdr
-import "tools/defogger/trace/index.asm" as kidx
-import "tools/defogger/trace/linux_io.asm" as kio
-import "tools/defogger/replay/schema.asm" as sch
-import "tools/defogger/replay/reverse.asm" as rev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/io.asm" as io
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/index.asm" as kidx
+import "defogger/trace/linux_io.asm" as kio
+import "defogger/replay/schema.asm" as sch
+import "defogger/replay/reverse.asm" as rev
 
 if_arch x86
     bits 64

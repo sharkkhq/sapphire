@@ -17,11 +17,11 @@
 //               tools/defogger/stub/board/pl011.asm
 // Regions: text
 
-import "../../target/kdp/proto.asm" as proto
-import "../common/kdp_state.asm" as st
-import "../common/kdp_server.asm" as srv
-import "../common/ksp1.asm" as ksp1
-import "../board/pl011.asm" as pl011
+import "defogger/target/kdp/proto.asm" as proto
+import "defogger/stub/common/kdp_state.asm" as st
+import "defogger/stub/common/kdp_server.asm" as srv
+import "defogger/stub/common/ksp1.asm" as ksp1
+import "defogger/stub/board/pl011.asm" as pl011
 
 // Fixed RAM addresses in QEMU virt RAM (0x40000000..0x7FFFFFFF)
 A64_RAM_BASE      = 0x40100000      // Global stub state (24 KiB: 0x40100000..0x40105FFF)

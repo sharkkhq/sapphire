@@ -3,8 +3,8 @@
 // Regions: text
 
 import "std/abi/linux.asm" as sys
-import "abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
 
 if_arch x86
     bits 64

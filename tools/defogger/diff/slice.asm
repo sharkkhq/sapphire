@@ -6,18 +6,18 @@
 // Zero OS calls, caller-owned SliceWork.
 // Regions: text
 
-import "types.asm" as dt
-import "align.asm" as aln
-import "../contract/types.asm" as ct
-import "../replay/schema.asm" as rsc
-import "../replay/delta_codec.asm" as dcod
-import "../provenance/sidecar.asm" as sidecar
-import "../trace/format.asm" as kfmt
-import "../trace/crc.asm" as kcrc
-import "../arch/x86/types.asm" as x86t
-import "../arch/x86/decode.asm" as x86d
-import "../arch/a64/types.asm" as a64t
-import "../arch/a64/decode.asm" as a64d
+import "defogger/diff/types.asm" as dt
+import "defogger/diff/align.asm" as aln
+import "defogger/contract/types.asm" as ct
+import "defogger/replay/schema.asm" as rsc
+import "defogger/replay/delta_codec.asm" as dcod
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/crc.asm" as kcrc
+import "defogger/arch/x86/types.asm" as x86t
+import "defogger/arch/x86/decode.asm" as x86d
+import "defogger/arch/a64/types.asm" as a64t
+import "defogger/arch/a64/decode.asm" as a64d
 import "std/mem.asm" as mem
 
 if_arch x86

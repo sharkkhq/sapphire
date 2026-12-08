@@ -7,18 +7,18 @@
 // Regions: text
 
 import "std/mem.asm" as mem
-import "../target/rsp/types.asm" as t
-import "../target/rsp/xml.asm" as rxml
-import "../target/rsp/client.asm" as rcli
-import "../target/rsp/transport_linux.asm" as tr
-import "../trace/format.asm" as kfmt
-import "../replay/schema.asm" as rsc
-import "../replay/delta_codec.asm" as dcod
-import "../arch/a64/types.asm" as a64t
-import "../arch/a64/decode.asm" as a64d
-import "types.asm" as dt
-import "ktr_mini.asm" as kmini
-import "slice.asm" as slc
+import "defogger/target/rsp/types.asm" as t
+import "defogger/target/rsp/xml.asm" as rxml
+import "defogger/target/rsp/client.asm" as rcli
+import "defogger/target/rsp/transport_linux.asm" as tr
+import "defogger/trace/format.asm" as kfmt
+import "defogger/replay/schema.asm" as rsc
+import "defogger/replay/delta_codec.asm" as dcod
+import "defogger/arch/a64/types.asm" as a64t
+import "defogger/arch/a64/decode.asm" as a64d
+import "defogger/diff/types.asm" as dt
+import "defogger/diff/ktr_mini.asm" as kmini
+import "defogger/diff/slice.asm" as slc
 
 if_arch x86
     bits 64

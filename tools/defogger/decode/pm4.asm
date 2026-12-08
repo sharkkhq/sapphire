@@ -8,8 +8,8 @@
 if_arch x86_64
 bits 64
 
-import "../desc/schema.asm" as khd
-import "../desc/lookup.asm" as klook
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
 import "std/fmt.asm" as fmt
 
 // ---- View Mode Bitmask ----

@@ -2,8 +2,8 @@
 // Dependencies: tools/defogger/arch/gpu/spirv/types.asm, tools/defogger/arch/gpu/spirv/tables.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
-import "types.asm" as st
-import "tables.asm" as stbl
+import "defogger/arch/gpu/spirv/types.asm" as st
+import "defogger/arch/gpu/spirv/tables.asm" as stbl
 
 bits 64
 

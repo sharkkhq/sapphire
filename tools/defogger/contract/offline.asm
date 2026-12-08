@@ -6,13 +6,13 @@
 //               platform/linux/io.asm, std/mem.asm
 // Regions: text, bss
 
-import "types.asm" as ct
-import "engine.asm" as eng
-import "../provenance/sidecar.asm" as sidecar
-import "../trace/format.asm" as kfmt
-import "../trace/crc.asm" as kcrc
-import "../replay/schema.asm" as rsc
-import "../replay/delta_codec.asm" as dcod
+import "defogger/contract/types.asm" as ct
+import "defogger/contract/engine.asm" as eng
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/crc.asm" as kcrc
+import "defogger/replay/schema.asm" as rsc
+import "defogger/replay/delta_codec.asm" as dcod
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem

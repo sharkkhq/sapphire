@@ -8,8 +8,8 @@
 
 import "std/gpu/amd/pm4.asm" as apm4
 import "std/gpu/amd/pm4_regs.asm" as apm4r
-import "../../descriptions/amd_perf_regs.asm" as apreg
-import "abi.asm" as gpabi
+import "defogger/descriptions/amd_perf_regs.asm" as apreg
+import "defogger/capture/gpuperf/abi.asm" as gpabi
 
 if_arch x86
     bits 64

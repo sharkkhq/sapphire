@@ -4,17 +4,17 @@
 
 import "std/mem.asm" as mem
 import "std/str.asm" as str
-import "../../platform/linux/io.asm" as io
-import "../../provenance/sidecar.asm" as sidecar
-import "../../arch/gpu/rdna/types.asm" as rt
-import "../../arch/gpu/rdna/decode.asm" as rd
-import "../../arch/gpu/rdna/format.asm" as rf
-import "../common/types.asm" as ct
-import "../common/gpu_entity.asm" as gent
-import "../../capture/gpu/state.asm" as gst
-import "abi.asm" as kabi
-import "cwsr.asm" as cwsr
-import "client.asm" as kfd
+import "defogger/platform/linux/io.asm" as io
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/arch/gpu/rdna/types.asm" as rt
+import "defogger/arch/gpu/rdna/decode.asm" as rd
+import "defogger/arch/gpu/rdna/format.asm" as rf
+import "defogger/target/common/types.asm" as ct
+import "defogger/target/common/gpu_entity.asm" as gent
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/cwsr.asm" as cwsr
+import "defogger/target/kfd/client.asm" as kfd
 
 if_arch x86
     bits 64

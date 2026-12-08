@@ -3,7 +3,7 @@
 // Dependencies: tools/defogger/api/types.asm
 // Regions: text
 
-import "../api/types.asm" as kapi
+import "defogger/api/types.asm" as kapi
 
 SRC_MAX_DIRS   = 16
 SRC_DIR_STRIDE = 256

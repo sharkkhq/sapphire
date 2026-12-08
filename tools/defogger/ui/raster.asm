@@ -9,8 +9,8 @@ end
 
 bits 64
 
-import "font8x16.asm" as font
-import "ttf.asm" as ttf
+import "defogger/ui/font8x16.asm" as font
+import "defogger/ui/ttf.asm" as ttf
 
 struct FbView
     pixels:    u64          // +0  u32* XRGB8888 linear framebuffer

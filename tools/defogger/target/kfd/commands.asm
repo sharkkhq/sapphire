@@ -12,15 +12,15 @@
 //   gpu wave <id> disas [n]— Disassemble n instructions at wave PC via tools/defogger/arch/gpu/rdna
 
 import "std/str.asm" as str
-import "../../platform/linux/io.asm" as io
-import "../../arch/gpu/rdna/types.asm" as rt
-import "../../arch/gpu/rdna/decode.asm" as rd
-import "../../arch/gpu/rdna/format.asm" as rf
-import "../../provenance/sidecar.asm" as sidecar
-import "abi.asm" as kabi
-import "sys.asm" as ksys
-import "hazard.asm" as haz
-import "client.asm" as kfd
+import "defogger/platform/linux/io.asm" as io
+import "defogger/arch/gpu/rdna/types.asm" as rt
+import "defogger/arch/gpu/rdna/decode.asm" as rd
+import "defogger/arch/gpu/rdna/format.asm" as rf
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/sys.asm" as ksys
+import "defogger/target/kfd/hazard.asm" as haz
+import "defogger/target/kfd/client.asm" as kfd
 
 if_arch x86
     bits 64

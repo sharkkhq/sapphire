@@ -2,8 +2,8 @@
 // Dependencies: tools/defogger/arch/gpu/rdna/types.asm, tools/defogger/arch/gpu/rdna/tables.asm
 // Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
 
-import "types.asm" as rt
-import "tables.asm" as rtbl
+import "defogger/arch/gpu/rdna/types.asm" as rt
+import "defogger/arch/gpu/rdna/tables.asm" as rtbl
 
 bits 64
 

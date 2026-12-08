@@ -6,7 +6,7 @@
 //     - Sample offset +8..+23: up to 8x 16-bit counter samples (c0..c7)
 // Citation: Mesa 26.x src/amd/common/ac_spm.c (ac_spm_get_num_samples / ac_spm_get_derived_trace)
 
-import "abi.asm" as gpabi
+import "defogger/capture/gpuperf/abi.asm" as gpabi
 
 if_arch x86
     bits 64

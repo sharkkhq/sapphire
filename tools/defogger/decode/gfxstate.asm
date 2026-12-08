@@ -11,11 +11,11 @@ bits 64
 import "std/crypto/sha256.asm" as sha
 import "std/gpu/amd/pm4_regs.asm" as pm4r
 import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
-import "../desc/schema.asm" as khd
-import "../desc/lookup.asm" as klook
-import "../provenance/sidecar.asm" as sidecar
-import "../capture/gpu/state.asm" as gst
-import "pm4.asm" as pm4
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/decode/pm4.asm" as pm4
 
 // ---- Limits & Constants ----
 GFX_MAX_DRAWS       = 64

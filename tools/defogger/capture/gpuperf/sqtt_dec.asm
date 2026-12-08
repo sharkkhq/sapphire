@@ -4,8 +4,8 @@
 // Citations:
 //   - ROCm/rocm-systems projects/rocprof-trace-decoder/source/gfx10/{gfx10token.h,gfx10token.cpp,gfx10wave.cpp}
 
-import "../../provenance/sidecar.asm" as sidecar
-import "abi.asm" as gpabi
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/capture/gpuperf/abi.asm" as gpabi
 
 if_arch x86
     bits 64

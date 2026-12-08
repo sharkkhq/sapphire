@@ -14,28 +14,28 @@ import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 
-import "tools/defogger/api/event.asm" as ev
-import "tools/defogger/platform/linux/sys.asm" as psys
-import "tools/defogger/platform/linux/io.asm" as io
-import "tools/defogger/trace/crc.asm" as crc
-import "tools/defogger/trace/format.asm" as kfmt
-import "tools/defogger/trace/io.asm" as kio_if
-import "tools/defogger/trace/lz4.asm" as lz4
-import "tools/defogger/trace/codecs.asm" as codecs
-import "tools/defogger/trace/reader.asm" as krd
-import "tools/defogger/trace/linux_io.asm" as lio
-import "tools/defogger/desc/schema.asm" as khd
-import "tools/defogger/desc/lookup.asm" as klook
-import "tools/defogger/provenance/sidecar.asm" as sidecar
-import "tools/defogger/diff/types.asm" as dt
-import "tools/defogger/diff/align.asm" as aln
-import "tools/defogger/diff/gpu_diff.asm" as gdiff
-import "tools/defogger/diff/gpu_bufdiff.asm" as gbd
-import "tools/defogger/replay/gpu/schema.asm" as rsch
-import "tools/defogger/replay/gpu/plan.asm" as gplan
-import "tools/defogger/replay/gpu/extract.asm" as gext
-import "tools/defogger/replay/gpu/exec.asm" as gexec
-import "tools/defogger/replay/gpu/commands.asm" as grcmd
+import "defogger/api/event.asm" as ev
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as io
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/io.asm" as kio_if
+import "defogger/trace/lz4.asm" as lz4
+import "defogger/trace/codecs.asm" as codecs
+import "defogger/trace/reader.asm" as krd
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/diff/types.asm" as dt
+import "defogger/diff/align.asm" as aln
+import "defogger/diff/gpu_diff.asm" as gdiff
+import "defogger/diff/gpu_bufdiff.asm" as gbd
+import "defogger/replay/gpu/schema.asm" as rsch
+import "defogger/replay/gpu/plan.asm" as gplan
+import "defogger/replay/gpu/extract.asm" as gext
+import "defogger/replay/gpu/exec.asm" as gexec
+import "defogger/replay/gpu/commands.asm" as grcmd
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)

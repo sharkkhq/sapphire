@@ -4,19 +4,19 @@
 //               trace/linux_io.asm, core/effects.asm, gpuperf/{abi,pm4_emit,ktr_emit,live,report}.asm
 
 import "std/str.asm" as str
-import "../../platform/linux/io.asm" as io
-import "../../trace/format.asm" as kfmt
-import "../../trace/writer.asm" as wr
-import "../../trace/linux_io.asm" as lio
-import "../../core/effects.asm" as eff
-import "../../api/types.asm" as kapi
-import "abi.asm" as gpabi
-import "pm4_emit.asm" as gppm4
-import "ktr_emit.asm" as gpktr
-import "live.asm" as gplive
-import "report.asm" as gprep
-import "rgp_fmt.asm" as rgpf
-import "rgp_writer.asm" as rgpw
+import "defogger/platform/linux/io.asm" as io
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/writer.asm" as wr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/core/effects.asm" as eff
+import "defogger/api/types.asm" as kapi
+import "defogger/capture/gpuperf/abi.asm" as gpabi
+import "defogger/capture/gpuperf/pm4_emit.asm" as gppm4
+import "defogger/capture/gpuperf/ktr_emit.asm" as gpktr
+import "defogger/capture/gpuperf/live.asm" as gplive
+import "defogger/capture/gpuperf/report.asm" as gprep
+import "defogger/capture/gpuperf/rgp_fmt.asm" as rgpf
+import "defogger/capture/gpuperf/rgp_writer.asm" as rgpw
 
 if_arch x86
     bits 64

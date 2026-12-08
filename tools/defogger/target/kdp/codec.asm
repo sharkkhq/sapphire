@@ -3,7 +3,7 @@
 // Dependencies: tools/defogger/target/kdp/proto.asm
 // Regions: text
 
-import "proto.asm" as proto
+import "defogger/target/kdp/proto.asm" as proto
 
 if_arch x86
     bits 64

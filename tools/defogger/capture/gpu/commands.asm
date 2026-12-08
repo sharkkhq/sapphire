@@ -14,15 +14,15 @@ if_arch x86
 end
 
 import "std/str.asm" as str
-import "../../platform/linux/io.asm" as io
-import "../../trace/format.asm" as kfmt
-import "../../trace/writer.asm" as wr
-import "../../trace/linux_io.asm" as lio
-import "../../decode/pm4.asm" as pm4
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../target/linux/drm_trace.asm" as dtr
-import "state.asm" as gst
-import "format.asm" as gfmt
+import "defogger/platform/linux/io.asm" as io
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/writer.asm" as wr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/decode/pm4.asm" as pm4
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/target/linux/drm_trace.asm" as dtr
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/capture/gpu/format.asm" as gfmt
 
 GPU_CMD_CAPTURE  = 1
 GPU_CMD_SUBMITS  = 2

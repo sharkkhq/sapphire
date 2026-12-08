@@ -5,7 +5,7 @@
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "codec.asm" as codec
+import "defogger/target/kdp/codec.asm" as codec
 
 if_arch x86
     bits 64

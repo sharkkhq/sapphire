@@ -9,13 +9,13 @@ end
 
 bits 64
 
-import "../api/event.asm" as ev
-import "../trace/format.asm" as fmt
-import "model.asm" as mdl
-import "font8x16.asm" as font
-import "raster.asm" as rast
-import "gui_wl.asm" as gwl
-import "gui_views.asm" as gv
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/ui/model.asm" as mdl
+import "defogger/ui/font8x16.asm" as font
+import "defogger/ui/raster.asm" as rast
+import "defogger/ui/gui_wl.asm" as gwl
+import "defogger/ui/gui_views.asm" as gv
 
 GUI_TOPBAR_H    = 26
 GUI_STATUS_H    = 24

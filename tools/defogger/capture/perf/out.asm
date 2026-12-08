@@ -2,8 +2,8 @@
 // Dependencies: tools/defogger/capture/perf/abi.asm, tools/defogger/capture/perf/sys.asm
 // Regions: rodata, text
 
-import "abi.asm" as pabi
-import "sys.asm" as psys
+import "defogger/capture/perf/abi.asm" as pabi
+import "defogger/capture/perf/sys.asm" as psys
 
 if_arch x86
     bits 64

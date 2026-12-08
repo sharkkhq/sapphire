@@ -4,10 +4,10 @@
 //               tools/defogger/replay/{schema,reverse}.asm
 // Regions: text
 
-import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/defogger/trace/crc.asm" as crc
-import "tools/defogger/replay/schema.asm" as sch
-import "tools/defogger/replay/reverse.asm" as rev
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/trace/crc.asm" as crc
+import "defogger/replay/schema.asm" as sch
+import "defogger/replay/reverse.asm" as rev
 
 if_arch x86
     bits 64

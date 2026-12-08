@@ -6,7 +6,7 @@
 //   2. Linux drivers/gpu/drm/amd/amdkfd/cwsr_trap_handler_gfx10.asm (CHIP_SIENNA_CICHLID / GFX10.3)
 //   3. ROCm/ROCdbgapi src/architecture.cpp (gfx10_architecture_t::cwsr_record_t) & src/queue.cpp
 
-import "abi.asm" as kabi
+import "defogger/target/kfd/abi.asm" as kabi
 
 if_arch x86
     bits 64

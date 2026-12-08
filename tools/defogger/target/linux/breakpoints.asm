@@ -5,11 +5,11 @@
 // Regions: text
 
 import "std/os/linux.asm" as linux
-import "../../api/types.asm" as kapi
-import "../../core/effects.asm" as eff
-import "abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "memory.asm" as tmem
+import "defogger/api/types.asm" as kapi
+import "defogger/core/effects.asm" as eff
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/target/linux/memory.asm" as tmem
 import "std/mem.asm" as mem
 
 if_arch x86

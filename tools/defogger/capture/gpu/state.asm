@@ -7,8 +7,8 @@ if_arch x86
 end
 
 import "std/abi/drm.asm" as drm
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../decode/pm4.asm" as pm4
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/decode/pm4.asm" as pm4
 
 // ---- Table Capacities ----
 GPU_MAX_BOS     = 256

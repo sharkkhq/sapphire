@@ -3,9 +3,9 @@
 // Dependencies: tools/defogger/target/kdp/proto.asm, tools/defogger/target/kdp/codec.asm, kdp_state.asm
 // Regions: text
 
-import "../../target/kdp/proto.asm" as proto
-import "../../target/kdp/codec.asm" as codec
-import "kdp_state.asm" as st
+import "defogger/target/kdp/proto.asm" as proto
+import "defogger/target/kdp/codec.asm" as codec
+import "defogger/stub/common/kdp_state.asm" as st
 
 if_arch x86
     bits 64

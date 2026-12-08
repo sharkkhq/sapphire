@@ -8,14 +8,14 @@
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
-import "../../api/types.asm" as kapi
-import "../../core/effects.asm" as eff
-import "abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "../../platform/linux/io.asm" as io
-import "../../core/decode_hook.asm" as dec
-import "memory.asm" as tmem
-import "breakpoints.asm" as bpt
+import "defogger/api/types.asm" as kapi
+import "defogger/core/effects.asm" as eff
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as io
+import "defogger/core/decode_hook.asm" as dec
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/target/linux/breakpoints.asm" as bpt
 
 if_arch x86
     bits 64

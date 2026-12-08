@@ -15,28 +15,28 @@ import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/crypto/sha256.asm" as sha
 
-import "tools/defogger/api/event.asm" as ev
-import "tools/defogger/platform/linux/sys.asm" as psys
-import "tools/defogger/platform/linux/io.asm" as io
-import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/defogger/trace/crc.asm" as crc
-import "tools/defogger/trace/format.asm" as kfmt
-import "tools/defogger/trace/io.asm" as kio_if
-import "tools/defogger/trace/lz4.asm" as lz4
-import "tools/defogger/trace/codecs.asm" as codecs
-import "tools/defogger/trace/writer.asm" as wr
-import "tools/defogger/trace/linux_io.asm" as lio
-import "tools/defogger/desc/schema.asm" as khd
-import "tools/defogger/desc/lookup.asm" as klook
-import "tools/defogger/decode/pm4.asm" as pm4
-import "tools/defogger/target/linux/drm_abi.asm" as dabi
-import "tools/defogger/capture/gpu/state.asm" as gst
-import "tools/defogger/capture/gpu/ktr_emit.asm" as gktr
-import "tools/defogger/capture/gpu/msm.asm" as msm
-import "tools/defogger/capture/gpu/dxg.asm" as dxgcap
-import "tools/defogger/target/linux/drm_trace.asm" as dtr
-import "tools/defogger/capture/gpu/format.asm" as gfmt
-import "tools/defogger/capture/gpu/commands.asm" as gcmds
+import "defogger/api/event.asm" as ev
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as io
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/io.asm" as kio_if
+import "defogger/trace/lz4.asm" as lz4
+import "defogger/trace/codecs.asm" as codecs
+import "defogger/trace/writer.asm" as wr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/decode/pm4.asm" as pm4
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/capture/gpu/ktr_emit.asm" as gktr
+import "defogger/capture/gpu/msm.asm" as msm
+import "defogger/capture/gpu/dxg.asm" as dxgcap
+import "defogger/target/linux/drm_trace.asm" as dtr
+import "defogger/capture/gpu/format.asm" as gfmt
+import "defogger/capture/gpu/commands.asm" as gcmds
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)

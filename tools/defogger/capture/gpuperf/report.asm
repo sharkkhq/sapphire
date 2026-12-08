@@ -4,14 +4,14 @@
 // Dependencies: tools/defogger/platform/linux/io.asm, tools/defogger/api/event.asm, tools/defogger/trace/reader.asm,
 //               tools/defogger/export/perfetto.asm, tools/defogger/capture/gpuperf/abi.asm, pm4_emit.asm
 
-import "../../platform/linux/io.asm" as io
-import "../../api/event.asm" as ev
-import "../../trace/format.asm" as kfmt
-import "../../trace/reader.asm" as rdr
-import "../../trace/linux_io.asm" as lio
-import "../../export/perfetto.asm" as pf
-import "abi.asm" as gpabi
-import "pm4_emit.asm" as gppm4
+import "defogger/platform/linux/io.asm" as io
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/export/perfetto.asm" as pf
+import "defogger/capture/gpuperf/abi.asm" as gpabi
+import "defogger/capture/gpuperf/pm4_emit.asm" as gppm4
 
 if_arch x86
     bits 64

@@ -9,11 +9,11 @@ end
 
 bits 64
 
-import "../api/event.asm" as ev
-import "../trace/format.asm" as fmt
-import "term.asm" as term
-import "model.asm" as mdl
-import "path_elide.asm" as pe
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/ui/term.asm" as term
+import "defogger/ui/model.asm" as mdl
+import "defogger/ui/path_elide.asm" as pe
 
 WIDGET_MAX_LOD_COLS = 512
 

@@ -3,7 +3,7 @@
 // Refuses operations on (gfx_target, kernel_version, op) combinations with recorded
 // kernel oops/deadlock hazards documented in docs/defogger/gpu-waves.md.
 
-import "abi.asm" as kabi
+import "defogger/target/kfd/abi.asm" as kabi
 
 if_arch x86
     bits 64

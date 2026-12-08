@@ -2,11 +2,11 @@
 // Dependencies: event.asm, format.asm, io.asm, crc.asm, reader.asm (zero OS calls)
 // Regions: text
 
-import "../api/event.asm" as ev
-import "format.asm" as fmt
-import "io.asm" as io
-import "crc.asm" as crc
-import "reader.asm" as rdr
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/io.asm" as io
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/reader.asm" as rdr
 
 if_arch x86
     bits 64

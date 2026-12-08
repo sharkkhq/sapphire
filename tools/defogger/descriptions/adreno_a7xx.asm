@@ -5,8 +5,8 @@
 
 org 0
 
-import "../desc/schema.asm" as khd
-import "adreno_regs_gen.asm" as reggen
+import "defogger/desc/schema.asm" as khd
+import "defogger/descriptions/adreno_regs_gen.asm" as reggen
 
 ADR_DEV_COUNT   = 1
 ADR_SPACE_COUNT = 1

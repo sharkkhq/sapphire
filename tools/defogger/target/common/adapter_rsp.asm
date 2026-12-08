@@ -5,13 +5,13 @@
 // Regions: text, rodata
 
 import "std/mem.asm" as mem
-import "../../api/types.asm" as kapi
-import "types.asm" as t
-import "../rsp/types.asm" as rt
-import "../rsp/proto.asm" as rproto
-import "../rsp/xml.asm" as rxml
-import "../rsp/client.asm" as rcli
-import "../rsp/transport_linux.asm" as rtr
+import "defogger/api/types.asm" as kapi
+import "defogger/target/common/types.asm" as t
+import "defogger/target/rsp/types.asm" as rt
+import "defogger/target/rsp/proto.asm" as rproto
+import "defogger/target/rsp/xml.asm" as rxml
+import "defogger/target/rsp/client.asm" as rcli
+import "defogger/target/rsp/transport_linux.asm" as rtr
 
 if_arch x86
     bits 64

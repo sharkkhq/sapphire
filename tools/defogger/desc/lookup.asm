@@ -6,7 +6,7 @@
 if_arch x86_64
 bits 64
 
-import "schema.asm" as khd
+import "defogger/desc/schema.asm" as khd
 
 // ============================================================================
 // Machine-Checkable Contracts (x86-64 SysV AMD64)

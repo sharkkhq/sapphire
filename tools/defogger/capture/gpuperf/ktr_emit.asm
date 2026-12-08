@@ -6,9 +6,9 @@
 //   - EVT_GPU_SPM_SAMPLE (26): periodic SPM counter time-series samples
 // Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/writer.asm, tools/defogger/capture/gpuperf/abi.asm
 
-import "../../api/event.asm" as ev
-import "../../trace/writer.asm" as wr
-import "abi.asm" as gpabi
+import "defogger/api/event.asm" as ev
+import "defogger/trace/writer.asm" as wr
+import "defogger/capture/gpuperf/abi.asm" as gpabi
 
 if_arch x86
     bits 64

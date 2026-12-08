@@ -14,16 +14,16 @@
 //   gbreak status [wave_id]
 
 import "std/str.asm" as str
-import "../../platform/linux/sys.asm" as psys
-import "../../platform/linux/io.asm" as io
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../arch/gpu/rdna/types.asm" as rt
-import "../../arch/gpu/rdna/decode.asm" as rd
-import "../../arch/gpu/rdna/format.asm" as rf
-import "abi.asm" as kabi
-import "client.asm" as kfd
-import "trap.asm" as ktrap
-import "break.asm" as kbrk
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as io
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/arch/gpu/rdna/types.asm" as rt
+import "defogger/arch/gpu/rdna/decode.asm" as rd
+import "defogger/arch/gpu/rdna/format.asm" as rf
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/client.asm" as kfd
+import "defogger/target/kfd/trap.asm" as ktrap
+import "defogger/target/kfd/break.asm" as kbrk
 
 if_arch x86
     bits 64

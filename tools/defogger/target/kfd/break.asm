@@ -10,10 +10,10 @@
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "../../core/effects.asm" as eff
-import "abi.asm" as kabi
-import "client.asm" as kfd
-import "trap.asm" as ktrap
+import "defogger/core/effects.asm" as eff
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/client.asm" as kfd
+import "defogger/target/kfd/trap.asm" as ktrap
 
 if_arch x86
     bits 64

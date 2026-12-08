@@ -6,12 +6,12 @@
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "tools/defogger/api/event.asm" as ev
-import "tools/defogger/trace/format.asm" as fmt
-import "tools/defogger/trace/crc.asm" as crc
-import "tools/defogger/trace/writer.asm" as ktrw
-import "tools/defogger/trace/linux_io.asm" as kio
-import "tools/defogger/replay/schema.asm" as sch
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/writer.asm" as ktrw
+import "defogger/trace/linux_io.asm" as kio
+import "defogger/replay/schema.asm" as sch
 
 if_arch x86
     bits 64

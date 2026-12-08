@@ -10,12 +10,12 @@
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../platform/linux/sys.asm" as psys
-import "abi.asm" as kabi
-import "sys.asm" as ksys
-import "cwsr.asm" as cwsr
-import "hazard.asm" as haz
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/target/kfd/abi.asm" as kabi
+import "defogger/target/kfd/sys.asm" as ksys
+import "defogger/target/kfd/cwsr.asm" as cwsr
+import "defogger/target/kfd/hazard.asm" as haz
 
 if_arch x86
     bits 64

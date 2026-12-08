@@ -9,11 +9,11 @@ if_arch x86
 end
 
 import "std/abi/drm.asm" as drm
-import "../../trace/format.asm" as kfmt
-import "../../trace/reader.asm" as krd
-import "../../target/linux/drm_abi.asm" as dabi
-import "../../capture/gpu/state.asm" as gst
-import "schema.asm" as rsch
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/reader.asm" as krd
+import "defogger/target/linux/drm_abi.asm" as dabi
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/replay/gpu/schema.asm" as rsch
 
 if_arch x86_64
     contract gpurep_plan_init

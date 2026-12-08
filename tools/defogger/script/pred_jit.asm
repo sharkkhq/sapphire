@@ -4,8 +4,8 @@
 // Generated ABI: fn(rdi=KsBindings*, rsi=KsBudget*) -> rax (KSP_RES_FALSE/TRUE/UNKNOWN/ERROR)
 // Regions: rodata, text
 
-import "types.asm" as ks
-import "pred_stub.asm" as pstub
+import "defogger/script/types.asm" as ks
+import "defogger/script/pred_stub.asm" as pstub
 
 if_arch x86
     bits 64

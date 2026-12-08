@@ -18,7 +18,7 @@
 //   ttmp14:15 = 2nd-level TMA address
 //   Scratch:    ttmp2..5, ttmp7, ttmp13
 
-import "rdna2_isa.asm" as r2
+import "defogger/stub/gpu/rdna2_isa.asm" as r2
 
 // ---- GFX10.3 Trap / Exception Bit Constants ----
 KDB_GPU_TRAP_ID_BREAKPOINT          = 1

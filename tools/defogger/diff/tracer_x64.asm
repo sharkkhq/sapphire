@@ -6,22 +6,22 @@
 // Dependencies: contract/types.asm, diff/ktr_mini.asm, target/linux/*, api/types.asm, core/effects.asm
 // Regions: text
 
-import "../contract/types.asm" as ct
-import "types.asm" as dt
-import "ktr_mini.asm" as kmini
-import "slice.asm" as slc
-import "../replay/schema.asm" as rsc
-import "../replay/delta_codec.asm" as dcod
-import "../trace/format.asm" as kfmt
-import "../api/types.asm" as kapi
-import "../core/effects.asm" as eff
-import "../arch/x86/types.asm" as x86t
-import "../arch/x86/decode.asm" as x86d
-import "../target/linux/abi/ptrace_x64.asm" as pt
-import "../target/linux/ptrace.asm" as ptc
-import "../target/linux/breakpoints.asm" as bpt
-import "../target/linux/memory.asm" as tmem
-import "../target/linux/xstate.asm" as xs
+import "defogger/contract/types.asm" as ct
+import "defogger/diff/types.asm" as dt
+import "defogger/diff/ktr_mini.asm" as kmini
+import "defogger/diff/slice.asm" as slc
+import "defogger/replay/schema.asm" as rsc
+import "defogger/replay/delta_codec.asm" as dcod
+import "defogger/trace/format.asm" as kfmt
+import "defogger/api/types.asm" as kapi
+import "defogger/core/effects.asm" as eff
+import "defogger/arch/x86/types.asm" as x86t
+import "defogger/arch/x86/decode.asm" as x86d
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/breakpoints.asm" as bpt
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/target/linux/xstate.asm" as xs
 import "std/mem.asm" as mem
 
 if_arch x86

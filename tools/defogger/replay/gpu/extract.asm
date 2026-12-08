@@ -11,9 +11,9 @@ end
 
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
-import "../../desc/schema.asm" as khd
-import "../../desc/lookup.asm" as klook
-import "schema.asm" as rsch
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/replay/gpu/schema.asm" as rsch
 
 // Dword offsets from SI_SH_REG_OFFSET (0xb000) for compute shader identity & user data
 SH_DW_COMPUTE_PGM_LO      = (ag10r.COMPUTE_PGM_LO - apm4r.SI_SH_REG_OFFSET) >> 2

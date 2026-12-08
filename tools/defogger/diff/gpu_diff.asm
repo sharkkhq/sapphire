@@ -5,11 +5,11 @@
 // Dependencies: diff/{types,align}.asm, desc/{schema,lookup}.asm, platform/linux/io.asm
 // Regions: text, rodata
 
-import "types.asm" as dt
-import "align.asm" as aln
-import "../desc/schema.asm" as khd
-import "../desc/lookup.asm" as klook
-import "../platform/linux/io.asm" as io
+import "defogger/diff/types.asm" as dt
+import "defogger/diff/align.asm" as aln
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/platform/linux/io.asm" as io
 
 if_arch x86
     bits 64

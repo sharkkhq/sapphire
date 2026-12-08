@@ -10,12 +10,12 @@ end
 
 bits 64
 
-import "../provenance/sidecar.asm" as sidecar
-import "../arch/gpu/rdna/types.asm" as rt
-import "../arch/gpu/rdna/decode.asm" as rd
-import "../arch/gpu/rdna/format.asm" as rf
-import "model.asm" as mdl
-import "path_elide.asm" as pe
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/arch/gpu/rdna/types.asm" as rt
+import "defogger/arch/gpu/rdna/decode.asm" as rd
+import "defogger/arch/gpu/rdna/format.asm" as rf
+import "defogger/ui/model.asm" as mdl
+import "defogger/ui/path_elide.asm" as pe
 
 GPU_UI_MAX_INSNS = 256
 

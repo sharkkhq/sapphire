@@ -8,9 +8,9 @@ org 0x400000
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
 import "std/fmt.asm" as fmt
-import "tools/defogger/desc/schema.asm" as khd
-import "tools/defogger/desc/lookup.asm" as klook
-import "tools/defogger/decode/pm4.asm" as dec
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/decode/pm4.asm" as dec
 
 ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)

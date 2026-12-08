@@ -13,10 +13,10 @@ bits 64
 
 import "std/fmt.asm" as fmt
 import "std/gpu/amd/gfx10_3d_regs.asm" as g3d
-import "../provenance/sidecar.asm" as sidecar
-import "../capture/gpu/state.asm" as gst
-import "../ui/gpuimg.asm" as gimg
-import "gfxstate.asm" as gxs
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/capture/gpu/state.asm" as gst
+import "defogger/ui/gpuimg.asm" as gimg
+import "defogger/decode/gfxstate.asm" as gxs
 
 struct GfxOutBuf
     ptr: u64

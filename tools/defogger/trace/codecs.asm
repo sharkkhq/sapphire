@@ -2,9 +2,9 @@
 // Dependencies: tools/defogger/api/event.asm, tools/defogger/trace/format.asm (zero OS calls)
 // Regions: rodata, text
 
-import "../api/event.asm" as ev
-import "format.asm" as fmt
-import "lz4.asm" as lz4
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/lz4.asm" as lz4
 
 if_arch x86
     bits 64

@@ -5,16 +5,16 @@
 // Zero hidden globals: caller supplies CommonLiveWork*.
 // Regions: rodata, text
 
-import "types.asm" as ct
-import "engine.asm" as eng
-import "live.asm" as live
-import "../provenance/sidecar.asm" as sidecar
-import "../api/types.asm" as kapi
-import "../target/common/types.asm" as ctgt
-import "../target/common/dispatch.asm" as disp
-import "../target/rsp/client.asm" as rcli
-import "../target/kdp/proto.asm" as kproto
-import "../target/kdp/client.asm" as kcli
+import "defogger/contract/types.asm" as ct
+import "defogger/contract/engine.asm" as eng
+import "defogger/contract/live.asm" as live
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/api/types.asm" as kapi
+import "defogger/target/common/types.asm" as ctgt
+import "defogger/target/common/dispatch.asm" as disp
+import "defogger/target/rsp/client.asm" as rcli
+import "defogger/target/kdp/proto.asm" as kproto
+import "defogger/target/kdp/client.asm" as kcli
 import "std/mem.asm" as mem
 
 if_arch x86

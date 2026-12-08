@@ -3,8 +3,8 @@
 // Regions: text
 // Host ISA: x86-64 (SysV AMD64 ABI, freestanding, zero OS calls, caller-owned buffers)
 
-import "tools/defogger/arch/a64/types.asm" as t
-import "tools/defogger/arch/a64/tables.asm" as tbl
+import "defogger/arch/a64/types.asm" as t
+import "defogger/arch/a64/tables.asm" as tbl
 
 if_arch x86
     bits 64

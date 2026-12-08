@@ -5,14 +5,14 @@
 
 import "std/abi/linux.asm" as sys
 import "std/str.asm" as str
-import "../../api/event.asm" as ev
-import "../../trace/format.asm" as fmt
-import "../../trace/crc.asm" as crc
-import "../../trace/writer.asm" as wr
-import "../../trace/reader.asm" as rdr
-import "../../trace/linux_io.asm" as lio
-import "abi.asm" as abi
-import "sys.asm" as rsys
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/writer.asm" as wr
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/replay/native/abi.asm" as abi
+import "defogger/replay/native/sys.asm" as rsys
 
 if_arch x86
     bits 64

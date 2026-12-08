@@ -8,21 +8,21 @@
 
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
-import "tools/defogger/api/types.asm" as kapi
-import "tools/defogger/api/event.asm" as ev
-import "tools/defogger/target/linux/abi/ptrace_x64.asm" as pt
-import "tools/defogger/target/linux/ptrace.asm" as ptc
-import "tools/defogger/target/linux/xstate.asm" as xs
-import "tools/defogger/target/linux/memory.asm" as tmem
-import "tools/defogger/platform/linux/sys.asm" as psys
-import "tools/defogger/arch/x86/types.asm" as t
-import "tools/defogger/arch/x86/decode.asm" as x86dec
-import "tools/defogger/trace/format.asm" as fmt
-import "tools/defogger/trace/lz4.asm" as lz4
-import "tools/defogger/trace/writer.asm" as ktrw
-import "tools/defogger/trace/linux_io.asm" as kio
-import "tools/defogger/replay/schema.asm" as sch
-import "tools/defogger/replay/delta_codec.asm" as dcod
+import "defogger/api/types.asm" as kapi
+import "defogger/api/event.asm" as ev
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/xstate.asm" as xs
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/arch/x86/types.asm" as t
+import "defogger/arch/x86/decode.asm" as x86dec
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/lz4.asm" as lz4
+import "defogger/trace/writer.asm" as ktrw
+import "defogger/trace/linux_io.asm" as kio
+import "defogger/replay/schema.asm" as sch
+import "defogger/replay/delta_codec.asm" as dcod
 
 if_arch x86
     bits 64

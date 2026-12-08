@@ -4,10 +4,10 @@
 //               tools/defogger/capture/perf/abi.asm
 // Regions: rodata, text
 
-import "../api/event.asm" as ev
-import "../trace/format.asm" as fmt
-import "../trace/reader.asm" as rdr
-import "../capture/perf/abi.asm" as pabi
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/reader.asm" as rdr
+import "defogger/capture/perf/abi.asm" as pabi
 
 if_arch x86
     bits 64

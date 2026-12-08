@@ -3,9 +3,9 @@
 // Zero OS calls, zero global mutable state, deterministic.
 // Regions: rodata, text
 
-import "types.asm" as ks
-import "verifier.asm" as ver
-import "../trace/crc.asm" as crc
+import "defogger/script/types.asm" as ks
+import "defogger/script/verifier.asm" as ver
+import "defogger/trace/crc.asm" as crc
 
 if_arch x86
     bits 64

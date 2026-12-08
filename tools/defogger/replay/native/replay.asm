@@ -7,19 +7,19 @@
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "../../target/linux/abi/ptrace_x64.asm" as pt
-import "../../target/linux/memory.asm" as tmem
-import "../../platform/linux/sys.asm" as psys
-import "../../platform/linux/io.asm" as pio
-import "../../trace/format.asm" as fmt
-import "../../trace/reader.asm" as rdr
-import "../../trace/linux_io.asm" as lio
-import "abi.asm" as abi
-import "sys.asm" as rsys
-import "mem.asm" as rmem
-import "perf.asm" as perf
-import "iouring.asm" as iour
-import "trace_io.asm" as tio
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as pio
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/replay/native/abi.asm" as abi
+import "defogger/replay/native/sys.asm" as rsys
+import "defogger/replay/native/mem.asm" as rmem
+import "defogger/replay/native/perf.asm" as perf
+import "defogger/replay/native/iouring.asm" as iour
+import "defogger/replay/native/trace_io.asm" as tio
 
 if_arch x86
     bits 64

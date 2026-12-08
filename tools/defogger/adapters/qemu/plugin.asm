@@ -12,7 +12,7 @@
 // are captured via qemu_plugin_register_vcpu_discon_cb.
 
 import "std/abi/linux.asm" as sys
-import "tools/defogger/replay/schema.asm" as sch
+import "defogger/replay/schema.asm" as sch
 
 if_arch x86
     bits 64

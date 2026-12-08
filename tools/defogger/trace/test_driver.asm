@@ -6,16 +6,16 @@ import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
 import "std/fmt.asm" as sfmt
-import "../api/event.asm" as ev
-import "format.asm" as fmt
-import "io.asm" as io
-import "crc.asm" as crc
-import "lz4.asm" as lz4
-import "codecs.asm" as codecs
-import "writer.asm" as wr
-import "reader.asm" as rdr
-import "index.asm" as idx
-import "linux_io.asm" as lio
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/io.asm" as io
+import "defogger/trace/crc.asm" as crc
+import "defogger/trace/lz4.asm" as lz4
+import "defogger/trace/codecs.asm" as codecs
+import "defogger/trace/writer.asm" as wr
+import "defogger/trace/reader.asm" as rdr
+import "defogger/trace/index.asm" as idx
+import "defogger/trace/linux_io.asm" as lio
 
 bits 64
 org 0x400000

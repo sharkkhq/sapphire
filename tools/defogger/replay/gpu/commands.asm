@@ -14,20 +14,20 @@ end
 import "std/str.asm" as str
 import "std/os/linux.asm" as linux
 import "std/abi/linux.asm" as sys
-import "../../platform/linux/io.asm" as io
-import "../../trace/format.asm" as kfmt
-import "../../trace/reader.asm" as krd
-import "../../trace/linux_io.asm" as lio
-import "../../desc/schema.asm" as khd
-import "../../desc/lookup.asm" as klook
-import "../../provenance/sidecar.asm" as sidecar
-import "../../diff/types.asm" as dt
-import "../../diff/gpu_diff.asm" as gdiff
-import "../../diff/gpu_bufdiff.asm" as gbd
-import "schema.asm" as rsch
-import "plan.asm" as gplan
-import "extract.asm" as gext
-import "exec.asm" as gexec
+import "defogger/platform/linux/io.asm" as io
+import "defogger/trace/format.asm" as kfmt
+import "defogger/trace/reader.asm" as krd
+import "defogger/trace/linux_io.asm" as lio
+import "defogger/desc/schema.asm" as khd
+import "defogger/desc/lookup.asm" as klook
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/diff/types.asm" as dt
+import "defogger/diff/gpu_diff.asm" as gdiff
+import "defogger/diff/gpu_bufdiff.asm" as gbd
+import "defogger/replay/gpu/schema.asm" as rsch
+import "defogger/replay/gpu/plan.asm" as gplan
+import "defogger/replay/gpu/extract.asm" as gext
+import "defogger/replay/gpu/exec.asm" as gexec
 
 // Caller-owned runtime context for GPU replay/diff commands (160 bytes)
 struct GpuRepCliCtx

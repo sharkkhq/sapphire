@@ -17,8 +17,8 @@
 //  11. SpmDb (type=8, v2.0, 40B + timestamps + counter_info + values) if SPM ring provided
 
 import "std/abi/drm.asm" as drm
-import "abi.asm" as gpabi
-import "rgp_fmt.asm" as rgpf
+import "defogger/capture/gpuperf/abi.asm" as gpabi
+import "defogger/capture/gpuperf/rgp_fmt.asm" as rgpf
 
 if_arch x86
     bits 64

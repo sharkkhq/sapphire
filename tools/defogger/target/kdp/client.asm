@@ -2,9 +2,9 @@
 // Dependencies: tools/defogger/target/kdp/proto.asm, codec.asm, transport_unix.asm
 // Regions: text
 
-import "proto.asm" as proto
-import "codec.asm" as codec
-import "transport_unix.asm" as xport
+import "defogger/target/kdp/proto.asm" as proto
+import "defogger/target/kdp/codec.asm" as codec
+import "defogger/target/kdp/transport_unix.asm" as xport
 
 if_arch x86
     bits 64

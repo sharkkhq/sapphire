@@ -3,8 +3,8 @@
 // Zero OS calls, zero dynamic allocation, <=256B bytecode, <=32 stack cells.
 // Regions: rodata, text
 
-import "types.asm" as ks
-import "verifier.asm" as ver
+import "defogger/script/types.asm" as ks
+import "defogger/script/verifier.asm" as ver
 
 if_arch x86
     bits 64

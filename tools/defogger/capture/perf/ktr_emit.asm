@@ -3,11 +3,11 @@
 //               tools/defogger/capture/perf/abi.asm, tools/defogger/capture/perf/sys.asm
 // Regions: text
 
-import "../../api/event.asm" as ev
-import "../../trace/format.asm" as fmt
-import "../../trace/writer.asm" as wr
-import "abi.asm" as pabi
-import "sys.asm" as psys
+import "defogger/api/event.asm" as ev
+import "defogger/trace/format.asm" as fmt
+import "defogger/trace/writer.asm" as wr
+import "defogger/capture/perf/abi.asm" as pabi
+import "defogger/capture/perf/sys.asm" as psys
 
 if_arch x86
     bits 64

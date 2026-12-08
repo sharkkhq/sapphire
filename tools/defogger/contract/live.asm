@@ -5,18 +5,18 @@
 // Dependencies: contract/{types,engine}.asm, provenance/sidecar.asm, target/linux/*, platform/linux/*
 // Regions: text
 
-import "types.asm" as ct
-import "engine.asm" as eng
-import "../provenance/sidecar.asm" as sidecar
-import "../api/types.asm" as kapi
-import "../core/effects.asm" as eff
-import "../target/linux/abi/ptrace_x64.asm" as pt
-import "../target/linux/ptrace.asm" as ptc
-import "../target/linux/breakpoints.asm" as bpt
-import "../target/linux/memory.asm" as tmem
-import "../target/linux/xstate.asm" as xs
-import "../platform/linux/sys.asm" as psys
-import "../platform/linux/io.asm" as io
+import "defogger/contract/types.asm" as ct
+import "defogger/contract/engine.asm" as eng
+import "defogger/provenance/sidecar.asm" as sidecar
+import "defogger/api/types.asm" as kapi
+import "defogger/core/effects.asm" as eff
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/breakpoints.asm" as bpt
+import "defogger/target/linux/memory.asm" as tmem
+import "defogger/target/linux/xstate.asm" as xs
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as io
 import "std/mem.asm" as mem
 
 if_arch x86

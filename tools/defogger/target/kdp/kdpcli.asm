@@ -14,12 +14,12 @@ import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/str.asm" as str
 
-import "proto.asm" as proto
-import "codec.asm" as codec
-import "transport_unix.asm" as xport
-import "client.asm" as kcli
-import "../../stub/common/kdp_state.asm" as st
-import "../../stub/common/kdp_server.asm" as ksrv
+import "defogger/target/kdp/proto.asm" as proto
+import "defogger/target/kdp/codec.asm" as codec
+import "defogger/target/kdp/transport_unix.asm" as xport
+import "defogger/target/kdp/client.asm" as kcli
+import "defogger/stub/common/kdp_state.asm" as st
+import "defogger/stub/common/kdp_server.asm" as ksrv
 
 // ---- W^X ELF64 Header ----
 ehdr:

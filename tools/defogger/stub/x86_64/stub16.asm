@@ -7,10 +7,10 @@
 //               tools/defogger/stub/common/kdp_server.asm, tools/defogger/stub/board/com1.asm
 // Regions: rodata, text
 
-import "../../target/kdp/proto.asm" as proto
-import "../common/kdp_state.asm" as st
-import "../common/kdp_server.asm" as srv
-import "../board/com1.asm" as com1
+import "defogger/target/kdp/proto.asm" as proto
+import "defogger/stub/common/kdp_state.asm" as st
+import "defogger/stub/common/kdp_server.asm" as srv
+import "defogger/stub/board/com1.asm" as com1
 
 if_arch x86
     bits 64

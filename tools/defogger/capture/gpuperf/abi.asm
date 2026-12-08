@@ -6,7 +6,7 @@
 //   - ROCm/rocm-systems projects/rocprof-trace-decoder/source/gfx10/{gfx10token.h,gfx10token.cpp,gfx10wave.cpp}
 //   - Linux 7.2.15 include/uapi/drm/amdgpu_drm.h & include/uapi/linux/kfd_ioctl.h
 
-import "../../descriptions/amd_perf_regs.asm" as apreg
+import "defogger/descriptions/amd_perf_regs.asm" as apreg
 
 if_arch x86
     bits 64

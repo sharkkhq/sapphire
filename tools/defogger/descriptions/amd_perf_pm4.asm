@@ -5,8 +5,8 @@
 
 org 0
 
-import "../desc/schema.asm" as khd
-import "amd_perf_regs_gen.asm" as preggen
+import "defogger/desc/schema.asm" as khd
+import "defogger/descriptions/amd_perf_regs_gen.asm" as preggen
 
 APF_DEV_COUNT   = 2
 APF_SPACE_COUNT = 4

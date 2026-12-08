@@ -16,10 +16,10 @@ import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/compute.asm" as acs
 import "std/abi/drm.asm" as drm
-import "../../core/effects.asm" as eff
-import "abi.asm" as gpabi
-import "pm4_emit.asm" as gppm4
-import "guard.asm" as gpguard
+import "defogger/core/effects.asm" as eff
+import "defogger/capture/gpuperf/abi.asm" as gpabi
+import "defogger/capture/gpuperf/pm4_emit.asm" as gppm4
+import "defogger/capture/gpuperf/guard.asm" as gpguard
 
 if_arch x86
     bits 64

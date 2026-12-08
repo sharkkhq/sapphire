@@ -2,7 +2,7 @@
 // Dependencies: tools/defogger/target/common/types.asm
 // Regions: text
 
-import "types.asm" as t
+import "defogger/target/common/types.asm" as t
 
 if_arch x86
     bits 64
