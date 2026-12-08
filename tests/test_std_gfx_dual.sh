@@ -172,69 +172,69 @@ align 16
 _start:
 if_arch aarch64
     // Helper: write(1, buf, len) is svc #0 with x8=64
-    // 1. img_gen_checker(buf_chk, 32, 32, 2, 0xff112233, 0x80ddeeff)
+    // 1. generate_checker(buf_chk, 32, 32, 2, 0xff112233, 0x80ddeeff)
     adr x0, buf_chk
     mov x1, 32
     mov x2, 32
     mov x3, 2
     movi w4, 0xff112233
     movi w5, 0x80ddeeff
-    bl img.img_gen_checker
+    bl img.generate_checker
     adr x19, out_hdr
     str x0, [x19, 0]                    // [0] chk_ok
 
-    // 2. img_gen_pbr_tile(buf_pbr, 32, 32)
+    // 2. generate_pbr_tile(buf_pbr, 32, 32)
     adr x0, buf_pbr
     mov x1, 32
     mov x2, 32
-    bl img.img_gen_pbr_tile
+    bl img.generate_pbr_tile
     str x0, [x19, 8]                    // [8] pbr_ok
 
-    // 3. img_encode_qoi(buf_pbr, 32, 32, buf_qoi1, 8192)
+    // 3. encode_qoi(buf_pbr, 32, 32, buf_qoi1, 8192)
     adr x0, buf_pbr
     mov x1, 32
     mov x2, 32
     adr x3, buf_qoi1
     mov x4, 8192
-    bl img.img_encode_qoi
+    bl img.encode_qoi
     str x0, [x19, 16]                   // [16] qoi1_len
     mov x20, x0
 
-    // 4. img_decode_qoi(buf_qoi1, qoi1_len, buf_dec1, 4096, info1)
+    // 4. decode_qoi(buf_qoi1, qoi1_len, buf_dec1, 4096, info1)
     adr x0, buf_qoi1
     mov x1, x20
     adr x2, buf_dec1
     mov x3, 4096
     adr x4, info1
-    bl img.img_decode_qoi
+    bl img.decode_qoi
     str x0, [x19, 24]                   // [24] dec1_ok
 
-    // 5. img_encode_qoi(buf_chk, 32, 32, buf_qoi2, 8192)
+    // 5. encode_qoi(buf_chk, 32, 32, buf_qoi2, 8192)
     adr x0, buf_chk
     mov x1, 32
     mov x2, 32
     adr x3, buf_qoi2
     mov x4, 8192
-    bl img.img_encode_qoi
+    bl img.encode_qoi
     str x0, [x19, 32]                   // [32] qoi2_len
     mov x20, x0
 
-    // 6. img_decode_qoi(buf_qoi2, qoi2_len, buf_dec2, 4096, info2)
+    // 6. decode_qoi(buf_qoi2, qoi2_len, buf_dec2, 4096, info2)
     adr x0, buf_qoi2
     mov x1, x20
     adr x2, buf_dec2
     mov x3, 4096
     adr x4, info2
-    bl img.img_decode_qoi
+    bl img.decode_qoi
     str x0, [x19, 40]                   // [40] dec2_ok
 
-    // 7. img_decode_qoi(bad_qoi, ...) -> must return 0
+    // 7. decode_qoi(bad_qoi, ...) -> must return 0
     adr x0, bad_qoi
     mov x1, bad_qoi_end - bad_qoi
     adr x2, buf_tga1
     mov x3, 64
     adr x4, info_t1
-    bl img.img_decode_qoi
+    bl img.decode_qoi
     str x0, [x19, 48]                   // [48] bad_qoi_ok (expect 0)
 
     // 8-11. TGA decoders (4 variants)
@@ -243,7 +243,7 @@ if_arch aarch64
     adr x2, buf_tga1
     mov x3, 48
     adr x4, info_t1
-    bl img.img_decode_tga
+    bl img.decode_tga
     str x0, [x19, 56]
 
     adr x0, tga_u32_td
@@ -251,7 +251,7 @@ if_arch aarch64
     adr x2, buf_tga2
     mov x3, 48
     adr x4, info_t2
-    bl img.img_decode_tga
+    bl img.decode_tga
     str x0, [x19, 64]
 
     adr x0, tga_r24_bu
@@ -259,7 +259,7 @@ if_arch aarch64
     adr x2, buf_tga3
     mov x3, 48
     adr x4, info_t3
-    bl img.img_decode_tga
+    bl img.decode_tga
     str x0, [x19, 72]
 
     adr x0, tga_r32_td
@@ -267,7 +267,7 @@ if_arch aarch64
     adr x2, buf_tga4
     mov x3, 48
     adr x4, info_t4
-    bl img.img_decode_tga
+    bl img.decode_tga
     str x0, [x19, 80]
 
     // 12. Math3D: sincos_f32 x 8 angles
@@ -603,68 +603,68 @@ elseif_arch x86
     and rsp, -16
     lea r12, [rel out_hdr]
 
-    // 1. img_gen_checker(buf_chk, 32, 32, 2, 0xff112233, 0x80ddeeff)
+    // 1. generate_checker(buf_chk, 32, 32, 2, 0xff112233, 0x80ddeeff)
     lea rdi, [rel buf_chk]
     mov esi, 32
     mov edx, 32
     mov ecx, 2
     mov r8d, 0xff112233
     mov r9d, 0x80ddeeff
-    call img.img_gen_checker
+    call img.generate_checker
     mov [r12 + 0], rax
 
-    // 2. img_gen_pbr_tile(buf_pbr, 32, 32)
+    // 2. generate_pbr_tile(buf_pbr, 32, 32)
     lea rdi, [rel buf_pbr]
     mov esi, 32
     mov edx, 32
-    call img.img_gen_pbr_tile
+    call img.generate_pbr_tile
     mov [r12 + 8], rax
 
-    // 3. img_encode_qoi(buf_pbr, 32, 32, buf_qoi1, 8192)
+    // 3. encode_qoi(buf_pbr, 32, 32, buf_qoi1, 8192)
     lea rdi, [rel buf_pbr]
     mov esi, 32
     mov edx, 32
     lea rcx, [rel buf_qoi1]
     mov r8d, 8192
-    call img.img_encode_qoi
+    call img.encode_qoi
     mov [r12 + 16], rax
     mov r13, rax
 
-    // 4. img_decode_qoi(buf_qoi1, qoi1_len, buf_dec1, 4096, info1)
+    // 4. decode_qoi(buf_qoi1, qoi1_len, buf_dec1, 4096, info1)
     lea rdi, [rel buf_qoi1]
     mov rsi, r13
     lea rdx, [rel buf_dec1]
     mov ecx, 4096
     lea r8, [rel info1]
-    call img.img_decode_qoi
+    call img.decode_qoi
     mov [r12 + 24], rax
 
-    // 5. img_encode_qoi(buf_chk, 32, 32, buf_qoi2, 8192)
+    // 5. encode_qoi(buf_chk, 32, 32, buf_qoi2, 8192)
     lea rdi, [rel buf_chk]
     mov esi, 32
     mov edx, 32
     lea rcx, [rel buf_qoi2]
     mov r8d, 8192
-    call img.img_encode_qoi
+    call img.encode_qoi
     mov [r12 + 32], rax
     mov r13, rax
 
-    // 6. img_decode_qoi(buf_qoi2, qoi2_len, buf_dec2, 4096, info2)
+    // 6. decode_qoi(buf_qoi2, qoi2_len, buf_dec2, 4096, info2)
     lea rdi, [rel buf_qoi2]
     mov rsi, r13
     lea rdx, [rel buf_dec2]
     mov ecx, 4096
     lea r8, [rel info2]
-    call img.img_decode_qoi
+    call img.decode_qoi
     mov [r12 + 40], rax
 
-    // 7. img_decode_qoi(bad_qoi, ...) -> must return 0
+    // 7. decode_qoi(bad_qoi, ...) -> must return 0
     lea rdi, [rel bad_qoi]
     mov esi, bad_qoi_end - bad_qoi
     lea rdx, [rel buf_tga1]
     mov ecx, 64
     lea r8, [rel info_t1]
-    call img.img_decode_qoi
+    call img.decode_qoi
     mov [r12 + 48], rax
 
     // 8-11. TGA decoders (4 variants)
@@ -673,7 +673,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga1]
     mov ecx, 48
     lea r8, [rel info_t1]
-    call img.img_decode_tga
+    call img.decode_tga
     mov [r12 + 56], rax
 
     lea rdi, [rel tga_u32_td]
@@ -681,7 +681,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga2]
     mov ecx, 48
     lea r8, [rel info_t2]
-    call img.img_decode_tga
+    call img.decode_tga
     mov [r12 + 64], rax
 
     lea rdi, [rel tga_r24_bu]
@@ -689,7 +689,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga3]
     mov ecx, 48
     lea r8, [rel info_t3]
-    call img.img_decode_tga
+    call img.decode_tga
     mov [r12 + 72], rax
 
     lea rdi, [rel tga_r32_td]
@@ -697,7 +697,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga4]
     mov ecx, 48
     lea r8, [rel info_t4]
-    call img.img_decode_tga
+    call img.decode_tga
     mov [r12 + 80], rax
 
     // 12. Math3D: sincos_f32 x 8 angles
@@ -1128,12 +1128,12 @@ it3a, it3x = take(16); assert it3a == it3x and struct.unpack("<4I", it3a) == (4,
 it4a, it4x = take(16); assert it4a == it4x and struct.unpack("<4I", it4a) == (4, 3, 4, 0)
 
 # 3. Image buffers — exact byte-identical parity between aapcs64 and sysv_x64!
-chk_a, chk_x = take(4096); assert chk_a == chk_x, "img_gen_checker mismatch!"
-pbr_a, pbr_x = take(4096); assert pbr_a == pbr_x, "img_gen_pbr_tile mismatch!"
-qoi1_a, qoi1_x = take(8192); assert qoi1_a[:qoi1_len] == qoi1_x[:qoi1_len], "img_encode_qoi(pbr) wire mismatch!"
-dec1_a, dec1_x = take(4096); assert dec1_a == dec1_x and dec1_a == pbr_a, "img_decode_qoi(pbr) round-trip mismatch!"
-qoi2_a, qoi2_x = take(8192); assert qoi2_a[:qoi2_len] == qoi2_x[:qoi2_len], "img_encode_qoi(chk) wire mismatch!"
-dec2_a, dec2_x = take(4096); assert dec2_a == dec2_x and dec2_a == chk_a, "img_decode_qoi(chk) round-trip mismatch!"
+chk_a, chk_x = take(4096); assert chk_a == chk_x, "generate_checker mismatch!"
+pbr_a, pbr_x = take(4096); assert pbr_a == pbr_x, "generate_pbr_tile mismatch!"
+qoi1_a, qoi1_x = take(8192); assert qoi1_a[:qoi1_len] == qoi1_x[:qoi1_len], "encode_qoi(pbr) wire mismatch!"
+dec1_a, dec1_x = take(4096); assert dec1_a == dec1_x and dec1_a == pbr_a, "decode_qoi(pbr) round-trip mismatch!"
+qoi2_a, qoi2_x = take(8192); assert qoi2_a[:qoi2_len] == qoi2_x[:qoi2_len], "encode_qoi(chk) wire mismatch!"
+dec2_a, dec2_x = take(4096); assert dec2_a == dec2_x and dec2_a == chk_a, "decode_qoi(chk) round-trip mismatch!"
 
 tga1_a, tga1_x = take(48); assert tga1_a == tga1_x, "TGA u24 bottom-up mismatch!"
 tga2_a, tga2_x = take(48); assert tga2_a == tga2_x, "TGA u32 top-down mismatch!"

@@ -52,11 +52,11 @@ _d12w_zero:
 .zr:
     ret
 
-// d3d12_init_core(x0=D3d12Ctx*, x1=hwnd, w2=width, w3=height, x4=fence_event_handle) -> w0=HRESULT
+// init(x0=D3d12Ctx*, x1=hwnd, w2=width, w3=height, x4=fence_event_handle) -> w0=HRESULT
 // Creates DXGI Factory4, HW D3D12 Device, Direct CommandQueue, double-buffered Flip-Discard
 // SwapChain3, 2 RTVs, D32_FLOAT Depth buffer + DSV, 2 CommandAllocators, CommandList & Fence.
 align 4
-d3d12_init_core:
+init:
     frame save x29, x30, x19..x24, locals(desc: u8[64], sc1: u64) align 16
         mov x19, x0                 // D3d12Ctx*
         mov x20, x1                 // hwnd
@@ -149,7 +149,7 @@ d3d12_init_core:
         str x0, [x19, D3d12Ctx.rtv_inc]
 
         ldr x0, [x19, D3d12Ctx.rtv_heap]
-        bl d12rt.d3d12_get_cpu_handle
+        bl d12rt.descriptor_cpu_handle
         str x0, [x19, D3d12Ctx.rtv_base_cpu]
 
         ldr x0, [x19, D3d12Ctx.swapchain]
@@ -191,14 +191,14 @@ d3d12_init_core:
         tbnz w0, 31, .ic_ret
 
         ldr x0, [x19, D3d12Ctx.dsv_heap]
-        bl d12rt.d3d12_get_cpu_handle
+        bl d12rt.descriptor_cpu_handle
         str x0, [x19, D3d12Ctx.dsv_cpu]
 
         ldr x0, [x19, D3d12Ctx.device]
         mov w1, w21
         mov w2, w22
         add x3, x19, D3d12Ctx.depth_tex
-        bl d12rt.d3d12_create_depth_tex
+        bl d12rt.create_depth_texture
         tbnz w0, 31, .ic_ret
 
         add x0, sp, frame.desc
@@ -252,9 +252,9 @@ d3d12_init_core:
     end
     ret
 
-// d3d12_create_root_cbv_sig(x0 = ID3D12Device*, x1 = ID3D12RootSignature** out) -> w0 = HRESULT
+// create_root_cbv_signature(x0 = ID3D12Device*, x1 = ID3D12RootSignature** out) -> w0 = HRESULT
 align 4
-d3d12_create_root_cbv_sig:
+create_root_cbv_signature:
     frame save x29, x30, x19..x22, locals(rp: d3d.D3d12RootParameterCbv, _p0: u64, rsd: d3d.D3d12RootSignatureDesc, rs_blob: u64, err_blob: u64) align 16
         mov x19, x0
         mov x20, x1
@@ -297,9 +297,9 @@ d3d12_create_root_cbv_sig:
     end
     ret
 
-// d3d12_compile_hlsl(x0=src, x1=len, x2=entry_cstr, x3=target_cstr, x4=ID3DBlob** out) -> w0=HRESULT
+// compile_hlsl(x0=src, x1=len, x2=entry_cstr, x3=target_cstr, x4=ID3DBlob** out) -> w0=HRESULT
 align 4
-d3d12_compile_hlsl:
+compile_hlsl:
     frame save x29, x30, outargs 24, locals(err_blob: u64) align 16
         str xzr, [sp, 0]            // Flags2 = 0
         str x4,  [sp, 8]            // ppCode
@@ -316,10 +316,10 @@ d3d12_compile_hlsl:
     end
     ret
 
-// d3d12_create_pnc_pso(x0=device, x1=root_sig, x2=vs_blob, x3=ps_blob, x4=ID3D12PipelineState** out) -> w0=HRESULT
+// create_pnc_pipeline(x0=device, x1=root_sig, x2=vs_blob, x3=ps_blob, x4=ID3D12PipelineState** out) -> w0=HRESULT
 // Creates Graphics PSO for VertexPNC (POSITION/NORMAL/COLOR f32x3), CCW front face, D32 depth.
 align 4
-d3d12_create_pnc_pso:
+create_pnc_pipeline:
     frame save x29, x30, x19..x24, locals(il: d3d.D3d12InputElementDesc[3], pso: u8[d3d.PSO_DESC_SIZE]) align 16
         mov x19, x0                 // device
         mov x20, x1                 // root_sig
@@ -406,16 +406,16 @@ d3d12_create_pnc_pso:
     end
     ret
 
-// d3d12_upload_buf_map(x0=device, x1=size_bytes, x2=ID3D12Resource** out_res, x3=void** out_ptr) -> w0=HRESULT
+// create_upload_buffer_mapped(x0=device, x1=size_bytes, x2=ID3D12Resource** out_res, x3=void** out_ptr) -> w0=HRESULT
 align 4
-d3d12_upload_buf_map:
+create_upload_buffer_mapped:
     frame save x29, x30, x19, x20, locals(rng: u64[2]) align 16
         mov x19, x2
         mov x20, x3
         mov x4, x2
         mov x2, d3d.D3D12_HEAP_TYPE_UPLOAD
         mov x3, d3d.D3D12_RESOURCE_STATE_GENERIC_READ
-        bl d12rt.d3d12_create_buffer
+        bl d12rt.create_buffer
         tbnz w0, 31, .ubm_ret
         stp xzr, xzr, [sp, frame.rng]
         ldr x0, [x19]
@@ -427,9 +427,9 @@ d3d12_upload_buf_map:
     end
     ret
 
-// d3d12_res_map(x0=res, x1=void** out_ptr) -> w0=HRESULT (maps full resource for CPU read)
+// map_resource(x0=res, x1=void** out_ptr) -> w0=HRESULT (maps full resource for CPU read)
 align 4
-d3d12_res_map:
+map_resource:
     mov x3, x1
     mov x1, 0
     mov x2, 0
@@ -437,9 +437,9 @@ d3d12_res_map:
     ldr x8, [x8, d3d.ID3D12RES_MAP]
     br x8
 
-// d3d12_res_unmap(x0=res)
+// unmap_resource(x0=res)
 align 4
-d3d12_res_unmap:
+unmap_resource:
     frame save x29, x30, locals(rng: u64[2]) align 16
         stp xzr, xzr, [sp, frame.rng]
         mov x1, 0
@@ -448,10 +448,10 @@ d3d12_res_unmap:
     end
     ret
 
-// d3d12_begin_frame(x0=D3d12Ctx*, x1=pso, x2=root_sig, x3=clear_rgba_f32x4) -> x0=back_idx (0 or 1)
+// begin_frame(x0=D3d12Ctx*, x1=pso, x2=root_sig, x3=clear_rgba_f32x4) -> x0=back_idx (0 or 1)
 // Resets allocator & cmdlist, transitions backbuffer PRESENT->RT, sets viewport/scissor/RTV+DSV & clears.
 align 4
-d3d12_begin_frame:
+begin_frame:
     frame save x29, x30, x19..x24, locals(vp: d3d.D3d12Viewport, sc: u32[4], rtv_h: u64, dsv_h: u64) align 16
         mov x19, x0                 // D3d12Ctx*
         mov x21, x1                 // pso
@@ -488,7 +488,7 @@ d3d12_begin_frame:
         mov x0, x23
         mov x2, d3d.D3D12_RESOURCE_STATE_PRESENT
         mov x3, d3d.D3D12_RESOURCE_STATE_RENDER_TARGET
-        bl d12rt.d3d12_transition
+        bl d12rt.transition_resource
 
         mov x0, x23
         mov x1, x22
@@ -555,9 +555,9 @@ d3d12_begin_frame:
     end
     ret
 
-// d3d12_cmd_draw_pnc(x0=cmdlist, x1=cb_res, x2=vb_res, w3=num_verts, x4=ib_res, w5=num_indices)
+// draw_pnc(x0=cmdlist, x1=cb_res, x2=vb_res, w3=num_verts, x4=ib_res, w5=num_indices)
 align 4
-d3d12_cmd_draw_pnc:
+draw_pnc:
     frame save x29, x30, x19..x24, locals(view: u8[24]) align 16
         mov x19, x0                 // cmdlist
         mov x20, x2                 // vb_res
@@ -613,10 +613,10 @@ d3d12_cmd_draw_pnc:
     end
     ret
 
-// d3d12_end_frame(x0=D3d12Ctx*, x1=back_idx, x2=rb_res_or_0, w3=row_pitch, x4=wait_event_fn)
+// end_frame(x0=D3d12Ctx*, x1=back_idx, x2=rb_res_or_0, w3=row_pitch, x4=wait_event_fn)
 // Optionally copies backbuffer -> rb_res, transitions to PRESENT, executes, presents & fence-syncs.
 align 4
-d3d12_end_frame:
+end_frame:
     frame save x29, x30, x19..x24, locals(dst_loc: u8[64], src_loc: u8[48]) align 16
         mov x19, x0                 // D3d12Ctx*
         mov x20, x2                 // rb_res_or_0
@@ -636,7 +636,7 @@ d3d12_end_frame:
         mov x1, x22
         mov x2, d3d.D3D12_RESOURCE_STATE_RENDER_TARGET
         mov x3, d3d.D3D12_RESOURCE_STATE_COPY_SOURCE
-        bl d12rt.d3d12_transition
+        bl d12rt.transition_resource
 
         add x0, sp, frame.dst_loc
         mov x1, frame.LOCALS
@@ -670,7 +670,7 @@ d3d12_end_frame:
         mov x1, x22
         mov x2, d3d.D3D12_RESOURCE_STATE_COPY_SOURCE
         mov x3, d3d.D3D12_RESOURCE_STATE_PRESENT
-        bl d12rt.d3d12_transition
+        bl d12rt.transition_resource
         b .ef_close
 
 .ef_to_pres:
@@ -678,7 +678,7 @@ d3d12_end_frame:
         mov x1, x22
         mov x2, d3d.D3D12_RESOURCE_STATE_RENDER_TARGET
         mov x3, d3d.D3D12_RESOURCE_STATE_PRESENT
-        bl d12rt.d3d12_transition
+        bl d12rt.transition_resource
 
 .ef_close:
         mov x0, x23
@@ -703,7 +703,7 @@ d3d12_end_frame:
         ldr x1, [x19, D3d12Ctx.fence]
         ldr x3, [x19, D3d12Ctx.fence_ev]
         mov x4, x24
-        bl d12rt.d3d12_fence_sync
+        bl d12rt.fence_sync
     end
     ret
 

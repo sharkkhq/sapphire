@@ -545,7 +545,7 @@ paint_slot_chrome:
         or ecx, r14d
         mov r8d, 0xff0e1320
         mov r9d, r14d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         // 1px top highlight + 1px bottom divider
         mov rdi, r12
@@ -555,7 +555,7 @@ paint_slot_chrome:
         or ecx, r14d
         mov r8d, 0xff253352
         mov r9d, r14d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         mov rdi, r12
         mov esi, r13d
@@ -564,7 +564,7 @@ paint_slot_chrome:
         or ecx, r14d
         mov r8d, 0xff1e2a45
         mov r9d, r14d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         // Row 1 (y=5, scale=1, crisp white): exhibit title & controls
         mov rdi, r12
@@ -573,7 +573,7 @@ paint_slot_chrome:
         mov ecx, 5
         lea r8, [rel g_hud_buf]
         mov r9, (1 << 32) | 0xffedf2ff
-        call f57.font5x7_draw_str
+        call f57.draw_string
 
         // Row 2 (y=19, scale=1, cyan-mint): live FPS / frame ms / work ms / GPU metrics
         mov rdi, r12
@@ -582,13 +582,13 @@ paint_slot_chrome:
         mov ecx, 19
         lea r8, [rel g_stat_buf]
         mov r9, (1 << 32) | 0xff6ce8ff
-        call f57.font5x7_draw_str
+        call f57.draw_string
 
         // Standard crimson [X] close button at right edge
         mov rdi, r12
         mov esi, r13d
         mov edx, r14d
-        call f57.font5x7_draw_close_btn
+        call f57.draw_close_button
         sfence
     .done:
     end

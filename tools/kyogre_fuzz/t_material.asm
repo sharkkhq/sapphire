@@ -16,10 +16,10 @@ m_txt_sample:
     byte "alpha_mode = mask\nalpha_cutoff = 0.4\ndouble_sided = true\nbase_color_tex = 2\n"
 M_TXT_LEN = $ - m_txt_sample
 
-m_err_txt:   byte "material: valid .kmat text failed mat_parse_text or mat_validate", 0
-m_err_pack:  byte "material: mat_pack_kmat -> mat_parse_kmat round-trip mismatch", 0
-m_err_val:   byte "material: mat_validate accepted NaN/Inf/bad-flag material", 0
-m_err_shade: byte "material: mat_shade_lit produced NaN/Inf/out-of-range RGBA", 0
+m_err_txt:   byte "material: valid .kmat text failed parse_text or validate", 0
+m_err_pack:  byte "material: pack_kmat -> parse_kmat round-trip mismatch", 0
+m_err_val:   byte "material: validate accepted NaN/Inf/bad-flag material", 0
+m_err_shade: byte "material: shade_lit produced NaN/Inf/out-of-range RGBA", 0
 m_err_nrm:   byte "math3d: M_3x3^T * mat3_normal_from_mat4(M) != I_3x3", 0
 m_err_alias: byte "math3d: dst==src aliasing mismatch", 0
 
@@ -39,7 +39,7 @@ fuzz_material_one:
         mov x20, x1
         ldr x21, [x19, fc.FuzzCtx.frame_base]
 
-        // ---- 1. Valid .kmat text -> mat_parse_text -> mat_validate -> binary pack/parse at unaligned +3 ----
+        // ---- 1. Valid .kmat text -> parse_text -> validate -> binary pack/parse at unaligned +3 ----
         add x0, x19, fc.FuzzCtx.in0_base
         adr x1, m_txt_sample
         mov x2, M_TXT_LEN
@@ -57,7 +57,7 @@ fuzz_material_one:
         str x2,  [x21, fc.AbiFrame.in_x1]
         str x23, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, mat.mat_parse_text
+        adr x1, mat.parse_text
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -77,7 +77,7 @@ fuzz_material_one:
 
         str x23, [x21, fc.AbiFrame.in_x0]
         mov x0, x19
-        adr x1, mat.mat_validate
+        adr x1, mat.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -97,7 +97,7 @@ fuzz_material_one:
         mov x3, 1
         str x3,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, mat.mat_pack_kmat
+        adr x1, mat.pack_kmat
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -116,7 +116,7 @@ fuzz_material_one:
         mov x3, 1
         str x3,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, mat.mat_parse_kmat
+        adr x1, mat.parse_kmat
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -129,7 +129,7 @@ fuzz_material_one:
         cmp x0, 1
         b.ne .bad_pack
 
-        // ---- 2. mat_shade_lit with random & degenerate (zero / opposite) N, V, L -> finite [0, 1] ----
+        // ---- 2. shade_lit with random & degenerate (zero / opposite) N, V, L -> finite [0, 1] ----
         add x24, sp, frame.vecs
         mov x25, 0
     .mk_v:
@@ -166,7 +166,7 @@ fuzz_material_one:
         str x2,  [x21, fc.AbiFrame.in_x4]
         str x25, [x21, fc.AbiFrame.in_x5]
         mov x0, x19
-        adr x1, mat.mat_shade_lit
+        adr x1, mat.shade_lit
         bl fc.fuzz_call
         cbnz x0, .fail
         adr x0, m_f_0
@@ -190,7 +190,7 @@ fuzz_material_one:
         str w1, [x23, mat.MaterialPbr.roughness]
         str x23, [x21, fc.AbiFrame.in_x0]
         mov x0, x19
-        adr x1, mat.mat_validate
+        adr x1, mat.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -217,15 +217,15 @@ fuzz_material_one:
         str x25, [x21, fc.AbiFrame.in_x1]
         str x23, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, mat.mat_parse_text
+        adr x1, mat.parse_text
         bl fc.fuzz_call
         cbnz x0, .fail
-        // If mutated text was accepted, it MUST pass mat_validate!
+        // If mutated text was accepted, it MUST pass validate!
         ldr x0, [x21, fc.AbiFrame.out_x0]
         cbz x0, .mut_bin
         str x23, [x21, fc.AbiFrame.in_x0]
         mov x0, x19
-        adr x1, mat.mat_validate
+        adr x1, mat.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -252,7 +252,7 @@ fuzz_material_one:
         mov x2, 1
         str x2,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, mat.mat_parse_kmat
+        adr x1, mat.parse_kmat
         bl fc.fuzz_call
         cbnz x0, .fail
 

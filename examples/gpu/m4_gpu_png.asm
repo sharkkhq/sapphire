@@ -171,7 +171,7 @@ _start:
         mov x3, x19
         movz x4, 0x0001, lsl 16         // 64 KiB dst cap
         add x5, sp, frame.pscr
-        bl png.png_encode
+        bl png.encode
         cmp x1, 1
         b.ne .fail
         mov x23, x0                     // x23 = encoded PNG length
@@ -216,7 +216,7 @@ _start:
         mov x3, FB_BYTES
         add x4, sp, frame.pinfo
         add x5, sp, frame.pscr
-        bl png.png_decode
+        bl png.decode
         cmp x0, 1
         b.ne .fail
         ldr w9, [sp, frame.pinfo + png.PngInfo.width]

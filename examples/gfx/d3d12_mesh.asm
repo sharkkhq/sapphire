@@ -94,7 +94,7 @@ draw_torus:
         ldr x1, [x19, DemoApp.pso]
         ldr x2, [x19, DemoApp.root_sig]
         addr x3, clear_rgba
-        bl d12w.d3d12_begin_frame
+        bl d12w.begin_frame
         mov x22, x0                 // back_idx
 
         ldr x0, [x20, d12w.D3d12Ctx.cmdlist]
@@ -103,14 +103,14 @@ draw_torus:
         ldr w3, [x19, DemoApp.num_verts]
         ldr x4, [x19, DemoApp.ib_res]
         ldr w5, [x19, DemoApp.num_indices]
-        bl d12w.d3d12_cmd_draw_pnc
+        bl d12w.draw_pnc
 
         mov x0, x20
         mov x1, x22
         mov x2, x21
         mov w3, ROW_PITCH
         addr x4, wio.event_wait
-        bl d12w.d3d12_end_frame
+        bl d12w.end_frame
     end
     ret
 
@@ -161,13 +161,13 @@ main_entry:
         mov x1, x22
         mov w2, WIN_W
         mov w3, WIN_H
-        bl d12w.d3d12_init_core
+        bl d12w.init
         tbnz w0, 31, .err_d12
 
         // 4. Root Signature, HLSL Shaders & VertexPNC Pipeline State
         ldr x0, [x21, d12w.D3d12Ctx.device]
         add x1, x19, DemoApp.root_sig
-        bl d12w.d3d12_create_root_cbv_sig
+        bl d12w.create_root_cbv_signature
         tbnz w0, 31, .err_pipe
 
         addr x0, hlsl_src
@@ -175,7 +175,7 @@ main_entry:
         addr x2, s_vs_entry
         addr x3, s_vs_tgt
         add x4, x19, DemoApp.vs_blob
-        bl d12w.d3d12_compile_hlsl
+        bl d12w.compile_hlsl
         tbnz w0, 31, .err_pipe
 
         addr x0, hlsl_src
@@ -183,7 +183,7 @@ main_entry:
         addr x2, s_ps_entry
         addr x3, s_ps_tgt
         add x4, x19, DemoApp.ps_blob
-        bl d12w.d3d12_compile_hlsl
+        bl d12w.compile_hlsl
         tbnz w0, 31, .err_pipe
 
         ldr x0, [x21, d12w.D3d12Ctx.device]
@@ -191,7 +191,7 @@ main_entry:
         ldr x2, [x19, DemoApp.vs_blob]
         ldr x3, [x19, DemoApp.ps_blob]
         add x4, x19, DemoApp.pso
-        bl d12w.d3d12_create_pnc_pso
+        bl d12w.create_pnc_pipeline
         tbnz w0, 31, .err_pipe
 
         // 5. Upload Buffers (VB, IB, CB) + Procedural Lit Torus Mesh
@@ -199,14 +199,14 @@ main_entry:
         mov x1, VB_BYTES
         add x2, x19, DemoApp.vb_res
         add x3, sp, frame.vb_ptr
-        bl d12w.d3d12_upload_buf_map
+        bl d12w.create_upload_buffer_mapped
         tbnz w0, 31, .err_buf
 
         ldr x0, [x21, d12w.D3d12Ctx.device]
         mov x1, IB_BYTES
         add x2, x19, DemoApp.ib_res
         add x3, sp, frame.ib_ptr
-        bl d12w.d3d12_upload_buf_map
+        bl d12w.create_upload_buffer_mapped
         tbnz w0, 31, .err_buf
 
         addr x9, f_consts
@@ -216,20 +216,20 @@ main_entry:
         ldr x1, [sp, frame.ib_ptr]
         mov x2, TORUS_M
         mov x3, TORUS_N
-        bl mesh.mesh_gen_torus
+        bl mesh.generate_torus_pnc
         str x0, [x19, DemoApp.num_verts]
         str x1, [x19, DemoApp.num_indices]
 
         ldr x0, [x19, DemoApp.vb_res]
-        bl d12w.d3d12_res_unmap
+        bl d12w.unmap_resource
         ldr x0, [x19, DemoApp.ib_res]
-        bl d12w.d3d12_res_unmap
+        bl d12w.unmap_resource
 
         ldr x0, [x21, d12w.D3d12Ctx.device]
         mov x1, 256
         add x2, x19, DemoApp.cb_res
         add x3, x19, DemoApp.cb_ptr
-        bl d12w.d3d12_upload_buf_map
+        bl d12w.create_upload_buffer_mapped
         tbnz w0, 31, .err_buf
 
         // 6. Camera View-Projection Matrix via NEON math3d
@@ -261,7 +261,7 @@ main_entry:
         mov x2, d3d.D3D12_HEAP_TYPE_READBACK
         mov x3, d3d.D3D12_RESOURCE_STATE_COPY_DEST
         add x4, x19, DemoApp.rb_res
-        bl d12rt.d3d12_create_buffer
+        bl d12rt.create_buffer
         tbnz w0, 31, .err_buf
 
         addr x9, f_consts
@@ -272,7 +272,7 @@ main_entry:
         // Readback -> PPM P6 via composable std/gfx/ppm.asm + std/os/win32_io.asm
         ldr x0, [x19, DemoApp.rb_res]
         add x1, sp, frame.vb_ptr
-        bl d12w.d3d12_res_map
+        bl d12w.map_resource
         movi x0, RGB_BYTES
         bl wio.vmem_alloc
         mov x22, x0                 // rgb_buf
@@ -288,7 +288,7 @@ main_entry:
         mov x23, x0                 // lit_pixels
 
         ldr x0, [x19, DemoApp.rb_res]
-        bl d12w.d3d12_res_unmap
+        bl d12w.unmap_resource
 
         add x0, sp, frame.ppm_hdr
         mov w1, WIN_W

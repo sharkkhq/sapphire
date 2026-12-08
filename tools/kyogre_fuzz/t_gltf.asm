@@ -1,7 +1,7 @@
 // tools/kyogre_fuzz/t_gltf.asm
 // Fuzz target "gltf" — tests std/gfx/gltf.asm:
 //   1. Ground-truth valid GLB 2.0 scene (interleaved vertex buffer, u8n color, u16 indices,
-//      2-node parent/child hierarchy, PBR material) -> verifies gltf_parse_glb, exact world matrix
+//      2-node parent/child hierarchy, PBR material) -> verifies parse_glb, exact world matrix
 //      translation sum, exact extracted vertex/index counts, and finite baked AdrenoVertex RGBA.
 //   2. Explicit adversarial glTF/GLB negative oracle (cyclic nodes, OOB child, matrix+TRS conflict,
 //      trailing comma, byteOffset wrap, unaligned byteOffset, index byteStride, primitive restart 0xffff).
@@ -29,7 +29,7 @@ g_valid_json:
     byte "\"nodes\":[{\"children\":[1],\"translation\":[2,0,0]},{\"mesh\":0,\"translation\":[3,1,0]}]}"
 G_VALID_JLEN = $ - g_valid_json
 
-// Adversarial invalid glTF JSON documents (ALL must be rejected by gltf_parse_json!)
+// Adversarial invalid glTF JSON documents (ALL must be rejected by parse_json!)
 g_bad_0: byte "{\"nodes\":[{\"children\":[1]},{\"children\":[0]}]}"
 g_bad_1: byte "{\"nodes\":[{\"children\":[99]}]}"
 g_bad_2: byte "{\"nodes\":[{\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],\"translation\":[1,2,3]}]}"
@@ -47,10 +47,10 @@ g_bad_tbl:
     qword g_bad_5, 294
 G_BAD_CNT = ($ - g_bad_tbl) >> 4
 
-g_err_parse: byte "gltf: valid GLB 2.0 failed gltf_parse_glb", 0
-g_err_world: byte "gltf: gltf_node_world_matrix ground-truth mismatch", 0
-g_err_ext:   byte "gltf: gltf_extract_primitive failed on valid GLB", 0
-g_err_bake:  byte "gltf: gltf_bake_adreno_verts failed or produced non-finite", 0
+g_err_parse: byte "gltf: valid GLB 2.0 failed parse_glb", 0
+g_err_world: byte "gltf: node_world_matrix ground-truth mismatch", 0
+g_err_ext:   byte "gltf: extract_primitive failed on valid GLB", 0
+g_err_bake:  byte "gltf: bake_adreno_vertices failed or produced non-finite", 0
 g_err_neg:   byte "gltf: invalid glTF/GLB accepted by negative oracle", 0
 g_err_caps:  byte "gltf: GltfAsset counts exceeded struct capacity on mutated GLB", 0
 
@@ -144,7 +144,7 @@ fuzz_gltf_one:
         str x25, [x21, fc.AbiFrame.in_x1]
         str x24, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, gltf.gltf_parse_glb
+        adr x1, gltf.parse_glb
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -158,7 +158,7 @@ fuzz_gltf_one:
         str x1,  [x21, fc.AbiFrame.in_x1]
         str x26, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, gltf.gltf_node_world_matrix
+        adr x1, gltf.node_world_matrix
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -198,7 +198,7 @@ fuzz_gltf_one:
         str x4,  [x21, fc.AbiFrame.in_x5]
         str x3,  [x21, fc.AbiFrame.in_x6]
         mov x0, x19
-        adr x1, gltf.gltf_extract_primitive
+        adr x1, gltf.extract_primitive
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -240,7 +240,7 @@ fuzz_gltf_one:
         str x3,  [x21, fc.AbiFrame.in_x5]
         str x0,  [x21, fc.AbiFrame.in_x6]
         mov x0, x19
-        adr x1, gltf.gltf_bake_adreno_verts
+        adr x1, gltf.bake_adreno_vertices
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -270,7 +270,7 @@ fuzz_gltf_one:
         str x2,  [x21, fc.AbiFrame.in_x3]
         str x24, [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, gltf.gltf_parse_json
+        adr x1, gltf.parse_json
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -296,7 +296,7 @@ fuzz_gltf_one:
         str x25, [x21, fc.AbiFrame.in_x1]
         str x24, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, gltf.gltf_parse_glb
+        adr x1, gltf.parse_glb
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]

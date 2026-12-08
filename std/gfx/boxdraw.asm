@@ -10,7 +10,7 @@
 //   - U+E0B0..U+E0B3: Powerline right/left filled triangles & chevron outlines (4x vertical SSAA)
 //
 // Output: 8-bit coverage mask (0..255) in caller-supplied u8[cell_h * stride], pairing directly with
-// `std/gfx/blit.asm` (`blit_alpha_mask` / `blit_alpha_mask_strided`). Never touches row padding.
+// `std/gfx/blit.asm` (`alpha_mask` / `alpha_mask_strided`). Never touches row padding.
 
 if_arch x86
     bits 64
@@ -18,8 +18,8 @@ end
 
 // ---- Routine Contracts ----
 
-// hydro: function boxdraw_is_supported(cp: u32): bool
-contract boxdraw_is_supported
+// hydro: function is_supported(cp: u32): bool
+contract is_supported
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1, flags
@@ -27,10 +27,10 @@ contract boxdraw_is_supported
     stack_net 0
 end
 
-// hydro: function boxdraw_render_mask(dst: *u8, cp: u32, dims_wh: u32, stride: u32): i64
+// hydro: function render_mask(dst: *u8, cp: u32, dims_wh: u32, stride: u32): i64
 // Renders procedural 8-bit coverage mask into dst[0..h-1][0..w-1] (dims_wh = (h << 16) | w).
 // Returns 1 if rendered, 0 if cp is unsupported (dst untouched), or -1 on invalid args (stride < w or NULL dst).
-contract boxdraw_render_mask
+contract render_mask
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -53,8 +53,8 @@ end
 
 region text, align=16
 
-// boxdraw_is_supported(arg0=cp:u32) -> ret0=1 if supported, 0 otherwise
-boxdraw_is_supported:
+// is_supported(arg0=cp:u32) -> ret0=1 if supported, 0 otherwise
+is_supported:
     do
         let cp @ abi.arg0
         let res @ abi.ret0
@@ -135,8 +135,8 @@ _bd_max_rect:
         ret
     end
 
-// boxdraw_render_mask(arg0=dst, arg1=cp:u32, arg2=dims_wh:u32, arg3=stride:u32) -> ret0=1 rendered / 0 unsupported / -1 err
-boxdraw_render_mask:
+// render_mask(arg0=dst, arg1=cp:u32, arg2=dims_wh:u32, arg3=stride:u32) -> ret0=1 rendered / 0 unsupported / -1 err
+render_mask:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let res @ abi.ret0

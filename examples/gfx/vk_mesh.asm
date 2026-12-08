@@ -96,7 +96,7 @@ draw_torus:
 
         mov x0, x20
         addr x1, vk_clear_vals
-        bl vkw.vk_begin_frame
+        bl vkw.begin_frame
         mov w22, w0                 // img_idx
 
         mov x0, x20
@@ -105,12 +105,12 @@ draw_torus:
         addr x3, g_push_mvp
         mov w4, 128
         ldr w5, [x19, DemoApp.num_indices]
-        bl vkw.vk_cmd_draw_pnc
+        bl vkw.draw_pnc
 
         mov x0, x20
         mov w1, w22
         mov x2, x21
-        bl vkw.vk_end_frame
+        bl vkw.end_frame
     end
     ret
 
@@ -161,33 +161,33 @@ main_entry:
         mov x2, x23
         mov w3, WIN_W
         mov w4, WIN_H
-        bl vkw.vk_init_core
+        bl vkw.init
         cbnz w0, .err_vk
 
         // 4. Emit Native SPIR-V 1.0 Shaders & Create VertexPNC Graphics Pipeline
         addr x0, g_spv_vs
-        bl spve.spv_emit_lit_mesh_vs
+        bl spve.emit_lit_mesh_vs
         mov x2, x0
         ldr x0, [x21, vkw.VkCtx.device]
         addr x1, g_spv_vs
         add x3, x19, DemoApp.vs_mod
-        bl vkw.vk_create_shader_module
+        bl vkw.create_shader_module
         cbnz w0, .err_pipe
 
         addr x0, g_spv_fs
-        bl spve.spv_emit_lit_mesh_fs
+        bl spve.emit_lit_mesh_fs
         mov x2, x0
         ldr x0, [x21, vkw.VkCtx.device]
         addr x1, g_spv_fs
         add x3, x19, DemoApp.fs_mod
-        bl vkw.vk_create_shader_module
+        bl vkw.create_shader_module
         cbnz w0, .err_pipe
 
         mov x0, x21
         ldr x1, [x19, DemoApp.vs_mod]
         ldr x2, [x19, DemoApp.fs_mod]
         mov w3, 128                 // 128-byte vertex push constants { mvp, model }
-        bl vkw.vk_create_pnc_pipeline
+        bl vkw.create_pnc_pipeline
         cbnz w0, .err_pipe
 
         // 5. Host-Visible VB & IB + Procedural Lit Torus Mesh
@@ -197,7 +197,7 @@ main_entry:
         add x3, x19, DemoApp.vb_buf
         add x4, x19, DemoApp.vb_mem
         add x5, x19, DemoApp.vb_ptr
-        bl vkw.vk_create_host_buf
+        bl vkw.create_host_buffer
         cbnz w0, .err_buf
 
         mov x0, x21
@@ -206,7 +206,7 @@ main_entry:
         add x3, x19, DemoApp.ib_buf
         add x4, x19, DemoApp.ib_mem
         add x5, x19, DemoApp.ib_ptr
-        bl vkw.vk_create_host_buf
+        bl vkw.create_host_buffer
         cbnz w0, .err_buf
 
         addr x9, f_consts
@@ -216,7 +216,7 @@ main_entry:
         ldr x1, [x19, DemoApp.ib_ptr]
         mov x2, TORUS_M
         mov x3, TORUS_N
-        bl mesh.mesh_gen_torus
+        bl mesh.generate_torus_pnc
         str x0, [x19, DemoApp.num_verts]
         str x1, [x19, DemoApp.num_indices]
 
@@ -250,7 +250,7 @@ main_entry:
         add x3, x19, DemoApp.rb_buf
         add x4, x19, DemoApp.rb_mem
         add x5, x19, DemoApp.rb_ptr
-        bl vkw.vk_create_host_buf
+        bl vkw.create_host_buffer
         cbnz w0, .err_buf
 
         addr x9, f_consts
@@ -327,7 +327,7 @@ main_entry:
 
 .exit_ok:
         mov x0, x21
-        bl vkw.vk_shutdown
+        bl vkw.shutdown
         mov w0, 0
         bl wio.exit_process
 

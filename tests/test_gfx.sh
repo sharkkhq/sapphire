@@ -106,10 +106,10 @@ k_mat4_from_trs: b m3d.mat4_from_trs
 k_mat3_normal:   b m3d.mat3_normal_from_mat4
 k_mat4_xform_pt: b m3d.mat4_transform_point3
 k_mat3_xform_v3: b m3d.mat3_transform_vec3
-k_gen_torus:     b mesh.mesh_gen_torus
-k_spv_vs:        b spve.spv_emit_lit_mesh_vs
-k_spv_fs:        b spve.spv_emit_lit_mesh_fs
-k_vk_find_mem:   b vkrt.vk_find_mem_type
+k_gen_torus:     b mesh.generate_torus_pnc
+k_spv_vs:        b spve.emit_lit_mesh_vs
+k_spv_fs:        b spve.emit_lit_mesh_fs
+k_vk_find_mem:   b vkrt.find_memory_type
 emit cli.text
 emit ppm.text
 emit m3d.text
@@ -318,18 +318,18 @@ export k_gltf_world
 export k_gltf_extract
 export k_gltf_bake
 region text, requires=asimd, alloc, exec, align=16
-k_mat_def:       b mat.mat_init_default
-k_mat_gltf:      b mat.mat_init_gltf_default
-k_mat_val:       b mat.mat_validate
-k_mat_pack:      b mat.mat_pack_kmat
-k_mat_parse_bin: b mat.mat_parse_kmat
-k_mat_parse_txt: b mat.mat_parse_text
-k_mat_shade:     b mat.mat_shade_lit
-k_gltf_glb:      b gltf.gltf_parse_glb
-k_gltf_json:     b gltf.gltf_parse_json
-k_gltf_world:    b gltf.gltf_node_world_matrix
-k_gltf_extract:  b gltf.gltf_extract_primitive
-k_gltf_bake:     b gltf.gltf_bake_adreno_verts
+k_mat_def:       b mat.init_default
+k_mat_gltf:      b mat.init_gltf_default
+k_mat_val:       b mat.validate
+k_mat_pack:      b mat.pack_kmat
+k_mat_parse_bin: b mat.parse_kmat
+k_mat_parse_txt: b mat.parse_text
+k_mat_shade:     b mat.shade_lit
+k_gltf_glb:      b gltf.parse_glb
+k_gltf_json:     b gltf.parse_json
+k_gltf_world:    b gltf.node_world_matrix
+k_gltf_extract:  b gltf.extract_primitive
+k_gltf_bake:     b gltf.bake_adreno_vertices
 emit prs.text
 emit prs.text_fp
 emit json.text
@@ -544,11 +544,11 @@ export k_tga_dec
 export k_gen_chk
 export k_gen_pbr
 region text, alloc, exec, align=16
-k_qoi_enc: b img.img_encode_qoi
-k_qoi_dec: b img.img_decode_qoi
-k_tga_dec: b img.img_decode_tga
-k_gen_chk: b img.img_gen_checker
-k_gen_pbr: b img.img_gen_pbr_tile
+k_qoi_enc: b img.encode_qoi
+k_qoi_dec: b img.decode_qoi
+k_tga_dec: b img.decode_tga
+k_gen_chk: b img.generate_checker
+k_gen_pbr: b img.generate_pbr_tile
 emit img.text
 end
 EOF

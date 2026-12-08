@@ -215,7 +215,7 @@ _start:
         let t0 @ abi.t0, t1 @ abi.t1
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2
 
-        // ---- PART A: icon_get over generated PIC atlas ----
+        // ---- PART A: get over generated PIC atlas ----
         invoke atlas.ui_icons_table_info
         sv0 = r0                        // table ptr
         sv1 = r1                        // count (3)
@@ -228,7 +228,7 @@ _start:
         a0 = sv0
         movi @a1, 0xdeadbeef00000003
         movi @a2, 0xcafebabe00000000
-        invoke ico.icon_get
+        invoke ico.get
         if r0 == 0 then
             a0 = 2
             invoke fail_code
@@ -249,7 +249,7 @@ _start:
         a0 = sv0
         a1 = sv1
         a2 = atlas.UI_ICONS_ID_RING
-        invoke ico.icon_get
+        invoke ico.get
         if r0 == 0 then
             a0 = 5
             invoke fail_code
@@ -274,7 +274,7 @@ _start:
         a0 = sv0
         a1 = sv1
         a2 = atlas.UI_ICONS_ID_ARC_BADGE
-        invoke ico.icon_get
+        invoke ico.get
         if r0 == 0 then
             a0 = 9
             invoke fail_code
@@ -299,7 +299,7 @@ _start:
         a0 = sv0
         a1 = sv1
         a2 = 3
-        invoke ico.icon_get
+        invoke ico.get
         if r0 ~= 0 then
             a0 = 13
             invoke fail_code
@@ -311,13 +311,13 @@ _start:
         a0 = 0
         a1 = 3
         a2 = 0
-        invoke ico.icon_get
+        invoke ico.get
         if r0 ~= 0 then
             a0 = 15
             invoke fail_code
         end
 
-        // ---- PART B: mask_dilate_bold (disjoint, in-place, impulse, padding canaries, edges) ----
+        // ---- PART B: dilate_bold (disjoint, in-place, impulse, padding canaries, edges) ----
 
         // B1: Empty w==0 / h==0 with NULL pointers -> 0
         a0 = 0
@@ -326,7 +326,7 @@ _start:
         a3 = 4
         a4 = 0
         a5 = 0
-        invoke ico.mask_dilate_bold
+        invoke ico.dilate_bold
         if r0 ~= 0 then
             a0 = 20
             invoke fail_code
@@ -339,7 +339,7 @@ _start:
         a3 = 2
         a4 = 4
         a5 = 8
-        invoke ico.mask_dilate_bold
+        invoke ico.dilate_bold
         movi @t0, -1
         if r0 ~= t0 then
             a0 = 21
@@ -386,7 +386,7 @@ _start:
         a3 = 2
         a4 = 8
         a5 = 8
-        invoke ico.mask_dilate_bold
+        invoke ico.dilate_bold
         if r0 ~= 0 then
             a0 = 22
             invoke fail_code
@@ -437,7 +437,7 @@ _start:
         a3 = 2
         a4 = 8
         a5 = 8
-        invoke ico.mask_dilate_bold
+        invoke ico.dilate_bold
         if r0 ~= 0 then
             a0 = 30
             invoke fail_code

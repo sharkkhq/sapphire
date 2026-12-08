@@ -38,7 +38,7 @@ import "std/gpu/backend/adreno_dxg.asm" as gpu
 // ============================================================================
 
 shader vertex scene_vs
-    // Uniforms u0..u15 = 4x4 row-major VP matrix (world-space vertices baked by gltf_bake_adreno_verts)
+    // Uniforms u0..u15 = 4x4 row-major VP matrix (world-space vertices baked by bake_adreno_vertices)
     uniform m00 @ 0
     uniform m01 @ 1
     uniform m02 @ 2
@@ -167,7 +167,7 @@ _start:
     addr x0, glb_asset
     movi x1, glb_asset_end - glb_asset
     addr x2, g_asset
-    bl gltf.gltf_parse_glb
+    bl gltf.parse_glb
     mov x19, 1
     cbz x0, .fail
 
@@ -175,7 +175,7 @@ _start:
     addr x0, emerald_kmat_txt
     movi x1, emerald_kmat_txt_end - emerald_kmat_txt
     addr x2, g_kmat_tmp
-    bl mat.mat_parse_text
+    bl mat.parse_text
     mov x19, 2
     cbz x0, .fail
 
@@ -183,7 +183,7 @@ _start:
     mov x1, 256
     addr x2, g_kmat_tmp
     mov x3, 1
-    bl mat.mat_pack_kmat
+    bl mat.pack_kmat
     mov x19, 3
     cbz x0, .fail
     mov x21, x0                 // x21 = kmat_bytes (80)
@@ -192,7 +192,7 @@ _start:
     mov x1, x21
     addr x2, g_pedestal_mat
     mov x3, 1
-    bl mat.mat_parse_kmat
+    bl mat.parse_kmat
     mov x19, 4
     cmp x0, 1
     b.ne .fail
@@ -201,7 +201,7 @@ _start:
     addr x0, g_asset
     mov x1, 1                   // GemNode (child of SceneRoot)
     addr x2, g_m_gem
-    bl gltf.gltf_node_world_matrix
+    bl gltf.node_world_matrix
     mov x19, 5
     cbz x0, .fail
 
@@ -212,7 +212,7 @@ _start:
     addr x4, g_idx_gem
     mov x5, 64
     addr x6, g_cnt_gem
-    bl gltf.gltf_extract_primitive
+    bl gltf.extract_primitive
     mov x19, 6
     cbz x0, .fail
 
@@ -226,7 +226,7 @@ _start:
     addr x4, scene_cam_pos
     addr x5, scene_light_dir
     addr x6, g_av_gem
-    bl gltf.gltf_bake_adreno_verts
+    bl gltf.bake_adreno_vertices
     mov x19, 7
     cbz x0, .fail
 
@@ -234,7 +234,7 @@ _start:
     addr x0, g_asset
     mov x1, 2                   // PedestalNode (child of SceneRoot)
     addr x2, g_m_ped
-    bl gltf.gltf_node_world_matrix
+    bl gltf.node_world_matrix
     mov x19, 8
     cbz x0, .fail
 
@@ -245,7 +245,7 @@ _start:
     addr x4, g_idx_ped
     mov x5, 64
     addr x6, g_cnt_ped
-    bl gltf.gltf_extract_primitive
+    bl gltf.extract_primitive
     mov x19, 9
     cbz x0, .fail
 
@@ -257,7 +257,7 @@ _start:
     addr x4, scene_cam_pos
     addr x5, scene_light_dir
     addr x6, g_av_ped
-    bl gltf.gltf_bake_adreno_verts
+    bl gltf.bake_adreno_vertices
     mov x19, 10
     cbz x0, .fail
 

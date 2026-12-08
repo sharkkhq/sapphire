@@ -30,9 +30,9 @@ assert IconDesc.height  == 6
 
 // ---- Routine Contracts ----
 
-// hydro: function icon_get(table: *const IconDesc, count: u32, id: u32): (*const u8, u32)
+// hydro: function get(table: *const IconDesc, count: u32, id: u32): (*const u8, u32)
 // Returns (cov_ptr, (height << 16) | width), or (0, 0) if table == 0, id >= count, or empty slot.
-contract icon_get
+contract get
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.t0, abi.t1, flags
@@ -40,11 +40,11 @@ contract icon_get
     stack_net 0
 end
 
-// hydro: function mask_dilate_bold(dst: *u8, src: *const u8, w: u32, h: u32, src_stride: u32, dst_stride: u32): i64
+// hydro: function dilate_bold(dst: *u8, src: *const u8, w: u32, h: u32, src_stride: u32, dst_stride: u32): i64
 // Horizontal 1-pixel rightward emboldening: dst[y, x] = max(src[y, x], src[y, x-1]) (with left=0 at x=0).
 // Scans right-to-left per row, so safe for both disjoint buffers AND exact in-place (dst == src, strides equal).
 // Returns 0 on success (including empty w == 0 or h == 0), or -1 on invalid args.
-contract mask_dilate_bold
+contract dilate_bold
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -58,9 +58,9 @@ end
 
 region text, align=16
 
-// icon_get(arg0=table, arg1=count:u32, arg2=id:u32) -> (ret0=cov_ptr, ret1=(h<<16)|w)
+// get(arg0=table, arg1=count:u32, arg2=id:u32) -> (ret0=cov_ptr, ret1=(h<<16)|w)
 // Trusted-atlas lookup: zero-extends u32 count/id, validates bounds and non-empty dims/offset.
-icon_get:
+get:
     do
         let table @ abi.arg0, count @ abi.arg1, id @ abi.arg2
         let entry @ abi.t0, off @ abi.t1
@@ -122,8 +122,8 @@ icon_get:
         ret
     end
 
-// mask_dilate_bold(arg0=dst, arg1=src, arg2=w, arg3=h, arg4=src_stride, arg5=dst_stride) -> ret0=0 ok / -1 err
-mask_dilate_bold:
+// dilate_bold(arg0=dst, arg1=src, arg2=w, arg3=h, arg4=src_stride, arg5=dst_stride) -> ret0=0 ok / -1 err
+dilate_bold:
     do
         let dst @ abi.arg0, src @ abi.arg1, w @ abi.arg2, h @ abi.arg3, sstr @ abi.arg4, dstr @ abi.arg5
         let res @ abi.ret0

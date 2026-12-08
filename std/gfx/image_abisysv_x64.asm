@@ -7,7 +7,7 @@
 //   - QOI (Quite OK Image, https://qoiformat.org): exact lossless RGB/RGBA encoder & decoder
 //   - TGA (Truevision Targa): 24-bit BGR & 32-bit BGRA, uncompressed (type 2) & RLE (type 10),
 //     handling both bottom-up (default) and top-down (descriptor bit 5) origins
-//   - Procedural RGBA8 texture generators: checkerboard (`img_gen_checker`) & PBR tile (`img_gen_pbr_tile`)
+//   - Procedural RGBA8 texture generators: checkerboard (`generate_checker`) & PBR tile (`generate_pbr_tile`)
 
 bits 64
 
@@ -31,8 +31,8 @@ assert ImageInfo.SIZE == 16
 // Machine-Checkable Contracts
 // ============================================================================
 
-// hydro: function img_decode_qoi(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *ImageInfo): bool
-contract img_decode_qoi
+// hydro: function decode_qoi(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *ImageInfo): bool
+contract decode_qoi
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rdi, rsi, rdx, rcx, r8..r11, flags
@@ -40,8 +40,8 @@ contract img_decode_qoi
     stack_net 0
 end
 
-// hydro: function img_encode_qoi(rgba: *const u8, width: usize, height: usize, dst: *u8, dst_cap: usize): usize
-contract img_encode_qoi
+// hydro: function encode_qoi(rgba: *const u8, width: usize, height: usize, dst: *u8, dst_cap: usize): usize
+contract encode_qoi
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rdi, rsi, rdx, rcx, r8..r11, flags
@@ -49,8 +49,8 @@ contract img_encode_qoi
     stack_net 0
 end
 
-// hydro: function img_decode_tga(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *ImageInfo): bool
-contract img_decode_tga
+// hydro: function decode_tga(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *ImageInfo): bool
+contract decode_tga
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rdi, rsi, rdx, rcx, r8..r11, flags
@@ -58,8 +58,8 @@ contract img_decode_tga
     stack_net 0
 end
 
-// hydro: function img_gen_checker(dst_rgba: *u8, width: usize, height: usize, tile_shift: usize, col_a: u32, col_b: u32): bool
-contract img_gen_checker
+// hydro: function generate_checker(dst_rgba: *u8, width: usize, height: usize, tile_shift: usize, col_a: u32, col_b: u32): bool
+contract generate_checker
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rdi, rcx, r10, r11, flags
@@ -67,8 +67,8 @@ contract img_gen_checker
     stack_net 0
 end
 
-// hydro: function img_gen_pbr_tile(dst_rgba: *u8, width: usize, height: usize): bool
-contract img_gen_pbr_tile
+// hydro: function generate_pbr_tile(dst_rgba: *u8, width: usize, height: usize): bool
+contract generate_pbr_tile
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rdi, rcx, r8..r11, flags
@@ -83,11 +83,11 @@ end
 region text, align=16
 
 // ---- 1. QOI Lossless Decoder ----
-// img_decode_qoi(rdi=src*, rsi=src_len, rdx=dst_rgba*, rcx=dst_cap, r8=ImageInfo* out) -> rax=1 ok / 0 fail
+// decode_qoi(rdi=src*, rsi=src_len, rdx=dst_rgba*, rcx=dst_cap, r8=ImageInfo* out) -> rax=1 ok / 0 fail
 // Strictly enforces QOI spec: "qoif" magic, channels in {3,4}, colorspace in {0,1},
 // checked QOI_OP_RGB(0xfe)/QOI_OP_RGBA(0xff) before QOI_OP_RUN, 8-byte 0x00..0x01 end marker.
 align 16
-img_decode_qoi:
+decode_qoi:
     frame save rbx, rbp, r12..r15, locals(index: u32[64]) align 16
         test rdi, rdi
         jz .fail
@@ -363,10 +363,10 @@ img_decode_qoi:
     ret
 
 // ---- 2. QOI Lossless Encoder ----
-// img_encode_qoi(rdi=src_rgba*, rsi=width, rdx=height, rcx=dst*, r8=dst_cap) -> rax=bytes_written (0 on fail)
+// encode_qoi(rdi=src_rgba*, rsi=width, rdx=height, rcx=dst*, r8=dst_cap) -> rax=bytes_written (0 on fail)
 // Exact QOI encoder: emits 14B header + RUN / INDEX / DIFF / LUMA / RGB / RGBA chunks + 8B end marker.
 align 16
-img_encode_qoi:
+encode_qoi:
     frame save rbx, rbp, r12..r15, locals(index: u32[64]) align 16
         test rdi, rdi
         jz .fail
@@ -619,10 +619,10 @@ img_encode_qoi:
     ret
 
 // ---- 3. TGA True-Color Decoder (24/32-bit, Uncompressed Type 2 & RLE Type 10) ----
-// img_decode_tga(rdi=src*, rsi=src_len, rdx=dst_rgba*, rcx=dst_cap, r8=ImageInfo* out) -> rax=1 ok / 0 fail
+// decode_tga(rdi=src*, rsi=src_len, rdx=dst_rgba*, rcx=dst_cap, r8=ImageInfo* out) -> rax=1 ok / 0 fail
 // Converts BGR/BGRA -> RGBA8 and handles both bottom-up (default) and top-down (desc & 0x20) rows.
 align 16
-img_decode_tga:
+decode_tga:
     frame save rbx, rbp, r12..r15 align 16
         test rdi, rdi
         jz .fail
@@ -837,9 +837,9 @@ img_decode_tga:
 
 // ---- 4. Procedural RGBA8 Texture Generators ----
 
-// img_gen_checker(rdi=dst_rgba*, rsi=width, rdx=height, rcx=tile_shift, r8=rgba_a, r9=rgba_b) -> rax=1 ok / 0 fail
+// generate_checker(rdi=dst_rgba*, rsi=width, rdx=height, rcx=tile_shift, r8=rgba_a, r9=rgba_b) -> rax=1 ok / 0 fail
 align 16
-img_gen_checker:
+generate_checker:
     test rdi, rdi
     jz .fail
     test rsi, rsi
@@ -879,11 +879,11 @@ img_gen_checker:
     xor eax, eax
     ret
 
-// img_gen_pbr_tile(rdi=dst_rgba*, rsi=width, rdx=height) -> rax=1 ok / 0 fail
+// generate_pbr_tile(rdi=dst_rgba*, rsi=width, rdx=height) -> rax=1 ok / 0 fail
 // Generates a high-contrast architectural gold-veined emerald & slate tile texture (RGBA8)
 // with crisp borders + diagonal sheen so hardware TPL1 UV interpolation & filtering are unmistakable.
 align 16
-img_gen_pbr_tile:
+generate_pbr_tile:
     test rdi, rdi
     jz .fail
     test rsi, rsi

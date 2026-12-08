@@ -6,7 +6,7 @@
 //   - QOI (Quite OK Image, https://qoiformat.org): exact lossless RGB/RGBA encoder & decoder
 //   - TGA (Truevision Targa): 24-bit BGR & 32-bit BGRA, uncompressed (type 2) & RLE (type 10),
 //     handling both bottom-up (default) and top-down (descriptor bit 5) origins
-//   - Procedural RGBA8 texture generators: checkerboard (`img_gen_checker`) & brushed metal/tile (`img_gen_marble_tile`)
+//   - Procedural RGBA8 texture generators: checkerboard (`generate_checker`) & brushed metal/tile (`img_gen_marble_tile`)
 
 // ============================================================================
 // Layer 0: Portable Image Constants & Structs (dual-arch aarch64/x86)
@@ -30,7 +30,7 @@ if_arch aarch64
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract img_decode_qoi
+contract decode_qoi
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -38,7 +38,7 @@ contract img_decode_qoi
     stack_net 0
 end
 
-contract img_encode_qoi
+contract encode_qoi
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -46,7 +46,7 @@ contract img_encode_qoi
     stack_net 0
 end
 
-contract img_decode_tga
+contract decode_tga
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -54,7 +54,7 @@ contract img_decode_tga
     stack_net 0
 end
 
-contract img_gen_checker
+contract generate_checker
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -62,7 +62,7 @@ contract img_gen_checker
     stack_net 0
 end
 
-contract img_gen_pbr_tile
+contract generate_pbr_tile
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -77,11 +77,11 @@ end
 region text, align=16
 
 // ---- 1. QOI Lossless Decoder ----
-// img_decode_qoi(x0=src*, x1=src_len, x2=dst_rgba*, x3=dst_cap, x4=ImageInfo* out) -> x0=1 ok / 0 fail
+// decode_qoi(x0=src*, x1=src_len, x2=dst_rgba*, x3=dst_cap, x4=ImageInfo* out) -> x0=1 ok / 0 fail
 // Strictly enforces QOI spec: "qoif" magic, channels in {3,4}, colorspace in {0,1},
 // checked QOI_OP_RGB(0xfe)/QOI_OP_RGBA(0xff) before QOI_OP_RUN, 8-byte 0x00..0x01 end marker.
 align 4
-img_decode_qoi:
+decode_qoi:
     frame save x30, x19..x28, locals(index: u32[64]) align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -338,10 +338,10 @@ img_decode_qoi:
     ret
 
 // ---- 2. QOI Lossless Encoder ----
-// img_encode_qoi(x0=src_rgba*, x1=width, x2=height, x3=dst*, x4=dst_cap) -> x0=bytes_written (0 on fail)
+// encode_qoi(x0=src_rgba*, x1=width, x2=height, x3=dst*, x4=dst_cap) -> x0=bytes_written (0 on fail)
 // Exact QOI encoder: emits 14B header + RUN / INDEX / DIFF / LUMA / RGB / RGBA chunks + 8B end marker.
 align 4
-img_encode_qoi:
+encode_qoi:
     frame save x30, x19..x28, locals(index: u32[64]) align 16
         cbz x0, .fail
         cbz x3, .fail
@@ -584,10 +584,10 @@ img_encode_qoi:
     ret
 
 // ---- 3. TGA True-Color Decoder (24/32-bit, Uncompressed Type 2 & RLE Type 10) ----
-// img_decode_tga(x0=src*, x1=src_len, x2=dst_rgba*, x3=dst_cap, x4=ImageInfo* out) -> x0=1 ok / 0 fail
+// decode_tga(x0=src*, x1=src_len, x2=dst_rgba*, x3=dst_cap, x4=ImageInfo* out) -> x0=1 ok / 0 fail
 // Converts BGR/BGRA -> RGBA8 and handles both bottom-up (default) and top-down (desc & 0x20) rows.
 align 4
-img_decode_tga:
+decode_tga:
     frame save x30, x19..x28 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -771,9 +771,9 @@ img_decode_tga:
 
 // ---- 4. Procedural RGBA8 Texture Generators ----
 
-// img_gen_checker(x0=dst_rgba*, x1=width, x2=height, x3=tile_shift, x4=rgba_a, x5=rgba_b) -> x0=1 ok / 0 fail
+// generate_checker(x0=dst_rgba*, x1=width, x2=height, x3=tile_shift, x4=rgba_a, x5=rgba_b) -> x0=1 ok / 0 fail
 align 4
-img_gen_checker:
+generate_checker:
     cbz x0, .fail
     cbz x1, .fail
     cbz x2, .fail
@@ -808,11 +808,11 @@ img_gen_checker:
     mov x0, 0
     ret
 
-// img_gen_pbr_tile(x0=dst_rgba*, x1=width, x2=height) -> x0=1 ok / 0 fail
+// generate_pbr_tile(x0=dst_rgba*, x1=width, x2=height) -> x0=1 ok / 0 fail
 // Generates a high-contrast architectural gold-veined emerald & slate tile texture (RGBA8)
 // with crisp borders + diagonal sheen so hardware TPL1 UV interpolation & filtering are unmistakable.
 align 4
-img_gen_pbr_tile:
+generate_pbr_tile:
     cbz x0, .fail
     cbz x1, .fail
     cbz x2, .fail

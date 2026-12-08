@@ -45,8 +45,8 @@ assert PngScratch.cap == 8
 
 // ---- Public Contracts ----
 
-// hydro: function png_decode(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *PngInfo, scratch: *const PngScratch): bool
-contract png_decode
+// hydro: function decode(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *PngInfo, scratch: *const PngScratch): bool
+contract decode
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -54,8 +54,8 @@ contract png_decode
     stack_net 0
 end
 
-// hydro: function png_encode(rgba: *const u8, width: u32, height: u32, dst: *u8, dst_cap: usize, scratch: *const PngScratch): (usize, bool)
-contract png_encode
+// hydro: function encode(rgba: *const u8, width: u32, height: u32, dst: *u8, dst_cap: usize, scratch: *const PngScratch): (usize, bool)
+contract encode
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -466,8 +466,8 @@ _expand_to_rgba:
         ret
     end
 
-// png_decode(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *PngInfo, scratch: *const PngScratch) -> bool
-png_decode:
+// decode(src: *const u8, src_len: usize, dst_rgba: *u8, dst_cap: usize, info_out: *PngInfo, scratch: *const PngScratch) -> bool
+decode:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5
@@ -895,8 +895,8 @@ png_decode:
         ret
     end
 
-// png_encode(rgba: *const u8, width: u32, height: u32, dst: *u8, dst_cap: usize, scratch: *const PngScratch) -> (usize, bool)
-png_encode:
+// encode(rgba: *const u8, width: u32, height: u32, dst: *u8, dst_cap: usize, scratch: *const PngScratch) -> (usize, bool)
+encode:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5

@@ -68,10 +68,10 @@ iid_ID3D12PipelineState:
 
 // ---- Composable D3D12 Helper Routines ----
 
-// d3d12_get_cpu_handle(x0 = ID3D12DescriptorHeap*) -> x0 = CPU descriptor handle (u64)
+// descriptor_cpu_handle(x0 = ID3D12DescriptorHeap*) -> x0 = CPU descriptor handle (u64)
 // Handles MSVC ARM64 COM struct-return convention (hidden output pointer in x1).
 align 4
-d3d12_get_cpu_handle:
+descriptor_cpu_handle:
     frame save x29, x30, locals(out_h: u64) align 16
         str xzr, [sp, frame.out_h]
         add x1, sp, frame.out_h
@@ -80,9 +80,9 @@ d3d12_get_cpu_handle:
     end
     ret
 
-// d3d12_transition(x0 = ID3D12GraphicsCommandList*, x1 = ID3D12Resource*, x2 = before, x3 = after)
+// transition_resource(x0 = ID3D12GraphicsCommandList*, x1 = ID3D12Resource*, x2 = before, x3 = after)
 align 4
-d3d12_transition:
+transition_resource:
     frame save x29, x30, locals(bar: d3d.D3d12ResourceBarrier) align 16
         str wzr, [sp, frame.bar + d3d.D3d12ResourceBarrier.type]
         str wzr, [sp, frame.bar + d3d.D3d12ResourceBarrier.flags]
@@ -98,9 +98,9 @@ d3d12_transition:
     end
     ret
 
-// d3d12_create_buffer(x0 = ID3D12Device*, x1 = size_bytes, x2 = heap_type, x3 = init_state, x4 = ID3D12Resource** out) -> x0 = HRESULT
+// create_buffer(x0 = ID3D12Device*, x1 = size_bytes, x2 = heap_type, x3 = init_state, x4 = ID3D12Resource** out) -> x0 = HRESULT
 align 4
-d3d12_create_buffer:
+create_buffer:
     frame save x29, x30, locals(hp: d3d.D3d12HeapProperties, _p0: u32, rd: d3d.D3d12ResourceDesc) align 16
         stp xzr, xzr, [sp, 0]
         stp xzr, xzr, [sp, 16]
@@ -135,9 +135,9 @@ d3d12_create_buffer:
     end
     ret
 
-// d3d12_create_depth_tex(x0 = ID3D12Device*, x1 = width, x2 = height, x3 = ID3D12Resource** out) -> x0 = HRESULT
+// create_depth_texture(x0 = ID3D12Device*, x1 = width, x2 = height, x3 = ID3D12Resource** out) -> x0 = HRESULT
 align 4
-d3d12_create_depth_tex:
+create_depth_texture:
     frame save x29, x30, locals(hp: d3d.D3d12HeapProperties, _p0: u32, rd: d3d.D3d12ResourceDesc, cv: d3d.D3d12ClearValue) align 16
         stp xzr, xzr, [sp, 0]
         stp xzr, xzr, [sp, 16]
@@ -183,9 +183,9 @@ d3d12_create_depth_tex:
     end
     ret
 
-// d3d12_fence_sync(x0 = ID3D12CommandQueue*, x1 = ID3D12Fence*, x2 = value, x3 = hEvent, x4 = WaitForSingleObject_fn)
+// fence_sync(x0 = ID3D12CommandQueue*, x1 = ID3D12Fence*, x2 = value, x3 = hEvent, x4 = WaitForSingleObject_fn)
 align 4
-d3d12_fence_sync:
+fence_sync:
     frame save x29, x30, x19..x22 align 16
         mov x19, x1                 // fence
         mov x20, x2                 // value

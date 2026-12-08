@@ -244,66 +244,66 @@ if_arch aarch64
     adr x20, out_f57_fb
     adr x21, out_f57_ret
 
-    // 2a. font5x7_draw_titlebar(fb, 160, 160, f57_title)
+    // 2a. draw_titlebar(fb, 160, 160, f57_title)
     mov x0, x20
     mov w1, 160
     mov w2, 160
     adr x3, f57_title
-    bl f57.font5x7_draw_titlebar
+    bl f57.draw_titlebar
 
-    // 2b. font5x7_draw_close_btn on lower half (fb + 32*160*4)
+    // 2b. draw_close_button on lower half (fb + 32*160*4)
     add x0, x20, 20480
     mov w1, 160
     mov w2, 160
-    bl f57.font5x7_draw_close_btn
+    bl f57.draw_close_button
 
-    // 2c. font5x7_fill_rect(fb, 160, 4 | (36<<16), 120 | (24<<16), 0xff223344, 160)
+    // 2c. fill_rect(fb, 160, 4 | (36<<16), 120 | (24<<16), 0xff223344, 160)
     mov x0, x20
     mov w1, 160
     movi w2, (4 | (36 << 16))
     movi w3, (120 | (24 << 16))
     movi w4, 0xff223344
     mov w5, 160
-    bl f57.font5x7_fill_rect
+    bl f57.fill_rect
 
-    // 2d. font5x7_draw_char(fb, 160, 8, 40, 'K', 0xff00ff88 | (1<<32))
+    // 2d. draw_char(fb, 160, 8, 40, 'K', 0xff00ff88 | (1<<32))
     mov x0, x20
     mov w1, 160
     mov w2, 8
     mov w3, 40
     mov w4, 'K'
     movi x5, 0x00000001ff00ff88
-    bl f57.font5x7_draw_char
+    bl f57.draw_char
     str x0, [x21, 0]
 
-    // 2e. font5x7_draw_str(fb, 160, 18, 40, f57_hud_str, 0xffffcc00 | (1<<32))
+    // 2e. draw_string(fb, 160, 18, 40, f57_hud_str, 0xffffcc00 | (1<<32))
     mov x0, x20
     mov w1, 160
     mov w2, 18
     mov w3, 40
     adr x4, f57_hud_str
     movi x5, 0x00000001ffffcc00
-    bl f57.font5x7_draw_str
+    bl f57.draw_string
     str x0, [x21, 8]
 
-    // 2f. font5x7_draw_u64(fb, 160, 8, 50, 123456, 0xff88ccff | (1<<32))
+    // 2f. draw_u64(fb, 160, 8, 50, 123456, 0xff88ccff | (1<<32))
     mov x0, x20
     mov w1, 160
     mov w2, 8
     mov w3, 50
     movi x4, 123456
     movi x5, 0x00000001ff88ccff
-    bl f57.font5x7_draw_u64
+    bl f57.draw_u64
     str x0, [x21, 16]
 
-    // 2g. font5x7_draw_fixed1(fb, 160, 60, 50, 597, 0xffff88aa | (2<<32))
+    // 2g. draw_fixed1(fb, 160, 60, 50, 597, 0xffff88aa | (2<<32))
     mov x0, x20
     mov w1, 160
     mov w2, 60
     mov w3, 50
     mov x4, 597
     movi x5, 0x00000002ffff88aa
-    bl f57.font5x7_draw_fixed1
+    bl f57.draw_fixed1
     str x0, [x21, 24]
 
     // ========================================================================
@@ -323,7 +323,7 @@ if_arch aarch64
 
     adr x19, out_mesh_counts
 
-    // 3b. mesh_gen_torus (PNC, u16)
+    // 3b. generate_torus_pnc (PNC, u16)
     adr x0, out_torus_pnc_v
     adr x1, out_torus_pnc_i
     mov x2, 6
@@ -332,11 +332,11 @@ if_arch aarch64
     ldr s0, [x4]
     adr x4, f_torus_r
     ldr s1, [x4]
-    bl mesh.mesh_gen_torus
+    bl mesh.generate_torus_pnc
     str x0, [x19, 0]
     str x1, [x19, 8]
 
-    // 3c. mesh_gen_torus_pnuv
+    // 3c. generate_torus
     adr x0, out_torus_pnuv_v
     adr x1, out_torus_pnuv_i
     mov w2, 10
@@ -346,11 +346,11 @@ if_arch aarch64
     ldr s0, [x5]
     adr x5, f_torus_r
     ldr s1, [x5]
-    bl mesh.mesh_gen_torus_pnuv
+    bl mesh.generate_torus
     str x0, [x19, 16]
     str x1, [x19, 24]
 
-    // 3d. mesh_gen_sphere_pnuv
+    // 3d. generate_sphere
     adr x0, out_sphere_pnuv_v
     adr x1, out_sphere_pnuv_i
     mov w2, 20
@@ -358,11 +358,11 @@ if_arch aarch64
     mov w4, 4
     adr x5, f_sphere_r
     ldr s0, [x5]
-    bl mesh.mesh_gen_sphere_pnuv
+    bl mesh.generate_sphere
     str x0, [x19, 32]
     str x1, [x19, 40]
 
-    // 3e. mesh_gen_crystal_pnuv
+    // 3e. generate_crystal
     adr x0, out_crystal_pnuv_v
     adr x1, out_crystal_pnuv_i
     mov w2, 30
@@ -371,17 +371,17 @@ if_arch aarch64
     ldr s0, [x4]
     adr x4, f_crys_hh
     ldr s1, [x4]
-    bl mesh.mesh_gen_crystal_pnuv
+    bl mesh.generate_crystal
     str x0, [x19, 48]
     str x1, [x19, 56]
 
-    // 3f. mesh_gen_cube_pnuv
+    // 3f. generate_cube
     adr x0, out_cube_pnuv_v
     adr x1, out_cube_pnuv_i
     mov w2, 40
     adr x3, f_cube_he
     ldr s0, [x3]
-    bl mesh.mesh_gen_cube_pnuv
+    bl mesh.generate_cube
     str x0, [x19, 64]
     str x1, [x19, 72]
 
@@ -390,20 +390,20 @@ if_arch aarch64
     // ========================================================================
     adr x19, out_mat_flags
 
-    // 4a. mat_init_default & mat_init_gltf_default
+    // 4a. init_default & init_gltf_default
     adr x0, out_mat_def
-    bl mat.mat_init_default
+    bl mat.init_default
     adr x0, out_mat_gltf
-    bl mat.mat_init_gltf_default
+    bl mat.init_gltf_default
 
-    // 4b. mat_is_finite_range (in-range, out-of-range, NaN)
+    // 4b. is_finite_in_range (in-range, out-of-range, NaN)
     adr x0, f_half
     ldr s0, [x0]
     adr x0, f_zero
     ldr s1, [x0]
     adr x0, f_one
     ldr s2, [x0]
-    bl mat.mat_is_finite_range
+    bl mat.is_finite_in_range
     str x0, [x19, 0]
 
     adr x0, f_one_half
@@ -412,7 +412,7 @@ if_arch aarch64
     ldr s1, [x0]
     adr x0, f_one
     ldr s2, [x0]
-    bl mat.mat_is_finite_range
+    bl mat.is_finite_in_range
     str x0, [x19, 8]
 
     adr x0, f_nan_bits
@@ -421,59 +421,59 @@ if_arch aarch64
     ldr s1, [x0]
     adr x0, f_one
     ldr s2, [x0]
-    bl mat.mat_is_finite_range
+    bl mat.is_finite_in_range
     str x0, [x19, 16]
 
-    // 4c. mat_validate (def=1, gltf=1, bad_nan=0)
+    // 4c. validate (def=1, gltf=1, bad_nan=0)
     adr x0, out_mat_def
-    bl mat.mat_validate
+    bl mat.validate
     str x0, [x19, 24]
 
     adr x0, out_mat_gltf
-    bl mat.mat_validate
+    bl mat.validate
     str x0, [x19, 32]
 
     adr x0, scratch_bad_mat
-    bl mat.mat_init_default
+    bl mat.init_default
     adr x0, scratch_bad_mat
     adr x1, f_nan_bits
     ldr w2, [x1]
     str w2, [x0, mat.MaterialPbr.roughness]
-    bl mat.mat_validate
+    bl mat.validate
     str x0, [x19, 40]
 
-    // 4d. mat_parse_text
+    // 4d. parse_text
     adr x0, kmat_text_src
     mov x1, kmat_text_end - kmat_text_src
     adr x2, out_mat_txt
-    bl mat.mat_parse_text
+    bl mat.parse_text
     str x0, [x19, 48]
 
-    // 4e. mat_pack_kmat (2 contiguous materials: out_mat_def + out_mat_gltf)
+    // 4e. pack_kmat (2 contiguous materials: out_mat_def + out_mat_gltf)
     adr x0, out_kmat_bin
     mov x1, 256
     adr x2, out_mat_def
     mov x3, 2
-    bl mat.mat_pack_kmat
+    bl mat.pack_kmat
     str x0, [x19, 56]
     mov x20, x0
 
-    // 4f. mat_parse_kmat
+    // 4f. parse_kmat
     adr x0, out_kmat_bin
     mov x1, x20
     adr x2, out_mat_unpacked
     mov x3, 2
-    bl mat.mat_parse_kmat
+    bl mat.parse_kmat
     str x0, [x19, 64]
 
-    // 4g. mat_shade_lit (with vcol & without vcol)
+    // 4g. shade_lit (with vcol & without vcol)
     adr x0, out_mat_txt
     adr x1, shade_nrm
     adr x2, shade_view
     adr x3, shade_light
     adr x4, shade_vcol
     adr x5, out_mat_shade1
-    bl mat.mat_shade_lit
+    bl mat.shade_lit
 
     adr x0, out_mat_def
     adr x1, shade_nrm
@@ -481,33 +481,33 @@ if_arch aarch64
     adr x3, shade_light
     mov x4, 0
     adr x5, out_mat_shade2
-    bl mat.mat_shade_lit
+    bl mat.shade_lit
 
     // ========================================================================
     // 5. std/gfx/gltf.asm (5 key entry points)
     // ========================================================================
     adr x19, out_gltf_flags
 
-    // 5a. gltf_parse_glb
+    // 5a. parse_glb
     adr x0, glb_fixture
     mov x1, glb_fixture_end - glb_fixture
     adr x2, gltf_asset
-    bl gltf.gltf_parse_glb
+    bl gltf.parse_glb
     str x0, [x19, 0]
 
-    // 5b. gltf_validate_asset
+    // 5b. validate
     adr x0, gltf_asset
-    bl gltf.gltf_validate_asset
+    bl gltf.validate
     str x0, [x19, 8]
 
-    // 5c. gltf_node_world_matrix(asset, 0, out_gltf_world)
+    // 5c. node_world_matrix(asset, 0, out_gltf_world)
     adr x0, gltf_asset
     mov x1, 0
     adr x2, out_gltf_world
-    bl gltf.gltf_node_world_matrix
+    bl gltf.node_world_matrix
     str x0, [x19, 16]
 
-    // 5d. 7-arg gltf_extract_primitive
+    // 5d. 7-arg extract_primitive
     adr x0, gltf_asset
     mov x1, 0
     adr x2, out_gltf_verts
@@ -515,10 +515,10 @@ if_arch aarch64
     adr x4, out_gltf_idx
     mov x5, 8
     adr x6, out_gltf_counts
-    bl gltf.gltf_extract_primitive
+    bl gltf.extract_primitive
     str x0, [x19, 24]
 
-    // 5e. 7-arg gltf_bake_adreno_verts
+    // 5e. 7-arg bake_adreno_vertices
     adr x0, out_gltf_verts
     mov x1, 3
     adr x2, gltf_asset
@@ -527,7 +527,7 @@ if_arch aarch64
     adr x4, gltf_cam_pos
     adr x5, gltf_light_dir
     adr x6, out_adreno_verts
-    bl gltf.gltf_bake_adreno_verts
+    bl gltf.bake_adreno_vertices
     str x0, [x19, 32]
 
     // Dump [out_start .. dump_end) to stdout (fd=1)
@@ -601,66 +601,66 @@ elseif_arch x86
     lea r12, [rel out_f57_fb]
     lea r13, [rel out_f57_ret]
 
-    // 2a. font5x7_draw_titlebar
+    // 2a. draw_titlebar
     mov rdi, r12
     mov esi, 160
     mov edx, 160
     lea rcx, [rel f57_title]
-    call f57.font5x7_draw_titlebar
+    call f57.draw_titlebar
 
-    // 2b. font5x7_draw_close_btn on lower half (fb + 32*160*4)
+    // 2b. draw_close_button on lower half (fb + 32*160*4)
     lea rdi, [r12 + 20480]
     mov esi, 160
     mov edx, 160
-    call f57.font5x7_draw_close_btn
+    call f57.draw_close_button
 
-    // 2c. font5x7_fill_rect
+    // 2c. fill_rect
     mov rdi, r12
     mov esi, 160
     mov edx, (4 | (36 << 16))
     mov ecx, (120 | (24 << 16))
     mov r8d, 0xff223344
     mov r9d, 160
-    call f57.font5x7_fill_rect
+    call f57.fill_rect
 
-    // 2d. font5x7_draw_char
+    // 2d. draw_char
     mov rdi, r12
     mov esi, 160
     mov edx, 8
     mov ecx, 40
     mov r8d, 'K'
     mov r9, 0x00000001ff00ff88
-    call f57.font5x7_draw_char
+    call f57.draw_char
     mov [r13 + 0], rax
 
-    // 2e. font5x7_draw_str
+    // 2e. draw_string
     mov rdi, r12
     mov esi, 160
     mov edx, 18
     mov ecx, 40
     lea r8, [rel f57_hud_str]
     mov r9, 0x00000001ffffcc00
-    call f57.font5x7_draw_str
+    call f57.draw_string
     mov [r13 + 8], rax
 
-    // 2f. font5x7_draw_u64
+    // 2f. draw_u64
     mov rdi, r12
     mov esi, 160
     mov edx, 8
     mov ecx, 50
     mov r8d, 123456
     mov r9, 0x00000001ff88ccff
-    call f57.font5x7_draw_u64
+    call f57.draw_u64
     mov [r13 + 16], rax
 
-    // 2g. font5x7_draw_fixed1
+    // 2g. draw_fixed1
     mov rdi, r12
     mov esi, 160
     mov edx, 60
     mov ecx, 50
     mov r8d, 597
     mov r9, 0x00000002ffff88aa
-    call f57.font5x7_draw_fixed1
+    call f57.draw_fixed1
     mov [r13 + 24], rax
 
     // ========================================================================
@@ -680,18 +680,18 @@ elseif_arch x86
 
     lea r12, [rel out_mesh_counts]
 
-    // 3b. mesh_gen_torus (PNC, u16)
+    // 3b. generate_torus_pnc (PNC, u16)
     lea rdi, [rel out_torus_pnc_v]
     lea rsi, [rel out_torus_pnc_i]
     mov edx, 6
     mov ecx, 4
     movss xmm0, [rel f_torus_R]
     movss xmm1, [rel f_torus_r]
-    call mesh.mesh_gen_torus
+    call mesh.generate_torus_pnc
     mov [r12 + 0], rax
     mov [r12 + 8], rdx
 
-    // 3c. mesh_gen_torus_pnuv
+    // 3c. generate_torus
     lea rdi, [rel out_torus_pnuv_v]
     lea rsi, [rel out_torus_pnuv_i]
     mov edx, 10
@@ -699,38 +699,38 @@ elseif_arch x86
     mov r8d, 4
     movss xmm0, [rel f_torus_R]
     movss xmm1, [rel f_torus_r]
-    call mesh.mesh_gen_torus_pnuv
+    call mesh.generate_torus
     mov [r12 + 16], rax
     mov [r12 + 24], rdx
 
-    // 3d. mesh_gen_sphere_pnuv
+    // 3d. generate_sphere
     lea rdi, [rel out_sphere_pnuv_v]
     lea rsi, [rel out_sphere_pnuv_i]
     mov edx, 20
     mov ecx, 6
     mov r8d, 4
     movss xmm0, [rel f_sphere_r]
-    call mesh.mesh_gen_sphere_pnuv
+    call mesh.generate_sphere
     mov [r12 + 32], rax
     mov [r12 + 40], rdx
 
-    // 3e. mesh_gen_crystal_pnuv
+    // 3e. generate_crystal
     lea rdi, [rel out_crystal_pnuv_v]
     lea rsi, [rel out_crystal_pnuv_i]
     mov edx, 30
     mov ecx, 6
     movss xmm0, [rel f_crys_r]
     movss xmm1, [rel f_crys_hh]
-    call mesh.mesh_gen_crystal_pnuv
+    call mesh.generate_crystal
     mov [r12 + 48], rax
     mov [r12 + 56], rdx
 
-    // 3f. mesh_gen_cube_pnuv
+    // 3f. generate_cube
     lea rdi, [rel out_cube_pnuv_v]
     lea rsi, [rel out_cube_pnuv_i]
     mov edx, 40
     movss xmm0, [rel f_cube_he]
-    call mesh.mesh_gen_cube_pnuv
+    call mesh.generate_cube
     mov [r12 + 64], rax
     mov [r12 + 72], rdx
 
@@ -739,80 +739,80 @@ elseif_arch x86
     // ========================================================================
     lea r12, [rel out_mat_flags]
 
-    // 4a. mat_init_default & mat_init_gltf_default
+    // 4a. init_default & init_gltf_default
     lea rdi, [rel out_mat_def]
-    call mat.mat_init_default
+    call mat.init_default
     lea rdi, [rel out_mat_gltf]
-    call mat.mat_init_gltf_default
+    call mat.init_gltf_default
 
-    // 4b. mat_is_finite_range (in-range, out-of-range, NaN)
+    // 4b. is_finite_in_range (in-range, out-of-range, NaN)
     movss xmm0, [rel f_half]
     movss xmm1, [rel f_zero]
     movss xmm2, [rel f_one]
-    call mat.mat_is_finite_range
+    call mat.is_finite_in_range
     mov [r12 + 0], rax
 
     movss xmm0, [rel f_one_half]
     movss xmm1, [rel f_zero]
     movss xmm2, [rel f_one]
-    call mat.mat_is_finite_range
+    call mat.is_finite_in_range
     mov [r12 + 8], rax
 
     movss xmm0, [rel f_nan_bits]
     movss xmm1, [rel f_zero]
     movss xmm2, [rel f_one]
-    call mat.mat_is_finite_range
+    call mat.is_finite_in_range
     mov [r12 + 16], rax
 
-    // 4c. mat_validate (def=1, gltf=1, bad_nan=0)
+    // 4c. validate (def=1, gltf=1, bad_nan=0)
     lea rdi, [rel out_mat_def]
-    call mat.mat_validate
+    call mat.validate
     mov [r12 + 24], rax
 
     lea rdi, [rel out_mat_gltf]
-    call mat.mat_validate
+    call mat.validate
     mov [r12 + 32], rax
 
     lea rdi, [rel scratch_bad_mat]
-    call mat.mat_init_default
+    call mat.init_default
     lea rdi, [rel scratch_bad_mat]
     mov eax, [rel f_nan_bits]
     mov [rdi + mat.MaterialPbr.roughness], eax
-    call mat.mat_validate
+    call mat.validate
     mov [r12 + 40], rax
 
-    // 4d. mat_parse_text
+    // 4d. parse_text
     lea rdi, [rel kmat_text_src]
     mov esi, kmat_text_end - kmat_text_src
     lea rdx, [rel out_mat_txt]
-    call mat.mat_parse_text
+    call mat.parse_text
     mov [r12 + 48], rax
 
-    // 4e. mat_pack_kmat
+    // 4e. pack_kmat
     lea rdi, [rel out_kmat_bin]
     mov esi, 256
     lea rdx, [rel out_mat_def]
     mov ecx, 2
-    call mat.mat_pack_kmat
+    call mat.pack_kmat
     mov [r12 + 56], rax
     mov r13, rax
 
-    // 4f. mat_parse_kmat
+    // 4f. parse_kmat
     lea rdi, [rel out_kmat_bin]
     mov rsi, r13
     lea rdx, [rel out_mat_unpacked]
     mov ecx, 2
-    call mat.mat_parse_kmat
+    call mat.parse_kmat
     mov [r12 + 64], rax
 
-    // 4g. mat_shade_lit (with vcol & without vcol)
+    // 4g. shade_lit (with vcol & without vcol)
     lea rdi, [rel out_mat_txt]
     lea rsi, [rel shade_nrm]
     lea rdx, [rel shade_view]
     lea rcx, [rel shade_light]
     lea r8,  [rel shade_vcol]
     lea r9,  [rel out_mat_shade1]
-    call mat.mat_shade_lit
+    call mat.shade_lit
 
     lea rdi, [rel out_mat_def]
     lea rsi, [rel shade_nrm]
@@ -820,33 +820,33 @@ elseif_arch x86
     lea rcx, [rel shade_light]
     xor r8d, r8d
     lea r9,  [rel out_mat_shade2]
-    call mat.mat_shade_lit
+    call mat.shade_lit
 
     // ========================================================================
     // 5. std/gfx/gltf.asm (5 key entry points)
     // ========================================================================
     lea r12, [rel out_gltf_flags]
 
-    // 5a. gltf_parse_glb
+    // 5a. parse_glb
     lea rdi, [rel glb_fixture]
     mov esi, glb_fixture_end - glb_fixture
     lea rdx, [rel gltf_asset]
-    call gltf.gltf_parse_glb
+    call gltf.parse_glb
     mov [r12 + 0], rax
 
-    // 5b. gltf_validate_asset
+    // 5b. validate
     lea rdi, [rel gltf_asset]
-    call gltf.gltf_validate_asset
+    call gltf.validate
     mov [r12 + 8], rax
 
-    // 5c. gltf_node_world_matrix(asset, 0, out_gltf_world)
+    // 5c. node_world_matrix(asset, 0, out_gltf_world)
     lea rdi, [rel gltf_asset]
     xor esi, esi
     lea rdx, [rel out_gltf_world]
-    call gltf.gltf_node_world_matrix
+    call gltf.node_world_matrix
     mov [r12 + 16], rax
 
-    // 5d. 7-arg gltf_extract_primitive
+    // 5d. 7-arg extract_primitive
     sub rsp, 16
     lea rax, [rel out_gltf_counts]
     mov qword [rsp], rax
@@ -856,11 +856,11 @@ elseif_arch x86
     mov ecx, 8
     lea r8,  [rel out_gltf_idx]
     mov r9d, 8
-    call gltf.gltf_extract_primitive
+    call gltf.extract_primitive
     add rsp, 16
     mov [r12 + 24], rax
 
-    // 5e. 7-arg gltf_bake_adreno_verts
+    // 5e. 7-arg bake_adreno_vertices
     sub rsp, 16
     lea rax, [rel out_adreno_verts]
     mov qword [rsp], rax
@@ -871,7 +871,7 @@ elseif_arch x86
     lea rcx, [rel out_gltf_world]
     lea r8,  [rel gltf_cam_pos]
     lea r9,  [rel gltf_light_dir]
-    call gltf.gltf_bake_adreno_verts
+    call gltf.bake_adreno_vertices
     add rsp, 16
     mov [r12 + 32], rax
 
@@ -1056,11 +1056,11 @@ counts = struct.unpack("<10Q", ca)
 assert counts == (35, 144, 35, 144, 35, 144, 36, 36, 24, 36), f"unexpected mesh counts: {counts}"
 
 mesh_specs = [
-    ("mesh_gen_torus",        1264, 1260, 288),
-    ("mesh_gen_torus_pnuv",   1120, 1120, 576),
-    ("mesh_gen_sphere_pnuv",  1120, 1120, 576),
-    ("mesh_gen_crystal_pnuv", 1152, 1152, 144),
-    ("mesh_gen_cube_pnuv",     768,  768, 144),
+    ("generate_torus_pnc",        1264, 1260, 288),
+    ("generate_torus",   1120, 1120, 576),
+    ("generate_sphere",  1120, 1120, 576),
+    ("generate_crystal", 1152, 1152, 144),
+    ("generate_cube",     768,  768, 144),
 ]
 w_mesh = w_sin
 for name, valloc, vused, ibytes in mesh_specs:
@@ -1078,18 +1078,18 @@ assert mfa == mfx, "material flags/return values mismatch!"
 mf = struct.unpack("<9Q", mfa)
 assert mf == (1, 0, 0, 1, 1, 0, 1, 144, 2), f"unexpected material flags: {mf}"
 
-mdef_a, mdef_x = take(64); assert mdef_a == mdef_x, "mat_init_default mismatch!"
-mglt_a, mglt_x = take(64); assert mglt_a == mglt_x, "mat_init_gltf_default mismatch!"
-mtxt_a, mtxt_x = take(64); assert mtxt_a == mtxt_x, "mat_parse_text mismatch!"
-kbin_a, kbin_x = take(256); assert kbin_a[:144] == kbin_x[:144], "mat_pack_kmat mismatch!"
+mdef_a, mdef_x = take(64); assert mdef_a == mdef_x, "init_default mismatch!"
+mglt_a, mglt_x = take(64); assert mglt_a == mglt_x, "init_gltf_default mismatch!"
+mtxt_a, mtxt_x = take(64); assert mtxt_a == mtxt_x, "parse_text mismatch!"
+kbin_a, kbin_x = take(256); assert kbin_a[:144] == kbin_x[:144], "pack_kmat mismatch!"
 munp_a, munp_x = take(128)
-assert munp_a == munp_x, "mat_parse_kmat mismatch!"
-assert munp_a == mdef_a + mglt_a, "mat_parse_kmat round-trip mismatch!"
+assert munp_a == munp_x, "parse_kmat mismatch!"
+assert munp_a == mdef_a + mglt_a, "parse_kmat round-trip mismatch!"
 
 sh1_a, sh1_x = take(16)
 sh2_a, sh2_x = take(16)
-s1a, _, w_sh1 = check_floats("mat_shade_lit(vcol)", sh1_a, sh1_x, 1e-5)
-s2a, _, w_sh2 = check_floats("mat_shade_lit(null)", sh2_a, sh2_x, 1e-5)
+s1a, _, w_sh1 = check_floats("shade_lit(vcol)", sh1_a, sh1_x, 1e-5)
+s2a, _, w_sh2 = check_floats("shade_lit(null)", sh2_a, sh2_x, 1e-5)
 assert s1a[0] > 0.0 and s1a[3] == 1.0 and s2a[0] > 0.0 and s2a[3] == 1.0
 print(f"    OK: std/gfx/material.asm parity (all 8 routines, pack/parse/validate byte-identical, shade_lit max delta={max(w_sh1, w_sh2):.2e} <= 1e-5)")
 
@@ -1103,17 +1103,17 @@ gca, gcx = take(8)
 assert gca == gcx and struct.unpack("<2I", gca) == (3, 3), f"gltf extract counts bad: {struct.unpack('<2I', gca)}"
 
 gwa, gwx = take(64)
-wma, _, w_gw = check_floats("gltf_node_world_matrix", gwa, gwx, 1e-5)
+wma, _, w_gw = check_floats("node_world_matrix", gwa, gwx, 1e-5)
 assert abs(wma[12] - 2.0) < 1e-5 and abs(wma[13] - (-1.5)) < 1e-5 and abs(wma[14] - 3.0) < 1e-5
 
 gva, gvx = take(384)
-_, _, w_gv = check_floats("gltf_extract_primitive(verts)", gva[:144], gvx[:144], 1e-5)
+_, _, w_gv = check_floats("extract_primitive(verts)", gva[:144], gvx[:144], 1e-5)
 
 gia, gix = take(32)
 assert gia[:12] == gix[:12] and struct.unpack("<3I", gia[:12]) == (0, 1, 2), "gltf indices mismatch!"
 
 ava, avx = take(256)
-ad_a, _, w_av = check_floats("gltf_bake_adreno_verts", ava[:96], avx[:96], 1e-5)
+ad_a, _, w_av = check_floats("bake_adreno_vertices", ava[:96], avx[:96], 1e-5)
 assert ad_a[3] == 1.0 and ad_a[4] > 0.0 and ad_a[7] == 1.0
 
 w_gltf = max(w_gw, w_gv, w_av)

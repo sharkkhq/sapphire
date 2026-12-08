@@ -331,7 +331,7 @@ _start:
         a2 = 32
         a3 = 32
         a4 = 32
-        invoke blt.blit_surface_init
+        invoke blt.surface_init
         if r0 ~= 0 then
             a0 = 7
             invoke fail_code
@@ -352,7 +352,7 @@ _start:
             invoke fail_code
         end
 
-        // A5: blit_alpha_mask (linear) vs blit_alpha_mask_gamma (gamma boosts mid-gray cov=128!)
+        // A5: alpha_mask (linear) vs alpha_mask_gamma (gamma boosts mid-gray cov=128!)
         addr.near @sv1, rw_cov_small
         t0 = 128
         mem8[sv1 + 0] = t0
@@ -362,7 +362,7 @@ _start:
         a3 = sv1
         movi @a4, (1 << 16) | 1
         movi @a5, 0xFFFFFFFF
-        invoke blt.blit_alpha_mask
+        invoke blt.alpha_mask
         sv2:32 = mem32[sv0 + 0]         // linear result at (0,0): R=128
         sv2 &= 0xFF
 
@@ -372,7 +372,7 @@ _start:
         a3 = sv1
         movi @a4, (1 << 16) | 1
         movi @a5, 0xFFFFFFFF
-        invoke blt.blit_alpha_mask_gamma
+        invoke blt.alpha_mask_gamma
         sv3:32 = mem32[sv0 + 4]         // gamma result at (1,0): R > 128
         sv3 &= 0xFF
         if sv3 <=u sv2 then
@@ -729,13 +729,13 @@ _start:
         // PART B: std/gfx/boxdraw.asm (Box, Blocks, Braille, Powerline + padding canaries)
         // ====================================================================
         movi @a0, 0x2500
-        invoke bd.boxdraw_is_supported
+        invoke bd.is_supported
         if r0 ~= 1 then
             a0 = 20
             invoke fail_code
         end
         a0 = 'A'
-        invoke bd.boxdraw_is_supported
+        invoke bd.is_supported
         if r0 ~= 0 then
             a0 = 21
             invoke fail_code
@@ -755,7 +755,7 @@ _start:
         movi @a1, 0x2500
         movi @a2, (16 << 16) | 8
         a3 = 12
-        invoke bd.boxdraw_render_mask
+        invoke bd.render_mask
         if r0 ~= 1 then
             a0 = 22
             invoke fail_code
@@ -781,7 +781,7 @@ _start:
         movi @a1, 0x2592
         movi @a2, (16 << 16) | 8
         a3 = 12
-        invoke bd.boxdraw_render_mask
+        invoke bd.render_mask
         t0 = mem8[sv1 + 63]
         if t0 ~= 128 then
             a0 = 26
@@ -793,7 +793,7 @@ _start:
         movi @a1, 0x2801
         movi @a2, (16 << 16) | 8
         a3 = 12
-        invoke bd.boxdraw_render_mask
+        invoke bd.render_mask
         t0 = mem8[sv1 + 13]
         if t0 ~= 255 then
             a0 = 27
@@ -809,7 +809,7 @@ _start:
         movi @a1, 0x2880
         movi @a2, (16 << 16) | 8
         a3 = 12
-        invoke bd.boxdraw_render_mask
+        invoke bd.render_mask
         t0 = mem8[sv1 + 174]
         if t0 ~= 255 then
             a0 = 29
@@ -826,7 +826,7 @@ _start:
         movi @a1, 0xe0b0
         movi @a2, (16 << 16) | 8
         a3 = 12
-        invoke bd.boxdraw_render_mask
+        invoke bd.render_mask
         t0 = mem8[sv1 + 96]
         if t0 ~= 255 then
             a0 = 31
@@ -848,7 +848,7 @@ _start:
         movi @a2, SYNTH_TTF_SIZE
         addr.near @a3, rw_ttf_ws
         movi @a4, 1024
-        invoke ttf.ttf_init_checked
+        invoke ttf.init_checked
         if r0 ~= 0 then
             a0 = 40
             invoke fail_code
@@ -859,7 +859,7 @@ _start:
         a2 = 8
         addr.near @a3, rw_ttf_ws
         movi @a4, ttf.TTF_WORKSPACE_SZ
-        invoke ttf.ttf_init_checked
+        invoke ttf.init_checked
         if r0 ~= 0 then
             a0 = 41
             invoke fail_code
@@ -871,7 +871,7 @@ _start:
         movi @a2, SYNTH_TTF_SIZE
         addr.near @a3, rw_ttf_ws
         movi @a4, ttf.TTF_WORKSPACE_SZ
-        invoke ttf.ttf_init_checked
+        invoke ttf.init_checked
         if r0 ~= 1 then
             a0 = 42
             invoke fail_code
@@ -880,28 +880,28 @@ _start:
         // C3: cmap fmt 4 lookups
         addr.near @a0, rw_font
         a1 = 'A'
-        invoke ttf.ttf_cmap_lookup
+        invoke ttf.cmap_lookup
         if r0 ~= 1 then
             a0 = 43
             invoke fail_code
         end
         addr.near @a0, rw_font
         a1 = 'B'
-        invoke ttf.ttf_cmap_lookup
+        invoke ttf.cmap_lookup
         if r0 ~= 2 then
             a0 = 44
             invoke fail_code
         end
         addr.near @a0, rw_font
         a1 = 'C'
-        invoke ttf.ttf_cmap_lookup
+        invoke ttf.cmap_lookup
         if r0 ~= 3 then
             a0 = 45
             invoke fail_code
         end
         addr.near @a0, rw_font
         a1 = 'Z'
-        invoke ttf.ttf_cmap_lookup
+        invoke ttf.cmap_lookup
         if r0 ~= 0 then
             a0 = 46
             invoke fail_code
@@ -912,7 +912,7 @@ _start:
         a1 = 'A'
         a2 = 16
         a3 = 16
-        invoke ttf.ttf_get_glyph
+        invoke ttf.get_glyph
         if r0 == 0 then
             a0 = 47
             invoke fail_code
@@ -934,7 +934,7 @@ _start:
         a1 = 'A'
         a2 = 16
         a3 = 16
-        invoke ttf.ttf_get_glyph
+        invoke ttf.get_glyph
         if r0 ~= sv1 then
             a0 = 50
             invoke fail_code
@@ -945,7 +945,7 @@ _start:
         a1 = 'B'
         a2 = 16
         a3 = 16
-        invoke ttf.ttf_get_glyph
+        invoke ttf.get_glyph
         sv2 = r0
         t0 = mem8[sv2 + 152]
         if t0 ~= 255 then
@@ -963,7 +963,7 @@ _start:
         a1 = 'C'
         a2 = 16
         a3 = 16
-        invoke ttf.ttf_get_glyph
+        invoke ttf.get_glyph
         sv2 = r0
         t0 = mem8[sv2 + 152]
         if t0 ~= 255 then
@@ -976,7 +976,7 @@ _start:
         a1 = 'Z'
         a2 = 16
         a3 = 16
-        invoke ttf.ttf_get_glyph
+        invoke ttf.get_glyph
         sv2 = r0
         t0 = mem8[sv2 + 49]
         if t0 ~= 220 then
@@ -989,7 +989,7 @@ _start:
             invoke fail_code
         end
 
-        // C8: End-to-end integration — blit rasterized 'A' glyph onto BlitSurface via blit_alpha_mask!
+        // C8: End-to-end integration — blit rasterized 'A' glyph onto BlitSurface via alpha_mask!
         addr.near @a0, rw_surf
         a1 = 0
         a2 = 0
@@ -1005,7 +1005,7 @@ _start:
         a3 += ttf.TtfCacheEntry.alpha
         a4:32 = mem32[sv1 + ttf.TtfCacheEntry.key_wh]
         movi @a5, 0xFF00FF00            // solid green
-        invoke blt.blit_alpha_mask
+        invoke blt.alpha_mask
         t0:32 = mem32[sv0 + 1320]       // (10*32 + 10)*4 = 1320
         movi @t1, 0xFF00FF00
         if t0 ~= t1 then
@@ -1103,7 +1103,7 @@ export function run_blit71(): u64
         end
     end
 
-    // 2. premul_buffer & blit_surface_validate
+    // 2. premul_buffer & surface_validate
     local pbuf: [4]u32
     pbuf[0] = 0x00112233
     pbuf[1] = 0x80ff8040
@@ -1122,13 +1122,13 @@ export function run_blit71(): u64
     local dst_s: blt.BlitSurface = { ..0 }
     local tile_s: blt.BlitSurface = { ..0 }
 
-    if blt.blit_surface_init(&src_s, &src_pix[0], 8, 8, 8) ~= 0 then return 6 end
-    if blt.blit_surface_validate(&src_s, 256) ~= 0 then return 7 end
-    if blt.blit_surface_validate(&src_s, 252) ~= -1 then return 8 end // undersized backing!
-    if blt.blit_surface_init(&dst_s, &dst_pix[0], 16, 16, 16) ~= 0 then return 9 end
-    if blt.blit_surface_init(&tile_s, &dst_tiled[0], 16, 16, 16) ~= 0 then return 10 end
+    if blt.surface_init(&src_s, &src_pix[0], 8, 8, 8) ~= 0 then return 6 end
+    if blt.surface_validate(&src_s, 256) ~= 0 then return 7 end
+    if blt.surface_validate(&src_s, 252) ~= -1 then return 8 end // undersized backing!
+    if blt.surface_init(&dst_s, &dst_pix[0], 16, 16, 16) ~= 0 then return 9 end
+    if blt.surface_init(&tile_s, &dst_tiled[0], 16, 16, 16) ~= 0 then return 10 end
 
-    // 3. blit_copy_opaque + overlapping diagonal scroll (snapshot-safe!)
+    // 3. copy_opaque + overlapping diagonal scroll (snapshot-safe!)
     for y in 0 ..< 8 do
         for x in 0 ..< 8 do
             src_pix[y * 8 + x] = 0xff000000 | ((y as u32) << 8) | (x as u32)
@@ -1136,37 +1136,37 @@ export function run_blit71(): u64
     end
     blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff111111)
     local cp: blt.BlitCopyOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8 }
-    blt.blit_copy_opaque(&dst_s, &src_s, &cp)
+    blt.copy_opaque(&dst_s, &src_s, &cp)
     if dst_pix[2 * 16 + 2] ~= 0xff000000 then return 11 end
     if dst_pix[9 * 16 + 9] ~= 0xff000707 then return 12 end
     // Overlapping scroll +1,+1 on dst_s itself
     local scr: blt.BlitCopyOp = { sx = 2, sy = 2, dx = 3, dy = 3, w = 8, h = 8 }
-    blt.blit_copy_opaque(&dst_s, &dst_s, &scr)
+    blt.copy_opaque(&dst_s, &dst_s, &scr)
     if dst_pix[3 * 16 + 3] ~= 0xff000000 then return 13 end
     if dst_pix[10 * 16 + 10] ~= 0xff000707 then return 14 end
 
-    // 4. blit_copy_premul (skip a==0, fast-copy a==255, blend translucent)
+    // 4. copy_premul (skip a==0, fast-copy a==255, blend translucent)
     src_pix[0] = 0x00000000
     src_pix[1] = 0x80800000 // premul 50% red
     src_pix[2] = 0xff00ff00 // opaque green
     blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000080) // opaque dark blue
     local cpp: blt.BlitCopyOp = { sx = 0, sy = 0, dx = 0, dy = 0, w = 3, h = 1 }
-    blt.blit_copy_premul(&dst_s, &src_s, &cpp)
+    blt.copy_premul(&dst_s, &src_s, &cpp)
     if dst_pix[0] ~= 0xff000080 then return 15 end // skipped a==0
     if dst_pix[1] ~= 0xff800040 then return 16 end // 0x80 + mul255(0x80, 127)=0x40
     if dst_pix[2] ~= 0xff00ff00 then return 17 end // opaque overwrite
 
-    // 5. blit_scaled_nearest: 2->3 midpoint test (exact rational DDA selects texel 1 at i=1, NOT 0!)
+    // 5. scale_nearest: 2->3 midpoint test (exact rational DDA selects texel 1 at i=1, NOT 0!)
     src_pix[0] = 0xffaa0000
     src_pix[1] = 0xff00bb00
     blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000000)
     local sn: blt.BlitScaleOp = { sx = 0, sy = 0, sw = 2, sh = 1, dx = 0, dy = 0, dw = 3, dh = 1 }
-    blt.blit_scaled_nearest(&dst_s, &src_s, &sn)
+    blt.scale_nearest(&dst_s, &src_s, &sn)
     if dst_pix[0] ~= 0xffaa0000 then return 18 end
     if dst_pix[1] ~= 0xff00bb00 then return 19 end // exact midpoint!
     if dst_pix[2] ~= 0xff00bb00 then return 20 end
 
-    // 6. blit_scaled_bilinear_premul: 4-way tiled damage repaint == full repaint bit-for-bit + RGB <= A invariant!
+    // 6. scale_bilinear: 4-way tiled damage repaint == full repaint bit-for-bit + RGB <= A invariant!
     for y in 0 ..< 8 do
         for x in 0 ..< 8 do
             local al: u32 = 40 + ((x + y) as u32) * 14
@@ -1177,18 +1177,18 @@ export function run_blit71(): u64
     blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff203040)
     blt.fill_rect(&tile_s, 0, 0, 16, 16, 0xff203040)
     local sb: blt.BlitScaleOp = { sx = 1, sy = 1, sw = 6, sh = 6, dx = 1, dy = 1, dw = 13, dh = 11 }
-    blt.blit_scaled_bilinear_premul(&dst_s, &src_s, &sb)
+    blt.scale_bilinear(&dst_s, &src_s, &sb)
 
     // Render identical op in 4 quadrants via clip rects
-    blt.blit_set_clip(&tile_s, 0, 0, 7, 6)
-    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
-    blt.blit_set_clip(&tile_s, 7, 0, 16, 6)
-    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
-    blt.blit_set_clip(&tile_s, 0, 6, 7, 16)
-    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
-    blt.blit_set_clip(&tile_s, 7, 6, 16, 16)
-    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
-    blt.blit_set_clip(&tile_s, 0, 0, 16, 16)
+    blt.set_clip(&tile_s, 0, 0, 7, 6)
+    blt.scale_bilinear(&tile_s, &src_s, &sb)
+    blt.set_clip(&tile_s, 7, 0, 16, 6)
+    blt.scale_bilinear(&tile_s, &src_s, &sb)
+    blt.set_clip(&tile_s, 0, 6, 7, 16)
+    blt.scale_bilinear(&tile_s, &src_s, &sb)
+    blt.set_clip(&tile_s, 7, 6, 16, 16)
+    blt.scale_bilinear(&tile_s, &src_s, &sb)
+    blt.set_clip(&tile_s, 0, 0, 16, 16)
 
     for i in 0 ..< 256 do
         if dst_pix[i] ~= dst_tiled[i] then return 21 end
@@ -1201,11 +1201,11 @@ export function run_blit71(): u64
         if pr > pa or pg > pa or pb > pa then return 22 end
     end
 
-    // 7. blit_rounded_clip (opaque mode): corners clipped, interior copied, corner AA smooth
+    // 7. copy_rounded (opaque mode): corners clipped, interior copied, corner AA smooth
     blt.fill_rect(&src_s, 0, 0, 8, 8, 0xffffffff)
     blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000000)
-    local rop: blt.BlitRoundOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8, radius_px = 3, mode = blt.BLIT_MODE_OPAQUE }
-    blt.blit_rounded_clip(&dst_s, &src_s, &rop)
+    local rop: blt.BlitRoundOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8, radius_px = 3, mode = blt.MODE_OPAQUE }
+    blt.copy_rounded(&dst_s, &src_s, &rop)
     // Extreme corner (2,2) must be untouched black (outside r=3 circle)
     if dst_pix[2 * 16 + 2] ~= 0xff000000 then return 23 end
     // Interior pixels (5,5) and (3,3) (dist=34 <= 40) must be full white

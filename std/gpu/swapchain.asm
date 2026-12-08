@@ -308,7 +308,7 @@ swap_rebind:
         mov esi, r14d
         mov edx, [rbx + GpuSwapchain.win_w]
         mov rcx, [rsp + frame.title]
-        call f57.font5x7_draw_titlebar
+        call f57.draw_titlebar
         sfence
 
     .chk_wl:

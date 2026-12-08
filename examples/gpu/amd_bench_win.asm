@@ -1039,7 +1039,7 @@ draw_hud_bar:
         or ecx, r15d
         mov r8d, HUD_BG
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         mov rdi, rbx
         mov esi, r12d
@@ -1048,7 +1048,7 @@ draw_hud_bar:
         or ecx, r15d
         mov r8d, HUD_ROW2
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         // Top 1px highlight (y=0), Row divider (y=31), Bottom divider (y=63)
         mov rdi, rbx
@@ -1058,7 +1058,7 @@ draw_hud_bar:
         or ecx, r15d
         mov r8d, HUD_TOP
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         mov rdi, rbx
         mov esi, r12d
@@ -1067,7 +1067,7 @@ draw_hud_bar:
         or ecx, r15d
         mov r8d, HUD_DIV
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         mov rdi, rbx
         mov esi, r12d
@@ -1076,7 +1076,7 @@ draw_hud_bar:
         or ecx, r15d
         mov r8d, HUD_DIV
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         // 2. Accent dots (cyan + gold) at y=11..19
         mov rdi, rbx
@@ -1085,7 +1085,7 @@ draw_hud_bar:
         mov ecx, (8 << 16) | 8
         mov r8d, COL_CYAN
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         mov rdi, rbx
         mov esi, r12d
@@ -1093,7 +1093,7 @@ draw_hud_bar:
         mov ecx, (8 << 16) | 8
         mov r8d, COL_GOLD
         mov r9d, r15d
-        call f57.font5x7_fill_rect
+        call f57.fill_rect
 
         // 3. Row 1 Title: "KYOGRE RDNA2 BENCH" (2x)
         mov rdi, rbx
@@ -1101,8 +1101,8 @@ draw_hud_bar:
         mov edx, 42
         mov ecx, 9
         lea r8, [rel s_hud_title]
-        mov r9, f57.FONT5X7_SCALE_2X | COL_WHITE
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_2X | COL_WHITE
+        call f57.draw_string
         lea r14d, [eax + 18]
 
         // Badge: OBJS:<N>
@@ -1115,15 +1115,15 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 12
         lea r8, [rel s_hud_objs]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
         mov ecx, 9
         mov r8d, [rel g_num_objects]
-        mov r9, f57.FONT5X7_SCALE_2X | COL_GOLD
-        call f57.font5x7_draw_u64
+        mov r9, f57.SCALE_2X | COL_GOLD
+        call f57.draw_u64
         lea r14d, [eax + 16]
 
         // Badge: MESH:<MIX|TORUS|SPHERE|CRYSTAL|CUBE>
@@ -1136,8 +1136,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 12
         lea r8, [rel s_hud_mesh]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov r13d, eax
         mov ecx, [rel g_mesh_mode]
         lea r8, [rel s_mesh_mix]
@@ -1164,8 +1164,8 @@ draw_hud_bar:
         mov esi, r12d
         mov edx, r13d
         mov ecx, 9
-        mov r9, f57.FONT5X7_SCALE_2X | COL_CYAN
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_2X | COL_CYAN
+        call f57.draw_string
         lea r14d, [eax + 16]
 
         // Badge: ASYNC-CS ON/OFF
@@ -1178,21 +1178,21 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 12
         lea r8, [rel s_hud_cs]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov r13d, eax
         lea r8, [rel s_off]
-        mov r9, f57.FONT5X7_SCALE_2X | COL_MUTED
+        mov r9, f57.SCALE_2X | COL_MUTED
         cmp dword [rel g_async_cs], 0
         je .cs_draw
         lea r8, [rel s_on]
-        mov r9, f57.FONT5X7_SCALE_2X | COL_GREEN
+        mov r9, f57.SCALE_2X | COL_GREEN
     .cs_draw:
         mov rdi, rbx
         mov esi, r12d
         mov edx, r13d
         mov ecx, 9
-        call f57.font5x7_draw_str
+        call f57.draw_string
         lea r14d, [eax + 16]
 
         // Badge: VIEW: 1VP / 3VP (multi-region split-viewport!)
@@ -1201,17 +1201,17 @@ draw_hud_bar:
         cmp r14d, eax
         jae .draw_close
         lea r8, [rel s_vp1]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
+        mov r9, f57.SCALE_1X | COL_MUTED
         cmp dword [rel g_multi_vp], 0
         je .vp_draw
         lea r8, [rel s_vp3]
-        mov r9, f57.FONT5X7_SCALE_2X | COL_PINK
+        mov r9, f57.SCALE_2X | COL_PINK
     .vp_draw:
         mov rdi, rbx
         mov esi, r12d
         mov edx, r14d
         mov ecx, 9
-        call f57.font5x7_draw_str
+        call f57.draw_string
         lea r14d, [eax + 14]
 
         // Badge: DMABUF or SHM
@@ -1220,30 +1220,30 @@ draw_hud_bar:
         cmp r14d, eax
         jae .draw_close
         lea r8, [rel s_shm]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_ORANGE
+        mov r9, f57.SCALE_1X | COL_ORANGE
         cmp dword [rel g_use_dmabuf], 0
         je .db_draw
         lea r8, [rel s_dmabuf]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_GREEN
+        mov r9, f57.SCALE_1X | COL_GREEN
     .db_draw:
         mov rdi, rbx
         mov esi, r12d
         mov edx, r14d
         mov ecx, 12
-        call f57.font5x7_draw_str
+        call f57.draw_string
 
     .draw_close:
         // Consistent stdlib crimson [X] close button matching lwin.win_handle_chrome!
         mov rdi, rbx
         mov esi, r12d
         mov edx, r15d
-        call f57.font5x7_draw_close_btn
+        call f57.draw_close_button
 
         // 4. Row 2 Live Telemetry Strip (y=36, bold 2x values on wide windows >= 1000px!)
-        mov r13, f57.FONT5X7_SCALE_1X
+        mov r13, f57.SCALE_1X
         cmp r15d, 1000
         jb .sc2_ok
-        mov r13, f57.FONT5X7_SCALE_2X
+        mov r13, f57.SCALE_2X
     .sc2_ok:
         mov r14d, 14
 
@@ -1253,8 +1253,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 39
         lea r8, [rel s_m_fps]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
@@ -1262,7 +1262,7 @@ draw_hud_bar:
         mov r8, [rel g_hud_fps_d10]
         mov r9d, COL_GREEN
         or r9, r13
-        call f57.font5x7_draw_fixed1
+        call f57.draw_fixed1
         lea r14d, [eax + 14]
 
         // MTRI/S:<tenths>
@@ -1271,8 +1271,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 39
         lea r8, [rel s_m_mtri]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
@@ -1280,7 +1280,7 @@ draw_hud_bar:
         mov r8, [rel g_hud_mtri_d10]
         mov r9d, COL_CYAN
         or r9, r13
-        call f57.font5x7_draw_fixed1
+        call f57.draw_fixed1
         lea r14d, [eax + 14]
 
         // KDRAW/S:<u64>
@@ -1289,8 +1289,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 39
         lea r8, [rel s_m_kdrw]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
@@ -1298,7 +1298,7 @@ draw_hud_bar:
         mov r8, [rel g_hud_kdraws]
         mov r9d, COL_GOLD
         or r9, r13
-        call f57.font5x7_draw_u64
+        call f57.draw_u64
         lea r14d, [eax + 14]
 
         // GPU:<pct>%
@@ -1307,8 +1307,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 39
         lea r8, [rel s_m_gpu]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
@@ -1316,14 +1316,14 @@ draw_hud_bar:
         mov r8, [rel g_hud_gpu_pct]
         mov r9d, COL_PINK
         or r9, r13
-        call f57.font5x7_draw_u64
+        call f57.draw_u64
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
         mov ecx, 39
         lea r8, [rel s_pct]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_PINK
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_PINK
+        call f57.draw_string
         lea r14d, [eax + 14]
 
         // CPU:<ns>NS/D
@@ -1332,8 +1332,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 39
         lea r8, [rel s_m_cpu]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
@@ -1341,14 +1341,14 @@ draw_hud_bar:
         mov r8, [rel g_hud_ns_draw]
         mov r9d, COL_ORANGE
         or r9, r13
-        call f57.font5x7_draw_u64
+        call f57.draw_u64
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
         mov ecx, 39
         lea r8, [rel s_nsd]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_ORANGE
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_ORANGE
+        call f57.draw_string
         lea r14d, [eax + 14]
 
         // VRAM:<tenths>GB/S
@@ -1357,8 +1357,8 @@ draw_hud_bar:
         mov edx, r14d
         mov ecx, 39
         lea r8, [rel s_m_vram]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
@@ -1366,14 +1366,14 @@ draw_hud_bar:
         mov r8, [rel g_vram_bw_d10]
         mov r9d, COL_CYAN
         or r9, r13
-        call f57.font5x7_draw_fixed1
+        call f57.draw_fixed1
         mov rdi, rbx
         mov esi, r12d
         mov edx, eax
         mov ecx, 39
         lea r8, [rel s_gbs]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_CYAN
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_CYAN
+        call f57.draw_string
 
         // 5. Key hint micro-strip on Row 2 bottom (y=53, 1x subtle text)
         mov rdi, rbx
@@ -1381,8 +1381,8 @@ draw_hud_bar:
         mov edx, 14
         mov ecx, 53
         lea r8, [rel s_hints]
-        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
-        call f57.font5x7_draw_str
+        mov r9, f57.SCALE_1X | COL_MUTED
+        call f57.draw_string
     end
     ret
 
@@ -2335,7 +2335,7 @@ _start:
     mov r8d, 18
     movss xmm0, [rel f_ht_R]
     movss xmm1, [rel f_ht_r]
-    call mesh.mesh_gen_torus_pnuv
+    call mesh.generate_torus
     mov [rel g_mesh_icnt + 0], edx
     add r15d, eax
     shl rax, 5
@@ -2353,7 +2353,7 @@ _start:
     mov r8d, 10
     movss xmm0, [rel f_ot_R]
     movss xmm1, [rel f_ot_r]
-    call mesh.mesh_gen_torus_pnuv
+    call mesh.generate_torus
     mov [rel g_mesh_icnt + 4], edx
     add r15d, eax
     shl rax, 5
@@ -2370,7 +2370,7 @@ _start:
     mov ecx, 16
     mov r8d, 10
     movss xmm0, [rel f_sph_r]
-    call mesh.mesh_gen_sphere_pnuv
+    call mesh.generate_sphere
     mov [rel g_mesh_icnt + 8], edx
     add r15d, eax
     shl rax, 5
@@ -2387,7 +2387,7 @@ _start:
     mov ecx, 6
     movss xmm0, [rel f_cry_r]
     movss xmm1, [rel f_cry_hh]
-    call mesh.mesh_gen_crystal_pnuv
+    call mesh.generate_crystal
     mov [rel g_mesh_icnt + 12], edx
     add r15d, eax
     shl rax, 5
@@ -2402,7 +2402,7 @@ _start:
     mov rsi, r13
     mov edx, r15d
     movss xmm0, [rel f_cube_h]
-    call mesh.mesh_gen_cube_pnuv
+    call mesh.generate_cube
     mov [rel g_mesh_icnt + 16], edx
 
     // 7. Generate Procedural Brushed Metallic Albedo Texture + T#/S# Descriptor

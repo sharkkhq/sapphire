@@ -356,7 +356,7 @@ _start:
         mov x3, x20
         movz x4, 0x0001, lsl 16
         add x5, sp, frame.pscr
-        bl png.png_encode
+        bl png.encode
         cmp x1, 1
         b.ne .resp_404
         mov x26, x0                     // PNG length

@@ -2,7 +2,7 @@
 // ZERO Vulkan, ZERO OpenGL, ZERO D3D12, ZERO Mesa, ZERO libc!
 // 100% pure self-hosted Kyogre AArch64 assembly:
 //   1. Generates a 64x64 architectural tile RGBA8 texture via `std/gfx/image.asm`, compresses it
-//      losslessly to QOI (`img_encode_qoi`), and decodes it (`img_decode_qoi`) into Adreno GPU VRAM.
+//      losslessly to QOI (`encode_qoi`), and decodes it (`decode_qoi`) into Adreno GPU VRAM.
 //   2. Declares a portable `shader vertex` + textured PBR `shader fragment` compiled AT ASSEMBLY TIME
 //      to BOTH bare-metal `adreno_a7xx` (Cat5 `sam.f32`) AND Khronos `spirv10` (`OpImageSampleImplicitLod`)!
 //   3. Drives Adreno A7xx hardware 3D rasterization + 8-varying VPC + TPL1 hardware bilinear texture
@@ -316,7 +316,7 @@ _start:
     add x0, x19, WS_RAW_TEX
     mov x1, TEX_W
     mov x2, TEX_H
-    bl img.img_gen_pbr_tile
+    bl img.generate_pbr_tile
     cbz x0, .err_img
 
     add x0, x19, WS_RAW_TEX
@@ -324,7 +324,7 @@ _start:
     mov x2, TEX_H
     add x3, x19, WS_QOI_BUF
     mov x4, 32768
-    bl img.img_encode_qoi
+    bl img.encode_qoi
     cbz x0, .err_img
     mov x27, x0                         // qoi_bytes
 
@@ -419,7 +419,7 @@ _start:
     ldr x2, [x19, WS_B_TEX + gt.GpuBuffer.cpu_va]
     mov x3, 16384
     add x4, x19, WS_IMGINFO
-    bl img.img_decode_qoi
+    bl img.decode_qoi
     cbz x0, .err_img
 
     add x0, x19, WS_RAW_TEX

@@ -6,7 +6,7 @@ if_arch aarch64
 
 import "vulkan.asm" as vk
 
-contract vk_find_mem_type
+contract find_memory_type
     inputs x0, x1, x2
     outputs x0
     clobbers x3, x4, x5, x6, x7, flags
@@ -14,14 +14,14 @@ contract vk_find_mem_type
     stack_net 0
 end
 
-contract vk_fill_img_barrier
+contract fill_image_barrier
     inputs x0, x1, x2, x3, x4, x5, x6
     clobbers x7
     stack_max 0
     stack_net 0
 end
 
-contract vk_fill_buf_img_copy
+contract fill_buffer_image_copy
     inputs x0, x1, x2
     clobbers x3
     stack_max 0
@@ -30,10 +30,10 @@ end
 
 region text, align=16
 
-// vk_find_mem_type(x0 = VkPhysicalDeviceMemoryProperties*, w1 = type_bits, w2 = req_flags)
+// find_memory_type(x0 = VkPhysicalDeviceMemoryProperties*, w1 = type_bits, w2 = req_flags)
 //   -> w0 = matching memoryTypeIndex, or -1 (0xFFFFFFFF) if none
 align 4
-vk_find_mem_type:
+find_memory_type:
     ldr w3, [x0, 0]             // memoryTypeCount
     add x4, x0, 4               // &memoryTypes[0] (8 bytes each: { propertyFlags, heapIndex })
     mov w5, 0                   // i = 0
@@ -59,10 +59,10 @@ vk_find_mem_type:
     mov w0, -1
     ret
 
-// vk_fill_img_barrier(x0 = VkImageMemoryBarrier*, x1 = image, w2 = aspect_mask,
+// fill_image_barrier(x0 = VkImageMemoryBarrier*, x1 = image, w2 = aspect_mask,
 //                     w3 = old_layout, w4 = new_layout, w5 = src_access, w6 = dst_access)
 align 4
-vk_fill_img_barrier:
+fill_image_barrier:
     mov w7, vk.VK_STYPE_IMAGE_MEMORY_BARRIER
     str w7, [x0, vk.VkImageMemoryBarrier.s_type]
     str wzr, [x0, vk.VkImageMemoryBarrier._pad0]
@@ -84,9 +84,9 @@ vk_fill_img_barrier:
     str wzr, [x0, vk.VkImageMemoryBarrier._pad1]
     ret
 
-// vk_fill_buf_img_copy(x0 = VkBufferImageCopy*, w1 = width, w2 = height)
+// fill_buffer_image_copy(x0 = VkBufferImageCopy*, w1 = width, w2 = height)
 align 4
-vk_fill_buf_img_copy:
+fill_buffer_image_copy:
     str xzr, [x0, vk.VkBufferImageCopy.buf_offset]
     str wzr, [x0, vk.VkBufferImageCopy.buf_row_len]
     str wzr, [x0, vk.VkBufferImageCopy.buf_img_h]

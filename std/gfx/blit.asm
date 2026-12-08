@@ -54,8 +54,8 @@ assert BlitMaskView.w      == 12
 assert BlitMaskView.h      == 14
 
 // Rounded-clip source blending modes
-BLIT_MODE_OPAQUE = 0
-BLIT_MODE_PREMUL = 1
+MODE_OPAQUE = 0
+MODE_PREMUL = 1
 
 // Surface-to-surface 1:1 copy descriptor (24 bytes, align 4)
 struct BlitCopyOp, layout=c
@@ -124,8 +124,8 @@ assert BlitRoundOp.mode      == 28
 
 // ---- Routine Contracts ----
 
-// hydro: function blit_surface_init(surf: *BlitSurface, pixels: *u32, width: u32, height: u32, stride_px: u32): i64
-contract blit_surface_init
+// hydro: function surface_init(surf: *BlitSurface, pixels: *u32, width: u32, height: u32, stride_px: u32): i64
+contract surface_init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
@@ -133,8 +133,8 @@ contract blit_surface_init
     stack_net 0
 end
 
-// hydro: function blit_set_clip(surf: *BlitSurface, x0: i32, y0: i32, x1: i32, y1: i32)
-contract blit_set_clip
+// hydro: function set_clip(surf: *BlitSurface, x0: i32, y0: i32, x1: i32, y1: i32)
+contract set_clip
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -187,8 +187,8 @@ contract blend_color_rect
     stack_net 0
 end
 
-// hydro: function blit_alpha_mask_strided(surf: *BlitSurface, dx: i32, dy: i32, view: *const BlitMaskView, premul_argb: u32, gamma_lut: *const u8)
-contract blit_alpha_mask_strided
+// hydro: function alpha_mask_strided(surf: *BlitSurface, dx: i32, dy: i32, view: *const BlitMaskView, premul_argb: u32, gamma_lut: *const u8)
+contract alpha_mask_strided
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
@@ -196,8 +196,8 @@ contract blit_alpha_mask_strided
     stack_net 0
 end
 
-// hydro: function blit_alpha_mask(surf: *BlitSurface, dx: i32, dy: i32, cov: *const u8, dims_wh: u32, premul_argb: u32)
-contract blit_alpha_mask
+// hydro: function alpha_mask(surf: *BlitSurface, dx: i32, dy: i32, cov: *const u8, dims_wh: u32, premul_argb: u32)
+contract alpha_mask
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
@@ -205,8 +205,8 @@ contract blit_alpha_mask
     stack_net 0
 end
 
-// hydro: function blit_alpha_mask_gamma(surf: *BlitSurface, dx: i32, dy: i32, cov: *const u8, dims_wh: u32, premul_argb: u32)
-contract blit_alpha_mask_gamma
+// hydro: function alpha_mask_gamma(surf: *BlitSurface, dx: i32, dy: i32, cov: *const u8, dims_wh: u32, premul_argb: u32)
+contract alpha_mask_gamma
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
@@ -304,9 +304,9 @@ contract _blit_rel_lum_10k
     stack_net 0
 end
 
-// hydro: function blit_surface_validate(surf: *const BlitSurface, avail_bytes: u64): i64
+// hydro: function surface_validate(surf: *const BlitSurface, avail_bytes: u64): i64
 // Overflow-checked surface/stride/address validation (avail_bytes == 0 skips backing-length cap). Returns 0 ok, -1 err.
-contract blit_surface_validate
+contract surface_validate
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
@@ -341,8 +341,8 @@ contract premul_buffer
     stack_net 0
 end
 
-// hydro: function blit_copy_opaque(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitCopyOp)
-contract blit_copy_opaque
+// hydro: function copy_opaque(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitCopyOp)
+contract copy_opaque
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -350,8 +350,8 @@ contract blit_copy_opaque
     stack_net 0
 end
 
-// hydro: function blit_copy_premul(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitCopyOp)
-contract blit_copy_premul
+// hydro: function copy_premul(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitCopyOp)
+contract copy_premul
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -359,8 +359,8 @@ contract blit_copy_premul
     stack_net 0
 end
 
-// hydro: function blit_scaled_nearest(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitScaleOp)
-contract blit_scaled_nearest
+// hydro: function scale_nearest(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitScaleOp)
+contract scale_nearest
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -368,8 +368,8 @@ contract blit_scaled_nearest
     stack_net 0
 end
 
-// hydro: function blit_scaled_bilinear_premul(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitScaleOp)
-contract blit_scaled_bilinear_premul
+// hydro: function scale_bilinear(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitScaleOp)
+contract scale_bilinear
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -377,8 +377,8 @@ contract blit_scaled_bilinear_premul
     stack_net 0
 end
 
-// hydro: function blit_rounded_clip(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitRoundOp)
-contract blit_rounded_clip
+// hydro: function copy_rounded(dst: *BlitSurface, src: *const BlitSurface, op: *const BlitRoundOp)
+contract copy_rounded
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -401,8 +401,8 @@ end
 
 region text, align=16
 
-// blit_surface_init(arg0=surf, arg1=pixels, arg2=w, arg3=h, arg4=stride_px) -> ret0=0 ok / -1 err
-blit_surface_init:
+// surface_init(arg0=surf, arg1=pixels, arg2=w, arg3=h, arg4=stride_px) -> ret0=0 ok / -1 err
+surface_init:
     do
         let surf @ abi.arg0, pix @ abi.arg1, w @ abi.arg2, h @ abi.arg3, str @ abi.arg4
         let res @ abi.ret0
@@ -445,8 +445,8 @@ blit_surface_init:
         ret
     end
 
-// blit_set_clip(arg0=surf, arg1=x0:i32, arg2=y0:i32, arg3=x1:i32, arg4=y1:i32)
-blit_set_clip:
+// set_clip(arg0=surf, arg1=x0:i32, arg2=y0:i32, arg3=x1:i32, arg4=y1:i32)
+set_clip:
     do
         let surf @ abi.arg0, lx0 @ abi.arg1, ly0 @ abi.arg2, lx1 @ abi.arg3, ly1 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -951,9 +951,9 @@ blend_color_rect:
         ret
     end
 
-// blit_alpha_mask_strided(arg0=surf, arg1=dx:i32, arg2=dy:i32, arg3=view, arg4=premul_argb:u32, arg5=gamma_lut_or_0)
+// alpha_mask_strided(arg0=surf, arg1=dx:i32, arg2=dy:i32, arg3=view, arg4=premul_argb:u32, arg5=gamma_lut_or_0)
 // Composites an 8-bit strided coverage mask tinted with premul_argb onto surf using Porter-Duff src-over.
-blit_alpha_mask_strided:
+alpha_mask_strided:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -1104,9 +1104,9 @@ blit_alpha_mask_strided:
         ret
     end
 
-// blit_alpha_mask(arg0=surf, arg1=dx:i32, arg2=dy:i32, arg3=cov, arg4=dims_wh:u32, arg5=premul_argb:u32)
-// Tight-mask linear blitter pairing directly with std/gfx/icon.asm:icon_get (dims_wh = (h << 16) | w).
-blit_alpha_mask:
+// alpha_mask(arg0=surf, arg1=dx:i32, arg2=dy:i32, arg3=cov, arg4=dims_wh:u32, arg5=premul_argb:u32)
+// Tight-mask linear blitter pairing directly with std/gfx/icon.asm:get (dims_wh = (h << 16) | w).
+alpha_mask:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1132,14 +1132,14 @@ blit_alpha_mask:
             addr_stack @a3, frame.view
             a4 = a5
             a5 = 0                      // linear (no gamma LUT)
-            invoke blit_alpha_mask_strided
+            invoke alpha_mask_strided
         end
         ret
     end
 
-// blit_alpha_mask_gamma(arg0=surf, arg1=dx:i32, arg2=dy:i32, arg3=cov, arg4=dims_wh:u32, arg5=premul_argb:u32)
+// alpha_mask_gamma(arg0=surf, arg1=dx:i32, arg2=dy:i32, arg3=cov, arg4=dims_wh:u32, arg5=premul_argb:u32)
 // Tight-mask gamma-remapped blitter (pow(x/255, 1/1.8) LUT) for crisp anti-aliased text & icons.
-blit_alpha_mask_gamma:
+alpha_mask_gamma:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1165,7 +1165,7 @@ blit_alpha_mask_gamma:
             addr_stack @a3, frame.view
             a4 = a5
             addr.near @a5, _blit_gamma_lut
-            invoke blit_alpha_mask_strided
+            invoke alpha_mask_strided
         end
         ret
     end
@@ -2043,8 +2043,8 @@ _blit_isqrt64_round:
         ret
     end
 
-// blit_surface_validate(arg0=surf:*const BlitSurface, arg1=avail_bytes:u64) -> ret0=0 ok / -1 err
-blit_surface_validate:
+// surface_validate(arg0=surf:*const BlitSurface, arg1=avail_bytes:u64) -> ret0=0 ok / -1 err
+surface_validate:
     do
         let surf @ abi.arg0, avail @ abi.arg1
         let w @ abi.arg2, h @ abi.arg3, str @ abi.arg4
@@ -2257,9 +2257,9 @@ premul_buffer:
         ret
     end
 
-// blit_copy_opaque(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitCopyOp)
+// copy_opaque(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitCopyOp)
 // Clipped 1:1 opaque surface copy; handles overlapping self-copy/scrolling safely when strides match.
-blit_copy_opaque:
+copy_opaque:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let t0 @ abi.t0, t1 @ abi.t1
@@ -2500,9 +2500,9 @@ blit_copy_opaque:
         ret
     end
 
-// blit_copy_premul(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitCopyOp)
+// copy_premul(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitCopyOp)
 // Clipped 1:1 premultiplied ARGB8888 source-over blend; safe descending order on overlapping scroll.
-blit_copy_premul:
+copy_premul:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let res @ abi.ret0
@@ -2762,10 +2762,10 @@ blit_copy_premul:
         ret
     end
 
-// blit_scaled_nearest(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitScaleOp)
+// scale_nearest(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitScaleOp)
 // Exact rational pixel-center nearest-neighbor scaled blit (tile-invariant, zero per-pixel division!).
 // Source rect [sx, sx+sw) x [sy, sy+sh) must lie wholly within src surface bounds.
-blit_scaled_nearest:
+scale_nearest:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -3056,10 +3056,10 @@ blit_scaled_nearest:
         ret
     end
 
-// blit_scaled_bilinear_premul(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitScaleOp)
+// scale_bilinear(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitScaleOp)
 // Exact rational Q16 center-mapped bilinear premultiplied ARGB8888 scaled source-over blitter.
 // Single final rounding with 0..256 weights preserves constant colors bit-exact and premul invariant RGB <= A.
-blit_scaled_bilinear_premul:
+scale_bilinear:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -3618,10 +3618,10 @@ blit_scaled_bilinear_premul:
         ret
     end
 
-// blit_rounded_clip(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitRoundOp)
+// copy_rounded(arg0=dst:*BlitSurface, arg1=src:*const BlitSurface, arg2=op:*const BlitRoundOp)
 // Clipped surface-to-surface blit with AA rounded-corner mask anchored to unclipped destination rect.
 // Interior rows and middle spans stay on fast row copy/premul paths; only r x r corner pixels evaluate SDF AA.
-blit_rounded_clip:
+copy_rounded:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -3685,10 +3685,10 @@ blit_rounded_clip:
                 t0:32 = mem32[a2 + BlitRoundOp.h]
                 mem32[a3 + BlitCopyOp.h] = t0:32
                 a2 := a3
-                if mode == BLIT_MODE_OPAQUE then
-                    invoke blit_copy_opaque
+                if mode == MODE_OPAQUE then
+                    invoke copy_opaque
                 else
-                    invoke blit_copy_premul
+                    invoke copy_premul
                 end
                 goto .ret
             end
@@ -3854,7 +3854,7 @@ blit_rounded_clip:
                     // Fast full-row interior span [ox0, ox1)
                     ox = mem64[stack + frame.ox0]
                     t1 = mem64[stack + frame.ox1]
-                    if mode == BLIT_MODE_OPAQUE then
+                    if mode == MODE_OPAQUE then
                         while ox <s t1 do
                             t0 := ox
                             t0 <<= 2
@@ -3949,7 +3949,7 @@ blit_rounded_clip:
                 t0 := ox
                 t0 <<= 2
                 a0:32 = mem32[srow + t0]
-                if mode == BLIT_MODE_OPAQUE then
+                if mode == MODE_OPAQUE then
                     if t1 == 255 then
                         mem32[drow + t0] = a0:32
                         goto .lc_next
@@ -3993,7 +3993,7 @@ blit_rounded_clip:
                 t1 := t0
             end
             mem64[stack + frame.mid_hi] = t1
-            if mode == BLIT_MODE_OPAQUE then
+            if mode == MODE_OPAQUE then
                 while ox <s t1 do
                     t0 := ox
                     t0 <<= 2
@@ -4063,7 +4063,7 @@ blit_rounded_clip:
                 t0 := ox
                 t0 <<= 2
                 a0:32 = mem32[srow + t0]
-                if mode == BLIT_MODE_OPAQUE then
+                if mode == MODE_OPAQUE then
                     if t1 == 255 then
                         mem32[drow + t0] = a0:32
                         goto .rc_next

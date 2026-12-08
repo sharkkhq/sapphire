@@ -34,7 +34,7 @@ if_arch aarch64
 
 import "math3d.asm" as m3d
 
-contract mesh_gen_torus
+contract generate_torus_pnc
     inputs x0, x1, x2, x3, v0, v1
     outputs x0, x1
     clobbers x2..x15, x30, v0..v7, v16..v23, flags
@@ -50,7 +50,7 @@ contract mesh_sin_f32
     stack_net 0
 end
 
-contract mesh_gen_torus_pnuv
+contract generate_torus
     inputs    x0, x1, x2, x3, x4, v0, v1
     outputs   x0, x1
     clobbers  x2..x15, x30, v0..v7, v16..v23, flags
@@ -58,7 +58,7 @@ contract mesh_gen_torus_pnuv
     stack_net 0
 end
 
-contract mesh_gen_sphere_pnuv
+contract generate_sphere
     inputs    x0, x1, x2, x3, x4, v0
     outputs   x0, x1
     clobbers  x2..x15, x30, v0..v7, v16..v23, flags
@@ -66,7 +66,7 @@ contract mesh_gen_sphere_pnuv
     stack_net 0
 end
 
-contract mesh_gen_crystal_pnuv
+contract generate_crystal
     inputs    x0, x1, x2, x3, v0, v1
     outputs   x0, x1
     clobbers  x2..x15, x30, v0..v7, v16..v23, flags
@@ -74,7 +74,7 @@ contract mesh_gen_crystal_pnuv
     stack_net 0
 end
 
-contract mesh_gen_cube_pnuv
+contract generate_cube
     inputs    x0, x1, x2, v0
     outputs   x0, x1
     clobbers  x2..x8, v1..v3, flags
@@ -93,12 +93,12 @@ torus_consts:
     f32 2.094395102393195       // [16] 2*pi/3  (120 deg phase)
     f32 4.188790204786391       // [20] 4*pi/3  (240 deg phase)
 
-// mesh_gen_torus(x0=verts_out, x1=indices_out, x2=major_segs, x3=minor_segs, s0=R, s1=r)
+// generate_torus_pnc(x0=verts_out, x1=indices_out, x2=major_segs, x3=minor_segs, s0=R, s1=r)
 //   -> x0 = num_verts ((major+1)*(minor+1)), x1 = num_indices (major*minor*6)
 // Smooth analytical outward normals + iridescent RGB vertex colors.
 // Counter-clockwise front-face winding (right-handed outward normals).
 align 4
-mesh_gen_torus:
+generate_torus_pnc:
     stp x29, x30, [sp, -112]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -308,10 +308,10 @@ mesh_sin_f32:
     fmul s0, s0, s2
     ret
 
-// mesh_gen_torus_pnuv(x0=VertexPNUV*, x1=u32* ib, w2=base_v, w3=M, w4=N, s0=R, s1=r)
+// generate_torus(x0=VertexPNUV*, x1=u32* ib, w2=base_v, w3=M, w4=N, s0=R, s1=r)
 //   -> x0 = (M+1)*(N+1) verts, x1 = M*N*6 u32 indices
 align 4
-mesh_gen_torus_pnuv:
+generate_torus:
     stp x29, x30, [sp, -144]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -456,10 +456,10 @@ mesh_gen_torus_pnuv:
     ldp x29, x30, [sp], 144
     ret
 
-// mesh_gen_sphere_pnuv(x0=VertexPNUV*, x1=u32* ib, w2=base_v, w3=lon_segs, w4=lat_segs, s0=radius)
+// generate_sphere(x0=VertexPNUV*, x1=u32* ib, w2=base_v, w3=lon_segs, w4=lat_segs, s0=radius)
 //   -> x0 = (lon+1)*(lat+1) verts, x1 = lon*lat*6 u32 indices
 align 4
-mesh_gen_sphere_pnuv:
+generate_sphere:
     stp x29, x30, [sp, -144]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -600,11 +600,11 @@ mesh_gen_sphere_pnuv:
     ldp x29, x30, [sp], 144
     ret
 
-// mesh_gen_crystal_pnuv(x0=VertexPNUV*, x1=u32* ib, w2=base_v, w3=sides, s0=radius, s1=half_h)
+// generate_crystal(x0=VertexPNUV*, x1=u32* ib, w2=base_v, w3=sides, s0=radius, s1=half_h)
 // Faceted double-ended crystal/bipyramid gem with crisp per-face outward normals!
 //   -> x0 = sides*6 verts, x1 = sides*6 u32 indices (2*sides triangles)
 align 4
-mesh_gen_crystal_pnuv:
+generate_crystal:
     stp x29, x30, [sp, -144]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -816,9 +816,9 @@ mesh_cube_template_a64:
     f32  1.0, -1.0,  1.0,  1.0,   0.0, -1.0,  0.0,  1.0
     f32 -1.0, -1.0,  1.0,  0.0,   0.0, -1.0,  0.0,  1.0
 
-// mesh_gen_cube_pnuv(x0=VertexPNUV*, x1=u32* ib, w2=base_v, s0=half_extent) -> x0=24, x1=36
+// generate_cube(x0=VertexPNUV*, x1=u32* ib, w2=base_v, s0=half_extent) -> x0=24, x1=36
 align 4
-mesh_gen_cube_pnuv:
+generate_cube:
     adr x3, mesh_cube_template_a64
     mov w4, 0
 .cb_v_lp:
@@ -869,7 +869,7 @@ end
 elseif_arch x86_64
 bits 64
 
-contract mesh_gen_torus
+contract generate_torus_pnc
     inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
@@ -885,7 +885,7 @@ contract mesh_sin_f32
     stack_net 0
 end
 
-contract mesh_gen_torus_pnuv
+contract generate_torus
     inputs    rdi, rsi, rdx, rcx, r8, xmm0, xmm1
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
@@ -893,7 +893,7 @@ contract mesh_gen_torus_pnuv
     stack_net 0
 end
 
-contract mesh_gen_sphere_pnuv
+contract generate_sphere
     inputs    rdi, rsi, rdx, rcx, r8, xmm0
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
@@ -901,7 +901,7 @@ contract mesh_gen_sphere_pnuv
     stack_net 0
 end
 
-contract mesh_gen_crystal_pnuv
+contract generate_crystal
     inputs    rdi, rsi, rdx, rcx, xmm0, xmm1
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm15, flags
@@ -909,7 +909,7 @@ contract mesh_gen_crystal_pnuv
     stack_net 0
 end
 
-contract mesh_gen_cube_pnuv
+contract generate_cube
     inputs    rdi, rsi, rdx, xmm0
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm3, flags
@@ -970,10 +970,10 @@ mesh_sin_f32:
     mulss xmm0, xmm2
     ret
 
-// mesh_gen_torus_pnuv(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=M, r8d=N, xmm0=R, xmm1=r)
+// generate_torus(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=M, r8d=N, xmm0=R, xmm1=r)
 //   -> rax = (M+1)*(N+1) verts, rdx = M*N*6 u32 indices
 align 16
-mesh_gen_torus_pnuv:
+generate_torus:
     frame save rbx, r12, r13, r14, r15, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32), align 16
         mov rbx, rdi                // vb cursor
         mov r12, rsi                // ib cursor
@@ -1112,10 +1112,10 @@ mesh_gen_torus_pnuv:
     end
     ret
 
-// mesh_gen_sphere_pnuv(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=lon_segs, r8d=lat_segs, xmm0=radius)
+// generate_sphere(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=lon_segs, r8d=lat_segs, xmm0=radius)
 //   -> rax = (lon+1)*(lat+1) verts, rdx = lon*lat*6 u32 indices
 align 16
-mesh_gen_sphere_pnuv:
+generate_sphere:
     frame save rbx, r12, r13, r14, r15, locals(rad: f32, dlon: f32, dlat: f32, slon: f32, clon: f32, slat: f32, clat: f32, base_v: u32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1249,11 +1249,11 @@ mesh_gen_sphere_pnuv:
     end
     ret
 
-// mesh_gen_crystal_pnuv(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=sides, xmm0=radius, xmm1=half_h)
+// generate_crystal(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, ecx=sides, xmm0=radius, xmm1=half_h)
 // Faceted double-ended crystal/bipyramid gem with crisp per-face outward normals!
 //   -> rax = sides*6 verts, rdx = sides*6 u32 indices (2*sides triangles)
 align 16
-mesh_gen_crystal_pnuv:
+generate_crystal:
     frame save rbx, r12, r13, r14, r15, locals(rad: f32, hh: f32, dth: f32, s0: f32, c0: f32, s1: f32, c1: f32, ny_mag: f32, nr_mag: f32, base_v: u32, cur_i: u32, pad0: u32), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -1465,9 +1465,9 @@ mesh_cube_template:
     f32  1.0, -1.0,  1.0,  1.0,   0.0, -1.0,  0.0,  1.0
     f32 -1.0, -1.0,  1.0,  0.0,   0.0, -1.0,  0.0,  1.0
 
-// mesh_gen_cube_pnuv(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, xmm0=half_extent) -> rax=24, rdx=36
+// generate_cube(rdi=VertexPNUV*, rsi=u32* ib, edx=base_v, xmm0=half_extent) -> rax=24, rdx=36
 align 16
-mesh_gen_cube_pnuv:
+generate_cube:
     lea r8, [rel mesh_cube_template]
     xor ecx, ecx
 .v_lp:
@@ -1517,11 +1517,11 @@ mesh_gen_cube_pnuv:
     mov edx, 36
     ret
 
-// mesh_gen_torus(rdi=VertexPNC*, rsi=u16* indices_out, rdx=major_segs, rcx=minor_segs, xmm0=R, xmm1=r)
+// generate_torus_pnc(rdi=VertexPNC*, rsi=u16* indices_out, rdx=major_segs, rcx=minor_segs, xmm0=R, xmm1=r)
 //   -> rax = num_verts ((major+1)*(minor+1)), rdx = num_indices (major*minor*6)
 // Smooth analytical outward normals + iridescent RGB vertex colors (matches AArch64 1:1).
 align 16
-mesh_gen_torus:
+generate_torus_pnc:
     frame save rbx, r12, r13, r14, r15, locals(R: f32, r: f32, du: f32, dv: f32, su: f32, cu: f32, sv: f32, cv: f32, cur_i: u32, cur_j: u32, pad0: u32, pad1: u32), align 16
         mov rbx, rdi                // verts_out cursor
         mov r12, rsi                // indices_out cursor

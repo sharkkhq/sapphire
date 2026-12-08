@@ -153,7 +153,7 @@ if_arch aarch64
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract gltf_parse_tex_index
+contract parse_tex_index
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x7, x9..x12, flags
@@ -161,7 +161,7 @@ contract gltf_parse_tex_index
     stack_net 0
 end
 
-contract gltf_parse_buffer_views
+contract parse_buffer_views
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -169,7 +169,7 @@ contract gltf_parse_buffer_views
     stack_net 0
 end
 
-contract gltf_parse_accessors
+contract parse_accessors
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -177,7 +177,7 @@ contract gltf_parse_accessors
     stack_net 0
 end
 
-contract gltf_parse_pbr_block
+contract parse_pbr_block
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v4, flags
@@ -185,7 +185,7 @@ contract gltf_parse_pbr_block
     stack_net 0
 end
 
-contract gltf_parse_materials
+contract parse_materials
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v4, flags
@@ -193,7 +193,7 @@ contract gltf_parse_materials
     stack_net 0
 end
 
-contract gltf_parse_prim_attrs
+contract parse_prim_attrs
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -201,7 +201,7 @@ contract gltf_parse_prim_attrs
     stack_net 0
 end
 
-contract gltf_parse_meshes
+contract parse_meshes
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -209,7 +209,7 @@ contract gltf_parse_meshes
     stack_net 0
 end
 
-contract gltf_parse_nodes
+contract parse_nodes
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v4, flags
@@ -217,7 +217,7 @@ contract gltf_parse_nodes
     stack_net 0
 end
 
-contract gltf_validate_asset
+contract validate
     inputs    x0
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -225,7 +225,7 @@ contract gltf_validate_asset
     stack_net 0
 end
 
-contract gltf_parse_json
+contract parse_json
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v4, flags
@@ -233,7 +233,7 @@ contract gltf_parse_json
     stack_net 0
 end
 
-contract gltf_parse_glb
+contract parse_glb
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v4, flags
@@ -241,7 +241,7 @@ contract gltf_parse_glb
     stack_net 0
 end
 
-contract gltf_node_local_matrix
+contract node_local_matrix
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, v0..v7, v16..v22, flags
@@ -249,7 +249,7 @@ contract gltf_node_local_matrix
     stack_net 0
 end
 
-contract gltf_node_world_matrix
+contract node_world_matrix
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x11, v0..v7, v16..v22, flags
@@ -257,7 +257,7 @@ contract gltf_node_world_matrix
     stack_net 0
 end
 
-contract gltf_read_comp_f32
+contract read_component_f32
     inputs    x0, x1, x2
     outputs   v0
     clobbers  x1, x3, v1, flags
@@ -265,7 +265,7 @@ contract gltf_read_comp_f32
     stack_net 0
 end
 
-contract gltf_extract_primitive
+contract extract_primitive
     inputs    x0, x1, x2, x3, x4, x5, x6
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v3, flags
@@ -273,7 +273,7 @@ contract gltf_extract_primitive
     stack_net 0
 end
 
-contract gltf_bake_adreno_verts
+contract bake_adreno_vertices
     inputs    x0, x1, x2, x3, x4, x5, x6
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v7, v16..v31, flags
@@ -347,9 +347,9 @@ js_scale:           byte "scale", 0
 js_matrix:          byte "matrix", 0
 
 align 4
-// gltf_parse_tex_index(x0=cur, x1=end) -> x0=next (0=fail), x1=tex_idx
+// parse_tex_index(x0=cur, x1=end) -> x0=next (0=fail), x1=tex_idx
 // Parses glTF textureInfo object `{"index": N, ...}` strictly via std/json.asm.
-gltf_parse_tex_index:
+parse_tex_index:
     frame save x30, x19..x24 align 16
         mov x20, x1
         movi x21, GLTF_NONE
@@ -406,8 +406,8 @@ gltf_parse_tex_index:
     end
     ret
 
-// gltf_parse_buffer_views(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
-gltf_parse_buffer_views:
+// parse_buffer_views(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
+parse_buffer_views:
     frame save x30, x19..x27 align 16
         mov x20, x1
         mov x21, x2
@@ -509,8 +509,8 @@ gltf_parse_buffer_views:
     end
     ret
 
-// gltf_parse_accessors(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
-gltf_parse_accessors:
+// parse_accessors(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
+parse_accessors:
     frame save x30, x19..x27 align 16
         mov x20, x1
         mov x21, x2
@@ -696,8 +696,8 @@ gltf_parse_accessors:
     end
     ret
 
-// gltf_parse_pbr_block(x0=cur, x1=end, x2=MaterialPbr*) -> x0=next (0=fail)
-gltf_parse_pbr_block:
+// parse_pbr_block(x0=cur, x1=end, x2=MaterialPbr*) -> x0=next (0=fail)
+parse_pbr_block:
     frame save x30, x19..x24 align 16
         mov x20, x1
         mov x21, x2
@@ -767,7 +767,7 @@ gltf_parse_pbr_block:
         cbz x0, .chk_mrtex
         mov x0, x19
         mov x1, x20
-        bl gltf_parse_tex_index
+        bl parse_tex_index
         cbz x0, .fail
         mov x19, x0
         str w1, [x21, mat.MaterialPbr.base_color_tex]
@@ -784,7 +784,7 @@ gltf_parse_pbr_block:
         cbz x0, .skip_v
         mov x0, x19
         mov x1, x20
-        bl gltf_parse_tex_index
+        bl parse_tex_index
         cbz x0, .fail
         mov x19, x0
         str w1, [x21, mat.MaterialPbr.mr_tex]
@@ -814,8 +814,8 @@ gltf_parse_pbr_block:
     end
     ret
 
-// gltf_parse_materials(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
-gltf_parse_materials:
+// parse_materials(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
+parse_materials:
     frame save x30, x19..x27 align 16
         mov x20, x1
         mov x21, x2
@@ -830,7 +830,7 @@ gltf_parse_materials:
         add x23, x21, GltfAsset.materials
         add x23, x23, x22, lsl 6
         mov x0, x23
-        bl mat.mat_init_gltf_default
+        bl mat.init_gltf_default
 
         mov x0, x19
         mov x1, x20
@@ -857,7 +857,7 @@ gltf_parse_materials:
         mov x0, x19
         mov x1, x20
         mov x2, x23
-        bl gltf_parse_pbr_block
+        bl parse_pbr_block
         cbz x0, .fail
         mov x19, x0
         b .obj_step
@@ -886,7 +886,7 @@ gltf_parse_materials:
         cbz x0, .chk_am
         mov x0, x19
         mov x1, x20
-        bl gltf_parse_tex_index
+        bl parse_tex_index
         cbz x0, .fail
         mov x19, x0
         str w1, [x23, mat.MaterialPbr.normal_tex]
@@ -1023,7 +1023,7 @@ gltf_parse_materials:
         cbnz x1, .obj_lp
     .obj_done:
         mov x0, x23
-        bl mat.mat_validate
+        bl mat.validate
         cbz x0, .fail
         add w22, w22, 1
         str w22, [x21, GltfAsset.num_materials]
@@ -1042,8 +1042,8 @@ gltf_parse_materials:
     end
     ret
 
-// gltf_parse_prim_attrs(x0=cur, x1=end, x2=GltfPrimitive*) -> x0=next (0=fail)
-gltf_parse_prim_attrs:
+// parse_prim_attrs(x0=cur, x1=end, x2=GltfPrimitive*) -> x0=next (0=fail)
+parse_prim_attrs:
     frame save x30, x19..x25 align 16
         mov x20, x1
         mov x21, x2
@@ -1121,8 +1121,8 @@ gltf_parse_prim_attrs:
     end
     ret
 
-// gltf_parse_meshes(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
-gltf_parse_meshes:
+// parse_meshes(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
+parse_meshes:
     frame save x30, x19..x28 align 16
         mov x20, x1
         mov x21, x2
@@ -1207,7 +1207,7 @@ gltf_parse_meshes:
         mov x0, x19
         mov x1, x20
         mov x2, x27
-        bl gltf_parse_prim_attrs
+        bl parse_prim_attrs
         cbz x0, .fail
         mov x19, x0
         b .pobj_step
@@ -1307,9 +1307,9 @@ gltf_parse_meshes:
     end
     ret
 
-// gltf_parse_nodes(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
+// parse_nodes(x0=cur, x1=end, x2=GltfAsset*) -> x0=next (0=fail)
 // Enforces mutual exclusion of `matrix` and TRS (`translation`/`rotation`/`scale`) per glTF 2.0 §5.22.
-gltf_parse_nodes:
+parse_nodes:
     frame save x30, x19..x28 align 16
         mov x20, x1
         mov x21, x2
@@ -1524,8 +1524,8 @@ gltf_parse_nodes:
     end
     ret
 
-// gltf_validate_asset(x0=GltfAsset*) -> x0=1 valid / 0 invalid
-gltf_validate_asset:
+// validate(x0=GltfAsset*) -> x0=1 valid / 0 invalid
+validate:
     ldr x1, [x0, GltfAsset.bin_len]
     ldr x2, [x0, GltfAsset.bin_ptr]
 
@@ -1811,8 +1811,8 @@ gltf_validate_asset:
     mov x0, 0
     ret
 
-// gltf_parse_json(x0=json_ptr, x1=json_len, x2=bin_ptr, x3=bin_len, x4=GltfAsset*) -> x0=1 ok / 0 fail
-gltf_parse_json:
+// parse_json(x0=json_ptr, x1=json_len, x2=bin_ptr, x3=bin_len, x4=GltfAsset*) -> x0=1 ok / 0 fail
+parse_json:
     frame save x30, x19..x26 align 16
         cbz x0, .fail
         cbz x1, .fail
@@ -1857,7 +1857,7 @@ gltf_parse_json:
         mov x0, x19
         mov x1, x20
         mov x2, x21
-        bl gltf_parse_buffer_views
+        bl parse_buffer_views
         cbz x0, .fail
         mov x19, x0
         b .top_step
@@ -1874,7 +1874,7 @@ gltf_parse_json:
         mov x0, x19
         mov x1, x20
         mov x2, x21
-        bl gltf_parse_accessors
+        bl parse_accessors
         cbz x0, .fail
         mov x19, x0
         b .top_step
@@ -1891,7 +1891,7 @@ gltf_parse_json:
         mov x0, x19
         mov x1, x20
         mov x2, x21
-        bl gltf_parse_materials
+        bl parse_materials
         cbz x0, .fail
         mov x19, x0
         b .top_step
@@ -1908,7 +1908,7 @@ gltf_parse_json:
         mov x0, x19
         mov x1, x20
         mov x2, x21
-        bl gltf_parse_meshes
+        bl parse_meshes
         cbz x0, .fail
         mov x19, x0
         b .top_step
@@ -1925,7 +1925,7 @@ gltf_parse_json:
         mov x0, x19
         mov x1, x20
         mov x2, x21
-        bl gltf_parse_nodes
+        bl parse_nodes
         cbz x0, .fail
         mov x19, x0
         b .top_step
@@ -1949,7 +1949,7 @@ gltf_parse_json:
         cmp x0, x20
         b.ne .fail
         mov x0, x21
-        bl gltf_validate_asset
+        bl validate
         b .done
     .fail:
         mov x0, 0
@@ -1957,8 +1957,8 @@ gltf_parse_json:
     end
     ret
 
-// gltf_parse_glb(x0=glb_ptr, x1=glb_len, x2=GltfAsset*) -> x0=1 ok / 0 fail
-gltf_parse_glb:
+// parse_glb(x0=glb_ptr, x1=glb_len, x2=GltfAsset*) -> x0=1 ok / 0 fail
+parse_glb:
     frame save x30, x19..x24 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -2026,7 +2026,7 @@ gltf_parse_glb:
         mov x1, x20
         mov x2, x23
         mov x3, x24
-        bl gltf_parse_json
+        bl parse_json
         b .done
     .fail:
         mov x0, 0
@@ -2034,9 +2034,9 @@ gltf_parse_glb:
     end
     ret
 
-// gltf_node_local_matrix(x0=GltfAsset*, x1=node_idx, x2=out_mat4*) -> x0=1 ok / 0 fail
+// node_local_matrix(x0=GltfAsset*, x1=node_idx, x2=out_mat4*) -> x0=1 ok / 0 fail
 // Delegates TRS -> Mat4 directly to std/gfx/math3d.asm (`m3d.mat4_from_trs`).
-gltf_node_local_matrix:
+node_local_matrix:
     frame save x30 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -2071,8 +2071,8 @@ gltf_node_local_matrix:
     end
     ret
 
-// gltf_node_world_matrix(x0=GltfAsset*, x1=node_idx, x2=out_mat4*) -> x0=1 ok / 0 fail
-gltf_node_world_matrix:
+// node_world_matrix(x0=GltfAsset*, x1=node_idx, x2=out_mat4*) -> x0=1 ok / 0 fail
+node_world_matrix:
     frame save x30, x19..x22, locals(par_m: u8[64], tmp_m: u8[64]) align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -2080,7 +2080,7 @@ gltf_node_world_matrix:
         mov x20, x1
         mov x21, x2
 
-        bl gltf_node_local_matrix
+        bl node_local_matrix
         cbz x0, .fail
 
         mov w22, 0
@@ -2098,7 +2098,7 @@ gltf_node_world_matrix:
         mov x0, x19
         mov x1, x20
         add x2, sp, frame.par_m
-        bl gltf_node_local_matrix
+        bl node_local_matrix
         cbz x0, .fail
         add x0, sp, frame.tmp_m
         add x1, sp, frame.par_m
@@ -2122,8 +2122,8 @@ gltf_node_world_matrix:
     end
     ret
 
-// gltf_read_comp_f32(x0=ptr, w1=comp_type, w2=normalized) -> s0=f32
-gltf_read_comp_f32:
+// read_component_f32(x0=ptr, w1=comp_type, w2=normalized) -> s0=f32
+read_component_f32:
     adr x3, gltf_norm_consts
     sub w1, w1, 0x1000
     cmp w1, GLTF_COMP_F32 - 0x1000
@@ -2148,9 +2148,9 @@ gltf_read_comp_f32:
     fmul s0, s0, s1
     ret
 
-// gltf_extract_primitive(x0=GltfAsset*, x1=prim_idx, x2=GltfVertex* verts_out, x3=max_verts,
+// extract_primitive(x0=GltfAsset*, x1=prim_idx, x2=GltfVertex* verts_out, x3=max_verts,
 //                        x4=u32* idx_out, x5=max_idx, x6=u32* out_nv_ni[2]) -> x0=1 ok / 0 fail
-gltf_extract_primitive:
+extract_primitive:
     frame save x30, x19..x28 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -2288,12 +2288,12 @@ gltf_extract_primitive:
         mov x0, x26
         mov w1, w14
         ldr w2, [x24, GltfAccessor.normalized]
-        bl gltf_read_comp_f32
+        bl read_component_f32
         str s0, [x10, GltfVertex.u]
         add x0, x26, x15
         mov w1, w14
         ldr w2, [x24, GltfAccessor.normalized]
-        bl gltf_read_comp_f32
+        bl read_component_f32
         str s0, [x10, GltfVertex.v]
         add x26, x26, x27
         add x28, x28, 1
@@ -2338,17 +2338,17 @@ gltf_extract_primitive:
         mov x0, x26
         mov w1, w14
         ldr w2, [x24, GltfAccessor.normalized]
-        bl gltf_read_comp_f32
+        bl read_component_f32
         str s0, [x10, GltfVertex.cr]
         add x0, x26, x15
         mov w1, w14
         ldr w2, [x24, GltfAccessor.normalized]
-        bl gltf_read_comp_f32
+        bl read_component_f32
         str s0, [x10, GltfVertex.cg]
         add x0, x26, x15, lsl 1
         mov w1, w14
         ldr w2, [x24, GltfAccessor.normalized]
-        bl gltf_read_comp_f32
+        bl read_component_f32
         str s0, [x10, GltfVertex.cb]
         cmp w13, 4
         b.ne .c_nx
@@ -2356,7 +2356,7 @@ gltf_extract_primitive:
         add x0, x0, x15
         mov w1, w14
         ldr w2, [x24, GltfAccessor.normalized]
-        bl gltf_read_comp_f32
+        bl read_component_f32
         str s0, [x10, GltfVertex.ca]
     .c_nx:
         add x26, x26, x27
@@ -2439,10 +2439,10 @@ gltf_extract_primitive:
     end
     ret
 
-// gltf_bake_adreno_verts(x0=GltfVertex*, x1=count, x2=MaterialPbr* (or NULL), x3=Mat4* model (or NULL),
+// bake_adreno_vertices(x0=GltfVertex*, x1=count, x2=MaterialPbr* (or NULL), x3=Mat4* model (or NULL),
 //                        x4=f32* cam_pos3, x5=f32* light_dir3, x6=AdrenoVertex* out) -> x0=1 ok / 0 fail
 // Delegates 3x3 normal matrix, point/vector transforms to std/gfx/math3d.asm and GGX shading to std/gfx/material.asm.
-gltf_bake_adreno_verts:
+bake_adreno_vertices:
     frame save x30, x19..x27, locals(def_mat: u8[64], nmat: u8[36], wnrm: u8[12], vdir: u8[12], ldir: u8[12], cpos: u8[12]) align 16
         cbz x0, .fail
         cbz x4, .fail
@@ -2470,7 +2470,7 @@ gltf_bake_adreno_verts:
         cbnz x21, .mat_ok
         add x21, sp, frame.def_mat
         mov x0, x21
-        bl mat.mat_init_gltf_default
+        bl mat.init_gltf_default
     .mat_ok:
         cbz x22, .v_start
         add x0, sp, frame.nmat
@@ -2540,7 +2540,7 @@ gltf_bake_adreno_verts:
         add x3, sp, frame.ldir
         add x4, x25, GltfVertex.cr
         add x5, x26, AdrenoVertex.cr
-        bl mat.mat_shade_lit
+        bl mat.shade_lit
 
         add x24, x24, 1
         b .v_lp
@@ -2563,7 +2563,7 @@ bits 64
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract gltf_parse_tex_index
+contract parse_tex_index
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2571,7 +2571,7 @@ contract gltf_parse_tex_index
     stack_net 0
 end
 
-contract gltf_parse_buffer_views
+contract parse_buffer_views
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2579,7 +2579,7 @@ contract gltf_parse_buffer_views
     stack_net 0
 end
 
-contract gltf_parse_accessors
+contract parse_accessors
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2587,7 +2587,7 @@ contract gltf_parse_accessors
     stack_net 0
 end
 
-contract gltf_parse_pbr_block
+contract parse_pbr_block
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2595,7 +2595,7 @@ contract gltf_parse_pbr_block
     stack_net 0
 end
 
-contract gltf_parse_materials
+contract parse_materials
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2603,7 +2603,7 @@ contract gltf_parse_materials
     stack_net 0
 end
 
-contract gltf_parse_prim_attrs
+contract parse_prim_attrs
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2611,7 +2611,7 @@ contract gltf_parse_prim_attrs
     stack_net 0
 end
 
-contract gltf_parse_meshes
+contract parse_meshes
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2619,7 +2619,7 @@ contract gltf_parse_meshes
     stack_net 0
 end
 
-contract gltf_parse_nodes
+contract parse_nodes
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2627,7 +2627,7 @@ contract gltf_parse_nodes
     stack_net 0
 end
 
-contract gltf_validate_asset
+contract validate
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -2635,7 +2635,7 @@ contract gltf_validate_asset
     stack_net 0
 end
 
-contract gltf_parse_json
+contract parse_json
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2643,7 +2643,7 @@ contract gltf_parse_json
     stack_net 0
 end
 
-contract gltf_parse_glb
+contract parse_glb
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2651,7 +2651,7 @@ contract gltf_parse_glb
     stack_net 0
 end
 
-contract gltf_node_local_matrix
+contract node_local_matrix
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
@@ -2659,7 +2659,7 @@ contract gltf_node_local_matrix
     stack_net 0
 end
 
-contract gltf_node_world_matrix
+contract node_world_matrix
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, xmm0..xmm15, flags
@@ -2667,7 +2667,7 @@ contract gltf_node_world_matrix
     stack_net 0
 end
 
-contract gltf_read_comp_f32
+contract read_component_f32
     inputs    rdi, rsi, rdx
     outputs   xmm0
     clobbers  rax, flags
@@ -2675,7 +2675,7 @@ contract gltf_read_comp_f32
     stack_net 0
 end
 
-contract gltf_extract_primitive
+contract extract_primitive
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
@@ -2683,7 +2683,7 @@ contract gltf_extract_primitive
     stack_net 0
 end
 
-contract gltf_bake_adreno_verts
+contract bake_adreno_vertices
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
@@ -2757,9 +2757,9 @@ js_scale:           byte "scale", 0
 js_matrix:          byte "matrix", 0
 
 align 16
-// gltf_parse_tex_index(rdi=cur, rsi=end) -> rax=next (0=fail), rdx=tex_idx
+// parse_tex_index(rdi=cur, rsi=end) -> rax=next (0=fail), rdx=tex_idx
 // Parses glTF textureInfo object `{"index": N, ...}` strictly via std/json.asm.
-gltf_parse_tex_index:
+parse_tex_index:
     frame save rbx, r12, r13, align 16
         mov r12, rsi
         mov r13d, GLTF_NONE
@@ -2822,8 +2822,8 @@ gltf_parse_tex_index:
     ret
 
 align 16
-// gltf_parse_buffer_views(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-gltf_parse_buffer_views:
+// parse_buffer_views(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+parse_buffer_views:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
@@ -2943,8 +2943,8 @@ gltf_parse_buffer_views:
     ret
 
 align 16
-// gltf_parse_accessors(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-gltf_parse_accessors:
+// parse_accessors(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+parse_accessors:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
@@ -3166,8 +3166,8 @@ gltf_parse_accessors:
     ret
 
 align 16
-// gltf_parse_pbr_block(rdi=cur, rsi=end, rdx=MaterialPbr*) -> rax=next (0=fail)
-gltf_parse_pbr_block:
+// parse_pbr_block(rdi=cur, rsi=end, rdx=MaterialPbr*) -> rax=next (0=fail)
+parse_pbr_block:
     frame save rbx, rbp, r12, r13, r14, r15, align 16
         mov r12, rsi
         mov r13, rdx
@@ -3247,7 +3247,7 @@ gltf_parse_pbr_block:
         jz .chk_mrtex
         mov rdi, rbx
         mov rsi, r12
-        call gltf_parse_tex_index
+        call parse_tex_index
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3264,7 +3264,7 @@ gltf_parse_pbr_block:
         jz .skip_v
         mov rdi, rbx
         mov rsi, r12
-        call gltf_parse_tex_index
+        call parse_tex_index
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3297,8 +3297,8 @@ gltf_parse_pbr_block:
     ret
 
 align 16
-// gltf_parse_materials(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-gltf_parse_materials:
+// parse_materials(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+parse_materials:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
@@ -3316,7 +3316,7 @@ gltf_parse_materials:
         shl rax, 6
         lea r15, [r13 + rax + GltfAsset.materials]
         mov rdi, r15
-        call mat.mat_init_gltf_default
+        call mat.init_gltf_default
 
         mov rdi, rbx
         mov rsi, r12
@@ -3347,7 +3347,7 @@ gltf_parse_materials:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r15
-        call gltf_parse_pbr_block
+        call parse_pbr_block
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3380,7 +3380,7 @@ gltf_parse_materials:
         jz .chk_am
         mov rdi, rbx
         mov rsi, r12
-        call gltf_parse_tex_index
+        call parse_tex_index
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3540,7 +3540,7 @@ gltf_parse_materials:
         jnz .obj_lp
     .obj_done:
         mov rdi, r15
-        call mat.mat_validate
+        call mat.validate
         test rax, rax
         jz .fail
         add r14d, 1
@@ -3563,8 +3563,8 @@ gltf_parse_materials:
     ret
 
 align 16
-// gltf_parse_prim_attrs(rdi=cur, rsi=end, rdx=GltfPrimitive*) -> rax=next (0=fail)
-gltf_parse_prim_attrs:
+// parse_prim_attrs(rdi=cur, rsi=end, rdx=GltfPrimitive*) -> rax=next (0=fail)
+parse_prim_attrs:
     frame save rbx, rbp, r12, r13, r14, r15, locals(kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
@@ -3657,8 +3657,8 @@ gltf_parse_prim_attrs:
     ret
 
 align 16
-// gltf_parse_meshes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
-gltf_parse_meshes:
+// parse_meshes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+parse_meshes:
     frame save rbx, rbp, r12, r13, r14, r15, locals(mesh_idx: u64, prim_idx: u64, ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
@@ -3755,7 +3755,7 @@ gltf_parse_meshes:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r14
-        call gltf_parse_prim_attrs
+        call parse_prim_attrs
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3869,9 +3869,9 @@ gltf_parse_meshes:
     ret
 
 align 16
-// gltf_parse_nodes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
+// parse_nodes(rdi=cur, rsi=end, rdx=GltfAsset*) -> rax=next (0=fail)
 // Enforces mutual exclusion of `matrix` and TRS (`translation`/`rotation`/`scale`) per glTF 2.0 §5.22.
-gltf_parse_nodes:
+parse_nodes:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
@@ -4109,8 +4109,8 @@ gltf_parse_nodes:
     ret
 
 align 16
-// gltf_validate_asset(rdi=GltfAsset*) -> rax=1 valid / 0 invalid
-gltf_validate_asset:
+// validate(rdi=GltfAsset*) -> rax=1 valid / 0 invalid
+validate:
     mov rsi, qword [rdi + GltfAsset.bin_len]
     mov rdx, qword [rdi + GltfAsset.bin_ptr]
 
@@ -4393,8 +4393,8 @@ gltf_validate_asset:
     ret
 
 align 16
-// gltf_parse_json(rdi=json_ptr, rsi=json_len, rdx=bin_ptr, rcx=bin_len, r8=GltfAsset*) -> rax=1 ok / 0 fail
-gltf_parse_json:
+// parse_json(rdi=json_ptr, rsi=json_len, rdx=bin_ptr, rcx=bin_len, r8=GltfAsset*) -> rax=1 ok / 0 fail
+parse_json:
     frame save rbx, rbp, r12, r13, r14, r15, locals(kesc: u64), align 16
         test rdi, rdi
         jz .fail
@@ -4446,7 +4446,7 @@ gltf_parse_json:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call gltf_parse_buffer_views
+        call parse_buffer_views
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4465,7 +4465,7 @@ gltf_parse_json:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call gltf_parse_accessors
+        call parse_accessors
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4484,7 +4484,7 @@ gltf_parse_json:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call gltf_parse_materials
+        call parse_materials
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4503,7 +4503,7 @@ gltf_parse_json:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call gltf_parse_meshes
+        call parse_meshes
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4522,7 +4522,7 @@ gltf_parse_json:
         mov rdi, rbx
         mov rsi, r12
         mov rdx, r13
-        call gltf_parse_nodes
+        call parse_nodes
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4550,7 +4550,7 @@ gltf_parse_json:
         cmp rax, r12
         jne .fail
         mov rdi, r13
-        call gltf_validate_asset
+        call validate
         jmp .done
     .fail:
         xor eax, eax
@@ -4559,8 +4559,8 @@ gltf_parse_json:
     ret
 
 align 16
-// gltf_parse_glb(rdi=glb_ptr, rsi=glb_len, rdx=GltfAsset*) -> rax=1 ok / 0 fail
-gltf_parse_glb:
+// parse_glb(rdi=glb_ptr, rsi=glb_len, rdx=GltfAsset*) -> rax=1 ok / 0 fail
+parse_glb:
     frame save rbx, r12, r13, align 16
         test rdi, rdi
         jz .fail
@@ -4623,7 +4623,7 @@ gltf_parse_glb:
         mov rsi, r9                     // json_len
         mov rdx, rbx                    // bin_ptr
         mov rcx, r12                    // bin_len
-        call gltf_parse_json
+        call parse_json
         jmp .done
     .fail:
         xor eax, eax
@@ -4632,9 +4632,9 @@ gltf_parse_glb:
     ret
 
 align 16
-// gltf_node_local_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
+// node_local_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
 // Delegates TRS -> Mat4 directly to std/gfx/math3d.asm (`m3d.mat4_from_trs`).
-gltf_node_local_matrix:
+node_local_matrix:
     frame save rbx, align 16
         test rdi, rdi
         jz .fail
@@ -4672,8 +4672,8 @@ gltf_node_local_matrix:
     ret
 
 align 16
-// gltf_node_world_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
-gltf_node_world_matrix:
+// node_world_matrix(rdi=GltfAsset*, rsi=node_idx, rdx=out_mat4*) -> rax=1 ok / 0 fail
+node_world_matrix:
     frame save rbx, r12, r13, r14, locals(par_m: u8[64], tmp_m: u8[64]), align 16
         test rdi, rdi
         jz .fail
@@ -4683,7 +4683,7 @@ gltf_node_world_matrix:
         mov r12, rsi
         mov r13, rdx
 
-        call gltf_node_local_matrix
+        call node_local_matrix
         test rax, rax
         jz .fail
 
@@ -4701,7 +4701,7 @@ gltf_node_world_matrix:
         mov rdi, rbx
         mov rsi, r12
         lea rdx, [rsp + frame.par_m]
-        call gltf_node_local_matrix
+        call node_local_matrix
         test rax, rax
         jz .fail
         lea rdi, [rsp + frame.tmp_m]
@@ -4727,8 +4727,8 @@ gltf_node_world_matrix:
     ret
 
 align 16
-// gltf_read_comp_f32(rdi=ptr, esi=comp_type, edx=normalized) -> xmm0=f32
-gltf_read_comp_f32:
+// read_component_f32(rdi=ptr, esi=comp_type, edx=normalized) -> xmm0=f32
+read_component_f32:
     cmp esi, GLTF_COMP_F32
     jne .not_f32
     movss xmm0, dword [rdi]
@@ -4752,9 +4752,9 @@ gltf_read_comp_f32:
     ret
 
 align 16
-// gltf_extract_primitive(rdi=GltfAsset*, rsi=prim_idx, rdx=GltfVertex* verts_out, rcx=max_verts,
+// extract_primitive(rdi=GltfAsset*, rsi=prim_idx, rdx=GltfVertex* verts_out, rcx=max_verts,
 //                        r8=u32* idx_out, r9=max_idx, [rsp+8]=u32* out_nv_ni[2]) -> rax=1 ok / 0 fail
-gltf_extract_primitive:
+extract_primitive:
     mov r10, qword [rsp + 8]
     frame save rbx, rbp, r12, r13, r14, r15, locals(idx_out: u64, max_idx: u64, out_nv_ni: u64, acc_ptr: u64, comp_type: u64, comp_size: u64, elem_comps: u64, stride: u64), align 16
         test rdi, rdi
@@ -4899,13 +4899,13 @@ gltf_extract_primitive:
         mov rdi, rbp
         mov esi, dword [rsp + frame.comp_type]
         mov edx, dword [r14 + GltfAccessor.normalized]
-        call gltf_read_comp_f32
+        call read_component_f32
         movss dword [r10 + GltfVertex.u], xmm0
         mov rdi, rbp
         add rdi, qword [rsp + frame.comp_size]
         mov esi, dword [rsp + frame.comp_type]
         mov edx, dword [r14 + GltfAccessor.normalized]
-        call gltf_read_comp_f32
+        call read_component_f32
         movss dword [r10 + GltfVertex.v], xmm0
         add rbp, qword [rsp + frame.stride]
         add r10, GltfVertex.SIZE
@@ -4956,17 +4956,17 @@ gltf_extract_primitive:
         mov rdi, rbp
         mov esi, dword [rsp + frame.comp_type]
         mov edx, dword [r14 + GltfAccessor.normalized]
-        call gltf_read_comp_f32
+        call read_component_f32
         movss dword [r10 + GltfVertex.cr], xmm0
         lea rdi, [rbp + r11]
         mov esi, dword [rsp + frame.comp_type]
         mov edx, dword [r14 + GltfAccessor.normalized]
-        call gltf_read_comp_f32
+        call read_component_f32
         movss dword [r10 + GltfVertex.cg], xmm0
         lea rdi, [rbp + r11 * 2]
         mov esi, dword [rsp + frame.comp_type]
         mov edx, dword [r14 + GltfAccessor.normalized]
-        call gltf_read_comp_f32
+        call read_component_f32
         movss dword [r10 + GltfVertex.cb], xmm0
         cmp dword [rsp + frame.elem_comps], 4
         jne .c_nx
@@ -4974,7 +4974,7 @@ gltf_extract_primitive:
         add rdi, r11
         mov esi, dword [rsp + frame.comp_type]
         mov edx, dword [r14 + GltfAccessor.normalized]
-        call gltf_read_comp_f32
+        call read_component_f32
         movss dword [r10 + GltfVertex.ca], xmm0
     .c_nx:
         add rbp, qword [rsp + frame.stride]
@@ -5065,10 +5065,10 @@ gltf_extract_primitive:
     ret
 
 align 16
-// gltf_bake_adreno_verts(rdi=GltfVertex*, rsi=count, rdx=MaterialPbr* (or NULL), rcx=Mat4* model (or NULL),
+// bake_adreno_vertices(rdi=GltfVertex*, rsi=count, rdx=MaterialPbr* (or NULL), rcx=Mat4* model (or NULL),
 //                        r8=f32* cam_pos3, r9=f32* light_dir3, [rsp+8]=AdrenoVertex* out) -> rax=1 ok / 0 fail
 // Delegates 3x3 normal matrix, point/vector transforms to std/gfx/math3d.asm and GGX shading to std/gfx/material.asm.
-gltf_bake_adreno_verts:
+bake_adreno_vertices:
     mov r10, qword [rsp + 8]
     frame save rbx, rbp, r12, r13, r14, r15, locals(out_ptr: u64, cur_vout: u64, def_mat: u8[64], nmat: u8[36], wnrm: u8[12], vdir: u8[12], ldir: u8[12], cpos: u8[12]), align 16
         test rdi, rdi
@@ -5102,7 +5102,7 @@ gltf_bake_adreno_verts:
         jnz .mat_ok
         lea r13, [rsp + frame.def_mat]
         mov rdi, r13
-        call mat.mat_init_gltf_default
+        call mat.init_gltf_default
     .mat_ok:
         test r14, r14
         jz .v_start
@@ -5176,7 +5176,7 @@ gltf_bake_adreno_verts:
         lea r8, [rbp + GltfVertex.cr]
         mov r9, qword [rsp + frame.cur_vout]
         add r9, AdrenoVertex.cr
-        call mat.mat_shade_lit
+        call mat.shade_lit
 
         add r15, 1
         jmp .v_lp

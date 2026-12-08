@@ -9,11 +9,11 @@ import "core.asm" as fc
 
 region text, align=16
 
-img_err_enc:  byte "image: img_encode_qoi failed on valid random RGBA8 buffer", 0
-img_err_dec:  byte "image: img_decode_qoi failed on freshly encoded QOI stream", 0
+img_err_enc:  byte "image: encode_qoi failed on valid random RGBA8 buffer", 0
+img_err_dec:  byte "image: decode_qoi failed on freshly encoded QOI stream", 0
 img_err_eq:   byte "image: QOI encode -> decode round-trip pixel mismatch", 0
 img_err_dim:  byte "image: QOI decoded ImageInfo dimensions mismatch", 0
-img_err_tga:  byte "image: valid synthesized TGA 24/32 RLE/raw failed img_decode_tga", 0
+img_err_tga:  byte "image: valid synthesized TGA 24/32 RLE/raw failed decode_tga", 0
 img_err_tpx:  byte "image: valid TGA decoded pixel mismatch", 0
 img_err_cap:  byte "image: decoder reported w*h*4 exceeding dst_cap", 0
 
@@ -105,7 +105,7 @@ fuzz_image_one:
         str x28, [x21, fc.AbiFrame.in_x3]
         str x27, [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, img.img_encode_qoi
+        adr x1, img.encode_qoi
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x27, [x21, fc.AbiFrame.out_x0]  // qoi_len
@@ -131,7 +131,7 @@ fuzz_image_one:
         add x1, sp, frame.info
         str x1,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, img.img_decode_qoi
+        adr x1, img.decode_qoi
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -213,7 +213,7 @@ fuzz_image_one:
         add x1, sp, frame.info
         str x1,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, img.img_decode_qoi
+        adr x1, img.decode_qoi
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -324,7 +324,7 @@ fuzz_image_one:
         add x1, sp, frame.info
         str x1,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, img.img_decode_tga
+        adr x1, img.decode_tga
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -342,7 +342,7 @@ fuzz_image_one:
         cmp w0, w1
         b.ne .bad_tpx
 
-        // Adversarial random bytes into img_decode_tga (guarded input + guarded output)
+        // Adversarial random bytes into decode_tga (guarded input + guarded output)
         mov x0, x19
         mov x1, 0
         mov x2, 96
@@ -375,7 +375,7 @@ fuzz_image_one:
         add x1, sp, frame.info
         str x1,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, img.img_decode_tga
+        adr x1, img.decode_tga
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]

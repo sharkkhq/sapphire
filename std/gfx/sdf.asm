@@ -155,8 +155,8 @@ contract isqrt64_round
     stack_net 0
 end
 
-// hydro: function sdf_cov16(d16: i32): u32
-contract sdf_cov16
+// hydro: function coverage16(d16: i32): u32
+contract coverage16
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, abi.t1, flags
@@ -164,9 +164,9 @@ contract sdf_cov16
     stack_net 0
 end
 
-// hydro: function sdf_combine2(c1: u32, w1: u32, c2: u32, w2: u32): u32
+// hydro: function combine_coverage(c1: u32, w1: u32, c2: u32, w2: u32): u32
 // Single-rounding disjoint coverage combiner: round((c1*w1 + c2*w2) / 255) per lane (w1+w2 <= 255).
-contract sdf_combine2
+contract combine_coverage
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -174,9 +174,9 @@ contract sdf_combine2
     stack_net 0
 end
 
-// hydro: function sdf_smoothstep_inv(u: u32): u32
+// hydro: function smoothstep_inv(u: u32): u32
 // Complementary smoothstep for u in 0..256 -> alpha in 255..0 (zero slope at both ends).
-contract sdf_smoothstep_inv
+contract smoothstep_inv
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.t0, abi.t1, flags
@@ -202,8 +202,8 @@ contract _sdf_scale_premul
     stack_net 0
 end
 
-// hydro: function sdf_disc_ring(surf: *blit.BlitSurface, op: *const SdfDiscRing)
-contract sdf_disc_ring
+// hydro: function disc_ring(surf: *blit.BlitSurface, op: *const SdfDiscRing)
+contract disc_ring
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -211,8 +211,8 @@ contract sdf_disc_ring
     stack_net 0
 end
 
-// hydro: function sdf_round_rect_vgrad(surf: *blit.BlitSurface, op: *const SdfRoundRectVGrad)
-contract sdf_round_rect_vgrad
+// hydro: function round_rect_gradient(surf: *blit.BlitSurface, op: *const SdfRoundRectVGrad)
+contract round_rect_gradient
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -220,8 +220,8 @@ contract sdf_round_rect_vgrad
     stack_net 0
 end
 
-// hydro: function sdf_round_rect_bezel(surf: *blit.BlitSurface, op: *const SdfRoundRectBezel)
-contract sdf_round_rect_bezel
+// hydro: function round_rect_bezel(surf: *blit.BlitSurface, op: *const SdfRoundRectBezel)
+contract round_rect_bezel
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -229,8 +229,8 @@ contract sdf_round_rect_bezel
     stack_net 0
 end
 
-// hydro: function sdf_aa_seg16(surf: *blit.BlitSurface, op: *const SdfSeg16)
-contract sdf_aa_seg16
+// hydro: function segment_aa(surf: *blit.BlitSurface, op: *const SdfSeg16)
+contract segment_aa
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -238,8 +238,8 @@ contract sdf_aa_seg16
     stack_net 0
 end
 
-// hydro: function sdf_round_rect_shadow(surf: *blit.BlitSurface, op: *const SdfRoundRectShadow)
-contract sdf_round_rect_shadow
+// hydro: function round_rect_shadow(surf: *blit.BlitSurface, op: *const SdfRoundRectShadow)
+contract round_rect_shadow
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -285,9 +285,9 @@ isqrt64_round:
         ret
     end
 
-// sdf_cov16(arg0=d16:i32) -> ret0=coverage in 0..255
+// coverage16(arg0=d16:i32) -> ret0=coverage in 0..255
 // Linear 1px ramp centered on edge: d16 <= -8 -> 255, d16 == 0 -> 128, d16 >= +8 -> 0.
-sdf_cov16:
+coverage16:
     do
         let d @ abi.arg0, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -382,10 +382,10 @@ _sdf_scale_premul:
         ret
     end
 
-// sdf_combine2(arg0=c1:u32, arg1=w1:u32, arg2=c2:u32, arg3=w2:u32) -> ret0=u32
+// combine_coverage(arg0=c1:u32, arg1=w1:u32, arg2=c2:u32, arg3=w2:u32) -> ret0=u32
 // Single-rounding disjoint coverage combiner: round((c1*w1 + c2*w2) / 255) per lane.
 // Exact for all w1 + w2 <= 255; preserves premultiplied invariant RGB <= A and prevents halos.
-sdf_combine2:
+combine_coverage:
     do
         let c1 @ abi.arg0, wt1 @ abi.arg1, c2 @ abi.arg2, wt2 @ abi.arg3
         let out @ abi.arg4, acc @ abi.arg5
@@ -471,9 +471,9 @@ sdf_combine2:
         ret
     end
 
-// sdf_smoothstep_inv(arg0=u:u32 in 0..256) -> ret0=alpha in 0..255
+// smoothstep_inv(arg0=u:u32 in 0..256) -> ret0=alpha in 0..255
 // Complementary smoothstep: s(u) = 256 - ((3*u^2 - (2*u^3 >> 8)) >> 8), clamped to 0..255.
-sdf_smoothstep_inv:
+smoothstep_inv:
     do
         let u @ abi.arg0, res @ abi.ret0
         let t0 @ abi.t0, t1 @ abi.t1
@@ -577,10 +577,10 @@ _sdf_rrect_dist16:
         ret
     end
 
-// sdf_disc_ring(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfDiscRing)
+// disc_ring(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfDiscRing)
 // Single-pass SDF disc + subpixel hairline border ring (0.5pt at 1x = rim16=8, 1px at 2x = rim16=16).
 // Zero double-blend halo via disjoint coverage partition (I = cov(d + rim16), R = O - I).
-sdf_disc_ring:
+disc_ring:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -730,7 +730,7 @@ sdf_disc_ring:
             mem64[stack + frame.d16] = res
 
             a0 := res
-            invoke sdf_cov16
+            invoke coverage16
             if res == 0 then
                 goto .x_next
             end
@@ -743,7 +743,7 @@ sdf_disc_ring:
                 a0 = mem64[stack + frame.d16]
                 t1 = mem64[stack + frame.rim16]
                 a0 += t1
-                invoke sdf_cov16
+                invoke coverage16
                 t1 := res
             end
             mem64[stack + frame.ci] = t1
@@ -754,7 +754,7 @@ sdf_disc_ring:
             a2 := rim_c
             a3 = mem64[stack + frame.co]
             a3 -= t1
-            invoke sdf_combine2
+            invoke combine_coverage
 
             t0 := res
             t0 >>= 24
@@ -787,9 +787,9 @@ sdf_disc_ring:
         ret
     end
 
-// sdf_round_rect_vgrad(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfRoundRectVGrad)
+// round_rect_gradient(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfRoundRectVGrad)
 // 16x AA vertical-gradient rounded rectangle with fast full-coverage interior row spans.
-sdf_round_rect_vgrad:
+round_rect_gradient:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -1031,7 +1031,7 @@ sdf_round_rect_vgrad:
             addr_stack @a2, frame.box
             invoke _sdf_rrect_dist16
             a0 := res
-            invoke sdf_cov16
+            invoke coverage16
             if res ~= 0 then
                 a1 := res
                 a0 := row_c
@@ -1067,10 +1067,10 @@ sdf_round_rect_vgrad:
         ret
     end
 
-// sdf_round_rect_bezel(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfRoundRectBezel)
+// round_rect_bezel(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfRoundRectBezel)
 // Single-pass SDF rounded-rect bezel: vertical gradient fill + AA border + top 1px specular + outer hollow shadow.
 // Zero double-blend seams: composes all contributions in registers before a single blit.blend_over per pixel.
-sdf_round_rect_bezel:
+round_rect_bezel:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -1474,7 +1474,7 @@ sdf_round_rect_bezel:
             mem64[stack + frame.d16] = res
 
             a0 := res
-            invoke sdf_cov16
+            invoke coverage16
             mem64[stack + frame.co] = res
 
             // Inner fill coverage (0 if outer == 0 or inner box empty)
@@ -1485,7 +1485,7 @@ sdf_round_rect_bezel:
                     a0 = mem64[stack + frame.d16]
                     t0 = mem64[stack + frame.border16]
                     a0 += t0
-                    invoke sdf_cov16
+                    invoke coverage16
                     t1 := res
                 end
             end
@@ -1499,7 +1499,7 @@ sdf_round_rect_bezel:
                 a2 := border_c
                 a3 := t0
                 a3 -= t1
-                invoke sdf_combine2
+                invoke combine_coverage
                 mem64[stack + frame.p_shape] = res
             else
                 t1 = 0
@@ -1521,7 +1521,7 @@ sdf_round_rect_bezel:
                     t1 = mem64[stack + frame.sh_blur]
                     if t1 == 0 then
                         a0 := res
-                        invoke sdf_cov16
+                        invoke coverage16
                         a1 := res
                     else
                         if res <=s 0 then
@@ -1540,7 +1540,7 @@ sdf_round_rect_bezel:
                                 div @a3
                                 mov @a0, rax
                             end
-                            invoke sdf_smoothstep_inv
+                            invoke smoothstep_inv
                             a1 := res
                         end
                     end
@@ -1600,13 +1600,13 @@ sdf_round_rect_bezel:
         ret
     end
 
-// sdf_aa_seg16(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfSeg16)
+// segment_aa(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfSeg16)
 // Exact 16x AA capsule line segment:
 //   - Canonical endpoint ordering guarantees bit-identical output regardless of (a,b) vs (b,a).
 //   - Degenerate zero-length segment renders exact disc; hw16 == 0 draws nothing.
 //   - Interior pixels use exact perpendicular geometric distance |cross(p-a, b-a)| / len16
 //     (zero Q16 projection gaps even on arbitrarily long thin segments, zero per-pixel isqrt!).
-sdf_aa_seg16:
+segment_aa:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -1887,7 +1887,7 @@ sdf_aa_seg16:
             t0 = mem64[stack + frame.hw16]
             res -= t0
             a0 := res
-            invoke sdf_cov16
+            invoke coverage16
             if res ~= 0 then
                 a1 := res
                 a0 := col_c
@@ -1924,9 +1924,9 @@ sdf_aa_seg16:
         ret
     end
 
-// sdf_round_rect_shadow(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfRoundRectShadow)
+// round_rect_shadow(arg0=surf:*blit.BlitSurface, arg1=op:*const SdfRoundRectShadow)
 // Soft rounded-rect outer drop shadow with hollow caster knockout and complementary smoothstep falloff.
-sdf_round_rect_shadow:
+round_rect_shadow:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -2157,7 +2157,7 @@ sdf_round_rect_shadow:
             addr_stack @a2, frame.obj_box
             invoke _sdf_rrect_dist16
             a0 := res
-            invoke sdf_cov16
+            invoke coverage16
             if res == 255 then
                 goto .x_next
             end
@@ -2174,7 +2174,7 @@ sdf_round_rect_shadow:
 
             if blur16 == 0 then
                 a0 := res
-                invoke sdf_cov16
+                invoke coverage16
                 a0 := res
             else
                 if res <=s 0 then
@@ -2192,7 +2192,7 @@ sdf_round_rect_shadow:
                         div @blur16
                         mov @a0, rax
                     end
-                    invoke sdf_smoothstep_inv
+                    invoke smoothstep_inv
                     a0 := res
                 end
             end

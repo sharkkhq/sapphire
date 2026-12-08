@@ -6,13 +6,13 @@
 // Pack (color_xrgb, scale) into a single 64-bit register:
 //   low 32 bits  = 0xFFRRGGBB color
 //   high 32 bits = pixel scale (0 or 1 -> 1x [6px advance], 2 -> 2x [12px advance])
-FONT5X7_SCALE_1X = 0x0000000100000000
-FONT5X7_SCALE_2X = 0x0000000200000000
+SCALE_1X = 0x0000000100000000
+SCALE_2X = 0x0000000200000000
 
 if_arch x86_64
 bits 64
 
-contract font5x7_fill_rect
+contract fill_rect
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -20,7 +20,7 @@ contract font5x7_fill_rect
     stack_net 0
 end
 
-contract font5x7_draw_char
+contract draw_char
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -28,7 +28,7 @@ contract font5x7_draw_char
     stack_net 0
 end
 
-contract font5x7_draw_str
+contract draw_string
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -36,7 +36,7 @@ contract font5x7_draw_str
     stack_net 0
 end
 
-contract font5x7_draw_u64
+contract draw_u64
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -44,7 +44,7 @@ contract font5x7_draw_u64
     stack_net 0
 end
 
-contract font5x7_draw_fixed1
+contract draw_fixed1
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -52,7 +52,7 @@ contract font5x7_draw_fixed1
     stack_net 0
 end
 
-contract font5x7_draw_close_btn
+contract draw_close_button
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -60,7 +60,7 @@ contract font5x7_draw_close_btn
     stack_net 0
 end
 
-contract font5x7_draw_titlebar
+contract draw_titlebar
     inputs    rdi, rsi, rdx, rcx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -70,7 +70,7 @@ end
 
 elseif_arch aarch64
 
-contract font5x7_fill_rect
+contract fill_rect
     inputs    x0, x1, x2, x3, x4, x5
     outputs   none
     clobbers  x6..x12, flags
@@ -78,7 +78,7 @@ contract font5x7_fill_rect
     stack_net 0
 end
 
-contract font5x7_draw_char
+contract draw_char
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x4, x6..x15, flags
@@ -86,7 +86,7 @@ contract font5x7_draw_char
     stack_net 0
 end
 
-contract font5x7_draw_str
+contract draw_string
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x15, x30, flags
@@ -94,7 +94,7 @@ contract font5x7_draw_str
     stack_net 0
 end
 
-contract font5x7_draw_u64
+contract draw_u64
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x15, x30, flags
@@ -102,7 +102,7 @@ contract font5x7_draw_u64
     stack_net 0
 end
 
-contract font5x7_draw_fixed1
+contract draw_fixed1
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x15, x30, flags
@@ -110,7 +110,7 @@ contract font5x7_draw_fixed1
     stack_net 0
 end
 
-contract font5x7_draw_close_btn
+contract draw_close_button
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0..x12, x30, flags
@@ -118,7 +118,7 @@ contract font5x7_draw_close_btn
     stack_net 0
 end
 
-contract font5x7_draw_titlebar
+contract draw_titlebar
     inputs    x0, x1, x2, x3
     outputs   none
     clobbers  x0..x15, x30, flags
@@ -133,7 +133,7 @@ region text, align=16
 // Full 5x7 uppercase ASCII glyph bitmap table for chars 0x20 (' ') .. 0x5F ('_')
 // 64 glyphs x 7 rows (MSB bit 4 = leftmost pixel, bit 0 = rightmost pixel).
 align 4
-font5x7_table:
+GLYPH_TABLE:
     byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00   // 0x20 ' '
     byte 0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04   // 0x21 '!'
     byte 0x0a, 0x0a, 0x0a, 0x00, 0x00, 0x00, 0x00   // 0x22 '"'
@@ -201,10 +201,10 @@ font5x7_table:
 
 if_arch x86_64
 
-// font5x7_fill_rect(rdi=u32* fb, esi=stride_px, edx=(x | (y<<16)), ecx=(w | (h<<16)), r8d=color, r9d=max_w)
+// fill_rect(rdi=u32* fb, esi=stride_px, edx=(x | (y<<16)), ecx=(w | (h<<16)), r8d=color, r9d=max_w)
 // Clamps x+w <= max_w safely.
 align 16
-font5x7_fill_rect:
+fill_rect:
     frame save rbx, r12, r13, align 16
         mov eax, edx
         and eax, 0xffff             // x
@@ -244,9 +244,9 @@ font5x7_fill_rect:
     end
     ret
 
-// font5x7_draw_char(rdi=u32* fb, esi=stride_px, edx=x, ecx=y, r8d=ascii, r9=color|(scale<<32)) -> eax=next_x
+// draw_char(rdi=u32* fb, esi=stride_px, edx=x, ecx=y, r8d=ascii, r9=color|(scale<<32)) -> eax=next_x
 align 16
-font5x7_draw_char:
+draw_char:
     frame save rbx, r12, r13, r14, r15, align 16
         mov r15, r9
         shr r15, 32                 // scale: 0 or 1 -> 1x, >=2 -> 2x
@@ -269,7 +269,7 @@ font5x7_draw_char:
         jb .idx_ok
         xor r8d, r8d                // unknown -> space
     .idx_ok:
-        lea r10, [rel font5x7_table]
+        lea r10, [rel GLYPH_TABLE]
         imul eax, r8d, 7
         add r10, rax
         xor r11d, r11d              // row = 0..6
@@ -326,10 +326,10 @@ font5x7_draw_char:
     end
     ret
 
-// font5x7_draw_str(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=cstr, r9=color|(scale<<32)) -> eax=next_x
+// draw_string(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=cstr, r9=color|(scale<<32)) -> eax=next_x
 // Stops cleanly if x + 12 >= stride_px.
 align 16
-font5x7_draw_str:
+draw_string:
     frame save rbx, r12, r13, r14, r15, align 16
         mov rbx, rdi                // fb
         mov r12d, esi               // stride_px
@@ -349,7 +349,7 @@ font5x7_draw_str:
         mov edx, r13d
         mov ecx, r14d
         mov r9, [rsp]
-        call font5x7_draw_char
+        call draw_char
         mov r13d, eax
         add r15, 1
         jmp .lp
@@ -359,9 +359,9 @@ font5x7_draw_str:
     end
     ret
 
-// font5x7_draw_u64(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=val, r9=color|(scale<<32)) -> eax=next_x
+// draw_u64(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=val, r9=color|(scale<<32)) -> eax=next_x
 align 16
-font5x7_draw_u64:
+draw_u64:
     frame save rbx, r12, r13, r14, r15, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
         mov rbx, rdi
         mov r12d, esi
@@ -394,14 +394,14 @@ font5x7_draw_u64:
         mov edx, r13d
         mov ecx, r14d
         mov r9, r15
-        call font5x7_draw_str
+        call draw_string
     end
     ret
 
-// font5x7_draw_fixed1(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=tenths, r9=color|(scale<<32)) -> eax=next_x
+// draw_fixed1(rdi=fb, esi=stride_px, edx=x, ecx=y, r8=tenths, r9=color|(scale<<32)) -> eax=next_x
 // Formats tenths as "<whole>.<frac>" (e.g. 2569 -> "256.9")
 align 16
-font5x7_draw_fixed1:
+draw_fixed1:
     frame save rbx, r12, r13, r14, r15, locals(b0: u64, b1: u64, b2: u64, b3: u64), align 16
         mov rbx, rdi
         mov r12d, esi
@@ -440,15 +440,15 @@ font5x7_draw_fixed1:
         mov edx, r13d
         mov ecx, r14d
         mov r9, r15
-        call font5x7_draw_str
+        call draw_string
     end
     ret
 
-// font5x7_draw_close_btn(rdi=u32* fb, esi=stride_px, edx=vis_w)
+// draw_close_button(rdi=u32* fb, esi=stride_px, edx=vis_w)
 // Draws the standard crimson [X] close button at [vis_w-30 .. vis_w-6, 4 .. 28)
 // matching lwin.win_handle_chrome's standard top-right hit target!
 align 16
-font5x7_draw_close_btn:
+draw_close_button:
     frame save rbx, r12, r13, r14, align 16
         cmp edx, 40
         jb .done
@@ -465,7 +465,7 @@ font5x7_draw_close_btn:
         mov ecx, (24 << 16) | 24
         mov r8d, 0xff7a2232
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         // Crisp 1px highlight top edge on button
         mov rdi, rbx
@@ -475,7 +475,7 @@ font5x7_draw_close_btn:
         mov ecx, (1 << 16) | 24
         mov r8d, 0xffb83c52
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         // Crisp 10x10 bold white X centered at (vis_w - 23, 11)
         lea r14d, [r13d - 23]
@@ -500,11 +500,11 @@ font5x7_draw_close_btn:
     end
     ret
 
-// font5x7_draw_titlebar(rdi=u32* fb, esi=stride_px, edx=vis_w, rcx=title_cstr)
+// draw_titlebar(rdi=u32* fb, esi=stride_px, edx=vis_w, rcx=title_cstr)
 // Renders a sleek 32px dark titlebar chrome (1px highlight, 1px divider, two accent dots,
 // 2x scaled uppercase ASCII title, and crimson [X] close button).
 align 16
-font5x7_draw_titlebar:
+draw_titlebar:
     frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .tb_done
@@ -523,7 +523,7 @@ font5x7_draw_titlebar:
         or ecx, r13d
         mov r8d, 0xff1b2130
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         // Top 1px highlight (y=0) & bottom 1px divider (y=31)
         mov rdi, rbx
@@ -533,7 +533,7 @@ font5x7_draw_titlebar:
         or ecx, r13d
         mov r8d, 0xff2c354c
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         mov rdi, rbx
         mov esi, r12d
@@ -542,7 +542,7 @@ font5x7_draw_titlebar:
         or ecx, r13d
         mov r8d, 0xff313c56
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         // Two 8x8 accent dots at (14, 12) and (26, 12)
         mov rdi, rbx
@@ -551,7 +551,7 @@ font5x7_draw_titlebar:
         mov ecx, (8 << 16) | 8
         mov r8d, 0xff46d0e8
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         mov rdi, rbx
         mov esi, r12d
@@ -559,7 +559,7 @@ font5x7_draw_titlebar:
         mov ecx, (8 << 16) | 8
         mov r8d, 0xffe07b42
         mov r9d, r13d
-        call font5x7_fill_rect
+        call fill_rect
 
         // Title string at (46, 9), 2x scale
         test r14, r14
@@ -569,24 +569,24 @@ font5x7_draw_titlebar:
         mov edx, 46
         mov ecx, 9
         mov r8, r14
-        mov r9, FONT5X7_SCALE_2X | 0xffe8eefc
-        call font5x7_draw_str
+        mov r9, SCALE_2X | 0xffe8eefc
+        call draw_string
 
     .tb_btn:
         mov rdi, rbx
         mov esi, r12d
         mov edx, r13d
-        call font5x7_draw_close_btn
+        call draw_close_button
     .tb_done:
     end
     ret
 
 elseif_arch aarch64
 
-// font5x7_fill_rect(x0=u32* fb, w1=stride_px, w2=(x | (y<<16)), w3=(w | (h<<16)), w4=color, w5=max_w)
+// fill_rect(x0=u32* fb, w1=stride_px, w2=(x | (y<<16)), w3=(w | (h<<16)), w4=color, w5=max_w)
 // Clamps x+w <= max_w safely.
 align 4
-font5x7_fill_rect:
+fill_rect:
     and w6, w2, 0xffff              // x
     lsr w7, w2, 16                  // y
     and w8, w3, 0xffff              // w
@@ -615,9 +615,9 @@ font5x7_fill_rect:
 .fr_done:
     ret
 
-// font5x7_draw_char(x0=u32* fb, w1=stride_px, w2=x, w3=y, w4=ascii, x5=color|(scale<<32)) -> w0=next_x
+// draw_char(x0=u32* fb, w1=stride_px, w2=x, w3=y, w4=ascii, x5=color|(scale<<32)) -> w0=next_x
 align 4
-font5x7_draw_char:
+draw_char:
     lsr x7, x5, 32                  // scale: 0 or 1 -> 1x, >=2 -> 2x
     cmp w7, 2
     b.lo .dc_sc1
@@ -638,9 +638,9 @@ font5x7_draw_char:
     b.lo .dc_idx_ok
     mov w4, 0                       // unknown -> space
 .dc_idx_ok:
-    adr x6, font5x7_table
+    adr x6, GLYPH_TABLE
     mov w8, 7
-    umaddl x6, w4, w8, x6           // glyph ptr = font5x7_table + idx*7
+    umaddl x6, w4, w8, x6           // glyph ptr = GLYPH_TABLE + idx*7
     mov x8, 0                       // row = 0..6
 .dc_ry:
     ldrb w9, [x6, x8]
@@ -686,10 +686,10 @@ font5x7_draw_char:
     madd w0, w7, w6, w2
     ret
 
-// font5x7_draw_str(x0=fb, w1=stride_px, w2=x, w3=y, x4=cstr, x5=color|(scale<<32)) -> w0=next_x
+// draw_string(x0=fb, w1=stride_px, w2=x, w3=y, x4=cstr, x5=color|(scale<<32)) -> w0=next_x
 // Stops cleanly if x + 12 >= stride_px.
 align 4
-font5x7_draw_str:
+draw_string:
     stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -711,7 +711,7 @@ font5x7_draw_str:
     mov w2, w21
     mov w3, w22
     mov x5, x24
-    bl font5x7_draw_char
+    bl draw_char
     mov w21, w0
     add x23, x23, 1
     b .ds_lp
@@ -723,9 +723,9 @@ font5x7_draw_str:
     ldp x29, x30, [sp], 64
     ret
 
-// font5x7_draw_u64(x0=fb, w1=stride_px, w2=x, w3=y, x4=val, x5=color|(scale<<32)) -> w0=next_x
+// draw_u64(x0=fb, w1=stride_px, w2=x, w3=y, x4=val, x5=color|(scale<<32)) -> w0=next_x
 align 4
-font5x7_draw_u64:
+draw_u64:
     stp x29, x30, [sp, -48]!
     add x6, sp, 47
     strb wzr, [x6]
@@ -744,14 +744,14 @@ font5x7_draw_u64:
     cbnz x7, .du_lp
 .du_draw:
     mov x4, x6
-    bl font5x7_draw_str
+    bl draw_string
     ldp x29, x30, [sp], 48
     ret
 
-// font5x7_draw_fixed1(x0=fb, w1=stride_px, w2=x, w3=y, x4=tenths, x5=color|(scale<<32)) -> w0=next_x
+// draw_fixed1(x0=fb, w1=stride_px, w2=x, w3=y, x4=tenths, x5=color|(scale<<32)) -> w0=next_x
 // Formats tenths as "<whole>.<frac>" (e.g. 2569 -> "256.9")
 align 4
-font5x7_draw_fixed1:
+draw_fixed1:
     stp x29, x30, [sp, -48]!
     add x6, sp, 47
     strb wzr, [x6]
@@ -775,14 +775,14 @@ font5x7_draw_fixed1:
     cbnz x7, .df_lp
 .df_draw:
     mov x4, x6
-    bl font5x7_draw_str
+    bl draw_string
     ldp x29, x30, [sp], 48
     ret
 
-// font5x7_draw_close_btn(x0=u32* fb, w1=stride_px, w2=vis_w)
+// draw_close_button(x0=u32* fb, w1=stride_px, w2=vis_w)
 // Draws the standard crimson [X] close button at [vis_w-30 .. vis_w-6, 4 .. 28)
 align 4
-font5x7_draw_close_btn:
+draw_close_button:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -802,7 +802,7 @@ font5x7_draw_close_btn:
     movz w4, 0x2232
     movk w4, 0xff7a, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     // Crisp 1px highlight top edge on button
     mov x0, x19
@@ -814,7 +814,7 @@ font5x7_draw_close_btn:
     movz w4, 0x3c52
     movk w4, 0xffb8, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     // Crisp 10x10 bold white X centered at (vis_w - 23, 11)
     sub w22, w21, 23
@@ -845,11 +845,11 @@ font5x7_draw_close_btn:
     ldp x29, x30, [sp], 48
     ret
 
-// font5x7_draw_titlebar(x0=u32* fb, w1=stride_px, w2=vis_w, x3=title_cstr)
+// draw_titlebar(x0=u32* fb, w1=stride_px, w2=vis_w, x3=title_cstr)
 // Renders a sleek 32px dark titlebar chrome (1px highlight, 1px divider, two accent dots,
 // 2x scaled uppercase ASCII title, and crimson [X] close button).
 align 4
-font5x7_draw_titlebar:
+draw_titlebar:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
@@ -870,7 +870,7 @@ font5x7_draw_titlebar:
     movz w4, 0x2130
     movk w4, 0xff1b, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     // Top 1px highlight (y=0) & bottom 1px divider (y=31)
     mov x0, x19
@@ -881,7 +881,7 @@ font5x7_draw_titlebar:
     movz w4, 0x354c
     movk w4, 0xff2c, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     mov x0, x19
     mov w1, w20
@@ -891,7 +891,7 @@ font5x7_draw_titlebar:
     movz w4, 0x3c56
     movk w4, 0xff31, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     // Two 8x8 accent dots at (14, 12) and (26, 12)
     mov x0, x19
@@ -902,7 +902,7 @@ font5x7_draw_titlebar:
     movz w4, 0xd0e8
     movk w4, 0xff46, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     mov x0, x19
     mov w1, w20
@@ -912,7 +912,7 @@ font5x7_draw_titlebar:
     movz w4, 0x7b42
     movk w4, 0xffe0, lsl 16
     mov w5, w21
-    bl font5x7_fill_rect
+    bl fill_rect
 
     // Title string at (46, 9), 2x scale
     cbz x22, .tb_btn
@@ -924,13 +924,13 @@ font5x7_draw_titlebar:
     movz x5, 0xeefc
     movk x5, 0xffe8, lsl 16
     movk x5, 0x0002, lsl 32
-    bl font5x7_draw_str
+    bl draw_string
 
 .tb_btn:
     mov x0, x19
     mov w1, w20
     mov w2, w21
-    bl font5x7_draw_close_btn
+    bl draw_close_button
 .tb_done:
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]

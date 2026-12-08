@@ -6,7 +6,7 @@
 //   - MaterialPbr (64 bytes = 4 x vec4, std140/GPU-uniform aligned, 1:1 with glTF 2.0 metallic-roughness)
 //   - Binary `.kmat` container (16B KmatHeader + N * 64B MaterialPbr) pack & zero-copy validated parse
 //   - Human-readable text `.kmat` parser (`key = value`, `#` comments, CRLF/LF safe) via std/parse.asm
-//   - GGX microfacet + Schlick Fresnel PBR surface shader (`mat_shade_lit`) with zero powf/expf
+//   - GGX microfacet + Schlick Fresnel PBR surface shader (`shade_lit`) with zero powf/expf
 
 // ============================================================================
 // Layer 0: Portable Constants & Structs (dual-arch aarch64/x86)
@@ -68,7 +68,7 @@ if_arch aarch64
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract mat_init_default
+contract init_default
     inputs    x0
     outputs   none
     clobbers  x1, x2, flags
@@ -76,7 +76,7 @@ contract mat_init_default
     stack_net 0
 end
 
-contract mat_init_gltf_default
+contract init_gltf_default
     inputs    x0
     outputs   none
     clobbers  x1, x2, flags
@@ -84,7 +84,7 @@ contract mat_init_gltf_default
     stack_net 0
 end
 
-contract mat_is_finite_range
+contract is_finite_in_range
     inputs    v0, v1, v2
     outputs   x0
     clobbers  x1, flags
@@ -92,7 +92,7 @@ contract mat_is_finite_range
     stack_net 0
 end
 
-contract mat_validate
+contract validate
     inputs    x0
     outputs   x0
     clobbers  x1..x5, v0..v2, flags
@@ -100,7 +100,7 @@ contract mat_validate
     stack_net 0
 end
 
-contract mat_pack_kmat
+contract pack_kmat
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x12, v0..v2, flags
@@ -108,7 +108,7 @@ contract mat_pack_kmat
     stack_net 0
 end
 
-contract mat_parse_kmat
+contract parse_kmat
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x12, v0..v2, flags
@@ -116,7 +116,7 @@ contract mat_parse_kmat
     stack_net 0
 end
 
-contract mat_parse_text
+contract parse_text
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v4, flags
@@ -124,7 +124,7 @@ contract mat_parse_text
     stack_net 0
 end
 
-contract mat_shade_lit
+contract shade_lit
     inputs    x0, x1, x2, x3, x4, x5
     outputs   none
     clobbers  x0..x7, x9, v0..v7, v16..v31, flags
@@ -176,9 +176,9 @@ v_false:        byte "false", 0
 v_none:         byte "none", 0
 
 align 4
-// mat_init_default(x0=MaterialPbr*)
+// init_default(x0=MaterialPbr*)
 // Friendly PBR default: white dielectric (metallic=0.0, roughness=0.5, ao=1.0, ior=1.5).
-mat_init_default:
+init_default:
     cbz x0, .ret
     movi w1, 0x3f800000                 // 1.0f
     str w1,  [x0, MaterialPbr.base_r]
@@ -203,9 +203,9 @@ mat_init_default:
 .ret:
     ret
 
-// mat_init_gltf_default(x0=MaterialPbr*)
+// init_gltf_default(x0=MaterialPbr*)
 // Exact glTF 2.0 spec default (metallicFactor=1.0, roughnessFactor=1.0, baseColor=(1,1,1,1)).
-mat_init_gltf_default:
+init_gltf_default:
     cbz x0, .ret
     movi w1, 0x3f800000                 // 1.0f
     str w1,  [x0, MaterialPbr.base_r]
@@ -230,9 +230,9 @@ mat_init_gltf_default:
 .ret:
     ret
 
-// mat_is_finite_range(s0=val, s1=lo, s2=hi) -> x0=1 if finite and lo <= val <= hi, else 0
+// is_finite_in_range(s0=val, s1=lo, s2=hi) -> x0=1 if finite and lo <= val <= hi, else 0
 // Explicitly checks IEEE-754 exponent bits to reject NaN and +/-Inf without AArch64 fcmp NaN traps.
-mat_is_finite_range:
+is_finite_in_range:
     fmov w0, s0
     movi w1, 0x7f800000
     and w0, w0, w1
@@ -250,8 +250,8 @@ mat_is_finite_range:
     mov x0, 0
     ret
 
-// mat_validate(x0=MaterialPbr*) -> x0=1 valid / 0 invalid
-mat_validate:
+// validate(x0=MaterialPbr*) -> x0=1 valid / 0 invalid
+validate:
     frame save x30, x19 align 16
         cbz x0, .bad
         mov x19, x0
@@ -261,30 +261,30 @@ mat_validate:
         ldr s1, [x5, 0]                 // 0.0
         ldr s2, [x5, 4]                 // 1.0
         ldr s0, [x19, MaterialPbr.base_r]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.base_g]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.base_b]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.base_a]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
 
         // metallic, roughness, ao_strength, alpha_cutoff in [0.0, 1.0]
         ldr s0, [x19, MaterialPbr.metallic]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.roughness]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.ao_strength]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.alpha_cutoff]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
 
         // emissive RGB in [0.0, 1e6] (allows HDR emissive factors)
@@ -292,13 +292,13 @@ mat_validate:
         ldr s1, [x5, 0]                 // 0.0
         ldr s2, [x5, 20]                // 1e6
         ldr s0, [x19, MaterialPbr.emissive_r]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.emissive_g]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
         ldr s0, [x19, MaterialPbr.emissive_b]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
 
         // ior in [1.0, 5.0]
@@ -306,7 +306,7 @@ mat_validate:
         ldr s1, [x5, 4]                 // 1.0
         ldr s2, [x5, 16]                // 5.0
         ldr s0, [x19, MaterialPbr.ior]
-        bl mat_is_finite_range
+        bl is_finite_in_range
         cbz x0, .bad
 
         // Flags: reserved bits clear, alpha_mode <= 2, HAS_*_TEX coherent with MAT_TEX_NONE
@@ -349,8 +349,8 @@ mat_validate:
     end
     ret
 
-// mat_pack_kmat(x0=dst, x1=dst_cap, x2=mats*, x3=count) -> x0=bytes_written (0 on fail)
-mat_pack_kmat:
+// pack_kmat(x0=dst, x1=dst_cap, x2=mats*, x3=count) -> x0=bytes_written (0 on fail)
+pack_kmat:
     frame save x30, x19..x23 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -374,7 +374,7 @@ mat_pack_kmat:
         cmp x23, x21
         b.hs .emit
         add x0, x20, x23, lsl 6
-        bl mat_validate
+        bl validate
         cbz x0, .fail
         add x23, x23, 1
         b .val_lp
@@ -408,8 +408,8 @@ mat_pack_kmat:
     end
     ret
 
-// mat_parse_kmat(x0=src, x1=src_len, x2=mats_out*, x3=max_mats) -> x0=count (>=0) or -1 on fail
-mat_parse_kmat:
+// parse_kmat(x0=src, x1=src_len, x2=mats_out*, x3=max_mats) -> x0=count (>=0) or -1 on fail
+parse_kmat:
     frame save x30, x19..x23 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -456,7 +456,7 @@ mat_parse_kmat:
         cmp x22, x21
         b.hs .ok
         add x0, x20, x22, lsl 6
-        bl mat_validate
+        bl validate
         cbz x0, .fail
         add x22, x22, 1
         b .val_lp
@@ -470,12 +470,12 @@ mat_parse_kmat:
     end
     ret
 
-// mat_parse_text(x0=src, x1=src_len, x2=MaterialPbr*) -> x0=1 ok / 0 fail
-// Parses human-readable `.kmat` key-value text starting from mat_init_default.
+// parse_text(x0=src, x1=src_len, x2=MaterialPbr*) -> x0=1 ok / 0 fail
+// Parses human-readable `.kmat` key-value text starting from init_default.
 // Supports `#` comments, CRLF/LF, and keys:
 //   base_color, emissive, metallic, roughness, ao, alpha_mode, alpha_cutoff,
 //   ior, double_sided, unlit, base_color_tex, mr_tex, normal_tex.
-mat_parse_text:
+parse_text:
     frame save x30, x19..x26 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -484,7 +484,7 @@ mat_parse_text:
         mov x21, x2                     // MaterialPbr*
 
         mov x0, x21
-        bl mat_init_default
+        bl init_default
 
     .line_lp:
         // Skip leading whitespace (space, tab, CR, LF)
@@ -848,7 +848,7 @@ mat_parse_text:
 
     .eof:
         mov x0, x21
-        bl mat_validate
+        bl validate
         b .done
     .fail:
         mov x0, 0
@@ -856,12 +856,12 @@ mat_parse_text:
     end
     ret
 
-// mat_shade_lit(x0=MaterialPbr*, x1=nrm3*, x2=view3*, x3=light3*, x4=vcol4_or_null, x5=out_rgba4*)
+// shade_lit(x0=MaterialPbr*, x1=nrm3*, x2=view3*, x3=light3*, x4=vcol4_or_null, x5=out_rgba4*)
 // Evaluates GGX microfacet NDF + Schlick Fresnel + metallic-roughness diffuse/specular + ambient + emissive.
 // Convention: nrm3 = outward surface normal, view3 = surface-to-eye, light3 = surface-to-light.
 // All vectors defensively normalized; roughness clamped to [0.04, 1.0]; double-sided flips backfacing N.
 // Output clamped to [0, 1] linear RGBA. Zero powf/expf calls!
-mat_shade_lit:
+shade_lit:
     adr x9, mat_f32_consts
     ldr s28, [x9, 0]                    // 0.0
     ldr s29, [x9, 4]                    // 1.0
@@ -1149,7 +1149,7 @@ bits 64
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
-contract mat_init_default
+contract init_default
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, flags
@@ -1157,7 +1157,7 @@ contract mat_init_default
     stack_net 0
 end
 
-contract mat_init_gltf_default
+contract init_gltf_default
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, flags
@@ -1165,7 +1165,7 @@ contract mat_init_gltf_default
     stack_net 0
 end
 
-contract mat_is_finite_range
+contract is_finite_in_range
     inputs    xmm0, xmm1, xmm2
     outputs   rax
     clobbers  flags
@@ -1173,7 +1173,7 @@ contract mat_is_finite_range
     stack_net 0
 end
 
-contract mat_validate
+contract validate
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, xmm0..xmm2, flags
@@ -1181,7 +1181,7 @@ contract mat_validate
     stack_net 0
 end
 
-contract mat_pack_kmat
+contract pack_kmat
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
@@ -1189,7 +1189,7 @@ contract mat_pack_kmat
     stack_net 0
 end
 
-contract mat_parse_kmat
+contract parse_kmat
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, xmm0..xmm2, flags
@@ -1197,7 +1197,7 @@ contract mat_parse_kmat
     stack_net 0
 end
 
-contract mat_parse_text
+contract parse_text
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
@@ -1205,7 +1205,7 @@ contract mat_parse_text
     stack_net 0
 end
 
-contract mat_shade_lit
+contract shade_lit
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, r10, xmm0..xmm15, flags
@@ -1263,9 +1263,9 @@ v_false:        byte "false", 0
 v_none:         byte "none", 0
 
 align 16
-// mat_init_default(rdi=MaterialPbr*)
+// init_default(rdi=MaterialPbr*)
 // Friendly PBR default: white dielectric (metallic=0.0, roughness=0.5, ao=1.0, ior=1.5).
-mat_init_default:
+init_default:
     test rdi, rdi
     jz .ret
     mov eax, 0x3f800000                     // 1.0f
@@ -1291,9 +1291,9 @@ mat_init_default:
     ret
 
 align 16
-// mat_init_gltf_default(rdi=MaterialPbr*)
+// init_gltf_default(rdi=MaterialPbr*)
 // Exact glTF 2.0 spec default (metallicFactor=1.0, roughnessFactor=1.0, baseColor=(1,1,1,1)).
-mat_init_gltf_default:
+init_gltf_default:
     test rdi, rdi
     jz .ret
     mov eax, 0x3f800000                     // 1.0f
@@ -1319,9 +1319,9 @@ mat_init_gltf_default:
     ret
 
 align 16
-// mat_is_finite_range(xmm0=val, xmm1=lo, xmm2=hi) -> rax=1 if finite and lo <= val <= hi, else 0
+// is_finite_in_range(xmm0=val, xmm1=lo, xmm2=hi) -> rax=1 if finite and lo <= val <= hi, else 0
 // Explicitly checks IEEE-754 exponent bits to reject NaN and +/-Inf.
-mat_is_finite_range:
+is_finite_in_range:
     movd eax, xmm0
     and eax, 0x7f800000
     cmp eax, 0x7f800000
@@ -1339,8 +1339,8 @@ mat_is_finite_range:
     ret
 
 align 16
-// mat_validate(rdi=MaterialPbr*) -> rax=1 valid / 0 invalid
-mat_validate:
+// validate(rdi=MaterialPbr*) -> rax=1 valid / 0 invalid
+validate:
     frame save rbx, align 16
         test rdi, rdi
         jz .bad
@@ -1350,52 +1350,52 @@ mat_validate:
         movss xmm1, dword [rel mat_f32_consts + 0]     // 0.0
         movss xmm2, dword [rel mat_f32_consts + 4]     // 1.0
         movss xmm0, dword [rbx + MaterialPbr.base_r]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.base_g]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.base_b]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.base_a]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
 
         // metallic, roughness, ao_strength, alpha_cutoff in [0.0, 1.0]
         movss xmm0, dword [rbx + MaterialPbr.metallic]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.roughness]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.ao_strength]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.alpha_cutoff]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
 
         // emissive RGB in [0.0, 1e6] (allows HDR emissive factors)
         movss xmm2, dword [rel mat_f32_consts + 20]    // 1e6
         movss xmm0, dword [rbx + MaterialPbr.emissive_r]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.emissive_g]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
         movss xmm0, dword [rbx + MaterialPbr.emissive_b]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
 
@@ -1403,7 +1403,7 @@ mat_validate:
         movss xmm1, dword [rel mat_f32_consts + 4]     // 1.0
         movss xmm2, dword [rel mat_f32_consts + 16]    // 5.0
         movss xmm0, dword [rbx + MaterialPbr.ior]
-        call mat_is_finite_range
+        call is_finite_in_range
         test eax, eax
         jz .bad
 
@@ -1456,8 +1456,8 @@ mat_validate:
     ret
 
 align 16
-// mat_pack_kmat(rdi=dst, rsi=dst_cap, rdx=mats*, rcx=count) -> rax=bytes_written (0 on fail)
-mat_pack_kmat:
+// pack_kmat(rdi=dst, rsi=dst_cap, rdx=mats*, rcx=count) -> rax=bytes_written (0 on fail)
+pack_kmat:
     frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .fail
@@ -1486,7 +1486,7 @@ mat_pack_kmat:
         mov rdi, rbx
         shl rdi, 6
         add rdi, r13
-        call mat_validate
+        call validate
         test eax, eax
         jz .fail
         inc rbx
@@ -1524,8 +1524,8 @@ mat_pack_kmat:
     ret
 
 align 16
-// mat_parse_kmat(rdi=src, rsi=src_len, rdx=mats_out*, rcx=max_mats) -> rax=count (>=0) or -1 on fail
-mat_parse_kmat:
+// parse_kmat(rdi=src, rsi=src_len, rdx=mats_out*, rcx=max_mats) -> rax=count (>=0) or -1 on fail
+parse_kmat:
     frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .fail
@@ -1579,7 +1579,7 @@ mat_parse_kmat:
         mov rdi, rbx
         shl rdi, 6
         add rdi, r13
-        call mat_validate
+        call validate
         test eax, eax
         jz .fail
         inc rbx
@@ -1595,9 +1595,9 @@ mat_parse_kmat:
     ret
 
 align 16
-// mat_parse_text(rdi=src, rsi=src_len, rdx=MaterialPbr*) -> rax=1 ok / 0 fail
-// Parses human-readable `.kmat` key-value text starting from mat_init_default.
-mat_parse_text:
+// parse_text(rdi=src, rsi=src_len, rdx=MaterialPbr*) -> rax=1 ok / 0 fail
+// Parses human-readable `.kmat` key-value text starting from init_default.
+parse_text:
     frame save rbx, rbp, r12, r13, r14, r15, locals(tmp_off: u64, tmp_flag: u64), align 16
         test rdi, rdi
         jz .fail
@@ -1608,7 +1608,7 @@ mat_parse_text:
         mov r13, rdx                        // MaterialPbr*
 
         mov rdi, r13
-        call mat_init_default
+        call init_default
 
     .line_lp:
         // Skip leading whitespace (space, tab, CR, LF)
@@ -2023,7 +2023,7 @@ mat_parse_text:
 
     .eof:
         mov rdi, r13
-        call mat_validate
+        call validate
         jmp .done
     .fail:
         xor eax, eax
@@ -2032,12 +2032,12 @@ mat_parse_text:
     ret
 
 align 16
-// mat_shade_lit(rdi=MaterialPbr*, rsi=nrm3*, rdx=view3*, rcx=light3*, r8=vcol4_or_null, r9=out_rgba4*)
+// shade_lit(rdi=MaterialPbr*, rsi=nrm3*, rdx=view3*, rcx=light3*, r8=vcol4_or_null, r9=out_rgba4*)
 // Evaluates GGX microfacet NDF + Schlick Fresnel + metallic-roughness diffuse/specular + ambient + emissive.
 // Convention: nrm3 = outward surface normal, view3 = surface-to-eye, light3 = surface-to-light.
 // All vectors defensively normalized; roughness clamped to [0.04, 1.0]; double-sided flips backfacing N.
 // Output clamped to [0, 1] linear RGBA (NaN-safe). Zero powf/expf calls!
-mat_shade_lit:
+shade_lit:
     sub rsp, 16
 
     // Albedo = base_color * (vcol4 ? vcol4 : (1,1,1,1)) -> xmm12..xmm15

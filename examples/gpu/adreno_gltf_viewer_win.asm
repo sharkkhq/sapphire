@@ -693,7 +693,7 @@ main_entry:
         addr x0, glb_asset
         movi x1, glb_asset_end - glb_asset
         ldr x2, [x19, ViewerApp.scratch]
-        bl gltf.gltf_parse_glb
+        bl gltf.parse_glb
         cbnz x0, .glb_ok
         mov x3, -1
         addr x2, s_st_glb
@@ -703,7 +703,7 @@ main_entry:
         addr x0, ped_kmat_txt
         movi x1, ped_kmat_txt_end - ped_kmat_txt
         addr x2, g_ped_mat
-        bl mat.mat_parse_text
+        bl mat.parse_text
         cbnz x0, .kmat_txt_ok
         mov x3, -2
         addr x2, s_st_kmat
@@ -713,7 +713,7 @@ main_entry:
         mov x1, 256
         addr x2, g_ped_mat
         mov w3, 1
-        bl mat.mat_pack_kmat
+        bl mat.pack_kmat
         cbnz x0, .kmat_wr_ok
         mov x3, -3
         addr x2, s_st_kmat
@@ -723,7 +723,7 @@ main_entry:
         addr x0, g_kmat_bin
         addr x2, g_ped_mat
         mov w3, 1
-        bl mat.mat_parse_kmat
+        bl mat.parse_kmat
         cmp x0, 1
         b.eq .kmat_ok
         mov x3, -4
@@ -735,7 +735,7 @@ main_entry:
         add x0, x0, SCR_RAW_TEX
         mov w1, TEX_W
         mov w2, TEX_H
-        bl img.img_gen_pbr_tile
+        bl img.generate_pbr_tile
         cbnz x0, .gen_ok
         mov x3, -1
         addr x2, s_st_img
@@ -747,7 +747,7 @@ main_entry:
         mov w2, TEX_H
         add x3, x9, SCR_QOI_BUF
         movi x4, 24576
-        bl img.img_encode_qoi
+        bl img.encode_qoi
         cbnz x0, .qoi_ok
         mov x3, -2
         addr x2, s_st_img
@@ -759,7 +759,7 @@ main_entry:
         ldr x0, [x19, ViewerApp.scratch]
         mov w1, 1                       // Node 1: GemNode
         addr x2, g_mat_gem
-        bl gltf.gltf_node_world_matrix
+        bl gltf.node_world_matrix
         cbnz x0, .gem_m_ok
         mov x3, -5
         addr x2, s_st_glb
@@ -772,7 +772,7 @@ main_entry:
         addr x4, g_idx_gem
         mov w5, 64
         addr x6, g_cnt_gem
-        bl gltf.gltf_extract_primitive
+        bl gltf.extract_primitive
         cbnz x0, .gem_e_ok
         mov x3, -6
         addr x2, s_st_glb
@@ -789,7 +789,7 @@ main_entry:
         ldr x0, [x19, ViewerApp.scratch]
         mov w1, 2                       // Node 2: PedestalNode
         addr x2, g_mat_ped
-        bl gltf.gltf_node_world_matrix
+        bl gltf.node_world_matrix
         cbnz x0, .ped_m_ok
         mov x3, -7
         addr x2, s_st_glb
@@ -802,7 +802,7 @@ main_entry:
         addr x4, g_idx_ped
         mov w5, 64
         addr x6, g_cnt_ped
-        bl gltf.gltf_extract_primitive
+        bl gltf.extract_primitive
         cbnz x0, .ped_e_ok
         mov x3, -8
         addr x2, s_st_glb
@@ -987,7 +987,7 @@ main_entry:
         ldr x2, [x9, gt.GpuBuffer.cpu_va]
         movi x3, TEX_BYTES
         addr x4, g_imginfo
-        bl img.img_decode_qoi
+        bl img.decode_qoi
         cbnz x0, .qoi_dec_ok
         mov x3, -3
         addr x2, s_st_img

@@ -411,7 +411,7 @@ check_png_ok:
             movi @a3, 16384
             addr.near @a4, png_info
             addr.near @a5, png_scratch_desc
-            invoke png.png_decode
+            invoke png.decode
             if r0 ~= 1 then
                 a0 = s_err
                 invoke fail_code
@@ -533,7 +533,7 @@ _start:
             movi @a3, 16384
             addr.near @a4, png_info
             addr.near @a5, png_scratch_desc
-            invoke png.png_decode
+            invoke png.decode
             if r0 ~= 0 then
                 a0 = 10
                 invoke fail_code
@@ -545,7 +545,7 @@ _start:
             movi @a3, 16384
             addr.near @a4, png_info
             addr.near @a5, png_scratch_desc
-            invoke png.png_decode
+            invoke png.decode
             if r0 ~= 0 then
                 a0 = 11
                 invoke fail_code
@@ -557,7 +557,7 @@ _start:
             movi @a3, 16384
             addr.near @a4, png_info
             addr.near @a5, png_scratch_desc
-            invoke png.png_decode
+            invoke png.decode
             if r0 ~= 0 then
                 a0 = 12
                 invoke fail_code
@@ -569,7 +569,7 @@ _start:
             movi @a3, 16384
             addr.near @a4, png_info
             addr.near @a5, png_scratch_desc
-            invoke png.png_decode
+            invoke png.decode
             if r0 ~= 0 then
                 a0 = 13
                 invoke fail_code
@@ -582,20 +582,20 @@ _start:
             a3 = 4
             addr.near @a4, png_info
             addr.near @a5, png_scratch_desc
-            invoke png.png_decode
+            invoke png.decode
             if r0 ~= 0 then
                 a0 = 14
                 invoke fail_code
             end
 
-            // 7. png_encode(vec_exp_rgba, 7, 5) -> round-trip decode + dump to stdout for Python verification!
+            // 7. encode(vec_exp_rgba, 7, 5) -> round-trip decode + dump to stdout for Python verification!
             addr.near @a0, vec_exp_rgba
             a1 = 7
             a2 = 5
             addr.near @a3, enc_buf
             movi @a4, 16384
             addr.near @a5, png_scratch_desc
-            invoke png.png_encode
+            invoke png.encode
             if r1 ~= 1 then
                 a0 = 20
                 invoke fail_code
@@ -975,7 +975,7 @@ with wave.open(io.BytesIO(gen_wav), "rb") as wf:
     exp_pcm = open(os.path.join(tmp, "wav_canon.bin"), "rb").read()[44:]
     assert frames == exp_pcm, "Generated WAV PCM mismatch!"
 
-print(f"PASS [{target}]: All 5 PNG color types, all 5 filters, multi-IDAT, corrupt rejections, png_encode ({len(enc_png)}B), parse (canon+JUNK+float), write_header ({len(gen_wav)}B via wave.open), and mix_pcm_i16 saturation verified!")
+print(f"PASS [{target}]: All 5 PNG color types, all 5 filters, multi-IDAT, corrupt rejections, encode ({len(enc_png)}B), parse (canon+JUNK+float), write_header ({len(gen_wav)}B via wave.open), and mix_pcm_i16 saturation verified!")
 PYEOF
 done
 

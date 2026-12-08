@@ -59,11 +59,11 @@ _vkw_zero:
 .zr:
     ret
 
-// vk_init_core(x0=VkCtx* [912B], x1=hinst, x2=hwnd, w3=width, w4=height) -> w0=VkResult
+// init(x0=VkCtx* [912B], x1=hinst, x2=hwnd, w3=width, w4=height) -> w0=VkResult
 // Creates VkInstance, Win32 Surface, picks HW PhysicalDevice + Graphics Queue, creates
 // VkDevice, Swapchain + ImageViews, D32 Depth Buffer, RenderPass, Framebuffers, CmdPool/Buf & Sync.
 align 4
-vk_init_core:
+init:
     frame save x29, x30, x19..x26, locals(buf: u8[368]) align 16
         mov x19, x0                 // VkCtx*
         mov x25, x1                 // hinst
@@ -380,7 +380,7 @@ vk_init_core:
         add x0, x19, VKCTX_MEM_PROPS_OFF
         ldr w1, [sp, frame.buf + 96 + vk.VkMemoryRequirements.mem_type_bits]
         mov w2, vk.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
-        bl vkrt.vk_find_mem_type
+        bl vkrt.find_memory_type
         cmp w0, -1
         b.ne .vi_da
         mov w0, -13
@@ -617,9 +617,9 @@ vk_init_core:
     end
     ret
 
-// vk_create_shader_module(x0=device, x1=spv_ptr, x2=spv_bytes, x3=VkShaderModule* out) -> w0=VkResult
+// create_shader_module(x0=device, x1=spv_ptr, x2=spv_bytes, x3=VkShaderModule* out) -> w0=VkResult
 align 4
-vk_create_shader_module:
+create_shader_module:
     frame save x29, x30, locals(smci: vk.VkShaderModuleCreateInfo) align 16
         mov w9, vk.VK_STYPE_SHADER_MODULE_CREATE_INFO
         str w9,  [sp, frame.smci + vk.VkShaderModuleCreateInfo.s_type]
@@ -635,10 +635,10 @@ vk_create_shader_module:
     end
     ret
 
-// vk_create_pnc_pipeline(x0=VkCtx*, x1=vs_mod, x2=fs_mod, w3=vs_push_bytes) -> w0=VkResult
+// create_pnc_pipeline(x0=VkCtx*, x1=vs_mod, x2=fs_mod, w3=vs_push_bytes) -> w0=VkResult
 // Creates PipelineLayout (with vertex push constants) & GraphicsPipeline for VertexPNC (36B).
 align 4
-vk_create_pnc_pipeline:
+create_pnc_pipeline:
     frame save x29, x30, x19..x22, locals(pcr: u8[16], plci: u8[48], pipe: u8[0x380]) align 16
         mov x19, x0                 // VkCtx*
         mov x21, x1                 // vs_mod
@@ -814,9 +814,9 @@ vk_create_pnc_pipeline:
     end
     ret
 
-// vk_create_host_buf(x0=VkCtx*, x1=size, w2=usage, x3=&out_buf, x4=&out_mem, x5=&out_ptr) -> w0=VkResult
+// create_host_buffer(x0=VkCtx*, x1=size, w2=usage, x3=&out_buf, x4=&out_mem, x5=&out_ptr) -> w0=VkResult
 align 4
-vk_create_host_buf:
+create_host_buffer:
     frame save x29, x30, x19..x24, locals(bci: u8[64], req: vk.VkMemoryRequirements, mai: vk.VkMemoryAllocateInfo) align 16
         mov x19, x0                 // VkCtx*
         mov x20, x1                 // size
@@ -848,7 +848,7 @@ vk_create_host_buf:
         add x0, x19, VKCTX_MEM_PROPS_OFF
         ldr w1, [sp, frame.req + vk.VkMemoryRequirements.mem_type_bits]
         mov w2, vk.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | vk.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
-        bl vkrt.vk_find_mem_type
+        bl vkrt.find_memory_type
         cmp w0, -1
         b.ne .hb_al
         mov w0, -13
@@ -888,9 +888,9 @@ vk_create_host_buf:
     end
     ret
 
-// vk_begin_frame(x0=VkCtx*, x1=clear_vals_32b_ptr) -> w0=swapchain_img_idx
+// begin_frame(x0=VkCtx*, x1=clear_vals_32b_ptr) -> w0=swapchain_img_idx
 align 4
-vk_begin_frame:
+begin_frame:
     frame save x29, x30, x19..x22, locals(img_idx: u32, _p0: u32, bi: u8[80]) align 16
         mov x19, x0                 // VkCtx*
         mov x20, x1                 // clear_vals
@@ -962,9 +962,9 @@ vk_begin_frame:
     end
     ret
 
-// vk_cmd_draw_pnc(x0=VkCtx*, x1=&vb_buf, x2=ib_buf, x3=push_ptr, w4=push_bytes, w5=num_indices)
+// draw_pnc(x0=VkCtx*, x1=&vb_buf, x2=ib_buf, x3=push_ptr, w4=push_bytes, w5=num_indices)
 align 4
-vk_cmd_draw_pnc:
+draw_pnc:
     frame save x29, x30, x19..x24, locals(vb_off: u64) align 16
         mov x19, x0                 // VkCtx*
         mov x20, x2                 // ib_buf
@@ -1005,10 +1005,10 @@ vk_cmd_draw_pnc:
     end
     ret
 
-// vk_end_frame(x0=VkCtx*, w1=img_idx, x2=rb_buf_or_0)
+// end_frame(x0=VkCtx*, w1=img_idx, x2=rb_buf_or_0)
 // Ends render pass, optionally copies swapchain image -> rb_buf, submits, presents & waits fence if rb_buf != 0.
 align 4
-vk_end_frame:
+end_frame:
     frame save x29, x30, x19..x22, outargs 16, locals(img_idx: u32, wait_stage: u32, submit: u8[80], barrier: u8[80], copy: u8[64]) align 16
         mov x19, x0                 // VkCtx*
         mov w21, w1                 // img_idx
@@ -1030,7 +1030,7 @@ vk_end_frame:
         mov w4, vk.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
         mov w5, vk.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
         mov w6, vk.VK_ACCESS_TRANSFER_READ_BIT
-        bl vkrt.vk_fill_img_barrier
+        bl vkrt.fill_image_barrier
 
         mov x9, 1
         str x9, [sp, 0]
@@ -1049,7 +1049,7 @@ vk_end_frame:
         add x0, sp, frame.copy
         ldr w1, [x19, VkCtx.width]
         ldr w2, [x19, VkCtx.height]
-        bl vkrt.vk_fill_buf_img_copy
+        bl vkrt.fill_buffer_image_copy
 
         add x10, x19, VKCTX_SC_IMGS_OFF
         ldr x1, [x10, x21, lsl 3]
@@ -1069,7 +1069,7 @@ vk_end_frame:
         movi w4, vk.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR
         mov w5, vk.VK_ACCESS_TRANSFER_READ_BIT
         mov w6, 0
-        bl vkrt.vk_fill_img_barrier
+        bl vkrt.fill_image_barrier
 
         mov x9, 1
         str x9, [sp, 0]
@@ -1148,9 +1148,9 @@ vk_end_frame:
     end
     ret
 
-// vk_shutdown(x0 = VkCtx*)
+// shutdown(x0 = VkCtx*)
 align 4
-vk_shutdown:
+shutdown:
     frame save x29, x30, x19 align 16
         mov x19, x0
         ldr x0, [x19, VkCtx.device]

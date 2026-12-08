@@ -145,8 +145,8 @@ end
 
 // ---- Public & Rasterizer Contracts ----
 
-// hydro: function ttf_init_checked(font: *TtfFont, data: *const u8, size: usize, workspace: *u8, ws_size: usize): bool
-contract ttf_init_checked
+// hydro: function init_checked(font: *TtfFont, data: *const u8, size: usize, workspace: *u8, ws_size: usize): bool
+contract init_checked
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -154,8 +154,8 @@ contract ttf_init_checked
     stack_net 0
 end
 
-// hydro: function ttf_init(font: *TtfFont, data: *const u8, size: usize, workspace: *u8): bool
-contract ttf_init
+// hydro: function init(font: *TtfFont, data: *const u8, size: usize, workspace: *u8): bool
+contract init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -163,8 +163,8 @@ contract ttf_init
     stack_net 0
 end
 
-// hydro: function ttf_cmap_lookup(font: *const TtfFont, cp: u32): u32
-contract ttf_cmap_lookup
+// hydro: function cmap_lookup(font: *const TtfFont, cp: u32): u32
+contract cmap_lookup
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -172,8 +172,8 @@ contract ttf_cmap_lookup
     stack_net 0
 end
 
-// hydro: function ttf_add_edge(font: *TtfFont, x0: i32, y0: i32, x1: i32, y1: i32)
-contract ttf_add_edge
+// hydro: function add_edge(font: *TtfFont, x0: i32, y0: i32, x1: i32, y1: i32)
+contract add_edge
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
     clobbers  abi.t0, abi.t1, flags
@@ -181,8 +181,8 @@ contract ttf_add_edge
     stack_net 0
 end
 
-// hydro: function ttf_add_quad(font: *TtfFont, x0: i32, y0: i32, cx: i32, cy: i32, x1_y1: u64)
-contract ttf_add_quad
+// hydro: function add_quad(font: *TtfFont, x0: i32, y0: i32, cx: i32, cy: i32, x1_y1: u64)
+contract add_quad
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -190,8 +190,8 @@ contract ttf_add_quad
     stack_net 0
 end
 
-// hydro: function ttf_extract_simple(font: *TtfFont, glyf_ptr: *const u8, glyf_end: *const u8, dims_wh: u32, dx_fu: i32, dy_fu: i32)
-contract ttf_extract_simple
+// hydro: function extract_simple(font: *TtfFont, glyf_ptr: *const u8, glyf_end: *const u8, dims_wh: u32, dx_fu: i32, dy_fu: i32)
+contract extract_simple
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -199,8 +199,8 @@ contract ttf_extract_simple
     stack_net 0
 end
 
-// hydro: function ttf_scanline_fill(font: *TtfFont, alpha_buf: *u8, gw: u32, gh: u32)
-contract ttf_scanline_fill
+// hydro: function scanline_fill(font: *TtfFont, alpha_buf: *u8, gw: u32, gh: u32)
+contract scanline_fill
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -208,8 +208,8 @@ contract ttf_scanline_fill
     stack_net 0
 end
 
-// hydro: function ttf_draw_tofu(alpha_buf: *u8, gw: u32, gh: u32)
-contract ttf_draw_tofu
+// hydro: function draw_tofu(alpha_buf: *u8, gw: u32, gh: u32)
+contract draw_tofu
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
     clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -217,8 +217,8 @@ contract ttf_draw_tofu
     stack_net 0
 end
 
-// hydro: function ttf_get_glyph(font: *TtfFont, cp: u32, phys_gw: u32, phys_gh: u32): *TtfCacheEntry
-contract ttf_get_glyph
+// hydro: function get_glyph(font: *TtfFont, cp: u32, phys_gw: u32, phys_gh: u32): *TtfCacheEntry
+contract get_glyph
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -308,17 +308,17 @@ _ttf_sdiv64:
         ret
     end
 
-// ---- ttf_init / ttf_init_checked ----
+// ---- init / init_checked ----
 
-ttf_init:
+init:
     do
         let a4 @ abi.arg4
         movi @a4, TTF_WORKSPACE_SZ
-        tail_invoke ttf_init_checked
+        tail_invoke init_checked
     end
 
-// ttf_init_checked(arg0=font, arg1=data, arg2=size, arg3=workspace, arg4=ws_size) -> ret0=1 ok / 0 fail
-ttf_init_checked:
+// init_checked(arg0=font, arg1=data, arg2=size, arg3=workspace, arg4=ws_size) -> ret0=1 ok / 0 fail
+init_checked:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -674,7 +674,7 @@ ttf_init_checked:
                 if t0 ~= 0 then
                     a0 = f_s
                     a1 = 'M'
-                    invoke ttf_cmap_lookup
+                    invoke cmap_lookup
                     if res ~= 0 then
                         t0:32 = mem32[f_s + TtfFont.num_hmetrics]
                         if t0 ~= 0 then
@@ -709,9 +709,9 @@ ttf_init_checked:
         ret
     end
 
-// ---- ttf_cmap_lookup(arg0=font, arg1=cp:u32) -> ret0=gid (0 if missing) ----
+// ---- cmap_lookup(arg0=font, arg1=cp:u32) -> ret0=gid (0 if missing) ----
 
-ttf_cmap_lookup:
+cmap_lookup:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let res @ abi.ret0
@@ -943,9 +943,9 @@ ttf_cmap_lookup:
         ret
     end
 
-// ---- ttf_add_edge(arg0=font, arg1=x0, arg2=y0, arg3=x1, arg4=y1) ----
+// ---- add_edge(arg0=font, arg1=x0, arg2=y0, arg3=x1, arg4=y1) ----
 
-ttf_add_edge:
+add_edge:
     do
         let f @ abi.arg0, lx0 @ abi.arg1, ly0 @ abi.arg2, lx1 @ abi.arg3, ly1 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -973,10 +973,10 @@ ttf_add_edge:
         ret
     end
 
-// ---- ttf_add_quad(arg0=font, arg1=x0, arg2=y0, arg3=cx, arg4=cy, arg5=x1|(y1<<32)) ----
+// ---- add_quad(arg0=font, arg1=x0, arg2=y0, arg3=cx, arg4=cy, arg5=x1|(y1<<32)) ----
 // Flattens quadratic Bezier into 4 line segments (t = 1/4, 2/4, 3/4, 4/4) with full 64-bit signed arithmetic.
 
-ttf_add_quad:
+add_quad:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1051,7 +1051,7 @@ ttf_add_quad:
                 a2 = py_s
                 px_s = a3
                 py_s = a4
-                invoke ttf_add_edge
+                invoke add_edge
                 k_s += 1
             end
 
@@ -1061,15 +1061,15 @@ ttf_add_quad:
             a2 = py_s
             a3 = mem64[stack + frame.lx1]
             a4 = mem64[stack + frame.ly1]
-            invoke ttf_add_edge
+            invoke add_edge
         end
         ret
     end
 
-// ---- ttf_extract_simple(arg0=font, arg1=glyf_ptr, arg2=glyf_end, arg3=dims_wh, arg4=dx_fu, arg5=dy_fu) ----
+// ---- extract_simple(arg0=font, arg1=glyf_ptr, arg2=glyf_end, arg3=dims_wh, arg4=dx_fu, arg5=dy_fu) ----
 // Bounds-hardened simple glyph contour decoder -> flattened edges in workspace.
 
-ttf_extract_simple:
+extract_simple:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -1523,7 +1523,7 @@ ttf_extract_simple:
                                     t0 >>>= 32
                                     mem64[stack + frame.cur_x] = t0
                                     mem64[stack + frame.cur_y] = t1
-                                    invoke ttf_add_quad
+                                    invoke add_quad
                                     a3 = mem64[stack + frame.run_v]
                                     a4 = mem64[stack + frame.asc_v]
                                 end
@@ -1546,7 +1546,7 @@ ttf_extract_simple:
                                     a2 = mem64[stack + frame.cur_y]
                                     a3 = mem64[stack + frame.off_x]
                                     a4 = mem64[stack + frame.off_y]
-                                    invoke ttf_add_quad
+                                    invoke add_quad
                                     t0 = 0
                                     mem64[stack + frame.has_off] = t0
                                     a3 = mem64[stack + frame.run_v]
@@ -1557,7 +1557,7 @@ ttf_extract_simple:
                                     a0 = f_s
                                     a1 = mem64[stack + frame.cur_x]
                                     a2 = mem64[stack + frame.cur_y]
-                                    invoke ttf_add_edge
+                                    invoke add_edge
                                     a3 = mem64[stack + frame.run_v]
                                     a4 = mem64[stack + frame.asc_v]
                                 end
@@ -1580,14 +1580,14 @@ ttf_extract_simple:
                             a2 = mem64[stack + frame.cur_y]
                             a3 = mem64[stack + frame.off_x]
                             a4 = mem64[stack + frame.off_y]
-                            invoke ttf_add_quad
+                            invoke add_quad
                         else
                             a0 = f_s
                             a1 = mem64[stack + frame.cur_x]
                             a2 = mem64[stack + frame.cur_y]
                             a3 = mem64[stack + frame.st_x]
                             a4 = mem64[stack + frame.st_y]
-                            invoke ttf_add_edge
+                            invoke add_edge
                         end
                     end
 
@@ -1604,10 +1604,10 @@ ttf_extract_simple:
         ret
     end
 
-// ---- ttf_scanline_fill(arg0=font, arg1=alpha_buf, arg2=gw, arg3=gh) ----
+// ---- scanline_fill(arg0=font, arg1=alpha_buf, arg2=gw, arg3=gh) ----
 // 4x vertical supersampled analytic scanline rasterizer (nonzero winding rule).
 
-ttf_scanline_fill:
+scanline_fill:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -1835,9 +1835,9 @@ ttf_scanline_fill:
         ret
     end
 
-// ---- ttf_draw_tofu(arg0=alpha_buf, arg1=gw, arg2=gh) ----
+// ---- draw_tofu(arg0=alpha_buf, arg1=gw, arg2=gh) ----
 
-ttf_draw_tofu:
+draw_tofu:
     do
         let buf @ abi.arg0, gw @ abi.arg1, gh @ abi.arg2
         let lx1 @ abi.arg3, ly1 @ abi.arg4, y @ abi.arg5
@@ -1886,9 +1886,9 @@ ttf_draw_tofu:
         ret
     end
 
-// ---- ttf_get_glyph(arg0=font, arg1=cp:u32, arg2=phys_gw:u32, arg3=phys_gh:u32) -> ret0=*TtfCacheEntry ----
+// ---- get_glyph(arg0=font, arg1=cp:u32, arg2=phys_gw:u32, arg3=phys_gh:u32) -> ret0=*TtfCacheEntry ----
 
-ttf_get_glyph:
+get_glyph:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0
@@ -1983,14 +1983,14 @@ ttf_get_glyph:
                 if a4 == 0 then
                     a0 = f_s
                     a1 = cp_s
-                    invoke ttf_cmap_lookup
+                    invoke cmap_lookup
                     if res == 0 then
                         // Missing glyph -> tofu box
                         a0 = ent_s
                         a0 += TtfCacheEntry.alpha
                         a1 = gw_s
                         a2 = gh_s
-                        invoke ttf_draw_tofu
+                        invoke draw_tofu
                     else
                         // Locate glyph [g_start, g_end) via loca table
                         a4 = mem64[f_s + TtfFont.data]
@@ -2051,7 +2051,7 @@ ttf_get_glyph:
                                         a3 = mem64[stack + frame.key_wh]
                                         a4 = 0
                                         a5 = 0
-                                        invoke ttf_extract_simple
+                                        invoke extract_simple
                                     elseif res <s 0 then
                                         // Compound glyph (up to 8 components, bounds-checked against c_end!)
                                         comp_p += 10
@@ -2186,7 +2186,7 @@ ttf_get_glyph:
                                                         a3 = mem64[stack + frame.key_wh]
                                                         a4 = mem64[stack + frame.c_dx]
                                                         a5 = mem64[stack + frame.c_dy]
-                                                        invoke ttf_extract_simple
+                                                        invoke extract_simple
                                                     end
                                                 end
                                             end
@@ -2208,14 +2208,14 @@ ttf_get_glyph:
                                     a1 += TtfCacheEntry.alpha
                                     a2 = gw_s
                                     a3 = gh_s
-                                    invoke ttf_scanline_fill
+                                    invoke scanline_fill
                                 end
                             else
                                 a0 = ent_s
                                 a0 += TtfCacheEntry.alpha
                                 a1 = gw_s
                                 a2 = gh_s
-                                invoke ttf_draw_tofu
+                                invoke draw_tofu
                             end
                         end
                     end
