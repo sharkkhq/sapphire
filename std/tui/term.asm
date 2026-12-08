@@ -711,44 +711,45 @@ region text
 
             byte0 = mem8[buf]
 
-            // ESC sequences and bare ESC
-            if byte0 == 27 then
+            match byte0
+            when 27 then
+                // ESC sequences and bare ESC
                 if len >=u 3 then
                     byte1 = mem8[buf + 1]
                     if byte1 == 91 then
                         byte2 = mem8[buf + 2]
                         t0 = KEY_NONE
                         t1 = 3
-                        if byte2 == 65 then
+                        match byte2
+                        when 65 then
                             t0 = KEY_UP
-                        elseif byte2 == 66 then
+                        when 66 then
                             t0 = KEY_DOWN
-                        elseif byte2 == 67 then
+                        when 67 then
                             t0 = KEY_RIGHT
-                        elseif byte2 == 68 then
+                        when 68 then
                             t0 = KEY_LEFT
-                        elseif byte2 == 72 then
+                        when 72 then
                             t0 = KEY_HOME
-                        elseif byte2 == 70 then
+                        when 70 then
                             t0 = KEY_END
-                        elseif len >=u 4 then
-                            byte1 = mem8[buf + 3]
-                            if byte1 == 126 then
-                                t1 = 4
-                                if byte2 == 51 then
-                                    t0 = KEY_DEL
-                                elseif byte2 == 53 then
-                                    t0 = KEY_PGUP
-                                elseif byte2 == 54 then
-                                    t0 = KEY_PGDN
-                                elseif byte2 == 49 then
-                                    t0 = KEY_HOME
-                                elseif byte2 == 55 then
-                                    t0 = KEY_HOME
-                                elseif byte2 == 52 then
-                                    t0 = KEY_END
-                                elseif byte2 == 56 then
-                                    t0 = KEY_END
+                        else
+                            if len >=u 4 then
+                                byte1 = mem8[buf + 3]
+                                if byte1 == 126 then
+                                    t1 = 4
+                                    match byte2
+                                    when 51 then
+                                        t0 = KEY_DEL
+                                    when 53 then
+                                        t0 = KEY_PGUP
+                                    when 54 then
+                                        t0 = KEY_PGDN
+                                    when 49, 55 then
+                                        t0 = KEY_HOME
+                                    when 52, 56 then
+                                        t0 = KEY_END
+                                    end
                                 end
                             end
                         end
@@ -771,10 +772,8 @@ region text
                 mem32[ev + KeyEvent.consumed] = t0:32
                 res = 1
                 ret
-            end
-
-            // Enter (\r or \n)
-            if byte0 == 13 then
+            when 13, 10 then
+                // Enter (\r or \n)
                 t0 = KEY_ENTER
                 mem32[ev + KeyEvent.kind] = t0:32
                 mem32[ev + KeyEvent.code] = byte0:32
@@ -782,19 +781,8 @@ region text
                 mem32[ev + KeyEvent.consumed] = t0:32
                 res = 1
                 ret
-            end
-            if byte0 == 10 then
-                t0 = KEY_ENTER
-                mem32[ev + KeyEvent.kind] = t0:32
-                mem32[ev + KeyEvent.code] = byte0:32
-                t0 = 1
-                mem32[ev + KeyEvent.consumed] = t0:32
-                res = 1
-                ret
-            end
-
-            // Tab (\t)
-            if byte0 == 9 then
+            when 9 then
+                // Tab (\t)
                 t0 = KEY_TAB
                 mem32[ev + KeyEvent.kind] = t0:32
                 mem32[ev + KeyEvent.code] = byte0:32
@@ -802,19 +790,8 @@ region text
                 mem32[ev + KeyEvent.consumed] = t0:32
                 res = 1
                 ret
-            end
-
-            // Backspace (0x7f or 0x08)
-            if byte0 == 127 then
-                t0 = KEY_BS
-                mem32[ev + KeyEvent.kind] = t0:32
-                mem32[ev + KeyEvent.code] = byte0:32
-                t0 = 1
-                mem32[ev + KeyEvent.consumed] = t0:32
-                res = 1
-                ret
-            end
-            if byte0 == 8 then
+            when 127, 8 then
+                // Backspace (0x7f or 0x08)
                 t0 = KEY_BS
                 mem32[ev + KeyEvent.kind] = t0:32
                 mem32[ev + KeyEvent.code] = byte0:32

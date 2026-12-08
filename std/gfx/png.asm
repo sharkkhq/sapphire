@@ -251,9 +251,10 @@ _unfilter_scanlines:
                 a4 += 1                 // cur = row + 1
                 mem64[stack + frame.cur] = a4
 
-                if t0 == 0 then
+                match t0
+                when 0 then
                     // Filter 0: None
-                elseif t0 == 1 then
+                when 1 then
                     // Filter 1: Sub
                     a5 = s_bpp
                     while a5 <u s_stride do
@@ -265,7 +266,7 @@ _unfilter_scanlines:
                         mem8[a4 + a5] = t0
                         a5 += 1
                     end
-                elseif t0 == 2 then
+                when 2 then
                     // Filter 2: Up
                     if s_y ~= 0 then
                         a5 = 0
@@ -277,7 +278,7 @@ _unfilter_scanlines:
                             a5 += 1
                         end
                     end
-                elseif t0 == 3 then
+                when 3 then
                     // Filter 3: Average
                     a5 = 0
                     while a5 <u s_stride do
@@ -300,7 +301,7 @@ _unfilter_scanlines:
                         mem8[a4 + a5] = t0
                         a5 += 1
                     end
-                elseif t0 == 4 then
+                when 4 then
                     // Filter 4: Paeth
                     a5 = 0
                     while a5 <u s_stride do
@@ -392,7 +393,8 @@ _expand_to_rgba:
                 s_src += 1
                 a2 = s_w
                 while a2 ~= 0 do
-                    if s_ct == PNG_COLOR_GRAY then
+                    match s_ct
+                    when PNG_COLOR_GRAY then
                         t0 = mem8[s_src]
                         mem8[s_dst] = t0
                         mem8[s_dst + 1] = t0
@@ -400,7 +402,7 @@ _expand_to_rgba:
                         t1 = 255
                         mem8[s_dst + 3] = t1
                         s_src += 1
-                    elseif s_ct == PNG_COLOR_RGB then
+                    when PNG_COLOR_RGB then
                         t0 = mem8[s_src]
                         mem8[s_dst] = t0
                         t0 = mem8[s_src + 1]
@@ -410,7 +412,7 @@ _expand_to_rgba:
                         t1 = 255
                         mem8[s_dst + 3] = t1
                         s_src += 3
-                    elseif s_ct == PNG_COLOR_INDEXED then
+                    when PNG_COLOR_INDEXED then
                         t0 = mem8[s_src]
                         if t0 >=u s_plte_cnt then
                             t1 = 0
@@ -435,7 +437,7 @@ _expand_to_rgba:
                             mem8[s_dst + 2] = t0
                             s_src += 1
                         end
-                    elseif s_ct == PNG_COLOR_GRAY_ALPHA then
+                    when PNG_COLOR_GRAY_ALPHA then
                         t0 = mem8[s_src]
                         t1 = mem8[s_src + 1]
                         mem8[s_dst] = t0
@@ -637,15 +639,14 @@ decode:
                                                     // color_type -> bpp
                                                     t0 = mem8[a2 + 9]
                                                     mem64[stack + frame.ctype] = t0
-                                                    if t0 == PNG_COLOR_GRAY then
+                                                    match t0
+                                                    when PNG_COLOR_GRAY, PNG_COLOR_INDEXED then
                                                         t1 = 1
-                                                    elseif t0 == PNG_COLOR_RGB then
+                                                    when PNG_COLOR_RGB then
                                                         t1 = 3
-                                                    elseif t0 == PNG_COLOR_INDEXED then
-                                                        t1 = 1
-                                                    elseif t0 == PNG_COLOR_GRAY_ALPHA then
+                                                    when PNG_COLOR_GRAY_ALPHA then
                                                         t1 = 2
-                                                    elseif t0 == PNG_COLOR_RGBA then
+                                                    when PNG_COLOR_RGBA then
                                                         t1 = 4
                                                     else
                                                         t1 = 0

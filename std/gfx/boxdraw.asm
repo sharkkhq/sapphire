@@ -271,14 +271,9 @@ render_mask:
                 t0 >>= 8
                 t0 &= 0x0f                  // kind (0..10)
 
-                if t0 == 8 then
-                    // U+2571 ╱ (upper-right to lower-left)
-                    mem64[stack + frame.tmp0] = t0
-                elseif t0 == 9 then
-                    // U+2572 ╲ (upper-left to lower-right)
-                    mem64[stack + frame.tmp0] = t0
-                elseif t0 == 10 then
-                    // U+2573 ╳ (both diagonals)
+                match t0
+                when 8, 9, 10 then
+                    // U+2571 ╱ (8), U+2572 ╲ (9), U+2573 ╳ (10)
                     mem64[stack + frame.tmp0] = t0
                 else
                     t1 = 0
@@ -303,7 +298,8 @@ render_mask:
                         while a2 <u w_s do
                             a3 = 0          // cov
                             t0 = mem64[stack + frame.tmp0]
-                            if t0 == 8 then
+                            match t0
+                            when 8 then
                                 // ╱: diff = (w - 1 - x)*h - y*w
                                 t1 = w_s
                                 t1 -= 1
@@ -321,7 +317,7 @@ render_mask:
                                 if t1 <=u a4 then
                                     a3 = 255
                                 end
-                            elseif t0 == 9 then
+                            when 9 then
                                 // ╲: diff = x*h - y*w
                                 t1 = a2
                                 t1 *= h_s
@@ -406,7 +402,8 @@ render_mask:
                             t0 = mem64[stack + frame.tmp0]
                             a4 = mem64[stack + frame.tmp1]      // r
                             // Compute squared distance from arc center & check quadrant
-                            if t0 == 4 then
+                            match t0
+                            when 4 then
                                 a3 = mem64[stack + frame.cx]
                                 a3 += a4                        // acx
                                 t1 = mem64[stack + frame.cy]
@@ -444,7 +441,7 @@ render_mask:
                                         end
                                     end
                                 end
-                            elseif t0 == 5 then
+                            when 5 then
                                 a3 = mem64[stack + frame.cx]
                                 a3 -= a4
                                 t1 = mem64[stack + frame.cy]
@@ -479,7 +476,7 @@ render_mask:
                                         end
                                     end
                                 end
-                            elseif t0 == 6 then
+                            when 6 then
                                 a3 = mem64[stack + frame.cx]
                                 a3 -= a4
                                 t1 = mem64[stack + frame.cy]
@@ -675,10 +672,11 @@ render_mask:
                         t0 = t1
                     end
                     // v_half = half extent of vertical center (tl/2 for light, th/2 for heavy, tl + tl/2 for double)
-                    if t0 == 3 then
+                    match t0
+                    when 3 then
                         t1 = mem64[stack + frame.tl]
                         t1 += 1
-                    elseif t0 == 2 then
+                    when 2 then
                         t1 = mem64[stack + frame.th]
                         t1 >>= 1
                     else
@@ -696,10 +694,11 @@ render_mask:
                     if t1 >u t0 then
                         t0 = t1
                     end
-                    if t0 == 3 then
+                    match t0
+                    when 3 then
                         t1 = mem64[stack + frame.tl]
                         t1 += 1
-                    elseif t0 == 2 then
+                    when 2 then
                         t1 = mem64[stack + frame.th]
                         t1 >>= 1
                     else
@@ -1155,7 +1154,8 @@ render_mask:
                 movi @t1, 0x2580
                 t0 -= t1
 
-                if t0 == 0 then
+                match t0
+                when 0 then
                     // U+2580 ▀ Upper half: [0, w) x [0, cy)
                     a0 = dst_s
                     a1 = str_s
@@ -1165,7 +1165,7 @@ render_mask:
                     a3 |= w_s
                     a4 = 255
                     invoke _bd_max_rect
-                elseif t0 <=u 8 then
+                when 1, 2, 3, 4, 5, 6, 7, 8 then
                     // U+2581..U+2588 Lower k/8 blocks (k = t0 in 1..8) with exact fractional AA row!
                     // num = k * h_s; full = num >> 3; rem = num & 7
                     t1 = t0
@@ -1209,7 +1209,7 @@ render_mask:
                             invoke _bd_max_rect
                         end
                     end
-                elseif t0 <=u 15 then
+                when 9, 10, 11, 12, 13, 14, 15 then
                     // U+2589..U+258F Left (16 - t0)/8 blocks (k = 16 - t0 in 7..1)
                     t1 = 16
                     t1 -= t0
@@ -1249,7 +1249,7 @@ render_mask:
                             invoke _bd_max_rect
                         end
                     end
-                elseif t0 == 16 then
+                when 16 then
                     // U+2590 ▐ Right half: [cx, w) x [0, h)
                     a0 = dst_s
                     a1 = str_s
@@ -1259,11 +1259,12 @@ render_mask:
                     a3 |= w_s
                     a4 = 255
                     invoke _bd_max_rect
-                elseif t0 <=u 19 then
+                when 17, 18, 19 then
                     // U+2591 ░ (64), U+2592 ▒ (128), U+2593 ▓ (191) flat shades
-                    if t0 == 17 then
+                    match t0
+                    when 17 then
                         a4 = 64
-                    elseif t0 == 18 then
+                    when 18 then
                         a4 = 128
                     else
                         a4 = 191
@@ -1275,7 +1276,7 @@ render_mask:
                     a3 <<= 16
                     a3 |= w_s
                     invoke _bd_max_rect
-                elseif t0 == 20 then
+                when 20 then
                     // U+2594 ▔ Upper 1/8 block
                     t1 = h_s
                     a4 = t1
@@ -1312,7 +1313,7 @@ render_mask:
                             invoke _bd_max_rect
                         end
                     end
-                elseif t0 == 21 then
+                when 21 then
                     // U+2595 ▕ Right 1/8 block
                     t1 = w_s
                     a4 = t1

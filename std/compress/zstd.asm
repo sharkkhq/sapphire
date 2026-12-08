@@ -41,28 +41,54 @@ ZSTD_ERR_DICT              = -5
 ZSTD_ERR_WINDOW            = -6
 ZSTD_ERR_CHECKSUM          = -7
 
-// ---- Decoder Scratch Offsets (within ZSTD_DECOMPRESS_SCRATCH_SZ = 147456) ----
+// ---- Decoder Scratch Layout (within ZSTD_DECOMPRESS_SCRATCH_SZ = 147456) ----
+struct ZstdDecScratch, layout=c
+    state:     u8[256]      // 0     ZstdDecState (144B) + pad to 256
+    huff_tbl:  u16[2048]    // 256   4096B ({sym:u8, nb:u8})
+    fse_ll:    u32[512]     // 4352  2048B ({sym:u8, nb:u8, base:u16})
+    fse_ml:    u32[512]     // 6400  2048B
+    fse_of:    u32[256]     // 8448  1024B
+    fse_hw:    u32[64]      // 9472  256B
+    huff_w:    u8[256]      // 9728  256B
+    huff_rank: u16[16]      // 9984  32B
+    fse_norm:  u16[64]      // 10016 128B (0xFFFF = -1)
+    fse_next:  u16[64]      // 10144 128B
+    _pad0:     u8[6112]     // 10272 pad to 16384
+    lit_buf:   u8[131072]   // 16384 128 KiB
+end
+assert ZstdDecScratch.huff_tbl  == 256
+assert ZstdDecScratch.fse_ll    == 4352
+assert ZstdDecScratch.fse_ml    == 6400
+assert ZstdDecScratch.fse_of    == 8448
+assert ZstdDecScratch.fse_hw    == 9472
+assert ZstdDecScratch.huff_w    == 9728
+assert ZstdDecScratch.huff_rank == 9984
+assert ZstdDecScratch.fse_norm  == 10016
+assert ZstdDecScratch.fse_next  == 10144
+assert ZstdDecScratch.lit_buf   == 16384
+assert ZstdDecScratch.SIZE      == ZSTD_DECOMPRESS_SCRATCH_SZ
 
-ZSTD_DEC_OFF_HUFF_TBL      = 256            // u16[2048] = 4096B ({sym:u8, nb:u8})
-ZSTD_DEC_OFF_FSE_LL        = 4352           // u32[512]  = 2048B ({sym:u8, nb:u8, base:u16})
-ZSTD_DEC_OFF_FSE_ML        = 6400           // u32[512]  = 2048B
-ZSTD_DEC_OFF_FSE_OF        = 8448           // u32[256]  = 1024B
-ZSTD_DEC_OFF_FSE_HW        = 9472           // u32[64]   = 256B
-ZSTD_DEC_OFF_HUFF_W        = 9728           // u8[256]   = 256B
-ZSTD_DEC_OFF_HUFF_RANK     = 9984           // u16[16]   = 32B
-ZSTD_DEC_OFF_FSE_NORM      = 10016          // u16[64]   = 128B (0xFFFF = -1)
-ZSTD_DEC_OFF_FSE_NEXT      = 10144          // u16[64]   = 128B
-ZSTD_DEC_OFF_LIT_BUF       = 16384          // u8[131072] = 128 KiB
+// ---- Encoder Scratch Layout (within ZSTD_COMPRESS_SCRATCH_SZ = 163840) ----
+struct ZstdEncScratch, layout=c
+    state:    u8[256]       // 0     ZstdEncState (40B) + pad to 256
+    fse_ll:   u32[64]       // 256   256B predefined LL decoder table (log=6)
+    fse_ml:   u32[64]       // 512   256B predefined ML decoder table (log=6)
+    fse_of:   u32[32]       // 768   128B predefined OF decoder table (log=5)
+    fse_next: u16[64]       // 896   128B temp for _zstd_fse_build
+    _pad0:    u8[1024]      // 1024  pad to 2048
+    hash:     u32[4096]     // 2048  16384B 4-byte match hash table
+    lit_buf:  u8[65536]     // 18432 65536B block literals buffer
+    seq_buf:  u64[8192]     // 83968 65536B block sequences buffer
+end
+assert ZstdEncScratch.fse_ll   == 256
+assert ZstdEncScratch.fse_ml   == 512
+assert ZstdEncScratch.fse_of   == 768
+assert ZstdEncScratch.fse_next == 896
+assert ZstdEncScratch.hash     == 2048
+assert ZstdEncScratch.lit_buf  == 18432
+assert ZstdEncScratch.seq_buf  == 83968
+assert ZstdEncScratch.SIZE     == 149504
 
-// ---- Encoder Scratch Offsets (within ZSTD_COMPRESS_SCRATCH_SZ = 163840) ----
-
-ZSTD_ENC_OFF_FSE_LL        = 256            // u32[64]    = 256B predefined LL decoder table (log=6)
-ZSTD_ENC_OFF_FSE_ML        = 512            // u32[64]    = 256B predefined ML decoder table (log=6)
-ZSTD_ENC_OFF_FSE_OF        = 768            // u32[32]    = 128B predefined OF decoder table (log=5)
-ZSTD_ENC_OFF_FSE_NEXT      = 896            // u16[64]    = 128B temp for _zstd_fse_build
-ZSTD_ENC_OFF_HASH          = 2048           // u32[4096]  = 16384B 4-byte match hash table
-ZSTD_ENC_OFF_LIT_BUF       = 18432          // u8[65536]  = 65536B block literals buffer
-ZSTD_ENC_OFF_SEQ_BUF       = 83968          // u64[8192]  = 65536B block sequences buffer
 ZSTD_ENC_MAX_BLK           = 65535
 ZSTD_ENC_MAX_SEQS          = 8192
 ZSTD_ENC_HASH_SIZE         = 4096
@@ -1138,7 +1164,7 @@ _zstd_huff_read_tree:
                     goto .ht_done
                 end
 
-                movi @a4, ZSTD_DEC_OFF_HUFF_W
+                movi @a4, ZstdDecScratch.huff_w
                 a4 += sc_s
                 a3 = 0
                 while a3 <u nw_s do
@@ -1181,7 +1207,7 @@ _zstd_huff_read_tree:
                 a0 += 1
                 a1 = src_s
                 a1 += t1                        // payload_end
-                movi @a2, ZSTD_DEC_OFF_FSE_NORM
+                movi @a2, ZstdDecScratch.fse_norm
                 a2 += sc_s
                 a3 = 12
                 a4 = 6
@@ -1193,14 +1219,14 @@ _zstd_huff_read_tree:
                 end
                 st1_s = res                     // ncount_bytes
 
-                // Build FSE table for weights in ZSTD_DEC_OFF_FSE_HW
-                movi @a0, ZSTD_DEC_OFF_FSE_NORM
+                // Build FSE table for weights in ZstdDecScratch.fse_hw
+                movi @a0, ZstdDecScratch.fse_norm
                 a0 += sc_s
                 a1 = 12
                 a2 = mem64[sc_s + ZstdDecState.out_log_tmp]
-                movi @a3, ZSTD_DEC_OFF_FSE_HW
+                movi @a3, ZstdDecScratch.fse_hw
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -1250,7 +1276,7 @@ _zstd_huff_read_tree:
                         movi @res, ZSTD_ERR_CORRUPT
                         goto .ht_done
                     end
-                    movi @a3, ZSTD_DEC_OFF_FSE_HW
+                    movi @a3, ZstdDecScratch.fse_hw
                     a3 += sc_s
                     t0 = st1_s
                     t0 <<= 2
@@ -1261,7 +1287,7 @@ _zstd_huff_read_tree:
                         movi @res, ZSTD_ERR_CORRUPT
                         goto .ht_done
                     end
-                    movi @a5, ZSTD_DEC_OFF_HUFF_W
+                    movi @a5, ZstdDecScratch.huff_w
                     a5 += sc_s
                     mem8[a5 + nw_s] = t0
                     nw_s += 1
@@ -1301,7 +1327,7 @@ _zstd_huff_read_tree:
                         movi @res, ZSTD_ERR_CORRUPT
                         goto .ht_done
                     end
-                    movi @a3, ZSTD_DEC_OFF_FSE_HW
+                    movi @a3, ZstdDecScratch.fse_hw
                     a3 += sc_s
                     t0 = st2_s
                     t0 <<= 2
@@ -1312,7 +1338,7 @@ _zstd_huff_read_tree:
                         movi @res, ZSTD_ERR_CORRUPT
                         goto .ht_done
                     end
-                    movi @a5, ZSTD_DEC_OFF_HUFF_W
+                    movi @a5, ZstdDecScratch.huff_w
                     a5 += sc_s
                     mem8[a5 + nw_s] = t0
                     nw_s += 1
@@ -1349,7 +1375,7 @@ _zstd_huff_read_tree:
             end
 
             // Compute weight_sum = sum(1 << (w[i] - 1)) for w[i] > 0, and rank histogram
-            movi @a4, ZSTD_DEC_OFF_HUFF_RANK
+            movi @a4, ZstdDecScratch.huff_rank
             a4 += sc_s
             t0 = 0
             t1 = 0
@@ -1363,11 +1389,11 @@ _zstd_huff_read_tree:
             st1_s = 0                           // sum_w
             st2_s = 0                           // idx
             while st2_s <u nw_s do
-                movi @a5, ZSTD_DEC_OFF_HUFF_W
+                movi @a5, ZstdDecScratch.huff_w
                 a5 += sc_s
                 a3 = mem8[a5 + st2_s]
                 if a3 ~= 0 then
-                    movi @a4, ZSTD_DEC_OFF_HUFF_RANK
+                    movi @a4, ZstdDecScratch.huff_rank
                     a4 += sc_s
                     t0 = a3
                     t0 <<= 1
@@ -1400,8 +1426,8 @@ _zstd_huff_read_tree:
             mem64[stack + frame.max_b] = res
 
             // leftover = (1 << max_bits) - sum_w; MUST be a positive power of 2!
-            a0 = 1
             a1 = res
+            a0 = 1
             invoke _zstd_shl
             res -= st1_s
             if res == 0 then
@@ -1420,13 +1446,13 @@ _zstd_huff_read_tree:
             a0 := res
             invoke _zstd_highbit32
             res += 1
-            movi @a5, ZSTD_DEC_OFF_HUFF_W
+            movi @a5, ZstdDecScratch.huff_w
             a5 += sc_s
             mem8[a5 + nw_s] = res
             nw_s += 1
 
             // Increment rank[last_w], verify rank[1] >= 2 and even!
-            movi @a4, ZSTD_DEC_OFF_HUFF_RANK
+            movi @a4, ZstdDecScratch.huff_rank
             a4 += sc_s
             t0 = res
             t0 <<= 1
@@ -1470,7 +1496,7 @@ _zstd_huff_read_tree:
                 // Scan symbols 0..nw_s-1 matching weight st2_s
                 a3 = 0
                 while a3 <u nw_s do
-                    movi @a5, ZSTD_DEC_OFF_HUFF_W
+                    movi @a5, ZstdDecScratch.huff_w
                     a5 += sc_s
                     t0 = mem8[a5 + a3]
                     if t0 == st2_s then
@@ -1478,7 +1504,7 @@ _zstd_huff_read_tree:
                         a4 = mem64[stack + frame.rank_idx]
                         a4 |= a3
                         a5 = mem64[stack + frame.sum_w]
-                        movi @a2, ZSTD_DEC_OFF_HUFF_TBL
+                        movi @a2, ZstdDecScratch.huff_tbl
                         a2 += sc_s
                         while a5 ~= 0 do
                             t0 = st1_s
@@ -1518,7 +1544,7 @@ _zstd_huff_decode_1stream:
             exp_s = a4
             out_s = 0
             mb_s = mem8[sc_s + ZstdDecState.huff_max_bits]
-            movi @htbl_s, ZSTD_DEC_OFF_HUFF_TBL
+            movi @htbl_s, ZstdDecScratch.huff_tbl
             htbl_s += sc_s
 
             // Init reverse bitstream (a0=sc, a1=src, a2=src_len)
@@ -1623,14 +1649,13 @@ _zstd_decode_literals:
 
             if ltype_s <=u 1 then
                 // ---- Raw (0) or RLE (1) Literals ----
-                t1 = a3
-                t1 &= 1
-                if t1 == 0 then
+                match a3
+                when 0, 2 then
                     // Size_Format 0 or 2: 1-byte header, size = b0 >> 3 (5 bits)
                     reg_s = t0
                     reg_s >>= 3
                     t1 = 1
-                elseif a3 == 1 then
+                when 1 then
                     // 2-byte header (12 bits)
                     if a4 <u 2 then
                         movi @res, ZSTD_ERR_TRUNCATED
@@ -1700,7 +1725,8 @@ _zstd_decode_literals:
             end
 
             // ---- Compressed (2) or Treeless (3) Huffman Literals ----
-            if a3 <=u 1 then
+            match a3
+            when 0, 1 then
                 // 3-byte header: 10-bit reg, 10-bit cmp (1-stream if a3==0, 4-stream if a3==1)
                 if a4 <u 3 then
                     movi @res, ZSTD_ERR_TRUNCATED
@@ -1726,7 +1752,7 @@ _zstd_decode_literals:
                     t0 = 4
                 end
                 mem64[stack + frame.nstr] = t0
-            elseif a3 == 2 then
+            when 2 then
                 // 4-byte header: 14-bit reg, 14-bit cmp, 4 streams
                 if a4 <u 4 then
                     movi @res, ZSTD_ERR_TRUNCATED
@@ -1825,8 +1851,8 @@ _zstd_decode_literals:
                 end
             end
 
-            // Decode Huffman stream(s) into scratch + ZSTD_DEC_OFF_LIT_BUF
-            movi @a3, ZSTD_DEC_OFF_LIT_BUF
+            // Decode Huffman stream(s) into scratch + ZstdDecScratch.lit_buf
+            movi @a3, ZstdDecScratch.lit_buf
             a3 += sc_s
             t0 = mem64[stack + frame.nstr]
             if t0 == 1 then
@@ -1895,7 +1921,7 @@ _zstd_decode_literals:
                 // Stream 1
                 a0 = sc_s
                 a2 = mem64[stack + frame.c1]
-                movi @a3, ZSTD_DEC_OFF_LIT_BUF
+                movi @a3, ZstdDecScratch.lit_buf
                 a3 += sc_s
                 a4 = mem64[stack + frame.q_sz]
                 invoke _zstd_huff_decode_1stream
@@ -1910,7 +1936,7 @@ _zstd_decode_literals:
                 mem64[stack + frame.s_ptr] = a1
                 a0 = sc_s
                 a2 = mem64[stack + frame.c2]
-                movi @a3, ZSTD_DEC_OFF_LIT_BUF
+                movi @a3, ZstdDecScratch.lit_buf
                 a3 += sc_s
                 t0 = mem64[stack + frame.q_sz]
                 a3 += t0
@@ -1927,7 +1953,7 @@ _zstd_decode_literals:
                 mem64[stack + frame.s_ptr] = a1
                 a0 = sc_s
                 a2 = mem64[stack + frame.c3]
-                movi @a3, ZSTD_DEC_OFF_LIT_BUF
+                movi @a3, ZstdDecScratch.lit_buf
                 a3 += sc_s
                 t0 = mem64[stack + frame.q_sz]
                 a3 += t0
@@ -1949,7 +1975,7 @@ _zstd_decode_literals:
                 a2 -= t0
                 t0 = mem64[stack + frame.c3]
                 a2 -= t0
-                movi @a3, ZSTD_DEC_OFF_LIT_BUF
+                movi @a3, ZstdDecScratch.lit_buf
                 a3 += sc_s
                 t0 = mem64[stack + frame.q_sz]
                 t1 = t0
@@ -1965,7 +1991,7 @@ _zstd_decode_literals:
                 end
             end
 
-            movi @a0, ZSTD_DEC_OFF_LIT_BUF
+            movi @a0, ZstdDecScratch.lit_buf
             a0 += sc_s
             mem64[sc_s + ZstdDecState.lit_ptr] = a0
             mem64[sc_s + ZstdDecState.lit_len] = reg_s
@@ -2063,14 +2089,15 @@ _zstd_decode_sequences:
 
             // ---- Build/Load LL Table (bits 6..7, max_sym=35, max_log=9, default log=6) ----
             t0 >>= 6
-            if t0 == 0 then
+            match t0
+            when 0 then
                 // Predefined LL
                 addr.near @a0, _zstd_ll_default_norm
                 a1 = 35
                 a2 = 6
-                movi @a3, ZSTD_DEC_OFF_FSE_LL
+                movi @a3, ZstdDecScratch.fse_ll
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -2080,7 +2107,7 @@ _zstd_decode_sequences:
                 mem8[sc_s + ZstdDecState.ll_log] = t0
                 t0 = 1
                 mem8[sc_s + ZstdDecState.has_ll] = t0
-            elseif t0 == 1 then
+            when 1 then
                 // RLE LL (1 byte sym <= 35, log=0)
                 if p_s >=u end_s then
                     movi @res, ZSTD_ERR_TRUNCATED
@@ -2092,18 +2119,18 @@ _zstd_decode_sequences:
                     movi @res, ZSTD_ERR_CORRUPT
                     goto .ds_done
                 end
-                movi @a3, ZSTD_DEC_OFF_FSE_LL
+                movi @a3, ZstdDecScratch.fse_ll
                 a3 += sc_s
                 mem32[a3] = t1:32           // sym=t1, nb=0, base=0
                 t0 = 0
                 mem8[sc_s + ZstdDecState.ll_log] = t0
                 t0 = 1
                 mem8[sc_s + ZstdDecState.has_ll] = t0
-            elseif t0 == 2 then
+            when 2 then
                 // FSE-compressed LL
                 a0 = p_s
                 a1 = end_s
-                movi @a2, ZSTD_DEC_OFF_FSE_NORM
+                movi @a2, ZstdDecScratch.fse_norm
                 a2 += sc_s
                 a3 = 35
                 a4 = 9
@@ -2114,13 +2141,13 @@ _zstd_decode_sequences:
                     goto .ds_done
                 end
                 p_s += res
-                movi @a0, ZSTD_DEC_OFF_FSE_NORM
+                movi @a0, ZstdDecScratch.fse_norm
                 a0 += sc_s
                 a1 = 35
                 a2 = mem64[sc_s + ZstdDecState.out_log_tmp]
-                movi @a3, ZSTD_DEC_OFF_FSE_LL
+                movi @a3, ZstdDecScratch.fse_ll
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -2143,13 +2170,14 @@ _zstd_decode_sequences:
             t0 = mem64[stack + frame.modes]
             t0 >>= 4
             t0 &= 3
-            if t0 == 0 then
+            match t0
+            when 0 then
                 addr.near @a0, _zstd_of_default_norm
                 a1 = 28
                 a2 = 5
-                movi @a3, ZSTD_DEC_OFF_FSE_OF
+                movi @a3, ZstdDecScratch.fse_of
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -2159,7 +2187,7 @@ _zstd_decode_sequences:
                 mem8[sc_s + ZstdDecState.of_log] = t0
                 t0 = 1
                 mem8[sc_s + ZstdDecState.has_of] = t0
-            elseif t0 == 1 then
+            when 1 then
                 if p_s >=u end_s then
                     movi @res, ZSTD_ERR_TRUNCATED
                     goto .ds_done
@@ -2170,17 +2198,17 @@ _zstd_decode_sequences:
                     movi @res, ZSTD_ERR_CORRUPT
                     goto .ds_done
                 end
-                movi @a3, ZSTD_DEC_OFF_FSE_OF
+                movi @a3, ZstdDecScratch.fse_of
                 a3 += sc_s
                 mem32[a3] = t1:32
                 t0 = 0
                 mem8[sc_s + ZstdDecState.of_log] = t0
                 t0 = 1
                 mem8[sc_s + ZstdDecState.has_of] = t0
-            elseif t0 == 2 then
+            when 2 then
                 a0 = p_s
                 a1 = end_s
-                movi @a2, ZSTD_DEC_OFF_FSE_NORM
+                movi @a2, ZstdDecScratch.fse_norm
                 a2 += sc_s
                 a3 = 31
                 a4 = 8
@@ -2191,13 +2219,13 @@ _zstd_decode_sequences:
                     goto .ds_done
                 end
                 p_s += res
-                movi @a0, ZSTD_DEC_OFF_FSE_NORM
+                movi @a0, ZstdDecScratch.fse_norm
                 a0 += sc_s
                 a1 = 31
                 a2 = mem64[sc_s + ZstdDecState.out_log_tmp]
-                movi @a3, ZSTD_DEC_OFF_FSE_OF
+                movi @a3, ZstdDecScratch.fse_of
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -2219,13 +2247,14 @@ _zstd_decode_sequences:
             t0 = mem64[stack + frame.modes]
             t0 >>= 2
             t0 &= 3
-            if t0 == 0 then
+            match t0
+            when 0 then
                 addr.near @a0, _zstd_ml_default_norm
                 a1 = 52
                 a2 = 6
-                movi @a3, ZSTD_DEC_OFF_FSE_ML
+                movi @a3, ZstdDecScratch.fse_ml
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -2235,7 +2264,7 @@ _zstd_decode_sequences:
                 mem8[sc_s + ZstdDecState.ml_log] = t0
                 t0 = 1
                 mem8[sc_s + ZstdDecState.has_ml] = t0
-            elseif t0 == 1 then
+            when 1 then
                 if p_s >=u end_s then
                     movi @res, ZSTD_ERR_TRUNCATED
                     goto .ds_done
@@ -2246,17 +2275,17 @@ _zstd_decode_sequences:
                     movi @res, ZSTD_ERR_CORRUPT
                     goto .ds_done
                 end
-                movi @a3, ZSTD_DEC_OFF_FSE_ML
+                movi @a3, ZstdDecScratch.fse_ml
                 a3 += sc_s
                 mem32[a3] = t1:32
                 t0 = 0
                 mem8[sc_s + ZstdDecState.ml_log] = t0
                 t0 = 1
                 mem8[sc_s + ZstdDecState.has_ml] = t0
-            elseif t0 == 2 then
+            when 2 then
                 a0 = p_s
                 a1 = end_s
-                movi @a2, ZSTD_DEC_OFF_FSE_NORM
+                movi @a2, ZstdDecScratch.fse_norm
                 a2 += sc_s
                 a3 = 52
                 a4 = 9
@@ -2267,13 +2296,13 @@ _zstd_decode_sequences:
                     goto .ds_done
                 end
                 p_s += res
-                movi @a0, ZSTD_DEC_OFF_FSE_NORM
+                movi @a0, ZstdDecScratch.fse_norm
                 a0 += sc_s
                 a1 = 52
                 a2 = mem64[sc_s + ZstdDecState.out_log_tmp]
-                movi @a3, ZSTD_DEC_OFF_FSE_ML
+                movi @a3, ZstdDecScratch.fse_ml
                 a3 += sc_s
-                movi @a4, ZSTD_DEC_OFF_FSE_NEXT
+                movi @a4, ZstdDecScratch.fse_next
                 a4 += sc_s
                 invoke _zstd_fse_build
                 if res <s 0 then
@@ -2334,7 +2363,7 @@ _zstd_decode_sequences:
             mem64[stack + frame.seq_i] = t0
             while t0 <u nseq_s do
                 // Look up current symbols from LL, OF, ML tables
-                movi @a2, ZSTD_DEC_OFF_FSE_OF
+                movi @a2, ZstdDecScratch.fse_of
                 a2 += sc_s
                 t1 = mem64[stack + frame.st_of]
                 t1 <<= 2
@@ -2346,7 +2375,7 @@ _zstd_decode_sequences:
                 end
                 mem64[stack + frame.of_c] = a3
 
-                movi @a2, ZSTD_DEC_OFF_FSE_ML
+                movi @a2, ZstdDecScratch.fse_ml
                 a2 += sc_s
                 t1 = mem64[stack + frame.st_ml]
                 t1 <<= 2
@@ -2358,7 +2387,7 @@ _zstd_decode_sequences:
                 end
                 mem64[stack + frame.ml_c] = a3
 
-                movi @a2, ZSTD_DEC_OFF_FSE_LL
+                movi @a2, ZstdDecScratch.fse_ll
                 a2 += sc_s
                 t1 = mem64[stack + frame.st_ll]
                 t1 <<= 2
@@ -2425,7 +2454,7 @@ _zstd_decode_sequences:
                 t0 += 1
                 if t0 <u nseq_s then
                     // LL update
-                    movi @a2, ZSTD_DEC_OFF_FSE_LL
+                    movi @a2, ZstdDecScratch.fse_ll
                     a2 += sc_s
                     t1 = mem64[stack + frame.st_ll]
                     t1 <<= 2
@@ -2446,7 +2475,7 @@ _zstd_decode_sequences:
                     mem64[stack + frame.st_ll] = a4
 
                     // ML update
-                    movi @a2, ZSTD_DEC_OFF_FSE_ML
+                    movi @a2, ZstdDecScratch.fse_ml
                     a2 += sc_s
                     t1 = mem64[stack + frame.st_ml]
                     t1 <<= 2
@@ -2467,7 +2496,7 @@ _zstd_decode_sequences:
                     mem64[stack + frame.st_ml] = a4
 
                     // OF update
-                    movi @a2, ZSTD_DEC_OFF_FSE_OF
+                    movi @a2, ZstdDecScratch.fse_of
                     a2 += sc_s
                     t1 = mem64[stack + frame.st_of]
                     t1 <<= 2
@@ -2502,12 +2531,13 @@ _zstd_decode_sequences:
                     // raw_off in 1..3
                     if a3 == 0 then
                         // lit_len == 0 shifts index by +1: 1->rep1, 2->rep2, 3->rep0-1!
-                        if a2 == 1 then
+                        match a2
+                        when 1 then
                             a2 = mem64[sc_s + ZstdDecState.rep1]
                             t0 = mem64[sc_s + ZstdDecState.rep0]
                             mem64[sc_s + ZstdDecState.rep1] = t0
                             mem64[sc_s + ZstdDecState.rep0] = a2
-                        elseif a2 == 2 then
+                        when 2 then
                             a2 = mem64[sc_s + ZstdDecState.rep2]
                             t0 = mem64[sc_s + ZstdDecState.rep1]
                             mem64[sc_s + ZstdDecState.rep2] = t0
@@ -2529,9 +2559,10 @@ _zstd_decode_sequences:
                         end
                     else
                         // lit_len > 0: 1->rep0, 2->rep1, 3->rep2
-                        if a2 == 1 then
+                        match a2
+                        when 1 then
                             a2 = mem64[sc_s + ZstdDecState.rep0]
-                        elseif a2 == 2 then
+                        when 2 then
                             a2 = mem64[sc_s + ZstdDecState.rep1]
                             t0 = mem64[sc_s + ZstdDecState.rep0]
                             mem64[sc_s + ZstdDecState.rep1] = t0
@@ -2806,7 +2837,8 @@ content_size:
 
         fcs_f = fhd
         fcs_f >>= 6
-        if fcs_f == 0 then
+        match fcs_f
+        when 0 then
             if t0 == 0 then
                 // Single_Segment == 0 && FCS_Flag == 0 -> unknown size
                 if pos >u slen then
@@ -2830,7 +2862,7 @@ content_size:
             r0 = t0
             r1 = ZSTD_OK
             ret
-        elseif fcs_f == 1 then
+        when 1 then
             // 2-byte FCS + 256
             t0 = pos
             t0 += 2
@@ -2844,7 +2876,7 @@ content_size:
             r0 = t0
             r1 = ZSTD_OK
             ret
-        elseif fcs_f == 2 then
+        when 2 then
             // 4-byte FCS
             t0 = pos
             t0 += 4
@@ -3079,7 +3111,8 @@ decompress:
                 a2 >>= 6                    // fcs_flag (0..3)
                 t0 = fhd_s
                 t0 &= 0x20                  // single_segment
-                if a2 == 0 then
+                match a2
+                when 0 then
                     if t0 ~= 0 then
                         if p_s >=u end_s then
                             movi @err_s, ZSTD_ERR_TRUNCATED
@@ -3091,7 +3124,7 @@ decompress:
                         t1 = 1
                         mem8[sc_s + ZstdDecState.has_fcs] = t1
                     end
-                elseif a2 == 1 then
+                when 1 then
                     t1 = end_s
                     t1 -= p_s
                     if t1 <u 2 then
@@ -3104,7 +3137,7 @@ decompress:
                     mem64[sc_s + ZstdDecState.fcs] = a3
                     t1 = 1
                     mem8[sc_s + ZstdDecState.has_fcs] = t1
-                elseif a2 == 2 then
+                when 2 then
                     t1 = end_s
                     t1 -= p_s
                     if t1 <u 4 then
@@ -3201,7 +3234,8 @@ decompress:
                         break
                     end
 
-                    if t1 == 0 then
+                    match t1
+                    when 0 then
                         // ---- Raw_Block ----
                         t0 = end_s
                         t0 -= p_s
@@ -3226,7 +3260,7 @@ decompress:
                         a2 += bsz_s
                         mem64[sc_s + ZstdDecState.dst_cur] = a2
 
-                    elseif t1 == 1 then
+                    when 1 then
                         // ---- RLE_Block (1 payload byte repeated bsz_s times) ----
                         if p_s >=u end_s then
                             movi @err_s, ZSTD_ERR_TRUNCATED
@@ -3566,32 +3600,32 @@ compress:
             addr.near @a0, _zstd_ll_default_norm
             a1 = 35
             a2 = 6
-            movi @a3, ZSTD_ENC_OFF_FSE_LL
+            movi @a3, ZstdEncScratch.fse_ll
             a3 += sc_s
-            movi @a4, ZSTD_ENC_OFF_FSE_NEXT
+            movi @a4, ZstdEncScratch.fse_next
             a4 += sc_s
             invoke _zstd_fse_build
 
             addr.near @a0, _zstd_ml_default_norm
             a1 = 52
             a2 = 6
-            movi @a3, ZSTD_ENC_OFF_FSE_ML
+            movi @a3, ZstdEncScratch.fse_ml
             a3 += sc_s
-            movi @a4, ZSTD_ENC_OFF_FSE_NEXT
+            movi @a4, ZstdEncScratch.fse_next
             a4 += sc_s
             invoke _zstd_fse_build
 
             addr.near @a0, _zstd_of_default_norm
             a1 = 28
             a2 = 5
-            movi @a3, ZSTD_ENC_OFF_FSE_OF
+            movi @a3, ZstdEncScratch.fse_of
             a3 += sc_s
-            movi @a4, ZSTD_ENC_OFF_FSE_NEXT
+            movi @a4, ZstdEncScratch.fse_next
             a4 += sc_s
             invoke _zstd_fse_build
 
             // Zero 4096-entry u32 hash table
-            movi @a0, ZSTD_ENC_OFF_HASH
+            movi @a0, ZstdEncScratch.hash
             a0 += sc_s
             t0 = 0
             t1 = 0
@@ -3779,7 +3813,7 @@ compress:
                         a1 >>= 20
                         a1 &= 0xfff             // hash slot 0..4095
 
-                        movi @a2, ZSTD_ENC_OFF_HASH
+                        movi @a2, ZstdEncScratch.hash
                         a2 += sc_s
                         t0 = a1
                         t0 <<= 2
@@ -3833,7 +3867,7 @@ compress:
                         a0 = mem64[stack + frame.anch_v]
                         a1 = pos_s
                         a1 -= a0                // lit_len
-                        movi @a4, ZSTD_ENC_OFF_LIT_BUF
+                        movi @a4, ZstdEncScratch.lit_buf
                         a4 += sc_s
                         t0 = mem64[stack + frame.lit_cnt]
                         a4 += t0
@@ -3858,7 +3892,7 @@ compress:
                         a2 <<= 16
                         a3 |= a2
                         a3 |= a1                // lit_len
-                        movi @a4, ZSTD_ENC_OFF_SEQ_BUF
+                        movi @a4, ZstdEncScratch.seq_buf
                         a4 += sc_s
                         t0 = mem64[stack + frame.seq_cnt]
                         t1 = t0
@@ -3879,7 +3913,7 @@ compress:
                 a1 = mem64[stack + frame.blk_end]
                 a1 -= a0
                 if a1 ~= 0 then
-                    movi @a4, ZSTD_ENC_OFF_LIT_BUF
+                    movi @a4, ZstdEncScratch.lit_buf
                     a4 += sc_s
                     t0 = mem64[stack + frame.lit_cnt]
                     a4 += t0
@@ -3972,7 +4006,7 @@ compress:
                                 t1 = 1
                                 mem64[sc_s + ZstdEncState.bw_err] = t1
                             else
-                                movi @a5, ZSTD_ENC_OFF_LIT_BUF
+                                movi @a5, ZstdEncScratch.lit_buf
                                 a5 += sc_s
                                 t0 = 0
                                 while t0 <u a0 do
@@ -4021,7 +4055,7 @@ compress:
 
                             while a0 >=s 0 do
                                 // Unpack seq_buf[seq_i]
-                                movi @a4, ZSTD_ENC_OFF_SEQ_BUF
+                                movi @a4, ZstdEncScratch.seq_buf
                                 a4 += sc_s
                                 t0 = a0
                                 t0 <<= 3
@@ -4056,21 +4090,21 @@ compress:
                                 t1 = mem64[stack + frame.seq_cnt]
                                 t1 -= 1
                                 if t0 == t1 then
-                                    movi @a0, ZSTD_ENC_OFF_FSE_LL
+                                    movi @a0, ZstdEncScratch.fse_ll
                                     a0 += sc_s
                                     a1 = 64
                                     a2 = mem64[stack + frame.ll_c]
                                     invoke _zstd_fse_enc_init
                                     mem64[stack + frame.st_ll] = r0
 
-                                    movi @a0, ZSTD_ENC_OFF_FSE_OF
+                                    movi @a0, ZstdEncScratch.fse_of
                                     a0 += sc_s
                                     a1 = 32
                                     a2 = mem64[stack + frame.of_c]
                                     invoke _zstd_fse_enc_init
                                     mem64[stack + frame.st_of] = r0
 
-                                    movi @a0, ZSTD_ENC_OFF_FSE_ML
+                                    movi @a0, ZstdEncScratch.fse_ml
                                     a0 += sc_s
                                     a1 = 64
                                     a2 = mem64[stack + frame.ml_c]
@@ -4078,7 +4112,7 @@ compress:
                                     mem64[stack + frame.st_ml] = r0
                                 else
                                     // Transition OF
-                                    movi @a0, ZSTD_ENC_OFF_FSE_OF
+                                    movi @a0, ZstdEncScratch.fse_of
                                     a0 += sc_s
                                     a1 = 32
                                     a2 = mem64[stack + frame.of_c]
@@ -4088,7 +4122,7 @@ compress:
                                     mem64[stack + frame.st_of] = r0
 
                                     // Transition ML
-                                    movi @a0, ZSTD_ENC_OFF_FSE_ML
+                                    movi @a0, ZstdEncScratch.fse_ml
                                     a0 += sc_s
                                     a1 = 64
                                     a2 = mem64[stack + frame.ml_c]
@@ -4098,7 +4132,7 @@ compress:
                                     mem64[stack + frame.st_ml] = r0
 
                                     // Transition LL
-                                    movi @a0, ZSTD_ENC_OFF_FSE_LL
+                                    movi @a0, ZstdEncScratch.fse_ll
                                     a0 += sc_s
                                     a1 = 64
                                     a2 = mem64[stack + frame.ll_c]

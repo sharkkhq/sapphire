@@ -91,18 +91,34 @@ assert DeflateStream.lit_huff == 496
 assert DeflateStream.dist_huff == 1104
 
 // Inflate scratch layout (within caller-provided 8192-byte scratch)
-INF_ST_SRC_PTR  = 0
-INF_ST_SRC_END  = 8
-INF_ST_DST_BASE = 16
-INF_ST_DST_PTR  = 24
-INF_ST_DST_END  = 32
-INF_ST_BITBUF   = 40
-INF_ST_BITCNT   = 48
-INF_LENGTHS     = 64                // u8[320]
-INF_OFFS        = 384               // u16[16]
-INF_CL_HUFF     = 416               // count[16] (32B) + sym[19] (38B)
-INF_LIT_HUFF    = 512               // count[16] (32B) + sym[288] (576B)
-INF_DIST_HUFF   = 1152              // count[16] (32B) + sym[32] (64B)
+struct InflateState, layout=c
+    src_ptr:   u64          // 0
+    src_end:   u64          // 8
+    dst_base:  u64          // 16
+    dst_ptr:   u64          // 24
+    dst_end:   u64          // 32
+    bitbuf:    u64          // 40
+    bitcnt:    u64          // 48
+    _pad0:     u64          // 56
+    lengths:   u8[320]      // 64
+    offs:      u16[16]      // 384
+    cl_huff:   u8[96]       // 416 (count[16] 32B + sym[19] 38B + pad to 512)
+    lit_huff:  u8[640]      // 512 (count[16] 32B + sym[288] 576B + pad to 1152)
+    dist_huff: u8[96]       // 1152 (count[16] 32B + sym[32] 64B)
+end
+assert InflateState.src_ptr == 0
+assert InflateState.src_end == 8
+assert InflateState.dst_base == 16
+assert InflateState.dst_ptr == 24
+assert InflateState.dst_end == 32
+assert InflateState.bitbuf == 40
+assert InflateState.bitcnt == 48
+assert InflateState.lengths == 64
+assert InflateState.offs == 384
+assert InflateState.cl_huff == 416
+assert InflateState.lit_huff == 512
+assert InflateState.dist_huff == 1152
+assert InflateState.SIZE == 1248
 
 // Compressor bit-writer state layout (40 bytes on stack)
 CS_DST_PTR  = 0
@@ -400,13 +416,13 @@ _read_bits:
         n = a1
         val = 0
         mask = 1
-        bb = mem64[st + INF_ST_BITBUF]
-        bc = mem64[st + INF_ST_BITCNT]
+        bb = mem64[st + InflateState.bitbuf]
+        bc = mem64[st + InflateState.bitcnt]
 
         while n ~= 0 do
             if bc == 0 then
-                a0 = mem64[st + INF_ST_SRC_PTR]
-                a1 = mem64[st + INF_ST_SRC_END]
+                a0 = mem64[st + InflateState.src_ptr]
+                a1 = mem64[st + InflateState.src_end]
                 if a0 >=u a1 then
                     r0 = 0
                     r1 = 0
@@ -414,7 +430,7 @@ _read_bits:
                 end
                 bb = mem8[a0]
                 a0 += 1
-                mem64[st + INF_ST_SRC_PTR] = a0
+                mem64[st + InflateState.src_ptr] = a0
                 bc = 8
             end
             a0 = bb
@@ -428,8 +444,8 @@ _read_bits:
             n -= 1
         end
 
-        mem64[st + INF_ST_BITBUF] = bb
-        mem64[st + INF_ST_BITCNT] = bc
+        mem64[st + InflateState.bitbuf] = bb
+        mem64[st + InflateState.bitcnt] = bc
         r0 = val
         r1 = 1
         ret
@@ -529,8 +545,8 @@ _huff_decode:
         frame save abi.s0, abi.s1, abi.s2, abi.s3
             s_st = a0
             s_huff = a1
-            s_bb = mem64[s_st + INF_ST_BITBUF]
-            s_bc = mem64[s_st + INF_ST_BITCNT]
+            s_bb = mem64[s_st + InflateState.bitbuf]
+            s_bc = mem64[s_st + InflateState.bitcnt]
 
             a2 = 0                      // code
             a3 = 0                      // first
@@ -539,8 +555,8 @@ _huff_decode:
 
             while a5 <=u 15 do
                 if s_bc == 0 then
-                    t0 = mem64[s_st + INF_ST_SRC_PTR]
-                    t1 = mem64[s_st + INF_ST_SRC_END]
+                    t0 = mem64[s_st + InflateState.src_ptr]
+                    t1 = mem64[s_st + InflateState.src_end]
                     if t0 >=u t1 then
                         r0 = 0
                         r1 = 0
@@ -548,7 +564,7 @@ _huff_decode:
                     end
                     s_bb = mem8[t0]
                     t0 += 1
-                    mem64[s_st + INF_ST_SRC_PTR] = t0
+                    mem64[s_st + InflateState.src_ptr] = t0
                     s_bc = 8
                 end
                 t0 = s_bb
@@ -567,8 +583,8 @@ _huff_decode:
                     t0 = s_huff
                     t0 += 32
                     t1 = mem16[t0 + a4 * 2]
-                    mem64[s_st + INF_ST_BITBUF] = s_bb
-                    mem64[s_st + INF_ST_BITCNT] = s_bc
+                    mem64[s_st + InflateState.bitbuf] = s_bb
+                    mem64[s_st + InflateState.bitcnt] = s_bc
                     r0 = t1
                     r1 = 1
                     goto .hd_done
@@ -623,14 +639,14 @@ decompress:
             end
 
             s_st = a4
-            mem64[s_st + INF_ST_SRC_PTR] = a0
-            mem64[s_st + INF_ST_SRC_END] = t0
-            mem64[s_st + INF_ST_DST_BASE] = a2
-            mem64[s_st + INF_ST_DST_PTR] = a2
-            mem64[s_st + INF_ST_DST_END] = t1
+            mem64[s_st + InflateState.src_ptr] = a0
+            mem64[s_st + InflateState.src_end] = t0
+            mem64[s_st + InflateState.dst_base] = a2
+            mem64[s_st + InflateState.dst_ptr] = a2
+            mem64[s_st + InflateState.dst_end] = t1
             t0 = 0
-            mem64[s_st + INF_ST_BITBUF] = t0
-            mem64[s_st + INF_ST_BITCNT] = t0
+            mem64[s_st + InflateState.bitbuf] = t0
+            mem64[s_st + InflateState.bitcnt] = t0
 
         .inf_block_loop:
             // Read BFINAL (1 bit)
@@ -650,27 +666,24 @@ decompress:
                 goto .inf_err
             end
 
-            if r0 == 0 then
-                goto .inf_btype0
+            match r0
+            when 0 goto .inf_btype0
+            when 1 goto .inf_btype1
+            when 2 goto .inf_btype2
+            else
+                // BTYPE == 3 is invalid
+                goto .inf_err
             end
-            if r0 == 1 then
-                goto .inf_btype1
-            end
-            if r0 == 2 then
-                goto .inf_btype2
-            end
-            // BTYPE == 3 is invalid
-            goto .inf_err
 
         // ---- BTYPE = 0: Uncompressed stored block ----
         .inf_btype0:
             // Discard remaining bits in current byte
             t0 = 0
-            mem64[s_st + INF_ST_BITBUF] = t0
-            mem64[s_st + INF_ST_BITCNT] = t0
+            mem64[s_st + InflateState.bitbuf] = t0
+            mem64[s_st + InflateState.bitcnt] = t0
 
-            a0 = mem64[s_st + INF_ST_SRC_PTR]
-            a1 = mem64[s_st + INF_ST_SRC_END]
+            a0 = mem64[s_st + InflateState.src_ptr]
+            a1 = mem64[s_st + InflateState.src_end]
             t0 = a1
             t0 -= a0
             if t0 <u 4 then
@@ -692,8 +705,8 @@ decompress:
             if a2 >u t0 then
                 goto .inf_err
             end
-            a4 = mem64[s_st + INF_ST_DST_PTR]
-            a5 = mem64[s_st + INF_ST_DST_END]
+            a4 = mem64[s_st + InflateState.dst_ptr]
+            a5 = mem64[s_st + InflateState.dst_end]
             t0 = a5
             t0 -= a4
             if a2 >u t0 then
@@ -707,14 +720,14 @@ decompress:
                 a4 += 1
                 a2 -= 1
             end
-            mem64[s_st + INF_ST_SRC_PTR] = a0
-            mem64[s_st + INF_ST_DST_PTR] = a4
+            mem64[s_st + InflateState.src_ptr] = a0
+            mem64[s_st + InflateState.dst_ptr] = a4
             goto .inf_block_done
 
         // ---- BTYPE = 1: Fixed Huffman ----
         .inf_btype1:
             a0 = s_st
-            a0 += INF_LENGTHS
+            a0 += InflateState.lengths
             a1 = 0
             t0 = 8
             while a1 <u 144 do
@@ -738,12 +751,12 @@ decompress:
             end
 
             a0 = s_st
-            a0 += INF_LIT_HUFF
+            a0 += InflateState.lit_huff
             a1 = s_st
-            a1 += INF_LENGTHS
+            a1 += InflateState.lengths
             a2 = 288
             a3 = s_st
-            a3 += INF_OFFS
+            a3 += InflateState.offs
             invoke _huff_build
             if r0 == 0 then
                 goto .inf_err
@@ -751,7 +764,7 @@ decompress:
 
             // Distance lengths: 32 entries of 5
             a0 = s_st
-            a0 += INF_LENGTHS
+            a0 += InflateState.lengths
             a1 = 0
             t0 = 5
             while a1 <u 32 do
@@ -760,12 +773,12 @@ decompress:
             end
 
             a0 = s_st
-            a0 += INF_DIST_HUFF
+            a0 += InflateState.dist_huff
             a1 = s_st
-            a1 += INF_LENGTHS
+            a1 += InflateState.lengths
             a2 = 32
             a3 = s_st
-            a3 += INF_OFFS
+            a3 += InflateState.offs
             invoke _huff_build
             if r0 == 0 then
                 goto .inf_err
@@ -809,7 +822,7 @@ decompress:
 
             // Zero lengths[0..18]
             a0 = s_st
-            a0 += INF_LENGTHS
+            a0 += InflateState.lengths
             t0 = 0
             a1 = 0
             while a1 <u 19 do
@@ -829,19 +842,19 @@ decompress:
                 addr.near @a2, _cl_order
                 t0 = mem8[a2 + s_v1]
                 a3 = s_st
-                a3 += INF_LENGTHS
+                a3 += InflateState.lengths
                 mem8[a3 + t0] = r0:32
                 s_v1 += 1
             end
 
             // Build code-length Huffman tree
             a0 = s_st
-            a0 += INF_CL_HUFF
+            a0 += InflateState.cl_huff
             a1 = s_st
-            a1 += INF_LENGTHS
+            a1 += InflateState.lengths
             a2 = 19
             a3 = s_st
-            a3 += INF_OFFS
+            a3 += InflateState.offs
             invoke _huff_build
             if r0 == 0 then
                 goto .inf_err
@@ -856,7 +869,7 @@ decompress:
             while s_v1 <u s_v0 do
                 a0 = s_st
                 a1 = s_st
-                a1 += INF_CL_HUFF
+                a1 += InflateState.cl_huff
                 invoke _huff_decode
                 if r1 == 0 then
                     goto .inf_err
@@ -864,16 +877,17 @@ decompress:
                 s_v2 = r0               // cl sym
                 if s_v2 <u 16 then
                     a0 = s_st
-                    a0 += INF_LENGTHS
+                    a0 += InflateState.lengths
                     mem8[a0 + s_v1] = s_v2:32
                     s_v1 += 1
                 else
-                    if s_v2 == 16 then
+                    match s_v2
+                    when 16 then
                         if s_v1 == 0 then
                             goto .inf_err
                         end
                         a0 = s_st
-                        a0 += INF_LENGTHS
+                        a0 += InflateState.lengths
                         t0 = s_v1
                         t0 -= 1
                         s_v3 = mem8[a0 + t0] // prev len
@@ -884,26 +898,25 @@ decompress:
                             goto .inf_err
                         end
                         r0 += 3
-                    else
+                    when 17 then
                         s_v3 = 0        // repeat 0
-                        if s_v2 == 17 then
-                            a0 = s_st
-                            a1 = 3
-                            invoke _read_bits
-                            if r1 == 0 then
-                                goto .inf_err
-                            end
-                            r0 += 3
-                        else
-                            // sym == 18
-                            a0 = s_st
-                            a1 = 7
-                            invoke _read_bits
-                            if r1 == 0 then
-                                goto .inf_err
-                            end
-                            r0 += 11
+                        a0 = s_st
+                        a1 = 3
+                        invoke _read_bits
+                        if r1 == 0 then
+                            goto .inf_err
                         end
+                        r0 += 3
+                    else
+                        // sym == 18
+                        s_v3 = 0        // repeat 0
+                        a0 = s_st
+                        a1 = 7
+                        invoke _read_bits
+                        if r1 == 0 then
+                            goto .inf_err
+                        end
+                        r0 += 11
                     end
                     // Repeat s_v3 r0 times
                     t0 = s_v1
@@ -912,7 +925,7 @@ decompress:
                         goto .inf_err
                     end
                     a2 = s_st
-                    a2 += INF_LENGTHS
+                    a2 += InflateState.lengths
                     while r0 ~= 0 do
                         mem8[a2 + s_v1] = s_v3:32
                         s_v1 += 1
@@ -923,7 +936,7 @@ decompress:
 
             // EOB symbol 256 must have non-zero code length
             a0 = s_st
-            a0 += INF_LENGTHS
+            a0 += InflateState.lengths
             t0 = mem8[a0 + 256]
             if t0 == 0 then
                 goto .inf_err
@@ -931,12 +944,12 @@ decompress:
 
             // Build lit/len Huffman tree
             a0 = s_st
-            a0 += INF_LIT_HUFF
+            a0 += InflateState.lit_huff
             a1 = s_st
-            a1 += INF_LENGTHS
+            a1 += InflateState.lengths
             a2 = mem64[stack + frame.hlit]
             a3 = s_st
-            a3 += INF_OFFS
+            a3 += InflateState.offs
             invoke _huff_build
             if r0 == 0 then
                 goto .inf_err
@@ -944,14 +957,14 @@ decompress:
 
             // Build dist Huffman tree
             a0 = s_st
-            a0 += INF_DIST_HUFF
+            a0 += InflateState.dist_huff
             a1 = s_st
-            a1 += INF_LENGTHS
+            a1 += InflateState.lengths
             t0 = mem64[stack + frame.hlit]
             a1 += t0
             a2 = mem64[stack + frame.hdist]
             a3 = s_st
-            a3 += INF_OFFS
+            a3 += InflateState.offs
             invoke _huff_build
             if r0 == 0 then
                 goto .inf_err
@@ -961,21 +974,21 @@ decompress:
         .inf_huff_loop:
             a0 = s_st
             a1 = s_st
-            a1 += INF_LIT_HUFF
+            a1 += InflateState.lit_huff
             invoke _huff_decode
             if r1 == 0 then
                 goto .inf_err
             end
 
             if r0 <u 256 then
-                a2 = mem64[s_st + INF_ST_DST_PTR]
-                a3 = mem64[s_st + INF_ST_DST_END]
+                a2 = mem64[s_st + InflateState.dst_ptr]
+                a3 = mem64[s_st + InflateState.dst_end]
                 if a2 >=u a3 then
                     goto .inf_err
                 end
                 mem8[a2] = r0:32
                 a2 += 1
-                mem64[s_st + INF_ST_DST_PTR] = a2
+                mem64[s_st + InflateState.dst_ptr] = a2
                 goto .inf_huff_loop
             end
 
@@ -1006,7 +1019,7 @@ decompress:
             // Decode distance symbol
             a0 = s_st
             a1 = s_st
-            a1 += INF_DIST_HUFF
+            a1 += InflateState.dist_huff
             invoke _huff_decode
             if r1 == 0 then
                 goto .inf_err
@@ -1029,8 +1042,8 @@ decompress:
             end
 
             // Bounds check distance and output space
-            a0 = mem64[s_st + INF_ST_DST_PTR]
-            a1 = mem64[s_st + INF_ST_DST_BASE]
+            a0 = mem64[s_st + InflateState.dst_ptr]
+            a1 = mem64[s_st + InflateState.dst_base]
             t0 = a0
             t0 -= a1                    // written so far
             if s_v2 == 0 then
@@ -1039,7 +1052,7 @@ decompress:
             if s_v2 >u t0 then
                 goto .inf_err
             end
-            a2 = mem64[s_st + INF_ST_DST_END]
+            a2 = mem64[s_st + InflateState.dst_end]
             t0 = a2
             t0 -= a0                    // remaining space
             if s_v1 >u t0 then
@@ -1056,7 +1069,7 @@ decompress:
                 a0 += 1
                 s_v1 -= 1
             end
-            mem64[s_st + INF_ST_DST_PTR] = a0
+            mem64[s_st + InflateState.dst_ptr] = a0
             goto .inf_huff_loop
 
         .inf_block_done:
@@ -1065,8 +1078,8 @@ decompress:
             end
 
             // Success! Return (dst_ptr - dst_base, 1)
-            t0 = mem64[s_st + INF_ST_DST_PTR]
-            t1 = mem64[s_st + INF_ST_DST_BASE]
+            t0 = mem64[s_st + InflateState.dst_ptr]
+            t1 = mem64[s_st + InflateState.dst_base]
             t0 -= t1
             r0 = t0
             r1 = 1
@@ -1157,8 +1170,8 @@ zlib_decompress:
             end
             s_outlen = r0
 
-            // Read big-endian 4-byte Adler-32 at consumed src_ptr (stored in scratch + INF_ST_SRC_PTR)
-            a0 = mem64[s_scr + INF_ST_SRC_PTR]
+            // Read big-endian 4-byte Adler-32 at consumed src_ptr (stored in scratch + InflateState.src_ptr)
+            a0 = mem64[s_scr + InflateState.src_ptr]
             t0 = mem8[a0]
             t0:32 <<= 24
             t1 = mem8[a0 + 1]
@@ -1932,7 +1945,8 @@ stream_step:
 
             // 2. Check sticky terminal states FIRST
             t0 = mem32[s_st + DeflateStream.state]
-            if t0 == _DS_ST_DONE then
+            match t0
+            when _DS_ST_DONE then
                 if a5 ~= 0 then
                     t1 = 0
                     mem64[a5] = t1
@@ -1940,8 +1954,7 @@ stream_step:
                 r0 = 0
                 r1 = DEFLATE_STREAM_DONE
                 goto .ds_raw_ret
-            end
-            if t0 == _DS_ST_ERR then
+            when _DS_ST_ERR then
                 if a5 ~= 0 then
                     t1 = 0
                     mem64[a5] = t1
@@ -1989,52 +2002,25 @@ stream_step:
         // ---- Main State Machine Dispatch ----
         .ds_dispatch:
             t0 = mem32[s_st + DeflateStream.state]
-            if t0 == _DS_ST_LIT_SYM then
-                goto .ds_st_lit_sym
+            match t0
+            when _DS_ST_LIT_SYM goto .ds_st_lit_sym
+            when _DS_ST_MATCH_COPY goto .ds_st_match_copy
+            when _DS_ST_LIT_EMIT goto .ds_st_lit_emit
+            when _DS_ST_LEN_EXTRA goto .ds_st_len_extra
+            when _DS_ST_DIST_SYM goto .ds_st_dist_sym
+            when _DS_ST_DIST_EXTRA goto .ds_st_dist_extra
+            when _DS_ST_BLOCK_HDR goto .ds_st_block_hdr
+            when _DS_ST_STORED_HDR goto .ds_st_stored_hdr
+            when _DS_ST_STORED_DATA goto .ds_st_stored_data
+            when _DS_ST_DYN_HDR goto .ds_st_dyn_hdr
+            when _DS_ST_DYN_CL_LENS goto .ds_st_dyn_cl_lens
+            when _DS_ST_DYN_LENS_SYM goto .ds_st_dyn_lens_sym
+            when _DS_ST_DYN_LENS_RLE goto .ds_st_dyn_lens_rle
+            when _DS_ST_ZLIB_HDR goto .ds_st_zlib_hdr
+            when _DS_ST_ZLIB_TRAILER goto .ds_st_zlib_trailer
+            else
+                goto .ds_err
             end
-            if t0 == _DS_ST_MATCH_COPY then
-                goto .ds_st_match_copy
-            end
-            if t0 == _DS_ST_LIT_EMIT then
-                goto .ds_st_lit_emit
-            end
-            if t0 == _DS_ST_LEN_EXTRA then
-                goto .ds_st_len_extra
-            end
-            if t0 == _DS_ST_DIST_SYM then
-                goto .ds_st_dist_sym
-            end
-            if t0 == _DS_ST_DIST_EXTRA then
-                goto .ds_st_dist_extra
-            end
-            if t0 == _DS_ST_BLOCK_HDR then
-                goto .ds_st_block_hdr
-            end
-            if t0 == _DS_ST_STORED_HDR then
-                goto .ds_st_stored_hdr
-            end
-            if t0 == _DS_ST_STORED_DATA then
-                goto .ds_st_stored_data
-            end
-            if t0 == _DS_ST_DYN_HDR then
-                goto .ds_st_dyn_hdr
-            end
-            if t0 == _DS_ST_DYN_CL_LENS then
-                goto .ds_st_dyn_cl_lens
-            end
-            if t0 == _DS_ST_DYN_LENS_SYM then
-                goto .ds_st_dyn_lens_sym
-            end
-            if t0 == _DS_ST_DYN_LENS_RLE then
-                goto .ds_st_dyn_lens_rle
-            end
-            if t0 == _DS_ST_ZLIB_HDR then
-                goto .ds_st_zlib_hdr
-            end
-            if t0 == _DS_ST_ZLIB_TRAILER then
-                goto .ds_st_zlib_trailer
-            end
-            goto .ds_err
 
         // ---- _DS_ST_ZLIB_HDR: 2-byte RFC 1950 header ----
         .ds_st_zlib_hdr:
@@ -2126,7 +2112,8 @@ stream_step:
             mem8[s_st + DeflateStream.bfinal] = t0:32
             t1 = r1
             t1 >>= 1
-            if t1 == 0 then
+            match t1
+            when 0 then
                 // BTYPE=0: discard remaining padding bits (<= 7)
                 t0 = 0
                 mem64[s_st + DeflateStream.bitbuf] = t0
@@ -2136,8 +2123,7 @@ stream_step:
                 t0 = _DS_ST_STORED_HDR
                 mem32[s_st + DeflateStream.state] = t0:32
                 goto .ds_st_stored_hdr
-            end
-            if t1 == 1 then
+            when 1 then
                 // BTYPE=1: Fixed Huffman tables
                 a0 = s_st
                 a0 += DeflateStream.lengths
@@ -2199,14 +2185,14 @@ stream_step:
                 t0 = _DS_ST_LIT_SYM
                 mem32[s_st + DeflateStream.state] = t0:32
                 goto .ds_st_lit_sym
-            end
-            if t1 == 2 then
+            when 2 then
                 t0 = _DS_ST_DYN_HDR
                 mem32[s_st + DeflateStream.state] = t0:32
                 goto .ds_st_dyn_hdr
+            else
+                // BTYPE=3 is invalid
+                goto .ds_err
             end
-            // BTYPE=3 is invalid
-            goto .ds_err
 
         // ---- _DS_ST_STORED_HDR: 4-byte LE LEN + NLEN ----
         .ds_st_stored_hdr:
@@ -2494,14 +2480,13 @@ stream_step:
         // ---- _DS_ST_DYN_LENS_RLE: read extra bits for RLE 16/17/18 ----
         .ds_st_dyn_lens_rle:
             t0 = mem8[s_st + DeflateStream.rle_sym]
-            if t0 == 16 then
+            match t0
+            when 16 then
                 a3 = 2
+            when 17 then
+                a3 = 3
             else
-                if t0 == 17 then
-                    a3 = 3
-                else
-                    a3 = 7
-                end
+                a3 = 7
             end
             a0 = s_st
             a1 = s_src
@@ -2516,18 +2501,18 @@ stream_step:
             a2 = s_st
             a2 += DeflateStream.lengths
             a3 = mem16[s_st + DeflateStream.cl_idx]
-            if t0 == 16 then
+            match t0
+            when 16 then
                 a4 += 3
                 t1 = a3
                 t1 -= 1
                 a5 = mem8[a2 + t1]      // prev length
+            when 17 then
+                a5 = 0                  // repeat 0
+                a4 += 3
             else
                 a5 = 0                  // repeat 0
-                if t0 == 17 then
-                    a4 += 3
-                else
-                    a4 += 11
-                end
+                a4 += 11
             end
             // Bounds check idx + rep <= hlit + hdist
             t0 = mem16[s_st + DeflateStream.hlit]

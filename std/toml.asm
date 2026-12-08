@@ -283,15 +283,16 @@ region text
                     end
                     esc = mem8[src + idx]
                     idx += 1
-                    if esc == 34 then
+                    match esc
+                    when 34 then
                         cb = 34
-                    elseif esc == 92 then
+                    when 92 then
                         cb = 92
-                    elseif esc == 110 then
+                    when 110 then
                         cb = 10
-                    elseif esc == 114 then
+                    when 114 then
                         cb = 13
-                    elseif esc == 116 then
+                    when 116 then
                         cb = 9
                     else
                         res_len = 0
@@ -361,14 +362,13 @@ region text
             // Skip blank lines, horizontal whitespace, and # comments
             while pos <u len do
                 cb = mem8[src + pos]
-                if cb == 32 then
+                match cb
+                when 32, 9 then
                     pos += 1
-                elseif cb == 9 then
-                    pos += 1
-                elseif cb == 10 then
+                when 10 then
                     pos += 1
                     ln += 1
-                elseif cb == 13 then
+                when 13 then
                     pos += 1
                     if pos <u len then
                         cb = mem8[src + pos]
@@ -393,7 +393,7 @@ region text
                         res = TOML_ERR
                         ret
                     end
-                elseif cb == 35 then
+                when 35 then
                     // Comment until '\n' or EOF
                     while pos <u len do
                         cb = mem8[src + pos]
@@ -674,7 +674,8 @@ region text
                         mem64[stack + frame.flags_loc] = tmp
                         while pos <u len do
                             cb = mem8[src + pos]
-                            if cb == 34 then
+                            match cb
+                            when 34 then
                                 tmp = pos
                                 cb = mem64[stack + frame.v_start]
                                 tmp -= cb
@@ -683,25 +684,16 @@ region text
                                 tmp = 1
                                 mem64[stack + frame.flags_loc] = tmp
                                 break
-                            elseif cb == 10 then
+                            when 10, 13 then
                                 break
-                            elseif cb == 13 then
-                                break
-                            elseif cb == 92 then
+                            when 92 then
                                 pos += 1
                                 if pos >=u len then
                                     break
                                 end
                                 cb = mem8[src + pos]
-                                if cb == 34 then
-                                    pos += 1
-                                elseif cb == 92 then
-                                    pos += 1
-                                elseif cb == 110 then
-                                    pos += 1
-                                elseif cb == 114 then
-                                    pos += 1
-                                elseif cb == 116 then
+                                match cb
+                                when 34, 92, 110, 114, 116 then
                                     pos += 1
                                 else
                                     break
@@ -742,7 +734,8 @@ region text
                         mem64[stack + frame.flags_loc] = tmp
                         while pos <u len do
                             cb = mem8[src + pos]
-                            if cb == 39 then
+                            match cb
+                            when 39 then
                                 tmp = pos
                                 cb = mem64[stack + frame.v_start]
                                 tmp -= cb
@@ -751,9 +744,7 @@ region text
                                 tmp = 1
                                 mem64[stack + frame.flags_loc] = tmp
                                 break
-                            elseif cb == 10 then
-                                break
-                            elseif cb == 13 then
+                            when 10, 13 then
                                 break
                             else
                                 pos += 1
@@ -872,10 +863,11 @@ region text
                     // 4e. Integer: optional sign, hex 0x..., or decimal with '_'
                     // flags_loc bit 0 = neg, bit 1 = had_sign
                     tmp = 0
-                    if cb == 45 then
+                    match cb
+                    when 45 then
                         tmp = 3
                         pos += 1
-                    elseif cb == 43 then
+                    when 43 then
                         tmp = 2
                         pos += 1
                     end

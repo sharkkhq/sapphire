@@ -310,67 +310,26 @@ next:
                 st = mem8[p + VtParser.state]
 
                 // ---- Handle OSC_ESC / STR_ESC before anywhere transitions ----
-                if st == VT_ST_OSC_ESC then
-                    if b == 0x5c then
-                        // Contiguous ESC \ (ST) completes already-emitted OSC -> GROUND
+                match st
+                when VT_ST_OSC_ESC, VT_ST_STR_ESC then
+                    match b
+                    when 0x5c, 0x18, 0x1a then
+                        // Contiguous ESC \ (ST) or CAN/SUB -> GROUND
                         t0 = VT_ST_GROUND
                         mem8[p + VtParser.state] = t0
                         idx += 1
                         continue
-                    elseif b == 0x1b then
-                        // OSC ... ESC ESC -> start fresh ESCAPE
+                    when 0x1b then
+                        // ... ESC ESC -> start fresh ESCAPE
                         t0 = VT_ST_ESCAPE
                         mem8[p + VtParser.state] = t0
                         t0 = 0
                         mem8[p + VtParser.inter] = t0
                         mem8[p + VtParser.inter_cnt] = t0
-                        idx += 1
-                        continue
-                    elseif b == 0x18 then
-                        t0 = VT_ST_GROUND
-                        mem8[p + VtParser.state] = t0
-                        idx += 1
-                        continue
-                    elseif b == 0x1a then
-                        t0 = VT_ST_GROUND
-                        mem8[p + VtParser.state] = t0
                         idx += 1
                         continue
                     else
                         // ESC followed by non-\ -> transition to ESCAPE and reprocess `b` now!
-                        st = VT_ST_ESCAPE
-                        mem8[p + VtParser.state] = st
-                        t0 = 0
-                        mem8[p + VtParser.inter] = t0
-                        mem8[p + VtParser.inter_cnt] = t0
-                    end
-                elseif st == VT_ST_STR_ESC then
-                    if b == 0x5c then
-                        // ESC \ terminates DCS/APC/PM/SOS -> GROUND
-                        t0 = VT_ST_GROUND
-                        mem8[p + VtParser.state] = t0
-                        idx += 1
-                        continue
-                    elseif b == 0x1b then
-                        t0 = VT_ST_ESCAPE
-                        mem8[p + VtParser.state] = t0
-                        t0 = 0
-                        mem8[p + VtParser.inter] = t0
-                        mem8[p + VtParser.inter_cnt] = t0
-                        idx += 1
-                        continue
-                    elseif b == 0x18 then
-                        t0 = VT_ST_GROUND
-                        mem8[p + VtParser.state] = t0
-                        idx += 1
-                        continue
-                    elseif b == 0x1a then
-                        t0 = VT_ST_GROUND
-                        mem8[p + VtParser.state] = t0
-                        idx += 1
-                        continue
-                    else
-                        // Unterminated DCS/APC + ESC <non-\> -> reprocess in ESCAPE (no wedge!)
                         st = VT_ST_ESCAPE
                         mem8[p + VtParser.state] = st
                         t0 = 0
@@ -537,7 +496,8 @@ next:
                 end
 
                 // ---- State Dispatch ----
-                if st == VT_ST_GROUND then
+                match st
+                when VT_ST_GROUND then
                     if b <u 0x80 then
                         // Fast ASCII printable (0x20..0x7E)
                         idx += 1
@@ -574,10 +534,11 @@ next:
                         mem32[p + VtParser.utf8_cp] = t0:32
                         t0 = 2
                         mem8[p + VtParser.utf8_rem] = t0
-                        if b == 0xe0 then
+                        match b
+                        when 0xe0 then
                             t0 = 0xa0
                             t1 = 0xbf
-                        elseif b == 0xed then
+                        when 0xed then
                             t0 = 0x80
                             t1 = 0x9f
                         else
@@ -593,10 +554,11 @@ next:
                         mem32[p + VtParser.utf8_cp] = t0:32
                         t0 = 3
                         mem8[p + VtParser.utf8_rem] = t0
-                        if b == 0xf0 then
+                        match b
+                        when 0xf0 then
                             t0 = 0x90
                             t1 = 0xbf
-                        elseif b == 0xf4 then
+                        when 0xf4 then
                             t0 = 0x80
                             t1 = 0x8f
                         else
@@ -616,7 +578,7 @@ next:
                         break
                     end
 
-                elseif st == VT_ST_ESCAPE then
+                when VT_ST_ESCAPE then
                     idx += 1
                     if b >=u 0x80 then
                         continue
@@ -631,7 +593,8 @@ next:
                         continue
                     end
                     // Bare ESC transitions (0x30..0x7E)
-                    if b == '[' then
+                    match b
+                    when '[' then
                         // Enter CSI_ENTRY and clear CSI accumulators
                         t0 = VT_ST_CSI_ENTRY
                         mem8[p + VtParser.state] = t0
@@ -654,7 +617,7 @@ next:
                         t0 = 1
                         mem32[p + VtParser.sub_bit]    = t0:32
                         continue
-                    elseif b == ']' then
+                    when ']' then
                         // Enter OSC_STRING and reset OSC buffer cursor
                         t0 = VT_ST_OSC_STRING
                         mem8[p + VtParser.state] = t0
@@ -662,23 +625,8 @@ next:
                         mem16[p + VtParser.osc_len]  = t0
                         mem8[p + VtParser.osc_trunc] = t0
                         continue
-                    elseif b == 'P' then
-                        // DCS -> STR_IGNORE
-                        t0 = VT_ST_STR_IGNORE
-                        mem8[p + VtParser.state] = t0
-                        continue
-                    elseif b == 'X' then
-                        // SOS -> STR_IGNORE
-                        t0 = VT_ST_STR_IGNORE
-                        mem8[p + VtParser.state] = t0
-                        continue
-                    elseif b == '^' then
-                        // PM -> STR_IGNORE
-                        t0 = VT_ST_STR_IGNORE
-                        mem8[p + VtParser.state] = t0
-                        continue
-                    elseif b == '_' then
-                        // APC -> STR_IGNORE
+                    when 'P', 'X', '^', '_' then
+                        // DCS / SOS / PM / APC -> STR_IGNORE
                         t0 = VT_ST_STR_IGNORE
                         mem8[p + VtParser.state] = t0
                         continue
@@ -693,7 +641,7 @@ next:
                         break
                     end
 
-                elseif st == VT_ST_ESC_INTER then
+                when VT_ST_ESC_INTER then
                     idx += 1
                     if b >=u 0x80 then
                         continue
@@ -726,7 +674,7 @@ next:
                     end
                     continue
 
-                elseif st == VT_ST_CSI_ENTRY then
+                when VT_ST_CSI_ENTRY then
                     idx += 1
                     if b >=u 0x80 then
                         t0 = VT_ST_CSI_IGNORE
@@ -795,7 +743,7 @@ next:
                         break
                     end
 
-                elseif st == VT_ST_CSI_PARAM then
+                when VT_ST_CSI_PARAM then
                     idx += 1
                     if b >=u 0x80 then
                         t0 = VT_ST_CSI_IGNORE
@@ -982,7 +930,7 @@ next:
                         break
                     end
 
-                elseif st == VT_ST_CSI_INTER then
+                when VT_ST_CSI_INTER then
                     idx += 1
                     if b >=u 0x80 then
                         t0 = VT_ST_CSI_IGNORE
@@ -1227,11 +1175,12 @@ sgr_next:
 
             // Check extended color codes: 38 (FG), 48 (BG), 58 (UL)
             base_kind = 0
-            if code == 38 then
+            match code
+            when 38 then
                 base_kind = 1       // FG
-            elseif code == 48 then
+            when 48 then
                 base_kind = 2       // BG
-            elseif code == 58 then
+            when 58 then
                 base_kind = 3       // UL
             end
 
@@ -1246,7 +1195,8 @@ sgr_next:
                     t1 += VtEvent.params
                     t0 = mem16[t1 + t0]
 
-                    if t0 == 5 then
+                    match t0
+                    when 5 then
                         if sub_cnt >=u 2 then
                             // 38:5:N -> palette index min(p[cur+2], 255)
                             t0 = cur
@@ -1264,7 +1214,7 @@ sgr_next:
                             t1 = VT_SGR_SKIP
                             mem32[out + VtSgrOp.kind] = t1:32
                         end
-                    elseif t0 == 2 then
+                    when 2 then
                         if sub_cnt >=u 4 then
                             // sub_cnt >= 5: canonical 38:2:cs:R:G:B (R at cur+3); sub_cnt == 4: legacy 38:2:R:G:B (R at cur+2)
                             if sub_cnt >=u 5 then
@@ -1335,7 +1285,8 @@ sgr_next:
                             t0 += 1
                             t0 <<= 1
                             t0 = mem16[t1 + t0]
-                            if t0 == 5 then
+                            match t0
+                            when 5 then
                                 t0 = cur
                                 t0 += 2
                                 t0 <<= 1
@@ -1350,7 +1301,7 @@ sgr_next:
                                 j = cur
                                 j += 3
                                 sub_cnt = 1
-                            elseif t0 == 2 then
+                            when 2 then
                                 t0 = cur
                                 t0 += 4
                                 if t0 <u npar then
