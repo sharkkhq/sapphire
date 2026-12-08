@@ -363,7 +363,7 @@ _start:
         b .op43
 
     .op0:
-        bl mf.fabs_f64
+        bl mf.abs_f64
         b .store_fp
     .op1:
         bl mf.sqrt_f64
@@ -378,10 +378,10 @@ _start:
         bl mf.trunc_f64
         b .store_fp
     .op5:
-        bl mf.fmin_f64
+        bl mf.min_f64
         b .store_fp
     .op6:
-        bl mf.fmax_f64
+        bl mf.max_f64
         b .store_fp
     .op7:
         bl mf.exp_f64
@@ -420,19 +420,19 @@ _start:
         bl mf.sigmoid_f64
         b .store_fp
     .op19:
-        bl mf.math_sin_bits
+        bl mf.sin_bits
         b .store_gp
     .op20:
-        bl mf.math_exp_bits
+        bl mf.exp_bits
         b .store_gp
     .op21:
-        bl mf.math_log_bits
+        bl mf.log_bits
         b .store_gp
     .op22:
-        bl mf.math_sqrt_bits
+        bl mf.sqrt_bits
         b .store_gp
     .op23:
-        bl mf.math_tanh_bits
+        bl mf.tanh_bits
         b .store_gp
     .op24:
         bl mf.asin_f64
@@ -618,7 +618,7 @@ _start:
         jmp .op43
 
     .op0:
-        call mf.fabs_f64
+        call mf.abs_f64
         jmp .store_fp
     .op1:
         call mf.sqrt_f64
@@ -633,10 +633,10 @@ _start:
         call mf.trunc_f64
         jmp .store_fp
     .op5:
-        call mf.fmin_f64
+        call mf.min_f64
         jmp .store_fp
     .op6:
-        call mf.fmax_f64
+        call mf.max_f64
         jmp .store_fp
     .op7:
         call mf.exp_f64
@@ -675,19 +675,19 @@ _start:
         call mf.sigmoid_f64
         jmp .store_fp
     .op19:
-        call mf.math_sin_bits
+        call mf.sin_bits
         jmp .store_gp
     .op20:
-        call mf.math_exp_bits
+        call mf.exp_bits
         jmp .store_gp
     .op21:
-        call mf.math_log_bits
+        call mf.log_bits
         jmp .store_gp
     .op22:
-        call mf.math_sqrt_bits
+        call mf.sqrt_bits
         jmp .store_gp
     .op23:
-        call mf.math_tanh_bits
+        call mf.tanh_bits
         jmp .store_gp
     .op24:
         call mf.asin_f64
@@ -1072,13 +1072,13 @@ _start:
         b.eq .k0
         cmp x12, 1
         b.eq .k1
-        bl ff.fmt_f32_bits
+        bl ff.write_f32
         b .rec
     .k0:
-        bl ff.fmt_f64_bits
+        bl ff.write_f64
         b .rec
     .k1:
-        bl ff.fmt_f64_fixed_bits
+        bl ff.write_f64_fixed
     .rec:
         strb w1, [x23]             // ok
         strb w0, [x23, 1]          // written
@@ -1116,13 +1116,13 @@ _start:
         je .k0
         cmp rbx, 1
         je .k1
-        call ff.fmt_f32_bits
+        call ff.write_f32
         jmp .rec
     .k0:
-        call ff.fmt_f64_bits
+        call ff.write_f64
         jmp .rec
     .k1:
-        call ff.fmt_f64_fixed_bits
+        call ff.write_f64_fixed
     .rec:
         mov byte [rbp], dl               // ok
         mov byte [rbp + 1], al           // written

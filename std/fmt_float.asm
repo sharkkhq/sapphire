@@ -25,8 +25,8 @@ FF_PREC_MAX   = 15
 
 // ---- Public Contracts ----
 
-// hydro: function fmt_f64_bits(bits: u64, dst: *u8, cap: usize, prec: u32): (usize, bool)
-contract fmt_f64_bits
+// hydro: function write_f64(bits: u64, dst: *u8, cap: usize, prec: u32): (usize, bool)
+contract write_f64
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -34,8 +34,8 @@ contract fmt_f64_bits
     stack_net 0
 end
 
-// hydro: function fmt_f64_fixed_bits(bits: u64, dst: *u8, cap: usize, prec: u32): (usize, bool)
-contract fmt_f64_fixed_bits
+// hydro: function write_f64_fixed(bits: u64, dst: *u8, cap: usize, prec: u32): (usize, bool)
+contract write_f64_fixed
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -43,8 +43,8 @@ contract fmt_f64_fixed_bits
     stack_net 0
 end
 
-// hydro: function fmt_f32_bits(bits: u32, dst: *u8, cap: usize, prec: u32): (usize, bool)
-contract fmt_f32_bits
+// hydro: function write_f32(bits: u32, dst: *u8, cap: usize, prec: u32): (usize, bool)
+contract write_f32
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -52,8 +52,8 @@ contract fmt_f32_bits
     stack_net 0
 end
 
-// hydro: function fmt_f64_shortest_bits(bits: u64, dst: *u8, cap: usize): (usize, bool)
-contract fmt_f64_shortest_bits
+// hydro: function write_f64_shortest(bits: u64, dst: *u8, cap: usize): (usize, bool)
+contract write_f64_shortest
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -61,8 +61,8 @@ contract fmt_f64_shortest_bits
     stack_net 0
 end
 
-// hydro: function fmt_f32_shortest_bits(bits: u32, dst: *u8, cap: usize): (usize, bool)
-contract fmt_f32_shortest_bits
+// hydro: function write_f32_shortest(bits: u32, dst: *u8, cap: usize): (usize, bool)
+contract write_f32_shortest
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -285,24 +285,24 @@ _ff_norm_to_u64_round:
         ret
     end
 
-// fmt_f64_bits(bits, dst, cap, prec) -> (written, ok)
-fmt_f64_bits:
+// write_f64(bits, dst, cap, prec) -> (written, ok)
+write_f64:
     do
         let ff @ abi.arg4
         ff = 0
         tail_invoke _ff_core
     end
 
-// fmt_f64_fixed_bits(bits, dst, cap, prec) -> (written, ok)
-fmt_f64_fixed_bits:
+// write_f64_fixed(bits, dst, cap, prec) -> (written, ok)
+write_f64_fixed:
     do
         let ff @ abi.arg4
         ff = 1
         tail_invoke _ff_core
     end
 
-// fmt_f32_bits(bits: u32, dst: *u8, cap: usize, prec: u32) -> (usize, bool)
-fmt_f32_bits:
+// write_f32(bits: u32, dst: *u8, cap: usize, prec: u32) -> (usize, bool)
+write_f32:
     do
         let b32 @ abi.arg0, dst @ abi.arg1, cap @ abi.arg2, prec @ abi.arg3
         let ff @ abi.arg4, exp @ abi.arg5
@@ -1742,8 +1742,8 @@ _ff_fmt_shortest_dec:
         ret
     end
 
-// fmt_f64_shortest_bits(bits: u64, dst: *u8, cap: usize) -> (written: usize, ok: bool)
-fmt_f64_shortest_bits:
+// write_f64_shortest(bits: u64, dst: *u8, cap: usize) -> (written: usize, ok: bool)
+write_f64_shortest:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1
@@ -1895,8 +1895,8 @@ fmt_f64_shortest_bits:
         ret
     end
 
-// fmt_f32_shortest_bits(bits: u32, dst: *u8, cap: usize) -> (written: usize, ok: bool)
-fmt_f32_shortest_bits:
+// write_f32_shortest(bits: u32, dst: *u8, cap: usize) -> (written: usize, ok: bool)
+write_f32_shortest:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
         let t0 @ abi.t0, t1 @ abi.t1

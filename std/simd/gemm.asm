@@ -7,62 +7,62 @@ if_arch x86
     bits 64
 end
 
-// hydro: function sgemm_nn(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
-// hydro: function sgemm_acc(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
-// hydro: function sgemv(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)
-// hydro: function q8_gemv(m: usize, n: usize, a_i8: *const i8, scales_f32: *const f32, x_f32: *const f32, y_f32: *f32)
+// hydro: function matmul_f32(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
+// hydro: function matmul_acc_f32(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
+// hydro: function matvec_f32(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)
+// hydro: function matvec_q8(m: usize, n: usize, a_i8: *const i8, scales_f32: *const f32, x_f32: *const f32, y_f32: *f32)
 
 if_arch aarch64
-    contract sgemm_nn
+    contract matmul_f32
         inputs    x0, x1, x2, x3, x4, x5
         clobbers  x0, x3, x5, x6, x9..x12, v0..v2, flags
         stack_max 0
         stack_net 0
     end
 
-    contract sgemm_acc
+    contract matmul_acc_f32
         inputs    x0, x1, x2, x3, x4, x5
         clobbers  x0, x3, x5, x6, x9..x12, v0..v2, flags
         stack_max 0
         stack_net 0
     end
 
-    contract sgemv
+    contract matvec_f32
         inputs    x0, x1, x2, x3, x4
         clobbers  x0, x2, x4, x9..x10, v0..v2, flags
         stack_max 0
         stack_net 0
     end
 
-    contract q8_gemv
+    contract matvec_q8
         inputs    x0, x1, x2, x3, x4, x5
         clobbers  x0, x2, x3, x5, x9..x11, v0..v3, flags
         stack_max 0
         stack_net 0
     end
 elseif_arch x86_64
-    contract sgemm_nn
+    contract matmul_f32
         inputs    rdi, rsi, rdx, rcx, r8, r9
         clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
         stack_max 8
         stack_net 0
     end
 
-    contract sgemm_acc
+    contract matmul_acc_f32
         inputs    rdi, rsi, rdx, rcx, r8, r9
         clobbers  rax, rdi, rcx, r9, r10, r11, xmm0..xmm2, flags
         stack_max 8
         stack_net 0
     end
 
-    contract sgemv
+    contract matvec_f32
         inputs    rdi, rsi, rdx, rcx, r8
         clobbers  rdi, rdx, r8, r10, r11, xmm0..xmm2, flags
         stack_max 0
         stack_net 0
     end
 
-    contract q8_gemv
+    contract matvec_q8
         inputs    rdi, rsi, rdx, rcx, r8, r9
         clobbers  rax, rdi, rdx, rcx, r9, r10, r11, xmm0..xmm2, flags
         stack_max 0
@@ -73,8 +73,8 @@ end
 if_arch aarch64
 region text, requires=asimd
     align 4
-    // sgemm_nn(m=x0, n=x1, k=x2, a=x3, b=x4, c=x5): C[m*n] = A[m*k] * B[k*n]
-    sgemm_nn:
+    // matmul_f32(m=x0, n=x1, k=x2, a=x3, b=x4, c=x5): C[m*n] = A[m*k] * B[k*n]
+    matmul_f32:
         cbz x0, .nn_ret
         cbz x1, .nn_ret
         mul x9, x0, x1
@@ -87,15 +87,15 @@ region text, requires=asimd
         sub x9, x9, 4
         b .nn_z4
     .nn_z1:
-        cbz x9, sgemm_acc
+        cbz x9, matmul_acc_f32
         str s0, [x10], 4
         sub x9, x9, 1
         b .nn_z1
     .nn_ret:
         ret
 
-    // sgemm_acc(m=x0, n=x1, k=x2, a=x3, b=x4, c=x5): C[m*n] += A[m*k] * B[k*n]
-    sgemm_acc:
+    // matmul_acc_f32(m=x0, n=x1, k=x2, a=x3, b=x4, c=x5): C[m*n] += A[m*k] * B[k*n]
+    matmul_acc_f32:
         cbz x0, .acc_ret
         cbz x1, .acc_ret
         cbz x2, .acc_ret
@@ -135,8 +135,8 @@ region text, requires=asimd
     .acc_ret:
         ret
 
-    // sgemv(m=x0, n=x1, a=x2, x=x3, y=x4): y[m] = A[m*n] * x[n]
-    sgemv:
+    // matvec_f32(m=x0, n=x1, a=x2, x=x3, y=x4): y[m] = A[m*n] * x[n]
+    matvec_f32:
         cbz x0, .mv_ret
     .mv_i:
         movi v0.16b, 0
@@ -168,8 +168,8 @@ region text, requires=asimd
     .mv_ret:
         ret
 
-    // q8_gemv(m=x0, n=x1, a_i8=x2, scales=x3, x=x4, y=x5): y[i] = scales[i] * sum_j (float(a_i8[i*n+j]) * x[j])
-    q8_gemv:
+    // matvec_q8(m=x0, n=x1, a_i8=x2, scales=x3, x=x4, y=x5): y[i] = scales[i] * sum_j (float(a_i8[i*n+j]) * x[j])
+    matvec_q8:
         cbz x0, .q8_ret
     .q8_i:
         movi v0.16b, 0
@@ -210,8 +210,8 @@ end
 
 elseif_arch x86_64
 region text, requires=sse2
-    // sgemm_nn(m=rdi, n=rsi, k=rdx, a=rcx, b=r8, c=r9): C[m*n] = A[m*k] * B[k*n]
-    sgemm_nn:
+    // matmul_f32(m=rdi, n=rsi, k=rdx, a=rcx, b=r8, c=r9): C[m*n] = A[m*k] * B[k*n]
+    matmul_f32:
         test rdi, rdi
         jz .nn_ret
         test rsi, rsi
@@ -229,7 +229,7 @@ region text, requires=sse2
         jmp .nn_z4
     .nn_z1:
         test rax, rax
-        jz sgemm_acc
+        jz matmul_acc_f32
         movss dword [r10], xmm0
         add r10, 4
         sub rax, 1
@@ -237,8 +237,8 @@ region text, requires=sse2
     .nn_ret:
         ret
 
-    // sgemm_acc(m=rdi, n=rsi, k=rdx, a=rcx, b=r8, c=r9): C[m*n] += A[m*k] * B[k*n]
-    sgemm_acc:
+    // matmul_acc_f32(m=rdi, n=rsi, k=rdx, a=rcx, b=r8, c=r9): C[m*n] += A[m*k] * B[k*n]
+    matmul_acc_f32:
         test rdi, rdi
         jz .acc_ret
         test rsi, rsi
@@ -288,8 +288,8 @@ region text, requires=sse2
     .acc_ret:
         ret
 
-    // sgemv(m=rdi, n=rsi, a=rdx, x=rcx, y=r8): y[m] = A[m*n] * x[n]
-    sgemv:
+    // matvec_f32(m=rdi, n=rsi, a=rdx, x=rcx, y=r8): y[m] = A[m*n] * x[n]
+    matvec_f32:
         test rdi, rdi
         jz .mv_ret
     .mv_i:
@@ -332,8 +332,8 @@ region text, requires=sse2
     .mv_ret:
         ret
 
-    // q8_gemv(m=rdi, n=rsi, a_i8=rdx, scales=rcx, x=r8, y=r9): y[i] = scales[i] * sum_j (float(a_i8[i*n+j]) * x[j])
-    q8_gemv:
+    // matvec_q8(m=rdi, n=rsi, a_i8=rdx, scales=rcx, x=r8, y=r9): y[i] = scales[i] * sum_j (float(a_i8[i*n+j]) * x[j])
+    matvec_q8:
         test rdi, rdi
         jz .q8_ret
     .q8_i:

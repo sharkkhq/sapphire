@@ -521,7 +521,7 @@ _start:
             a2 = s_out
             a3 = 8192
             a4 = s_scr
-            invoke deflate.deflate_decompress
+            invoke deflate.decompress
             if r1 ~= 1 then
                 a0 = 21
                 invoke fail_code
@@ -591,7 +591,7 @@ _start:
             a2 = s_out
             a3 = 8192
             a4 = s_scr
-            invoke deflate.deflate_decompress
+            invoke deflate.decompress
             if r0 ~= 0 then
                 a0 = 36
                 invoke fail_code
@@ -606,7 +606,7 @@ _start:
             a2 = s_out
             a3 = 8192
             a4 = s_scr
-            invoke deflate.deflate_decompress
+            invoke deflate.decompress
             if r0 ~= 0 then
                 a0 = 38
                 invoke fail_code
@@ -621,7 +621,7 @@ _start:
             a2 = s_out
             a3 = 8192
             a4 = s_scr
-            invoke deflate.deflate_decompress
+            invoke deflate.decompress
             if r0 ~= 0 then
                 a0 = 40
                 invoke fail_code
@@ -636,7 +636,7 @@ _start:
             a2 = s_out
             a3 = 8192
             a4 = s_scr
-            invoke deflate.deflate_decompress
+            invoke deflate.decompress
             if r0 ~= 0 then
                 a0 = 42
                 invoke fail_code
@@ -713,7 +713,7 @@ _start:
             a2 = s_out
             a3 = 8192
             a4 = s_scr
-            invoke deflate.deflate_compress
+            invoke deflate.compress
             if r1 ~= 1 then
                 a0 = 54
                 invoke fail_code
@@ -838,7 +838,7 @@ _start:
             a4 = s_in
             a4 += SH0_B
             a5 = s_out
-            invoke gemm.sgemm_nn
+            invoke gemm.matmul_f32
             a0 = 1
             a1 = s_out
             a2 = SH0_M * SH0_N * 4
@@ -857,7 +857,7 @@ _start:
             a4 = s_in
             a4 += SH0_B
             a5 = s_out
-            invoke gemm.sgemm_acc
+            invoke gemm.matmul_acc_f32
             a0 = 1
             a1 = s_out
             a2 = SH0_M * SH0_N * 4
@@ -870,7 +870,7 @@ _start:
             a3 = s_in
             a3 += SH0_X
             a4 = s_out
-            invoke gemm.sgemv
+            invoke gemm.matvec_f32
             a0 = 1
             a1 = s_out
             a2 = SH0_M * 4
@@ -885,7 +885,7 @@ _start:
             a4 = s_in
             a4 += SH0_X
             a5 = s_out
-            invoke gemm.q8_gemv
+            invoke gemm.matvec_q8
             a0 = 1
             a1 = s_out
             a2 = SH0_M * 4
@@ -900,7 +900,7 @@ _start:
             a4 = s_in
             a4 += SH1_B
             a5 = s_out
-            invoke gemm.sgemm_nn
+            invoke gemm.matmul_f32
             a0 = 1
             a1 = s_out
             a2 = SH1_M * SH1_N * 4
@@ -919,7 +919,7 @@ _start:
             a4 = s_in
             a4 += SH1_B
             a5 = s_out
-            invoke gemm.sgemm_acc
+            invoke gemm.matmul_acc_f32
             a0 = 1
             a1 = s_out
             a2 = SH1_M * SH1_N * 4
@@ -932,7 +932,7 @@ _start:
             a3 = s_in
             a3 += SH1_X
             a4 = s_out
-            invoke gemm.sgemv
+            invoke gemm.matvec_f32
             a0 = 1
             a1 = s_out
             a2 = SH1_M * 4
@@ -947,7 +947,7 @@ _start:
             a4 = s_in
             a4 += SH1_X
             a5 = s_out
-            invoke gemm.q8_gemv
+            invoke gemm.matvec_q8
             a0 = 1
             a1 = s_out
             a2 = SH1_M * 4
@@ -962,7 +962,7 @@ _start:
             a4 = SH2_B
             a4 += s_in
             a5 = s_out
-            invoke gemm.sgemm_nn
+            invoke gemm.matmul_f32
             a0 = 1
             a1 = s_out
             a2 = SH2_M * SH2_N * 4
@@ -981,7 +981,7 @@ _start:
             a4 = SH2_B
             a4 += s_in
             a5 = s_out
-            invoke gemm.sgemm_acc
+            invoke gemm.matmul_acc_f32
             a0 = 1
             a1 = s_out
             a2 = SH2_M * SH2_N * 4
@@ -994,7 +994,7 @@ _start:
             a3 = SH2_X
             a3 += s_in
             a4 = s_out
-            invoke gemm.sgemv
+            invoke gemm.matvec_f32
             a0 = 1
             a1 = s_out
             a2 = SH2_M * 4
@@ -1009,7 +1009,7 @@ _start:
             a4 = SH2_X
             a4 += s_in
             a5 = s_out
-            invoke gemm.q8_gemv
+            invoke gemm.matvec_q8
             a0 = 1
             a1 = s_out
             a2 = SH2_M * 4
@@ -1024,7 +1024,7 @@ _start:
             a4 = SH3_B
             a4 += s_in
             a5 = s_out
-            invoke gemm.sgemm_nn
+            invoke gemm.matmul_f32
             a0 = 1
             a1 = s_out
             a2 = SH3_M * SH3_N * 4
@@ -1043,7 +1043,7 @@ _start:
             a4 = SH3_B
             a4 += s_in
             a5 = s_out
-            invoke gemm.sgemm_acc
+            invoke gemm.matmul_acc_f32
             a0 = 1
             a1 = s_out
             a2 = SH3_M * SH3_N * 4
@@ -1056,7 +1056,7 @@ _start:
             a3 = SH3_X
             a3 += s_in
             a4 = s_out
-            invoke gemm.sgemv
+            invoke gemm.matvec_f32
             a0 = 1
             a1 = s_out
             a2 = SH3_M * 4
@@ -1071,7 +1071,7 @@ _start:
             a4 = SH3_X
             a4 += s_in
             a5 = s_out
-            invoke gemm.q8_gemv
+            invoke gemm.matvec_q8
             a0 = 1
             a1 = s_out
             a2 = SH3_M * 4

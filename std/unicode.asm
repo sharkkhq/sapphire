@@ -86,8 +86,8 @@ contract utf8_encode_bounded
     stack_net 0
 end
 
-// hydro: function unicode_wcwidth(cp: u32): i64
-contract unicode_wcwidth
+// hydro: function display_width(cp: u32): i64
+contract display_width
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
@@ -756,7 +756,7 @@ utf8_encode_bounded:
 
 // Terminal display column width (0, 1, or 2) for a Unicode codepoint.
 // Single inline binary-search loop in-register over _wc_zero_tbl then _wc_wide_tbl.
-unicode_wcwidth:
+display_width:
     do
         let cp @ abi.arg0, tbl @ abi.arg1
         let lo @ abi.arg2, hi @ abi.arg3

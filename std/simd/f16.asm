@@ -10,26 +10,26 @@ if_arch x86
 end
 
 if_arch aarch64
-    contract f16_to_f32
+    contract to_f32
         inputs    x0, x1, x2
         clobbers  x0..x2, v0..v2, flags
         stack_max 0
         stack_net 0
     end
-    contract f32_to_f16
+    contract from_f32
         inputs    x0, x1, x2
         clobbers  x0..x2, v0..v2, flags
         stack_max 0
         stack_net 0
     end
 elseif_arch x86_64
-    contract f16_to_f32
+    contract to_f32
         inputs    rdi, rsi, rdx
         clobbers  rax, rcx, rdx, rdi, rsi, r8..r9, xmm0..xmm14, flags
         stack_max 0
         stack_net 0
     end
-    contract f32_to_f16
+    contract from_f32
         inputs    rdi, rsi, rdx
         clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, xmm0..xmm9, flags
         stack_max 0
@@ -40,9 +40,9 @@ end
 if_arch aarch64
 region text, requires=asimd
     align 4
-    // f16_to_f32(dst: *f32, src: *const u16, count: usize)
+    // to_f32(dst: *f32, src: *const u16, count: usize)
     // Exact IEEE-754 binary16 -> binary32 conversion
-    f16_to_f32:
+    to_f32:
     .v8:
         cmp x2, 8
         b.lo .v4
@@ -69,9 +69,9 @@ region text, requires=asimd
     .done:
         ret
 
-    // f32_to_f16(dst: *u16, src: *const f32, count: usize)
+    // from_f32(dst: *u16, src: *const f32, count: usize)
     // Exact IEEE-754 binary32 -> binary16 conversion (round-to-nearest-even)
-    f32_to_f16:
+    from_f32:
     .v8:
         cmp x2, 8
         b.lo .v4
@@ -101,9 +101,9 @@ end
 
 elseif_arch x86_64
 region text, requires=sse2
-    // f16_to_f32(dst: *f32, src: *const u16, count: usize)
+    // to_f32(dst: *f32, src: *const u16, count: usize)
     // Exact IEEE-754 binary16 -> binary32 conversion (baseline SSE2)
-    f16_to_f32:
+    to_f32:
         cmp rdx, 4
         jb .s1
 
@@ -227,9 +227,9 @@ region text, requires=sse2
     .done:
         ret
 
-    // f32_to_f16(dst: *u16, src: *const f32, count: usize)
+    // from_f32(dst: *u16, src: *const f32, count: usize)
     // Exact IEEE-754 binary32 -> binary16 conversion with RNE (baseline SSE2)
-    f32_to_f16:
+    from_f32:
         cmp rdx, 4
         jb .s1
 

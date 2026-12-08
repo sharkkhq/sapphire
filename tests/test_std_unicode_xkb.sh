@@ -592,7 +592,7 @@ _start:
             invoke fail_code
         end
 
-        // 1.8: unicode_wcwidth table check (0, 1, and 2 column widths)
+        // 1.8: display_width table check (0, 1, and 2 column widths)
         addr.near @sv0, tbl_wcwidth
         movi @sv1, tbl_wcwidth_end - tbl_wcwidth
         sv1 >>= 3
@@ -601,7 +601,7 @@ _start:
             t0 = sv2
             t0 <<= 3
             a0:32 = mem32[sv0 + t0]
-            invoke uni.unicode_wcwidth
+            invoke uni.display_width
             t0 = sv2
             t0 <<= 3
             t0 += 4

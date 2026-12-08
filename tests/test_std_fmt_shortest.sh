@@ -297,10 +297,10 @@ _start:
 
         cmp x12, 0
         b.eq .k0
-        bl ff.fmt_f32_shortest_bits
+        bl ff.write_f32_shortest
         b .rec
     .k0:
-        bl ff.fmt_f64_shortest_bits
+        bl ff.write_f64_shortest
     .rec:
         strb w1, [x23]             // ok
         strb w0, [x23, 1]          // written
@@ -334,10 +334,10 @@ _start:
 
         cmp rax, 0
         je .k0
-        call ff.fmt_f32_shortest_bits
+        call ff.write_f32_shortest
         jmp .rec
     .k0:
-        call ff.fmt_f64_shortest_bits
+        call ff.write_f64_shortest
     .rec:
         mov byte [rbp], dl               // ok
         mov byte [rbp + 1], al           // written

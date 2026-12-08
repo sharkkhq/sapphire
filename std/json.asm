@@ -5079,7 +5079,7 @@ json_w_f64_bits:
                 addr_stack @a1, frame.scratch
                 a2 = 48
                 a3 = 15
-                invoke ff.fmt_f64_bits
+                invoke ff.write_f64
                 if r1 == 0 then
                     t0 = 1
                     mem32[w_s + JsonWriter.err] = t0:32
@@ -5144,7 +5144,7 @@ json_w_f32_bits:
                 addr_stack @a1, frame.scratch
                 a2 = 48
                 a3 = 7
-                invoke ff.fmt_f32_bits
+                invoke ff.write_f32
                 if r1 == 0 then
                     t0 = 1
                     mem32[w_s + JsonWriter.err] = t0:32

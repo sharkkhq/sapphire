@@ -57,7 +57,7 @@ MF64_CBRT_MAGIC = 312
 
 // ---- Contracts ----
 if_arch aarch64
-    contract fabs_f64
+    contract abs_f64
         inputs    d0
         outputs   d0
         clobbers  v0
@@ -92,14 +92,14 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
-    contract fmin_f64
+    contract min_f64
         inputs    d0, d1
         outputs   d0
         clobbers  v0
         stack_max 0
         stack_net 0
     end
-    contract fmax_f64
+    contract max_f64
         inputs    d0, d1
         outputs   d0
         clobbers  v0
@@ -332,40 +332,40 @@ if_arch aarch64
         stack_net 0
     end
 
-    // hydro: function math_sin_bits(bits: u64): u64
-    contract math_sin_bits
+    // hydro: function sin_bits(bits: u64): u64
+    contract sin_bits
         inputs    x0
         outputs   x0
         clobbers  x1..x2, x9..x11, v0..v5, flags
         stack_max 16
         stack_net 0
     end
-    // hydro: function math_exp_bits(bits: u64): u64
-    contract math_exp_bits
+    // hydro: function exp_bits(bits: u64): u64
+    contract exp_bits
         inputs    x0
         outputs   x0
         clobbers  x1..x2, x9..x11, v0..v5, flags
         stack_max 16
         stack_net 0
     end
-    // hydro: function math_log_bits(bits: u64): u64
-    contract math_log_bits
+    // hydro: function log_bits(bits: u64): u64
+    contract log_bits
         inputs    x0
         outputs   x0
         clobbers  x1..x2, x9..x11, v0..v5, flags
         stack_max 16
         stack_net 0
     end
-    // hydro: function math_sqrt_bits(bits: u64): u64
-    contract math_sqrt_bits
+    // hydro: function sqrt_bits(bits: u64): u64
+    contract sqrt_bits
         inputs    x0
         outputs   x0
         clobbers  v0
         stack_max 0
         stack_net 0
     end
-    // hydro: function math_tanh_bits(bits: u64): u64
-    contract math_tanh_bits
+    // hydro: function tanh_bits(bits: u64): u64
+    contract tanh_bits
         inputs    x0
         outputs   x0
         clobbers  x1..x2, x9..x11, v0..v5, flags
@@ -373,7 +373,7 @@ if_arch aarch64
         stack_net 0
     end
 elseif_arch x86_64
-    contract fabs_f64
+    contract abs_f64
         inputs    xmm0
         outputs   xmm0
         clobbers  rax, xmm0, flags
@@ -408,14 +408,14 @@ elseif_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract fmin_f64
+    contract min_f64
         inputs    xmm0, xmm1
         outputs   xmm0
         clobbers  xmm0, flags
         stack_max 0
         stack_net 0
     end
-    contract fmax_f64
+    contract max_f64
         inputs    xmm0, xmm1
         outputs   xmm0
         clobbers  xmm0, flags
@@ -648,35 +648,35 @@ elseif_arch x86_64
         stack_net 0
     end
 
-    contract math_sin_bits
+    contract sin_bits
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
         stack_max 16
         stack_net 0
     end
-    contract math_exp_bits
+    contract exp_bits
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
         stack_max 16
         stack_net 0
     end
-    contract math_log_bits
+    contract log_bits
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, r10, r11, xmm0..xmm5, flags
         stack_max 16
         stack_net 0
     end
-    contract math_sqrt_bits
+    contract sqrt_bits
         inputs    rdi
         outputs   rax
         clobbers  xmm0
         stack_max 0
         stack_net 0
     end
-    contract math_tanh_bits
+    contract tanh_bits
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, r8, r10, r11, xmm0..xmm5, flags
@@ -811,7 +811,7 @@ if_arch aarch64
 region text, requires=asimd
     align 4
 
-fabs_f64:
+abs_f64:
     fabs d0, d0
     ret
 
@@ -831,11 +831,11 @@ trunc_f64:
     frintz d0, d0
     ret
 
-fmin_f64:
+min_f64:
     fminnm d0, d0, d1
     ret
 
-fmax_f64:
+max_f64:
     fmaxnm d0, d0, d1
     ret
 
@@ -2090,7 +2090,7 @@ fmod_f32:
     ret
 
 // ---- GP-ABI bit-pattern wrappers ----
-math_sin_bits:
+sin_bits:
     sub sp, sp, 16
     str x30, [sp]
     fmov d0, x0
@@ -2100,7 +2100,7 @@ math_sin_bits:
     add sp, sp, 16
     ret
 
-math_exp_bits:
+exp_bits:
     sub sp, sp, 16
     str x30, [sp]
     fmov d0, x0
@@ -2110,7 +2110,7 @@ math_exp_bits:
     add sp, sp, 16
     ret
 
-math_log_bits:
+log_bits:
     sub sp, sp, 16
     str x30, [sp]
     fmov d0, x0
@@ -2120,13 +2120,13 @@ math_log_bits:
     add sp, sp, 16
     ret
 
-math_sqrt_bits:
+sqrt_bits:
     fmov d0, x0
     fsqrt d0, d0
     fmov x0, d0
     ret
 
-math_tanh_bits:
+tanh_bits:
     sub sp, sp, 16
     str x30, [sp]
     fmov d0, x0
@@ -2145,7 +2145,7 @@ elseif_arch x86_64
 region text, requires=sse2
     align 16
 
-fabs_f64:
+abs_f64:
     movq rax, xmm0
     shl rax, 1
     shr rax, 1
@@ -2224,8 +2224,8 @@ trunc_f64:
 .done:
     ret
 
-// fmin_f64(xmm0=a, xmm1=b) -> xmm0 (IEEE-754 minNum)
-fmin_f64:
+// min_f64(xmm0=a, xmm1=b) -> xmm0 (IEEE-754 minNum)
+min_f64:
     ucomisd xmm1, xmm1
     jp .ret_a
     ucomisd xmm0, xmm0
@@ -2240,8 +2240,8 @@ fmin_f64:
 .ret_a:
     ret
 
-// fmax_f64(xmm0=a, xmm1=b) -> xmm0 (IEEE-754 maxNum)
-fmax_f64:
+// max_f64(xmm0=a, xmm1=b) -> xmm0 (IEEE-754 maxNum)
+max_f64:
     ucomisd xmm1, xmm1
     jp .ret_a
     ucomisd xmm0, xmm0
@@ -3524,7 +3524,7 @@ fmod_f32:
     ret
 
 // ---- GP-ABI bit-pattern wrappers ----
-math_sin_bits:
+sin_bits:
     sub rsp, 8
     movq xmm0, rdi
     call sin_f64
@@ -3532,7 +3532,7 @@ math_sin_bits:
     add rsp, 8
     ret
 
-math_exp_bits:
+exp_bits:
     sub rsp, 8
     movq xmm0, rdi
     call exp_f64
@@ -3540,7 +3540,7 @@ math_exp_bits:
     add rsp, 8
     ret
 
-math_log_bits:
+log_bits:
     sub rsp, 8
     movq xmm0, rdi
     call log_f64
@@ -3548,13 +3548,13 @@ math_log_bits:
     add rsp, 8
     ret
 
-math_sqrt_bits:
+sqrt_bits:
     movq xmm0, rdi
     sqrtsd xmm0, xmm0
     movq rax, xmm0
     ret
 
-math_tanh_bits:
+tanh_bits:
     sub rsp, 8
     movq xmm0, rdi
     call tanh_f64

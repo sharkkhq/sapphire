@@ -343,12 +343,12 @@ _start:
             end
 
             // ----------------------------------------------------------------
-            // Test 1c: All 65,536 f16 -> f32 via simd_f16.f16_to_f32
+            // Test 1c: All 65,536 f16 -> f32 via simd_f16.to_f32
             // ----------------------------------------------------------------
             addr.near @a0, buf_f32
             addr.near @a1, all_f16
             a2 = sv3
-            invoke sf16.f16_to_f32
+            invoke sf16.to_f32
 
             addr.near @sv0, buf_f32
             addr.near @sv1, ref_f16_to_f32
@@ -426,12 +426,12 @@ _start:
             end
 
             // ----------------------------------------------------------------
-            // Test 2c: All 65,536 widened f32 -> f16 via simd_f16.f32_to_f16
+            // Test 2c: All 65,536 widened f32 -> f16 via simd_f16.from_f32
             // ----------------------------------------------------------------
             addr.near @a0, buf_f16
             addr.near @a1, ref_f16_to_f32
             a2 = sv3
-            invoke sf16.f32_to_f16
+            invoke sf16.from_f32
 
             addr.near @sv0, buf_f16
             sv1 = 0
@@ -504,12 +504,12 @@ _start:
             end
 
             // ----------------------------------------------------------------
-            // Test 3c: Boundary & random f32 -> f16 via simd_f16.f32_to_f16
+            // Test 3c: Boundary & random f32 -> f16 via simd_f16.from_f32
             // ----------------------------------------------------------------
             addr.near @a0, buf_f16
             addr.near @a1, f32_to_f16_in
             a2 = NUM_F32_CASES
-            invoke sf16.f32_to_f16
+            invoke sf16.from_f32
 
             addr.near @sv0, buf_f16
             addr.near @sv1, f32_to_f16_ref
@@ -596,12 +596,12 @@ _start:
             a0 = 0
             a1 = 0
             a2 = 0
-            invoke sf16.f16_to_f32
+            invoke sf16.to_f32
 
             a0 = 0
             a1 = 0
             a2 = 0
-            invoke sf16.f32_to_f16
+            invoke sf16.from_f32
 
             // ----------------------------------------------------------------
             // Test 5b: Guard-page & unaligned bounds safety (lengths 0..35)
@@ -722,7 +722,7 @@ _start:
                         sv2 += 1
                     end
 
-                    // 2) simd_f16.f16_to_f32
+                    // 2) simd_f16.to_f32
                     // Clear dst_ptr first
                     sv2 = 0
                     while sv2 <u sv3 do
@@ -737,7 +737,7 @@ _start:
                     a0 = sv1
                     a1 = sv0
                     a2 = sv3
-                    invoke sf16.f16_to_f32
+                    invoke sf16.to_f32
 
                     addr.near @sv4, ref_f16_to_f32
                     sv2 = 0
@@ -814,7 +814,7 @@ _start:
                         sv2 += 1
                     end
 
-                    // 2) simd_f16.f32_to_f16
+                    // 2) simd_f16.from_f32
                     sv2 = 0
                     while sv2 <u sv3 do
                         t1 = sv2
@@ -828,7 +828,7 @@ _start:
                     a0 = sv1
                     a1 = sv0
                     a2 = sv3
-                    invoke sf16.f32_to_f16
+                    invoke sf16.from_f32
 
                     addr.near @sv4, f32_to_f16_ref
                     sv2 = 0
