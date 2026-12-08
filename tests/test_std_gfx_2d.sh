@@ -50,13 +50,13 @@ emit blt.text
 EOF
 
 OUT_BLT=$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" "$TMP/check_blit.asm" 2>&1)
-BLT_OK=$(printf '%s\n' "$OUT_BLT" | grep -c '20 proven, 0 violated, 0 unproven, 0 findings' || true)
+BLT_OK=$(printf '%s\n' "$OUT_BLT" | grep -c '30 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$BLT_OK" -ne 2 ]; then
     printf '%s\n' "$OUT_BLT"
-    echo "FAIL: expected 20 proven, 0 findings for blit.asm on BOTH sysv_x64 and aapcs64"
+    echo "FAIL: expected 30 proven, 0 findings for blit.asm on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check blit.asm (sysv_x64+aapcs64) -> 20/20 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: kyogre check blit.asm (sysv_x64+aapcs64) -> 30/30 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 cat > "$TMP/check_gfx2d.asm" <<'EOF'
 import "std/gfx/blit.asm" as blt
@@ -79,13 +79,13 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
     exit 1
 fi
-SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '36 proven, 0 violated, 0 unproven, 0 findings' || true)
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '46 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUMMARY_OK" -ne 2 ]; then
     printf '%s\n' "$OUT"
-    echo "FAIL: expected 36 proven, 0 findings on BOTH sysv_x64 and aapcs64"
+    echo "FAIL: expected 46 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: kyogre check (sysv_x64+aapcs64) -> 36/36 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: kyogre check (sysv_x64+aapcs64) -> 46/46 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Generate Minimal Valid Synthetic TrueType Font Fixture ==="
 python3 - "$TMP/synth_font.inc" <<'PYEOF'
@@ -1087,5 +1087,208 @@ if [ "$RAN_ANY" -eq 0 ]; then
     echo "FAIL: unsupported host arch $HOST_ARCH"
     exit 1
 fi
+
+echo "=== 7. Surface-to-Surface, Scaled (Nearest & Bilinear Premul), Rounded-Clip & Premul/Unpremul (#71) ==="
+HYDRO="$ROOT/hydro"
+if [ ! -x "$HYDRO" ]; then
+    "$KY" build --target sysv_x64 -I "$ROOT" "$ROOT/tools/hydro/hydro.asm" -o "$TMP/hydro_tmp"
+    chmod +x "$TMP/hydro_tmp"
+    HYDRO="$TMP/hydro_tmp"
+fi
+
+cat > "$TMP/blit71.hydro" <<'EOF'
+import "std/gfx/blit.asm" as blt
+
+region text
+export function run_blit71(): u64
+    // 1. Exhaustive premul_px(unpremul_px(p)) == p over all 32,896 valid (a, c) pairs!
+    for a in 0 ..< 256 do
+        local hi: u64 = a + 1
+        for c in 0 ..< hi do
+            local p: u32 = ((a as u32) << 24) | ((c as u32) << 16) | ((c as u32) << 8) | (c as u32)
+            local s: u32 = blt.unpremul_px(p)
+            local back: u32 = blt.premul_px(s)
+            if back ~= p then return 1 end
+        end
+    end
+
+    // 2. premul_buffer & blit_surface_validate
+    local pbuf: [4]u32
+    pbuf[0] = 0x00112233
+    pbuf[1] = 0x80ff8040
+    pbuf[2] = 0xff123456
+    pbuf[3] = 0x40ff00ff
+    blt.premul_buffer(&pbuf[0], 4)
+    if pbuf[0] ~= 0 then return 2 end
+    if pbuf[1] ~= 0x80804020 then return 3 end
+    if pbuf[2] ~= 0xff123456 then return 4 end
+    if pbuf[3] ~= 0x40400040 then return 5 end
+
+    local src_pix: [64]u32
+    local dst_pix: [256]u32
+    local dst_tiled: [256]u32
+    local src_s: blt.BlitSurface = { ..0 }
+    local dst_s: blt.BlitSurface = { ..0 }
+    local tile_s: blt.BlitSurface = { ..0 }
+
+    if blt.blit_surface_init(&src_s, &src_pix[0], 8, 8, 8) ~= 0 then return 6 end
+    if blt.blit_surface_validate(&src_s, 256) ~= 0 then return 7 end
+    if blt.blit_surface_validate(&src_s, 252) ~= -1 then return 8 end // undersized backing!
+    if blt.blit_surface_init(&dst_s, &dst_pix[0], 16, 16, 16) ~= 0 then return 9 end
+    if blt.blit_surface_init(&tile_s, &dst_tiled[0], 16, 16, 16) ~= 0 then return 10 end
+
+    // 3. blit_copy_opaque + overlapping diagonal scroll (snapshot-safe!)
+    for y in 0 ..< 8 do
+        for x in 0 ..< 8 do
+            src_pix[y * 8 + x] = 0xff000000 | ((y as u32) << 8) | (x as u32)
+        end
+    end
+    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff111111)
+    local cp: blt.BlitCopyOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8 }
+    blt.blit_copy_opaque(&dst_s, &src_s, &cp)
+    if dst_pix[2 * 16 + 2] ~= 0xff000000 then return 11 end
+    if dst_pix[9 * 16 + 9] ~= 0xff000707 then return 12 end
+    // Overlapping scroll +1,+1 on dst_s itself
+    local scr: blt.BlitCopyOp = { sx = 2, sy = 2, dx = 3, dy = 3, w = 8, h = 8 }
+    blt.blit_copy_opaque(&dst_s, &dst_s, &scr)
+    if dst_pix[3 * 16 + 3] ~= 0xff000000 then return 13 end
+    if dst_pix[10 * 16 + 10] ~= 0xff000707 then return 14 end
+
+    // 4. blit_copy_premul (skip a==0, fast-copy a==255, blend translucent)
+    src_pix[0] = 0x00000000
+    src_pix[1] = 0x80800000 // premul 50% red
+    src_pix[2] = 0xff00ff00 // opaque green
+    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000080) // opaque dark blue
+    local cpp: blt.BlitCopyOp = { sx = 0, sy = 0, dx = 0, dy = 0, w = 3, h = 1 }
+    blt.blit_copy_premul(&dst_s, &src_s, &cpp)
+    if dst_pix[0] ~= 0xff000080 then return 15 end // skipped a==0
+    if dst_pix[1] ~= 0xff800040 then return 16 end // 0x80 + mul255(0x80, 127)=0x40
+    if dst_pix[2] ~= 0xff00ff00 then return 17 end // opaque overwrite
+
+    // 5. blit_scaled_nearest: 2->3 midpoint test (exact rational DDA selects texel 1 at i=1, NOT 0!)
+    src_pix[0] = 0xffaa0000
+    src_pix[1] = 0xff00bb00
+    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000000)
+    local sn: blt.BlitScaleOp = { sx = 0, sy = 0, sw = 2, sh = 1, dx = 0, dy = 0, dw = 3, dh = 1 }
+    blt.blit_scaled_nearest(&dst_s, &src_s, &sn)
+    if dst_pix[0] ~= 0xffaa0000 then return 18 end
+    if dst_pix[1] ~= 0xff00bb00 then return 19 end // exact midpoint!
+    if dst_pix[2] ~= 0xff00bb00 then return 20 end
+
+    // 6. blit_scaled_bilinear_premul: 4-way tiled damage repaint == full repaint bit-for-bit + RGB <= A invariant!
+    for y in 0 ..< 8 do
+        for x in 0 ..< 8 do
+            local al: u32 = 40 + ((x + y) as u32) * 14
+            local straight: u32 = (al << 24) | (((x as u32) * 32) << 16) | (((y as u32) * 32) << 8) | 200
+            src_pix[y * 8 + x] = blt.premul_px(straight)
+        end
+    end
+    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff203040)
+    blt.fill_rect(&tile_s, 0, 0, 16, 16, 0xff203040)
+    local sb: blt.BlitScaleOp = { sx = 1, sy = 1, sw = 6, sh = 6, dx = 1, dy = 1, dw = 13, dh = 11 }
+    blt.blit_scaled_bilinear_premul(&dst_s, &src_s, &sb)
+
+    // Render identical op in 4 quadrants via clip rects
+    blt.blit_set_clip(&tile_s, 0, 0, 7, 6)
+    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
+    blt.blit_set_clip(&tile_s, 7, 0, 16, 6)
+    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
+    blt.blit_set_clip(&tile_s, 0, 6, 7, 16)
+    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
+    blt.blit_set_clip(&tile_s, 7, 6, 16, 16)
+    blt.blit_scaled_bilinear_premul(&tile_s, &src_s, &sb)
+    blt.blit_set_clip(&tile_s, 0, 0, 16, 16)
+
+    for i in 0 ..< 256 do
+        if dst_pix[i] ~= dst_tiled[i] then return 21 end
+        // Verify premultiplied invariant R, G, B <= A
+        local px: u32 = dst_pix[i]
+        local pa: u32 = (px >> 24) & 255
+        local pr: u32 = (px >> 16) & 255
+        local pg: u32 = (px >> 8) & 255
+        local pb: u32 = px & 255
+        if pr > pa or pg > pa or pb > pa then return 22 end
+    end
+
+    // 7. blit_rounded_clip (opaque mode): corners clipped, interior copied, corner AA smooth
+    blt.fill_rect(&src_s, 0, 0, 8, 8, 0xffffffff)
+    blt.fill_rect(&dst_s, 0, 0, 16, 16, 0xff000000)
+    local rop: blt.BlitRoundOp = { sx = 0, sy = 0, dx = 2, dy = 2, w = 8, h = 8, radius_px = 3, mode = blt.BLIT_MODE_OPAQUE }
+    blt.blit_rounded_clip(&dst_s, &src_s, &rop)
+    // Extreme corner (2,2) must be untouched black (outside r=3 circle)
+    if dst_pix[2 * 16 + 2] ~= 0xff000000 then return 23 end
+    // Interior pixels (5,5) and (3,3) (dist=34 <= 40) must be full white
+    if dst_pix[5 * 16 + 5] ~= 0xffffffff then return 24 end
+    if dst_pix[3 * 16 + 3] ~= 0xffffffff then return 25 end
+    // Arc edge pixel (3,2) (dist=47 vs r16=48 -> d16=-1 -> cov=143) must be strictly AA
+    local aa: u32 = dst_pix[2 * 16 + 3] & 255
+    if aa == 0 or aa == 255 then return 26 end
+
+    return 42
+end
+end
+EOF
+
+"$HYDRO" compile "$TMP/blit71.hydro" -I "$ROOT" -o "$TMP/blit71.asm"
+
+cat > "$TMP/harness71.asm" <<'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/gfx/blit.asm" as blt
+import "blit71.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit blt.text
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 4096
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_blit71
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+"$KY" check --target sysv_x64,aapcs64 --contracts -I "$ROOT" -I "$TMP" "$TMP/harness71.asm" >/dev/null
+"$KY" build --target sysv_x64 -I "$ROOT" -I "$TMP" "$TMP/harness71.asm" -o "$TMP/b71_x64"
+"$KY" build --target aapcs64  -I "$ROOT" -I "$TMP" "$TMP/harness71.asm" -o "$TMP/b71_a64"
+chmod +x "$TMP/b71_x64" "$TMP/b71_a64"
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    set +e; "$TMP/b71_x64"; rc=$?; set -e
+    if [ "$rc" -ne 42 ]; then echo "FAIL: blit71 x86_64 exited $rc (expected 42)"; exit 1; fi
+    if [ -n "${QEMU_A64:-}" ]; then
+        set +e; "$QEMU_A64" "$TMP/b71_a64"; rc=$?; set -e
+        if [ "$rc" -ne 42 ]; then echo "FAIL: blit71 aarch64 exited $rc (expected 42)"; exit 1; fi
+    fi
+elif [ "$HOST_ARCH" = "aarch64" ] || [ "$HOST_ARCH" = "arm64" ]; then
+    set +e; "$TMP/b71_a64"; rc=$?; set -e
+    if [ "$rc" -ne 42 ]; then echo "FAIL: blit71 aarch64 exited $rc (expected 42)"; exit 1; fi
+fi
+echo "PASS: #71 surface copy/scroll, 2->3 nearest, 4-way tiled == full bilinear premul, rounded-clip & exhaustive premul/unpremul passed (exit 42 on x86_64 & aarch64)."
 
 echo "=== ALL STD/GFX 2D (BLIT, BOXDRAW, TTF) TESTS PASSED ==="

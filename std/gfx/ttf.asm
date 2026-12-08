@@ -294,8 +294,8 @@ _ttf_sdiv64:
         end
         movi @t0, -1
         if den == t0 then
-            res = 0
-            res -= num
+            res := num
+            res = -res
             ret
         end
         if_arch aarch64
@@ -688,8 +688,8 @@ ttf_init_checked:
                             t0 = res
                             t0 += 2
                             if t0 <=u sz_s then
-                                a0 = dat_s
-                                a0 += res
+                                a0 := res
+                                a0 += dat_s
                                 invoke _ttf_be16
                                 if res >=u 64 then
                                     mem32[f_s + TtfFont.adv_width] = res:32
