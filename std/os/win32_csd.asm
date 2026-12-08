@@ -74,7 +74,7 @@ contract cb_w32_4
 end
 
 // ---- Public Win32 CSD Backend Contracts (all <= 4 GP args!) ----
-contract win32_csd_enable_dwm
+contract enable_dwm
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -82,7 +82,7 @@ contract win32_csd_enable_dwm
     stack_net 0
 end
 
-contract win32_csd_op
+contract op
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -90,7 +90,7 @@ contract win32_csd_op
     stack_net 0
 end
 
-contract win32_csd_set_title
+contract set_title
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -98,7 +98,7 @@ contract win32_csd_set_title
     stack_net 0
 end
 
-contract win32_csd_present_dib
+contract present_dib
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -106,7 +106,7 @@ contract win32_csd_present_dib
     stack_net 0
 end
 
-contract win32_csd_pump
+contract pump
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -114,7 +114,7 @@ contract win32_csd_pump
     stack_net 0
 end
 
-contract win32_csd_close
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -124,10 +124,10 @@ end
 
 region text, align=16
 
-// win32_csd_enable_dwm(arg0=Win32CsdState*, arg1=cfg_flags, arg2=backdrop) -> ret0=blur_active (0|1)
+// enable_dwm(arg0=Win32CsdState*, arg1=cfg_flags, arg2=backdrop) -> ret0=blur_active (0|1)
 // Applies Windows 10/11 DWM immersive dark mode, rounded corners, Mica/Acrylic system backdrop,
 // and DwmExtendFrameIntoClientArea. Soft non-fatal fallback if dwmapi.dll procs are absent or fail.
-win32_csd_enable_dwm:
+enable_dwm:
 if_arch x86_64
     frame save rbx, rsi, rdi, r12, locals(attr_val: u32, _p0: u32, margins: w32.Margins), outargs 32, align 16
                 mov rbx, rcx                            // csd
@@ -312,8 +312,8 @@ if_arch x86_64
             ret
 end
 
-// win32_csd_op(arg0=Win32CsdState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / negative error
-win32_csd_op:
+// op(arg0=Win32CsdState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / negative error
+op:
 if_arch x86_64
     frame save rbx, rsi, rdi, r12, outargs 32, align 16
                 mov rbx, rcx                            // csd
@@ -686,8 +686,8 @@ if_arch x86_64
             ret
 end
 
-// win32_csd_set_title(arg0=Win32CsdState*, arg1=title_utf8_z) -> ret0=WIN_OK / negative error
-win32_csd_set_title:
+// set_title(arg0=Win32CsdState*, arg1=title_utf8_z) -> ret0=WIN_OK / negative error
+set_title:
 if_arch x86_64
     frame save rbx, rsi, outargs 32, align 16
                 mov rbx, rcx
@@ -742,9 +742,9 @@ if_arch x86_64
             ret
 end
 
-// win32_csd_present_dib(arg0=Win32CsdState*, arg1=const Surface*, arg2=const DamageRect*_or_0) -> ret0=WIN_OK / err
+// present_dib(arg0=Win32CsdState*, arg1=const Surface*, arg2=const DamageRect*_or_0) -> ret0=WIN_OK / err
 // Presents top-down 0xAARRGGBB pixels via top-down 32bpp BITMAPINFOHEADER + SetDIBitsToDevice.
-win32_csd_present_dib:
+present_dib:
 if_arch x86_64
     frame save rbx, rsi, rdi, r12, r13, locals(bmi: w32.BitmapInfoHeader), outargs 96, align 16
                 mov rbx, rcx                            // csd
@@ -934,8 +934,8 @@ if_arch x86_64
             ret
 end
 
-// win32_csd_pump(arg0=Win32CsdState*, arg1=WinEventQueue*) -> ret0=WIN_OK / negative error
-win32_csd_pump:
+// pump(arg0=Win32CsdState*, arg1=WinEventQueue*) -> ret0=WIN_OK / negative error
+pump:
 if_arch x86_64
     frame save rbx, rsi, rdi, r12, locals(msg: w32.Msg), outargs 48, align 16
                 mov rbx, rcx
@@ -1020,8 +1020,8 @@ if_arch x86_64
             ret
 end
 
-// win32_csd_close(arg0=Win32CsdState*) -> ret0=WIN_OK (idempotent)
-win32_csd_close:
+// close(arg0=Win32CsdState*) -> ret0=WIN_OK (idempotent)
+close:
 if_arch x86_64
     frame save rbx, outargs 32, align 16
                 mov rbx, rcx

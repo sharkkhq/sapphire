@@ -8,21 +8,21 @@
 // Zero hidden mutable globals; 0 bytes emitted on import; all public functions take <= 4 GP args!
 //
 // Unified Public API (all <= 4 GP arguments):
-//   win_evq_init(q)                             -> WIN_OK / WIN_EINVAL
-//   win_evq_push(q, ev)                         -> 1 pushed / 0 full (saturates drop_count)
-//   win_evq_pop(q, out_ev)                      -> 1 popped / 0 empty
-//   win_surface_validate(surface)               -> WIN_OK / WIN_EINVAL
-//   win_csd_hit_test(win, x, y, border_px)      -> WIN_HIT_NONE | EDGE_* (1..10) | WIN_HIT_CLIENT | WIN_HIT_CAPTION
-//   win_open(win, cfg, queue)                   -> WIN_OK / negative WIN_E*
-//   win_poll_fd(win)                            -> fd >= 0 (Linux) / WIN_EUNSUPPORTED (Win32/macOS)
-//   win_pump(win)                               -> WIN_OK / negative WIN_E*
-//   win_next_event(win, out_ev)                 -> 1 popped / 0 empty / negative WIN_E*
-//   win_present(win, surface, damage, flags)    -> WIN_OK / negative WIN_E*
-//   win_set_title(win, title_utf8_z)            -> WIN_OK / negative WIN_E*
-//   win_state(win)                              -> u32 WIN_STATE_* (0 if closed)
-//   win_has_blur(win)                           -> u32 0 | 1
-//   win_op(win, op, arg)                        -> WIN_OK / negative WIN_E*
-//   win_close(win)                              -> WIN_OK (idempotent)
+//   evq_init(q)                             -> WIN_OK / WIN_EINVAL
+//   evq_push(q, ev)                         -> 1 pushed / 0 full (saturates drop_count)
+//   evq_pop(q, out_ev)                      -> 1 popped / 0 empty
+//   surface_validate(surface)               -> WIN_OK / WIN_EINVAL
+//   csd_hit_test(win, x, y, border_px)      -> WIN_HIT_NONE | EDGE_* (1..10) | WIN_HIT_CLIENT | WIN_HIT_CAPTION
+//   open(win, cfg, queue)                   -> WIN_OK / negative WIN_E*
+//   poll_fd(win)                            -> fd >= 0 (Linux) / WIN_EUNSUPPORTED (Win32/macOS)
+//   pump(win)                               -> WIN_OK / negative WIN_E*
+//   next_event(win, out_ev)                 -> 1 popped / 0 empty / negative WIN_E*
+//   present(win, surface, damage, flags)    -> WIN_OK / negative WIN_E*
+//   set_title(win, title_utf8_z)            -> WIN_OK / negative WIN_E*
+//   state(win)                              -> u32 WIN_STATE_* (0 if closed)
+//   has_blur(win)                           -> u32 0 | 1
+//   op(win, op, arg)                        -> WIN_OK / negative WIN_E*
+//   close(win)                              -> WIN_OK (idempotent)
 
 import "../abi/window.asm" as wabi
 
@@ -64,7 +64,7 @@ else
 // Machine-Checkable Contracts (identical across all 6 ABI profiles!)
 // ============================================================================
 
-contract win_evq_init
+contract evq_init
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -72,7 +72,7 @@ contract win_evq_init
     stack_net 0
 end
 
-contract win_evq_push
+contract evq_push
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -80,7 +80,7 @@ contract win_evq_push
     stack_net 0
 end
 
-contract win_evq_pop
+contract evq_pop
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -88,7 +88,7 @@ contract win_evq_pop
     stack_net 0
 end
 
-contract win_surface_validate
+contract surface_validate
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -96,7 +96,7 @@ contract win_surface_validate
     stack_net 0
 end
 
-contract win_csd_hit_test
+contract csd_hit_test
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -104,7 +104,7 @@ contract win_csd_hit_test
     stack_net 0
 end
 
-contract win_state
+contract state
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -112,7 +112,7 @@ contract win_state
     stack_net 0
 end
 
-contract win_has_blur
+contract has_blur
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -120,7 +120,7 @@ contract win_has_blur
     stack_net 0
 end
 
-contract win_poll_fd
+contract poll_fd
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, flags
@@ -128,7 +128,7 @@ contract win_poll_fd
     stack_net 0
 end
 
-contract win_next_event
+contract next_event
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -137,42 +137,42 @@ contract win_next_event
 end
 
 if_abi sysv_x64
-    contract win_open
+    contract open
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 17328
         stack_net 0
     end
-    contract win_pump
+    contract pump
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 640
         stack_net 0
     end
-    contract win_present
+    contract present
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 416
         stack_net 0
     end
-    contract win_set_title
+    contract set_title
         inputs    abi.arg0, abi.arg1
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 64
         stack_net 0
     end
-    contract win_op
+    contract op
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 352
         stack_net 0
     end
-    contract win_close
+    contract close
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
@@ -180,42 +180,42 @@ if_abi sysv_x64
         stack_net 0
     end
 elseif_abi aapcs64
-    contract win_open
+    contract open
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 3024
         stack_net 0
     end
-    contract win_pump
+    contract pump
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 864
         stack_net 0
     end
-    contract win_present
+    contract present
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 480
         stack_net 0
     end
-    contract win_set_title
+    contract set_title
         inputs    abi.arg0, abi.arg1
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 64
         stack_net 0
     end
-    contract win_op
+    contract op
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 384
         stack_net 0
     end
-    contract win_close
+    contract close
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
@@ -223,42 +223,42 @@ elseif_abi aapcs64
         stack_net 0
     end
 else
-    contract win_open
+    contract open
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 352
         stack_net 0
     end
-    contract win_pump
+    contract pump
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 288
         stack_net 0
     end
-    contract win_present
+    contract present
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 352
         stack_net 0
     end
-    contract win_set_title
+    contract set_title
         inputs    abi.arg0, abi.arg1
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 208
         stack_net 0
     end
-    contract win_op
+    contract op
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 208
         stack_net 0
     end
-    contract win_close
+    contract close
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
@@ -275,8 +275,8 @@ region text, align=16
 
 // ---- 1. Platform-Neutral Ordered 64-Slot InputEvent Ring Buffer ----
 
-// win_evq_init(arg0=WinEventQueue*) -> WIN_OK / WIN_EINVAL
-win_evq_init:
+// evq_init(arg0=WinEventQueue*) -> WIN_OK / WIN_EINVAL
+evq_init:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx
@@ -308,8 +308,8 @@ elseif_arch aarch64
     ret
 end
 
-// win_evq_push(arg0=WinEventQueue*, arg1=const InputEvent*) -> 1 pushed / 0 full (saturates drop_count)
-win_evq_push:
+// evq_push(arg0=WinEventQueue*, arg1=const InputEvent*) -> 1 pushed / 0 full (saturates drop_count)
+evq_push:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx
@@ -390,8 +390,8 @@ elseif_arch aarch64
     ret
 end
 
-// win_evq_pop(arg0=WinEventQueue*, arg1=InputEvent* out_ev) -> 1 popped / 0 empty
-win_evq_pop:
+// evq_pop(arg0=WinEventQueue*, arg1=InputEvent* out_ev) -> 1 popped / 0 empty
+evq_pop:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx
@@ -459,10 +459,10 @@ end
 
 // ---- 2. Surface Validator & CSD Hit-Testing ----
 
-// win_surface_validate(arg0=const Surface*) -> WIN_OK / WIN_EINVAL
+// surface_validate(arg0=const Surface*) -> WIN_OK / WIN_EINVAL
 // Validates non-null 4B-aligned pixels, width/height > 0 (<= 16384), 4B-aligned stride >= w*4,
 // and overflow-checked (height - 1) * stride_bytes + width * 4 <= byte_len.
-win_surface_validate:
+surface_validate:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx
@@ -542,10 +542,10 @@ elseif_arch aarch64
     ret
 end
 
-// win_csd_hit_test(arg0=const Window*, arg1=x:i32, arg2=y:i32, arg3=border_px:u32 | (titlebar_h:u32 << 16))
+// csd_hit_test(arg0=const Window*, arg1=x:i32, arg2=y:i32, arg3=border_px:u32 | (titlebar_h:u32 << 16))
 // -> ret0 = WIN_HIT_NONE (0) | EDGE_* (1..10) | WIN_HIT_CLIENT (16) | WIN_HIT_CAPTION (17)
 // Half-open bounds [0, w) x [0, h); suppresses resize edges while MAXIMIZED or FULLSCREEN; corners win over edges.
-win_csd_hit_test:
+csd_hit_test:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx                            // win
@@ -686,8 +686,8 @@ end
 
 // ---- 3. Common Accessors ----
 
-// win_state(arg0=const Window*) -> u32 WIN_STATE_* (0 if null or closed)
-win_state:
+// state(arg0=const Window*) -> u32 WIN_STATE_* (0 if null or closed)
+state:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx
@@ -713,8 +713,8 @@ elseif_arch aarch64
     ret
 end
 
-// win_has_blur(arg0=const Window*) -> u32 0 | 1
-win_has_blur:
+// has_blur(arg0=const Window*) -> u32 0 | 1
+has_blur:
 if_arch x86_64
     if_abi win64_x64
         mov r10, rcx
@@ -740,8 +740,8 @@ elseif_arch aarch64
     ret
 end
 
-// win_next_event(arg0=Window*, arg1=InputEvent* out_ev) -> 1 popped / 0 empty / negative err
-win_next_event:
+// next_event(arg0=Window*, arg1=InputEvent* out_ev) -> 1 popped / 0 empty / negative err
+next_event:
 if_arch x86_64
     if_abi win64_x64
         frame outargs 32, align 16
@@ -754,7 +754,7 @@ if_arch x86_64
             cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
             je .wne_done_w64
             mov rcx, [rcx + wabi.Window.queue_ptr]
-            call win_evq_pop
+            call evq_pop
         .wne_done_w64:
         end
         ret
@@ -769,7 +769,7 @@ if_arch x86_64
             cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
             je .wne_done_s64
             mov rdi, [rdi + wabi.Window.queue_ptr]
-            call win_evq_pop
+            call evq_pop
         .wne_done_s64:
         end
         ret
@@ -784,7 +784,7 @@ elseif_arch aarch64
         ldr w10, [x9, wabi.Window.backend_id]
         cbz w10, .wne_done_a64
         ldr x0, [x9, wabi.Window.queue_ptr]
-        bl win_evq_pop
+        bl evq_pop
     .wne_done_a64:
     end
     ret
@@ -796,8 +796,8 @@ if_abi linux
 
 // Unified Linux Adapter (`sysv_x64` & `aapcs64`) -> std/os/linux_window.asm (Wayland + X11)
 
-// win_poll_fd(arg0=const Window*) -> borrowed compositor fd >= 0, or WIN_ECLOSED / WIN_EINVAL
-win_poll_fd:
+// poll_fd(arg0=const Window*) -> borrowed compositor fd >= 0, or WIN_ECLOSED / WIN_EINVAL
+poll_fd:
     do
         let win @ abi.arg0, r0 @ abi.ret0
         let t0 @ abi.t0, st @ abi.arg2
@@ -822,8 +822,8 @@ win_poll_fd:
         ret
     end
 
-// win_open(arg0=Window*, arg1=const WinConfig*, arg2=WinEventQueue*) -> WIN_OK / negative err
-win_open:
+// open(arg0=Window*, arg1=const WinConfig*, arg2=WinEventQueue*) -> WIN_OK / negative err
+open:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -881,7 +881,7 @@ win_open:
             end
 
             a0 = queue
-            invoke win_evq_init
+            invoke evq_init
             mem64[win + wabi.Window.queue_ptr] = queue
             t0 = wabi.WIN_BACKEND_NONE
             mem32[win + wabi.Window.backend_id] = t0:32
@@ -891,7 +891,7 @@ win_open:
             t0:32 = mem32[cfg + wabi.WinConfig.flags]
             mem32[win + wabi.Window.cfg_flags] = t0:32
 
-            // lwin.win_open(arg0=&adapter.lw, arg1=&adapter.inp, arg2=envp, arg3=width, arg4=height, arg5=title)
+            // lwin.open(arg0=&adapter.lw, arg1=&adapter.inp, arg2=envp, arg3=width, arg4=height, arg5=title)
             a0 = adp
             a0 += LinuxWinAdapter.lw
             movi @a1, LinuxWinAdapter.inp
@@ -903,7 +903,7 @@ win_open:
             if a5 == 0 then
                 addr.near @a5, win_def_title
             end
-            invoke lwin.win_open
+            invoke lwin.open
             if r0 <s 0 then
                 r0 = wabi.WIN_EIO
                 goto .wo_done
@@ -928,8 +928,8 @@ win_open:
         ret
     end
 
-// win_pump(arg0=Window*) -> WIN_OK / negative err
-win_pump:
+// pump(arg0=Window*) -> WIN_OK / negative err
+pump:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         let win @ abi.s0, adp @ abi.s1
@@ -948,7 +948,7 @@ win_pump:
             a0 = adp
             a0 += LinuxWinAdapter.lw
             a1 = 0                              // timeout_ms = 0 (non-blocking)
-            invoke lwin.win_poll
+            invoke lwin.poll
 
             // Synthesize EV_CLOSE if legacy quit_req was triggered
             movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
@@ -967,7 +967,7 @@ win_pump:
                 mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
                 a0 = mem64[win + wabi.Window.queue_ptr]
                 addr_stack @a1, frame.ev
-                invoke win_evq_push
+                invoke evq_push
             end
             r0 = 0
         .wp_done:
@@ -975,8 +975,8 @@ win_pump:
         ret
     end
 
-// win_present(arg0=Window*, arg1=const Surface*, arg2=const DamageRect*_or_0, arg3=flags) -> WIN_OK / err
-win_present:
+// present(arg0=Window*, arg1=const Surface*, arg2=const DamageRect*_or_0, arg3=flags) -> WIN_OK / err
+present:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let win @ abi.s0, surf @ abi.s1
@@ -988,7 +988,7 @@ win_present:
                 goto .wpr_done
             end
             a0 = surf
-            invoke win_surface_validate
+            invoke surface_validate
             if r0 <s 0 then
                 goto .wpr_done
             end
@@ -1020,7 +1020,7 @@ win_present:
             a0 = mem64[win + wabi.Window.backend_storage]
             a0 += LinuxWinAdapter.lw
             a1 = mem64[surf + wabi.Surface.pixels]
-            invoke lwin.win_present_xrgb32
+            invoke lwin.present_xrgb32
             if r0 <s 0 then
                 r0 = wabi.WIN_EIO
                 goto .wpr_done
@@ -1031,8 +1031,8 @@ win_present:
         ret
     end
 
-// win_set_title(arg0=Window*, arg1=const char*) -> WIN_EUNSUPPORTED on legacy Linux adapter
-win_set_title:
+// set_title(arg0=Window*, arg1=const char*) -> WIN_EUNSUPPORTED on legacy Linux adapter
+set_title:
     do
         let win @ abi.arg0, title @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         if win == 0 then
@@ -1052,8 +1052,8 @@ win_set_title:
         ret
     end
 
-// win_op(arg0=Window*, arg1=WIN_OP_*, arg2=arg) -> WIN_OK / negative err
-win_op:
+// op(arg0=Window*, arg1=WIN_OP_*, arg2=arg) -> WIN_OK / negative err
+op:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
         let win @ abi.s0, op @ abi.s1
@@ -1079,15 +1079,15 @@ win_op:
             end
             a0 = mem64[win + wabi.Window.backend_storage]
             a0 += LinuxWinAdapter.lw
-            invoke lwin.win_start_move
+            invoke lwin.start_move
             r0 = 0
         .wop_done:
         end
         ret
     end
 
-// win_close(arg0=Window*) -> WIN_OK (idempotent)
-win_close:
+// close(arg0=Window*) -> WIN_OK (idempotent)
+close:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
         let win @ abi.s0
@@ -1103,7 +1103,7 @@ win_close:
                     mem32[win + wabi.Window.blur_active] = t0:32
                     a0 = mem64[win + wabi.Window.backend_storage]
                     a0 += LinuxWinAdapter.lw
-                    invoke lwin.win_close
+                    invoke lwin.close
                 end
             end
             r0 = 0
@@ -1118,7 +1118,7 @@ elseif_abi win64
 
 // ---- Windows (win64_x64 & win64_a64) Unified Dispatch -> std/os/win32_csd.asm ----
 
-win_poll_fd:
+poll_fd:
 if_arch x86_64
     mov rax, wabi.WIN_EUNSUPPORTED
     ret
@@ -1127,9 +1127,9 @@ elseif_arch aarch64
     ret
 end
 
-// win_open(arg0=Window*, arg1=const WinConfig*, arg2=WinEventQueue*) -> WIN_OK / negative err
+// open(arg0=Window*, arg1=const WinConfig*, arg2=WinEventQueue*) -> WIN_OK / negative err
 // Expects Win32CsdState.hwnd pre-populated (or initialized with procs from cfg->platform_ctx) and enables DWM CSD + blur.
-win_open:
+open:
 if_arch x86_64
     frame save rbx, rsi, rdi, r12, outargs 32, align 16
         mov rbx, rcx                            // win
@@ -1180,7 +1180,7 @@ if_arch x86_64
         mov dword [r12 + wcsd.Win32CsdState.border_px], 6
 
         mov rcx, rdi
-        call win_evq_init
+        call evq_init
         mov [rbx + wabi.Window.queue_ptr], rdi
         mov dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_WIN32
         mov eax, wabi.WIN_STATE_CSD
@@ -1195,7 +1195,7 @@ if_arch x86_64
         mov rcx, r12
         mov edx, [rsi + wabi.WinConfig.flags]
         mov r8d, [rsi + wabi.WinConfig.backdrop]
-        call wcsd.win32_csd_enable_dwm
+        call wcsd.enable_dwm
         mov [rbx + wabi.Window.blur_active], eax
         xor eax, eax
     .w64o_done:
@@ -1248,7 +1248,7 @@ elseif_arch aarch64
         str w9, [x22, wcsd.Win32CsdState.border_px]
 
         mov x0, x21
-        bl win_evq_init
+        bl evq_init
         str x21, [x19, wabi.Window.queue_ptr]
         mov w9, wabi.WIN_BACKEND_WIN32
         str w9, [x19, wabi.Window.backend_id]
@@ -1264,7 +1264,7 @@ elseif_arch aarch64
         mov x0, x22
         ldr w1, [x20, wabi.WinConfig.flags]
         ldr w2, [x20, wabi.WinConfig.backdrop]
-        bl wcsd.win32_csd_enable_dwm
+        bl wcsd.enable_dwm
         str w0, [x19, wabi.Window.blur_active]
         mov x0, 0
     .wa64o_done:
@@ -1272,7 +1272,7 @@ elseif_arch aarch64
     ret
 end
 
-win_pump:
+pump:
 if_arch x86_64
     frame outargs 32, align 16
         mov rax, wabi.WIN_EINVAL
@@ -1283,7 +1283,7 @@ if_arch x86_64
         je .w64p_done
         mov rdx, [rcx + wabi.Window.queue_ptr]
         mov rcx, [rcx + wabi.Window.backend_storage]
-        call wcsd.win32_csd_pump
+        call wcsd.pump
     .w64p_done:
     end
     ret
@@ -1297,13 +1297,13 @@ elseif_arch aarch64
         cbz w10, .wa64p_done
         ldr x0, [x9, wabi.Window.backend_storage]
         ldr x1, [x9, wabi.Window.queue_ptr]
-        bl wcsd.win32_csd_pump
+        bl wcsd.pump
     .wa64p_done:
     end
     ret
 end
 
-win_present:
+present:
 if_arch x86_64
     frame save rbx, rsi, rdi, outargs 32, align 16
         mov rbx, rcx
@@ -1313,7 +1313,7 @@ if_arch x86_64
         test rbx, rbx
         jz .w64pr_done
         mov rcx, rsi
-        call win_surface_validate
+        call surface_validate
         test rax, rax
         js .w64pr_done
         mov rax, wabi.WIN_ECLOSED
@@ -1322,7 +1322,7 @@ if_arch x86_64
         mov rcx, [rbx + wabi.Window.backend_storage]
         mov rdx, rsi
         mov r8, rdi
-        call wcsd.win32_csd_present_dib
+        call wcsd.present_dib
     .w64pr_done:
     end
     ret
@@ -1334,7 +1334,7 @@ elseif_arch aarch64
         mov x0, wabi.WIN_EINVAL
         cbz x19, .wa64pr_done
         mov x0, x20
-        bl win_surface_validate
+        bl surface_validate
         tbnz x0, 63, .wa64pr_done
         mov x0, wabi.WIN_ECLOSED
         ldr w9, [x19, wabi.Window.backend_id]
@@ -1342,13 +1342,13 @@ elseif_arch aarch64
         ldr x0, [x19, wabi.Window.backend_storage]
         mov x1, x20
         mov x2, x21
-        bl wcsd.win32_csd_present_dib
+        bl wcsd.present_dib
     .wa64pr_done:
     end
     ret
 end
 
-win_set_title:
+set_title:
 if_arch x86_64
     frame outargs 32, align 16
         mov rax, wabi.WIN_EINVAL
@@ -1358,7 +1358,7 @@ if_arch x86_64
         cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
         je .w64st_done
         mov rcx, [rcx + wabi.Window.backend_storage]
-        call wcsd.win32_csd_set_title
+        call wcsd.set_title
     .w64st_done:
     end
     ret
@@ -1371,13 +1371,13 @@ elseif_arch aarch64
         ldr w10, [x9, wabi.Window.backend_id]
         cbz w10, .wa64st_done
         ldr x0, [x9, wabi.Window.backend_storage]
-        bl wcsd.win32_csd_set_title
+        bl wcsd.set_title
     .wa64st_done:
     end
     ret
 end
 
-win_op:
+op:
 if_arch x86_64
     frame outargs 32, align 16
         mov rax, wabi.WIN_EINVAL
@@ -1387,7 +1387,7 @@ if_arch x86_64
         cmp dword [rcx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
         je .w64op_done
         mov rcx, [rcx + wabi.Window.backend_storage]
-        call wcsd.win32_csd_op
+        call wcsd.op
     .w64op_done:
     end
     ret
@@ -1400,13 +1400,13 @@ elseif_arch aarch64
         ldr w10, [x9, wabi.Window.backend_id]
         cbz w10, .wa64op_done
         ldr x0, [x9, wabi.Window.backend_storage]
-        bl wcsd.win32_csd_op
+        bl wcsd.op
     .wa64op_done:
     end
     ret
 end
 
-win_close:
+close:
 if_arch x86_64
     frame save rbx, outargs 32, align 16
         mov rbx, rcx
@@ -1418,7 +1418,7 @@ if_arch x86_64
         mov dword [rbx + wabi.Window.state], 0
         mov dword [rbx + wabi.Window.blur_active], 0
         mov rcx, [rbx + wabi.Window.backend_storage]
-        call wcsd.win32_csd_close
+        call wcsd.close
     .w64cl_ok:
         xor eax, eax
     end
@@ -1433,7 +1433,7 @@ elseif_arch aarch64
         str wzr, [x19, wabi.Window.state]
         str wzr, [x19, wabi.Window.blur_active]
         ldr x0, [x19, wabi.Window.backend_storage]
-        bl wcsd.win32_csd_close
+        bl wcsd.close
     .wa64cl_ok:
         mov x0, 0
     end
@@ -1444,7 +1444,7 @@ elseif_abi darwin
 
 // ---- macOS (darwin_x64 & darwin_a64) Unified Dispatch -> std/os/macos_window.asm ----
 
-win_poll_fd:
+poll_fd:
 if_arch x86_64
     mov rax, wabi.WIN_EUNSUPPORTED
     ret
@@ -1453,7 +1453,7 @@ elseif_arch aarch64
     ret
 end
 
-win_open:
+open:
 if_arch x86_64
     frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi
@@ -1480,7 +1480,7 @@ if_arch x86_64
         jb .do_done_x64
 
         mov rdi, r13
-        call win_evq_init
+        call evq_init
         mov [rbx + wabi.Window.queue_ptr], r13
         mov dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
         mov eax, [r12 + wabi.WinConfig.flags]
@@ -1489,7 +1489,7 @@ if_arch x86_64
         mov rdi, r14
         mov rsi, r12
         mov rdx, r13
-        call mac.macos_win_open
+        call mac.open
         test rax, rax
         js .do_done_x64
 
@@ -1530,7 +1530,7 @@ elseif_arch aarch64
         b.lo .do_done_a64
 
         mov x0, x21
-        bl win_evq_init
+        bl evq_init
         str x21, [x19, wabi.Window.queue_ptr]
         str wzr, [x19, wabi.Window.backend_id]
         ldr w9, [x20, wabi.WinConfig.flags]
@@ -1539,7 +1539,7 @@ elseif_arch aarch64
         mov x0, x22
         mov x1, x20
         mov x2, x21
-        bl mac.macos_win_open
+        bl mac.open
         tbnz x0, 63, .do_done_a64
 
         mov w9, wabi.WIN_BACKEND_MACOS
@@ -1558,7 +1558,7 @@ elseif_arch aarch64
     ret
 end
 
-win_pump:
+pump:
 if_arch x86_64
     frame align 16
         mov rax, wabi.WIN_EINVAL
@@ -1569,7 +1569,7 @@ if_arch x86_64
         je .dp_done_x64
         mov rsi, [rdi + wabi.Window.queue_ptr]
         mov rdi, [rdi + wabi.Window.backend_storage]
-        call mac.macos_win_pump
+        call mac.pump
     .dp_done_x64:
     end
     ret
@@ -1583,13 +1583,13 @@ elseif_arch aarch64
         cbz w10, .dp_done_a64
         ldr x0, [x9, wabi.Window.backend_storage]
         ldr x1, [x9, wabi.Window.queue_ptr]
-        bl mac.macos_win_pump
+        bl mac.pump
     .dp_done_a64:
     end
     ret
 end
 
-win_present:
+present:
 if_arch x86_64
     frame save rbx, r12, r13, align 16
         mov rbx, rdi
@@ -1599,7 +1599,7 @@ if_arch x86_64
         test rbx, rbx
         jz .dpr_done_x64
         mov rdi, r12
-        call win_surface_validate
+        call surface_validate
         test rax, rax
         js .dpr_done_x64
         mov rax, wabi.WIN_ECLOSED
@@ -1608,7 +1608,7 @@ if_arch x86_64
         mov rdi, [rbx + wabi.Window.backend_storage]
         mov rsi, r12
         mov rdx, r13
-        call mac.macos_win_present
+        call mac.present
     .dpr_done_x64:
     end
     ret
@@ -1620,7 +1620,7 @@ elseif_arch aarch64
         mov x0, wabi.WIN_EINVAL
         cbz x19, .dpr_done_a64
         mov x0, x20
-        bl win_surface_validate
+        bl surface_validate
         tbnz x0, 63, .dpr_done_a64
         mov x0, wabi.WIN_ECLOSED
         ldr w9, [x19, wabi.Window.backend_id]
@@ -1628,13 +1628,13 @@ elseif_arch aarch64
         ldr x0, [x19, wabi.Window.backend_storage]
         mov x1, x20
         mov x2, x21
-        bl mac.macos_win_present
+        bl mac.present
     .dpr_done_a64:
     end
     ret
 end
 
-win_set_title:
+set_title:
 if_arch x86_64
     frame align 16
         mov rax, wabi.WIN_EINVAL
@@ -1644,7 +1644,7 @@ if_arch x86_64
         cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
         je .dst_done_x64
         mov rdi, [rdi + wabi.Window.backend_storage]
-        call mac.macos_win_set_title
+        call mac.set_title
     .dst_done_x64:
     end
     ret
@@ -1657,13 +1657,13 @@ elseif_arch aarch64
         ldr w10, [x9, wabi.Window.backend_id]
         cbz w10, .dst_done_a64
         ldr x0, [x9, wabi.Window.backend_storage]
-        bl mac.macos_win_set_title
+        bl mac.set_title
     .dst_done_a64:
     end
     ret
 end
 
-win_op:
+op:
 if_arch x86_64
     frame align 16
         mov rax, wabi.WIN_EINVAL
@@ -1673,7 +1673,7 @@ if_arch x86_64
         cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
         je .dop_done_x64
         mov rdi, [rdi + wabi.Window.backend_storage]
-        call mac.macos_win_op
+        call mac.op
     .dop_done_x64:
     end
     ret
@@ -1686,13 +1686,13 @@ elseif_arch aarch64
         ldr w10, [x9, wabi.Window.backend_id]
         cbz w10, .dop_done_a64
         ldr x0, [x9, wabi.Window.backend_storage]
-        bl mac.macos_win_op
+        bl mac.op
     .dop_done_a64:
     end
     ret
 end
 
-win_close:
+close:
 if_arch x86_64
     frame save rbx, align 16
         mov rbx, rdi
@@ -1704,7 +1704,7 @@ if_arch x86_64
         mov dword [rbx + wabi.Window.state], 0
         mov dword [rbx + wabi.Window.blur_active], 0
         mov rdi, [rbx + wabi.Window.backend_storage]
-        call mac.macos_win_close
+        call mac.close
     .dcl_ok_x64:
         xor eax, eax
     end
@@ -1719,7 +1719,7 @@ elseif_arch aarch64
         str wzr, [x19, wabi.Window.state]
         str wzr, [x19, wabi.Window.blur_active]
         ldr x0, [x19, wabi.Window.backend_storage]
-        bl mac.macos_win_close
+        bl mac.close
     .dcl_ok_a64:
         mov x0, 0
     end

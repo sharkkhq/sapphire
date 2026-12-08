@@ -78,7 +78,7 @@ if_arch aarch64
             mov w5, 480
             mov w6, 0                       // hidden window
             mov x7, x21
-            bl wnd.win_create
+            bl wnd.create
             mov x22, x0                     // hwnd
             cbnz x22, .ok1
             mov w0, 1
@@ -87,7 +87,7 @@ if_arch aarch64
             mov x0, x20
             add x1, sp, frame.cw
             add x2, sp, frame.ch
-            bl wnd.win_get_client_size
+            bl wnd.get_client_size
             cmp x0, 1
             b.eq .ok2
             mov w0, 2
@@ -107,14 +107,14 @@ if_arch aarch64
         .ok4:
             mov x0, x20
             addr x1, s_title2
-            bl wnd.win_set_title
+            bl wnd.set_title
             cmp x0, 1
             b.eq .ok5
             mov w0, 5
             bl fail
         .ok5:
             mov x0, x22
-            bl wnd.win_get_dc
+            bl wnd.get_dc
             mov x23, x0
             cbnz x23, .ok6
             mov w0, 6
@@ -122,7 +122,7 @@ if_arch aarch64
         .ok6:
             mov x0, x22
             mov x1, x23
-            bl wnd.win_release_dc
+            bl wnd.release_dc
             cmp w0, 1
             b.eq .ok7
             mov w0, 7
@@ -133,10 +133,10 @@ if_arch aarch64
             mov w1, w32.WM_KEYDOWN
             mov x2, w32.VK_SPACE
             mov x3, 0
-            bl wnd.win_send_msg
+            bl wnd.send_msg
             mov x0, x21
             mov w1, w32.VK_SPACE
-            bl wnd.win_key_down
+            bl wnd.key_down
             cmp w0, 1
             b.eq .ok8
             mov w0, 8
@@ -146,10 +146,10 @@ if_arch aarch64
             mov w1, w32.WM_KEYUP
             mov x2, w32.VK_SPACE
             mov x3, 0
-            bl wnd.win_send_msg
+            bl wnd.send_msg
             mov x0, x21
             mov w1, w32.VK_SPACE
-            bl wnd.win_key_down
+            bl wnd.key_down
             cbz w0, .ok9
             mov w0, 9
             bl fail
@@ -159,12 +159,12 @@ if_arch aarch64
             mov w1, w32.WM_LBUTTONDOWN
             mov x2, 0
             mov x3, 0
-            bl wnd.win_send_msg
+            bl wnd.send_msg
             mov x0, x22
             mov w1, w32.WM_MOUSEMOVE
             mov x2, 0
             movi x3, (120 << 16) | 85
-            bl wnd.win_send_msg
+            bl wnd.send_msg
             ldr w9, [x21, wnd.WinInput.mouse_buttons]
             cmp w9, 1
             b.eq .ok10
@@ -184,7 +184,7 @@ if_arch aarch64
             bl fail
         .ok12:
             mov x0, x20
-            bl wnd.win_poll_events
+            bl wnd.poll_events
             cmp w0, 1
             b.eq .ok13
             mov w0, 13
@@ -195,26 +195,26 @@ if_arch aarch64
             mov w1, w32.WM_KEYDOWN
             mov x2, w32.VK_ESCAPE
             mov x3, 0
-            bl wnd.win_post_msg
+            bl wnd.post_msg
             cmp x0, 1
             b.eq .ok14
             mov w0, 14
             bl fail
         .ok14:
             mov x0, x20
-            bl wnd.win_wait_events
+            bl wnd.wait_events
             cbz w0, .ok15
             mov w0, 15
             bl fail
         .ok15:
             mov x0, x20
-            bl wnd.win_poll_events
+            bl wnd.poll_events
             cbz w0, .ok16
             mov w0, 16
             bl fail
         .ok16:
             mov x0, x20
-            bl wnd.win_destroy
+            bl wnd.destroy
             cmp x0, 1
             b.eq .ok17
             mov w0, 17
@@ -252,7 +252,7 @@ elseif_arch x86_64
             mov dword [rsp + 40], 480
             mov dword [rsp + 48], 0
             mov [rsp + 56], r13
-            call wnd.win_create
+            call wnd.create
             mov r14, rax
             test r14, r14
             jnz .ok1
@@ -262,7 +262,7 @@ elseif_arch x86_64
             mov rcx, r12
             lea rdx, [rsp + frame.cw]
             lea r8,  [rsp + frame.ch]
-            call wnd.win_get_client_size
+            call wnd.get_client_size
             cmp rax, 1
             je .ok2
             mov ecx, 2
@@ -280,14 +280,14 @@ elseif_arch x86_64
         .ok4:
             mov rcx, r12
             lea rdx, [rel s_title2]
-            call wnd.win_set_title
+            call wnd.set_title
             cmp rax, 1
             je .ok5
             mov ecx, 5
             call fail
         .ok5:
             mov rcx, r14
-            call wnd.win_get_dc
+            call wnd.get_dc
             test rax, rax
             jnz .ok6
             mov ecx, 6
@@ -295,7 +295,7 @@ elseif_arch x86_64
         .ok6:
             mov rcx, r14
             mov rdx, rax
-            call wnd.win_release_dc
+            call wnd.release_dc
             cmp eax, 1
             je .ok7
             mov ecx, 7
@@ -305,10 +305,10 @@ elseif_arch x86_64
             mov edx, w32.WM_KEYDOWN
             mov r8d, w32.VK_SPACE
             xor r9d, r9d
-            call wnd.win_send_msg
+            call wnd.send_msg
             mov rcx, r13
             mov edx, w32.VK_SPACE
-            call wnd.win_key_down
+            call wnd.key_down
             cmp eax, 1
             je .ok8
             mov ecx, 8
@@ -318,10 +318,10 @@ elseif_arch x86_64
             mov edx, w32.WM_KEYUP
             mov r8d, w32.VK_SPACE
             xor r9d, r9d
-            call wnd.win_send_msg
+            call wnd.send_msg
             mov rcx, r13
             mov edx, w32.VK_SPACE
-            call wnd.win_key_down
+            call wnd.key_down
             test eax, eax
             jz .ok9
             mov ecx, 9
@@ -331,12 +331,12 @@ elseif_arch x86_64
             mov edx, w32.WM_LBUTTONDOWN
             xor r8d, r8d
             xor r9d, r9d
-            call wnd.win_send_msg
+            call wnd.send_msg
             mov rcx, r14
             mov edx, w32.WM_MOUSEMOVE
             xor r8d, r8d
             mov r9d, (120 << 16) | 85
-            call wnd.win_send_msg
+            call wnd.send_msg
             cmp dword [r13 + wnd.WinInput.mouse_buttons], 1
             je .ok10
             mov ecx, 10
@@ -353,7 +353,7 @@ elseif_arch x86_64
             call fail
         .ok12:
             mov rcx, r12
-            call wnd.win_poll_events
+            call wnd.poll_events
             cmp eax, 1
             je .ok13
             mov ecx, 13
@@ -363,28 +363,28 @@ elseif_arch x86_64
             mov edx, w32.WM_KEYDOWN
             mov r8d, w32.VK_ESCAPE
             xor r9d, r9d
-            call wnd.win_post_msg
+            call wnd.post_msg
             cmp rax, 1
             je .ok14
             mov ecx, 14
             call fail
         .ok14:
             mov rcx, r12
-            call wnd.win_wait_events
+            call wnd.wait_events
             test eax, eax
             jz .ok15
             mov ecx, 15
             call fail
         .ok15:
             mov rcx, r12
-            call wnd.win_poll_events
+            call wnd.poll_events
             test eax, eax
             jz .ok16
             mov ecx, 16
             call fail
         .ok16:
             mov rcx, r12
-            call wnd.win_destroy
+            call wnd.destroy
             cmp rax, 1
             je .ok17
             mov ecx, 17

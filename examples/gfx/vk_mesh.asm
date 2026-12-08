@@ -147,7 +147,7 @@ main_entry:
         mov w4, WIN_W
         mov w5, WIN_H
         addr x7, g_input
-        bl wnd.win_create
+        bl wnd.create
         cbnz x0, .have_win
         mov x2, 0
         addr x1, s_st_win
@@ -309,12 +309,12 @@ main_entry:
 
 .live_loop:
         addr x0, g_win
-        bl wnd.win_poll_events
+        bl wnd.poll_events
         cbz w0, .exit_ok
 
         addr x0, g_input
         mov w1, w32.VK_SPACE
-        bl wnd.win_key_down
+        bl wnd.key_down
         cbnz w0, .live_draw
         addr x0, g_clk
         bl wio.clock_elapsed_f32

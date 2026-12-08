@@ -222,11 +222,11 @@ ensure:
         mov x20, x0                     // total_len
 
         mov x0, x19
-        bl wfs.fs_mkdir
+        bl wfs.mkdir
         cbnz x0, .cde_ok
 
         mov x0, x19
-        bl wfs.fs_is_dir
+        bl wfs.is_dir
         cbnz x0, .cde_ok
 
         strb wzr, [x19]
@@ -357,12 +357,12 @@ ensure:
         mov r12, rax                    // total_len
 
         mov rcx, rbx
-        call wfs.fs_mkdir
+        call wfs.mkdir
         test rax, rax
         jnz .cde_ok
 
         mov rcx, rbx
-        call wfs.fs_is_dir
+        call wfs.is_dir
         test rax, rax
         jnz .cde_ok
 

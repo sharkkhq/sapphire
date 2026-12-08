@@ -152,7 +152,7 @@ init:
 
         // Probe Wayland zwp_linux_dmabuf_v1 support
         mov rdi, r13
-        call lwin.win_has_dmabuf
+        call lwin.has_dmabuf
         mov [rbx + GpuSwapchain.use_dmabuf], eax
 
         // Allocate N exportable framebuffer BO slabs
@@ -318,7 +318,7 @@ rebind:
         test esi, esi
         jz .mk_wl
         mov rdi, r13
-        call lwin.win_destroy_buffer
+        call lwin.destroy_buffer
         mov dword [rbx + GpuSwapchain.wl_buf_id + r15 * 4], 0
     .mk_wl:
         mov rdi, r13
@@ -328,14 +328,14 @@ rebind:
         mov r8d, r14d
         shl r8d, 2
         mov r9d, drm.DRM_FORMAT_XRGB8888
-        call lwin.win_create_dmabuf_buffer
+        call lwin.create_dmabuf_buffer
         test eax, eax
         jz .fail_io
         mov [rbx + GpuSwapchain.wl_buf_id + r15 * 4], eax
         mov rdi, r13
         mov esi, r15d
         mov edx, eax
-        call lwin.win_track_buffer
+        call lwin.track_buffer
     .slot_nx:
         add r15d, 1
         jmp .slot_lp
@@ -383,7 +383,7 @@ acquire:
         je .p1_gpu
         mov rdi, [rbx + GpuSwapchain.win_ptr]
         mov esi, r13d
-        call lwin.win_buffer_busy
+        call lwin.buffer_busy
         test eax, eax
         jnz .p1_nx
     .p1_gpu:
@@ -412,7 +412,7 @@ acquire:
         je .pass2
         mov rdi, [rbx + GpuSwapchain.win_ptr]
         xor esi, esi                // timeout_ms = 0 (non-blocking)
-        call lwin.win_pump_events
+        call lwin.pump_events
         jmp .pass1
 
     .pass2:
@@ -431,7 +431,7 @@ acquire:
         je .p2_wait
         mov rdi, [rbx + GpuSwapchain.win_ptr]
         mov esi, r13d
-        call lwin.win_buffer_busy
+        call lwin.buffer_busy
         test eax, eax
         jnz .p2_nx
     .p2_wait:
@@ -458,7 +458,7 @@ acquire:
         add r15d, 1
         mov rdi, [rbx + GpuSwapchain.win_ptr]
         mov esi, 1                  // wake immediately on socket readable (max 1 ms)
-        call lwin.win_pump_events
+        call lwin.pump_events
         jmp .pass1
 
     .fallback:
@@ -526,7 +526,7 @@ submit_present_on_queue:
         // Zero-copy Wayland DMA-BUF present
         mov rdi, r13
         mov esi, [rbx + GpuSwapchain.wl_buf_id + r14 * 4]
-        call lwin.win_present_buffer
+        call lwin.present_buffer
         test rax, rax
         jnz .fail_io
         jmp .advance
@@ -569,7 +569,7 @@ submit_present_on_queue:
     .send_x11:
         mov rdi, r13
         mov rsi, [rbx + GpuSwapchain.x11_fb]
-        call lwin.win_present_xrgb32
+        call lwin.present_xrgb32
         test rax, rax
         jnz .fail_io
 
@@ -616,7 +616,7 @@ destroy:
         test esi, esi
         jz .cls_fd
         mov rdi, r13
-        call lwin.win_destroy_buffer
+        call lwin.destroy_buffer
         mov dword [rbx + GpuSwapchain.wl_buf_id + r14 * 4], 0
     .cls_fd:
         mov edi, [rbx + GpuSwapchain.dmabuf_fd + r14 * 4]

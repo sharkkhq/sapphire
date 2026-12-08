@@ -2,7 +2,7 @@
 // Dependencies: Layer 0 (abi/linux, abi/wayland, abi/x11), Layer 1 (mem), Layer 2 (os/linux, os/wayland, os/x11).
 // ZERO libwayland-client, ZERO libX11, ZERO libxcb, ZERO libc, ZERO hidden globals!
 // Auto-selects native Wayland when WAYLAND_DISPLAY is present and falls back seamlessly to X11
-// when DISPLAY is present (or select explicitly via win_open_backend / win_open_fd).
+// when DISPLAY is present (or select explicitly via open_backend / open_fd).
 // Exposes both legacy framebuffer/DMA-BUF APIs and the unified desktop facade (config, state,
 // ordered InputEvent FIFO, EWMH/xdg-shell ops, ARGB32 transparency, blur, keymap fd).
 // Caller-owned LinuxWindow & wl.LinuxInput (288B, layout-compatible with WinInput).
@@ -42,7 +42,7 @@ assert X11_WIN_SIZE >= wayland.WlWindow.SIZE
 if_arch x86_64
 bits 64
 
-contract win_key_down
+contract key_down
     inputs    rdi, rsi
     outputs   rax
     clobbers  rsi, flags
@@ -50,7 +50,7 @@ contract win_key_down
     stack_net 0
 end
 
-contract win_key_pressed
+contract key_pressed
     inputs    rdi, rsi
     outputs   rax
     clobbers  rsi, flags
@@ -58,7 +58,7 @@ contract win_key_pressed
     stack_net 0
 end
 
-contract win_set_app_id
+contract set_app_id
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -66,7 +66,7 @@ contract win_set_app_id
     stack_net 0
 end
 
-contract win_set_config
+contract set_config
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -74,7 +74,7 @@ contract win_set_config
     stack_net 0
 end
 
-contract win_open_backend
+contract open_backend
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -82,7 +82,7 @@ contract win_open_backend
     stack_net 0
 end
 
-contract win_open
+contract open
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -90,7 +90,7 @@ contract win_open
     stack_net 0
 end
 
-contract win_open_fd
+contract open_fd
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -98,7 +98,7 @@ contract win_open_fd
     stack_net 0
 end
 
-contract win_fd
+contract fd
     inputs    rdi
     outputs   rax
     clobbers  rdi, flags
@@ -106,7 +106,7 @@ contract win_fd
     stack_net 0
 end
 
-contract win_poll
+contract poll
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -114,7 +114,7 @@ contract win_poll
     stack_net 0
 end
 
-contract win_pump
+contract pump
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -122,7 +122,7 @@ contract win_pump
     stack_net 0
 end
 
-contract win_pump_events
+contract pump_events
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -130,7 +130,7 @@ contract win_pump_events
     stack_net 0
 end
 
-contract win_next_event
+contract next_event
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rdi, r8, flags
@@ -138,7 +138,7 @@ contract win_next_event
     stack_net 0
 end
 
-contract win_state
+contract state
     inputs    rdi
     outputs   rax
     clobbers  rdi, flags
@@ -146,7 +146,7 @@ contract win_state
     stack_net 0
 end
 
-contract win_has_blur
+contract has_blur
     inputs    rdi
     outputs   rax
     clobbers  rdi, flags
@@ -154,7 +154,7 @@ contract win_has_blur
     stack_net 0
 end
 
-contract win_op
+contract op
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -162,7 +162,7 @@ contract win_op
     stack_net 0
 end
 
-contract win_take_keymap_fd
+contract take_keymap_fd
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdi, flags
@@ -170,7 +170,7 @@ contract win_take_keymap_fd
     stack_net 0
 end
 
-contract win_present_xrgb32
+contract present_xrgb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -178,7 +178,7 @@ contract win_present_xrgb32
     stack_net 0
 end
 
-contract win_present_argb32
+contract present_argb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -186,7 +186,7 @@ contract win_present_argb32
     stack_net 0
 end
 
-contract win_present_rgba32
+contract present_rgba32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -194,7 +194,7 @@ contract win_present_rgba32
     stack_net 0
 end
 
-contract win_resize
+contract resize
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -202,7 +202,7 @@ contract win_resize
     stack_net 0
 end
 
-contract win_start_move
+contract start_move
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -210,7 +210,7 @@ contract win_start_move
     stack_net 0
 end
 
-contract win_backbuf_ptr
+contract backbuf_ptr
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdi, flags
@@ -218,7 +218,7 @@ contract win_backbuf_ptr
     stack_net 0
 end
 
-contract win_commit_backbuf
+contract commit_backbuf
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -226,7 +226,7 @@ contract win_commit_backbuf
     stack_net 0
 end
 
-contract win_has_dmabuf
+contract has_dmabuf
     inputs    rdi
     outputs   rax
     clobbers  rdi, flags
@@ -234,7 +234,7 @@ contract win_has_dmabuf
     stack_net 0
 end
 
-contract win_create_dmabuf_buffer
+contract create_dmabuf_buffer
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -242,7 +242,7 @@ contract win_create_dmabuf_buffer
     stack_net 0
 end
 
-contract win_destroy_buffer
+contract destroy_buffer
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -250,7 +250,7 @@ contract win_destroy_buffer
     stack_net 0
 end
 
-contract win_present_buffer
+contract present_buffer
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -258,7 +258,7 @@ contract win_present_buffer
     stack_net 0
 end
 
-contract win_track_buffer
+contract track_buffer
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rdi, flags
@@ -266,7 +266,7 @@ contract win_track_buffer
     stack_net 0
 end
 
-contract win_buffer_busy
+contract buffer_busy
     inputs    rdi, rsi
     outputs   rax
     clobbers  rdi, flags
@@ -274,7 +274,7 @@ contract win_buffer_busy
     stack_net 0
 end
 
-contract win_close
+contract close
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -282,7 +282,7 @@ contract win_close
     stack_net 0
 end
 
-contract win_handle_chrome
+contract handle_chrome
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -290,7 +290,7 @@ contract win_handle_chrome
     stack_net 0
 end
 
-contract win_check_resize
+contract check_resize
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -300,8 +300,8 @@ end
 
 region text, align=16
 
-// win_key_down(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if currently held down, else 0
-win_key_down:
+// key_down(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if currently held down, else 0
+key_down:
     test rdi, rdi
     jz .z
     and esi, 0xff
@@ -312,8 +312,8 @@ win_key_down:
     xor eax, eax
     ret
 
-// win_key_pressed(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if pressed since last poll (consumes pulse)
-win_key_pressed:
+// key_pressed(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if pressed since last poll (consumes pulse)
+key_pressed:
     test rdi, rdi
     jz .z
     and esi, 0xff
@@ -326,9 +326,9 @@ win_key_pressed:
     xor eax, eax
     ret
 
-// win_set_app_id(rdi=LinuxWindow*, rsi=app_id_cstr)
-// Sets custom Wayland xdg_toplevel app_id & X11 WM_CLASS (call before win_open for initialClass!).
-win_set_app_id:
+// set_app_id(rdi=LinuxWindow*, rsi=app_id_cstr)
+// Sets custom Wayland xdg_toplevel app_id & X11 WM_CLASS (call before open for initialClass!).
+set_app_id:
     test rdi, rdi
     jz .done
     mov [rdi + LinuxWindow.storage + wayland.WlWindow.app_id_ptr], rsi
@@ -336,9 +336,9 @@ win_set_app_id:
 .done:
     ret
 
-// win_set_config(rdi=LinuxWindow*, esi=cfg_flags)
+// set_config(rdi=LinuxWindow*, esi=cfg_flags)
 // Sets wl.WIN_CFG_* flags in LinuxWindow.cfg_flags and both backend headers.
-win_set_config:
+set_config:
     test rdi, rdi
     jz .done
     mov [rdi + LinuxWindow.cfg_flags], esi
@@ -347,10 +347,10 @@ win_set_config:
 .done:
     ret
 
-// win_open_backend(rdi=LinuxWindow*, rsi=wl.LinuxInput*, rdx=envp, ecx=width|(backend<<24), r8d=height, r9=title_cstr) -> rax=0/-err
+// open_backend(rdi=LinuxWindow*, rsi=wl.LinuxInput*, rdx=envp, ecx=width|(backend<<24), r8d=height, r9=title_cstr) -> rax=0/-err
 // Note: backend is packed in ecx[31:24] (0=AUTO, 1=WAYLAND, 2=X11), width in ecx[23:0].
 // Preserves app_id AND cfg_flags across LINUX_WIN_AUTO Wayland->X11 fallback!
-win_open_backend:
+open_backend:
     frame save rbx, r12, r13, r14, r15, locals(title: u64, app_id: u64, mode: u32, _p0: u32), align 16
         test rdi, rdi
         jz .bad
@@ -379,10 +379,10 @@ win_open_backend:
         // Propagate cfg_flags & app_id into WlWindow right before wl_open
         lea rdi, [rbx + LinuxWindow.storage]
         mov esi, [rbx + LinuxWindow.cfg_flags]
-        call wayland.wl_set_config
+        call wayland.set_config
         lea rdi, [rbx + LinuxWindow.storage]
         mov rsi, [rsp + frame.app_id]
-        call wayland.wl_set_app_id
+        call wayland.set_app_id
 
         // Try native Wayland first (AUTO or WAYLAND)
         lea rdi, [rbx + LinuxWindow.storage]
@@ -391,7 +391,7 @@ win_open_backend:
         mov ecx, r14d
         mov r8d, r15d
         mov r9, [rsp + frame.title]
-        call wayland.wl_open
+        call wayland.open
         test rax, rax
         jnz .wl_failed
         mov dword [rbx + LinuxWindow.backend], LINUX_WIN_WAYLAND
@@ -411,10 +411,10 @@ win_open_backend:
         // Restore app_id and cfg_flags into X11Window before x11_open
         lea rdi, [rbx + LinuxWindow.storage]
         mov rsi, [rsp + frame.app_id]
-        call x11.x11_set_app_id
+        call x11.set_app_id
         lea rdi, [rbx + LinuxWindow.storage]
         mov esi, [rbx + LinuxWindow.cfg_flags]
-        call x11.x11_set_config
+        call x11.set_config
 
         lea rdi, [rbx + LinuxWindow.storage]
         mov rsi, r12
@@ -422,7 +422,7 @@ win_open_backend:
         mov ecx, r14d
         mov r8d, r15d
         mov r9, [rsp + frame.title]
-        call x11.x11_open
+        call x11.open
         test rax, rax
         jnz .done
         mov dword [rbx + LinuxWindow.backend], LINUX_WIN_X11
@@ -435,15 +435,15 @@ win_open_backend:
     end
     ret
 
-// win_open(rdi=LinuxWindow*, rsi=wl.LinuxInput*, rdx=envp, ecx=width, r8d=height, r9=title_cstr) -> rax=0/-err
+// open(rdi=LinuxWindow*, rsi=wl.LinuxInput*, rdx=envp, ecx=width, r8d=height, r9=title_cstr) -> rax=0/-err
 // Auto-detects Wayland (preferred) or X11 fallback.
-win_open:
+open:
     and ecx, 0x00ffffff
-    jmp win_open_backend
+    jmp open_backend
 
-// win_open_fd(rdi=LinuxWindow*, esi=backend, edx=fd, ecx=w, r8d=h, r9=title_cstr, [rsp+8]=input_ptr) -> rax=0/-err
+// open_fd(rdi=LinuxWindow*, esi=backend, edx=fd, ecx=w, r8d=h, r9=title_cstr, [rsp+8]=input_ptr) -> rax=0/-err
 // Opens a pre-connected AF_UNIX Wayland (LINUX_WIN_WAYLAND) or X11 (LINUX_WIN_X11) socket fd.
-win_open_fd:
+open_fd:
     mov r10, [rsp + 8]              // 7th SysV AMD64 arg: input_ptr
     frame save rbx, r12, r13, r14, r15, locals(title: u64, inp: u64, fd: i32, backend: u32), align 16
         test rdi, rdi
@@ -475,7 +475,7 @@ win_open_fd:
     .do_wl:
         lea rdi, [rbx + LinuxWindow.storage]
         mov esi, [rbx + LinuxWindow.cfg_flags]
-        call wayland.wl_set_config
+        call wayland.set_config
 
         lea rdi, [rbx + LinuxWindow.storage]
         mov esi, [rsp + frame.fd]
@@ -483,7 +483,7 @@ win_open_fd:
         mov ecx, r15d
         mov r8, [rsp + frame.title]
         mov r9, [rsp + frame.inp]
-        call wayland.wl_open_fd
+        call wayland.open_fd
         test rax, rax
         jnz .done
         mov dword [rbx + LinuxWindow.backend], LINUX_WIN_WAYLAND
@@ -497,7 +497,7 @@ win_open_fd:
     .do_x11:
         lea rdi, [rbx + LinuxWindow.storage]
         mov esi, [rbx + LinuxWindow.cfg_flags]
-        call x11.x11_set_config
+        call x11.set_config
 
         lea rdi, [rbx + LinuxWindow.storage]
         mov esi, [rsp + frame.fd]
@@ -505,7 +505,7 @@ win_open_fd:
         mov ecx, r15d
         mov r8, [rsp + frame.title]
         mov r9, [rsp + frame.inp]
-        call x11.x11_open_fd
+        call x11.open_fd
         test rax, rax
         jnz .done
         mov dword [rbx + LinuxWindow.backend], LINUX_WIN_X11
@@ -518,78 +518,78 @@ win_open_fd:
     end
     ret
 
-// win_fd(rdi=LinuxWindow*) -> eax=socket fd or -1
-win_fd:
+// fd(rdi=LinuxWindow*) -> eax=socket fd or -1
+fd:
     test rdi, rdi
     jz .none
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_fd
+    je wayland.fd
     cmp eax, LINUX_WIN_X11
-    je x11.x11_fd
+    je x11.fd
 .none:
     mov rax, -1
     ret
 
-// win_poll(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 ok / -err
-win_poll:
+// poll(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 ok / -err
+poll:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_poll
+    je wayland.poll
     cmp eax, LINUX_WIN_X11
-    je x11.x11_poll
+    je x11.poll
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_pump(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 ok / -err
+// pump(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 ok / -err
 // Unified event pump for both Wayland and X11 backends.
-win_pump:
+pump:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_pump
+    je wayland.pump
     cmp eax, LINUX_WIN_X11
-    je x11.x11_pump
+    je x11.pump
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_pump_events(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 / -err
+// pump_events(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 / -err
 // Legacy helper: drains Wayland wire events (including wl_buffer.release) without clearing latched key_pressed pulses.
-win_pump_events:
+pump_events:
     test rdi, rdi
     jz .ok
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .ok
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_poll
+    jmp wayland.poll
 .ok:
     xor eax, eax
     ret
 
-// win_next_event(rdi=LinuxWindow*, rsi=wl.InputEvent*) -> rax=1 popped / 0 empty
-win_next_event:
+// next_event(rdi=LinuxWindow*, rsi=wl.InputEvent*) -> rax=1 popped / 0 empty
+next_event:
     test rdi, rdi
     jz .empty
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_next_event
+    je wayland.next_event
     cmp eax, LINUX_WIN_X11
-    je x11.x11_next_event
+    je x11.next_event
 .empty:
     xor eax, eax
     ret
 
-// win_state(rdi=LinuxWindow*) -> eax=wl.WIN_STATE_* bitmask
-win_state:
+// state(rdi=LinuxWindow*) -> eax=wl.WIN_STATE_* bitmask
+state:
     test rdi, rdi
     jz .z
     mov eax, [rdi + LinuxWindow.backend]
@@ -606,8 +606,8 @@ win_state:
     xor eax, eax
     ret
 
-// win_has_blur(rdi=LinuxWindow*) -> rax=1 if blur supported, else 0
-win_has_blur:
+// has_blur(rdi=LinuxWindow*) -> rax=1 if blur supported, else 0
+has_blur:
     xor eax, eax
     test rdi, rdi
     jz .z
@@ -624,77 +624,77 @@ win_has_blur:
 .z:
     ret
 
-// win_op(rdi=LinuxWindow*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
-win_op:
+// op(rdi=LinuxWindow*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
+op:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_op
+    je wayland.op
     cmp eax, LINUX_WIN_X11
-    je x11.x11_op
+    je x11.op
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_take_keymap_fd(rdi=LinuxWindow*, rsi=u32* out_size) -> eax=fd or -1
+// take_keymap_fd(rdi=LinuxWindow*, rsi=u32* out_size) -> eax=fd or -1
 // Delegates to wl_take_keymap_fd on Wayland; returns -1 on X11.
-win_take_keymap_fd:
+take_keymap_fd:
     test rdi, rdi
     jz .none
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .none
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_take_keymap_fd
+    jmp wayland.take_keymap_fd
 .none:
     mov rax, -1
     ret
 
-// win_present_xrgb32(rdi=LinuxWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
-win_present_xrgb32:
+// present_xrgb32(rdi=LinuxWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
+present_xrgb32:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_present_xrgb32
+    je wayland.present_xrgb32
     cmp eax, LINUX_WIN_X11
-    je x11.x11_present_xrgb32
+    je x11.present_xrgb32
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_present_argb32(rdi=LinuxWindow*, rsi=u32* argb_pixels) -> rax=0 ok / -err
-win_present_argb32:
+// present_argb32(rdi=LinuxWindow*, rsi=u32* argb_pixels) -> rax=0 ok / -err
+present_argb32:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_present_argb32
+    je wayland.present_argb32
     cmp eax, LINUX_WIN_X11
-    je x11.x11_present_argb32
+    je x11.present_argb32
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_present_rgba32(rdi=LinuxWindow*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
-win_present_rgba32:
+// present_rgba32(rdi=LinuxWindow*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
+present_rgba32:
     test rdi, rdi
     jz .bad
     mov eax, [rdi + LinuxWindow.backend]
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_present_rgba32
+    je wayland.present_rgba32
     cmp eax, LINUX_WIN_X11
-    je x11.x11_present_rgba32
+    je x11.present_rgba32
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_resize(rdi=LinuxWindow*, esi=new_w, edx=new_h) -> rax=0 ok / -err
-win_resize:
+// resize(rdi=LinuxWindow*, esi=new_w, edx=new_h) -> rax=0 ok / -err
+resize:
     frame save rbx, r12, r13, align 16
         test rdi, rdi
         jz .bad
@@ -711,10 +711,10 @@ win_resize:
         mov rax, -sys.EINVAL
         jmp .done
     .do_wl:
-        call wayland.wl_resize
+        call wayland.resize
         jmp .chk
     .do_x11:
-        call x11.x11_resize
+        call x11.resize
     .chk:
         test rax, rax
         jnz .done
@@ -724,14 +724,14 @@ win_resize:
     end
     ret
 
-// win_start_move(rdi=LinuxWindow*) -> rax=0 ok / -err
-win_start_move:
+// start_move(rdi=LinuxWindow*) -> rax=0 ok / -err
+start_move:
     test rdi, rdi
     jz .bad
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .ok
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_start_move
+    jmp wayland.start_move
 .ok:
     xor eax, eax
     ret
@@ -739,122 +739,122 @@ win_start_move:
     mov rax, -sys.EINVAL
     ret
 
-// win_backbuf_ptr(rdi=LinuxWindow*) -> rax=u32* active SHM backbuffer (Wayland) or 0 (X11)
-win_backbuf_ptr:
+// backbuf_ptr(rdi=LinuxWindow*) -> rax=u32* active SHM backbuffer (Wayland) or 0 (X11)
+backbuf_ptr:
     test rdi, rdi
     jz .z
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .z
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_backbuf_ptr
+    jmp wayland.backbuf_ptr
 .z:
     xor eax, eax
     ret
 
-// win_commit_backbuf(rdi=LinuxWindow*) -> rax=0 ok / -err (Wayland direct backbuffer commit)
-win_commit_backbuf:
+// commit_backbuf(rdi=LinuxWindow*) -> rax=0 ok / -err (Wayland direct backbuffer commit)
+commit_backbuf:
     test rdi, rdi
     jz .bad
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .bad
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_commit_backbuf
+    jmp wayland.commit_backbuf
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_has_dmabuf(rdi=LinuxWindow*) -> eax=1 if zero-copy Wayland DMA-BUF supported, else 0
-win_has_dmabuf:
+// has_dmabuf(rdi=LinuxWindow*) -> eax=1 if zero-copy Wayland DMA-BUF supported, else 0
+has_dmabuf:
     test rdi, rdi
     jz .no
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .no
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_has_dmabuf
+    jmp wayland.has_dmabuf
 .no:
     xor eax, eax
     ret
 
-// win_create_dmabuf_buffer(rdi=LinuxWindow*, esi=dmabuf_fd, edx=w, ecx=h, r8d=stride, r9d=fourcc) -> eax=wl_buf_id / 0
-win_create_dmabuf_buffer:
+// create_dmabuf_buffer(rdi=LinuxWindow*, esi=dmabuf_fd, edx=w, ecx=h, r8d=stride, r9d=fourcc) -> eax=wl_buf_id / 0
+create_dmabuf_buffer:
     test rdi, rdi
     jz .no
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .no
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_create_dmabuf_buffer
+    jmp wayland.create_dmabuf_buffer
 .no:
     xor eax, eax
     ret
 
-// win_destroy_buffer(rdi=LinuxWindow*, esi=wl_buf_id) -> rax=0 / -err
-win_destroy_buffer:
+// destroy_buffer(rdi=LinuxWindow*, esi=wl_buf_id) -> rax=0 / -err
+destroy_buffer:
     test rdi, rdi
     jz .ok
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .ok
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_destroy_buffer
+    jmp wayland.destroy_buffer
 .ok:
     xor eax, eax
     ret
 
-// win_present_buffer(rdi=LinuxWindow*, esi=wl_buf_id) -> rax=0 / -err
-win_present_buffer:
+// present_buffer(rdi=LinuxWindow*, esi=wl_buf_id) -> rax=0 / -err
+present_buffer:
     test rdi, rdi
     jz .bad
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .bad
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_present_buffer
+    jmp wayland.present_buffer
 .bad:
     mov rax, -sys.EINVAL
     ret
 
-// win_track_buffer(rdi=LinuxWindow*, esi=slot(0..3), edx=wl_buf_id)
-win_track_buffer:
+// track_buffer(rdi=LinuxWindow*, esi=slot(0..3), edx=wl_buf_id)
+track_buffer:
     test rdi, rdi
     jz .done
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .done
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_track_buffer
+    jmp wayland.track_buffer
 .done:
     ret
 
-// win_buffer_busy(rdi=LinuxWindow*, esi=slot(0..3)) -> eax=1 if compositor owns buffer, else 0
-win_buffer_busy:
+// buffer_busy(rdi=LinuxWindow*, esi=slot(0..3)) -> eax=1 if compositor owns buffer, else 0
+buffer_busy:
     test rdi, rdi
     jz .free
     cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
     jne .free
     lea rdi, [rdi + LinuxWindow.storage]
-    jmp wayland.wl_buffer_busy
+    jmp wayland.buffer_busy
 .free:
     xor eax, eax
     ret
 
-// win_close(rdi=LinuxWindow*) -> rax=0
-win_close:
+// close(rdi=LinuxWindow*) -> rax=0
+close:
     test rdi, rdi
     jz .ok
     mov eax, [rdi + LinuxWindow.backend]
     mov dword [rdi + LinuxWindow.backend], 0
     lea rdi, [rdi + LinuxWindow.storage]
     cmp eax, LINUX_WIN_WAYLAND
-    je wayland.wl_close
+    je wayland.close
     cmp eax, LINUX_WIN_X11
-    je x11.x11_close
+    je x11.close
 .ok:
     xor eax, eax
     ret
 
-// win_handle_chrome(rdi=LinuxWindow*, rsi=wl.LinuxInput*, edx=chrome_h) -> rax
+// handle_chrome(rdi=LinuxWindow*, rsi=wl.LinuxInput*, edx=chrome_h) -> rax
 // Consistent stdlib window chrome & close-button handler across Wayland & X11:
 //   returns 1 -> close requested (compositor close, Esc, OR top-right [X] button clicked!)
-//   returns 2 -> titlebar drag started (win_start_move triggered; click pulse consumed)
+//   returns 2 -> titlebar drag started (start_move triggered; click pulse consumed)
 //   returns 0 -> event belongs to app viewport
-win_handle_chrome:
+handle_chrome:
     frame save rbx, r12, align 16
         test rdi, rdi
         jz .ret0
@@ -895,7 +895,7 @@ win_handle_chrome:
 
     .start_mv:
         mov rdi, rbx
-        call win_start_move
+        call start_move
         mov eax, 2
         jmp .done
     .ret1:
@@ -907,12 +907,12 @@ win_handle_chrome:
     end
     ret
 
-// win_check_resize(rdi=LinuxWindow*, rsi=wl.LinuxInput*, edx=max_w, ecx=max_h) -> rax
+// check_resize(rdi=LinuxWindow*, rsi=wl.LinuxInput*, edx=max_w, ecx=max_h) -> rax
 // Consistent stdlib dynamic resize helper:
-//   returns 1   -> window resized (win_resize called, win.width/height updated!)
+//   returns 1   -> window resized (resize called, win.width/height updated!)
 //   returns 0   -> no resize pending (or clamped dimensions unchanged)
-//   returns < 0 -> win_resize error
-win_check_resize:
+//   returns < 0 -> resize error
+check_resize:
     frame save rbx, r12, align 16
         test rdi, rdi
         jz .ret0
@@ -947,7 +947,7 @@ win_check_resize:
     .do_res:
         mov esi, eax
         mov edx, r8d
-        call win_resize
+        call resize
         test rax, rax
         jnz .done
         mov eax, 1
@@ -965,7 +965,7 @@ end
 // ============================================================================
 elseif_arch aarch64
 
-contract win_key_down
+contract key_down
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, flags
@@ -973,7 +973,7 @@ contract win_key_down
     stack_net 0
 end
 
-contract win_key_pressed
+contract key_pressed
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x3, flags
@@ -981,7 +981,7 @@ contract win_key_pressed
     stack_net 0
 end
 
-contract win_set_app_id
+contract set_app_id
     inputs    x0, x1
     outputs   none
     clobbers  flags
@@ -989,7 +989,7 @@ contract win_set_app_id
     stack_net 0
 end
 
-contract win_set_config
+contract set_config
     inputs    x0, x1
     outputs   none
     clobbers  flags
@@ -997,7 +997,7 @@ contract win_set_config
     stack_net 0
 end
 
-contract win_open_backend
+contract open_backend
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, flags
@@ -1005,7 +1005,7 @@ contract win_open_backend
     stack_net 0
 end
 
-contract win_open
+contract open
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, flags
@@ -1013,7 +1013,7 @@ contract win_open
     stack_net 0
 end
 
-contract win_open_fd
+contract open_fd
     inputs    x0, x1, x2, x3, x4, x5, x6
     outputs   x0
     clobbers  x1..x17, flags
@@ -1021,7 +1021,7 @@ contract win_open_fd
     stack_net 0
 end
 
-contract win_fd
+contract fd
     inputs    x0
     outputs   x0
     clobbers  x1, flags
@@ -1029,7 +1029,7 @@ contract win_fd
     stack_net 0
 end
 
-contract win_poll
+contract poll
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1037,7 +1037,7 @@ contract win_poll
     stack_net 0
 end
 
-contract win_pump
+contract pump
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1045,7 +1045,7 @@ contract win_pump
     stack_net 0
 end
 
-contract win_pump_events
+contract pump_events
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1053,7 +1053,7 @@ contract win_pump_events
     stack_net 0
 end
 
-contract win_next_event
+contract next_event
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x8, flags
@@ -1061,7 +1061,7 @@ contract win_next_event
     stack_net 0
 end
 
-contract win_state
+contract state
     inputs    x0
     outputs   x0
     clobbers  x1, flags
@@ -1069,7 +1069,7 @@ contract win_state
     stack_net 0
 end
 
-contract win_has_blur
+contract has_blur
     inputs    x0
     outputs   x0
     clobbers  x1, x2, flags
@@ -1077,7 +1077,7 @@ contract win_has_blur
     stack_net 0
 end
 
-contract win_op
+contract op
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, flags
@@ -1085,7 +1085,7 @@ contract win_op
     stack_net 0
 end
 
-contract win_take_keymap_fd
+contract take_keymap_fd
     inputs    x0, x1
     outputs   x0
     clobbers  x2, x3, flags
@@ -1093,7 +1093,7 @@ contract win_take_keymap_fd
     stack_net 0
 end
 
-contract win_present_xrgb32
+contract present_xrgb32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1101,7 +1101,7 @@ contract win_present_xrgb32
     stack_net 0
 end
 
-contract win_present_argb32
+contract present_argb32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1109,7 +1109,7 @@ contract win_present_argb32
     stack_net 0
 end
 
-contract win_present_rgba32
+contract present_rgba32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1117,7 +1117,7 @@ contract win_present_rgba32
     stack_net 0
 end
 
-contract win_resize
+contract resize
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x17, flags
@@ -1125,7 +1125,7 @@ contract win_resize
     stack_net 0
 end
 
-contract win_start_move
+contract start_move
     inputs    x0
     outputs   x0
     clobbers  x1..x17, flags
@@ -1133,7 +1133,7 @@ contract win_start_move
     stack_net 0
 end
 
-contract win_backbuf_ptr
+contract backbuf_ptr
     inputs    x0
     outputs   x0
     clobbers  x1..x3, flags
@@ -1141,7 +1141,7 @@ contract win_backbuf_ptr
     stack_net 0
 end
 
-contract win_commit_backbuf
+contract commit_backbuf
     inputs    x0
     outputs   x0
     clobbers  x1..x17, flags
@@ -1149,7 +1149,7 @@ contract win_commit_backbuf
     stack_net 0
 end
 
-contract win_has_dmabuf
+contract has_dmabuf
     inputs    x0
     outputs   x0
     clobbers  x1, flags
@@ -1157,7 +1157,7 @@ contract win_has_dmabuf
     stack_net 0
 end
 
-contract win_create_dmabuf_buffer
+contract create_dmabuf_buffer
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, flags
@@ -1165,7 +1165,7 @@ contract win_create_dmabuf_buffer
     stack_net 0
 end
 
-contract win_destroy_buffer
+contract destroy_buffer
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1173,7 +1173,7 @@ contract win_destroy_buffer
     stack_net 0
 end
 
-contract win_present_buffer
+contract present_buffer
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -1181,7 +1181,7 @@ contract win_present_buffer
     stack_net 0
 end
 
-contract win_track_buffer
+contract track_buffer
     inputs    x0, x1, x2
     outputs   none
     clobbers  x0, x3, x4, flags
@@ -1189,7 +1189,7 @@ contract win_track_buffer
     stack_net 0
 end
 
-contract win_buffer_busy
+contract buffer_busy
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, flags
@@ -1197,7 +1197,7 @@ contract win_buffer_busy
     stack_net 0
 end
 
-contract win_close
+contract close
     inputs    x0
     outputs   x0
     clobbers  x1..x17, flags
@@ -1205,7 +1205,7 @@ contract win_close
     stack_net 0
 end
 
-contract win_handle_chrome
+contract handle_chrome
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x17, flags
@@ -1213,7 +1213,7 @@ contract win_handle_chrome
     stack_net 0
 end
 
-contract win_check_resize
+contract check_resize
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, flags
@@ -1223,9 +1223,9 @@ end
 
 region text, align=4
 
-// win_key_down(x0=wl.LinuxInput*, w1=evdev_keycode) -> w0=1 if currently held down, else 0
+// key_down(x0=wl.LinuxInput*, w1=evdev_keycode) -> w0=1 if currently held down, else 0
 align 4
-win_key_down:
+key_down:
     cbz x0, .z
     and w1, w1, 0xff
     add x2, x0, wl.LinuxInput.key_down
@@ -1236,9 +1236,9 @@ win_key_down:
     mov x0, 0
     ret
 
-// win_key_pressed(x0=wl.LinuxInput*, w1=evdev_keycode) -> w0=1 if pressed since last poll (consumes pulse)
+// key_pressed(x0=wl.LinuxInput*, w1=evdev_keycode) -> w0=1 if pressed since last poll (consumes pulse)
 align 4
-win_key_pressed:
+key_pressed:
     cbz x0, .z
     and w1, w1, 0xff
     add x2, x0, wl.LinuxInput.key_down
@@ -1252,18 +1252,18 @@ win_key_pressed:
     mov x0, 0
     ret
 
-// win_set_app_id(x0=LinuxWindow*, x1=app_id_cstr)
+// set_app_id(x0=LinuxWindow*, x1=app_id_cstr)
 align 4
-win_set_app_id:
+set_app_id:
     cbz x0, .done
     str x1, [x0, LinuxWindow.storage + wayland.WlWindow.app_id_ptr]
     str x1, [x0, LinuxWindow.storage + x11c.X11Window.app_id_ptr]
 .done:
     ret
 
-// win_set_config(x0=LinuxWindow*, w1=cfg_flags)
+// set_config(x0=LinuxWindow*, w1=cfg_flags)
 align 4
-win_set_config:
+set_config:
     cbz x0, .done
     str w1, [x0, LinuxWindow.cfg_flags]
     str w1, [x0, LinuxWindow.storage + wayland.WlWindow.cfg_flags]
@@ -1271,9 +1271,9 @@ win_set_config:
 .done:
     ret
 
-// win_open_backend(x0=LinuxWindow*, x1=wl.LinuxInput*, x2=envp, w3=width|(backend<<24), w4=height, x5=title_cstr) -> x0=0/-err
+// open_backend(x0=LinuxWindow*, x1=wl.LinuxInput*, x2=envp, w3=width|(backend<<24), w4=height, x5=title_cstr) -> x0=0/-err
 align 4
-win_open_backend:
+open_backend:
     frame save x19, x20, x21, x22, x23, x24, x25, x26, x30, align 16
         cbz x0, .bad
         mov x19, x0                 // LinuxWindow*
@@ -1295,10 +1295,10 @@ win_open_backend:
         // Propagate cfg_flags & app_id into WlWindow right before wl_open
         add x0, x19, LinuxWindow.storage
         ldr w1, [x19, LinuxWindow.cfg_flags]
-        bl wayland.wl_set_config
+        bl wayland.set_config
         add x0, x19, LinuxWindow.storage
         mov x1, x26
-        bl wayland.wl_set_app_id
+        bl wayland.set_app_id
 
         add x0, x19, LinuxWindow.storage
         mov x1, x20
@@ -1306,7 +1306,7 @@ win_open_backend:
         mov w3, w23
         mov w4, w24
         mov x5, x25
-        bl wayland.wl_open
+        bl wayland.open
         cbnz x0, .wl_failed
         mov w9, LINUX_WIN_WAYLAND
         str w9, [x19, LinuxWindow.backend]
@@ -1325,10 +1325,10 @@ win_open_backend:
         // Restore app_id & cfg_flags into X11Window before x11_open
         add x0, x19, LinuxWindow.storage
         mov x1, x26
-        bl x11c.x11_set_app_id
+        bl x11c.set_app_id
         add x0, x19, LinuxWindow.storage
         ldr w1, [x19, LinuxWindow.cfg_flags]
-        bl x11c.x11_set_config
+        bl x11c.set_config
 
         add x0, x19, LinuxWindow.storage
         mov x1, x20
@@ -1336,7 +1336,7 @@ win_open_backend:
         mov w3, w23
         mov w4, w24
         mov x5, x25
-        bl x11c.x11_open
+        bl x11c.open
         cbnz x0, .done
         mov w9, LINUX_WIN_X11
         str w9, [x19, LinuxWindow.backend]
@@ -1349,15 +1349,15 @@ win_open_backend:
     end
     ret
 
-// win_open(x0=LinuxWindow*, x1=wl.LinuxInput*, x2=envp, w3=width, w4=height, x5=title_cstr) -> x0=0/-err
+// open(x0=LinuxWindow*, x1=wl.LinuxInput*, x2=envp, w3=width, w4=height, x5=title_cstr) -> x0=0/-err
 align 4
-win_open:
+open:
     and w3, w3, 0x00ffffff
-    b win_open_backend
+    b open_backend
 
-// win_open_fd(x0=LinuxWindow*, w1=backend, w2=fd, w3=w, w4=h, x5=title_cstr, x6=input_ptr) -> x0=0/-err
+// open_fd(x0=LinuxWindow*, w1=backend, w2=fd, w3=w, w4=h, x5=title_cstr, x6=input_ptr) -> x0=0/-err
 align 4
-win_open_fd:
+open_fd:
     frame save x19, x20, x21, x22, x23, x24, x25, x30, align 16
         cbz x0, .bad
         tbnz w2, 31, .bad
@@ -1384,7 +1384,7 @@ win_open_fd:
     .do_wl:
         add x0, x19, LinuxWindow.storage
         ldr w1, [x19, LinuxWindow.cfg_flags]
-        bl wayland.wl_set_config
+        bl wayland.set_config
 
         add x0, x19, LinuxWindow.storage
         mov w1, w21
@@ -1392,7 +1392,7 @@ win_open_fd:
         mov w3, w23
         mov x4, x24
         mov x5, x25
-        bl wayland.wl_open_fd
+        bl wayland.open_fd
         cbnz x0, .done
         mov w9, LINUX_WIN_WAYLAND
         str w9, [x19, LinuxWindow.backend]
@@ -1406,7 +1406,7 @@ win_open_fd:
     .do_x11:
         add x0, x19, LinuxWindow.storage
         ldr w1, [x19, LinuxWindow.cfg_flags]
-        bl x11c.x11_set_config
+        bl x11c.set_config
 
         add x0, x19, LinuxWindow.storage
         mov w1, w21
@@ -1414,7 +1414,7 @@ win_open_fd:
         mov w3, w23
         mov x4, x24
         mov x5, x25
-        bl x11c.x11_open_fd
+        bl x11c.open_fd
         cbnz x0, .done
         mov w9, LINUX_WIN_X11
         str w9, [x19, LinuxWindow.backend]
@@ -1427,78 +1427,78 @@ win_open_fd:
     end
     ret
 
-// win_fd(x0=LinuxWindow*) -> w0=socket fd or -1
+// fd(x0=LinuxWindow*) -> w0=socket fd or -1
 align 4
-win_fd:
+fd:
     cbz x0, .none
     ldr w1, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w1, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_fd
+    b.eq wayland.fd
     cmp w1, LINUX_WIN_X11
-    b.eq x11c.x11_fd
+    b.eq x11c.fd
 .none:
     mov x0, -1
     ret
 
-// win_poll(x0=LinuxWindow*, w1=timeout_ms) -> x0=0 ok / -err
+// poll(x0=LinuxWindow*, w1=timeout_ms) -> x0=0 ok / -err
 align 4
-win_poll:
+poll:
     cbz x0, .bad
     ldr w2, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_poll
+    b.eq wayland.poll
     cmp w2, LINUX_WIN_X11
-    b.eq x11c.x11_poll
+    b.eq x11c.poll
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_pump(x0=LinuxWindow*, w1=timeout_ms) -> x0=0 ok / -err
+// pump(x0=LinuxWindow*, w1=timeout_ms) -> x0=0 ok / -err
 align 4
-win_pump:
+pump:
     cbz x0, .bad
     ldr w2, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_pump
+    b.eq wayland.pump
     cmp w2, LINUX_WIN_X11
-    b.eq x11c.x11_pump
+    b.eq x11c.pump
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_pump_events(x0=LinuxWindow*, w1=timeout_ms) -> x0=0 / -err
+// pump_events(x0=LinuxWindow*, w1=timeout_ms) -> x0=0 / -err
 align 4
-win_pump_events:
+pump_events:
     cbz x0, .ok
     ldr w2, [x0, LinuxWindow.backend]
     cmp w2, LINUX_WIN_WAYLAND
     b.ne .ok
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_poll
+    b wayland.poll
 .ok:
     mov x0, 0
     ret
 
-// win_next_event(x0=LinuxWindow*, x1=wl.InputEvent*) -> x0=1 popped / 0 empty
+// next_event(x0=LinuxWindow*, x1=wl.InputEvent*) -> x0=1 popped / 0 empty
 align 4
-win_next_event:
+next_event:
     cbz x0, .empty
     ldr w2, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_next_event
+    b.eq wayland.next_event
     cmp w2, LINUX_WIN_X11
-    b.eq x11c.x11_next_event
+    b.eq x11c.next_event
 .empty:
     mov x0, 0
     ret
 
-// win_state(x0=LinuxWindow*) -> w0=wl.WIN_STATE_*
+// state(x0=LinuxWindow*) -> w0=wl.WIN_STATE_*
 align 4
-win_state:
+state:
     cbz x0, .z
     ldr w1, [x0, LinuxWindow.backend]
     cmp w1, LINUX_WIN_WAYLAND
@@ -1514,9 +1514,9 @@ win_state:
     mov x0, 0
     ret
 
-// win_has_blur(x0=LinuxWindow*) -> x0=1 if blur supported, else 0
+// has_blur(x0=LinuxWindow*) -> x0=1 if blur supported, else 0
 align 4
-win_has_blur:
+has_blur:
     cbz x0, .z
     ldr w2, [x0, LinuxWindow.backend]
     cmp w2, LINUX_WIN_WAYLAND
@@ -1536,78 +1536,78 @@ win_has_blur:
     mov x0, 0
     ret
 
-// win_op(x0=LinuxWindow*, w1=op, x2=arg0, x3=arg1) -> x0=0 ok / -err
+// op(x0=LinuxWindow*, w1=op, x2=arg0, x3=arg1) -> x0=0 ok / -err
 align 4
-win_op:
+op:
     cbz x0, .bad
     ldr w4, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w4, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_op
+    b.eq wayland.op
     cmp w4, LINUX_WIN_X11
-    b.eq x11c.x11_op
+    b.eq x11c.op
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_take_keymap_fd(x0=LinuxWindow*, x1=u32* out_size) -> w0=fd or -1
+// take_keymap_fd(x0=LinuxWindow*, x1=u32* out_size) -> w0=fd or -1
 align 4
-win_take_keymap_fd:
+take_keymap_fd:
     cbz x0, .none
     ldr w2, [x0, LinuxWindow.backend]
     cmp w2, LINUX_WIN_WAYLAND
     b.ne .none
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_take_keymap_fd
+    b wayland.take_keymap_fd
 .none:
     mov x0, -1
     ret
 
-// win_present_xrgb32(x0=LinuxWindow*, x1=u32* xrgb_pixels) -> x0=0 ok / -err
+// present_xrgb32(x0=LinuxWindow*, x1=u32* xrgb_pixels) -> x0=0 ok / -err
 align 4
-win_present_xrgb32:
+present_xrgb32:
     cbz x0, .bad
     ldr w2, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_present_xrgb32
+    b.eq wayland.present_xrgb32
     cmp w2, LINUX_WIN_X11
-    b.eq x11c.x11_present_xrgb32
+    b.eq x11c.present_xrgb32
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_present_argb32(x0=LinuxWindow*, x1=u32* argb_pixels) -> x0=0 ok / -err
+// present_argb32(x0=LinuxWindow*, x1=u32* argb_pixels) -> x0=0 ok / -err
 align 4
-win_present_argb32:
+present_argb32:
     cbz x0, .bad
     ldr w2, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_present_argb32
+    b.eq wayland.present_argb32
     cmp w2, LINUX_WIN_X11
-    b.eq x11c.x11_present_argb32
+    b.eq x11c.present_argb32
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_present_rgba32(x0=LinuxWindow*, x1=u32* rgba_pixels) -> x0=0 ok / -err
+// present_rgba32(x0=LinuxWindow*, x1=u32* rgba_pixels) -> x0=0 ok / -err
 align 4
-win_present_rgba32:
+present_rgba32:
     cbz x0, .bad
     ldr w2, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w2, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_present_rgba32
+    b.eq wayland.present_rgba32
     cmp w2, LINUX_WIN_X11
-    b.eq x11c.x11_present_rgba32
+    b.eq x11c.present_rgba32
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_resize(x0=LinuxWindow*, w1=new_w, w2=new_h) -> x0=0 ok / -err
+// resize(x0=LinuxWindow*, w1=new_w, w2=new_h) -> x0=0 ok / -err
 align 4
-win_resize:
+resize:
     frame save x19, x20, x21, x30, align 16
         cbz x0, .bad
         mov x19, x0
@@ -1623,10 +1623,10 @@ win_resize:
         mov x0, -sys.EINVAL
         b .done
     .do_wl:
-        bl wayland.wl_resize
+        bl wayland.resize
         b .chk
     .do_x11:
-        bl x11c.x11_resize
+        bl x11c.resize
     .chk:
         cbnz x0, .done
         str w20, [x19, LinuxWindow.width]
@@ -1635,15 +1635,15 @@ win_resize:
     end
     ret
 
-// win_start_move(x0=LinuxWindow*) -> x0=0 ok / -err
+// start_move(x0=LinuxWindow*) -> x0=0 ok / -err
 align 4
-win_start_move:
+start_move:
     cbz x0, .bad
     ldr w1, [x0, LinuxWindow.backend]
     cmp w1, LINUX_WIN_WAYLAND
     b.ne .ok
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_start_move
+    b wayland.start_move
 .ok:
     mov x0, 0
     ret
@@ -1651,127 +1651,127 @@ win_start_move:
     mov x0, -sys.EINVAL
     ret
 
-// win_backbuf_ptr(x0=LinuxWindow*) -> x0=u32* active SHM backbuffer (Wayland) or 0 (X11)
+// backbuf_ptr(x0=LinuxWindow*) -> x0=u32* active SHM backbuffer (Wayland) or 0 (X11)
 align 4
-win_backbuf_ptr:
+backbuf_ptr:
     cbz x0, .z
     ldr w1, [x0, LinuxWindow.backend]
     cmp w1, LINUX_WIN_WAYLAND
     b.ne .z
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_backbuf_ptr
+    b wayland.backbuf_ptr
 .z:
     mov x0, 0
     ret
 
-// win_commit_backbuf(x0=LinuxWindow*) -> x0=0 ok / -err
+// commit_backbuf(x0=LinuxWindow*) -> x0=0 ok / -err
 align 4
-win_commit_backbuf:
+commit_backbuf:
     cbz x0, .bad
     ldr w1, [x0, LinuxWindow.backend]
     cmp w1, LINUX_WIN_WAYLAND
     b.ne .bad
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_commit_backbuf
+    b wayland.commit_backbuf
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_has_dmabuf(x0=LinuxWindow*) -> x0=1 if zero-copy Wayland DMA-BUF supported, else 0
+// has_dmabuf(x0=LinuxWindow*) -> x0=1 if zero-copy Wayland DMA-BUF supported, else 0
 align 4
-win_has_dmabuf:
+has_dmabuf:
     cbz x0, .no
     ldr w1, [x0, LinuxWindow.backend]
     cmp w1, LINUX_WIN_WAYLAND
     b.ne .no
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_has_dmabuf
+    b wayland.has_dmabuf
 .no:
     mov x0, 0
     ret
 
-// win_create_dmabuf_buffer(x0=LinuxWindow*, w1=dmabuf_fd, w2=w, w3=h, w4=stride, w5=fourcc) -> x0=wl_buf_id / 0
+// create_dmabuf_buffer(x0=LinuxWindow*, w1=dmabuf_fd, w2=w, w3=h, w4=stride, w5=fourcc) -> x0=wl_buf_id / 0
 align 4
-win_create_dmabuf_buffer:
+create_dmabuf_buffer:
     cbz x0, .no
     ldr w6, [x0, LinuxWindow.backend]
     cmp w6, LINUX_WIN_WAYLAND
     b.ne .no
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_create_dmabuf_buffer
+    b wayland.create_dmabuf_buffer
 .no:
     mov x0, 0
     ret
 
-// win_destroy_buffer(x0=LinuxWindow*, w1=wl_buf_id) -> x0=0 / -err
+// destroy_buffer(x0=LinuxWindow*, w1=wl_buf_id) -> x0=0 / -err
 align 4
-win_destroy_buffer:
+destroy_buffer:
     cbz x0, .ok
     ldr w2, [x0, LinuxWindow.backend]
     cmp w2, LINUX_WIN_WAYLAND
     b.ne .ok
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_destroy_buffer
+    b wayland.destroy_buffer
 .ok:
     mov x0, 0
     ret
 
-// win_present_buffer(x0=LinuxWindow*, w1=wl_buf_id) -> x0=0 / -err
+// present_buffer(x0=LinuxWindow*, w1=wl_buf_id) -> x0=0 / -err
 align 4
-win_present_buffer:
+present_buffer:
     cbz x0, .bad
     ldr w2, [x0, LinuxWindow.backend]
     cmp w2, LINUX_WIN_WAYLAND
     b.ne .bad
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_present_buffer
+    b wayland.present_buffer
 .bad:
     mov x0, -sys.EINVAL
     ret
 
-// win_track_buffer(x0=LinuxWindow*, w1=slot(0..3), w2=wl_buf_id)
+// track_buffer(x0=LinuxWindow*, w1=slot(0..3), w2=wl_buf_id)
 align 4
-win_track_buffer:
+track_buffer:
     cbz x0, .done
     ldr w3, [x0, LinuxWindow.backend]
     cmp w3, LINUX_WIN_WAYLAND
     b.ne .done
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_track_buffer
+    b wayland.track_buffer
 .done:
     ret
 
-// win_buffer_busy(x0=LinuxWindow*, w1=slot(0..3)) -> x0=1 if compositor owns buffer, else 0
+// buffer_busy(x0=LinuxWindow*, w1=slot(0..3)) -> x0=1 if compositor owns buffer, else 0
 align 4
-win_buffer_busy:
+buffer_busy:
     cbz x0, .free
     ldr w2, [x0, LinuxWindow.backend]
     cmp w2, LINUX_WIN_WAYLAND
     b.ne .free
     add x0, x0, LinuxWindow.storage
-    b wayland.wl_buffer_busy
+    b wayland.buffer_busy
 .free:
     mov x0, 0
     ret
 
-// win_close(x0=LinuxWindow*) -> x0=0
+// close(x0=LinuxWindow*) -> x0=0
 align 4
-win_close:
+close:
     cbz x0, .ok
     ldr w1, [x0, LinuxWindow.backend]
     str wzr, [x0, LinuxWindow.backend]
     add x0, x0, LinuxWindow.storage
     cmp w1, LINUX_WIN_WAYLAND
-    b.eq wayland.wl_close
+    b.eq wayland.close
     cmp w1, LINUX_WIN_X11
-    b.eq x11c.x11_close
+    b.eq x11c.close
 .ok:
     mov x0, 0
     ret
 
-// win_handle_chrome(x0=LinuxWindow*, x1=wl.LinuxInput*, w2=chrome_h) -> x0 (0/1/2)
+// handle_chrome(x0=LinuxWindow*, x1=wl.LinuxInput*, w2=chrome_h) -> x0 (0/1/2)
 align 4
-win_handle_chrome:
+handle_chrome:
     frame save x19, x20, x30, align 16
         cbz x0, .ret0
         cbz x1, .ret0
@@ -1806,7 +1806,7 @@ win_handle_chrome:
 
     .start_mv:
         mov x0, x19
-        bl win_start_move
+        bl start_move
         mov x0, 2
         b .done
     .ret1:
@@ -1818,9 +1818,9 @@ win_handle_chrome:
     end
     ret
 
-// win_check_resize(x0=LinuxWindow*, x1=wl.LinuxInput*, w2=max_w, w3=max_h) -> x0
+// check_resize(x0=LinuxWindow*, x1=wl.LinuxInput*, w2=max_w, w3=max_h) -> x0
 align 4
-win_check_resize:
+check_resize:
     frame save x19, x30, align 16
         cbz x0, .ret0
         cbz x1, .ret0
@@ -1855,7 +1855,7 @@ win_check_resize:
     .do_res:
         mov w1, w4
         mov w2, w5
-        bl win_resize
+        bl resize
         cbnz x0, .done
         mov x0, 1
         b .done

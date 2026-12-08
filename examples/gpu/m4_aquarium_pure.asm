@@ -169,7 +169,7 @@ _start:
         add x0, sp, frame.mwin
         add x1, sp, frame.wcfg
         mov x2, x27
-        bl mac.macos_win_open
+        bl mac.open
         cbnz x0, .fail
 
         // Prepare Surface pointing at Metal unified-memory framebuffer (zero copy!)
@@ -224,7 +224,7 @@ _start:
         add x0, sp, frame.mwin
         add x1, sp, frame.surf
         mov x2, 0
-        bl mac.macos_win_present
+        bl mac.present
         cbnz x0, .fail
 
         add x23, x23, 1
@@ -233,9 +233,9 @@ _start:
 
         add x0, sp, frame.mwin
         mov x1, x27
-        bl mac.macos_win_pump
+        bl mac.pump
         add x0, sp, frame.mwin
-        bl mac.macos_win_close
+        bl mac.close
 
         mov x0, 1
         adr x1, s_pass
@@ -269,12 +269,12 @@ _start:
         add x0, sp, frame.mwin
         add x1, sp, frame.surf
         mov x2, 0
-        bl mac.macos_win_present
+        bl mac.present
 
         // Pump AppKit events into WinEventQueue
         add x0, sp, frame.mwin
         mov x1, x27
-        bl mac.macos_win_pump
+        bl mac.pump
 
         // Drain WinEventQueue (EV_CLOSE=7, EV_KEY=1: Esc=1, Q=16, Left=105, Right=106)
     .ev_lp:
@@ -319,7 +319,7 @@ _start:
 
     .live_exit:
         add x0, sp, frame.mwin
-        bl mac.macos_win_close
+        bl mac.close
         mov x0, 0
         mov x16, dar.SYS_EXIT
         svc 0x80

@@ -105,7 +105,7 @@ contract cb_dar_6
 end
 
 // ---- Internal Ring-Buffer Push Contract ----
-contract macos_evq_push
+contract evq_push
     inputs    abi.arg0, abi.arg1
     clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
     stack_max 0
@@ -113,7 +113,7 @@ contract macos_evq_push
 end
 
 // ---- Public macOS Backend Contracts (all <= 4 GP args!) ----
-contract macos_win_open
+contract open
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -121,7 +121,7 @@ contract macos_win_open
     stack_net 0
 end
 
-contract macos_win_pump
+contract pump
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -129,7 +129,7 @@ contract macos_win_pump
     stack_net 0
 end
 
-contract macos_win_present
+contract present
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -137,7 +137,7 @@ contract macos_win_present
     stack_net 0
 end
 
-contract macos_win_set_title
+contract set_title
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -145,7 +145,7 @@ contract macos_win_set_title
     stack_net 0
 end
 
-contract macos_win_op
+contract op
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -153,7 +153,7 @@ contract macos_win_op
     stack_net 0
 end
 
-contract macos_win_close
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -163,8 +163,8 @@ end
 
 region text, align=16
 
-// macos_win_open(arg0=MacWindowState*, arg1=const WinConfig*, arg2=WinEventQueue*) -> ret0=WIN_OK / negative err
-macos_win_open:
+// open(arg0=MacWindowState*, arg1=const WinConfig*, arg2=WinEventQueue*) -> ret0=WIN_OK / negative err
+open:
 if_arch x86_64
     frame save rbx, r12, r13, r14, r15, locals(pool: u64, style: u64, rect: dar.CGRect), outargs 32, align 16
         mov rbx, rdi                                    // mac_win
@@ -897,8 +897,8 @@ elseif_arch aarch64
     ret
 end
 
-// macos_evq_push(arg0=WinEventQueue*, arg1=const InputEvent*)
-macos_evq_push:
+// evq_push(arg0=WinEventQueue*, arg1=const InputEvent*)
+evq_push:
 if_arch x86_64
     test rdi, rdi
     jz .mep_ret_x64
@@ -960,10 +960,10 @@ elseif_arch aarch64
     ret
 end
 
-// macos_win_pump(arg0=MacWindowState*, arg1=WinEventQueue*) -> ret0=WIN_OK / err
+// pump(arg0=MacWindowState*, arg1=WinEventQueue*) -> ret0=WIN_OK / err
 // Non-blocking pump of pending NSEvents (bounded <= 128), retaining last LeftMouseDown
 // for drag move and translating EV_KEY / EV_CLOSE into WinEventQueue.
-macos_win_pump:
+pump:
 if_arch x86_64
     frame save rbx, r12, r13, r14, r15, locals(pool: u64, lim: u32, ev_type: u32, ev: u8[32]), align 16
         mov rbx, rdi                                    // mac_win
@@ -1117,7 +1117,7 @@ if_arch x86_64
         mov qword [rsp + frame.ev + wabi.InputEvent.time_ms], 0
         mov rdi, r12
         lea rsi, [rsp + frame.ev]
-        call macos_evq_push
+        call evq_push
         // Suppress NSBeep() on plain KEY_DOWN without Cmd
         cmp dword [rsp + frame.ev_type], dar.NS_EVENT_KEY_DOWN
         jne .mp_send_x64
@@ -1158,7 +1158,7 @@ if_arch x86_64
         mov qword [rsp + frame.ev + wabi.InputEvent.time_ms], 0
         mov rdi, r12
         lea rsi, [rsp + frame.ev]
-        call macos_evq_push
+        call evq_push
 
     .mp_ok_x64:
         mov rdi, [rsp + frame.pool]
@@ -1321,7 +1321,7 @@ elseif_arch aarch64
         str xzr, [sp, frame.ev + wabi.InputEvent.time_ms]
         mov x0, x20
         add x1, sp, frame.ev
-        bl macos_evq_push
+        bl evq_push
         // Suppress NSBeep() on plain KEY_DOWN without Cmd
         ldr w11, [sp, frame.ev_type]
         cmp w11, dar.NS_EVENT_KEY_DOWN
@@ -1368,7 +1368,7 @@ elseif_arch aarch64
         str xzr, [sp, frame.ev + wabi.InputEvent.time_ms]
         mov x0, x20
         add x1, sp, frame.ev
-        bl macos_evq_push
+        bl evq_push
 
     .mp_ok_a64:
         ldr x0, [sp, frame.pool]
@@ -1383,9 +1383,9 @@ elseif_arch aarch64
     ret
 end
 
-// macos_win_present(arg0=MacWindowState*, arg1=const Surface*, arg2=const DamageRect*_or_0) -> ret0=WIN_OK / err
+// present(arg0=MacWindowState*, arg1=const Surface*, arg2=const DamageRect*_or_0) -> ret0=WIN_OK / err
 // Presents premultiplied 0xAARRGGBB pixels via CGImageCreate (zero byte-swizzle) -> [content_layer setContents:cgImage].
-macos_win_present:
+present:
 if_arch x86_64
     frame save rbx, r12, r13, r14, r15, locals(cs: u64, prov: u64, img: u64), outargs 48, align 16
         mov rbx, rdi                                    // mac_win
@@ -1592,8 +1592,8 @@ elseif_arch aarch64
     ret
 end
 
-// macos_win_set_title(arg0=MacWindowState*, arg1=title_utf8_z) -> ret0=WIN_OK / err
-macos_win_set_title:
+// set_title(arg0=MacWindowState*, arg1=title_utf8_z) -> ret0=WIN_OK / err
+set_title:
 if_arch x86_64
     frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi
@@ -1678,8 +1678,8 @@ elseif_arch aarch64
     ret
 end
 
-// macos_win_op(arg0=MacWindowState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / err
-macos_win_op:
+// op(arg0=MacWindowState*, arg1=WIN_OP_*, arg2=arg) -> ret0=WIN_OK / err
+op:
 if_arch x86_64
     frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi
@@ -1925,8 +1925,8 @@ elseif_arch aarch64
     ret
 end
 
-// macos_win_close(arg0=MacWindowState*) -> ret0=WIN_OK (idempotent)
-macos_win_close:
+// close(arg0=MacWindowState*) -> ret0=WIN_OK (idempotent)
+close:
 if_arch x86_64
     frame save rbx, r12, r13, r14, align 16
         mov rbx, rdi

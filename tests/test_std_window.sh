@@ -145,7 +145,7 @@ _start:
             // ---- Test 1: WinEventQueue 64-slot FIFO fill, overflow, drain, wrap near UINT32_MAX ----
             addr.near @sv0, rw_evq
             a0 = sv0
-            invoke win.win_evq_init
+            invoke win.evq_init
             if r0 ~= 0 then
                 a0 = 10
                 invoke fail_at
@@ -166,7 +166,7 @@ _start:
                 mem64[stack + frame.ev_in + wabi.InputEvent.time_ms] = sv1
                 a0 = sv0
                 addr_stack @a1, frame.ev_in
-                invoke win.win_evq_push
+                invoke win.evq_push
                 if r0 ~= 1 then
                     a0 = 11
                     invoke fail_at
@@ -177,7 +177,7 @@ _start:
             // 65th push must return 0 and increment drop_count to 1
             a0 = sv0
             addr_stack @a1, frame.ev_in
-            invoke win.win_evq_push
+            invoke win.evq_push
             if r0 ~= 0 then
                 a0 = 12
                 invoke fail_at
@@ -193,7 +193,7 @@ _start:
             while sv1 <=u 64 do
                 a0 = sv0
                 addr_stack @a1, frame.ev_out
-                invoke win.win_evq_pop
+                invoke win.evq_pop
                 if r0 ~= 1 then
                     a0 = 14
                     invoke fail_at
@@ -208,7 +208,7 @@ _start:
             // 65th pop must return 0 (empty)
             a0 = sv0
             addr_stack @a1, frame.ev_out
-            invoke win.win_evq_pop
+            invoke win.evq_pop
             if r0 ~= 0 then
                 a0 = 16
                 invoke fail_at
@@ -223,7 +223,7 @@ _start:
                 mem32[stack + frame.ev_in + wabi.InputEvent.a] = sv1:32
                 a0 = sv0
                 addr_stack @a1, frame.ev_in
-                invoke win.win_evq_push
+                invoke win.evq_push
                 if r0 ~= 1 then
                     a0 = 17
                     invoke fail_at
@@ -234,7 +234,7 @@ _start:
             while sv1 <u 105 do
                 a0 = sv0
                 addr_stack @a1, frame.ev_out
-                invoke win.win_evq_pop
+                invoke win.evq_pop
                 if r0 ~= 1 then
                     a0 = 18
                     invoke fail_at
@@ -261,7 +261,7 @@ _start:
             t0 = 624                                    // exact min = 7*80 + 64 = 624
             mem64[stack + frame.surf + wabi.Surface.byte_len] = t0
             addr_stack @a0, frame.surf
-            invoke win.win_surface_validate
+            invoke win.surface_validate
             if r0 ~= 0 then
                 a0 = 20
                 invoke fail_at
@@ -271,7 +271,7 @@ _start:
             t0 = 623
             mem64[stack + frame.surf + wabi.Surface.byte_len] = t0
             addr_stack @a0, frame.surf
-            invoke win.win_surface_validate
+            invoke win.surface_validate
             if r0 >=s 0 then
                 a0 = 21
                 invoke fail_at
@@ -284,7 +284,7 @@ _start:
             t1 += 2
             mem64[stack + frame.surf + wabi.Surface.pixels] = t1
             addr_stack @a0, frame.surf
-            invoke win.win_surface_validate
+            invoke win.surface_validate
             if r0 >=s 0 then
                 a0 = 22
                 invoke fail_at
@@ -306,7 +306,7 @@ _start:
             a1 = 0
             a2 = 0
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.EDGE_TOP_LEFT then
                 a0 = 30
                 invoke fail_at
@@ -317,7 +317,7 @@ _start:
             a1 = 799
             a2 = 599
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.EDGE_BOTTOM_RIGHT then
                 a0 = 31
                 invoke fail_at
@@ -328,7 +328,7 @@ _start:
             a1 = 400
             a2 = 2
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.EDGE_TOP then
                 a0 = 32
                 invoke fail_at
@@ -339,7 +339,7 @@ _start:
             a1 = 400
             a2 = 20
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.WIN_HIT_CAPTION then
                 a0 = 33
                 invoke fail_at
@@ -350,7 +350,7 @@ _start:
             a1 = 400
             a2 = 100
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.WIN_HIT_CLIENT then
                 a0 = 34
                 invoke fail_at
@@ -361,7 +361,7 @@ _start:
             movi @a1, -1
             a2 = 10
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.WIN_HIT_NONE then
                 a0 = 35
                 invoke fail_at
@@ -370,7 +370,7 @@ _start:
             a1 = 800
             a2 = 10
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.WIN_HIT_NONE then
                 a0 = 36
                 invoke fail_at
@@ -383,7 +383,7 @@ _start:
             a1 = 0
             a2 = 0
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.WIN_HIT_CAPTION then
                 a0 = 37
                 invoke fail_at
@@ -392,7 +392,7 @@ _start:
             a1 = 2
             a2 = 300
             a3 = sv2
-            invoke win.win_csd_hit_test
+            invoke win.csd_hit_test
             if r0 ~= wabi.WIN_HIT_CLIENT then
                 a0 = 38
                 invoke fail_at
@@ -400,27 +400,27 @@ _start:
 
             // ---- Test 4: Closed Window Guards & Idempotent Close ----
             addr_stack @a0, frame.w
-            invoke win.win_state
+            invoke win.state
             if r0 ~= 0 then
                 a0 = 40
                 invoke fail_at
             end
             addr_stack @a0, frame.w
-            invoke win.win_has_blur
+            invoke win.has_blur
             if r0 ~= 0 then
                 a0 = 41
                 invoke fail_at
             end
             addr_stack @a0, frame.w
             addr_stack @a1, frame.ev_out
-            invoke win.win_next_event
+            invoke win.next_event
             movi @t0, wabi.WIN_ECLOSED
             if r0 ~= t0 then
                 a0 = 42
                 invoke fail_at
             end
             addr_stack @a0, frame.w
-            invoke win.win_close
+            invoke win.close
             if r0 ~= 0 then
                 a0 = 43
                 invoke fail_at
@@ -450,7 +450,7 @@ _start:
             addr_stack @a0, frame.w
             addr_stack @a1, frame.cfg
             addr.near @a2, rw_evq
-            invoke win.win_open
+            invoke win.open
             movi @t0, wabi.WIN_ENOMEM
             if r0 ~= t0 then
                 a0 = 44
@@ -463,21 +463,21 @@ _start:
             addr_stack @a0, frame.w
             addr_stack @a1, frame.cfg
             addr.near @a2, rw_evq
-            invoke win.win_open
+            invoke win.open
             movi @t0, wabi.WIN_EUNSUPPORTED
             if r0 ~= t0 then
                 a0 = 45
                 invoke fail_at
             end
 
-            // 5c: WIN_CFG_ALLOW_LEGACY with empty envp -> lwin.win_open receives exact (lw, inp, envp, 640, 480, title)
+            // 5c: WIN_CFG_ALLOW_LEGACY with empty envp -> lwin.open receives exact (lw, inp, envp, 640, 480, title)
             // and records width=640, height=480 before returning -ENOENT -> WIN_EIO (would crash/swap if args scrambled!)
             t0 = wabi.WIN_CFG_ALLOW_LEGACY
             mem32[stack + frame.cfg + wabi.WinConfig.flags] = t0:32
             addr_stack @a0, frame.w
             addr_stack @a1, frame.cfg
             addr.near @a2, rw_evq
-            invoke win.win_open
+            invoke win.open
             movi @t0, wabi.WIN_EIO
             if r0 ~= t0 then
                 a0 = 46

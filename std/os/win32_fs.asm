@@ -186,154 +186,154 @@ contract iat_FindClose
 end
 
 // ---- Public Routine Contracts ----
-contract fs_open
+contract open
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract fs_close
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_read
+contract read
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract fs_write
+contract write
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract fs_write_all
+contract write_all
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 128
     stack_net 0
 end
-contract fs_seek
+contract seek
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract fs_flush
+contract flush
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_file_size
+contract file_size
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract fs_pread
+contract pread
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 160
     stack_net 0
 end
-contract fs_pwrite
+contract pwrite
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 160
     stack_net 0
 end
-contract fs_exists
+contract exists
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_is_dir
+contract is_dir
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_delete
+contract delete
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_rename
+contract rename
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_mkdir
+contract mkdir
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_rmdir
+contract rmdir
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_getcwd
+contract getcwd
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_chdir
+contract chdir
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_get_temp_path
+contract get_temp_path
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_find_first
+contract find_first
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_find_next
+contract find_next
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract fs_find_close
+contract find_close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -348,9 +348,9 @@ region text, align=16
 
 if_arch aarch64
 
-// fs_open(x0=path, w1=access, w2=creation, w3=flags_attr) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
+// open(x0=path, w1=access, w2=creation, w3=flags_attr) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
 align 4
-fs_open:
+open:
     mov w4, w2
     mov w5, w3
     mov w2, w32.FILE_SHARE_READ | w32.FILE_SHARE_WRITE | w32.FILE_SHARE_DELETE
@@ -358,9 +358,9 @@ fs_open:
     mov x6, 0
     tail [iat_CreateFileA] using x8
 
-// fs_close(x0=handle) -> x0=1/0
+// close(x0=handle) -> x0=1/0
 align 4
-fs_close:
+close:
     frame save x29, x30 align 16
         call [iat_CloseHandle] using x8
         cmp w0, 0
@@ -368,9 +368,9 @@ fs_close:
     end
     ret
 
-// fs_read(x0=handle, x1=dst, x2=len) -> x0=bytes_read >= 0 or -1
+// read(x0=handle, x1=dst, x2=len) -> x0=bytes_read >= 0 or -1
 align 4
-fs_read:
+read:
     frame save x29, x30, locals(nread: u32) align 16
         str wzr, [sp, frame.nread]
         add x3, sp, frame.nread
@@ -385,9 +385,9 @@ fs_read:
     end
     ret
 
-// fs_write(x0=handle, x1=src, x2=len) -> x0=bytes_written >= 0 or -1
+// write(x0=handle, x1=src, x2=len) -> x0=bytes_written >= 0 or -1
 align 4
-fs_write:
+write:
     frame save x29, x30, locals(nwr: u32) align 16
         str wzr, [sp, frame.nwr]
         add x3, sp, frame.nwr
@@ -402,9 +402,9 @@ fs_write:
     end
     ret
 
-// fs_write_all(x0=handle, x1=src, x2=len) -> x0=total_written or -1
+// write_all(x0=handle, x1=src, x2=len) -> x0=total_written or -1
 align 4
-fs_write_all:
+write_all:
     frame save x29, x30, x19..x22, locals(nwr: u32) align 16
         mov x19, x0                     // handle
         mov x20, x1                     // cur
@@ -436,9 +436,9 @@ fs_write_all:
     end
     ret
 
-// fs_seek(x0=handle, x1=offset_i64, w2=move_method) -> x0=new_pos or -1
+// seek(x0=handle, x1=offset_i64, w2=move_method) -> x0=new_pos or -1
 align 4
-fs_seek:
+seek:
     frame save x29, x30, locals(new_pos: u64) align 16
         mov w3, w2
         add x2, sp, frame.new_pos
@@ -453,9 +453,9 @@ fs_seek:
     end
     ret
 
-// fs_flush(x0=handle) -> x0=1/0
+// flush(x0=handle) -> x0=1/0
 align 4
-fs_flush:
+flush:
     frame save x29, x30 align 16
         call [iat_FlushFileBuffers] using x8
         cmp w0, 0
@@ -463,9 +463,9 @@ fs_flush:
     end
     ret
 
-// fs_file_size(x0=handle) -> x0=size_i64 or -1
+// file_size(x0=handle) -> x0=size_i64 or -1
 align 4
-fs_file_size:
+file_size:
     frame save x29, x30, locals(sz: u64) align 16
         add x1, sp, frame.sz
         str xzr, [x1]
@@ -479,10 +479,10 @@ fs_file_size:
     end
     ret
 
-// fs_pread(x0=handle, x1=dst, x2=len, x3=offset_u64) -> x0=bytes_read >= 0 or -1
+// pread(x0=handle, x1=dst, x2=len, x3=offset_u64) -> x0=bytes_read >= 0 or -1
 // Uses OVERLAPPED + manual-reset event + GetOverlappedResult (true positioned I/O on FILE_FLAG_OVERLAPPED handles).
 align 4
-fs_pread:
+pread:
     frame save x29, x30, x19..x23, locals(ov: w32.Overlapped, nread: u32) align 16
         mov x19, x0                     // handle
         mov x20, x1                     // dst
@@ -551,9 +551,9 @@ fs_pread:
     end
     ret
 
-// fs_pwrite(x0=handle, x1=src, x2=len, x3=offset_u64) -> x0=bytes_written >= 0 or -1
+// pwrite(x0=handle, x1=src, x2=len, x3=offset_u64) -> x0=bytes_written >= 0 or -1
 align 4
-fs_pwrite:
+pwrite:
     frame save x29, x30, x19..x23, locals(ov: w32.Overlapped, nwr: u32) align 16
         mov x19, x0                     // handle
         mov x20, x1                     // src
@@ -613,9 +613,9 @@ fs_pwrite:
     end
     ret
 
-// fs_exists(x0=path_cstr) -> x0=1/0
+// exists(x0=path_cstr) -> x0=1/0
 align 4
-fs_exists:
+exists:
     frame save x29, x30 align 16
         call [iat_GetFileAttributesA] using x8
         cmn w0, 1                       // compare against INVALID_FILE_ATTRIBUTES (0xFFFFFFFF)
@@ -623,9 +623,9 @@ fs_exists:
     end
     ret
 
-// fs_is_dir(x0=path_cstr) -> x0=1/0
+// is_dir(x0=path_cstr) -> x0=1/0
 align 4
-fs_is_dir:
+is_dir:
     frame save x29, x30 align 16
         call [iat_GetFileAttributesA] using x8
         cmn w0, 1
@@ -639,9 +639,9 @@ fs_is_dir:
     end
     ret
 
-// fs_delete(x0=path_cstr) -> x0=1/0
+// delete(x0=path_cstr) -> x0=1/0
 align 4
-fs_delete:
+delete:
     frame save x29, x30 align 16
         call [iat_DeleteFileA] using x8
         cmp w0, 0
@@ -649,9 +649,9 @@ fs_delete:
     end
     ret
 
-// fs_rename(x0=old_cstr, x1=new_cstr) -> x0=1/0
+// rename(x0=old_cstr, x1=new_cstr) -> x0=1/0
 align 4
-fs_rename:
+rename:
     frame save x29, x30 align 16
         mov w2, w32.MOVEFILE_REPLACE_EXISTING | w32.MOVEFILE_WRITE_THROUGH
         call [iat_MoveFileExA] using x8
@@ -660,9 +660,9 @@ fs_rename:
     end
     ret
 
-// fs_mkdir(x0=path_cstr) -> x0=1/0
+// mkdir(x0=path_cstr) -> x0=1/0
 align 4
-fs_mkdir:
+mkdir:
     frame save x29, x30 align 16
         mov x1, 0
         call [iat_CreateDirectoryA] using x8
@@ -671,9 +671,9 @@ fs_mkdir:
     end
     ret
 
-// fs_rmdir(x0=path_cstr) -> x0=1/0
+// rmdir(x0=path_cstr) -> x0=1/0
 align 4
-fs_rmdir:
+rmdir:
     frame save x29, x30 align 16
         call [iat_RemoveDirectoryA] using x8
         cmp w0, 0
@@ -681,17 +681,17 @@ fs_rmdir:
     end
     ret
 
-// fs_getcwd(x0=buf, x1=cap) -> x0=len > 0 or 0
+// getcwd(x0=buf, x1=cap) -> x0=len > 0 or 0
 align 4
-fs_getcwd:
+getcwd:
     mov x2, x0
     mov w0, w1
     mov x1, x2
     tail [iat_GetCurrentDirectoryA] using x8
 
-// fs_chdir(x0=path_cstr) -> x0=1/0
+// chdir(x0=path_cstr) -> x0=1/0
 align 4
-fs_chdir:
+chdir:
     frame save x29, x30 align 16
         call [iat_SetCurrentDirectoryA] using x8
         cmp w0, 0
@@ -699,22 +699,22 @@ fs_chdir:
     end
     ret
 
-// fs_get_temp_path(x0=buf, x1=cap) -> x0=len > 0 or 0
+// get_temp_path(x0=buf, x1=cap) -> x0=len > 0 or 0
 align 4
-fs_get_temp_path:
+get_temp_path:
     mov x2, x0
     mov w0, w1
     mov x1, x2
     tail [iat_GetTempPathA] using x8
 
-// fs_find_first(x0=pattern_cstr, x1=Win32FindDataA*) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
+// find_first(x0=pattern_cstr, x1=Win32FindDataA*) -> x0=HANDLE or INVALID_HANDLE_VALUE (-1)
 align 4
-fs_find_first:
+find_first:
     tail [iat_FindFirstFileA] using x8
 
-// fs_find_next(x0=find_h, x1=Win32FindDataA*) -> x0=1/0
+// find_next(x0=find_h, x1=Win32FindDataA*) -> x0=1/0
 align 4
-fs_find_next:
+find_next:
     frame save x29, x30 align 16
         call [iat_FindNextFileA] using x8
         cmp w0, 0
@@ -722,9 +722,9 @@ fs_find_next:
     end
     ret
 
-// fs_find_close(x0=find_h) -> x0=1/0
+// find_close(x0=find_h) -> x0=1/0
 align 4
-fs_find_close:
+find_close:
     frame save x29, x30 align 16
         call [iat_FindClose] using x8
         cmp w0, 0
@@ -734,9 +734,9 @@ fs_find_close:
 
 elseif_arch x86_64
 
-// fs_open(rcx=path, edx=access, r8d=creation, r9d=flags_attr) -> rax=HANDLE or -1
+// open(rcx=path, edx=access, r8d=creation, r9d=flags_attr) -> rax=HANDLE or -1
 align 16
-fs_open:
+open:
     frame outargs 64 align 16
         mov [rsp + 32], r8d             // dwCreationDisposition
         mov [rsp + 40], r9d             // dwFlagsAndAttributes
@@ -747,9 +747,9 @@ fs_open:
     end
     ret
 
-// fs_close(rcx=handle) -> rax=1/0
+// close(rcx=handle) -> rax=1/0
 align 16
-fs_close:
+close:
     frame outargs 32 align 16
         call [iat_CloseHandle] // advise:contract iat_CloseHandle
         test eax, eax
@@ -758,9 +758,9 @@ fs_close:
     end
     ret
 
-// fs_read(rcx=handle, rdx=dst, r8=len) -> rax=bytes_read >= 0 or -1
+// read(rcx=handle, rdx=dst, r8=len) -> rax=bytes_read >= 0 or -1
 align 16
-fs_read:
+read:
     frame outargs 48, locals(nread: u32) align 16
         mov dword [rsp + frame.nread], 0
         lea r9, [rsp + frame.nread]
@@ -776,9 +776,9 @@ fs_read:
     end
     ret
 
-// fs_write(rcx=handle, rdx=src, r8=len) -> rax=bytes_written >= 0 or -1
+// write(rcx=handle, rdx=src, r8=len) -> rax=bytes_written >= 0 or -1
 align 16
-fs_write:
+write:
     frame outargs 48, locals(nwr: u32) align 16
         mov dword [rsp + frame.nwr], 0
         lea r9, [rsp + frame.nwr]
@@ -794,9 +794,9 @@ fs_write:
     end
     ret
 
-// fs_write_all(rcx=handle, rdx=src, r8=len) -> rax=total_written or -1
+// write_all(rcx=handle, rdx=src, r8=len) -> rax=total_written or -1
 align 16
-fs_write_all:
+write_all:
     frame save rbx, r12, r13, r14, outargs 48, locals(nwr: u32) align 16
         mov rbx, rcx
         mov r12, rdx
@@ -831,9 +831,9 @@ fs_write_all:
     end
     ret
 
-// fs_seek(rcx=handle, rdx=offset_i64, r8d=move_method) -> rax=new_pos or -1
+// seek(rcx=handle, rdx=offset_i64, r8d=move_method) -> rax=new_pos or -1
 align 16
-fs_seek:
+seek:
     frame outargs 32, locals(new_pos: u64) align 16
         mov qword [rsp + frame.new_pos], 0
         mov r9d, r8d
@@ -849,9 +849,9 @@ fs_seek:
     end
     ret
 
-// fs_flush(rcx=handle) -> rax=1/0
+// flush(rcx=handle) -> rax=1/0
 align 16
-fs_flush:
+flush:
     frame outargs 32 align 16
         call [iat_FlushFileBuffers] // advise:contract iat_FlushFileBuffers
         test eax, eax
@@ -860,9 +860,9 @@ fs_flush:
     end
     ret
 
-// fs_file_size(rcx=handle) -> rax=size_i64 or -1
+// file_size(rcx=handle) -> rax=size_i64 or -1
 align 16
-fs_file_size:
+file_size:
     frame outargs 32, locals(sz: u64) align 16
         mov qword [rsp + frame.sz], 0
         lea rdx, [rsp + frame.sz]
@@ -877,9 +877,9 @@ fs_file_size:
     end
     ret
 
-// fs_pread(rcx=handle, rdx=dst, r8=len, r9=offset_u64) -> rax=bytes_read >= 0 or -1
+// pread(rcx=handle, rdx=dst, r8=len, r9=offset_u64) -> rax=bytes_read >= 0 or -1
 align 16
-fs_pread:
+pread:
     frame save rbx, rdi, rsi, r12, r13, outargs 48, locals(ov: w32.Overlapped, nread: u32) align 16
         mov rbx, rcx                    // handle
         mov rdi, rdx                    // dst
@@ -953,9 +953,9 @@ fs_pread:
     end
     ret
 
-// fs_pwrite(rcx=handle, rdx=src, r8=len, r9=offset_u64) -> rax=bytes_written >= 0 or -1
+// pwrite(rcx=handle, rdx=src, r8=len, r9=offset_u64) -> rax=bytes_written >= 0 or -1
 align 16
-fs_pwrite:
+pwrite:
     frame save rbx, rdi, rsi, r12, r13, outargs 48, locals(ov: w32.Overlapped, nwr: u32) align 16
         mov rbx, rcx
         mov rdi, rdx
@@ -1021,9 +1021,9 @@ fs_pwrite:
     end
     ret
 
-// fs_exists(rcx=path_cstr) -> rax=1/0
+// exists(rcx=path_cstr) -> rax=1/0
 align 16
-fs_exists:
+exists:
     frame outargs 32 align 16
         call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
         cmp eax, -1
@@ -1032,9 +1032,9 @@ fs_exists:
     end
     ret
 
-// fs_is_dir(rcx=path_cstr) -> rax=1/0
+// is_dir(rcx=path_cstr) -> rax=1/0
 align 16
-fs_is_dir:
+is_dir:
     frame outargs 32 align 16
         call [iat_GetFileAttributesA] // advise:contract iat_GetFileAttributesA
         cmp eax, -1
@@ -1049,9 +1049,9 @@ fs_is_dir:
     end
     ret
 
-// fs_delete(rcx=path_cstr) -> rax=1/0
+// delete(rcx=path_cstr) -> rax=1/0
 align 16
-fs_delete:
+delete:
     frame outargs 32 align 16
         call [iat_DeleteFileA] // advise:contract iat_DeleteFileA
         test eax, eax
@@ -1060,9 +1060,9 @@ fs_delete:
     end
     ret
 
-// fs_rename(rcx=old_cstr, rdx=new_cstr) -> rax=1/0
+// rename(rcx=old_cstr, rdx=new_cstr) -> rax=1/0
 align 16
-fs_rename:
+rename:
     frame outargs 32 align 16
         mov r8d, w32.MOVEFILE_REPLACE_EXISTING | w32.MOVEFILE_WRITE_THROUGH
         call [iat_MoveFileExA] // advise:contract iat_MoveFileExA
@@ -1072,9 +1072,9 @@ fs_rename:
     end
     ret
 
-// fs_mkdir(rcx=path_cstr) -> rax=1/0
+// mkdir(rcx=path_cstr) -> rax=1/0
 align 16
-fs_mkdir:
+mkdir:
     frame outargs 32 align 16
         xor edx, edx
         call [iat_CreateDirectoryA] // advise:contract iat_CreateDirectoryA
@@ -1084,9 +1084,9 @@ fs_mkdir:
     end
     ret
 
-// fs_rmdir(rcx=path_cstr) -> rax=1/0
+// rmdir(rcx=path_cstr) -> rax=1/0
 align 16
-fs_rmdir:
+rmdir:
     frame outargs 32 align 16
         call [iat_RemoveDirectoryA] // advise:contract iat_RemoveDirectoryA
         test eax, eax
@@ -1095,9 +1095,9 @@ fs_rmdir:
     end
     ret
 
-// fs_getcwd(rcx=buf, rdx=cap) -> rax=len > 0 or 0
+// getcwd(rcx=buf, rdx=cap) -> rax=len > 0 or 0
 align 16
-fs_getcwd:
+getcwd:
     frame outargs 32 align 16
         mov r8, rcx
         mov ecx, edx
@@ -1106,9 +1106,9 @@ fs_getcwd:
     end
     ret
 
-// fs_chdir(rcx=path_cstr) -> rax=1/0
+// chdir(rcx=path_cstr) -> rax=1/0
 align 16
-fs_chdir:
+chdir:
     frame outargs 32 align 16
         call [iat_SetCurrentDirectoryA] // advise:contract iat_SetCurrentDirectoryA
         test eax, eax
@@ -1117,9 +1117,9 @@ fs_chdir:
     end
     ret
 
-// fs_get_temp_path(rcx=buf, rdx=cap) -> rax=len > 0 or 0
+// get_temp_path(rcx=buf, rdx=cap) -> rax=len > 0 or 0
 align 16
-fs_get_temp_path:
+get_temp_path:
     frame outargs 32 align 16
         mov r8, rcx
         mov ecx, edx
@@ -1128,17 +1128,17 @@ fs_get_temp_path:
     end
     ret
 
-// fs_find_first(rcx=pattern_cstr, rdx=Win32FindDataA*) -> rax=HANDLE or -1
+// find_first(rcx=pattern_cstr, rdx=Win32FindDataA*) -> rax=HANDLE or -1
 align 16
-fs_find_first:
+find_first:
     frame outargs 32 align 16
         call [iat_FindFirstFileA] // advise:contract iat_FindFirstFileA
     end
     ret
 
-// fs_find_next(rcx=find_h, rdx=Win32FindDataA*) -> rax=1/0
+// find_next(rcx=find_h, rdx=Win32FindDataA*) -> rax=1/0
 align 16
-fs_find_next:
+find_next:
     frame outargs 32 align 16
         call [iat_FindNextFileA] // advise:contract iat_FindNextFileA
         test eax, eax
@@ -1147,9 +1147,9 @@ fs_find_next:
     end
     ret
 
-// fs_find_close(rcx=find_h) -> rax=1/0
+// find_close(rcx=find_h) -> rax=1/0
 align 16
-fs_find_close:
+find_close:
     frame outargs 32 align 16
         call [iat_FindClose] // advise:contract iat_FindClose
         test eax, eax

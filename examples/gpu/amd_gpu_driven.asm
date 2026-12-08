@@ -1787,7 +1787,7 @@ rebuild_all_slots:
         test esi, esi
         jz .mk_wl
         lea rdi, [rel g_win]
-        call lwin.win_destroy_buffer
+        call lwin.destroy_buffer
         lea r10, [rel g_wl_buf_id]
         mov dword [r10 + rbx * 4], 0
     .mk_wl:
@@ -1799,7 +1799,7 @@ rebuild_all_slots:
         mov r8d, r14d
         shl r8d, 2
         mov r9d, drm.DRM_FORMAT_XRGB8888
-        call lwin.win_create_dmabuf_buffer
+        call lwin.create_dmabuf_buffer
         test eax, eax
         jz .fail
         lea r10, [rel g_wl_buf_id]
@@ -1928,12 +1928,12 @@ _start:
     mov rdx, [rel g_envp]
     mov r8d, INIT_H
     lea r9, [rel s_title]
-    call lwin.win_open_backend
+    call lwin.open_backend
     test rax, rax
     jnz .fail_win
 
     lea rdi, [rel g_win]
-    call lwin.win_has_dmabuf
+    call lwin.has_dmabuf
     mov [rel g_use_dmabuf], eax
 
     // 2. Open AMD RDNA 2 GPU
@@ -2319,7 +2319,7 @@ _start:
 .main_loop:
     lea rdi, [rel g_win]
     xor esi, esi
-    call lwin.win_poll
+    call lwin.poll
     test rax, rax
     jnz .cleanup
 
@@ -2328,7 +2328,7 @@ _start:
     lea rsi, [rel g_inp]
     mov edx, MAX_W
     mov ecx, MAX_H
-    call lwin.win_check_resize
+    call lwin.check_resize
     test rax, rax
     js .cleanup
     jz .chk_chrome
@@ -2365,7 +2365,7 @@ _start:
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
     mov edx, CHROME_H
-    call lwin.win_handle_chrome
+    call lwin.handle_chrome
     cmp eax, 1
     je .cleanup
     cmp eax, 2
@@ -2375,7 +2375,7 @@ _start:
 .chk_keys:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_Q
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .cleanup
 
@@ -2384,7 +2384,7 @@ _start:
     // 1..4 -> 1024 / 4096 / 8192 / 16384 GPU scene objects!
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_1
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k2
     mov dword [rel g_num_objects], 1024
@@ -2392,7 +2392,7 @@ _start:
 .chk_k2:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_2
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k3
     mov dword [rel g_num_objects], 4096
@@ -2400,7 +2400,7 @@ _start:
 .chk_k3:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_3
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k4
     mov dword [rel g_num_objects], 8192
@@ -2408,7 +2408,7 @@ _start:
 .chk_k4:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_4
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_kf
     mov dword [rel g_num_objects], 16384
@@ -2418,7 +2418,7 @@ _start:
     // F (evdev 33): toggle GPU 6-plane frustum culling ON/OFF!
     lea rdi, [rel g_inp]
     mov esi, 33
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_kv
     xor dword [rel g_cull_en], 1
@@ -2428,7 +2428,7 @@ _start:
     // V: toggle Top-Down Frustum Radar split-pane ON/OFF!
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_V
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_sp
     xor dword [rel g_radar_on], 1
@@ -2437,7 +2437,7 @@ _start:
 .chk_sp:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_SPACE
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_r
     xor dword [rel g_paused], 1
@@ -2445,7 +2445,7 @@ _start:
 .chk_r:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_R
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .apply_reb
     mov dword [rel g_yaw], 0
@@ -2494,12 +2494,12 @@ _start:
     mulss xmm6, [rel f_key_rot]
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_A
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .rot_l
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_LEFT
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_rk
 .rot_l:
@@ -2509,12 +2509,12 @@ _start:
 .chk_rk:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_D
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .rot_r
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_RIGHT
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_z
 .rot_r:
@@ -2527,12 +2527,12 @@ _start:
     mulss xmm6, [rel f_zoom_rate]
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_W
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .z_in
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_UP
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_zo
 .z_in:
@@ -2546,12 +2546,12 @@ _start:
 .chk_zo:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_S
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .z_out
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_DOWN
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_mouse
 .z_out:
@@ -2801,7 +2801,7 @@ _start:
     lea rdi, [rel g_win]
     lea r10, [rel g_wl_buf_id]
     mov esi, [r10 + r12 * 4]
-    call lwin.win_present_buffer
+    call lwin.present_buffer
     jmp .next_slot
 
 .pres_fb:
@@ -2816,7 +2816,7 @@ _start:
     mov dword [r10 + r12 * 4], 0
 
     lea rdi, [rel g_win]
-    call lwin.win_backbuf_ptr
+    call lwin.backbuf_ptr
     test rax, rax
     jz .next_slot
     mov rdi, rax
@@ -2846,7 +2846,7 @@ _start:
     sub r10d, 1
     jnz .fb_row
     lea rdi, [rel g_win]
-    call lwin.win_commit_backbuf
+    call lwin.commit_backbuf
 
 .next_slot:
     mov eax, r12d
@@ -2886,7 +2886,7 @@ _start:
     test esi, esi
     jz .fin_fd
     lea rdi, [rel g_win]
-    call lwin.win_destroy_buffer
+    call lwin.destroy_buffer
 .fin_fd:
     lea r10, [rel g_dmabuf_fd]
     mov edi, [r10 + rbx * 4]
@@ -2909,13 +2909,13 @@ _start:
     lea rdi, [rel g_dev]
     call amdgpu.close
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     xor edi, edi
     jmp linux.exit
 
 .fail_gpu:
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
 .fail_win:
     mov edi, 1
     jmp linux.exit

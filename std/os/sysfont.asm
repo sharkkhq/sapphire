@@ -1211,12 +1211,12 @@ _sf_w_read_file_meta:
         movi x1, w32.GENERIC_READ
         mov x2, w32.OPEN_EXISTING
         movi x3, w32.FILE_ATTRIBUTE_NORMAL
-        bl wfs.fs_open
+        bl wfs.open
         cmn x0, 1
         b.eq .wrfm_fail_noh
         mov x20, x0                     // handle
 
-        bl wfs.fs_file_size
+        bl wfs.file_size
         cmp x0, 12
         b.lt .wrfm_close_fail
         mov x21, x0                     // fsz
@@ -1227,7 +1227,7 @@ _sf_w_read_file_meta:
         cmp x21, x2
         csel x2, x21, x2, lo
         mov x3, 0
-        bl wfs.fs_pread
+        bl wfs.pread
         cmp x0, 12
         b.lt .wrfm_close_fail
         mov x22, x0                     // nread
@@ -1278,7 +1278,7 @@ _sf_w_read_file_meta:
         add x1, sp, frame.buf
         movi x2, 2048
         mov x3, x9
-        bl wfs.fs_pread
+        bl wfs.pread
         cmp x0, 12
         b.lt .wrfm_close_fail
         mov x22, x0
@@ -1382,7 +1382,7 @@ _sf_w_read_file_meta:
         add x1, sp, frame.buf
         mov x2, 16
         ldr x3, [sp, frame.po]
-        bl wfs.fs_pread
+        bl wfs.pread
         cmp x0, 16
         b.lt .wrfm_os2
         mov x1, x0
@@ -1397,7 +1397,7 @@ _sf_w_read_file_meta:
         add x1, sp, frame.buf
         mov x2, 64
         ldr x3, [sp, frame.oo]
-        bl wfs.fs_pread
+        bl wfs.pread
         cmp x0, 64
         b.lt .wrfm_name
         mov x1, x0
@@ -1414,7 +1414,7 @@ _sf_w_read_file_meta:
         mov x0, x20
         add x1, sp, frame.buf
         ldr x3, [sp, frame.no]
-        bl wfs.fs_pread
+        bl wfs.pread
         cmp x0, 6
         b.lt .wrfm_ok
         mov x1, x0
@@ -1423,12 +1423,12 @@ _sf_w_read_file_meta:
         bl _sf_w_parse_name
     .wrfm_ok:
         mov x0, x20
-        bl wfs.fs_close
+        bl wfs.close
         mov x0, 1
         b .wrfm_ret
     .wrfm_close_fail:
         mov x0, x20
-        bl wfs.fs_close
+        bl wfs.close
     .wrfm_fail_noh:
         mov x0, 0
     .wrfm_ret:
@@ -1465,7 +1465,7 @@ _sf_w_scan_dir_enum:
 
         add x0, sp, frame.path_buf
         add x1, sp, frame.fdata
-        bl wfs.fs_find_first
+        bl wfs.find_first
         cmn x0, 1
         b.eq .wsde_ret
         str x0, [sp, frame.hfind]
@@ -1646,11 +1646,11 @@ _sf_w_scan_dir_enum:
     .wsde_next:
         ldr x0, [sp, frame.hfind]
         add x1, sp, frame.fdata
-        bl wfs.fs_find_next
+        bl wfs.find_next
         cbnz x0, .wsde_lp
 
         ldr x0, [sp, frame.hfind]
-        bl wfs.fs_find_close
+        bl wfs.find_close
     .wsde_ret:
     end
     ret
@@ -1729,7 +1729,7 @@ _sf_w_scan_dir_resolve:
 
         add x0, sp, frame.path_buf
         add x1, sp, frame.fdata
-        bl wfs.fs_find_first
+        bl wfs.find_first
         cmn x0, 1
         b.eq .wsdr_ret
         str x0, [sp, frame.hfind]
@@ -1791,11 +1791,11 @@ _sf_w_scan_dir_resolve:
     .wsdr_next:
         ldr x0, [sp, frame.hfind]
         add x1, sp, frame.fdata
-        bl wfs.fs_find_next
+        bl wfs.find_next
         cbnz x0, .wsdr_lp
 
         ldr x0, [sp, frame.hfind]
-        bl wfs.fs_find_close
+        bl wfs.find_close
     .wsdr_ret:
         mov x0, x23
     end
@@ -2763,13 +2763,13 @@ _sf_w_read_file_meta:
         mov edx, w32.GENERIC_READ
         mov r8d, w32.OPEN_EXISTING
         mov r9d, w32.FILE_ATTRIBUTE_NORMAL
-        call wfs.fs_open
+        call wfs.open
         cmp rax, -1
         je .wrfm_x_fail_noh
         mov r13, rax                    // handle
 
         mov rcx, r13
-        call wfs.fs_file_size
+        call wfs.file_size
         cmp rax, 12
         jl .wrfm_x_cfail
         mov r14, rax                    // fsz
@@ -2780,7 +2780,7 @@ _sf_w_read_file_meta:
         cmp r14, r8
         cmovb r8, r14
         xor r9d, r9d
-        call wfs.fs_pread
+        call wfs.pread
         cmp rax, 12
         jl .wrfm_x_cfail
         mov r15, rax                    // nread
@@ -2808,7 +2808,7 @@ _sf_w_read_file_meta:
         lea rdx, [rsp + frame.buf]
         mov r8d, 2048
         mov r9, rbx
-        call wfs.fs_pread
+        call wfs.pread
         cmp rax, 12
         jl .wrfm_x_cfail
         mov r15, rax
@@ -2879,7 +2879,7 @@ _sf_w_read_file_meta:
         lea rdx, [rsp + frame.buf]
         mov r8d, 16
         mov r9, [rsp + frame.po]
-        call wfs.fs_pread
+        call wfs.pread
         cmp rax, 16
         jl .wrfm_x_os2
         lea rcx, [rsp + frame.buf]
@@ -2893,7 +2893,7 @@ _sf_w_read_file_meta:
         lea rdx, [rsp + frame.buf]
         mov r8d, 64
         mov r9, [rsp + frame.oo]
-        call wfs.fs_pread
+        call wfs.pread
         cmp rax, 64
         jl .wrfm_x_nm
         lea rcx, [rsp + frame.buf]
@@ -2910,7 +2910,7 @@ _sf_w_read_file_meta:
         mov rcx, r13
         lea rdx, [rsp + frame.buf]
         mov r9, [rsp + frame.no]
-        call wfs.fs_pread
+        call wfs.pread
         cmp rax, 6
         jl .wrfm_x_ok
         lea rcx, [rsp + frame.buf]
@@ -2919,12 +2919,12 @@ _sf_w_read_file_meta:
         call _sf_w_parse_name
     .wrfm_x_ok:
         mov rcx, r13
-        call wfs.fs_close
+        call wfs.close
         mov eax, 1
         jmp .wrfm_x_ret
     .wrfm_x_cfail:
         mov rcx, r13
-        call wfs.fs_close
+        call wfs.close
     .wrfm_x_fail_noh:
         xor eax, eax
     .wrfm_x_ret:
@@ -2956,7 +2956,7 @@ _sf_w_scan_dir_enum:
 
         lea rcx, [rsp + frame.path_buf]
         lea rdx, [rsp + frame.fdata]
-        call wfs.fs_find_first
+        call wfs.find_first
         cmp rax, -1
         je .wsde_x_ret
         mov [rsp + frame.hfind], rax
@@ -3132,12 +3132,12 @@ _sf_w_scan_dir_enum:
     .wsde_x_next:
         mov rcx, [rsp + frame.hfind]
         lea rdx, [rsp + frame.fdata]
-        call wfs.fs_find_next
+        call wfs.find_next
         test rax, rax
         jnz .wsde_x_lp
 
         mov rcx, [rsp + frame.hfind]
-        call wfs.fs_find_close
+        call wfs.find_close
     .wsde_x_ret:
     end
     ret
@@ -3215,7 +3215,7 @@ _sf_w_scan_dir_resolve:
 
         lea rcx, [rsp + frame.path_buf]
         lea rdx, [rsp + frame.fdata]
-        call wfs.fs_find_first
+        call wfs.find_first
         cmp rax, -1
         je .wsdr_x_ret
         mov [rsp + frame.hfind], rax
@@ -3274,12 +3274,12 @@ _sf_w_scan_dir_resolve:
     .wsdr_x_next:
         mov rcx, [rsp + frame.hfind]
         lea rdx, [rsp + frame.fdata]
-        call wfs.fs_find_next
+        call wfs.find_next
         test rax, rax
         jnz .wsdr_x_lp
 
         mov rcx, [rsp + frame.hfind]
-        call wfs.fs_find_close
+        call wfs.find_close
     .wsdr_x_ret:
         mov eax, esi
     end

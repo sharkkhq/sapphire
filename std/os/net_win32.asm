@@ -192,126 +192,126 @@ contract iat_freeaddrinfo
 end
 
 // ---- Public Routine Contracts ----
-contract net_init
+contract init
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 480
     stack_net 0
 end
-contract net_cleanup
+contract cleanup
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_last_error
+contract last_error
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_tcp_listen
+contract tcp_listen
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 144
     stack_net 0
 end
-contract net_tcp_accept
+contract tcp_accept
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 128
     stack_net 0
 end
-contract net_tcp_connect
+contract tcp_connect
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 144
     stack_net 0
 end
-contract net_sock_port
+contract local_port
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 96
     stack_net 0
 end
-contract net_send_all
+contract send_all
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 96
     stack_net 0
 end
-contract net_recv_some
+contract recv_some
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_udp_socket
+contract udp_socket
     inputs    none
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_udp_bind
+contract udp_bind
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 96
     stack_net 0
 end
-contract net_udp_sendto
+contract udp_sendto
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract net_udp_recvfrom
+contract udp_recvfrom
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 96
     stack_net 0
 end
-contract net_poll
+contract poll
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_set_nonblock
+contract set_nonblock
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 80
     stack_net 0
 end
-contract net_shutdown
+contract shutdown
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_close
+contract close
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract net_resolve_ipv4
+contract resolve_ipv4
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -326,9 +326,9 @@ region text, align=16
 
 if_arch aarch64
 
-// net_init() -> x0=0 on success, WSA error code on failure
+// init() -> x0=0 on success, WSA error code on failure
 align 4
-net_init:
+init:
     frame save x29, x30, locals(wsa: w32.WsaData) align 16
         mov w0, w32.WINSOCK_VERSION_2_2
         add x1, sp, frame.wsa
@@ -338,7 +338,7 @@ net_init:
     ret
 
 align 4
-net_cleanup:
+cleanup:
     frame save x29, x30 align 16
         call [iat_WSACleanup] using x8
         sxtw x0, w0
@@ -346,16 +346,16 @@ net_cleanup:
     ret
 
 align 4
-net_last_error:
+last_error:
     frame save x29, x30 align 16
         call [iat_WSAGetLastError] using x8
         sxtw x0, w0
     end
     ret
 
-// net_tcp_listen(w0=ipv4_net_u32, w1=port_host_u16, w2=backlog) -> x0=SOCKET or -1
+// tcp_listen(w0=ipv4_net_u32, w1=port_host_u16, w2=backlog) -> x0=SOCKET or -1
 align 4
-net_tcp_listen:
+tcp_listen:
     frame save x29, x30, x19..x22, locals(sa: w32.SockAddrIn, one: u32) align 16
         mov w19, w0
         mov w20, w1
@@ -407,9 +407,9 @@ net_tcp_listen:
     end
     ret
 
-// net_tcp_accept(x0=listen_sock, w1=nonblock_bool) -> x0=client SOCKET or -1
+// tcp_accept(x0=listen_sock, w1=nonblock_bool) -> x0=client SOCKET or -1
 align 4
-net_tcp_accept:
+tcp_accept:
     frame save x29, x30, x19, x20, locals(one: u32) align 16
         mov w19, w1
         mov x1, 0
@@ -444,9 +444,9 @@ net_tcp_accept:
     end
     ret
 
-// net_tcp_connect(w0=ipv4_net_u32, w1=port_host_u16) -> x0=SOCKET or -1
+// tcp_connect(w0=ipv4_net_u32, w1=port_host_u16) -> x0=SOCKET or -1
 align 4
-net_tcp_connect:
+tcp_connect:
     frame save x29, x30, x19..x21, locals(sa: w32.SockAddrIn, one: u32) align 16
         mov w19, w0
         mov w20, w1
@@ -491,9 +491,9 @@ net_tcp_connect:
     end
     ret
 
-// net_sock_port(x0=sock) -> x0=host-order port u16 or -1
+// local_port(x0=sock) -> x0=host-order port u16 or -1
 align 4
-net_sock_port:
+local_port:
     frame save x29, x30, locals(sa: w32.SockAddrIn, slen: u32) align 16
         mov w9, w32.SockAddrIn.SIZE
         str w9, [sp, frame.slen]
@@ -511,9 +511,9 @@ net_sock_port:
     end
     ret
 
-// net_send_all(x0=sock, x1=buf, x2=len) -> x0=total_sent or -1
+// send_all(x0=sock, x1=buf, x2=len) -> x0=total_sent or -1
 align 4
-net_send_all:
+send_all:
     frame save x29, x30, x19..x22 align 16
         mov x19, x0
         mov x20, x1
@@ -543,9 +543,9 @@ net_send_all:
     end
     ret
 
-// net_recv_some(x0=sock, x1=buf, x2=len) -> x0=bytes_read, 0=EOF, -1=error
+// recv_some(x0=sock, x1=buf, x2=len) -> x0=bytes_read, 0=EOF, -1=error
 align 4
-net_recv_some:
+recv_some:
     frame save x29, x30 align 16
         mov w3, 0
         call [iat_recv] using x8
@@ -553,17 +553,17 @@ net_recv_some:
     end
     ret
 
-// net_udp_socket() -> x0=SOCKET or -1
+// udp_socket() -> x0=SOCKET or -1
 align 4
-net_udp_socket:
+udp_socket:
     mov w0, w32.AF_INET
     mov w1, w32.SOCK_DGRAM
     mov w2, w32.IPPROTO_UDP
     tail [iat_socket] using x8
 
-// net_udp_bind(x0=sock, w1=ipv4_net_u32, w2=port_host_u16) -> x0=0 or -1
+// udp_bind(x0=sock, w1=ipv4_net_u32, w2=port_host_u16) -> x0=0 or -1
 align 4
-net_udp_bind:
+udp_bind:
     frame save x29, x30, locals(sa: w32.SockAddrIn) align 16
         str xzr, [sp, frame.sa + 0]
         str xzr, [sp, frame.sa + 8]
@@ -579,9 +579,9 @@ net_udp_bind:
     end
     ret
 
-// net_udp_sendto(x0=sock, x1=buf, w2=len, x3=SockAddrIn*) -> x0=bytes_sent or -1
+// udp_sendto(x0=sock, x1=buf, w2=len, x3=SockAddrIn*) -> x0=bytes_sent or -1
 align 4
-net_udp_sendto:
+udp_sendto:
     frame save x29, x30 align 16
         mov x4, x3
         mov w3, 0
@@ -591,9 +591,9 @@ net_udp_sendto:
     end
     ret
 
-// net_udp_recvfrom(x0=sock, x1=buf, w2=len, x3=SockAddrIn*_or_0) -> x0=bytes_read or -1
+// udp_recvfrom(x0=sock, x1=buf, w2=len, x3=SockAddrIn*_or_0) -> x0=bytes_read or -1
 align 4
-net_udp_recvfrom:
+udp_recvfrom:
     frame save x29, x30, locals(slen: u32) align 16
         mov x4, x3
         mov w3, 0
@@ -610,18 +610,18 @@ net_udp_recvfrom:
     end
     ret
 
-// net_poll(x0=WsaPollFd*, w1=nfds, w2=timeout_ms) -> x0=ready_cnt or -1
+// poll(x0=WsaPollFd*, w1=nfds, w2=timeout_ms) -> x0=ready_cnt or -1
 align 4
-net_poll:
+poll:
     frame save x29, x30 align 16
         call [iat_WSAPoll] using x8
         sxtw x0, w0
     end
     ret
 
-// net_set_nonblock(x0=sock, w1=enabled_bool) -> x0=0 or -1
+// set_nonblock(x0=sock, w1=enabled_bool) -> x0=0 or -1
 align 4
-net_set_nonblock:
+set_nonblock:
     frame save x29, x30, locals(mode: u32) align 16
         cmp w1, 0
         cset w9, ne
@@ -634,7 +634,7 @@ net_set_nonblock:
     ret
 
 align 4
-net_shutdown:
+shutdown:
     frame save x29, x30 align 16
         call [iat_shutdown] using x8
         sxtw x0, w0
@@ -642,16 +642,16 @@ net_shutdown:
     ret
 
 align 4
-net_close:
+close:
     frame save x29, x30 align 16
         call [iat_closesocket] using x8
         sxtw x0, w0
     end
     ret
 
-// net_resolve_ipv4(x0=host_cstr) -> x0=net-order u32 IPv4 (>= 0) or -1
+// resolve_ipv4(x0=host_cstr) -> x0=net-order u32 IPv4 (>= 0) or -1
 align 4
-net_resolve_ipv4:
+resolve_ipv4:
     frame save x29, x30, x19, locals(hints: AddrInfoA, res: u64) align 16
         // Zero 48-byte AddrInfoA (6 qwords)
         add x9, sp, frame.hints
@@ -690,9 +690,9 @@ net_resolve_ipv4:
 
 elseif_arch x86_64
 
-// net_init() -> rax=0 on success, WSA error code on failure
+// init() -> rax=0 on success, WSA error code on failure
 align 16
-net_init:
+init:
     frame outargs 32, locals(wsa: w32.WsaData) align 16
         mov ecx, w32.WINSOCK_VERSION_2_2
         lea rdx, [rsp + frame.wsa]
@@ -702,7 +702,7 @@ net_init:
     ret
 
 align 16
-net_cleanup:
+cleanup:
     frame outargs 32 align 16
         call [iat_WSACleanup] // advise:contract iat_WSACleanup
         movsxd rax, eax
@@ -710,16 +710,16 @@ net_cleanup:
     ret
 
 align 16
-net_last_error:
+last_error:
     frame outargs 32 align 16
         call [iat_WSAGetLastError] // advise:contract iat_WSAGetLastError
         movsxd rax, eax
     end
     ret
 
-// net_tcp_listen(ecx=ipv4_net_u32, edx=port_host_u16, r8d=backlog) -> rax=SOCKET or -1
+// tcp_listen(ecx=ipv4_net_u32, edx=port_host_u16, r8d=backlog) -> rax=SOCKET or -1
 align 16
-net_tcp_listen:
+tcp_listen:
     frame save rbx, r12, r13, r14, outargs 48, locals(sa: w32.SockAddrIn, one: u32) align 16
         mov r12d, ecx
         mov r13d, edx
@@ -773,9 +773,9 @@ net_tcp_listen:
     end
     ret
 
-// net_tcp_accept(rcx=listen_sock, edx=nonblock_bool) -> rax=client SOCKET or -1
+// tcp_accept(rcx=listen_sock, edx=nonblock_bool) -> rax=client SOCKET or -1
 align 16
-net_tcp_accept:
+tcp_accept:
     frame save rbx, r12, outargs 48, locals(one: u32) align 16
         mov r12d, edx
         xor edx, edx
@@ -811,9 +811,9 @@ net_tcp_accept:
     end
     ret
 
-// net_tcp_connect(ecx=ipv4_net_u32, edx=port_host_u16) -> rax=SOCKET or -1
+// tcp_connect(ecx=ipv4_net_u32, edx=port_host_u16) -> rax=SOCKET or -1
 align 16
-net_tcp_connect:
+tcp_connect:
     frame save rbx, r12, r13, outargs 48, locals(sa: w32.SockAddrIn, one: u32) align 16
         mov r12d, ecx
         mov r13d, edx
@@ -859,9 +859,9 @@ net_tcp_connect:
     end
     ret
 
-// net_sock_port(rcx=sock) -> rax=host-order port u16 or -1
+// local_port(rcx=sock) -> rax=host-order port u16 or -1
 align 16
-net_sock_port:
+local_port:
     frame outargs 32, locals(sa: w32.SockAddrIn, slen: u32) align 16
         mov dword [rsp + frame.slen], w32.SockAddrIn.SIZE
         lea rdx, [rsp + frame.sa]
@@ -879,9 +879,9 @@ net_sock_port:
     end
     ret
 
-// net_send_all(rcx=sock, rdx=buf, r8=len) -> rax=total_sent or -1
+// send_all(rcx=sock, rdx=buf, r8=len) -> rax=total_sent or -1
 align 16
-net_send_all:
+send_all:
     frame save rbx, r12, r13, r14, outargs 32 align 16
         mov rbx, rcx
         mov r12, rdx
@@ -912,9 +912,9 @@ net_send_all:
     end
     ret
 
-// net_recv_some(rcx=sock, rdx=buf, r8=len) -> rax=bytes_read, 0=EOF, -1=error
+// recv_some(rcx=sock, rdx=buf, r8=len) -> rax=bytes_read, 0=EOF, -1=error
 align 16
-net_recv_some:
+recv_some:
     frame outargs 32 align 16
         xor r9d, r9d
         call [iat_recv] // advise:contract iat_recv
@@ -922,9 +922,9 @@ net_recv_some:
     end
     ret
 
-// net_udp_socket() -> rax=SOCKET or -1
+// udp_socket() -> rax=SOCKET or -1
 align 16
-net_udp_socket:
+udp_socket:
     frame outargs 32 align 16
         mov ecx, w32.AF_INET
         mov edx, w32.SOCK_DGRAM
@@ -933,9 +933,9 @@ net_udp_socket:
     end
     ret
 
-// net_udp_bind(rcx=sock, edx=ipv4_net_u32, r8d=port_host_u16) -> rax=0 or -1
+// udp_bind(rcx=sock, edx=ipv4_net_u32, r8d=port_host_u16) -> rax=0 or -1
 align 16
-net_udp_bind:
+udp_bind:
     frame outargs 32, locals(sa: w32.SockAddrIn) align 16
         mov qword [rsp + frame.sa + 0], 0
         mov qword [rsp + frame.sa + 8], 0
@@ -952,9 +952,9 @@ net_udp_bind:
     end
     ret
 
-// net_udp_sendto(rcx=sock, rdx=buf, r8d=len, r9=SockAddrIn*) -> rax=bytes_sent or -1
+// udp_sendto(rcx=sock, rdx=buf, r8d=len, r9=SockAddrIn*) -> rax=bytes_sent or -1
 align 16
-net_udp_sendto:
+udp_sendto:
     frame outargs 48 align 16
         mov [rsp + 32], r9
         mov dword [rsp + 40], w32.SockAddrIn.SIZE
@@ -964,9 +964,9 @@ net_udp_sendto:
     end
     ret
 
-// net_udp_recvfrom(rcx=sock, rdx=buf, r8d=len, r9=SockAddrIn*_or_0) -> rax=bytes_read or -1
+// udp_recvfrom(rcx=sock, rdx=buf, r8d=len, r9=SockAddrIn*_or_0) -> rax=bytes_read or -1
 align 16
-net_udp_recvfrom:
+udp_recvfrom:
     frame outargs 48, locals(slen: u32) align 16
         mov [rsp + 32], r9
         test r9, r9
@@ -984,18 +984,18 @@ net_udp_recvfrom:
     end
     ret
 
-// net_poll(rcx=WsaPollFd*, edx=nfds, r8d=timeout_ms) -> rax=ready_cnt or -1
+// poll(rcx=WsaPollFd*, edx=nfds, r8d=timeout_ms) -> rax=ready_cnt or -1
 align 16
-net_poll:
+poll:
     frame outargs 32 align 16
         call [iat_WSAPoll] // advise:contract iat_WSAPoll
         movsxd rax, eax
     end
     ret
 
-// net_set_nonblock(rcx=sock, edx=enabled_bool) -> rax=0 or -1
+// set_nonblock(rcx=sock, edx=enabled_bool) -> rax=0 or -1
 align 16
-net_set_nonblock:
+set_nonblock:
     frame outargs 32, locals(mode: u32) align 16
         test edx, edx
         setnz al
@@ -1009,7 +1009,7 @@ net_set_nonblock:
     ret
 
 align 16
-net_shutdown:
+shutdown:
     frame outargs 32 align 16
         call [iat_shutdown] // advise:contract iat_shutdown
         movsxd rax, eax
@@ -1017,16 +1017,16 @@ net_shutdown:
     ret
 
 align 16
-net_close:
+close:
     frame outargs 32 align 16
         call [iat_closesocket] // advise:contract iat_closesocket
         movsxd rax, eax
     end
     ret
 
-// net_resolve_ipv4(rcx=host_cstr) -> rax=net-order u32 IPv4 (>= 0) or -1
+// resolve_ipv4(rcx=host_cstr) -> rax=net-order u32 IPv4 (>= 0) or -1
 align 16
-net_resolve_ipv4:
+resolve_ipv4:
     frame save rbx, outargs 32, locals(hints: AddrInfoA, res: u64) align 16
         mov qword [rsp + frame.hints + 0], 0
         mov qword [rsp + frame.hints + 8], 0

@@ -2,11 +2,11 @@
 // Built with ONLY `./kyogre build --target darwin_a64 --gpu apple_msl` + `codesign -s -` (NO clang, NO ld, NO libc!).
 // Exercises BOTH `std/gpu/apple/metal_rt.asm` AND `std/os/macos_window.asm` LIVE on macOS ARM64 silicon:
 //   1. Renders 128x128 `xor_rgba` compute shader on Apple M4 10-core GPU into unified memory
-//   2. Opens a real AppKit NSWindow + NSVisualEffectView + CALayer via `mac.macos_win_open` (WIN_CFG_HIDDEN)
-//   3. Sets title via `mac.macos_win_set_title`
-//   4. Presents the M4 GPU framebuffer via `mac.macos_win_present` (CoreGraphics CGImage -> CALayer.contents)
-//   5. Pumps NSEvents via `mac.macos_win_pump` (testing default_run_loop_mode == 0 fallback)
-//   6. Closes & releases cleanly via `mac.macos_win_close` (twice to verify idempotency)
+//   2. Opens a real AppKit NSWindow + NSVisualEffectView + CALayer via `mac.open` (WIN_CFG_HIDDEN)
+//   3. Sets title via `mac.set_title`
+//   4. Presents the M4 GPU framebuffer via `mac.present` (CoreGraphics CGImage -> CALayer.contents)
+//   5. Pumps NSEvents via `mac.pump` (testing default_run_loop_mode == 0 fallback)
+//   6. Closes & releases cleanly via `mac.close` (twice to verify idempotency)
 
 org 0x100000000
 
@@ -200,13 +200,13 @@ _start:
         add x0, sp, frame.mwin
         add x1, sp, frame.wcfg
         mov x2, 0
-        bl mac.macos_win_open
+        bl mac.open
         cbnz x0, .fail
 
         // 3. Set window title via macos_win_set_title
         add x0, sp, frame.mwin
         adr x1, s_win_title2
-        bl mac.macos_win_set_title
+        bl mac.set_title
         cbnz x0, .fail
 
         // 4. Present the M4 Metal-rendered BGRA8 surface via macos_win_present (CGImage -> CALayer)!
@@ -224,21 +224,21 @@ _start:
         add x0, sp, frame.mwin
         add x1, sp, frame.surf
         mov x2, 0
-        bl mac.macos_win_present
+        bl mac.present
         cbnz x0, .fail
 
         // 5. Pump AppKit event loop via macos_win_pump (tests default_run_loop_mode == 0 fallback!)
         add x0, sp, frame.mwin
         mov x1, 0
-        bl mac.macos_win_pump
+        bl mac.pump
         cbnz x0, .fail
 
         // 6. Close window TWICE via macos_win_close (verifies clean release + idempotency!)
         add x0, sp, frame.mwin
-        bl mac.macos_win_close
+        bl mac.close
         cbnz x0, .fail
         add x0, sp, frame.mwin
-        bl mac.macos_win_close
+        bl mac.close
         cbnz x0, .fail
 
         mov x0, 1

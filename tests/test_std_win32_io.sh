@@ -301,11 +301,11 @@ if_arch aarch64
             mov x1, x23
             add x2, sp, frame.iobuf
             mov x3, 16
-            bl wbio.bw_init
+            bl wbio.writer_init
 
             add x0, sp, frame.bw
             addr x1, s_line1
-            bl wbio.bw_write_cstr
+            bl wbio.writer_write_cstr
             cmp x0, 6
             b.eq .ok_bw1
             mov w0, 21
@@ -314,7 +314,7 @@ if_arch aarch64
             add x0, sp, frame.bw
             addr x1, s_line2
             mov x2, s_line2_end - s_line2
-            bl wbio.bw_write
+            bl wbio.writer_write
             cmp x0, s_line2_end - s_line2
             b.eq .ok_bw2
             mov w0, 22
@@ -322,7 +322,7 @@ if_arch aarch64
         .ok_bw2:
             add x0, sp, frame.bw
             mov w1, 'Z'
-            bl wbio.bw_write_byte
+            bl wbio.writer_write_byte
             cmp x0, 1
             b.eq .ok_bw3
             mov w0, 23
@@ -330,9 +330,9 @@ if_arch aarch64
         .ok_bw3:
             add x0, sp, frame.bw
             mov w1, 10
-            bl wbio.bw_write_byte
+            bl wbio.writer_write_byte
             add x0, sp, frame.bw
-            bl wbio.bw_flush
+            bl wbio.writer_flush
             cmp x0, 0
             b.eq .ok_bfl
             mov w0, 24
@@ -360,12 +360,12 @@ if_arch aarch64
             mov x1, x23
             add x2, sp, frame.iobuf
             mov x3, 16
-            bl wbio.br_init
+            bl wbio.reader_init
 
             add x0, sp, frame.br
             add x1, sp, frame.line
             mov x2, 64
-            bl wbio.br_read_line
+            bl wbio.reader_read_line
             cmp x0, 6
             b.eq .ok_rl1
             mov w0, 26
@@ -374,7 +374,7 @@ if_arch aarch64
             add x0, sp, frame.br
             add x1, sp, frame.line
             mov x2, 64
-            bl wbio.br_read_line
+            bl wbio.reader_read_line
             cmp x0, s_line2_end - s_line2
             b.eq .ok_rl2
             mov w0, 27
@@ -383,7 +383,7 @@ if_arch aarch64
             add x0, sp, frame.br
             add x1, sp, frame.line
             mov x2, 64
-            bl wbio.br_read_line
+            bl wbio.reader_read_line
             cmp x0, 2
             b.eq .ok_rl3
             mov w0, 28
@@ -398,7 +398,7 @@ if_arch aarch64
             add x0, sp, frame.br
             add x1, sp, frame.line
             mov x2, 64
-            bl wbio.br_read_line
+            bl wbio.reader_read_line
             cmp x0, 0
             b.eq .ok_rleof
             mov w0, 30
@@ -683,11 +683,11 @@ elseif_arch x86_64
             mov rdx, rdi
             lea r8, [rsp + frame.iobuf]
             mov r9d, 16
-            call wbio.bw_init
+            call wbio.writer_init
 
             lea rcx, [rsp + frame.bw]
             lea rdx, [rel s_line1]
-            call wbio.bw_write_cstr
+            call wbio.writer_write_cstr
             cmp rax, 6
             je .ok_bw1
             mov ecx, 21
@@ -696,7 +696,7 @@ elseif_arch x86_64
             lea rcx, [rsp + frame.bw]
             lea rdx, [rel s_line2]
             mov r8d, s_line2_end - s_line2
-            call wbio.bw_write
+            call wbio.writer_write
             cmp rax, s_line2_end - s_line2
             je .ok_bw2
             mov ecx, 22
@@ -704,7 +704,7 @@ elseif_arch x86_64
         .ok_bw2:
             lea rcx, [rsp + frame.bw]
             mov edx, 'Z'
-            call wbio.bw_write_byte
+            call wbio.writer_write_byte
             cmp rax, 1
             je .ok_bw3
             mov ecx, 23
@@ -712,9 +712,9 @@ elseif_arch x86_64
         .ok_bw3:
             lea rcx, [rsp + frame.bw]
             mov edx, 10
-            call wbio.bw_write_byte
+            call wbio.writer_write_byte
             lea rcx, [rsp + frame.bw]
-            call wbio.bw_flush
+            call wbio.writer_flush
             test rax, rax
             jz .ok_bfl
             mov ecx, 24
@@ -742,12 +742,12 @@ elseif_arch x86_64
             mov rdx, rdi
             lea r8, [rsp + frame.iobuf]
             mov r9d, 16
-            call wbio.br_init
+            call wbio.reader_init
 
             lea rcx, [rsp + frame.br]
             lea rdx, [rsp + frame.line]
             mov r8d, 64
-            call wbio.br_read_line
+            call wbio.reader_read_line
             cmp rax, 6
             je .ok_rl1
             mov ecx, 26
@@ -756,7 +756,7 @@ elseif_arch x86_64
             lea rcx, [rsp + frame.br]
             lea rdx, [rsp + frame.line]
             mov r8d, 64
-            call wbio.br_read_line
+            call wbio.reader_read_line
             cmp rax, s_line2_end - s_line2
             je .ok_rl2
             mov ecx, 27
@@ -765,7 +765,7 @@ elseif_arch x86_64
             lea rcx, [rsp + frame.br]
             lea rdx, [rsp + frame.line]
             mov r8d, 64
-            call wbio.br_read_line
+            call wbio.reader_read_line
             cmp rax, 2
             je .ok_rl3
             mov ecx, 28
@@ -779,7 +779,7 @@ elseif_arch x86_64
             lea rcx, [rsp + frame.br]
             lea rdx, [rsp + frame.line]
             mov r8d, 64
-            call wbio.br_read_line
+            call wbio.reader_read_line
             test rax, rax
             jz .ok_rleof
             mov ecx, 30

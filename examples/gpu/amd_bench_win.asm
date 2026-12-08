@@ -1233,7 +1233,7 @@ draw_hud_bar:
         call f57.draw_string
 
     .draw_close:
-        // Consistent stdlib crimson [X] close button matching lwin.win_handle_chrome!
+        // Consistent stdlib crimson [X] close button matching lwin.handle_chrome!
         mov rdi, rbx
         mov esi, r12d
         mov edx, r15d
@@ -1927,7 +1927,7 @@ rebuild_all_slots:
         test esi, esi
         jz .mk_wl_buf
         lea rdi, [rel g_win]
-        call lwin.win_destroy_buffer
+        call lwin.destroy_buffer
         lea r10, [rel g_wl_buf_id]
         mov dword [r10 + rbx * 4], 0
     .mk_wl_buf:
@@ -1939,7 +1939,7 @@ rebuild_all_slots:
         mov r8d, r14d
         shl r8d, 2
         mov r9d, drm.DRM_FORMAT_XRGB8888
-        call lwin.win_create_dmabuf_buffer
+        call lwin.create_dmabuf_buffer
         test eax, eax
         jz .fail
         lea r10, [rel g_wl_buf_id]
@@ -2083,12 +2083,12 @@ _start:
     mov rdx, [rel g_envp]
     mov r8d, INIT_H
     lea r9, [rel s_title]
-    call lwin.win_open_backend
+    call lwin.open_backend
     test rax, rax
     jnz .fail_win
 
     lea rdi, [rel g_win]
-    call lwin.win_has_dmabuf
+    call lwin.has_dmabuf
     mov [rel g_use_dmabuf], eax
 
     // 2. Open AMD RDNA 2 GPU & query hardware timestamp clock
@@ -2522,7 +2522,7 @@ _start:
 .main_loop:
     lea rdi, [rel g_win]
     xor esi, esi                                // 0 ms non-blocking event poll!
-    call lwin.win_poll
+    call lwin.poll
     test rax, rax
     jnz .cleanup
 
@@ -2531,7 +2531,7 @@ _start:
     lea rsi, [rel g_inp]
     mov edx, MAX_W
     mov ecx, MAX_H
-    call lwin.win_check_resize
+    call lwin.check_resize
     test rax, rax
     js .cleanup
     jz .chk_chrome
@@ -2568,7 +2568,7 @@ _start:
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
     mov edx, CHROME_H
-    call lwin.win_handle_chrome
+    call lwin.handle_chrome
     cmp eax, 1
     je .cleanup
     cmp eax, 2
@@ -2579,7 +2579,7 @@ _start:
     // Quit on Q (Esc & [X] already handled by win_handle_chrome!)
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_Q
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jnz .cleanup
 
@@ -2589,7 +2589,7 @@ _start:
     // Keys 1..5 -> 64 / 256 / 512 / 1024 / 2048 objects
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_1
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k2
     mov dword [rel g_num_objects], 64
@@ -2597,7 +2597,7 @@ _start:
 .chk_k2:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_2
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k3
     mov dword [rel g_num_objects], 256
@@ -2605,7 +2605,7 @@ _start:
 .chk_k3:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_3
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k4
     mov dword [rel g_num_objects], 512
@@ -2613,7 +2613,7 @@ _start:
 .chk_k4:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_4
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_k5
     mov dword [rel g_num_objects], 1024
@@ -2621,7 +2621,7 @@ _start:
 .chk_k5:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_5
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_km
     mov dword [rel g_num_objects], 2048
@@ -2631,7 +2631,7 @@ _start:
     // M: cycle mesh mix (0..4)
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_M
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_kc
     mov eax, [rel g_mesh_mode]
@@ -2647,7 +2647,7 @@ _start:
     // C: toggle live Concurrent Async Compute
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_C
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_kv
     xor dword [rel g_async_cs], 1
@@ -2657,7 +2657,7 @@ _start:
     // V: toggle Multi-Region Split-Viewport (1VP <-> 3VP)
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_V
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_kb
     xor dword [rel g_multi_vp], 1
@@ -2667,7 +2667,7 @@ _start:
     // B: re-run live GDDR6 VRAM streaming bandwidth burst
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_B
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_sp
     call measure_vram_bw
@@ -2678,7 +2678,7 @@ _start:
     // Space: pause/resume orbital motion
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_SPACE
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_r
     xor dword [rel g_paused], 1
@@ -2687,7 +2687,7 @@ _start:
     // R: reset camera
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_R
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .apply_reb
     mov dword [rel g_yaw], 0
@@ -2734,12 +2734,12 @@ _start:
     mulss xmm6, [rel f_key_rot_rate]
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_A
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jnz .rot_l
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_LEFT
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jz .chk_rkey
 .rot_l:
@@ -2749,12 +2749,12 @@ _start:
 .chk_rkey:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_D
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jnz .rot_r
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_RIGHT
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jz .chk_zoom
 .rot_r:
@@ -2767,12 +2767,12 @@ _start:
     mulss xmm6, [rel f_zoom_rate]
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_W
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jnz .zoom_in
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_UP
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jz .chk_zout
 .zoom_in:
@@ -2786,12 +2786,12 @@ _start:
 .chk_zout:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_S
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jnz .zoom_out
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_DOWN
-    call lwin.win_key_down
+    call lwin.key_down
     test rax, rax
     jz .chk_mouse
 .zoom_out:
@@ -3075,7 +3075,7 @@ _start:
     lea rdi, [rel g_win]
     lea r10, [rel g_wl_buf_id]
     mov esi, [r10 + r12 * 4]
-    call lwin.win_present_buffer
+    call lwin.present_buffer
     jmp .next_slot
 
 .present_fallback:
@@ -3090,7 +3090,7 @@ _start:
     mov dword [r10 + r12 * 4], 0
 
     lea rdi, [rel g_win]
-    call lwin.win_backbuf_ptr
+    call lwin.backbuf_ptr
     test rax, rax
     jz .next_slot
     mov rdi, rax
@@ -3120,7 +3120,7 @@ _start:
     sub r10d, 1
     jnz .fb_row
     lea rdi, [rel g_win]
-    call lwin.win_commit_backbuf
+    call lwin.commit_backbuf
 
 .next_slot:
     // Advance to next back slot in {0, 1, 2}, skipping g_disp_slot so compositor scanout is untouched!
@@ -3172,7 +3172,7 @@ _start:
     test esi, esi
     jz .fin_fd
     lea rdi, [rel g_win]
-    call lwin.win_destroy_buffer
+    call lwin.destroy_buffer
 .fin_fd:
     lea r10, [rel g_dmabuf_fd]
     mov edi, [r10 + rbx * 4]
@@ -3201,13 +3201,13 @@ _start:
     lea rdi, [rel g_dev]
     call amdgpu.close
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     xor edi, edi
     jmp linux.exit
 
 .fail_gpu:
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
 .fail_win:
     mov edi, 1
     jmp linux.exit

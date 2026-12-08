@@ -125,12 +125,12 @@ wl_next_blocking:
 .lp:
     lea rdi, [rel g_win]
     lea rsi, [rel g_ev]
-    call lwin.win_next_event
+    call lwin.next_event
     test rax, rax
     jnz .ok
     lea rdi, [rel g_win]
     mov esi, 500
-    call lwin.win_pump
+    call lwin.pump
     test rax, rax
     jnz .fail
     sub r12d, 1
@@ -173,11 +173,11 @@ _start:
 test_wl:
     lea rdi, [rel g_win]
     mov esi, wl.WIN_CFG_DESKTOP | wl.WIN_CFG_DEFERRED_ACK
-    call lwin.win_set_config
+    call lwin.set_config
 
     lea rdi, [rel g_win]
     lea rsi, [rel s_wl_appid]
-    call lwin.win_set_app_id
+    call lwin.set_app_id
 
     // win_open_fd(win, LINUX_WIN_WAYLAND, 3, 640, 480, "TestWL", &g_inp)
     lea r10, [rel g_inp]
@@ -189,7 +189,7 @@ test_wl:
     mov ecx, 640
     mov r8d, 480
     lea r9, [rel s_wl_title]
-    call lwin.win_open_fd
+    call lwin.open_fd
     add rsp, 16
     test rax, rax
     jz .wl_opened
@@ -198,14 +198,14 @@ test_wl:
 .wl_opened:
     // Verify win_fd == 3, win_has_blur == 1, width == 640, height == 480
     lea rdi, [rel g_win]
-    call lwin.win_fd
+    call lwin.fd
     cmp eax, 3
     je .wl_fd_ok
     mov edi, 11
     call die
 .wl_fd_ok:
     lea rdi, [rel g_win]
-    call lwin.win_has_blur
+    call lwin.has_blur
     cmp eax, 1
     je .wl_blur_ok
     mov edi, 12
@@ -222,7 +222,7 @@ test_wl:
     // Drain initial configure event from open_fd if any
     lea rdi, [rel g_win]
     lea rsi, [rel g_ev]
-    call lwin.win_next_event
+    call lwin.next_event
 
     // Pump for deferred configure (800x600, [ACTIVATED, MAXIMIZED], serial=42)
     mov edi, 14
@@ -238,7 +238,7 @@ test_wl:
     call die
 .wl_cfg_ok:
     lea rdi, [rel g_win]
-    call lwin.win_state
+    call lwin.state
     mov ecx, wl.WIN_STATE_ACTIVATED | wl.WIN_STATE_MAXIMIZED | wl.WIN_STATE_ALPHA | wl.WIN_STATE_CSD | wl.WIN_STATE_BLUR
     and eax, ecx
     cmp eax, ecx
@@ -251,7 +251,7 @@ test_wl:
     mov esi, wl.WIN_OP_ACK_CONFIGURE
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jz .wl_ack_ok
     mov edi, 17
@@ -343,7 +343,7 @@ test_wl:
     // Verify win_take_keymap_fd returns valid fd with FD_CLOEXEC and "xkb_keymap{}"
     lea rdi, [rel g_win]
     lea rsi, [rel g_km_sz]
-    call lwin.win_take_keymap_fd
+    call lwin.take_keymap_fd
     cmp eax, 0
     jl .wl_km_bad
     mov r12d, eax                   // km_fd
@@ -375,7 +375,7 @@ test_wl:
     // Second take_keymap_fd must return -1
     lea rdi, [rel g_win]
     xor esi, esi
-    call lwin.win_take_keymap_fd
+    call lwin.take_keymap_fd
     cmp eax, -1
     je .wl_km_ok
 .wl_km_bad:
@@ -387,7 +387,7 @@ test_wl:
     mov esi, wl.WIN_OP_MOVE
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .wl_op_bad
 
@@ -395,7 +395,7 @@ test_wl:
     mov esi, wl.WIN_OP_RESIZE
     mov edx, wl.XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .wl_op_bad
 
@@ -403,7 +403,7 @@ test_wl:
     mov esi, wl.WIN_OP_MINIMIZE
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .wl_op_bad
 
@@ -411,7 +411,7 @@ test_wl:
     mov esi, wl.WIN_OP_MAXIMIZE
     mov edx, 1
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .wl_op_bad
 
@@ -419,7 +419,7 @@ test_wl:
     mov esi, wl.WIN_OP_SET_CURSOR
     mov edx, wl.WP_CURSOR_SHAPE_POINTER
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .wl_op_bad
 
@@ -427,7 +427,7 @@ test_wl:
     mov esi, wl.WIN_OP_SET_BLUR
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jz .wl_op_ok
 .wl_op_bad:
@@ -437,24 +437,24 @@ test_wl:
     // Triple-buffer rotation: present(buf1), present(buf2), pump for release(buf0), present(buf0)
     lea rdi, [rel g_win]
     lea rsi, [rel g_pixels]
-    call lwin.win_present_argb32
+    call lwin.present_argb32
     test rax, rax
     jnz .wl_pres_bad
     lea rdi, [rel g_win]
     lea rsi, [rel g_pixels]
-    call lwin.win_present_argb32
+    call lwin.present_argb32
     test rax, rax
     jnz .wl_pres_bad
     // Wait for wl_buffer.release(buf0)
     lea rdi, [rel g_win]
     mov esi, 500
-    call lwin.win_pump
+    call lwin.pump
     test rax, rax
     jnz .wl_pres_bad
     // Present again -> must reuse buf0!
     lea rdi, [rel g_win]
     lea rsi, [rel g_pixels]
-    call lwin.win_present_argb32
+    call lwin.present_argb32
     test rax, rax
     jz .wl_pres_ok
 .wl_pres_bad:
@@ -464,26 +464,26 @@ test_wl:
     // Seat hot-plug: verify ESC key is currently down, pump capabilities(0), verify key_down cleared
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_ESC
-    call lwin.win_key_down
+    call lwin.key_down
     cmp eax, 1
     jne .wl_hp_bad
 
     lea rdi, [rel g_win]
     mov esi, 500
-    call lwin.win_pump
+    call lwin.pump
     test rax, rax
     jnz .wl_hp_bad
 
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_ESC
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .wl_hp_bad
 
     // Pump for capabilities(POINTER|KEYBOARD) rebind
     lea rdi, [rel g_win]
     mov esi, 500
-    call lwin.win_pump
+    call lwin.pump
     test rax, rax
     jz .wl_hp_ok
 .wl_hp_bad:
@@ -491,7 +491,7 @@ test_wl:
     call die
 .wl_hp_ok:
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     xor edi, edi
     call die
 
@@ -499,11 +499,11 @@ test_wl:
 test_x11:
     lea rdi, [rel g_win]
     mov esi, wl.WIN_CFG_DESKTOP
-    call lwin.win_set_config
+    call lwin.set_config
 
     lea rdi, [rel g_win]
     lea rsi, [rel s_x11_appid]
-    call lwin.win_set_app_id
+    call lwin.set_app_id
 
     lea r10, [rel g_inp]
     sub rsp, 8
@@ -514,7 +514,7 @@ test_x11:
     mov ecx, 320
     mov r8d, 240
     lea r9, [rel s_x11_title]
-    call lwin.win_open_fd
+    call lwin.open_fd
     add rsp, 16
     test rax, rax
     jz .x11_opened
@@ -522,20 +522,20 @@ test_x11:
     call die
 .x11_opened:
     lea rdi, [rel g_win]
-    call lwin.win_fd
+    call lwin.fd
     cmp eax, 3
     jne .x11_meta_bad
     lea rdi, [rel g_win]
-    call lwin.win_has_blur
+    call lwin.has_blur
     cmp eax, 1
     jne .x11_meta_bad
     lea rdi, [rel g_win]
     xor esi, esi
-    call lwin.win_take_keymap_fd
+    call lwin.take_keymap_fd
     cmp eax, -1
     jne .x11_meta_bad
     lea rdi, [rel g_win]
-    call lwin.win_state
+    call lwin.state
     mov ecx, wl.WIN_STATE_ALPHA | wl.WIN_STATE_CSD | wl.WIN_STATE_BLUR
     and eax, ecx
     cmp eax, ecx
@@ -584,10 +584,10 @@ test_x11:
     // Ensure ButtonRelease(4) did NOT enqueue a duplicate scroll event
     lea rdi, [rel g_win]
     mov esi, 20
-    call lwin.win_pump
+    call lwin.pump
     lea rdi, [rel g_win]
     lea rsi, [rel g_ev]
-    call lwin.win_next_event
+    call lwin.next_event
     test rax, rax
     jz .x11_ev_ok
 .x11_ev_bad:
@@ -599,7 +599,7 @@ test_x11:
     mov esi, wl.WIN_OP_MOVE
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .x11_op_bad
 
@@ -607,7 +607,7 @@ test_x11:
     mov esi, wl.WIN_OP_MINIMIZE
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .x11_op_bad
 
@@ -615,7 +615,7 @@ test_x11:
     mov esi, wl.WIN_OP_MAXIMIZE
     mov edx, 1
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jnz .x11_op_bad
 
@@ -623,7 +623,7 @@ test_x11:
     mov esi, wl.WIN_OP_SET_BLUR
     xor edx, edx
     xor ecx, ecx
-    call lwin.win_op
+    call lwin.op
     test rax, rax
     jz .x11_op_ok
 .x11_op_bad:
@@ -633,7 +633,7 @@ test_x11:
     // Present 320x240 ARGB32 (depth=32)
     lea rdi, [rel g_win]
     lea rsi, [rel g_pixels]
-    call lwin.win_present_argb32
+    call lwin.present_argb32
     test rax, rax
     jz .x11_pres_ok
     mov edi, 48
@@ -651,7 +651,7 @@ test_x11:
     call die
 .x11_cl_ok:
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     xor edi, edi
     call die
 
@@ -661,7 +661,7 @@ test_xauth:
     lea rsi, [rel s_disp99]
     mov edx, 2
     lea rcx, [rel g_cookie]
-    call x11.x11_load_xauth
+    call x11.load_xauth
     cmp rax, 16
     jne .xa_bad
     lea rdi, [rel g_cookie]
@@ -691,11 +691,11 @@ wl_next_blocking:
 .lp:
     addr x0, g_win
     addr x1, g_ev
-    bl lwin.win_next_event
+    bl lwin.next_event
     cbnz x0, .ok
     addr x0, g_win
     mov w1, 500
-    bl lwin.win_pump
+    bl lwin.pump
     cbnz x0, .fail
     sub w20, w20, 1
     cbnz w20, .lp
@@ -738,11 +738,11 @@ _start:
 test_wl:
     addr x0, g_win
     mov w1, wl.WIN_CFG_DESKTOP | wl.WIN_CFG_DEFERRED_ACK
-    bl lwin.win_set_config
+    bl lwin.set_config
 
     addr x0, g_win
     addr x1, s_wl_appid
-    bl lwin.win_set_app_id
+    bl lwin.set_app_id
 
     addr x0, g_win
     mov w1, lwin.LINUX_WIN_WAYLAND
@@ -751,20 +751,20 @@ test_wl:
     mov w4, 480
     addr x5, s_wl_title
     addr x6, g_inp
-    bl lwin.win_open_fd
+    bl lwin.open_fd
     cbz x0, .wl_opened
     mov w0, 10
     b die
 .wl_opened:
     addr x0, g_win
-    bl lwin.win_fd
+    bl lwin.fd
     cmp w0, 3
     b.eq .wl_fd_ok
     mov w0, 11
     b die
 .wl_fd_ok:
     addr x0, g_win
-    bl lwin.win_has_blur
+    bl lwin.has_blur
     cmp w0, 1
     b.eq .wl_blur_ok
     mov w0, 12
@@ -783,7 +783,7 @@ test_wl:
 .wl_dim_ok:
     addr x0, g_win
     addr x1, g_ev
-    bl lwin.win_next_event
+    bl lwin.next_event
 
     mov w0, 14
     bl wl_next_blocking
@@ -802,7 +802,7 @@ test_wl:
     b die
 .wl_cfg_ok:
     addr x0, g_win
-    bl lwin.win_state
+    bl lwin.state
     movi w10, wl.WIN_STATE_ACTIVATED | wl.WIN_STATE_MAXIMIZED | wl.WIN_STATE_ALPHA | wl.WIN_STATE_CSD | wl.WIN_STATE_BLUR
     and w0, w0, w10
     cmp w0, w10
@@ -814,7 +814,7 @@ test_wl:
     mov w1, wl.WIN_OP_ACK_CONFIGURE
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbz x0, .wl_ack_ok
     mov w0, 17
     b die
@@ -932,7 +932,7 @@ test_wl:
 .wl_ev_ok:
     addr x0, g_win
     addr x1, g_km_sz
-    bl lwin.win_take_keymap_fd
+    bl lwin.take_keymap_fd
     tbnz w0, 31, .wl_km_bad
     mov w22, w0
     addr x9, g_km_sz
@@ -962,7 +962,7 @@ test_wl:
     bl linux.close
     addr x0, g_win
     mov x1, 0
-    bl lwin.win_take_keymap_fd
+    bl lwin.take_keymap_fd
     cmn w0, 1
     b.eq .wl_km_ok
 .wl_km_bad:
@@ -973,42 +973,42 @@ test_wl:
     mov w1, wl.WIN_OP_MOVE
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .wl_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_RESIZE
     mov w2, wl.XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .wl_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_MINIMIZE
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .wl_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_MAXIMIZE
     mov w2, 1
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .wl_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_SET_CURSOR
     mov w2, wl.WP_CURSOR_SHAPE_POINTER
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .wl_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_SET_BLUR
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbz x0, .wl_op_ok
 .wl_op_bad:
     mov w0, 30
@@ -1016,19 +1016,19 @@ test_wl:
 .wl_op_ok:
     addr x0, g_win
     addr x1, g_pixels
-    bl lwin.win_present_argb32
+    bl lwin.present_argb32
     cbnz x0, .wl_pres_bad
     addr x0, g_win
     addr x1, g_pixels
-    bl lwin.win_present_argb32
+    bl lwin.present_argb32
     cbnz x0, .wl_pres_bad
     addr x0, g_win
     mov w1, 500
-    bl lwin.win_pump
+    bl lwin.pump
     cbnz x0, .wl_pres_bad
     addr x0, g_win
     addr x1, g_pixels
-    bl lwin.win_present_argb32
+    bl lwin.present_argb32
     cbz x0, .wl_pres_ok
 .wl_pres_bad:
     mov w0, 31
@@ -1036,27 +1036,27 @@ test_wl:
 .wl_pres_ok:
     addr x0, g_inp
     mov w1, wl.LINUX_KEY_ESC
-    bl lwin.win_key_down
+    bl lwin.key_down
     cmp w0, 1
     b.ne .wl_hp_bad
     addr x0, g_win
     mov w1, 500
-    bl lwin.win_pump
+    bl lwin.pump
     cbnz x0, .wl_hp_bad
     addr x0, g_inp
     mov w1, wl.LINUX_KEY_ESC
-    bl lwin.win_key_down
+    bl lwin.key_down
     cbnz w0, .wl_hp_bad
     addr x0, g_win
     mov w1, 500
-    bl lwin.win_pump
+    bl lwin.pump
     cbz x0, .wl_hp_ok
 .wl_hp_bad:
     mov w0, 32
     b die
 .wl_hp_ok:
     addr x0, g_win
-    bl lwin.win_close
+    bl lwin.close
     mov w0, 0
     b die
 
@@ -1064,11 +1064,11 @@ test_wl:
 test_x11:
     addr x0, g_win
     mov w1, wl.WIN_CFG_DESKTOP
-    bl lwin.win_set_config
+    bl lwin.set_config
 
     addr x0, g_win
     addr x1, s_x11_appid
-    bl lwin.win_set_app_id
+    bl lwin.set_app_id
 
     addr x0, g_win
     mov w1, lwin.LINUX_WIN_X11
@@ -1077,26 +1077,26 @@ test_x11:
     mov w4, 240
     addr x5, s_x11_title
     addr x6, g_inp
-    bl lwin.win_open_fd
+    bl lwin.open_fd
     cbz x0, .x11_opened
     mov w0, 40
     b die
 .x11_opened:
     addr x0, g_win
-    bl lwin.win_fd
+    bl lwin.fd
     cmp w0, 3
     b.ne .x11_meta_bad
     addr x0, g_win
-    bl lwin.win_has_blur
+    bl lwin.has_blur
     cmp w0, 1
     b.ne .x11_meta_bad
     addr x0, g_win
     mov x1, 0
-    bl lwin.win_take_keymap_fd
+    bl lwin.take_keymap_fd
     cmn w0, 1
     b.ne .x11_meta_bad
     addr x0, g_win
-    bl lwin.win_state
+    bl lwin.state
     movi w10, wl.WIN_STATE_ALPHA | wl.WIN_STATE_CSD | wl.WIN_STATE_BLUR
     and w0, w0, w10
     cmp w0, w10
@@ -1158,10 +1158,10 @@ test_x11:
 
     addr x0, g_win
     mov w1, 20
-    bl lwin.win_pump
+    bl lwin.pump
     addr x0, g_win
     addr x1, g_ev
-    bl lwin.win_next_event
+    bl lwin.next_event
     cbz x0, .x11_ev_ok
 .x11_ev_bad:
     mov w0, 46
@@ -1171,28 +1171,28 @@ test_x11:
     mov w1, wl.WIN_OP_MOVE
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .x11_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_MINIMIZE
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .x11_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_MAXIMIZE
     mov w2, 1
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbnz x0, .x11_op_bad
 
     addr x0, g_win
     mov w1, wl.WIN_OP_SET_BLUR
     mov x2, 0
     mov x3, 0
-    bl lwin.win_op
+    bl lwin.op
     cbz x0, .x11_op_ok
 .x11_op_bad:
     mov w0, 47
@@ -1200,7 +1200,7 @@ test_x11:
 .x11_op_ok:
     addr x0, g_win
     addr x1, g_pixels
-    bl lwin.win_present_argb32
+    bl lwin.present_argb32
     cbz x0, .x11_pres_ok
     mov w0, 48
     b die
@@ -1220,7 +1220,7 @@ test_x11:
     b die
 .x11_cl_ok:
     addr x0, g_win
-    bl lwin.win_close
+    bl lwin.close
     mov w0, 0
     b die
 
@@ -1230,7 +1230,7 @@ test_xauth:
     addr x1, s_disp99
     mov w2, 2
     addr x3, g_cookie
-    bl x11c.x11_load_xauth
+    bl x11c.load_xauth
     cmp x0, 16
     b.ne .xa_bad
     addr x0, g_cookie

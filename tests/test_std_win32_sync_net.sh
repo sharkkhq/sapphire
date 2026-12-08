@@ -151,7 +151,7 @@ if_arch aarch64
             mov x19, x0
             movi w0, 0x0100007F             // 127.0.0.1 net order
             ldr w1, [x19, SharedState.tcp_port]
-            bl wnet.net_tcp_connect
+            bl wnet.tcp_connect
             mov x20, x0
             cmp x20, -1
             b.eq .wtc_done
@@ -159,14 +159,14 @@ if_arch aarch64
             mov x0, x20
             addr x1, s_ping
             mov x2, 10
-            bl wnet.net_send_all
+            bl wnet.send_all
             cmp x0, 10
             b.ne .wtc_close
 
             mov x0, x20
             add x1, sp, frame.buf
             mov x2, 16
-            bl wnet.net_recv_some
+            bl wnet.recv_some
             cmp x0, 10
             b.ne .wtc_close
             ldrb w9, [sp, frame.buf + 0]
@@ -179,7 +179,7 @@ if_arch aarch64
             str w9, [x19, SharedState.client_ok]
         .wtc_close:
             mov x0, x20
-            bl wnet.net_close
+            bl wnet.close
         .wtc_done:
             mov w0, 0
         end
@@ -383,13 +383,13 @@ if_arch aarch64
             bl wsync.handle_close
 
             // 4. Winsock2 init + DNS/IPv4 resolution
-            bl wnet.net_init
+            bl wnet.init
             cbz x0, .ok16
             mov w0, 16
             bl fail
         .ok16:
             addr x0, s_localhost
-            bl wnet.net_resolve_ipv4
+            bl wnet.resolve_ipv4
             movi w9, 0x0100007F
             cmp w0, w9
             b.eq .ok17
@@ -397,7 +397,7 @@ if_arch aarch64
             bl fail
         .ok17:
             addr x0, s_ip127
-            bl wnet.net_resolve_ipv4
+            bl wnet.resolve_ipv4
             movi w9, 0x0100007F
             cmp w0, w9
             b.eq .ok18
@@ -409,7 +409,7 @@ if_arch aarch64
             movi w0, 0x0100007F
             mov w1, 0                       // ephemeral port
             mov w2, 8
-            bl wnet.net_tcp_listen
+            bl wnet.tcp_listen
             mov x21, x0                     // listen_sock
             cmp x21, -1
             b.ne .ok19
@@ -417,7 +417,7 @@ if_arch aarch64
             bl fail
         .ok19:
             mov x0, x21
-            bl wnet.net_sock_port
+            bl wnet.local_port
             cmp x0, 0
             b.gt .ok20
             mov w0, 20
@@ -438,7 +438,7 @@ if_arch aarch64
             add x0, sp, frame.pfd
             mov w1, 1
             mov w2, 5000
-            bl wnet.net_poll
+            bl wnet.poll
             cmp x0, 1
             b.eq .ok21
             mov w0, 21
@@ -446,7 +446,7 @@ if_arch aarch64
         .ok21:
             mov x0, x21
             mov w1, 0
-            bl wnet.net_tcp_accept
+            bl wnet.tcp_accept
             mov x23, x0                     // client_sock
             cmp x23, -1
             b.ne .ok22
@@ -456,7 +456,7 @@ if_arch aarch64
             mov x0, x23
             add x1, sp, frame.rbuf
             mov x2, 16
-            bl wnet.net_recv_some
+            bl wnet.recv_some
             cmp x0, 10
             b.eq .ok23
             mov w0, 23
@@ -471,16 +471,16 @@ if_arch aarch64
             mov x0, x23
             addr x1, s_pong
             mov x2, 10
-            bl wnet.net_send_all
+            bl wnet.send_all
             cmp x0, 10
             b.eq .ok25
             mov w0, 25
             bl fail
         .ok25:
             mov x0, x23
-            bl wnet.net_close
+            bl wnet.close
             mov x0, x21
-            bl wnet.net_close
+            bl wnet.close
 
             mov x0, x22
             mov w1, w32.INFINITE
@@ -495,7 +495,7 @@ if_arch aarch64
         .ok26:
 
             // 6. UDP loopback sendto / recvfrom
-            bl wnet.net_udp_socket
+            bl wnet.udp_socket
             mov x21, x0
             cmp x21, -1
             b.ne .ok27
@@ -505,15 +505,15 @@ if_arch aarch64
             mov x0, x21
             movi w1, 0x0100007F
             mov w2, 0
-            bl wnet.net_udp_bind
+            bl wnet.udp_bind
             cbz x0, .ok28
             mov w0, 28
             bl fail
         .ok28:
             mov x0, x21
-            bl wnet.net_sock_port
+            bl wnet.local_port
             mov w24, w0
-            bl wnet.net_udp_socket
+            bl wnet.udp_socket
             mov x22, x0
 
             str xzr, [sp, frame.dst_sa + 0]
@@ -529,7 +529,7 @@ if_arch aarch64
             addr x1, s_udp
             mov w2, 6
             add x3, sp, frame.dst_sa
-            bl wnet.net_udp_sendto
+            bl wnet.udp_sendto
             cmp x0, 6
             b.eq .ok29
             mov w0, 29
@@ -539,7 +539,7 @@ if_arch aarch64
             add x1, sp, frame.rbuf
             mov w2, 16
             add x3, sp, frame.src_sa
-            bl wnet.net_udp_recvfrom
+            bl wnet.udp_recvfrom
             cmp x0, 6
             b.eq .ok30
             mov w0, 30
@@ -552,10 +552,10 @@ if_arch aarch64
             bl fail
         .ok31:
             mov x0, x21
-            bl wnet.net_close
+            bl wnet.close
             mov x0, x22
-            bl wnet.net_close
-            bl wnet.net_cleanup
+            bl wnet.close
+            bl wnet.cleanup
             cbz x0, .ok32
             mov w0, 32
             bl fail
@@ -630,7 +630,7 @@ elseif_arch x86_64
             mov rbx, rcx
             mov ecx, 0x0100007F
             mov edx, [rbx + SharedState.tcp_port]
-            call wnet.net_tcp_connect
+            call wnet.tcp_connect
             mov r12, rax
             cmp r12, -1
             je .wtc_done
@@ -638,14 +638,14 @@ elseif_arch x86_64
             mov rcx, r12
             lea rdx, [rel s_ping]
             mov r8d, 10
-            call wnet.net_send_all
+            call wnet.send_all
             cmp rax, 10
             jne .wtc_close
 
             mov rcx, r12
             lea rdx, [rsp + frame.buf]
             mov r8d, 16
-            call wnet.net_recv_some
+            call wnet.recv_some
             cmp rax, 10
             jne .wtc_close
             cmp byte [rsp + frame.buf + 0], 'P'
@@ -655,7 +655,7 @@ elseif_arch x86_64
             mov dword [rbx + SharedState.client_ok], 1
         .wtc_close:
             mov rcx, r12
-            call wnet.net_close
+            call wnet.close
         .wtc_done:
             xor eax, eax
         end
@@ -858,21 +858,21 @@ elseif_arch x86_64
             call wsync.handle_close
 
             // 4. Winsock2 init + DNS/IPv4 resolution
-            call wnet.net_init
+            call wnet.init
             test rax, rax
             jz .ok16
             mov ecx, 16
             call fail
         .ok16:
             lea rcx, [rel s_localhost]
-            call wnet.net_resolve_ipv4
+            call wnet.resolve_ipv4
             cmp eax, 0x0100007F
             je .ok17
             mov ecx, 17
             call fail
         .ok17:
             lea rcx, [rel s_ip127]
-            call wnet.net_resolve_ipv4
+            call wnet.resolve_ipv4
             cmp eax, 0x0100007F
             je .ok18
             mov ecx, 18
@@ -883,7 +883,7 @@ elseif_arch x86_64
             mov ecx, 0x0100007F
             xor edx, edx
             mov r8d, 8
-            call wnet.net_tcp_listen
+            call wnet.tcp_listen
             mov r13, rax
             cmp r13, -1
             jne .ok19
@@ -891,7 +891,7 @@ elseif_arch x86_64
             call fail
         .ok19:
             mov rcx, r13
-            call wnet.net_sock_port
+            call wnet.local_port
             test rax, rax
             jg .ok20
             mov ecx, 20
@@ -911,7 +911,7 @@ elseif_arch x86_64
             lea rcx, [rsp + frame.pfd]
             mov edx, 1
             mov r8d, 5000
-            call wnet.net_poll
+            call wnet.poll
             cmp rax, 1
             je .ok21
             mov ecx, 21
@@ -919,7 +919,7 @@ elseif_arch x86_64
         .ok21:
             mov rcx, r13
             xor edx, edx
-            call wnet.net_tcp_accept
+            call wnet.tcp_accept
             mov rdi, rax
             cmp rdi, -1
             jne .ok22
@@ -929,7 +929,7 @@ elseif_arch x86_64
             mov rcx, rdi
             lea rdx, [rsp + frame.rbuf]
             mov r8d, 16
-            call wnet.net_recv_some
+            call wnet.recv_some
             cmp rax, 10
             je .ok23
             mov ecx, 23
@@ -943,16 +943,16 @@ elseif_arch x86_64
             mov rcx, rdi
             lea rdx, [rel s_pong]
             mov r8d, 10
-            call wnet.net_send_all
+            call wnet.send_all
             cmp rax, 10
             je .ok25
             mov ecx, 25
             call fail
         .ok25:
             mov rcx, rdi
-            call wnet.net_close
+            call wnet.close
             mov rcx, r13
-            call wnet.net_close
+            call wnet.close
 
             mov rcx, r14
             mov edx, w32.INFINITE
@@ -966,7 +966,7 @@ elseif_arch x86_64
         .ok26:
 
             // 6. UDP loopback sendto / recvfrom
-            call wnet.net_udp_socket
+            call wnet.udp_socket
             mov r13, rax
             cmp r13, -1
             jne .ok27
@@ -976,16 +976,16 @@ elseif_arch x86_64
             mov rcx, r13
             mov edx, 0x0100007F
             xor r8d, r8d
-            call wnet.net_udp_bind
+            call wnet.udp_bind
             test rax, rax
             jz .ok28
             mov ecx, 28
             call fail
         .ok28:
             mov rcx, r13
-            call wnet.net_sock_port
+            call wnet.local_port
             mov esi, eax
-            call wnet.net_udp_socket
+            call wnet.udp_socket
             mov r14, rax
 
             mov qword [rsp + frame.dst_sa + 0], 0
@@ -1001,7 +1001,7 @@ elseif_arch x86_64
             lea rdx, [rel s_udp]
             mov r8d, 6
             lea r9, [rsp + frame.dst_sa]
-            call wnet.net_udp_sendto
+            call wnet.udp_sendto
             cmp rax, 6
             je .ok29
             mov ecx, 29
@@ -1011,7 +1011,7 @@ elseif_arch x86_64
             lea rdx, [rsp + frame.rbuf]
             mov r8d, 16
             lea r9, [rsp + frame.src_sa]
-            call wnet.net_udp_recvfrom
+            call wnet.udp_recvfrom
             cmp rax, 6
             je .ok30
             mov ecx, 30
@@ -1023,10 +1023,10 @@ elseif_arch x86_64
             call fail
         .ok31:
             mov rcx, r13
-            call wnet.net_close
+            call wnet.close
             mov rcx, r14
-            call wnet.net_close
-            call wnet.net_cleanup
+            call wnet.close
+            call wnet.cleanup
             test rax, rax
             jz .ok32
             mov ecx, 32

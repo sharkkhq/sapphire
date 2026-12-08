@@ -47,10 +47,10 @@ struct WlWindow
     dmabuf_id:        u32           // +132 bound zwp_linux_dmabuf_v1 object id (0 if unavailable)
     tracked_id:       u32[4]        // +136..151 swapchain wl_buffer IDs tracked for wl_buffer.release
     tracked_busy:     u32[4]        // +152..167 1=compositor owns buffer, 0=released/free
-    app_id_ptr:       u64           // +168..175 optional cstr app_id (preserved across wl_open)
+    app_id_ptr:       u64           // +168..175 optional cstr app_id (preserved across open)
     buf2_id:          u32           // +176 active wl_buffer[2] object id (triple-buffered SHM)
     buf_busy:         u32[3]        // +180..191 1=compositor owns shm buf[0..2], 0=free
-    cfg_flags:        u32           // +192 wl.WIN_CFG_* (preserved across wl_open / wl_open_fd)
+    cfg_flags:        u32           // +192 wl.WIN_CFG_* (preserved across open / open_fd)
     win_state:        u32           // +196 live wl.WIN_STATE_* bitmask
     pending_cfg_ser:  u32           // +200 latest xdg_surface.configure serial
     pending_ack:      u32           // +204 1 if deferred ack_configure pending
@@ -98,7 +98,7 @@ WL_STATE_TL_MASK = wl.WIN_STATE_ACTIVATED | wl.WIN_STATE_MAXIMIZED | wl.WIN_STAT
 if_arch x86_64
 bits 64
 
-contract wl_env_lookup
+contract env_lookup
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rdi, r8, r9, flags
@@ -106,7 +106,7 @@ contract wl_env_lookup
     stack_net 0
 end
 
-contract wl_append_str
+contract append_str
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -114,7 +114,7 @@ contract wl_append_str
     stack_net 0
 end
 
-contract wl_push_ev
+contract push_ev
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, r8, flags
@@ -122,7 +122,7 @@ contract wl_push_ev
     stack_net 0
 end
 
-contract wl_send_raw
+contract send_raw
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -130,7 +130,7 @@ contract wl_send_raw
     stack_net 0
 end
 
-contract wl_dispatch_one
+contract dispatch_one
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -138,7 +138,7 @@ contract wl_dispatch_one
     stack_net 0
 end
 
-contract wl_poll
+contract poll
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -146,7 +146,7 @@ contract wl_poll
     stack_net 0
 end
 
-contract wl_pump
+contract pump
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -154,7 +154,7 @@ contract wl_pump
     stack_net 0
 end
 
-contract wl_open_fd
+contract open_fd
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -162,7 +162,7 @@ contract wl_open_fd
     stack_net 0
 end
 
-contract wl_open
+contract open
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -170,7 +170,7 @@ contract wl_open
     stack_net 0
 end
 
-contract wl_resize
+contract resize
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -178,7 +178,7 @@ contract wl_resize
     stack_net 0
 end
 
-contract wl_check_resize
+contract check_resize
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -186,7 +186,7 @@ contract wl_check_resize
     stack_net 0
 end
 
-contract wl_start_move
+contract start_move
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -194,7 +194,7 @@ contract wl_start_move
     stack_net 0
 end
 
-contract wl_backbuf_ptr
+contract backbuf_ptr
     inputs    rdi
     outputs   rax
     clobbers  rcx, flags
@@ -202,7 +202,7 @@ contract wl_backbuf_ptr
     stack_net 0
 end
 
-contract wl_commit_backbuf
+contract commit_backbuf
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -210,7 +210,7 @@ contract wl_commit_backbuf
     stack_net 0
 end
 
-contract wl_has_dmabuf
+contract has_dmabuf
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -218,7 +218,7 @@ contract wl_has_dmabuf
     stack_net 0
 end
 
-contract wl_create_dmabuf_buffer
+contract create_dmabuf_buffer
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -226,7 +226,7 @@ contract wl_create_dmabuf_buffer
     stack_net 0
 end
 
-contract wl_destroy_buffer
+contract destroy_buffer
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -234,7 +234,7 @@ contract wl_destroy_buffer
     stack_net 0
 end
 
-contract wl_present_buffer
+contract present_buffer
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -242,7 +242,7 @@ contract wl_present_buffer
     stack_net 0
 end
 
-contract wl_track_buffer
+contract track_buffer
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, flags
@@ -250,7 +250,7 @@ contract wl_track_buffer
     stack_net 0
 end
 
-contract wl_buffer_busy
+contract buffer_busy
     inputs    rdi, rsi
     outputs   rax
     clobbers  flags
@@ -258,7 +258,7 @@ contract wl_buffer_busy
     stack_net 0
 end
 
-contract wl_set_app_id
+contract set_app_id
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -266,7 +266,7 @@ contract wl_set_app_id
     stack_net 0
 end
 
-contract wl_set_config
+contract set_config
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -274,7 +274,7 @@ contract wl_set_config
     stack_net 0
 end
 
-contract wl_fd
+contract fd
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -282,7 +282,7 @@ contract wl_fd
     stack_net 0
 end
 
-contract wl_next_event
+contract next_event
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -290,7 +290,7 @@ contract wl_next_event
     stack_net 0
 end
 
-contract wl_state
+contract state
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -298,7 +298,7 @@ contract wl_state
     stack_net 0
 end
 
-contract wl_has_blur
+contract has_blur
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -306,7 +306,7 @@ contract wl_has_blur
     stack_net 0
 end
 
-contract wl_take_keymap_fd
+contract take_keymap_fd
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, flags
@@ -314,7 +314,7 @@ contract wl_take_keymap_fd
     stack_net 0
 end
 
-contract wl_op
+contract op
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -322,7 +322,7 @@ contract wl_op
     stack_net 0
 end
 
-contract wl_present_xrgb32
+contract present_xrgb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -330,7 +330,7 @@ contract wl_present_xrgb32
     stack_net 0
 end
 
-contract wl_present_argb32
+contract present_argb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -338,7 +338,7 @@ contract wl_present_argb32
     stack_net 0
 end
 
-contract wl_present_rgba32
+contract present_rgba32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -346,7 +346,7 @@ contract wl_present_rgba32
     stack_net 0
 end
 
-contract wl_close
+contract close
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -356,8 +356,8 @@ end
 
 region text, align=16
 
-// wl_env_lookup(rdi=char** envp, rsi=key_with_eq_cstr) -> rax=val_cstr or 0
-wl_env_lookup:
+// env_lookup(rdi=char** envp, rsi=key_with_eq_cstr) -> rax=val_cstr or 0
+env_lookup:
     test rdi, rdi
     jz .not_found
     test rsi, rsi
@@ -388,8 +388,8 @@ wl_env_lookup:
     xor eax, eax
     ret
 
-// wl_append_str(rdi=u8* dst, rsi=cstr) -> rax=total_bytes_written (4 + padded_len)
-wl_append_str:
+// append_str(rdi=u8* dst, rsi=cstr) -> rax=total_bytes_written (4 + padded_len)
+append_str:
     xor ecx, ecx
 .len_lp:
     cmp byte [rsi + rcx], 0
@@ -421,8 +421,8 @@ wl_append_str:
     lea eax, [eax + 4]
     ret
 
-// wl_push_ev(rdi=WlWindow*, rsi=wl.InputEvent*)
-wl_push_ev:
+// push_ev(rdi=WlWindow*, rsi=wl.InputEvent*)
+push_ev:
     mov eax, [rdi + WlWindow.ev_tail]
     mov ecx, [rdi + WlWindow.ev_head]
     mov edx, eax
@@ -448,8 +448,8 @@ wl_push_ev:
     mov [rdi + WlWindow.ev_tail], eax
     ret
 
-// wl_send_raw(edi=sock_fd, rsi=buf, rdx=len, ecx=opt_fd_or_neg1) -> rax=0 ok / -err
-wl_send_raw:
+// send_raw(edi=sock_fd, rsi=buf, rdx=len, ecx=opt_fd_or_neg1) -> rax=0 ok / -err
+send_raw:
     frame save rbx, r12, r13, locals(iov: sys.Iovec, msg: sys.Msghdr, cmsg: sys.CmsghdrFd), align 16
         mov ebx, edi
         mov r12, rsi
@@ -501,8 +501,8 @@ wl_send_raw:
     end
     ret
 
-// wl_dispatch_one(rdi=WlWindow*, rsi=u8* msg_ptr, edx=msg_size) -> rax=0 ok / -err
-wl_dispatch_one:
+// dispatch_one(rdi=WlWindow*, rsi=u8* msg_ptr, edx=msg_size) -> rax=0 ok / -err
+dispatch_one:
     frame save rbx, r12, locals(tx: u32[8]), align 16
         mov rbx, rdi
         mov r12, rsi
@@ -728,7 +728,7 @@ wl_dispatch_one:
         lea rsi, [rsp + frame.tx]
         mov edx, 12
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
 
     .chk_xdg_surf:
@@ -754,7 +754,7 @@ wl_dispatch_one:
         lea rsi, [rsp + frame.tx]
         mov edx, 12
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
 
     .chk_toplevel:
@@ -776,7 +776,7 @@ wl_dispatch_one:
         mov dword [rsp + frame.tx + wl.InputEvent.time], 0
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_tl_cfg:
@@ -868,7 +868,7 @@ wl_dispatch_one:
         mov dword [rsp + frame.tx + wl.InputEvent.time], 0
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_seat_ev:
@@ -902,7 +902,7 @@ wl_dispatch_one:
         mov ecx, -1
         push r10
         push r10
-        call wl_send_raw
+        call send_raw
         pop r10
         pop r10
         jmp .seat_ptr
@@ -923,7 +923,7 @@ wl_dispatch_one:
         mov ecx, -1
         push r10
         push r10
-        call wl_send_raw
+        call send_raw
         pop r10
         pop r10
     .kbd_clr_keys:
@@ -968,7 +968,7 @@ wl_dispatch_one:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
 
     .seat_ptr_lost:
@@ -1002,7 +1002,7 @@ wl_dispatch_one:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
 
     .chk_kbd:
@@ -1046,7 +1046,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], r8d
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_kbd_keymap:
@@ -1086,7 +1086,7 @@ wl_dispatch_one:
         mov dword [rsp + frame.tx + wl.InputEvent.time], 0
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_kbd_enter:
@@ -1105,7 +1105,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], eax
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_kbd_leave:
@@ -1131,7 +1131,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], eax
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_kbd_mods:
@@ -1153,7 +1153,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], ecx
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_kbd_rep:
@@ -1171,7 +1171,7 @@ wl_dispatch_one:
         mov dword [rsp + frame.tx + wl.InputEvent.time], 0
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_ptr:
@@ -1206,7 +1206,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], edx
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_ptr_enter:
@@ -1235,7 +1235,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], r8d
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_ptr_leave:
@@ -1253,7 +1253,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], eax
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_ptr_btn:
@@ -1301,7 +1301,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], r8d
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_ptr_axis:
@@ -1321,7 +1321,7 @@ wl_dispatch_one:
         mov [rsp + frame.tx + wl.InputEvent.time], eax
         mov rdi, rbx
         lea rsi, [rsp + frame.tx]
-        call wl_push_ev
+        call push_ev
         jmp .ok
 
     .chk_buf_rel:
@@ -1374,8 +1374,8 @@ wl_s_env_wl:  byte "WAYLAND_DISPLAY=", 0
 wl_s_env_xdg: byte "XDG_RUNTIME_DIR=", 0
 wl_s_appid:   byte "kyogre", 0
 
-// wl_poll(rdi=WlWindow*, esi=timeout_ms) -> rax=0 ok / -err
-wl_poll:
+// poll(rdi=WlWindow*, esi=timeout_ms) -> rax=0 ok / -err
+poll:
     frame save rbx, r12, r13, r14, locals(pfd: sys.PollFd, iov: sys.Iovec, msg: sys.Msghdr, cbuf: u8[128]), align 16
         test rdi, rdi
         jz .bad
@@ -1506,7 +1506,7 @@ wl_poll:
         mov rdi, rbx
         push rdx
         push rdx
-        call wl_dispatch_one
+        call dispatch_one
         pop rdx
         pop rdx
         test rax, rax
@@ -1549,12 +1549,12 @@ wl_poll:
     end
     ret
 
-// wl_pump(rdi=WlWindow*, esi=timeout_ms) -> rax=0 ok / -err
-wl_pump:
-    jmp wl_poll
+// pump(rdi=WlWindow*, esi=timeout_ms) -> rax=0 ok / -err
+pump:
+    jmp poll
 
-// wl_open_fd(rdi=WlWindow*, esi=fd, edx=w, ecx=h, r8=title_cstr, r9=input_ptr) -> rax=0 ok / -err
-wl_open_fd:
+// open_fd(rdi=WlWindow*, esi=fd, edx=w, ecx=h, r8=title_cstr, r9=input_ptr) -> rax=0 ok / -err
+open_fd:
     frame save rbx, r12, r13, r14, r15, locals(tx: u8[256]), align 16
         test rdi, rdi
         jz .bad
@@ -1614,7 +1614,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 24
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1624,7 +1624,7 @@ wl_open_fd:
         jnz .reg_ready
         mov rdi, rbx
         mov esi, 50
-        call wl_poll
+        call poll
         test rax, rax
         jnz .fail_close
         sub r12d, 1
@@ -1645,7 +1645,7 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], eax
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_comp]
-        call wl_append_str
+        call append_str
         mov eax, [rbx + WlWindow.comp_ver]
         mov [rsp + frame.tx + 32], eax
         mov dword [rsp + frame.tx + 36], wl.WL_ID_COMPOSITOR
@@ -1653,7 +1653,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 40
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1663,14 +1663,14 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], eax
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_shm]
-        call wl_append_str
+        call append_str
         mov dword [rsp + frame.tx + 24], 1
         mov dword [rsp + frame.tx + 28], wl.WL_ID_SHM
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov edx, 32
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1680,7 +1680,7 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], eax
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_xdg]
-        call wl_append_str
+        call append_str
         mov eax, [rbx + WlWindow.xdg_ver]
         mov [rsp + frame.tx + 28], eax
         mov dword [rsp + frame.tx + 32], wl.WL_ID_XDG_WM
@@ -1688,7 +1688,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 36
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1707,7 +1707,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 40
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1722,14 +1722,14 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], eax
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_decor]
-        call wl_append_str
+        call append_str
         mov dword [rsp + frame.tx + 44], 1
         mov [rsp + frame.tx + 48], r12d
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov edx, 52
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1752,7 +1752,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 28
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
         jmp .bind_dmabuf
@@ -1774,7 +1774,7 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], ecx
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_dmabuf]
-        call wl_append_str
+        call append_str
         mov ecx, [rbx + WlWindow.dmabuf_ver]
         mov [rsp + frame.tx + 36], ecx
         mov eax, [rbx + WlWindow.dmabuf_id]
@@ -1783,7 +1783,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 44
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1799,7 +1799,7 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], ecx
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_cursor]
-        call wl_append_str
+        call append_str
         mov dword [rsp + frame.tx + 44], 1
         mov eax, [rbx + WlWindow.cursor_mgr_id]
         mov [rsp + frame.tx + 48], eax
@@ -1807,7 +1807,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 52
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1823,7 +1823,7 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], ecx
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_blur]
-        call wl_append_str
+        call append_str
         mov dword [rsp + frame.tx + 44], 1
         mov eax, [rbx + WlWindow.blur_mgr_id]
         mov [rsp + frame.tx + 48], eax
@@ -1831,7 +1831,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 52
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1851,7 +1851,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 24
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
         or dword [rbx + WlWindow.win_state], wl.WIN_STATE_BLUR
@@ -1868,7 +1868,7 @@ wl_open_fd:
         mov [rsp + frame.tx + 8], ecx
         lea rdi, [rsp + frame.tx + 12]
         lea rsi, [rel wl_s_seat]
-        call wl_append_str
+        call append_str
         mov ecx, [rbx + WlWindow.seat_ver]
         mov [rsp + frame.tx + 24], ecx
         mov eax, [rbx + WlWindow.seat_id]
@@ -1877,7 +1877,7 @@ wl_open_fd:
         lea rsi, [rsp + frame.tx]
         mov edx, 32
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1887,7 +1887,7 @@ wl_open_fd:
         jz .set_appid
         mov dword [rsp + frame.tx + 0], wl.WL_ID_TOPLEVEL
         lea rdi, [rsp + frame.tx + 8]
-        call wl_append_str
+        call append_str
         lea edx, [eax + 8]
         mov ecx, edx
         shl ecx, 16
@@ -1896,7 +1896,7 @@ wl_open_fd:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1908,7 +1908,7 @@ wl_open_fd:
         jnz .got_appid
         lea rsi, [rel wl_s_appid]
     .got_appid:
-        call wl_append_str
+        call append_str
         lea edx, [eax + 8]
         mov ecx, edx
         shl ecx, 16
@@ -1924,7 +1924,7 @@ wl_open_fd:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail_close
 
@@ -1935,7 +1935,7 @@ wl_open_fd:
         jnz .cfg_ready
         mov rdi, rbx
         mov esi, 50
-        call wl_poll
+        call poll
         test rax, rax
         jnz .fail_close
         sub r12d, 1
@@ -1962,12 +1962,12 @@ wl_open_fd:
         mov rdi, rbx
         mov esi, r14d
         mov edx, r15d
-        call wl_resize
+        call resize
         test rax, rax
         jnz .fail_close
 
         mov rdi, rbx
-        call wl_backbuf_ptr
+        call backbuf_ptr
         mov rcx, [rbx + WlWindow.frame_bytes]
         shr rcx, 2
         mov edx, 0xff121622
@@ -1980,7 +1980,7 @@ wl_open_fd:
         jnz .clr_init
 
         mov rdi, rbx
-        call wl_commit_backbuf
+        call commit_backbuf
         test rax, rax
         jnz .fail_close
         xor eax, eax
@@ -1991,7 +1991,7 @@ wl_open_fd:
     .fail_close:
         mov r12, rax
         mov rdi, rbx
-        call wl_close
+        call close
         mov rax, r12
         jmp .done
     .bad:
@@ -2000,8 +2000,8 @@ wl_open_fd:
     end
     ret
 
-// wl_open(rdi=WlWindow*, rsi=LinuxInput*, rdx=envp, ecx=width, r8d=height, r9=title_cstr) -> rax=0 ok / -err
-wl_open:
+// open(rdi=WlWindow*, rsi=LinuxInput*, rdx=envp, ecx=width, r8d=height, r9=title_cstr) -> rax=0 ok / -err
+open:
     frame save rbx, r12, r13, r14, r15, locals(sa: sys.SockAddrUn, title: u64), align 16
         test rdi, rdi
         jz .bad
@@ -2021,7 +2021,7 @@ wl_open:
         // 1. Resolve Wayland socket path
         mov rdi, r13
         lea rsi, [rel wl_s_env_wl]
-        call wl_env_lookup
+        call env_lookup
         test rax, rax
         jz .no_env
         mov r10, rax                // WAYLAND_DISPLAY
@@ -2033,7 +2033,7 @@ wl_open:
         lea rsi, [rel wl_s_env_xdg]
         push r10
         push r10
-        call wl_env_lookup
+        call env_lookup
         pop r10
         pop r10
         test rax, rax
@@ -2100,14 +2100,14 @@ wl_open:
         cmp rax, 0
         jl .fail_sock
 
-        // 3. Hand off to wl_open_fd(win, sock_fd, w, h, title, input_ptr)
+        // 3. Hand off to open_fd(win, sock_fd, w, h, title, input_ptr)
         mov rdi, rbx
         mov esi, r13d
         mov edx, r14d
         mov ecx, r15d
         mov r8, [rsp + frame.title]
         mov r9, r12
-        call wl_open_fd
+        call open_fd
         jmp .done
 
     .fail_sock:
@@ -2125,8 +2125,8 @@ wl_open:
     end
     ret
 
-// wl_resize(rdi=WlWindow*, esi=new_w, edx=new_h) -> rax=0 ok / -err
-wl_resize:
+// resize(rdi=WlWindow*, esi=new_w, edx=new_h) -> rax=0 ok / -err
+resize:
     frame save rbx, r12, r13, r14, r15, locals(tx: u32[32]), align 16
         test rdi, rdi
         jz .bad
@@ -2161,7 +2161,7 @@ wl_resize:
         lea rsi, [rsp + frame.tx]
         mov edx, 32
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         mov dword [rbx + WlWindow.pool_id], 0
         mov dword [rbx + WlWindow.buf0_id], 0
         mov dword [rbx + WlWindow.buf1_id], 0
@@ -2245,7 +2245,7 @@ wl_resize:
         lea rsi, [rsp + frame.tx]
         mov edx, 16
         mov ecx, [rbx + WlWindow.shm_fd]
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .done
 
@@ -2294,7 +2294,7 @@ wl_resize:
         lea rsi, [rsp + frame.tx]
         mov edx, 96
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .done
 
@@ -2345,7 +2345,7 @@ wl_resize:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
 
     .nomem:
@@ -2357,8 +2357,8 @@ wl_resize:
     end
     ret
 
-// wl_check_resize(rdi=WlWindow*, rsi=wl.LinuxInput*, edx=max_w, ecx=max_h) -> rax
-wl_check_resize:
+// check_resize(rdi=WlWindow*, rsi=wl.LinuxInput*, edx=max_w, ecx=max_h) -> rax
+check_resize:
     frame save rbx, r12, align 16
         test rdi, rdi
         jz .ret0
@@ -2392,7 +2392,7 @@ wl_check_resize:
     .do_res:
         mov esi, eax
         mov edx, r8d
-        call wl_resize
+        call resize
         test rax, rax
         jnz .done
         mov eax, 1
@@ -2403,8 +2403,8 @@ wl_check_resize:
     end
     ret
 
-// wl_start_move(rdi=WlWindow*) -> rax=0 ok / -err
-wl_start_move:
+// start_move(rdi=WlWindow*) -> rax=0 ok / -err
+start_move:
     frame save rbx, locals(tx: u32[8]), align 16
         test rdi, rdi
         jz .bad
@@ -2421,7 +2421,7 @@ wl_start_move:
         lea rsi, [rsp + frame.tx]
         mov edx, 16
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
     .ok:
         xor eax, eax
@@ -2432,8 +2432,8 @@ wl_start_move:
     end
     ret
 
-// wl_backbuf_ptr(rdi=WlWindow*) -> rax=u32* active non-busy SHM backbuffer (or 0)
-wl_backbuf_ptr:
+// backbuf_ptr(rdi=WlWindow*) -> rax=u32* active non-busy SHM backbuffer (or 0)
+backbuf_ptr:
     test rdi, rdi
     jz .z
     mov rax, [rdi + WlWindow.shm_ptr]
@@ -2473,8 +2473,8 @@ wl_backbuf_ptr:
     xor eax, eax
     ret
 
-// wl_commit_backbuf(rdi=WlWindow*) -> rax=0 ok / -err
-wl_commit_backbuf:
+// commit_backbuf(rdi=WlWindow*) -> rax=0 ok / -err
+commit_backbuf:
     frame save rbx, locals(tx: u32[16]), align 16
         test rdi, rdi
         jz .bad
@@ -2530,7 +2530,7 @@ wl_commit_backbuf:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
     .bad:
         mov rax, -sys.EINVAL
@@ -2538,8 +2538,8 @@ wl_commit_backbuf:
     end
     ret
 
-// wl_has_dmabuf(rdi=WlWindow*) -> eax=1 if bound, else 0
-wl_has_dmabuf:
+// has_dmabuf(rdi=WlWindow*) -> eax=1 if bound, else 0
+has_dmabuf:
     xor eax, eax
     test rdi, rdi
     jz .ret
@@ -2548,8 +2548,8 @@ wl_has_dmabuf:
 .ret:
     ret
 
-// wl_create_dmabuf_buffer(rdi=WlWindow*, esi=dmabuf_fd, edx=w, ecx=h, r8d=stride, r9d=fourcc) -> eax=wl_buf_id / 0
-wl_create_dmabuf_buffer:
+// create_dmabuf_buffer(rdi=WlWindow*, esi=dmabuf_fd, edx=w, ecx=h, r8d=stride, r9d=fourcc) -> eax=wl_buf_id / 0
+create_dmabuf_buffer:
     frame save rbx, r12, r13, r14, r15, locals(tx: u32[20]), align 16
         test rdi, rdi
         jz .fail
@@ -2578,7 +2578,7 @@ wl_create_dmabuf_buffer:
         lea rsi, [rsp + frame.tx]
         mov edx, 12
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail
 
@@ -2594,7 +2594,7 @@ wl_create_dmabuf_buffer:
         lea rsi, [rsp + frame.tx]
         mov edx, 28
         mov ecx, r12d
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail
 
@@ -2614,7 +2614,7 @@ wl_create_dmabuf_buffer:
         lea rsi, [rsp + frame.tx]
         mov edx, 36
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         test rax, rax
         jnz .fail
 
@@ -2626,8 +2626,8 @@ wl_create_dmabuf_buffer:
     end
     ret
 
-// wl_destroy_buffer(rdi=WlWindow*, esi=wl_buf_id) -> rax=0 ok / -err
-wl_destroy_buffer:
+// destroy_buffer(rdi=WlWindow*, esi=wl_buf_id) -> rax=0 ok / -err
+destroy_buffer:
     frame save rbx, locals(tx: u32[4]), align 16
         test rdi, rdi
         jz .bad
@@ -2640,7 +2640,7 @@ wl_destroy_buffer:
         lea rsi, [rsp + frame.tx]
         mov edx, 8
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
     .ok:
         xor eax, eax
@@ -2651,8 +2651,8 @@ wl_destroy_buffer:
     end
     ret
 
-// wl_present_buffer(rdi=WlWindow*, esi=wl_buf_id) -> rax=0 ok / -err
-wl_present_buffer:
+// present_buffer(rdi=WlWindow*, esi=wl_buf_id) -> rax=0 ok / -err
+present_buffer:
     frame save rbx, locals(tx: u32[16]), align 16
         test rdi, rdi
         jz .bad
@@ -2700,7 +2700,7 @@ wl_present_buffer:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
     .bad:
         mov rax, -sys.EINVAL
@@ -2708,8 +2708,8 @@ wl_present_buffer:
     end
     ret
 
-// wl_track_buffer(rdi=WlWindow*, esi=slot(0..3), edx=wl_buf_id)
-wl_track_buffer:
+// track_buffer(rdi=WlWindow*, esi=slot(0..3), edx=wl_buf_id)
+track_buffer:
     test rdi, rdi
     jz .done
     cmp esi, 4
@@ -2720,8 +2720,8 @@ wl_track_buffer:
 .done:
     ret
 
-// wl_buffer_busy(rdi=WlWindow*, esi=slot(0..3)) -> eax=1 if busy, else 0
-wl_buffer_busy:
+// buffer_busy(rdi=WlWindow*, esi=slot(0..3)) -> eax=1 if busy, else 0
+buffer_busy:
     xor eax, eax
     test rdi, rdi
     jz .done
@@ -2732,24 +2732,24 @@ wl_buffer_busy:
 .done:
     ret
 
-// wl_set_app_id(rdi=WlWindow*, rsi=app_id_cstr)
-wl_set_app_id:
+// set_app_id(rdi=WlWindow*, rsi=app_id_cstr)
+set_app_id:
     test rdi, rdi
     jz .done
     mov [rdi + WlWindow.app_id_ptr], rsi
 .done:
     ret
 
-// wl_set_config(rdi=WlWindow*, esi=cfg_flags)
-wl_set_config:
+// set_config(rdi=WlWindow*, esi=cfg_flags)
+set_config:
     test rdi, rdi
     jz .done
     mov [rdi + WlWindow.cfg_flags], esi
 .done:
     ret
 
-// wl_fd(rdi=WlWindow*) -> eax=fd (or -1)
-wl_fd:
+// fd(rdi=WlWindow*) -> eax=fd (or -1)
+fd:
     test rdi, rdi
     jz .neg
     movsxd rax, dword [rdi + WlWindow.fd]
@@ -2758,8 +2758,8 @@ wl_fd:
     mov rax, -1
     ret
 
-// wl_next_event(rdi=WlWindow*, rsi=wl.InputEvent*) -> eax=1 popped / 0 empty
-wl_next_event:
+// next_event(rdi=WlWindow*, rsi=wl.InputEvent*) -> eax=1 popped / 0 empty
+next_event:
     test rdi, rdi
     jz .empty
     test rsi, rsi
@@ -2787,8 +2787,8 @@ wl_next_event:
     xor eax, eax
     ret
 
-// wl_state(rdi=WlWindow*) -> eax=wl.WIN_STATE_*
-wl_state:
+// state(rdi=WlWindow*) -> eax=wl.WIN_STATE_*
+state:
     xor eax, eax
     test rdi, rdi
     jz .ret
@@ -2796,8 +2796,8 @@ wl_state:
 .ret:
     ret
 
-// wl_has_blur(rdi=WlWindow*) -> eax=1 if org_kde_kwin_blur_manager bound, else 0
-wl_has_blur:
+// has_blur(rdi=WlWindow*) -> eax=1 if org_kde_kwin_blur_manager bound, else 0
+has_blur:
     xor eax, eax
     test rdi, rdi
     jz .ret
@@ -2806,8 +2806,8 @@ wl_has_blur:
 .ret:
     ret
 
-// wl_take_keymap_fd(rdi=WlWindow*, rsi=u32* out_size) -> eax=fd or -1
-wl_take_keymap_fd:
+// take_keymap_fd(rdi=WlWindow*, rsi=u32* out_size) -> eax=fd or -1
+take_keymap_fd:
     test rdi, rdi
     jz .none
     movsxd rax, dword [rdi + WlWindow.keymap_fd]
@@ -2825,8 +2825,8 @@ wl_take_keymap_fd:
     mov rax, -1
     ret
 
-// wl_op(rdi=WlWindow*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
-wl_op:
+// op(rdi=WlWindow*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
+op:
     frame save rbx, r12, r13, locals(tx: u8[160]), align 16
         test rdi, rdi
         jz .bad
@@ -2980,7 +2980,7 @@ wl_op:
         mov dword [rsp + frame.tx + 0], wl.WL_ID_TOPLEVEL
         lea rdi, [rsp + frame.tx + 8]
         mov rsi, r12
-        call wl_append_str
+        call append_str
         lea edx, [eax + 8]
         mov ecx, edx
         shl ecx, 16
@@ -3030,7 +3030,7 @@ wl_op:
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
-        call wl_send_raw
+        call send_raw
         jmp .done
     .ok:
         xor eax, eax
@@ -3041,22 +3041,22 @@ wl_op:
     end
     ret
 
-// wl_present_xrgb32(rdi=WlWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
-wl_present_xrgb32:
+// present_xrgb32(rdi=WlWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
+present_xrgb32:
     frame save rbx, align 16
         test rdi, rdi
         jz .bad
         test rsi, rsi
         jz .bad
         mov rbx, rdi
-        call wl_backbuf_ptr
+        call backbuf_ptr
         test rax, rax
         jz .bad
         mov rdi, rax
         mov rdx, [rbx + WlWindow.frame_bytes]
         call mem.copy
         mov rdi, rbx
-        call wl_commit_backbuf
+        call commit_backbuf
         jmp .done
     .bad:
         mov rax, -sys.EINVAL
@@ -3064,19 +3064,19 @@ wl_present_xrgb32:
     end
     ret
 
-// wl_present_argb32(rdi=WlWindow*, rsi=u32* argb_pixels) -> rax=0 ok / -err
-wl_present_argb32:
-    jmp wl_present_xrgb32
+// present_argb32(rdi=WlWindow*, rsi=u32* argb_pixels) -> rax=0 ok / -err
+present_argb32:
+    jmp present_xrgb32
 
-// wl_present_rgba32(rdi=WlWindow*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
-wl_present_rgba32:
+// present_rgba32(rdi=WlWindow*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
+present_rgba32:
     frame save rbx, align 16
         test rdi, rdi
         jz .bad
         test rsi, rsi
         jz .bad
         mov rbx, rdi
-        call wl_backbuf_ptr
+        call backbuf_ptr
         test rax, rax
         jz .bad
         mov r8, rax
@@ -3105,7 +3105,7 @@ wl_present_rgba32:
         jb .swiz_a
     .do_commit:
         mov rdi, rbx
-        call wl_commit_backbuf
+        call commit_backbuf
         jmp .done
     .bad:
         mov rax, -sys.EINVAL
@@ -3113,8 +3113,8 @@ wl_present_rgba32:
     end
     ret
 
-// wl_close(rdi=WlWindow*) -> rax=0
-wl_close:
+// close(rdi=WlWindow*) -> rax=0
+close:
     frame save rbx, align 16
         test rdi, rdi
         jz .done
@@ -3168,7 +3168,7 @@ end
 // ============================================================================
 elseif_arch aarch64
 
-contract wl_env_lookup
+contract env_lookup
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x5, flags
@@ -3176,7 +3176,7 @@ contract wl_env_lookup
     stack_net 0
 end
 
-contract wl_append_str
+contract append_str
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x5, flags
@@ -3184,7 +3184,7 @@ contract wl_append_str
     stack_net 0
 end
 
-contract wl_push_ev
+contract push_ev
     inputs    x0, x1
     outputs   none
     clobbers  x2..x6, flags
@@ -3192,7 +3192,7 @@ contract wl_push_ev
     stack_net 0
 end
 
-contract wl_send_raw
+contract send_raw
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, flags
@@ -3200,7 +3200,7 @@ contract wl_send_raw
     stack_net 0
 end
 
-contract wl_dispatch_one
+contract dispatch_one
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x17, flags
@@ -3208,7 +3208,7 @@ contract wl_dispatch_one
     stack_net 0
 end
 
-contract wl_poll
+contract poll
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3216,7 +3216,7 @@ contract wl_poll
     stack_net 0
 end
 
-contract wl_pump
+contract pump
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3224,7 +3224,7 @@ contract wl_pump
     stack_net 0
 end
 
-contract wl_open_fd
+contract open_fd
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, flags
@@ -3232,7 +3232,7 @@ contract wl_open_fd
     stack_net 0
 end
 
-contract wl_open
+contract open
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, flags
@@ -3240,7 +3240,7 @@ contract wl_open
     stack_net 0
 end
 
-contract wl_resize
+contract resize
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x17, flags
@@ -3248,7 +3248,7 @@ contract wl_resize
     stack_net 0
 end
 
-contract wl_check_resize
+contract check_resize
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, flags
@@ -3256,7 +3256,7 @@ contract wl_check_resize
     stack_net 0
 end
 
-contract wl_start_move
+contract start_move
     inputs    x0
     outputs   x0
     clobbers  x1..x17, flags
@@ -3264,7 +3264,7 @@ contract wl_start_move
     stack_net 0
 end
 
-contract wl_backbuf_ptr
+contract backbuf_ptr
     inputs    x0
     outputs   x0
     clobbers  x1..x3, flags
@@ -3272,7 +3272,7 @@ contract wl_backbuf_ptr
     stack_net 0
 end
 
-contract wl_commit_backbuf
+contract commit_backbuf
     inputs    x0
     outputs   x0
     clobbers  x1..x17, flags
@@ -3280,7 +3280,7 @@ contract wl_commit_backbuf
     stack_net 0
 end
 
-contract wl_has_dmabuf
+contract has_dmabuf
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -3288,7 +3288,7 @@ contract wl_has_dmabuf
     stack_net 0
 end
 
-contract wl_create_dmabuf_buffer
+contract create_dmabuf_buffer
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x17, flags
@@ -3296,7 +3296,7 @@ contract wl_create_dmabuf_buffer
     stack_net 0
 end
 
-contract wl_destroy_buffer
+contract destroy_buffer
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3304,7 +3304,7 @@ contract wl_destroy_buffer
     stack_net 0
 end
 
-contract wl_present_buffer
+contract present_buffer
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3312,7 +3312,7 @@ contract wl_present_buffer
     stack_net 0
 end
 
-contract wl_track_buffer
+contract track_buffer
     inputs    x0, x1, x2
     outputs   none
     clobbers  x3, x4, flags
@@ -3320,7 +3320,7 @@ contract wl_track_buffer
     stack_net 0
 end
 
-contract wl_buffer_busy
+contract buffer_busy
     inputs    x0, x1
     outputs   x0
     clobbers  x1, x2, flags
@@ -3328,7 +3328,7 @@ contract wl_buffer_busy
     stack_net 0
 end
 
-contract wl_set_app_id
+contract set_app_id
     inputs    x0, x1
     outputs   none
     clobbers  flags
@@ -3336,7 +3336,7 @@ contract wl_set_app_id
     stack_net 0
 end
 
-contract wl_set_config
+contract set_config
     inputs    x0, x1
     outputs   none
     clobbers  flags
@@ -3344,7 +3344,7 @@ contract wl_set_config
     stack_net 0
 end
 
-contract wl_fd
+contract fd
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -3352,7 +3352,7 @@ contract wl_fd
     stack_net 0
 end
 
-contract wl_next_event
+contract next_event
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x6, flags
@@ -3360,7 +3360,7 @@ contract wl_next_event
     stack_net 0
 end
 
-contract wl_state
+contract state
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -3368,7 +3368,7 @@ contract wl_state
     stack_net 0
 end
 
-contract wl_has_blur
+contract has_blur
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -3376,7 +3376,7 @@ contract wl_has_blur
     stack_net 0
 end
 
-contract wl_take_keymap_fd
+contract take_keymap_fd
     inputs    x0, x1
     outputs   x0
     clobbers  x2, x3, flags
@@ -3384,7 +3384,7 @@ contract wl_take_keymap_fd
     stack_net 0
 end
 
-contract wl_op
+contract op
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, flags
@@ -3392,7 +3392,7 @@ contract wl_op
     stack_net 0
 end
 
-contract wl_present_xrgb32
+contract present_xrgb32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3400,7 +3400,7 @@ contract wl_present_xrgb32
     stack_net 0
 end
 
-contract wl_present_argb32
+contract present_argb32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3408,7 +3408,7 @@ contract wl_present_argb32
     stack_net 0
 end
 
-contract wl_present_rgba32
+contract present_rgba32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x17, flags
@@ -3416,7 +3416,7 @@ contract wl_present_rgba32
     stack_net 0
 end
 
-contract wl_close
+contract close
     inputs    x0
     outputs   x0
     clobbers  x1..x17, flags
@@ -3426,8 +3426,8 @@ end
 
 region text, align=4
 
-// wl_env_lookup(x0=char** envp, x1=key_with_eq_cstr) -> x0=val_cstr or 0
-wl_env_lookup:
+// env_lookup(x0=char** envp, x1=key_with_eq_cstr) -> x0=val_cstr or 0
+env_lookup:
     cbz x0, .not_found
     cbz x1, .not_found
 .env_lp:
@@ -3454,8 +3454,8 @@ wl_env_lookup:
     mov x0, 0
     ret
 
-// wl_append_str(x0=u8* dst, x1=cstr) -> x0=total_bytes_written (4 + padded_len)
-wl_append_str:
+// append_str(x0=u8* dst, x1=cstr) -> x0=total_bytes_written (4 + padded_len)
+append_str:
     mov x2, 0
 .len_lp:
     ldrb w3, [x1, x2]
@@ -3488,8 +3488,8 @@ wl_append_str:
     add x0, x3, 4
     ret
 
-// wl_push_ev(x0=WlWindow*, x1=wl.InputEvent*)
-wl_push_ev:
+// push_ev(x0=WlWindow*, x1=wl.InputEvent*)
+push_ev:
     ldr w2, [x0, WlWindow.ev_tail]
     ldr w3, [x0, WlWindow.ev_head]
     sub w4, w2, w3
@@ -3513,8 +3513,8 @@ wl_push_ev:
     str w2, [x0, WlWindow.ev_tail]
     ret
 
-// wl_send_raw(w0=sock_fd, x1=buf, x2=len, w3=opt_fd_or_neg1) -> x0=0 ok / -err
-wl_send_raw:
+// send_raw(w0=sock_fd, x1=buf, x2=len, w3=opt_fd_or_neg1) -> x0=0 ok / -err
+send_raw:
     frame save x30, x19..x21, locals(iov: sys.Iovec, msg: sys.Msghdr, cmsg: sys.CmsghdrFd), align 16
         mov w19, w0
         mov x20, x1
@@ -3571,8 +3571,8 @@ wl_send_raw:
     end
     ret
 
-// wl_dispatch_one(x0=WlWindow*, x1=u8* msg_ptr, w2=msg_size) -> x0=0 ok / -err
-wl_dispatch_one:
+// dispatch_one(x0=WlWindow*, x1=u8* msg_ptr, w2=msg_size) -> x0=0 ok / -err
+dispatch_one:
     frame save x30, x19..x24, locals(tx: u32[8]), align 16
         mov x19, x0                 // WlWindow*
         mov x20, x1                 // msg_ptr
@@ -3775,7 +3775,7 @@ wl_dispatch_one:
         add x1, sp, frame.tx
         mov x2, 12
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
 
     .chk_xdg_surf:
@@ -3805,7 +3805,7 @@ wl_dispatch_one:
         add x1, sp, frame.tx
         mov x2, 12
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
 
     .chk_toplevel:
@@ -3827,7 +3827,7 @@ wl_dispatch_one:
         str wzr, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_tl_cfg:
@@ -3918,7 +3918,7 @@ wl_dispatch_one:
         str wzr, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_seat_ev:
@@ -3950,7 +3950,7 @@ wl_dispatch_one:
         add x1, sp, frame.tx
         mov x2, 12
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .seat_ptr
 
     .seat_kbd_lost:
@@ -3973,7 +3973,7 @@ wl_dispatch_one:
         add x1, sp, frame.tx
         mov x2, 8
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
     .kbd_clr_keys:
         ldr x0, [x19, WlWindow.input_ptr]
         cbz x0, .seat_ptr
@@ -4015,7 +4015,7 @@ wl_dispatch_one:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
 
     .seat_ptr_lost:
@@ -4052,7 +4052,7 @@ wl_dispatch_one:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
 
     .chk_kbd:
@@ -4098,7 +4098,7 @@ wl_dispatch_one:
         str w9, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_kbd_keymap:
@@ -4134,7 +4134,7 @@ wl_dispatch_one:
         str wzr, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_kbd_enter:
@@ -4157,7 +4157,7 @@ wl_dispatch_one:
         str w9, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_kbd_leave:
@@ -4185,7 +4185,7 @@ wl_dispatch_one:
         str w9, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_kbd_mods:
@@ -4208,7 +4208,7 @@ wl_dispatch_one:
         str w10, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_kbd_rep:
@@ -4227,7 +4227,7 @@ wl_dispatch_one:
         str wzr, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_ptr:
@@ -4260,7 +4260,7 @@ wl_dispatch_one:
         str w11, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_ptr_enter:
@@ -4288,7 +4288,7 @@ wl_dispatch_one:
         str w12, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_ptr_leave:
@@ -4307,7 +4307,7 @@ wl_dispatch_one:
         str w9, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_ptr_btn:
@@ -4354,7 +4354,7 @@ wl_dispatch_one:
         str w9, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_ptr_axis:
@@ -4375,7 +4375,7 @@ wl_dispatch_one:
         str w9, [sp, frame.tx + wl.InputEvent.time]
         mov x0, x19
         add x1, sp, frame.tx
-        bl wl_push_ev
+        bl push_ev
         b .ok
 
     .chk_buf_rel:
@@ -4433,8 +4433,8 @@ wl_s_env_xdg: byte "XDG_RUNTIME_DIR=", 0
 wl_s_appid:   byte "kyogre", 0
 align 4
 
-// wl_poll(x0=WlWindow*, w1=timeout_ms) -> x0=0 ok / -err
-wl_poll:
+// poll(x0=WlWindow*, w1=timeout_ms) -> x0=0 ok / -err
+poll:
     frame save x30, x19..x24, locals(pfd: sys.PollFd, iov: sys.Iovec, msg: sys.Msghdr, cbuf: u8[128]), align 16
         cbz x0, .bad
         mov x19, x0
@@ -4565,7 +4565,7 @@ wl_poll:
         b.hi .compact
         mov x0, x19
         mov w2, w23
-        bl wl_dispatch_one
+        bl dispatch_one
         cbnz x0, .done
         add w21, w21, w23
         b .msg_lp
@@ -4601,12 +4601,12 @@ wl_poll:
     end
     ret
 
-// wl_pump(x0=WlWindow*, w1=timeout_ms) -> x0=0 ok / -err
-wl_pump:
-    b wl_poll
+// pump(x0=WlWindow*, w1=timeout_ms) -> x0=0 ok / -err
+pump:
+    b poll
 
-// wl_open_fd(x0=WlWindow*, w1=fd, w2=w, w3=h, x4=title_cstr, x5=input_ptr) -> x0=0 ok / -err
-wl_open_fd:
+// open_fd(x0=WlWindow*, w1=fd, w2=w, w3=h, x4=title_cstr, x5=input_ptr) -> x0=0 ok / -err
+open_fd:
     frame save x30, x19..x25, locals(tx: u8[256]), align 16
         cbz x0, .bad
         cmp w1, 0
@@ -4668,7 +4668,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 24
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         mov w25, 40
@@ -4678,7 +4678,7 @@ wl_open_fd:
         b.ne .reg_ready
         mov x0, x19
         mov w1, 50
-        bl wl_poll
+        bl poll
         cbnz x0, .fail_close
         subs w25, w25, 1
         b.ne .wait_reg
@@ -4700,7 +4700,7 @@ wl_open_fd:
         str w9, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_comp
-        bl wl_append_str
+        bl append_str
         ldr w9, [x19, WlWindow.comp_ver]
         str w9, [sp, frame.tx + 32]
         mov w9, wl.WL_ID_COMPOSITOR
@@ -4709,7 +4709,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 40
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         mov w9, wl.WL_ID_REGISTRY
@@ -4720,7 +4720,7 @@ wl_open_fd:
         str w9, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_shm
-        bl wl_append_str
+        bl append_str
         mov w9, 1
         str w9, [sp, frame.tx + 24]
         mov w9, wl.WL_ID_SHM
@@ -4729,7 +4729,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 32
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         mov w9, wl.WL_ID_REGISTRY
@@ -4740,7 +4740,7 @@ wl_open_fd:
         str w9, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_xdg
-        bl wl_append_str
+        bl append_str
         ldr w9, [x19, WlWindow.xdg_ver]
         str w9, [sp, frame.tx + 28]
         mov w9, wl.WL_ID_XDG_WM
@@ -4749,7 +4749,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 36
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         // 3. Create surface (7) -> xdg_surface (8) -> xdg_toplevel (9)
@@ -4775,7 +4775,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 40
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         // 4. Optional zxdg_decoration_manager_v1
@@ -4793,7 +4793,7 @@ wl_open_fd:
         str w9, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_decor
-        bl wl_append_str
+        bl append_str
         mov w9, 1
         str w9, [sp, frame.tx + 44]
         str w25, [sp, frame.tx + 48]
@@ -4801,7 +4801,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 52
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         ldr w9, [x19, WlWindow.next_id]
@@ -4830,7 +4830,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 28
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
         b .bind_dmabuf
 
@@ -4858,7 +4858,7 @@ wl_open_fd:
         str w10, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_dmabuf
-        bl wl_append_str
+        bl append_str
         ldr w10, [x19, WlWindow.dmabuf_ver]
         str w10, [sp, frame.tx + 36]
         ldr w10, [x19, WlWindow.dmabuf_id]
@@ -4867,7 +4867,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 44
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
     .bind_cursor:
@@ -4886,7 +4886,7 @@ wl_open_fd:
         str w10, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_cursor
-        bl wl_append_str
+        bl append_str
         mov w10, 1
         str w10, [sp, frame.tx + 44]
         ldr w10, [x19, WlWindow.cursor_mgr_id]
@@ -4895,7 +4895,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 52
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
     .bind_blur:
@@ -4914,7 +4914,7 @@ wl_open_fd:
         str w10, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_blur
-        bl wl_append_str
+        bl append_str
         mov w10, 1
         str w10, [sp, frame.tx + 44]
         ldr w10, [x19, WlWindow.blur_mgr_id]
@@ -4923,7 +4923,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 52
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         ldr w9, [x19, WlWindow.cfg_flags]
@@ -4947,7 +4947,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 24
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
         ldr w9, [x19, WlWindow.win_state]
         orr w9, w9, wl.WIN_STATE_BLUR
@@ -4969,7 +4969,7 @@ wl_open_fd:
         str w10, [sp, frame.tx + 8]
         add x0, sp, frame.tx + 12
         adr x1, wl_s_seat
-        bl wl_append_str
+        bl append_str
         ldr w10, [x19, WlWindow.seat_ver]
         str w10, [sp, frame.tx + 24]
         ldr w10, [x19, WlWindow.seat_id]
@@ -4978,7 +4978,7 @@ wl_open_fd:
         add x1, sp, frame.tx
         mov x2, 32
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
     .set_title:
@@ -4987,7 +4987,7 @@ wl_open_fd:
         str w9, [sp, frame.tx + 0]
         add x0, sp, frame.tx + 8
         mov x1, x23
-        bl wl_append_str
+        bl append_str
         add x2, x0, 8
         lsl w9, w2, 16
         orr w9, w9, wl.XDG_TOPLEVEL_REQ_SET_TITLE
@@ -4995,7 +4995,7 @@ wl_open_fd:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
     .set_appid:
@@ -5006,7 +5006,7 @@ wl_open_fd:
         cbnz x1, .got_appid
         adr x1, wl_s_appid
     .got_appid:
-        bl wl_append_str
+        bl append_str
         add x2, x0, 8
         lsl w9, w2, 16
         orr w9, w9, wl.XDG_TOPLEVEL_REQ_SET_APP_ID
@@ -5028,7 +5028,7 @@ wl_open_fd:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail_close
 
         // 5. Wait for initial xdg_surface.configure
@@ -5039,7 +5039,7 @@ wl_open_fd:
         b.ne .cfg_ready
         mov x0, x19
         mov w1, 50
-        bl wl_poll
+        bl poll
         cbnz x0, .fail_close
         subs w25, w25, 1
         b.ne .wait_cfg
@@ -5064,11 +5064,11 @@ wl_open_fd:
         mov x0, x19
         mov w1, w21
         mov w2, w22
-        bl wl_resize
+        bl resize
         cbnz x0, .fail_close
 
         mov x0, x19
-        bl wl_backbuf_ptr
+        bl backbuf_ptr
         ldr x9, [x19, WlWindow.frame_bytes]
         lsr x9, x9, 2
         movi w10, 0xff121622
@@ -5082,7 +5082,7 @@ wl_open_fd:
         b.ne .clr_init
 
         mov x0, x19
-        bl wl_commit_backbuf
+        bl commit_backbuf
         cbnz x0, .fail_close
         mov x0, 0
         b .done
@@ -5092,7 +5092,7 @@ wl_open_fd:
     .fail_close:
         mov x25, x0
         mov x0, x19
-        bl wl_close
+        bl close
         mov x0, x25
         b .done
     .bad:
@@ -5101,8 +5101,8 @@ wl_open_fd:
     end
     ret
 
-// wl_open(x0=WlWindow*, x1=LinuxInput*, x2=envp, w3=width, w4=height, x5=title_cstr) -> x0=0 ok / -err
-wl_open:
+// open(x0=WlWindow*, x1=LinuxInput*, x2=envp, w3=width, w4=height, x5=title_cstr) -> x0=0 ok / -err
+open:
     frame save x30, x19..x26, locals(sa: sys.SockAddrUn), align 16
         cbz x0, .bad
         cbz x2, .bad
@@ -5117,7 +5117,7 @@ wl_open:
 
         mov x0, x21
         adr x1, wl_s_env_wl
-        bl wl_env_lookup
+        bl env_lookup
         cbz x0, .no_env
         mov x25, x0                 // WAYLAND_DISPLAY
 
@@ -5127,7 +5127,7 @@ wl_open:
         b.eq .have_xdg
         mov x0, x21
         adr x1, wl_s_env_xdg
-        bl wl_env_lookup
+        bl env_lookup
         cbz x0, .no_env
         mov x26, x0
     .have_xdg:
@@ -5186,7 +5186,7 @@ wl_open:
         mov w3, w23
         mov x4, x24
         mov x5, x20
-        bl wl_open_fd
+        bl open_fd
         b .done
 
     .fail_sock:
@@ -5204,8 +5204,8 @@ wl_open:
     end
     ret
 
-// wl_resize(x0=WlWindow*, w1=new_w, w2=new_h) -> x0=0 ok / -err
-wl_resize:
+// resize(x0=WlWindow*, w1=new_w, w2=new_h) -> x0=0 ok / -err
+resize:
     frame save x30, x19..x24, locals(tx: u32[32]), align 16
         cbz x0, .bad
         cmp w1, 64
@@ -5239,7 +5239,7 @@ wl_resize:
         add x1, sp, frame.tx
         mov x2, 32
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         str wzr, [x19, WlWindow.pool_id]
         str wzr, [x19, WlWindow.buf0_id]
         str wzr, [x19, WlWindow.buf1_id]
@@ -5321,7 +5321,7 @@ wl_resize:
         add x1, sp, frame.tx
         mov x2, 16
         ldr w3, [x19, WlWindow.shm_fd]
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .done
 
         // create_buffer x 3 (96B)
@@ -5370,7 +5370,7 @@ wl_resize:
         add x1, sp, frame.tx
         mov x2, 96
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .done
 
         // Opaque region + set_window_geometry + optional ack_configure
@@ -5437,7 +5437,7 @@ wl_resize:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
 
     .nomem:
@@ -5449,8 +5449,8 @@ wl_resize:
     end
     ret
 
-// wl_check_resize(x0=WlWindow*, x1=wl.LinuxInput*, w2=max_w, w3=max_h) -> x0
-wl_check_resize:
+// check_resize(x0=WlWindow*, x1=wl.LinuxInput*, w2=max_w, w3=max_h) -> x0
+check_resize:
     frame save x30, x19, align 16
         cbz x0, .ret0
         cbz x1, .ret0
@@ -5484,7 +5484,7 @@ wl_check_resize:
     .do_res:
         mov w1, w9
         mov w2, w10
-        bl wl_resize
+        bl resize
         cbnz x0, .done
         mov x0, 1
         b .done
@@ -5494,8 +5494,8 @@ wl_check_resize:
     end
     ret
 
-// wl_start_move(x0=WlWindow*) -> x0=0 ok / -err
-wl_start_move:
+// start_move(x0=WlWindow*) -> x0=0 ok / -err
+start_move:
     frame save x30, x19, locals(tx: u32[8]), align 16
         cbz x0, .bad
         mov x19, x0
@@ -5512,7 +5512,7 @@ wl_start_move:
         add x1, sp, frame.tx
         mov x2, 16
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
     .ok:
         mov x0, 0
@@ -5523,8 +5523,8 @@ wl_start_move:
     end
     ret
 
-// wl_backbuf_ptr(x0=WlWindow*) -> x0=u32* active non-busy SHM backbuffer (or 0)
-wl_backbuf_ptr:
+// backbuf_ptr(x0=WlWindow*) -> x0=u32* active non-busy SHM backbuffer (or 0)
+backbuf_ptr:
     cbz x0, .z
     ldr x1, [x0, WlWindow.shm_ptr]
     cbz x1, .z
@@ -5558,8 +5558,8 @@ wl_backbuf_ptr:
     mov x0, 0
     ret
 
-// wl_commit_backbuf(x0=WlWindow*) -> x0=0 ok / -err
-wl_commit_backbuf:
+// commit_backbuf(x0=WlWindow*) -> x0=0 ok / -err
+commit_backbuf:
     frame save x30, x19, locals(tx: u32[16]), align 16
         cbz x0, .bad
         mov x19, x0
@@ -5625,7 +5625,7 @@ wl_commit_backbuf:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
     .bad:
         mov x0, -sys.EINVAL
@@ -5633,8 +5633,8 @@ wl_commit_backbuf:
     end
     ret
 
-// wl_has_dmabuf(x0=WlWindow*) -> x0=1 if bound, else 0
-wl_has_dmabuf:
+// has_dmabuf(x0=WlWindow*) -> x0=1 if bound, else 0
+has_dmabuf:
     cbz x0, .z
     ldr w0, [x0, WlWindow.dmabuf_id]
     cmp w0, 0
@@ -5644,8 +5644,8 @@ wl_has_dmabuf:
     mov x0, 0
     ret
 
-// wl_create_dmabuf_buffer(x0=WlWindow*, w1=dmabuf_fd, w2=w, w3=h, w4=stride, w5=fourcc) -> x0=wl_buf_id / 0
-wl_create_dmabuf_buffer:
+// create_dmabuf_buffer(x0=WlWindow*, w1=dmabuf_fd, w2=w, w3=h, w4=stride, w5=fourcc) -> x0=wl_buf_id / 0
+create_dmabuf_buffer:
     frame save x30, x19..x26, locals(tx: u32[16]), align 16
         cbz x0, .fail
         cmp w1, 0
@@ -5672,7 +5672,7 @@ wl_create_dmabuf_buffer:
         add x1, sp, frame.tx
         mov x2, 12
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail
 
         str w25, [sp, frame.tx + 0]
@@ -5687,7 +5687,7 @@ wl_create_dmabuf_buffer:
         add x1, sp, frame.tx
         mov x2, 28
         mov w3, w20
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail
 
         str w25, [sp, frame.tx + 0]
@@ -5705,7 +5705,7 @@ wl_create_dmabuf_buffer:
         add x1, sp, frame.tx
         mov x2, 36
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         cbnz x0, .fail
 
         mov w0, w26
@@ -5716,8 +5716,8 @@ wl_create_dmabuf_buffer:
     end
     ret
 
-// wl_destroy_buffer(x0=WlWindow*, w1=wl_buf_id) -> x0=0 ok / -err
-wl_destroy_buffer:
+// destroy_buffer(x0=WlWindow*, w1=wl_buf_id) -> x0=0 ok / -err
+destroy_buffer:
     frame save x30, x19, locals(tx: u32[4]), align 16
         cbz x0, .bad
         cbz w1, .ok
@@ -5729,7 +5729,7 @@ wl_destroy_buffer:
         add x1, sp, frame.tx
         mov x2, 8
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
     .ok:
         mov x0, 0
@@ -5740,8 +5740,8 @@ wl_destroy_buffer:
     end
     ret
 
-// wl_present_buffer(x0=WlWindow*, w1=wl_buf_id) -> x0=0 ok / -err
-wl_present_buffer:
+// present_buffer(x0=WlWindow*, w1=wl_buf_id) -> x0=0 ok / -err
+present_buffer:
     frame save x30, x19, locals(tx: u32[16]), align 16
         cbz x0, .bad
         cbz w1, .bad
@@ -5799,7 +5799,7 @@ wl_present_buffer:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
     .bad:
         mov x0, -sys.EINVAL
@@ -5807,8 +5807,8 @@ wl_present_buffer:
     end
     ret
 
-// wl_track_buffer(x0=WlWindow*, w1=slot(0..3), w2=wl_buf_id)
-wl_track_buffer:
+// track_buffer(x0=WlWindow*, w1=slot(0..3), w2=wl_buf_id)
+track_buffer:
     cbz x0, .done
     cmp w1, 4
     b.hs .done
@@ -5820,8 +5820,8 @@ wl_track_buffer:
 .done:
     ret
 
-// wl_buffer_busy(x0=WlWindow*, w1=slot(0..3)) -> x0=1 if busy, else 0
-wl_buffer_busy:
+// buffer_busy(x0=WlWindow*, w1=slot(0..3)) -> x0=1 if busy, else 0
+buffer_busy:
     cbz x0, .z
     cmp w1, 4
     b.hs .z
@@ -5833,22 +5833,22 @@ wl_buffer_busy:
     mov x0, 0
     ret
 
-// wl_set_app_id(x0=WlWindow*, x1=app_id_cstr)
-wl_set_app_id:
+// set_app_id(x0=WlWindow*, x1=app_id_cstr)
+set_app_id:
     cbz x0, .done
     str x1, [x0, WlWindow.app_id_ptr]
 .done:
     ret
 
-// wl_set_config(x0=WlWindow*, w1=cfg_flags)
-wl_set_config:
+// set_config(x0=WlWindow*, w1=cfg_flags)
+set_config:
     cbz x0, .done
     str w1, [x0, WlWindow.cfg_flags]
 .done:
     ret
 
-// wl_fd(x0=WlWindow*) -> x0=fd (or -1)
-wl_fd:
+// fd(x0=WlWindow*) -> x0=fd (or -1)
+fd:
     cbz x0, .neg
     ldrsw x0, [x0, WlWindow.fd]
     ret
@@ -5856,8 +5856,8 @@ wl_fd:
     mov x0, -1
     ret
 
-// wl_next_event(x0=WlWindow*, x1=wl.InputEvent*) -> x0=1 popped / 0 empty
-wl_next_event:
+// next_event(x0=WlWindow*, x1=wl.InputEvent*) -> x0=1 popped / 0 empty
+next_event:
     cbz x0, .empty
     cbz x1, .empty
     ldr w2, [x0, WlWindow.ev_head]
@@ -5883,8 +5883,8 @@ wl_next_event:
     mov x0, 0
     ret
 
-// wl_state(x0=WlWindow*) -> x0=wl.WIN_STATE_*
-wl_state:
+// state(x0=WlWindow*) -> x0=wl.WIN_STATE_*
+state:
     cbz x0, .z
     ldr w0, [x0, WlWindow.win_state]
     ret
@@ -5892,8 +5892,8 @@ wl_state:
     mov x0, 0
     ret
 
-// wl_has_blur(x0=WlWindow*) -> x0=1 if bound, else 0
-wl_has_blur:
+// has_blur(x0=WlWindow*) -> x0=1 if bound, else 0
+has_blur:
     cbz x0, .z
     ldr w0, [x0, WlWindow.blur_mgr_id]
     cmp w0, 0
@@ -5903,8 +5903,8 @@ wl_has_blur:
     mov x0, 0
     ret
 
-// wl_take_keymap_fd(x0=WlWindow*, x1=u32* out_size) -> x0=fd or -1
-wl_take_keymap_fd:
+// take_keymap_fd(x0=WlWindow*, x1=u32* out_size) -> x0=fd or -1
+take_keymap_fd:
     cbz x0, .none
     ldrsw x2, [x0, WlWindow.keymap_fd]
     cmp x2, 0
@@ -5922,8 +5922,8 @@ wl_take_keymap_fd:
     mov x0, -1
     ret
 
-// wl_op(x0=WlWindow*, w1=op, x2=arg0, x3=arg1) -> x0=0 ok / -err
-wl_op:
+// op(x0=WlWindow*, w1=op, x2=arg0, x3=arg1) -> x0=0 ok / -err
+op:
     frame save x30, x19..x21, locals(tx: u8[160]), align 16
         cbz x0, .bad
         mov x19, x0
@@ -6101,7 +6101,7 @@ wl_op:
         str w9, [sp, frame.tx + 0]
         add x0, sp, frame.tx + 8
         mov x1, x20
-        bl wl_append_str
+        bl append_str
         add x2, x0, 8
         lsl w9, w2, 16
         orr w9, w9, wl.XDG_TOPLEVEL_REQ_SET_TITLE
@@ -6153,7 +6153,7 @@ wl_op:
         ldr w0, [x19, WlWindow.fd]
         add x1, sp, frame.tx
         mov w3, -1
-        bl wl_send_raw
+        bl send_raw
         b .done
     .ok:
         mov x0, 0
@@ -6164,20 +6164,20 @@ wl_op:
     end
     ret
 
-// wl_present_xrgb32(x0=WlWindow*, x1=u32* xrgb_pixels) -> x0=0 ok / -err
-wl_present_xrgb32:
+// present_xrgb32(x0=WlWindow*, x1=u32* xrgb_pixels) -> x0=0 ok / -err
+present_xrgb32:
     frame save x30, x19, x20, align 16
         cbz x0, .bad
         cbz x1, .bad
         mov x19, x0
         mov x20, x1
-        bl wl_backbuf_ptr
+        bl backbuf_ptr
         cbz x0, .bad
         mov x1, x20
         ldr x2, [x19, WlWindow.frame_bytes]
         bl mem.copy
         mov x0, x19
-        bl wl_commit_backbuf
+        bl commit_backbuf
         b .done
     .bad:
         mov x0, -sys.EINVAL
@@ -6185,18 +6185,18 @@ wl_present_xrgb32:
     end
     ret
 
-// wl_present_argb32(x0=WlWindow*, x1=u32* argb_pixels) -> x0=0 ok / -err
-wl_present_argb32:
-    b wl_present_xrgb32
+// present_argb32(x0=WlWindow*, x1=u32* argb_pixels) -> x0=0 ok / -err
+present_argb32:
+    b present_xrgb32
 
-// wl_present_rgba32(x0=WlWindow*, x1=u32* rgba_pixels) -> x0=0 ok / -err
-wl_present_rgba32:
+// present_rgba32(x0=WlWindow*, x1=u32* rgba_pixels) -> x0=0 ok / -err
+present_rgba32:
     frame save x30, x19, x20, align 16
         cbz x0, .bad
         cbz x1, .bad
         mov x19, x0
         mov x20, x1
-        bl wl_backbuf_ptr
+        bl backbuf_ptr
         cbz x0, .bad
         mov x9, x0
         ldr x10, [x19, WlWindow.frame_bytes]
@@ -6223,7 +6223,7 @@ wl_present_rgba32:
         b.ne .swiz_a
     .do_commit:
         mov x0, x19
-        bl wl_commit_backbuf
+        bl commit_backbuf
         b .done
     .bad:
         mov x0, -sys.EINVAL
@@ -6231,8 +6231,8 @@ wl_present_rgba32:
     end
     ret
 
-// wl_close(x0=WlWindow*) -> x0=0
-wl_close:
+// close(x0=WlWindow*) -> x0=0
+close:
     frame save x30, x19, align 16
         cbz x0, .done
         mov x19, x0

@@ -31,7 +31,7 @@ struct X11Window
     height:                  u32            // +44
     seq:                     u32            // +48  request sequence counter
     rx_len:                  u32            // +52  buffered unread event bytes (0..31)
-    app_id_ptr:              u64            // +56  optional cstr WM_CLASS (set via x11_set_app_id before open; default "kyogre")
+    app_id_ptr:              u64            // +56  optional cstr WM_CLASS (set via set_app_id before open; default "kyogre")
     rx_ev:                   u8[32]         // +64..95 partial 32B event accumulator
     cfg_flags:               u32            // +96  wl.WIN_CFG_* flags (preserved across open)
     win_state:               u32            // +100 live wl.WIN_STATE_* bitmask
@@ -67,7 +67,7 @@ assert X11Window.strip_buf == 1792
 if_arch x86_64
 bits 64
 
-contract x11_env_lookup
+contract env_lookup
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rdi, r8, r9, flags
@@ -75,7 +75,7 @@ contract x11_env_lookup
     stack_net 0
 end
 
-contract x11_set_app_id
+contract set_app_id
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -83,7 +83,7 @@ contract x11_set_app_id
     stack_net 0
 end
 
-contract x11_set_config
+contract set_config
     inputs    rdi, rsi
     outputs   none
     clobbers  flags
@@ -91,7 +91,7 @@ contract x11_set_config
     stack_net 0
 end
 
-contract x11_fd
+contract fd
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -99,7 +99,7 @@ contract x11_fd
     stack_net 0
 end
 
-contract x11_state
+contract state
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -107,7 +107,7 @@ contract x11_state
     stack_net 0
 end
 
-contract x11_has_blur
+contract has_blur
     inputs    rdi
     outputs   rax
     clobbers  flags
@@ -115,7 +115,7 @@ contract x11_has_blur
     stack_net 0
 end
 
-contract x11_next_event
+contract next_event
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -139,7 +139,7 @@ contract _x11_dispatch_ev
     stack_net 0
 end
 
-contract x11_read_exact
+contract read_exact
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -147,7 +147,7 @@ contract x11_read_exact
     stack_net 0
 end
 
-contract x11_intern_atom
+contract intern_atom
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -155,7 +155,7 @@ contract x11_intern_atom
     stack_net 0
 end
 
-contract x11_load_xauth
+contract load_xauth
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -171,7 +171,7 @@ contract _x11_handshake
     stack_net 0
 end
 
-contract x11_open_fd
+contract open_fd
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -179,7 +179,7 @@ contract x11_open_fd
     stack_net 0
 end
 
-contract x11_open
+contract open
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -187,7 +187,7 @@ contract x11_open
     stack_net 0
 end
 
-contract x11_poll
+contract poll
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -195,7 +195,7 @@ contract x11_poll
     stack_net 0
 end
 
-contract x11_pump
+contract pump
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -203,7 +203,7 @@ contract x11_pump
     stack_net 0
 end
 
-contract x11_op
+contract op
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -211,7 +211,7 @@ contract x11_op
     stack_net 0
 end
 
-contract x11_present_xrgb32
+contract present_xrgb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -219,7 +219,7 @@ contract x11_present_xrgb32
     stack_net 0
 end
 
-contract x11_present_argb32
+contract present_argb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -227,7 +227,7 @@ contract x11_present_argb32
     stack_net 0
 end
 
-contract x11_present_rgba32
+contract present_rgba32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -235,7 +235,7 @@ contract x11_present_rgba32
     stack_net 0
 end
 
-contract x11_resize
+contract resize
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  flags
@@ -243,7 +243,7 @@ contract x11_resize
     stack_net 0
 end
 
-contract x11_close
+contract close
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -251,7 +251,7 @@ contract x11_close
     stack_net 0
 end
 
-contract x11_get_keyboard_mapping
+contract get_keyboard_mapping
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -261,8 +261,8 @@ end
 
 region text, align=16
 
-// x11_env_lookup(rdi=char** envp, rsi=key_with_eq_cstr) -> rax=val_cstr or 0
-x11_env_lookup:
+// env_lookup(rdi=char** envp, rsi=key_with_eq_cstr) -> rax=val_cstr or 0
+env_lookup:
     test rdi, rdi
     jz .nf
     test rsi, rsi
@@ -293,24 +293,24 @@ x11_env_lookup:
     xor eax, eax
     ret
 
-// x11_set_app_id(rdi=X11Window*, rsi=app_id_cstr)
-x11_set_app_id:
+// set_app_id(rdi=X11Window*, rsi=app_id_cstr)
+set_app_id:
     test rdi, rdi
     jz .done
     mov [rdi + X11Window.app_id_ptr], rsi
 .done:
     ret
 
-// x11_set_config(rdi=X11Window*, esi=cfg_flags)
-x11_set_config:
+// set_config(rdi=X11Window*, esi=cfg_flags)
+set_config:
     test rdi, rdi
     jz .done
     mov [rdi + X11Window.cfg_flags], esi
 .done:
     ret
 
-// x11_fd(rdi=X11Window*) -> eax=fd or -1
-x11_fd:
+// fd(rdi=X11Window*) -> eax=fd or -1
+fd:
     test rdi, rdi
     jz .none
     mov eax, [rdi + X11Window.fd]
@@ -319,8 +319,8 @@ x11_fd:
     mov eax, -1
     ret
 
-// x11_state(rdi=X11Window*) -> eax=wl.WIN_STATE_* bitmask
-x11_state:
+// state(rdi=X11Window*) -> eax=wl.WIN_STATE_* bitmask
+state:
     test rdi, rdi
     jz .zero
     mov eax, [rdi + X11Window.win_state]
@@ -329,8 +329,8 @@ x11_state:
     xor eax, eax
     ret
 
-// x11_has_blur(rdi=X11Window*) -> rax=1 if _KDE_NET_WM_BLUR_BEHIND_REGION atom interned, else 0
-x11_has_blur:
+// has_blur(rdi=X11Window*) -> rax=1 if _KDE_NET_WM_BLUR_BEHIND_REGION atom interned, else 0
+has_blur:
     xor eax, eax
     test rdi, rdi
     jz .done
@@ -340,8 +340,8 @@ x11_has_blur:
 .done:
     ret
 
-// x11_next_event(rdi=X11Window*, rsi=wl.InputEvent*) -> rax=1 popped / 0 empty
-x11_next_event:
+// next_event(rdi=X11Window*, rsi=wl.InputEvent*) -> rax=1 popped / 0 empty
+next_event:
     test rdi, rdi
     jz .empty
     test rsi, rsi
@@ -726,8 +726,8 @@ _x11_dispatch_ev:
     end
     ret
 
-// x11_read_exact(edi=fd, rsi=buf, rdx=len) -> rax=0 ok / -err
-x11_read_exact:
+// read_exact(edi=fd, rsi=buf, rdx=len) -> rax=0 ok / -err
+read_exact:
     frame save rbx, r12, r13, align 16
         mov ebx, edi
         mov r12, rsi
@@ -758,8 +758,8 @@ x11_read_exact:
     end
     ret
 
-// x11_intern_atom(edi=fd, rsi=name_cstr, edx=name_len) -> rax=atom_id (0 on error)
-x11_intern_atom:
+// intern_atom(edi=fd, rsi=name_cstr, edx=name_len) -> rax=atom_id (0 on error)
+intern_atom:
     frame save rbx, r12, locals(tx: u8[80], rx: u8[32]), align 16
         mov ebx, edi
         mov r12d, edx
@@ -803,7 +803,7 @@ x11_intern_atom:
         mov edi, ebx
         lea rsi, [rsp + frame.rx]
         mov edx, 32
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .zero
         movzx eax, byte [rsp + frame.rx + 0]
@@ -821,9 +821,9 @@ x11_intern_atom:
     end
     ret
 
-// x11_load_xauth(rdi=envp, rsi=disp_num_cstr, rdx=disp_num_len, rcx=out_cookie16) -> rax=16 if found / 0 if none
+// load_xauth(rdi=envp, rsi=disp_num_cstr, rdx=disp_num_len, rcx=out_cookie16) -> rax=16 if found / 0 if none
 // Streams through arbitrary-size .Xauthority files (> 4 KiB!) via a 4 KiB sliding window.
-x11_load_xauth:
+load_xauth:
     frame save rbx, r12, r13, r14, r15, locals(path: u8[256], buf: u8[4096], disp_ptr: u64, disp_len: u32, fd: i32, num_ok: u32, name_ok: u32, need: u32, skip: u32, stage: u32), align 16
         mov r12, rdi                // envp
         mov [rsp + frame.disp_ptr], rsi
@@ -834,13 +834,13 @@ x11_load_xauth:
         // Try $XAUTHORITY first, else $HOME/.Xauthority
         mov rdi, r12
         lea rsi, [rel .s_env_xauth]
-        call x11_env_lookup
+        call env_lookup
         test rax, rax
         jnz .open_path
 
         mov rdi, r12
         lea rsi, [rel .s_env_home]
-        call x11_env_lookup
+        call env_lookup
         test rax, rax
         jz .none
         lea r8, [rsp + frame.path]
@@ -1166,7 +1166,7 @@ _x11_handshake:
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rsp + frame.setup]
         mov edx, 8
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .fail_close
         cmp byte [rsp + frame.setup + 0], 1
@@ -1180,7 +1180,7 @@ _x11_handshake:
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rsp + frame.setup + 8]
         mov edx, r12d
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .fail_close
 
@@ -1474,24 +1474,24 @@ _x11_handshake:
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_wm_proto]
         mov edx, 12
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.wm_proto], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_wm_del]
         mov edx, 16
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.wm_delete], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_wtype]
         mov edx, 19
-        call x11_intern_atom
+        call intern_atom
         mov r12d, eax
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_wnorm]
         mov edx, 26
-        call x11_intern_atom
+        call intern_atom
         test r12d, r12d
         jz .intern_ewmh
         test eax, eax
@@ -1519,49 +1519,49 @@ _x11_handshake:
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_mr]
         mov edx, 18
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_net_wm_moveresize], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_state]
         mov edx, 13
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_net_wm_state], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_max_v]
         mov edx, 28
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_net_wm_state_max_v], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_max_h]
         mov edx, 28
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_net_wm_state_max_h], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_net_fs]
         mov edx, 24
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_net_wm_state_fs], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_wm_chg]
         mov edx, 15
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_wm_change_state], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_motif]
         mov edx, 15
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_motif_wm_hints], eax
 
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rel .s_kde_blur]
         mov edx, 30
-        call x11_intern_atom
+        call intern_atom
         mov [rbx + X11Window.atom_kde_blur], eax
 
         // 7b. CSD: _MOTIF_WM_HINTS = {2, 0, 0, 0, 0} if WIN_CFG_CSD
@@ -1662,7 +1662,7 @@ _x11_handshake:
     .fail_close:
         mov r12, rax
         mov rdi, rbx
-        call x11_close
+        call close
         mov rax, r12
     .done:
     end
@@ -1682,8 +1682,8 @@ _x11_handshake:
 .s_motif:     byte "_MOTIF_WM_HINTS", 0
 .s_kde_blur:  byte "_KDE_NET_WM_BLUR_BEHIND_REGION", 0
 
-// x11_open_fd(rdi=X11Window*, esi=fd, edx=w, ecx=h, r8=title_cstr, r9=input_ptr) -> rax=0 ok / -err
-x11_open_fd:
+// open_fd(rdi=X11Window*, esi=fd, edx=w, ecx=h, r8=title_cstr, r9=input_ptr) -> rax=0 ok / -err
+open_fd:
     frame save rbx, r12, r13, r14, r15, locals(app_id: u64, title: u64, cfg: u32, fd: i32), align 16
         test rdi, rdi
         jz .bad
@@ -1737,8 +1737,8 @@ x11_open_fd:
     end
     ret
 
-// x11_open(rdi=X11Window*, rsi=LinuxInput*, rdx=envp, ecx=width, r8d=height, r9=title_cstr) -> rax=0 ok / -err
-x11_open:
+// open(rdi=X11Window*, rsi=LinuxInput*, rdx=envp, ecx=width, r8d=height, r9=title_cstr) -> rax=0 ok / -err
+open:
     frame save rbx, r12, r13, r14, r15, locals(sa: sys.SockAddrUn, cookie: u8[16], disp_num: u8[16], title: u64, app_id: u64, cfg: u32, _p0: u32), align 16
         test rdi, rdi
         jz .bad
@@ -1783,7 +1783,7 @@ x11_open:
         // 1. Parse DISPLAY from envp
         mov rdi, r13
         lea rsi, [rel .s_env_disp]
-        call x11_env_lookup
+        call env_lookup
         test rax, rax
         jz .no_disp
     .find_colon:
@@ -1846,7 +1846,7 @@ x11_open:
         lea rsi, [rsp + frame.disp_num]
         mov edx, r12d
         lea rcx, [rsp + frame.cookie]
-        call x11_load_xauth
+        call load_xauth
 
         mov rdi, rbx
         mov rsi, [rsp + frame.title]
@@ -1858,7 +1858,7 @@ x11_open:
     .fail_close:
         mov r12, rax
         mov rdi, rbx
-        call x11_close
+        call close
         mov rax, r12
         jmp .done
     .no_disp:
@@ -1873,8 +1873,8 @@ x11_open:
 .s_env_disp: byte "DISPLAY=", 0
 .s_x11_pfx:  byte "/tmp/.X11-unix/X"
 
-// x11_poll(rdi=X11Window*, esi=timeout_ms) -> rax=0 ok / -err
-x11_poll:
+// poll(rdi=X11Window*, esi=timeout_ms) -> rax=0 ok / -err
+poll:
     frame save rbx, r12, locals(pfd: sys.PollFd), align 16
         test rdi, rdi
         jz .bad
@@ -1950,12 +1950,12 @@ x11_poll:
     end
     ret
 
-// x11_pump(rdi=X11Window*, esi=timeout_ms) -> rax=0 ok / -err
-x11_pump:
-    jmp x11_poll
+// pump(rdi=X11Window*, esi=timeout_ms) -> rax=0 ok / -err
+pump:
+    jmp poll
 
-// x11_op(rdi=X11Window*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
-x11_op:
+// op(rdi=X11Window*, esi=op, rdx=arg0, rcx=arg1) -> rax=0 ok / -err
+op:
     frame save rbx, r12, r13, locals(tx: u8[160]), align 16
         test rdi, rdi
         jz .bad
@@ -2227,9 +2227,9 @@ x11_op:
     end
     ret
 
-// x11_present_xrgb32(rdi=X11Window*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
+// present_xrgb32(rdi=X11Window*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
 // Sends width*height XRGB8888/ARGB8888 pixels via PutImage strips or horizontal tiles (<= 14688 B/req).
-x11_present_xrgb32:
+present_xrgb32:
     frame save rbx, r12, r13, r14, r15, locals(hdr: u8[24], rows: u32, sbytes: u32, cur_x: u32, tile_w: u32), align 16
         test rdi, rdi
         jz .bad
@@ -2381,15 +2381,15 @@ x11_present_xrgb32:
     end
     ret
 
-// x11_present_argb32(rdi=X11Window*, rsi=u32* argb_pixels) -> rax=0 ok / -err
+// present_argb32(rdi=X11Window*, rsi=u32* argb_pixels) -> rax=0 ok / -err
 // Sends premultiplied 0xAARRGGBB using win.depth (32 if ALPHA, else root_depth).
-x11_present_argb32:
-    jmp x11_present_xrgb32
+present_argb32:
+    jmp present_xrgb32
 
-// x11_present_rgba32(rdi=X11Window*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
+// present_rgba32(rdi=X11Window*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
 // Swizzles RGBA8 (0xAABBGGRR) -> ARGB8888 (if ALPHA) or XRGB8888 (opaque) into strip_buf,
 // chunking horizontally for wide rows so strip_buf can NEVER overrun.
-x11_present_rgba32:
+present_rgba32:
     frame save rbx, r12, r13, r14, r15, locals(hdr: u8[24], rows: u32, sbytes: u32, cur_x: u32, tile_w: u32, alpha_or: u32, _p0: u32), align 16
         test rdi, rdi
         jz .bad
@@ -2578,8 +2578,8 @@ x11_present_rgba32:
     end
     ret
 
-// x11_resize(rdi=X11Window*, esi=new_w, edx=new_h) -> rax=0 ok / -err
-x11_resize:
+// resize(rdi=X11Window*, esi=new_w, edx=new_h) -> rax=0 ok / -err
+resize:
     test rdi, rdi
     jz .bad
     test esi, esi
@@ -2598,8 +2598,8 @@ x11_resize:
     mov rax, -sys.EINVAL
     ret
 
-// x11_close(rdi=X11Window*) -> rax=0
-x11_close:
+// close(rdi=X11Window*) -> rax=0
+close:
     frame save rbx, align 16
         test rdi, rdi
         jz .done
@@ -2614,8 +2614,8 @@ x11_close:
     end
     ret
 
-// x11_get_keyboard_mapping(rdi=X11Window*, esi=first_keycode, edx=count, rcx=u32* out_syms, r8d=out_cap) -> rax=syms_per_keycode or -err
-x11_get_keyboard_mapping:
+// get_keyboard_mapping(rdi=X11Window*, esi=first_keycode, edx=count, rcx=u32* out_syms, r8d=out_cap) -> rax=syms_per_keycode or -err
+get_keyboard_mapping:
     frame save rbx, r12, r13, r14, r15, locals(req: u8[8], rx: u8[32], drain: u8[256]), align 16
         test rdi, rdi
         jz .bad
@@ -2646,7 +2646,7 @@ x11_get_keyboard_mapping:
         lea rsi, [rbx + X11Window.rx_ev]
         add rsi, rax
         mov edi, [rbx + X11Window.fd]
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .done
         mov dword [rbx + X11Window.rx_len], 0
@@ -2666,7 +2666,7 @@ x11_get_keyboard_mapping:
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rsp + frame.rx]
         mov edx, 32
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .done
         movzx eax, byte [rsp + frame.rx + 0]
@@ -2695,7 +2695,7 @@ x11_get_keyboard_mapping:
         mov edi, [rbx + X11Window.fd]
         mov rsi, r12
         mov edx, eax
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .done
     .drain_lp:
@@ -2711,7 +2711,7 @@ x11_get_keyboard_mapping:
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rsp + frame.drain]
         mov edx, eax
-        call x11_read_exact
+        call read_exact
         test rax, rax
         jnz .done
         jmp .drain_lp
@@ -2734,7 +2734,7 @@ end
 // ============================================================================
 elseif_arch aarch64
 
-contract x11_env_lookup
+contract env_lookup
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x6, flags
@@ -2742,7 +2742,7 @@ contract x11_env_lookup
     stack_net 0
 end
 
-contract x11_set_app_id
+contract set_app_id
     inputs    x0, x1
     outputs   none
     clobbers  flags
@@ -2750,7 +2750,7 @@ contract x11_set_app_id
     stack_net 0
 end
 
-contract x11_set_config
+contract set_config
     inputs    x0, x1
     outputs   none
     clobbers  flags
@@ -2758,7 +2758,7 @@ contract x11_set_config
     stack_net 0
 end
 
-contract x11_fd
+contract fd
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -2766,7 +2766,7 @@ contract x11_fd
     stack_net 0
 end
 
-contract x11_state
+contract state
     inputs    x0
     outputs   x0
     clobbers  flags
@@ -2774,7 +2774,7 @@ contract x11_state
     stack_net 0
 end
 
-contract x11_has_blur
+contract has_blur
     inputs    x0
     outputs   x0
     clobbers  x1, flags
@@ -2782,7 +2782,7 @@ contract x11_has_blur
     stack_net 0
 end
 
-contract x11_next_event
+contract next_event
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x7, flags
@@ -2806,7 +2806,7 @@ contract _x11_dispatch_ev
     stack_net 0
 end
 
-contract x11_read_exact
+contract read_exact
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x10, flags
@@ -2814,7 +2814,7 @@ contract x11_read_exact
     stack_net 0
 end
 
-contract x11_intern_atom
+contract intern_atom
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x10, flags
@@ -2822,7 +2822,7 @@ contract x11_intern_atom
     stack_net 0
 end
 
-contract x11_load_xauth
+contract load_xauth
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x10, flags
@@ -2838,7 +2838,7 @@ contract _x11_handshake
     stack_net 0
 end
 
-contract x11_open_fd
+contract open_fd
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x10, flags
@@ -2846,7 +2846,7 @@ contract x11_open_fd
     stack_net 0
 end
 
-contract x11_open
+contract open
     inputs    x0, x1, x2, x3, x4, x5
     outputs   x0
     clobbers  x1..x10, flags
@@ -2854,7 +2854,7 @@ contract x11_open
     stack_net 0
 end
 
-contract x11_poll
+contract poll
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x10, flags
@@ -2862,7 +2862,7 @@ contract x11_poll
     stack_net 0
 end
 
-contract x11_pump
+contract pump
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x10, flags
@@ -2870,7 +2870,7 @@ contract x11_pump
     stack_net 0
 end
 
-contract x11_op
+contract op
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x10, flags
@@ -2878,7 +2878,7 @@ contract x11_op
     stack_net 0
 end
 
-contract x11_present_xrgb32
+contract present_xrgb32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x10, flags
@@ -2886,7 +2886,7 @@ contract x11_present_xrgb32
     stack_net 0
 end
 
-contract x11_present_argb32
+contract present_argb32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x10, flags
@@ -2894,7 +2894,7 @@ contract x11_present_argb32
     stack_net 0
 end
 
-contract x11_present_rgba32
+contract present_rgba32
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x10, flags
@@ -2902,7 +2902,7 @@ contract x11_present_rgba32
     stack_net 0
 end
 
-contract x11_resize
+contract resize
     inputs    x0, x1, x2
     outputs   x0
     clobbers  flags
@@ -2910,7 +2910,7 @@ contract x11_resize
     stack_net 0
 end
 
-contract x11_close
+contract close
     inputs    x0
     outputs   x0
     clobbers  x1..x10, flags
@@ -2918,7 +2918,7 @@ contract x11_close
     stack_net 0
 end
 
-contract x11_get_keyboard_mapping
+contract get_keyboard_mapping
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x10, flags
@@ -2928,9 +2928,9 @@ end
 
 region text, align=4
 
-// x11_env_lookup(x0=char** envp, x1=key_with_eq_cstr) -> x0=val_cstr or 0
+// env_lookup(x0=char** envp, x1=key_with_eq_cstr) -> x0=val_cstr or 0
 align 4
-x11_env_lookup:
+env_lookup:
     cbz x0, .nf
     cbz x1, .nf
 .elp:
@@ -2957,25 +2957,25 @@ x11_env_lookup:
     mov x0, 0
     ret
 
-// x11_set_app_id(x0=X11Window*, x1=app_id_cstr)
+// set_app_id(x0=X11Window*, x1=app_id_cstr)
 align 4
-x11_set_app_id:
+set_app_id:
     cbz x0, .done
     str x1, [x0, X11Window.app_id_ptr]
 .done:
     ret
 
-// x11_set_config(x0=X11Window*, w1=cfg_flags)
+// set_config(x0=X11Window*, w1=cfg_flags)
 align 4
-x11_set_config:
+set_config:
     cbz x0, .done
     str w1, [x0, X11Window.cfg_flags]
 .done:
     ret
 
-// x11_fd(x0=X11Window*) -> w0=fd or -1
+// fd(x0=X11Window*) -> w0=fd or -1
 align 4
-x11_fd:
+fd:
     cbz x0, .none
     ldr w0, [x0, X11Window.fd]
     ret
@@ -2983,9 +2983,9 @@ x11_fd:
     mov w0, -1
     ret
 
-// x11_state(x0=X11Window*) -> w0=wl.WIN_STATE_*
+// state(x0=X11Window*) -> w0=wl.WIN_STATE_*
 align 4
-x11_state:
+state:
     cbz x0, .zero
     ldr w0, [x0, X11Window.win_state]
     ret
@@ -2993,9 +2993,9 @@ x11_state:
     mov w0, 0
     ret
 
-// x11_has_blur(x0=X11Window*) -> x0=1 if _KDE_NET_WM_BLUR_BEHIND_REGION atom interned, else 0
+// has_blur(x0=X11Window*) -> x0=1 if _KDE_NET_WM_BLUR_BEHIND_REGION atom interned, else 0
 align 4
-x11_has_blur:
+has_blur:
     cbz x0, .zero
     ldr w1, [x0, X11Window.atom_kde_blur]
     cbz w1, .zero
@@ -3005,9 +3005,9 @@ x11_has_blur:
     mov x0, 0
     ret
 
-// x11_next_event(x0=X11Window*, x1=wl.InputEvent*) -> x0=1 popped / 0 empty
+// next_event(x0=X11Window*, x1=wl.InputEvent*) -> x0=1 popped / 0 empty
 align 4
-x11_next_event:
+next_event:
     cbz x0, .empty
     cbz x1, .empty
     ldr w2, [x0, X11Window.ev_count]
@@ -3386,9 +3386,9 @@ _x11_dispatch_ev:
     end
     ret
 
-// x11_read_exact(w0=fd, x1=buf, x2=len) -> x0=0 ok / -err
+// read_exact(w0=fd, x1=buf, x2=len) -> x0=0 ok / -err
 align 4
-x11_read_exact:
+read_exact:
     frame save x19, x20, x21, x30, align 16
         mov w19, w0
         mov x20, x1
@@ -3418,9 +3418,9 @@ x11_read_exact:
     end
     ret
 
-// x11_intern_atom(w0=fd, x1=name_cstr, w2=name_len) -> x0=atom_id (0 on error)
+// intern_atom(w0=fd, x1=name_cstr, w2=name_len) -> x0=atom_id (0 on error)
 align 4
-x11_intern_atom:
+intern_atom:
     frame save x19, x20, x30, locals(tx: u8[80], rx: u8[32]), align 16
         mov w19, w0
         mov w20, w2
@@ -3467,7 +3467,7 @@ x11_intern_atom:
         mov w0, w19
         add x1, sp, frame.rx
         mov w2, 32
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .zero
         add x6, sp, frame.rx
         ldrb w7, [x6, 0]
@@ -3484,9 +3484,9 @@ x11_intern_atom:
     end
     ret
 
-// x11_load_xauth(x0=envp, x1=disp_num_cstr, w2=disp_num_len, x3=out_cookie16) -> x0=16 / 0
+// load_xauth(x0=envp, x1=disp_num_cstr, w2=disp_num_len, x3=out_cookie16) -> x0=16 / 0
 align 4
-x11_load_xauth:
+load_xauth:
     frame save x19, x20, x21, x22, x23, x24, x25, x26, x27, x30, locals(path: u8[256], disp_ptr: u64, disp_len: u32, fd: i32, num_ok: u32, name_ok: u32, need: u32, skip: u32, stage: u32, _p0: u32, buf: u8[2048]), align 16
         mov x19, x0                 // envp
         str x1, [sp, frame.disp_ptr]
@@ -3497,12 +3497,12 @@ x11_load_xauth:
 
         mov x0, x19
         adr x1, _a64_s_env_xauth
-        bl x11_env_lookup
+        bl env_lookup
         cbnz x0, .open_path
 
         mov x0, x19
         adr x1, _a64_s_env_home
-        bl x11_env_lookup
+        bl env_lookup
         cbz x0, .none
         add x4, sp, frame.path
         mov w5, 0
@@ -3828,7 +3828,7 @@ _x11_handshake:
         ldr w0, [x19, X11Window.fd]
         mov x1, x24
         mov w2, 8
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .fail_close
         ldrb w4, [x24, 0]
         cmp w4, 1
@@ -3843,7 +3843,7 @@ _x11_handshake:
         ldr w0, [x19, X11Window.fd]
         add x1, x24, 8
         mov w2, w22
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .fail_close
 
         // 3. Parse resource_id_base (+12), vendor_len (+24), num_formats (+29)
@@ -4171,24 +4171,24 @@ _x11_handshake:
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_wm_proto
         mov w2, 12
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.wm_proto]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_wm_del
         mov w2, 16
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.wm_delete]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_wtype
         mov w2, 19
-        bl x11_intern_atom
+        bl intern_atom
         mov w22, w0
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_wnorm
         mov w2, 26
-        bl x11_intern_atom
+        bl intern_atom
         cbz w22, .intern_ewmh
         cbz w0, .intern_ewmh
         mov w4, x11p.X11_REQ_CHANGE_PROPERTY
@@ -4220,49 +4220,49 @@ _x11_handshake:
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_mr
         mov w2, 18
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_net_wm_moveresize]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_state
         mov w2, 13
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_net_wm_state]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_max_v
         mov w2, 28
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_net_wm_state_max_v]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_max_h
         mov w2, 28
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_net_wm_state_max_h]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_net_fs
         mov w2, 24
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_net_wm_state_fs]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_wm_chg
         mov w2, 15
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_wm_change_state]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_motif
         mov w2, 15
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_motif_wm_hints]
 
         ldr w0, [x19, X11Window.fd]
         adr x1, _a64_s_kde_blur
         mov w2, 30
-        bl x11_intern_atom
+        bl intern_atom
         str w0, [x19, X11Window.atom_kde_blur]
 
         // 7b. CSD
@@ -4384,15 +4384,15 @@ _x11_handshake:
     .fail_close:
         mov x22, x0
         mov x0, x19
-        bl x11_close
+        bl close
         mov x0, x22
     .done:
     end
     ret
 
-// x11_open_fd(x0=X11Window*, w1=fd, w2=w, w3=h, x4=title_cstr, x5=input_ptr) -> x0=0 ok / -err
+// open_fd(x0=X11Window*, w1=fd, w2=w, w3=h, x4=title_cstr, x5=input_ptr) -> x0=0 ok / -err
 align 4
-x11_open_fd:
+open_fd:
     frame save x19, x20, x21, x22, x23, x24, x30, locals(app_id: u64, cfg: u32, fd: i32), align 16
         cbz x0, .bad
         cmp w1, 0
@@ -4443,9 +4443,9 @@ x11_open_fd:
     end
     ret
 
-// x11_open(x0=X11Window*, x1=LinuxInput*, x2=envp, w3=width, w4=height, x5=title_cstr) -> x0=0 ok / -err
+// open(x0=X11Window*, x1=LinuxInput*, x2=envp, w3=width, w4=height, x5=title_cstr) -> x0=0 ok / -err
 align 4
-x11_open:
+open:
     frame save x19, x20, x21, x22, x23, x24, x30, locals(sa: sys.SockAddrUn, cookie: u8[16], disp_num: u8[16], title: u64, app_id: u64, cfg: u32, _p0: u32), align 16
         cbz x0, .bad
         cbz x2, .bad
@@ -4487,7 +4487,7 @@ x11_open:
         // 1. Parse DISPLAY from envp
         mov x0, x21
         adr x1, _a64_s_env_disp
-        bl x11_env_lookup
+        bl env_lookup
         cbz x0, .no_disp
     .find_colon:
         ldrb w4, [x0]
@@ -4548,7 +4548,7 @@ x11_open:
         add x1, sp, frame.disp_num
         mov w2, w24
         add x3, sp, frame.cookie
-        bl x11_load_xauth
+        bl load_xauth
 
         mov w3, w0
         mov x0, x19
@@ -4560,7 +4560,7 @@ x11_open:
     .fail_close:
         mov x20, x0
         mov x0, x19
-        bl x11_close
+        bl close
         mov x0, x20
         b .done
     .no_disp:
@@ -4572,14 +4572,14 @@ x11_open:
     end
     ret
 
-// x11_pump(x0=X11Window*, w1=timeout_ms) -> x0=0 ok / -err
+// pump(x0=X11Window*, w1=timeout_ms) -> x0=0 ok / -err
 align 4
-x11_pump:
-    b x11_poll
+pump:
+    b poll
 
-// x11_poll(x0=X11Window*, w1=timeout_ms) -> x0=0 ok / -err
+// poll(x0=X11Window*, w1=timeout_ms) -> x0=0 ok / -err
 align 4
-x11_poll:
+poll:
     frame save x19, x20, x30, locals(pfd: sys.PollFd), align 16
         cbz x0, .bad
         mov x19, x0
@@ -4657,9 +4657,9 @@ x11_poll:
     end
     ret
 
-// x11_op(x0=X11Window*, w1=op, x2=arg0, x3=arg1) -> x0=0 ok / -err
+// op(x0=X11Window*, w1=op, x2=arg0, x3=arg1) -> x0=0 ok / -err
 align 4
-x11_op:
+op:
     frame save x19, x20, x21, x22, x30, locals(tx: u8[160]), align 16
         cbz x0, .bad
         mov x19, x0
@@ -4956,14 +4956,14 @@ x11_op:
     end
     ret
 
-// x11_present_argb32(x0=X11Window*, x1=u32* argb_pixels) -> x0=0 ok / -err
+// present_argb32(x0=X11Window*, x1=u32* argb_pixels) -> x0=0 ok / -err
 align 4
-x11_present_argb32:
-    b x11_present_xrgb32
+present_argb32:
+    b present_xrgb32
 
-// x11_present_xrgb32(x0=X11Window*, x1=u32* xrgb_pixels) -> x0=0 ok / -err
+// present_xrgb32(x0=X11Window*, x1=u32* xrgb_pixels) -> x0=0 ok / -err
 align 4
-x11_present_xrgb32:
+present_xrgb32:
     frame save x19, x20, x21, x22, x23, x24, x25, x26, x30, locals(hdr: u8[24], sbytes: u32, rows: u32), align 16
         cbz x0, .bad
         cbz x1, .bad
@@ -5104,9 +5104,9 @@ x11_present_xrgb32:
     end
     ret
 
-// x11_present_rgba32(x0=X11Window*, x1=u32* rgba_pixels) -> x0=0 ok / -err
+// present_rgba32(x0=X11Window*, x1=u32* rgba_pixels) -> x0=0 ok / -err
 align 4
-x11_present_rgba32:
+present_rgba32:
     frame save x19, x20, x21, x22, x23, x24, x25, x26, x27, x30, locals(hdr: u8[24], sbytes: u32, rows: u32), align 16
         cbz x0, .bad
         cbz x1, .bad
@@ -5281,9 +5281,9 @@ x11_present_rgba32:
     end
     ret
 
-// x11_resize(x0=X11Window*, w1=new_w, w2=new_h) -> x0=0 ok / -err
+// resize(x0=X11Window*, w1=new_w, w2=new_h) -> x0=0 ok / -err
 align 4
-x11_resize:
+resize:
     cbz x0, .bad
     cbz w1, .bad
     cbz w2, .bad
@@ -5299,9 +5299,9 @@ x11_resize:
     mov x0, -sys.EINVAL
     ret
 
-// x11_close(x0=X11Window*) -> x0=0
+// close(x0=X11Window*) -> x0=0
 align 4
-x11_close:
+close:
     frame save x19, x30, align 16
         cbz x0, .done
         mov x19, x0
@@ -5316,9 +5316,9 @@ x11_close:
     end
     ret
 
-// x11_get_keyboard_mapping(x0=X11Window*, w1=first_keycode, w2=count, x3=u32* out_syms, w4=out_cap) -> x0=syms_per_keycode or -err
+// get_keyboard_mapping(x0=X11Window*, w1=first_keycode, w2=count, x3=u32* out_syms, w4=out_cap) -> x0=syms_per_keycode or -err
 align 4
-x11_get_keyboard_mapping:
+get_keyboard_mapping:
     frame save x19, x20, x21, x22, x23, x30, locals(req: u8[8], rx: u8[32], drain: u8[256]), align 16
         cbz x0, .bad
         cbz x3, .bad
@@ -5350,7 +5350,7 @@ x11_get_keyboard_mapping:
         add x1, x19, X11Window.rx_ev
         add x1, x1, x4
         ldr w0, [x19, X11Window.fd]
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .done
         str wzr, [x19, X11Window.rx_len]
         mov x0, x19
@@ -5369,7 +5369,7 @@ x11_get_keyboard_mapping:
         ldr w0, [x19, X11Window.fd]
         add x1, sp, frame.rx
         mov w2, 32
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .done
         add x5, sp, frame.rx
         ldrb w6, [x5, 0]
@@ -5395,7 +5395,7 @@ x11_get_keyboard_mapping:
         cbz w2, .drain_lp
         ldr w0, [x19, X11Window.fd]
         mov x1, x20
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .done
     .drain_lp:
         cbz w23, .ret_syms
@@ -5408,7 +5408,7 @@ x11_get_keyboard_mapping:
         lsl w2, w4, 2
         ldr w0, [x19, X11Window.fd]
         add x1, sp, frame.drain
-        bl x11_read_exact
+        bl read_exact
         cbnz x0, .done
         b .drain_lp
     .ret_syms:

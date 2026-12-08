@@ -132,14 +132,14 @@ if_arch aarch64
 
             // 1. fs_mkdir, fs_is_dir, fs_exists, fs_getcwd, fs_get_temp_path
             add x0, sp, frame.dirp
-            bl wfs.fs_mkdir
+            bl wfs.mkdir
             cmp x0, 1
             b.eq .ok5
             mov w0, 5
             bl fail
         .ok5:
             add x0, sp, frame.dirp
-            bl wfs.fs_is_dir
+            bl wfs.is_dir
             cmp x0, 1
             b.eq .ok6
             mov w0, 6
@@ -147,20 +147,20 @@ if_arch aarch64
         .ok6:
             add x0, sp, frame.tmpb
             mov x1, 260
-            bl wfs.fs_getcwd
+            bl wfs.getcwd
             cbnz x0, .ok7
             mov w0, 7
             bl fail
         .ok7:
             add x0, sp, frame.tmpb
             mov x1, 260
-            bl wfs.fs_get_temp_path
+            bl wfs.get_temp_path
             cbnz x0, .ok8
             mov w0, 8
             bl fail
         .ok8:
             add x0, sp, frame.tmpb
-            bl wfs.fs_chdir
+            bl wfs.chdir
             cmp x0, 1
             b.eq .ok8b
             mov w0, 8
@@ -172,7 +172,7 @@ if_arch aarch64
             mov w1, w32.GENERIC_READ | w32.GENERIC_WRITE
             mov w2, w32.CREATE_ALWAYS
             mov w3, w32.FILE_ATTRIBUTE_NORMAL
-            bl wfs.fs_open
+            bl wfs.open
             mov x21, x0
             cmp x21, -1
             b.ne .ok9
@@ -182,21 +182,21 @@ if_arch aarch64
             mov x0, x21
             addr x1, s_payload
             mov x2, 16
-            bl wfs.fs_write_all
+            bl wfs.write_all
             cmp x0, 16
             b.eq .ok10
             mov w0, 10
             bl fail
         .ok10:
             mov x0, x21
-            bl wfs.fs_flush
+            bl wfs.flush
             cmp x0, 1
             b.eq .ok11
             mov w0, 11
             bl fail
         .ok11:
             mov x0, x21
-            bl wfs.fs_file_size
+            bl wfs.file_size
             cmp x0, 16
             b.eq .ok12
             mov w0, 12
@@ -205,7 +205,7 @@ if_arch aarch64
             mov x0, x21
             mov x1, 4
             mov w2, w32.FILE_BEGIN
-            bl wfs.fs_seek
+            bl wfs.seek
             cmp x0, 4
             b.eq .ok13
             mov w0, 13
@@ -214,7 +214,7 @@ if_arch aarch64
             mov x0, x21
             add x1, sp, frame.rbuf
             mov x2, 8
-            bl wfs.fs_read
+            bl wfs.read
             cmp x0, 8
             b.eq .ok14
             mov w0, 14
@@ -227,14 +227,14 @@ if_arch aarch64
             bl fail
         .ok15:
             mov x0, x21
-            bl wfs.fs_close
+            bl wfs.close
 
             // 3. True Overlapped Positioned I/O (FILE_FLAG_OVERLAPPED)
             add x0, sp, frame.f1
             mov w1, w32.GENERIC_READ | w32.GENERIC_WRITE
             mov w2, w32.CREATE_ALWAYS
             movi w3, w32.FILE_ATTRIBUTE_NORMAL | w32.FILE_FLAG_OVERLAPPED
-            bl wfs.fs_open
+            bl wfs.open
             mov x21, x0
             cmp x21, -1
             b.ne .ok16
@@ -245,7 +245,7 @@ if_arch aarch64
             addr x1, s_ov_hi
             mov x2, 13
             mov x3, 16
-            bl wfs.fs_pwrite
+            bl wfs.pwrite
             cmp x0, 13
             b.eq .ok17
             mov w0, 17
@@ -255,7 +255,7 @@ if_arch aarch64
             addr x1, s_ov_lo
             mov x2, 4
             mov x3, 0
-            bl wfs.fs_pwrite
+            bl wfs.pwrite
             cmp x0, 4
             b.eq .ok18
             mov w0, 18
@@ -265,7 +265,7 @@ if_arch aarch64
             add x1, sp, frame.rbuf
             mov x2, 13
             mov x3, 16
-            bl wfs.fs_pread
+            bl wfs.pread
             cmp x0, 13
             b.eq .ok19
             mov w0, 19
@@ -281,7 +281,7 @@ if_arch aarch64
             add x1, sp, frame.rbuf
             mov x2, 4
             mov x3, 0
-            bl wfs.fs_pread
+            bl wfs.pread
             cmp x0, 4
             b.eq .ok21
             mov w0, 21
@@ -298,26 +298,26 @@ if_arch aarch64
             add x1, sp, frame.rbuf
             mov x2, 8
             mov x3, 200
-            bl wfs.fs_pread
+            bl wfs.pread
             cmp x0, 0
             b.eq .ok23
             mov w0, 23
             bl fail
         .ok23:
             mov x0, x21
-            bl wfs.fs_close
+            bl wfs.close
 
             // 4. fs_rename + fs_find_first/next/close + fs_delete + fs_rmdir
             add x0, sp, frame.f1
             add x1, sp, frame.f2
-            bl wfs.fs_rename
+            bl wfs.rename
             cmp x0, 1
             b.eq .ok24
             mov w0, 24
             bl fail
         .ok24:
             add x0, sp, frame.f2
-            bl wfs.fs_exists
+            bl wfs.exists
             cmp x0, 1
             b.eq .ok25
             mov w0, 25
@@ -325,7 +325,7 @@ if_arch aarch64
         .ok25:
             add x0, sp, frame.pat
             add x1, sp, frame.fd
-            bl wfs.fs_find_first
+            bl wfs.find_first
             mov x21, x0
             cmp x21, -1
             b.ne .ok26
@@ -336,27 +336,27 @@ if_arch aarch64
         .find_lp:
             mov x0, x21
             add x1, sp, frame.fd
-            bl wfs.fs_find_next
+            bl wfs.find_next
             cbz x0, .find_done
             add x22, x22, 1
             b .find_lp
         .find_done:
             mov x0, x21
-            bl wfs.fs_find_close
+            bl wfs.find_close
             cmp x22, 3
             b.hs .ok27
             mov w0, 27
             bl fail
         .ok27:
             add x0, sp, frame.f2
-            bl wfs.fs_delete
+            bl wfs.delete
             cmp x0, 1
             b.eq .ok28
             mov w0, 28
             bl fail
         .ok28:
             add x0, sp, frame.dirp
-            bl wfs.fs_rmdir
+            bl wfs.rmdir
             cmp x0, 1
             b.eq .ok29
             mov w0, 29
@@ -424,7 +424,7 @@ if_arch aarch64
             mov x1, 0
             ldr x2, [sp, frame.pipe + wproc.WinPipe.write_h]
             add x3, sp, frame.proc
-            bl wproc.proc_spawn_stdio
+            bl wproc.spawn_stdio
             cmp x0, 1
             b.eq .ok35
             mov w0, 35
@@ -432,7 +432,7 @@ if_arch aarch64
         .ok35:
             // Close parent's write end immediately so child EOF unblocks fs_read
             ldr x0, [sp, frame.pipe + wproc.WinPipe.write_h]
-            bl wfs.fs_close
+            bl wfs.close
 
             // Drain pipe output
             mov x22, 0
@@ -442,14 +442,14 @@ if_arch aarch64
             add x1, x1, x22
             mov x2, 100
             sub x2, x2, x22
-            bl wfs.fs_read
+            bl wfs.read
             cmp x0, 0
             b.le .rd_done
             add x22, x22, x0
             b .rd_pipe
         .rd_done:
             ldr x0, [sp, frame.pipe + wproc.WinPipe.read_h]
-            bl wfs.fs_close
+            bl wfs.close
             cmp x22, 13
             b.hs .ok36
             mov w0, 36
@@ -463,7 +463,7 @@ if_arch aarch64
         .ok37:
             add x0, sp, frame.proc
             mov w1, w32.INFINITE
-            bl wproc.proc_wait
+            bl wproc.wait
             cmp w0, w32.WAIT_OBJECT_0
             b.eq .ok38
             mov w0, 38
@@ -471,7 +471,7 @@ if_arch aarch64
         .ok38:
             add x0, sp, frame.proc
             add x1, sp, frame.ec
-            bl wproc.proc_exit_code
+            bl wproc.exit_code
             ldr w9, [sp, frame.ec]
             cmp w9, 7
             b.eq .ok39
@@ -479,7 +479,7 @@ if_arch aarch64
             bl fail
         .ok39:
             add x0, sp, frame.proc
-            bl wproc.proc_close
+            bl wproc.close
 
             // 7. Multi-threading: thread_create x2 + wait_multiple + thread_id
             bl wproc.thread_id
@@ -539,7 +539,7 @@ if_arch aarch64
             addr x0, s_cmd_bare
             add x1, sp, frame.tmpb
             mov w2, 260
-            bl wproc.proc_find_on_path
+            bl wproc.find_on_path
             cbnz x0, .ok46
             mov w0, 46
             bl fail
@@ -547,7 +547,7 @@ if_arch aarch64
             addr x0, s_cmd_miss
             add x1, sp, frame.tmpb
             mov w2, 260
-            bl wproc.proc_find_on_path
+            bl wproc.find_on_path
             cbz x0, .ok47
             mov w0, 47
             bl fail
@@ -555,7 +555,7 @@ if_arch aarch64
             addr x0, s_cmd_bare
             add x1, sp, frame.tmpb
             mov w2, 4
-            bl wproc.proc_find_on_path
+            bl wproc.find_on_path
             cbz x0, .ok48
             mov w0, 48
             bl fail
@@ -651,14 +651,14 @@ elseif_arch x86_64
 
             // 1. fs_mkdir, fs_is_dir, fs_getcwd, fs_get_temp_path
             lea rcx, [rsp + frame.dirp]
-            call wfs.fs_mkdir
+            call wfs.mkdir
             cmp rax, 1
             je .ok5
             mov ecx, 5
             call fail
         .ok5:
             lea rcx, [rsp + frame.dirp]
-            call wfs.fs_is_dir
+            call wfs.is_dir
             cmp rax, 1
             je .ok6
             mov ecx, 6
@@ -666,7 +666,7 @@ elseif_arch x86_64
         .ok6:
             lea rcx, [rsp + frame.tmpb]
             mov edx, 260
-            call wfs.fs_getcwd
+            call wfs.getcwd
             test rax, rax
             jnz .ok7
             mov ecx, 7
@@ -674,14 +674,14 @@ elseif_arch x86_64
         .ok7:
             lea rcx, [rsp + frame.tmpb]
             mov edx, 260
-            call wfs.fs_get_temp_path
+            call wfs.get_temp_path
             test rax, rax
             jnz .ok8
             mov ecx, 8
             call fail
         .ok8:
             lea rcx, [rsp + frame.tmpb]
-            call wfs.fs_chdir
+            call wfs.chdir
             cmp rax, 1
             je .ok8b
             mov ecx, 8
@@ -693,7 +693,7 @@ elseif_arch x86_64
             mov edx, w32.GENERIC_READ | w32.GENERIC_WRITE
             mov r8d, w32.CREATE_ALWAYS
             mov r9d, w32.FILE_ATTRIBUTE_NORMAL
-            call wfs.fs_open
+            call wfs.open
             mov r13, rax
             cmp r13, -1
             jne .ok9
@@ -703,21 +703,21 @@ elseif_arch x86_64
             mov rcx, r13
             lea rdx, [rel s_payload]
             mov r8d, 16
-            call wfs.fs_write_all
+            call wfs.write_all
             cmp rax, 16
             je .ok10
             mov ecx, 10
             call fail
         .ok10:
             mov rcx, r13
-            call wfs.fs_flush
+            call wfs.flush
             cmp rax, 1
             je .ok11
             mov ecx, 11
             call fail
         .ok11:
             mov rcx, r13
-            call wfs.fs_file_size
+            call wfs.file_size
             cmp rax, 16
             je .ok12
             mov ecx, 12
@@ -726,7 +726,7 @@ elseif_arch x86_64
             mov rcx, r13
             mov edx, 4
             mov r8d, w32.FILE_BEGIN
-            call wfs.fs_seek
+            call wfs.seek
             cmp rax, 4
             je .ok13
             mov ecx, 13
@@ -735,7 +735,7 @@ elseif_arch x86_64
             mov rcx, r13
             lea rdx, [rsp + frame.rbuf]
             mov r8d, 8
-            call wfs.fs_read
+            call wfs.read
             cmp rax, 8
             je .ok14
             mov ecx, 14
@@ -747,14 +747,14 @@ elseif_arch x86_64
             call fail
         .ok15:
             mov rcx, r13
-            call wfs.fs_close
+            call wfs.close
 
             // 3. Overlapped Positioned I/O
             lea rcx, [rsp + frame.f1]
             mov edx, w32.GENERIC_READ | w32.GENERIC_WRITE
             mov r8d, w32.CREATE_ALWAYS
             mov r9d, w32.FILE_ATTRIBUTE_NORMAL | w32.FILE_FLAG_OVERLAPPED
-            call wfs.fs_open
+            call wfs.open
             mov r13, rax
             cmp r13, -1
             jne .ok16
@@ -765,7 +765,7 @@ elseif_arch x86_64
             lea rdx, [rel s_ov_hi]
             mov r8d, 13
             mov r9d, 16
-            call wfs.fs_pwrite
+            call wfs.pwrite
             cmp rax, 13
             je .ok17
             mov ecx, 17
@@ -775,7 +775,7 @@ elseif_arch x86_64
             lea rdx, [rel s_ov_lo]
             mov r8d, 4
             xor r9d, r9d
-            call wfs.fs_pwrite
+            call wfs.pwrite
             cmp rax, 4
             je .ok18
             mov ecx, 18
@@ -785,7 +785,7 @@ elseif_arch x86_64
             lea rdx, [rsp + frame.rbuf]
             mov r8d, 13
             mov r9d, 16
-            call wfs.fs_pread
+            call wfs.pread
             cmp rax, 13
             je .ok19
             mov ecx, 19
@@ -800,7 +800,7 @@ elseif_arch x86_64
             lea rdx, [rsp + frame.rbuf]
             mov r8d, 4
             xor r9d, r9d
-            call wfs.fs_pread
+            call wfs.pread
             cmp rax, 4
             je .ok21
             mov ecx, 21
@@ -815,26 +815,26 @@ elseif_arch x86_64
             lea rdx, [rsp + frame.rbuf]
             mov r8d, 8
             mov r9d, 200
-            call wfs.fs_pread
+            call wfs.pread
             test rax, rax
             jz .ok23
             mov ecx, 23
             call fail
         .ok23:
             mov rcx, r13
-            call wfs.fs_close
+            call wfs.close
 
             // 4. fs_rename + FindFirst/Next/Close + fs_delete + fs_rmdir
             lea rcx, [rsp + frame.f1]
             lea rdx, [rsp + frame.f2]
-            call wfs.fs_rename
+            call wfs.rename
             cmp rax, 1
             je .ok24
             mov ecx, 24
             call fail
         .ok24:
             lea rcx, [rsp + frame.f2]
-            call wfs.fs_exists
+            call wfs.exists
             cmp rax, 1
             je .ok25
             mov ecx, 25
@@ -842,7 +842,7 @@ elseif_arch x86_64
         .ok25:
             lea rcx, [rsp + frame.pat]
             lea rdx, [rsp + frame.fd]
-            call wfs.fs_find_first
+            call wfs.find_first
             mov r13, rax
             cmp r13, -1
             jne .ok26
@@ -853,28 +853,28 @@ elseif_arch x86_64
         .find_lp:
             mov rcx, r13
             lea rdx, [rsp + frame.fd]
-            call wfs.fs_find_next
+            call wfs.find_next
             test rax, rax
             jz .find_done
             add r14d, 1
             jmp .find_lp
         .find_done:
             mov rcx, r13
-            call wfs.fs_find_close
+            call wfs.find_close
             cmp r14d, 3
             jae .ok27
             mov ecx, 27
             call fail
         .ok27:
             lea rcx, [rsp + frame.f2]
-            call wfs.fs_delete
+            call wfs.delete
             cmp rax, 1
             je .ok28
             mov ecx, 28
             call fail
         .ok28:
             lea rcx, [rsp + frame.dirp]
-            call wfs.fs_rmdir
+            call wfs.rmdir
             cmp rax, 1
             je .ok29
             mov ecx, 29
@@ -944,14 +944,14 @@ elseif_arch x86_64
             xor edx, edx
             mov r8, [rsp + frame.pipe + wproc.WinPipe.write_h]
             lea r9, [rsp + frame.proc]
-            call wproc.proc_spawn_stdio
+            call wproc.spawn_stdio
             cmp rax, 1
             je .ok35
             mov ecx, 35
             call fail
         .ok35:
             mov rcx, [rsp + frame.pipe + wproc.WinPipe.write_h]
-            call wfs.fs_close
+            call wfs.close
 
             xor r14d, r14d
         .rd_pipe:
@@ -960,14 +960,14 @@ elseif_arch x86_64
             add rdx, r14
             mov r8d, 100
             sub r8, r14
-            call wfs.fs_read
+            call wfs.read
             test rax, rax
             jle .rd_done
             add r14, rax
             jmp .rd_pipe
         .rd_done:
             mov rcx, [rsp + frame.pipe + wproc.WinPipe.read_h]
-            call wfs.fs_close
+            call wfs.close
             cmp r14, 13
             jae .ok36
             mov ecx, 36
@@ -980,7 +980,7 @@ elseif_arch x86_64
         .ok37:
             lea rcx, [rsp + frame.proc]
             mov edx, w32.INFINITE
-            call wproc.proc_wait
+            call wproc.wait
             cmp eax, w32.WAIT_OBJECT_0
             je .ok38
             mov ecx, 38
@@ -988,14 +988,14 @@ elseif_arch x86_64
         .ok38:
             lea rcx, [rsp + frame.proc]
             lea rdx, [rsp + frame.ec]
-            call wproc.proc_exit_code
+            call wproc.exit_code
             cmp dword [rsp + frame.ec], 7
             je .ok39
             mov ecx, 39
             call fail
         .ok39:
             lea rcx, [rsp + frame.proc]
-            call wproc.proc_close
+            call wproc.close
 
             // 7. Multi-threading: thread_create x2 + wait_multiple + thread_id
             call wproc.thread_id
@@ -1056,7 +1056,7 @@ elseif_arch x86_64
             lea rcx, [rel s_cmd_bare]
             lea rdx, [rsp + frame.tmpb]
             mov r8d, 260
-            call wproc.proc_find_on_path
+            call wproc.find_on_path
             test rax, rax
             jnz .ok46
             mov ecx, 46
@@ -1065,7 +1065,7 @@ elseif_arch x86_64
             lea rcx, [rel s_cmd_miss]
             lea rdx, [rsp + frame.tmpb]
             mov r8d, 260
-            call wproc.proc_find_on_path
+            call wproc.find_on_path
             test rax, rax
             jz .ok47
             mov ecx, 47
@@ -1074,7 +1074,7 @@ elseif_arch x86_64
             lea rcx, [rel s_cmd_bare]
             lea rdx, [rsp + frame.tmpb]
             mov r8d, 4
-            call wproc.proc_find_on_path
+            call wproc.find_on_path
             test rax, rax
             jz .ok48
             mov ecx, 48

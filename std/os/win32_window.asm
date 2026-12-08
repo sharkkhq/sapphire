@@ -42,13 +42,13 @@ assert WinWindow.SIZE == 32
 
 // ============================================================================
 // Contracts
-// Legacy `--target aarch64` (ABI_NONE) keeps only `win_key_down` to preserve exact
+// Legacy `--target aarch64` (ABI_NONE) keeps only `key_down` to preserve exact
 // contract counts in existing D3D12/Vulkan/Adreno examples; ABI-profiled targets
 // (`win64_a64`, `win64_x64`) verify every USER32 wrapper statically.
 // ============================================================================
 if_abi none
     if_arch aarch64
-        contract win_key_down
+        contract key_down
             inputs    x0, x1
             outputs   x0
             clobbers  x1
@@ -218,84 +218,84 @@ else
         stack_net 0
     end
 
-    contract win_key_down
+    contract key_down
         inputs    abi.arg0, abi.arg1
         outputs   abi.ret0
         clobbers  abi.arg1, flags
         stack_max 0
         stack_net 0
     end
-    contract win_default_wnd_proc
+    contract default_wnd_proc
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 96
         stack_net 0
     end
-    contract win_create
+    contract create
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 288
         stack_net 0
     end
-    contract win_destroy
+    contract destroy
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 64
         stack_net 0
     end
-    contract win_set_title
+    contract set_title
         inputs    abi.arg0, abi.arg1
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 48
         stack_net 0
     end
-    contract win_get_client_size
+    contract get_client_size
         inputs    abi.arg0, abi.arg1, abi.arg2
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 96
         stack_net 0
     end
-    contract win_poll_events
+    contract poll_events
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 128
         stack_net 0
     end
-    contract win_wait_events
+    contract wait_events
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 128
         stack_net 0
     end
-    contract win_send_msg
+    contract send_msg
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 48
         stack_net 0
     end
-    contract win_post_msg
+    contract post_msg
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 48
         stack_net 0
     end
-    contract win_get_dc
+    contract get_dc
         inputs    abi.arg0
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 48
         stack_net 0
     end
-    contract win_release_dc
+    contract release_dc
         inputs    abi.arg0, abi.arg1
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
@@ -311,19 +311,19 @@ region text, align=16
 
 if_arch aarch64
 
-// win_key_down(x0 = WinInput*, w1 = vk_code) -> w0 = 1 if held down, else 0
+// key_down(x0 = WinInput*, w1 = vk_code) -> w0 = 1 if held down, else 0
 align 4
-win_key_down:
+key_down:
     and w1, w1, 0xFF
     add x0, x0, WIN_INPUT_KEYS_OFF
     ldrb w0, [x0, x1]
     ret
 
-// win_default_wnd_proc(x0=hwnd, w1=msg, x2=wParam, x3=lParam) -> x0
+// default_wnd_proc(x0=hwnd, w1=msg, x2=wParam, x3=lParam) -> x0
 // Attaches WinInput* from CREATESTRUCTA.lp_create_params during WM_NCCREATE,
 // and updates WinInput* for keyboard, mouse, resize, and quit.
 align 4
-win_default_wnd_proc:
+default_wnd_proc:
     frame save x29, x30, x19..x22 align 16
         mov x19, x0                 // hwnd
         mov w20, w1                 // msg
@@ -454,10 +454,10 @@ win_default_wnd_proc:
     end
     ret
 
-// win_create(x0=WinWindow*, x1=hinst, x2=cls_cstr, x3=title_cstr,
+// create(x0=WinWindow*, x1=hinst, x2=cls_cstr, x3=title_cstr,
 //            w4=client_w, w5=client_h, w6=show (0/1), x7=WinInput* [optional]) -> x0=hwnd or 0
 align 4
-win_create:
+create:
     frame save x29, x30, x19..x26, outargs 32, locals(rc: u32[4], wc: w32.WndClassExA) align 16
         mov x19, x0                 // WinWindow*
         mov x20, x1                 // hinst
@@ -497,7 +497,7 @@ win_create:
         str w9,  [sp, frame.wc + w32.WndClassExA.cb_size]
         mov w9, w32.CS_HREDRAW | w32.CS_VREDRAW
         str w9,  [sp, frame.wc + w32.WndClassExA.style]
-        addr x9, win_default_wnd_proc
+        addr x9, default_wnd_proc
         str x9,  [sp, frame.wc + w32.WndClassExA.lpfn_wnd_proc]
         str x20, [sp, frame.wc + w32.WndClassExA.h_instance]
         str x21, [sp, frame.wc + w32.WndClassExA.lpsz_class_name]
@@ -556,9 +556,9 @@ win_create:
     end
     ret
 
-// win_destroy(x0 = WinWindow*) -> x0 = 1/0
+// destroy(x0 = WinWindow*) -> x0 = 1/0
 align 4
-win_destroy:
+destroy:
     frame save x29, x30, x19 align 16
         mov x19, x0
         ldr x0, [x19, WinWindow.hwnd]
@@ -574,9 +574,9 @@ win_destroy:
     end
     ret
 
-// win_set_title(x0 = WinWindow*, x1 = title_cstr) -> x0 = 1/0
+// set_title(x0 = WinWindow*, x1 = title_cstr) -> x0 = 1/0
 align 4
-win_set_title:
+set_title:
     frame save x29, x30 align 16
         ldr x0, [x0, WinWindow.hwnd]
         call [iat_SetWindowTextA] using x8
@@ -585,9 +585,9 @@ win_set_title:
     end
     ret
 
-// win_get_client_size(x0 = WinWindow*, x1 = w_out: *u32, x2 = h_out: *u32) -> x0 = 1/0
+// get_client_size(x0 = WinWindow*, x1 = w_out: *u32, x2 = h_out: *u32) -> x0 = 1/0
 align 4
-win_get_client_size:
+get_client_size:
     frame save x29, x30, x19, x20, locals(rc: w32.Rect) align 16
         mov x19, x1
         mov x20, x2
@@ -611,9 +611,9 @@ win_get_client_size:
     end
     ret
 
-// win_poll_events(x0 = WinWindow*) -> w0 = 1 (continue running) or 0 (quit requested)
+// poll_events(x0 = WinWindow*) -> w0 = 1 (continue running) or 0 (quit requested)
 align 4
-win_poll_events:
+poll_events:
     frame save x29, x30, x19, locals(msg: w32.Msg) align 16
         mov x19, x0                 // WinWindow*
 .wpe_lp:
@@ -646,9 +646,9 @@ win_poll_events:
     end
     ret
 
-// win_wait_events(x0 = WinWindow*) -> w0 = 1 (message dispatched, continue) or 0 (WM_QUIT / error)
+// wait_events(x0 = WinWindow*) -> w0 = 1 (message dispatched, continue) or 0 (WM_QUIT / error)
 align 4
-win_wait_events:
+wait_events:
     frame save x29, x30, x19, locals(msg: w32.Msg) align 16
         mov x19, x0
         add x0, sp, frame.msg
@@ -675,14 +675,14 @@ win_wait_events:
     end
     ret
 
-// win_send_msg(x0=hwnd, w1=msg, x2=wParam, x3=lParam) -> x0=LRESULT
+// send_msg(x0=hwnd, w1=msg, x2=wParam, x3=lParam) -> x0=LRESULT
 align 4
-win_send_msg:
+send_msg:
     tail [iat_SendMessageA] using x8
 
-// win_post_msg(x0=hwnd, w1=msg, x2=wParam, x3=lParam) -> x0=1/0
+// post_msg(x0=hwnd, w1=msg, x2=wParam, x3=lParam) -> x0=1/0
 align 4
-win_post_msg:
+post_msg:
     frame save x29, x30 align 16
         call [iat_PostMessageA] using x8
         cmp w0, 0
@@ -690,17 +690,17 @@ win_post_msg:
     end
     ret
 
-// win_get_dc(x0=hwnd) -> x0=hdc
+// get_dc(x0=hwnd) -> x0=hdc
 align 4
-win_get_dc:
+get_dc:
     frame save x29, x30 align 16
         call [iat_GetDC] using x8
     end
     ret
 
-// win_release_dc(x0=hwnd, x1=hdc) -> w0
+// release_dc(x0=hwnd, x1=hdc) -> w0
 align 4
-win_release_dc:
+release_dc:
     frame save x29, x30 align 16
         call [iat_ReleaseDC] using x8
     end
@@ -708,16 +708,16 @@ win_release_dc:
 
 elseif_arch x86_64
 
-// win_key_down(rcx = WinInput*, edx = vk_code) -> eax = 1 if held down, else 0
+// key_down(rcx = WinInput*, edx = vk_code) -> eax = 1 if held down, else 0
 align 16
-win_key_down:
+key_down:
     and edx, 0xFF
     movzx eax, byte [rcx + rdx + WIN_INPUT_KEYS_OFF]
     ret
 
-// win_default_wnd_proc(rcx=hwnd, edx=msg, r8=wParam, r9=lParam) -> rax=LRESULT
+// default_wnd_proc(rcx=hwnd, edx=msg, r8=wParam, r9=lParam) -> rax=LRESULT
 align 16
-win_default_wnd_proc:
+default_wnd_proc:
     frame save rbx, r12, r13, r14, outargs 32 align 16
         mov rbx, rcx                // hwnd
         mov r12d, edx               // msg
@@ -850,10 +850,10 @@ win_default_wnd_proc:
     end
     ret
 
-// win_create(rcx=WinWindow*, rdx=hinst, r8=cls, r9=title,
+// create(rcx=WinWindow*, rdx=hinst, r8=cls, r9=title,
 //            [rsp+40]=client_w, [rsp+48]=client_h, [rsp+56]=show, [rsp+64]=WinInput*) -> rax=hwnd or 0
 align 16
-win_create:
+create:
     // Capture pointer to stack args 5..8 before frame adjusts rsp
     lea r10, [rsp + 40]
     frame save rbx, rdi, rsi, r12, r13, r14, r15, outargs 96, locals(rc: u32[4], wc: w32.WndClassExA, show_f: u32) align 16
@@ -900,7 +900,7 @@ win_create:
 .wc_zcd:
         mov dword [rsp + frame.wc + w32.WndClassExA.cb_size], w32.WndClassExA.SIZE
         mov dword [rsp + frame.wc + w32.WndClassExA.style], w32.CS_HREDRAW | w32.CS_VREDRAW
-        lea rax, [rel win_default_wnd_proc]
+        lea rax, [rel default_wnd_proc]
         mov [rsp + frame.wc + w32.WndClassExA.lpfn_wnd_proc], rax
         mov [rsp + frame.wc + w32.WndClassExA.h_instance], r12
         mov [rsp + frame.wc + w32.WndClassExA.lpsz_class_name], r13
@@ -965,9 +965,9 @@ win_create:
     end
     ret
 
-// win_destroy(rcx = WinWindow*) -> rax = 1/0
+// destroy(rcx = WinWindow*) -> rax = 1/0
 align 16
-win_destroy:
+destroy:
     frame save rbx, outargs 32 align 16
         mov rbx, rcx
         mov rcx, [rbx + WinWindow.hwnd]
@@ -985,9 +985,9 @@ win_destroy:
     end
     ret
 
-// win_set_title(rcx = WinWindow*, rdx = title_cstr) -> rax = 1/0
+// set_title(rcx = WinWindow*, rdx = title_cstr) -> rax = 1/0
 align 16
-win_set_title:
+set_title:
     frame outargs 32 align 16
         mov rcx, [rcx + WinWindow.hwnd]
         call [iat_SetWindowTextA] // advise:contract iat_SetWindowTextA
@@ -997,9 +997,9 @@ win_set_title:
     end
     ret
 
-// win_get_client_size(rcx = WinWindow*, rdx = w_out, r8 = h_out) -> rax = 1/0
+// get_client_size(rcx = WinWindow*, rdx = w_out, r8 = h_out) -> rax = 1/0
 align 16
-win_get_client_size:
+get_client_size:
     frame save rbx, r12, outargs 32, locals(rc: w32.Rect) align 16
         mov rbx, rdx
         mov r12, r8
@@ -1022,9 +1022,9 @@ win_get_client_size:
     end
     ret
 
-// win_poll_events(rcx = WinWindow*) -> eax = 1 (continue) or 0 (quit)
+// poll_events(rcx = WinWindow*) -> eax = 1 (continue) or 0 (quit)
 align 16
-win_poll_events:
+poll_events:
     frame save rbx, outargs 48, locals(msg: w32.Msg) align 16
         mov rbx, rcx
 .wpe_lp:
@@ -1058,9 +1058,9 @@ win_poll_events:
     end
     ret
 
-// win_wait_events(rcx = WinWindow*) -> eax = 1 (continue) or 0 (WM_QUIT / error)
+// wait_events(rcx = WinWindow*) -> eax = 1 (continue) or 0 (WM_QUIT / error)
 align 16
-win_wait_events:
+wait_events:
     frame save rbx, outargs 32, locals(msg: w32.Msg) align 16
         mov rbx, rcx
         lea rcx, [rsp + frame.msg]
@@ -1089,14 +1089,14 @@ win_wait_events:
     ret
 
 align 16
-win_send_msg:
+send_msg:
     frame outargs 32 align 16
         call [iat_SendMessageA] // advise:contract iat_SendMessageA
     end
     ret
 
 align 16
-win_post_msg:
+post_msg:
     frame outargs 32 align 16
         call [iat_PostMessageA] // advise:contract iat_PostMessageA
         test eax, eax
@@ -1106,14 +1106,14 @@ win_post_msg:
     ret
 
 align 16
-win_get_dc:
+get_dc:
     frame outargs 32 align 16
         call [iat_GetDC] // advise:contract iat_GetDC
     end
     ret
 
 align 16
-win_release_dc:
+release_dc:
     frame outargs 32 align 16
         call [iat_ReleaseDC] // advise:contract iat_ReleaseDC
     end

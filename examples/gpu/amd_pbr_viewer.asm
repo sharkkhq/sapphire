@@ -502,7 +502,7 @@ _start:
     mov rdx, [rel g_envp]
     mov r8d, INIT_H
     lea r9, [rel s_title]
-    call lwin.win_open_backend
+    call lwin.open_backend
     test rax, rax
     jnz .fail_win
 
@@ -707,7 +707,7 @@ _start:
 
     lea rdi, [rel g_win]
     xor esi, esi
-    call lwin.win_poll
+    call lwin.poll
     test rax, rax
     jnz .exit_ok
 
@@ -715,7 +715,7 @@ _start:
     lea rsi, [rel g_inp]
     mov edx, MAX_W
     mov ecx, MAX_H
-    call lwin.win_check_resize
+    call lwin.check_resize
     test rax, rax
     js .exit_ok
     jz .chk_chrome
@@ -729,7 +729,7 @@ _start:
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
     mov edx, CHROME_H
-    call lwin.win_handle_chrome
+    call lwin.handle_chrome
     cmp eax, 1
     je .exit_ok
     cmp eax, 2
@@ -738,20 +738,20 @@ _start:
 .chk_q:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_Q
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .exit_ok
 
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_SPACE
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_reset
     xor dword [rel g_spin], 1
 .chk_reset:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_R
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_keys
     movss xmm0, [rel f_init_yaw]
@@ -767,12 +767,12 @@ _start:
 
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_A
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .yaw_dec
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_LEFT
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_d
 .yaw_dec:
@@ -780,12 +780,12 @@ _start:
 .chk_d:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_D
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .yaw_inc
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_RIGHT
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_w
 .yaw_inc:
@@ -793,12 +793,12 @@ _start:
 .chk_w:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_W
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .pit_inc
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_UP
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_s
 .pit_inc:
@@ -806,12 +806,12 @@ _start:
 .chk_s:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_S
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .pit_dec
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_DOWN
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_mouse
 .pit_dec:
@@ -942,7 +942,7 @@ _start:
     lea rdi, [rel g_dev]
     call gpu.dev_close
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     xor edi, edi
     call linux.exit
 
@@ -958,7 +958,7 @@ _start:
     call gpu.dev_close
 .fail_gpu:
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     mov edi, 2
     call linux.exit
 .fail_win:

@@ -1072,7 +1072,7 @@ _start:
     // 1. Open native Wayland / X11 window with distinct app_id for desktop dock integration
     lea rdi, [rel g_win]
     lea rsi, [rel s_app_id]
-    call lwin.win_set_app_id
+    call lwin.set_app_id
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
     mov rdx, [rel g_envp]
@@ -1081,7 +1081,7 @@ _start:
     or ecx, WIN_W
     mov r8d, WIN_H
     lea r9, [rel s_win_title]
-    call lwin.win_open_backend
+    call lwin.open_backend
     test rax, rax
     jnz .fail_win
 
@@ -1192,7 +1192,7 @@ _start:
     lea rdi, [rel g_win]
     mov esi, ecx
     mov edx, r8d
-    call lwin.win_resize
+    call lwin.resize
     test rax, rax
     jnz .fail_init
     mov ecx, [rel g_win + lwin.LinuxWindow.width]
@@ -1236,7 +1236,7 @@ _start:
 .poll_win:
     lea rdi, [rel g_win]
     xor esi, esi
-    call lwin.win_poll
+    call lwin.poll
     test rax, rax
     jz .chk_rsz
     mov edi, 1
@@ -1248,7 +1248,7 @@ _start:
     lea rsi, [rel g_inp]
     mov edx, MAX_W
     mov ecx, MAX_H
-    call lwin.win_check_resize
+    call lwin.check_resize
     test rax, rax
     jns .rsz_ok
     mov edi, 2
@@ -1274,7 +1274,7 @@ _start:
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
     mov edx, CHROME_H
-    call lwin.win_handle_chrome
+    call lwin.handle_chrome
     cmp eax, 1
     je .exit_ok
     cmp eax, 2
@@ -1284,19 +1284,19 @@ _start:
 .chk_quit:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_Q
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .exit_ok
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_ESC
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .exit_ok
 
     // ---- Left / Right Arrow Keys: Flip Exhibits! ----
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_RIGHT
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_prev
     mov eax, [rel g_cur_demo]
@@ -1309,7 +1309,7 @@ _start:
 .chk_prev:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_LEFT
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_jump_fwd
     mov eax, [rel g_cur_demo]
@@ -1324,7 +1324,7 @@ _start:
     // ] : jump +10 exhibits
     lea rdi, [rel g_inp]
     mov esi, KEY_RBRACKET
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_jump_back
     mov eax, [rel g_cur_demo]
@@ -1338,7 +1338,7 @@ _start:
     // [ : jump -10 exhibits
     lea rdi, [rel g_inp]
     mov esi, KEY_LBRACKET
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_tab_grp
     mov eax, [rel g_cur_demo]
@@ -1353,7 +1353,7 @@ _start:
     // Tab : jump directly between VFX.LAB 3D (0) and GLSL-Studies (VFXLAB_PRESET_COUNT)
     lea rdi, [rel g_inp]
     mov esi, KEY_TAB
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_cycle_auto
     mov eax, [rel g_cur_demo]
@@ -1403,7 +1403,7 @@ _start:
     // U: toggle uncapped FPS benchmark mode
     lea rdi, [rel g_inp]
     mov esi, KEY_U
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_space
     xor dword [rel g_uncapped], 1
@@ -1417,7 +1417,7 @@ _start:
     // Space: pause/resume
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_SPACE
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_reset
     xor dword [rel g_paused], 1
@@ -1425,7 +1425,7 @@ _start:
 .chk_reset:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_R
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_light
     call reset_view
@@ -1433,7 +1433,7 @@ _start:
 .chk_light:
     lea rdi, [rel g_inp]
     mov esi, KEY_L
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_open
     mov eax, [rel g_light_mode]
@@ -1444,7 +1444,7 @@ _start:
 .chk_open:
     lea rdi, [rel g_inp]
     mov esi, KEY_O
-    call lwin.win_key_pressed
+    call lwin.key_pressed
     test eax, eax
     jz .chk_nav_keys
     xor dword [rel g_open_flag], 1
@@ -1474,28 +1474,28 @@ _start:
 
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_A
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_d
     subss xmm0, xmm2
 .chk_d:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_D
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_w
     addss xmm0, xmm2
 .chk_w:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_W
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_s
     addss xmm1, xmm2
 .chk_s:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_S
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_zoom_in
     subss xmm1, xmm2
@@ -1505,12 +1505,12 @@ _start:
     mulss xmm4, [rel g_dt]
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_UP
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .do_zoom_in
     lea rdi, [rel g_inp]
     mov esi, KEY_EQUAL
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_zoom_out
 .do_zoom_in:
@@ -1520,12 +1520,12 @@ _start:
 .chk_zoom_out:
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_DOWN
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jnz .do_zoom_out
     lea rdi, [rel g_inp]
     mov esi, KEY_MINUS
-    call lwin.win_key_down
+    call lwin.key_down
     test eax, eax
     jz .chk_mouse
 .do_zoom_out:
@@ -1782,7 +1782,7 @@ _start:
     call gpu.dev_close
 .fail_gpu:
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     xor edi, edi
     call linux.exit
 
@@ -1824,7 +1824,7 @@ _start:
     lea rdi, [rel g_dev]
     call gpu.dev_close
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     mov edi, 3
     call linux.exit
 
@@ -1842,7 +1842,7 @@ _start:
     lea rdi, [rel g_dev]
     call gpu.dev_close
     lea rdi, [rel g_win]
-    call lwin.win_close
+    call lwin.close
     mov edi, 2
     call linux.exit
 .fail_win:

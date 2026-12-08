@@ -71,7 +71,7 @@ contract iat_GetLastError
     stack_net 0
 end
 
-contract bw_init
+contract writer_init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.t0, flags
@@ -79,7 +79,7 @@ contract bw_init
     stack_net 0
 end
 
-contract bw_flush
+contract writer_flush
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -87,7 +87,7 @@ contract bw_flush
     stack_net 0
 end
 
-contract bw_write
+contract writer_write
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -95,7 +95,7 @@ contract bw_write
     stack_net 0
 end
 
-contract bw_write_byte
+contract writer_write_byte
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -103,7 +103,7 @@ contract bw_write_byte
     stack_net 0
 end
 
-contract bw_write_cstr
+contract writer_write_cstr
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -111,7 +111,7 @@ contract bw_write_cstr
     stack_net 0
 end
 
-contract br_init
+contract reader_init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.t0, flags
@@ -119,7 +119,7 @@ contract br_init
     stack_net 0
 end
 
-contract br_read
+contract reader_read
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -127,7 +127,7 @@ contract br_read
     stack_net 0
 end
 
-contract br_read_line
+contract reader_read_line
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -140,9 +140,9 @@ end
 // ============================================================================
 region text, align=16
 
-// bw_init(arg0=bw*, arg1=handle, arg2=buf, arg3=cap)
+// writer_init(arg0=bw*, arg1=handle, arg2=buf, arg3=cap)
 align 16
-bw_init:
+writer_init:
     do native
         let bw @ abi.arg0, h @ abi.arg1, buf @ abi.arg2, cap @ abi.arg3
         let z @ abi.t0
@@ -154,9 +154,9 @@ bw_init:
     end
     ret
 
-// br_init(arg0=br*, arg1=handle, arg2=buf, arg3=cap)
+// reader_init(arg0=br*, arg1=handle, arg2=buf, arg3=cap)
 align 16
-br_init:
+reader_init:
     do native
         let br @ abi.arg0, h @ abi.arg1, buf @ abi.arg2, cap @ abi.arg3
         let z @ abi.t0
@@ -171,9 +171,9 @@ br_init:
 
 if_arch aarch64
 
-// bw_flush(x0=bw*) -> x0=0 on success, -1 on error (shifts unwritten bytes to buf[0..rem))
+// writer_flush(x0=bw*) -> x0=0 on success, -1 on error (shifts unwritten bytes to buf[0..rem))
 align 4
-bw_flush:
+writer_flush:
     frame save x29, x30, x19..x22, locals(written: u32) align 16
         mov x19, x0
         ldr x22, [x19, WinBufWriter.len]
@@ -221,9 +221,9 @@ bw_flush:
     end
     ret
 
-// bw_write(x0=bw*, x1=src, x2=len) -> x0=len on success, -1 on error
+// writer_write(x0=bw*, x1=src, x2=len) -> x0=len on success, -1 on error
 align 4
-bw_write:
+writer_write:
     cbz x2, .bww_zero
     frame save x29, x30, x19..x24, locals(written: u32) align 16
         mov x19, x0                     // bw
@@ -271,7 +271,7 @@ bw_write:
         sub x22, x21, x11               // rem
         add x20, x20, x11
         mov x0, x19
-        bl bw_flush
+        bl writer_flush
         cmp x0, 0
         b.lt .bww_ret
         ldr x12, [x19, WinBufWriter.buf]
@@ -291,7 +291,7 @@ bw_write:
     .bww_direct:
         cbz x9, .bww_dgo
         mov x0, x19
-        bl bw_flush
+        bl writer_flush
         cmp x0, 0
         b.lt .bww_ret
     .bww_dgo:
@@ -325,9 +325,9 @@ bw_write:
     mov x0, 0
     ret
 
-// bw_write_byte(x0=bw*, w1=byte) -> x0=1 or -1
+// writer_write_byte(x0=bw*, w1=byte) -> x0=1 or -1
 align 4
-bw_write_byte:
+writer_write_byte:
     ldr x9,  [x0, WinBufWriter.len]
     ldr x10, [x0, WinBufWriter.cap]
     cmp x9, x10
@@ -348,11 +348,11 @@ bw_write_byte:
         mov x0, x19
         add x1, sp, frame.tmp_b
         mov x2, 1
-        bl bw_write
+        bl writer_write
         b .bwb_ret
     .bwb_fl:
         mov x0, x19
-        bl bw_flush
+        bl writer_flush
         cmp x0, 0
         b.lt .bwb_ret
         ldr x11, [x19, WinBufWriter.buf]
@@ -364,9 +364,9 @@ bw_write_byte:
     end
     ret
 
-// bw_write_cstr(x0=bw*, x1=cstr) -> x0=bytes_written or -1
+// writer_write_cstr(x0=bw*, x1=cstr) -> x0=bytes_written or -1
 align 4
-bw_write_cstr:
+writer_write_cstr:
     mov x2, 0
 .bwc_lp:
     ldrb w9, [x1, x2]
@@ -374,11 +374,11 @@ bw_write_cstr:
     add x2, x2, 1
     b .bwc_lp
 .bwc_go:
-    b bw_write
+    b writer_write
 
-// br_read(x0=br*, x1=dst, x2=len) -> x0=bytes_read, 0=EOF, -1=error
+// reader_read(x0=br*, x1=dst, x2=len) -> x0=bytes_read, 0=EOF, -1=error
 align 4
-br_read:
+reader_read:
     cbz x2, .brr_z
     frame save x29, x30, x19..x21, locals(nread: u32) align 16
         mov x19, x0                     // br
@@ -453,9 +453,9 @@ br_read:
     mov x0, 0
     ret
 
-// br_read_line(x0=br*, x1=dst, x2=cap) -> x0=bytes_written (incl '\n'), 0=EOF, -28=ENOSPC, -1=error
+// reader_read_line(x0=br*, x1=dst, x2=cap) -> x0=bytes_written (incl '\n'), 0=EOF, -28=ENOSPC, -1=error
 align 4
-br_read_line:
+reader_read_line:
     frame save x29, x30, x19..x24, locals(nread: u32) align 16
         mov x19, x0                     // br
         mov x20, x1                     // dst
@@ -519,9 +519,9 @@ br_read_line:
 
 elseif_arch x86_64
 
-// bw_flush(rcx=bw*) -> rax=0 on success, -1 on error
+// writer_flush(rcx=bw*) -> rax=0 on success, -1 on error
 align 16
-bw_flush:
+writer_flush:
     frame save rbx, r12, r13, r14, outargs 48, locals(written: u32) align 16
         mov rbx, rcx
         mov r14, [rbx + WinBufWriter.len]
@@ -574,9 +574,9 @@ bw_flush:
     end
     ret
 
-// bw_write(rcx=bw*, rdx=src, r8=len) -> rax=len on success, -1 on error
+// writer_write(rcx=bw*, rdx=src, r8=len) -> rax=len on success, -1 on error
 align 16
-bw_write:
+writer_write:
     test r8, r8
     jz .bww_zero
     frame save rbx, rdi, rsi, r12, r13, r14, outargs 48, locals(written: u32) align 16
@@ -625,7 +625,7 @@ bw_write:
         sub r14, r11                    // rem
         add r12, r11
         mov rcx, rbx
-        call bw_flush
+        call writer_flush
         test rax, rax
         js .bww_ret
         mov rdi, [rbx + WinBufWriter.buf]
@@ -646,7 +646,7 @@ bw_write:
         test r9, r9
         jz .bww_dgo
         mov rcx, rbx
-        call bw_flush
+        call writer_flush
         test rax, rax
         js .bww_ret
     .bww_dgo:
@@ -683,9 +683,9 @@ bw_write:
     xor eax, eax
     ret
 
-// bw_write_byte(rcx=bw*, dl=byte) -> rax=1 or -1
+// writer_write_byte(rcx=bw*, dl=byte) -> rax=1 or -1
 align 16
-bw_write_byte:
+writer_write_byte:
     mov r9,  [rcx + WinBufWriter.len]
     mov r10, [rcx + WinBufWriter.cap]
     cmp r9, r10
@@ -707,11 +707,11 @@ bw_write_byte:
         mov rcx, rbx
         lea rdx, [rsp + frame.tmp_b]
         mov r8d, 1
-        call bw_write
+        call writer_write
         jmp .bwb_ret
     .bwb_fl:
         mov rcx, rbx
-        call bw_flush
+        call writer_flush
         test rax, rax
         js .bwb_ret
         mov r11, [rbx + WinBufWriter.buf]
@@ -722,9 +722,9 @@ bw_write_byte:
     end
     ret
 
-// bw_write_cstr(rcx=bw*, rdx=cstr) -> rax=bytes_written or -1
+// writer_write_cstr(rcx=bw*, rdx=cstr) -> rax=bytes_written or -1
 align 16
-bw_write_cstr:
+writer_write_cstr:
     xor r8d, r8d
 .bwc_lp:
     cmp byte [rdx + r8], 0
@@ -732,11 +732,11 @@ bw_write_cstr:
     add r8, 1
     jmp .bwc_lp
 .bwc_go:
-    jmp bw_write
+    jmp writer_write
 
-// br_read(rcx=br*, rdx=dst, r8=len) -> rax=bytes_read, 0=EOF, -1=error
+// reader_read(rcx=br*, rdx=dst, r8=len) -> rax=bytes_read, 0=EOF, -1=error
 align 16
-br_read:
+reader_read:
     test r8, r8
     jz .brr_z
     frame save rbx, rdi, rsi, r12, outargs 48, locals(nread: u32) align 16
@@ -816,9 +816,9 @@ br_read:
     xor eax, eax
     ret
 
-// br_read_line(rcx=br*, rdx=dst, r8=cap) -> rax=bytes_written, 0=EOF, -28=ENOSPC, -1=error
+// reader_read_line(rcx=br*, rdx=dst, r8=cap) -> rax=bytes_written, 0=EOF, -28=ENOSPC, -1=error
 align 16
-br_read_line:
+reader_read_line:
     frame save rbx, rdi, rsi, r12, r13, r14, outargs 48, locals(nread: u32) align 16
         mov rbx, rcx                    // br
         mov rdi, rdx                    // dst

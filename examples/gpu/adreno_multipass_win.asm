@@ -1026,7 +1026,7 @@ main_entry:
         mov w5, WIN_H
         mov w6, 1
         addr x7, g_input
-        bl wnd.win_create
+        bl wnd.create
         cbnz x0, .have_win
         mov x26, -1
         addr x25, s_st_win
@@ -1041,12 +1041,12 @@ main_entry:
 
 .live_loop:
         addr x0, g_win
-        bl wnd.win_poll_events
+        bl wnd.poll_events
         cbz w0, .teardown_ok
 
         addr x0, g_input
         mov w1, w32.VK_SPACE
-        bl wnd.win_key_down
+        bl wnd.key_down
         ldr w9, [x19, WinApp.space_prev]
         str w0, [x19, WinApp.space_prev]
         cbz w0, .no_tog
@@ -1075,7 +1075,7 @@ main_entry:
         cbz w23, .live_loop
         cbz w24, .live_loop
         mov x0, x22
-        bl wnd.win_get_dc
+        bl wnd.get_dc
         cbz x0, .live_loop
         mov x25, x0
         addr x9, g_fb_buf
@@ -1087,7 +1087,7 @@ main_entry:
         bl gpu.gdi_blit_bgra
         mov x0, x22
         mov x1, x25
-        bl wnd.win_release_dc
+        bl wnd.release_dc
         b .live_loop
 
 .slab_fail:

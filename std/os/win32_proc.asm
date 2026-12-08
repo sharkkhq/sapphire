@@ -168,42 +168,42 @@ contract pipe_set_inherit
     stack_max 48
     stack_net 0
 end
-contract proc_spawn
+contract spawn
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 256
     stack_net 0
 end
-contract proc_spawn_stdio
+contract spawn_stdio
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 256
     stack_net 0
 end
-contract proc_wait
+contract wait
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract proc_exit_code
+contract exit_code
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract proc_terminate
+contract terminate
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
     stack_max 48
     stack_net 0
 end
-contract proc_close
+contract close
     inputs    abi.arg0
     outputs   none
     clobbers  abi.volatile, abi.lr, flags
@@ -259,10 +259,10 @@ contract wait_multiple
     stack_max 48
     stack_net 0
 end
-// proc_find_on_path(name_cstr: *const u8, dst_buf: *u8, cap_u32: u32) -> u64
+// find_on_path(name_cstr: *const u8, dst_buf: *u8, cap_u32: u32) -> u64
 // Resolves executable on Windows PATH via SearchPathA (with ".exe" fallback when name has no '.').
 // Rejects directories and buffer overflows; returns > 0 && < cap_u32 on match, or 0 on failure.
-contract proc_find_on_path
+contract find_on_path
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.volatile, abi.lr, flags
@@ -312,9 +312,9 @@ pipe_set_inherit:
     end
     ret
 
-// proc_spawn(x0=cmdline_rw, x1=cwd_or_0, x2=WinProcess*) -> x0=1/0
+// spawn(x0=cmdline_rw, x1=cwd_or_0, x2=WinProcess*) -> x0=1/0
 align 4
-proc_spawn:
+spawn:
     frame save x29, x30, x19, x20, x21, outargs 16, locals(si: w32.StartupInfoA) align 16
         mov x19, x0                     // cmdline_rw
         mov x20, x1                     // cwd
@@ -352,9 +352,9 @@ proc_spawn:
     end
     ret
 
-// proc_spawn_stdio(x0=cmdline_rw, x1=h_stdin_or_0, x2=h_stdout, x3=WinProcess*) -> x0=1/0
+// spawn_stdio(x0=cmdline_rw, x1=h_stdin_or_0, x2=h_stdout, x3=WinProcess*) -> x0=1/0
 align 4
-proc_spawn_stdio:
+spawn_stdio:
     frame save x29, x30, x19..x22, outargs 16, locals(si: w32.StartupInfoA) align 16
         mov x19, x0                     // cmdline_rw
         mov x20, x1                     // h_stdin
@@ -402,15 +402,15 @@ proc_spawn_stdio:
     end
     ret
 
-// proc_wait(x0=WinProcess*, w1=timeout_ms) -> w0=wait_result
+// wait(x0=WinProcess*, w1=timeout_ms) -> w0=wait_result
 align 4
-proc_wait:
+wait:
     ldr x0, [x0, WinProcess.h_process]
     tail [iat_WaitForSingleObject] using x8
 
-// proc_exit_code(x0=WinProcess*, x1=code_out: *u32) -> x0=1/0
+// exit_code(x0=WinProcess*, x1=code_out: *u32) -> x0=1/0
 align 4
-proc_exit_code:
+exit_code:
     frame save x29, x30 align 16
         ldr x0, [x0, WinProcess.h_process]
         call [iat_GetExitCodeProcess] using x8
@@ -419,9 +419,9 @@ proc_exit_code:
     end
     ret
 
-// proc_terminate(x0=WinProcess*, w1=exit_code) -> x0=1/0
+// terminate(x0=WinProcess*, w1=exit_code) -> x0=1/0
 align 4
-proc_terminate:
+terminate:
     frame save x29, x30 align 16
         ldr x0, [x0, WinProcess.h_process]
         call [iat_TerminateProcess] using x8
@@ -430,9 +430,9 @@ proc_terminate:
     end
     ret
 
-// proc_close(x0=WinProcess*)
+// close(x0=WinProcess*)
 align 4
-proc_close:
+close:
     frame save x29, x30, x19 align 16
         mov x19, x0
         ldr x0, [x19, WinProcess.h_thread]
@@ -499,11 +499,11 @@ align 4
 wait_multiple:
     tail [iat_WaitForMultipleObjects] using x8
 
-// proc_find_on_path(x0=name_cstr, x1=dst_buf, w2=cap_u32) -> x0=len (> 0 && < cap) or 0
+// find_on_path(x0=name_cstr, x1=dst_buf, w2=cap_u32) -> x0=len (> 0 && < cap) or 0
 // Searches PATH via SearchPathA (retrying with ".exe" when name has no '.').
 // Rejects directories and buffer overflows; always NUL-terminates dst_buf when cap >= 1.
 align 4
-proc_find_on_path:
+find_on_path:
     frame save x29, x30, x19, x20, x21, x22 align 16
         mov x19, x0                     // name_cstr
         mov x20, x1                     // dst_buf
@@ -619,9 +619,9 @@ pipe_set_inherit:
     end
     ret
 
-// proc_spawn(rcx=cmdline_rw, rdx=cwd_or_0, r8=WinProcess*) -> rax=1/0
+// spawn(rcx=cmdline_rw, rdx=cwd_or_0, r8=WinProcess*) -> rax=1/0
 align 16
-proc_spawn:
+spawn:
     frame save rbx, r12, r13, outargs 80, locals(si: w32.StartupInfoA) align 16
         mov rbx, rcx                    // cmdline_rw
         mov r12, rdx                    // cwd
@@ -659,9 +659,9 @@ proc_spawn:
     end
     ret
 
-// proc_spawn_stdio(rcx=cmdline_rw, rdx=h_stdin_or_0, r8=h_stdout, r9=WinProcess*) -> rax=1/0
+// spawn_stdio(rcx=cmdline_rw, rdx=h_stdin_or_0, r8=h_stdout, r9=WinProcess*) -> rax=1/0
 align 16
-proc_spawn_stdio:
+spawn_stdio:
     frame save rbx, r12, r13, r14, outargs 80, locals(si: w32.StartupInfoA) align 16
         mov rbx, rcx                    // cmdline_rw
         mov r12, rdx                    // h_stdin
@@ -712,18 +712,18 @@ proc_spawn_stdio:
     end
     ret
 
-// proc_wait(rcx=WinProcess*, edx=timeout_ms) -> eax=wait_result
+// wait(rcx=WinProcess*, edx=timeout_ms) -> eax=wait_result
 align 16
-proc_wait:
+wait:
     frame outargs 32 align 16
         mov rcx, [rcx + WinProcess.h_process]
         call [iat_WaitForSingleObject] // advise:contract iat_WaitForSingleObject
     end
     ret
 
-// proc_exit_code(rcx=WinProcess*, rdx=code_out) -> rax=1/0
+// exit_code(rcx=WinProcess*, rdx=code_out) -> rax=1/0
 align 16
-proc_exit_code:
+exit_code:
     frame outargs 32 align 16
         mov rcx, [rcx + WinProcess.h_process]
         call [iat_GetExitCodeProcess] // advise:contract iat_GetExitCodeProcess
@@ -733,9 +733,9 @@ proc_exit_code:
     end
     ret
 
-// proc_terminate(rcx=WinProcess*, edx=exit_code) -> rax=1/0
+// terminate(rcx=WinProcess*, edx=exit_code) -> rax=1/0
 align 16
-proc_terminate:
+terminate:
     frame outargs 32 align 16
         mov rcx, [rcx + WinProcess.h_process]
         call [iat_TerminateProcess] // advise:contract iat_TerminateProcess
@@ -745,9 +745,9 @@ proc_terminate:
     end
     ret
 
-// proc_close(rcx=WinProcess*)
+// close(rcx=WinProcess*)
 align 16
-proc_close:
+close:
     frame save rbx, outargs 32 align 16
         mov rbx, rcx
         mov rcx, [rbx + WinProcess.h_thread]
@@ -833,11 +833,11 @@ wait_multiple:
     end
     ret
 
-// proc_find_on_path(rcx=name_cstr, rdx=dst_buf, r8d=cap_u32) -> rax=len (> 0 && < cap) or 0
+// find_on_path(rcx=name_cstr, rdx=dst_buf, r8d=cap_u32) -> rax=len (> 0 && < cap) or 0
 // Searches PATH via SearchPathA (retrying with ".exe" when name has no '.').
 // Rejects directories and buffer overflows; always NUL-terminates dst_buf when cap >= 1.
 align 16
-proc_find_on_path:
+find_on_path:
     frame save rbx, r12, r13, r14, outargs 48 align 16
         mov rbx, rcx                    // name_cstr
         mov r12, rdx                    // dst_buf
