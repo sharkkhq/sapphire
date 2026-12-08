@@ -954,4 +954,209 @@ EOF
 build_and_run_dual "$TMP/m6/harness.asm" 42 "m6_flags" -I "$TMP/m6"
 echo "  PASS: .asm const exprs (bitflags, 128-bit shifts, char literals, Struct.SIZE/field, >1200 hashed chain) verified vs Kyogre & executed (exit 42 on x86_64 & aarch64)"
 
+echo "=== 7. Module-Qualified Embedded Struct Fields (mod.Struct) in Imported .asm (#70) ==="
+mkdir -p "$TMP/m7/sub" "$TMP/m7/shadow"
+
+# A conflicting shadow/blit.asm to ensure consumer's `blit` alias can NEVER hijack sub/desk_types.asm's `blit`!
+cat > "$TMP/m7/shadow/blit.asm" << 'EOF'
+struct BlitSurface, layout=c
+    wrong_field: u64
+end
+EOF
+
+cat > "$TMP/m7/sub/blit.hydro" << 'EOF'
+export const BLIT_BIAS: u32 = 3
+
+export enum BlendMode: u32
+    Solid = 1
+    Alpha = 2
+end
+
+export struct BlitSurface
+    w: u32
+    h: u32
+    stride: i32
+end
+
+region text
+export function BlitSurface.area(self: *const BlitSurface): u32
+    return self.w * self.h
+end
+end
+EOF
+
+run_hydro_both "$TMP/m7/sub/blit.hydro" "$TMP/m7/sub/blit.asm"
+
+cat > "$TMP/m7/sub/desk_types.hydro" << 'EOF'
+import "blit.asm" as blit
+
+export struct DeskCtx
+    surf:    blit.BlitSurface
+    extra:   [2]blit.BlitSurface
+    ro_surf: *const blit.BlitSurface
+    mode:    blit.BlendMode
+    tag:     u32
+end
+
+region text
+export function DeskCtx.total_w(self: *const DeskCtx): u32
+    return self.surf.w + self.extra[1].w + self.ro_surf.w
+end
+
+export function get_surf(ctx: *DeskCtx): *blit.BlitSurface
+    return &ctx.surf
+end
+end
+EOF
+
+run_hydro_both "$TMP/m7/sub/desk_types.hydro" "$TMP/m7/sub/desk_types.asm" -I "$TMP/m7/sub"
+grep -q 'surf: blit\.BlitSurface' "$TMP/m7/sub/desk_types.asm"
+grep -q 'ro_surf: u64 // hydro: \*const blit\.BlitSurface' "$TMP/m7/sub/desk_types.asm"
+grep -q 'extra: blit\.BlitSurface\[2\] // hydro: \[2\]blit\.BlitSurface' "$TMP/m7/sub/desk_types.asm"
+grep -q 'mode: u32 // hydro: blit\.BlendMode' "$TMP/m7/sub/desk_types.asm"
+
+# Also test hand-written .asm using `alias.CONST` in constant expression
+cat > "$TMP/m7/sub/derived_consts.asm" << 'EOF'
+import "blit.asm" as blit
+DERIVED_BIAS = (blit.BLIT_BIAS << 2) + 1
+EOF
+
+# Consumer A: does NOT import sub/blit.asm at all, AND shadows `blit` with shadow/blit.asm!
+cat > "$TMP/m7/app_no_blit.hydro" << 'EOF'
+import "shadow/blit.asm" as blit
+import "sub/desk_types.asm" as dt
+import "sub/derived_consts.asm" as dc
+
+const assert(dc.DERIVED_BIAS == 13)
+
+region text
+export function run_shadow_isolated(): u64
+    local ctx: dt.DeskCtx = { ..0 }
+    ctx.surf.w = 10
+    ctx.surf.h = 3
+    ctx.surf.stride = -4
+    ctx.extra[1].w = 7
+    ctx.ro_surf = &ctx.surf
+    ctx.tag = 2
+    local sh: blit.BlitSurface = { wrong_field = 1 }
+    // total_w = 10 + 7 + 10 = 27; + dc.DERIVED_BIAS(13) + ctx.tag(2) = 42
+    return (ctx:total_w() + dc.DERIVED_BIAS + ctx.tag + (sh.wrong_field as u32) - 1) as u64
+end
+end
+EOF
+
+run_hydro_both "$TMP/m7/app_no_blit.hydro" "$TMP/m7/app_no_blit.asm" -I "$TMP/m7"
+
+# Consumer B: imports sub/desk_types.asm as dt AND sub/blit.asm under a DIFFERENT alias `gfx`
+# (tests canonical diamond TypeDesc identity across differing aliases & relative subdirectories!)
+cat > "$TMP/m7/app_diamond.hydro" << 'EOF'
+import "sub/desk_types.asm" as dt
+import "sub/blit.asm" as gfx
+
+region text
+export function run_diamond(): u64
+    local ctx: dt.DeskCtx = { ..0 }
+    ctx.surf.w = 5
+    ctx.surf.h = 6
+    ctx.extra[1].w = 4
+    ctx.ro_surf = &ctx.surf
+    ctx.mode = gfx.BlendMode.Alpha
+    // Pass &ctx.surf (from dt.DeskCtx) directly into gfx.BlitSurface.area -> diamond TypeDesc identity!
+    local sptr: *gfx.BlitSurface = dt.get_surf(&ctx)
+    local a1: u32 = sptr:area()          // 5 * 6 = 30
+    local a2: u32 = gfx.BlitSurface.area(&ctx.surf) // 30
+    local tw: u32 = ctx:total_w()        // 5 + 4 + 5 = 14
+    local mval: u32 = 0
+    match ctx.mode
+    when .Alpha then
+        mval = 2
+    else
+        mval = 0
+    end
+    // ((30 + 30) >> 1) + 14 - 2 = 30 + 12 = 42
+    return (((a1 + a2) >> 1) + tw - mval) as u64
+end
+end
+EOF
+
+run_hydro_both "$TMP/m7/app_diamond.hydro" "$TMP/m7/app_diamond.asm" -I "$TMP/m7"
+
+# Also check reverse import order (`gfx` BEFORE `dt`) passes cleanly
+cat > "$TMP/m7/app_diamond_rev.hydro" << 'EOF'
+import "sub/blit.asm" as gfx
+import "sub/desk_types.asm" as dt
+
+export function f(ctx: *dt.DeskCtx): u32
+    return gfx.BlitSurface.area(&ctx.surf) + ctx:total_w()
+end
+EOF
+"$HYDRO" check "$TMP/m7/app_diamond_rev.hydro" -I "$TMP/m7"
+
+# Negative: *const blit.BlitSurface preserved through .asm round-trip (reject write!)
+check_neg "neg_qual_const_ptr_write" '
+import "sub/desk_types.asm" as dt
+function f(ctx: *dt.DeskCtx)
+    ctx.ro_surf.w = 9
+end
+' "cannot write through \*const pointer" -I "$TMP/m7"
+
+# Negative: missing qualified type in // hydro: signature does NOT degrade to opaque *u8
+cat > "$TMP/m7/sub/bad_qual.asm" << 'EOF'
+import "blit.asm" as blit
+// hydro: function broken(p: *blit.NoSuchType): u32
+EOF
+check_neg "neg_qual_missing_type" '
+import "sub/bad_qual.asm" as bq
+function f(): u32
+    return 0
+end
+' "unknown type in '// hydro: function' signature" -I "$TMP/m7"
+
+cat > "$TMP/m7/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "sub/blit.asm" as blit
+import "sub/desk_types.asm" as dt
+import "app_diamond.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit blit.text
+emit dt.text
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_diamond
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m7/harness.asm" 42 "m7_qual" -I "$TMP/m7" -I "$TMP/m7/sub"
+echo "  PASS: mod.Struct embedded fields, [N]mod.Struct, *const mod.Struct, mod.Enum, alias.CONST, shadowed alias isolation & diamond identity proven and executed (exit 42 on x86_64 & aarch64)"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="

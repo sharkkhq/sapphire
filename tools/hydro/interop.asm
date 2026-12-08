@@ -37,6 +37,13 @@ contract copy_bytes
     stack_net 0
 end
 
+contract normalize_path
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
 contract try_open_import
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0, abi.ret1
@@ -48,6 +55,31 @@ contract lookup_mod_member
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract add_sub_import
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract lookup_sub_import
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract load_asm_sub_import
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract load_asm_import
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
 end
 
@@ -247,6 +279,10 @@ s_if_kw:          byte "if", 0
 s_while_kw:       byte "while", 0
 s_match_kw:       byte "match", 0
 s_enum_kw:        byte "enum", 0
+s_import_kw:      byte "import", 0
+s_include_kw:     byte "include", 0
+s_once_kw:        byte "once", 0
+s_as_kw:          byte "as", 0
 s_if_arch_kw:     byte "if_arch", 0
 s_if_abi_kw:      byte "if_abi", 0
 s_if_gpu_kw:      byte "if_gpu", 0
@@ -368,6 +404,129 @@ copy_bytes:
         ret
     end
 
+// normalize_path(dst: arg0, src: arg1) -> len: ret0
+// Collapses '//', '/./', and 'dir/../' segments in NUL-terminated path src into dst.
+align 4
+normalize_path:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_dst @ abi.s0, s_out @ abi.s1, s_cur @ abi.s2, s_abs @ abi.s3, s_cstart @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_dst := a0
+            s_out := a0
+            s_cur := a1
+            s_abs = 0
+            t0 = mem8[s_cur]
+            if t0 == '/' then
+                s_abs = 1
+                mem8[s_out] = t0
+                s_out += 1
+                s_cur += 1
+            end
+        .seg_loop:
+            // Skip repeated '/'
+            t0 = mem8[s_cur]
+            while t0 == '/' do
+                s_cur += 1
+                t0 = mem8[s_cur]
+            end
+            if t0 == 0 then
+                goto .done
+            end
+            s_cstart := s_cur
+            while t0 ~= 0 do
+                if t0 == '/' then
+                    break
+                end
+                s_cur += 1
+                t0 = mem8[s_cur]
+            end
+            a2 := s_cur
+            a2 -= s_cstart // comp len
+            // Ignore "."
+            if a2 == 1 then
+                t0 = mem8[s_cstart]
+                if t0 == '.' then
+                    goto .seg_loop
+                end
+            end
+            // Handle ".."
+            if a2 == 2 then
+                t0 = mem8[s_cstart]
+                if t0 == '.' then
+                    t0 = mem8[s_cstart + 1]
+                    if t0 == '.' then
+                        // Check if there is a previous non-".." component to pop
+                        t0 := s_dst
+                        if s_abs ~= 0 then
+                            t0 += 1
+                        end
+                        if s_out >u t0 then
+                            // Find start of last component in [t0..s_out)
+                            t1 := s_out
+                            while t1 >u t0 do
+                                a3 = mem8[t1 - 1]
+                                if a3 == '/' then
+                                    break
+                                end
+                                t1 -= 1
+                            end
+                            // Check if last component is ".."
+                            a3 := s_out
+                            a3 -= t1
+                            if a3 == 2 then
+                                a0 = mem8[t1]
+                                if a0 == '.' then
+                                    a0 = mem8[t1 + 1]
+                                    if a0 == '.' then
+                                        goto .emit_seg
+                                    end
+                                end
+                            end
+                            // Pop component (and preceding '/' if not right after root)
+                            s_out := t1
+                            if s_out >u t0 then
+                                s_out -= 1
+                            end
+                            goto .seg_loop
+                        end
+                        if s_abs ~= 0 then
+                            // At root '/': ignore leading '..'
+                            goto .seg_loop
+                        end
+                    end
+                end
+            end
+        .emit_seg:
+            t0 := s_dst
+            if s_abs ~= 0 then
+                t0 += 1
+            end
+            if s_out >u t0 then
+                t1 = '/'
+                mem8[s_out] = t1
+                s_out += 1
+            end
+            a0 := s_out
+            a1 := s_cstart
+            invoke copy_bytes
+            s_out := r0
+            goto .seg_loop
+        .done:
+            if s_out == s_dst then
+                t0 = '.'
+                mem8[s_out] = t0
+                s_out += 1
+            end
+            t0 = 0
+            mem8[s_out] = t0
+            r0 := s_out
+            r0 -= s_dst
+        end
+        ret
+    end
+
 // ---- Deterministic Path Resolution ----
 
 // try_open_import(path_ptr: arg0, path_len: arg1) -> (buf: ret0, len: ret1)
@@ -382,7 +541,7 @@ try_open_import:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_ptr @ abi.s0, s_len @ abi.s1, s_buf @ abi.s2, s_src @ abi.s3, s_idx @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pbuf: u8[1024], src_slash: u64, inc_cnt: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pbuf: u8[3968], src_slash: u64, inc_cnt: u64), align 16
             s_ptr := a0
             s_len := a1
             addr_stack @s_buf, frame.pbuf
@@ -392,7 +551,7 @@ try_open_import:
                 r1 = 0
                 goto .ret
             end
-            if s_len >=u 1000 then
+            if s_len >=u 3900 then
                 r0 = 0
                 r1 = 0
                 goto .ret
@@ -465,7 +624,7 @@ try_open_import:
                         s_idx := r0
                         t0 := s_idx
                         t0 += s_len
-                        if t0 <u 1020 then
+                        if t0 <u 3960 then
                             a0 := s_buf
                             a1 := s_src
                             a2 := s_idx
@@ -516,7 +675,7 @@ try_open_import:
                     t1 := s_idx
                     t1 += 1
                     t1 += s_len
-                    if t1 <u 1023 then
+                    if t1 <u 3965 then
                         a0 := s_buf
                         a1 := s_src
                         a2 := s_idx
@@ -562,7 +721,7 @@ try_open_import:
                 t0 := r0
                 t1 := t0
                 t1 += s_len
-                if t1 <u 1020 then
+                if t1 <u 3960 then
                     a0 := s_buf
                     a1 := s_src
                     a2 := t0
@@ -620,7 +779,7 @@ try_open_import:
                     t1 := s_idx
                     t1 += 1
                     t1 += s_len
-                    if t1 <u 1023 then
+                    if t1 <u 3965 then
                         a0 := s_buf
                         a1 := s_src
                         a2 := s_idx
@@ -655,7 +814,7 @@ try_open_import:
             t0 <<= 1
             t0 += s_idx
             t0 += s_len
-            if t0 <u 1023 then
+            if t0 <u 3965 then
                 s_src := s_buf
                 t1 := s_idx
                 while t1 ~= 0 do
@@ -683,22 +842,20 @@ try_open_import:
 
         .ret:
             if r0 ~= 0 then
-                // Persist winning NUL-terminated resolved path in state.last_import_path
+                // Persist normalized NUL-terminated resolved path in state.last_import_path
                 s_ptr := r0
                 s_len := r1
                 a0 := s_buf
                 invoke sys.strlen
                 s_idx := r0
                 a0 := s_idx
-                a0 += 1
+                a0 += 4
                 invoke sys.alloc
                 if r0 ~= 0 then
                     mem64[state + defs.State.last_import_path] = r0
                     a0 := r0
                     a1 := s_buf
-                    a2 := s_idx
-                    a2 += 1
-                    invoke copy_bytes
+                    invoke normalize_path
                 end
                 r0 := s_ptr
                 r1 := s_len
@@ -737,6 +894,80 @@ lookup_mod_member:
                 goto .ret
             end
             s_cur:32 = mem32[s_sp + defs.Sym.next_field]
+            goto .loop
+        .ret:
+        end
+        ret
+    end
+
+// ---- Per-Module Private Sub-Import Map (linked from SYMK_MODULE Sym.aux) ----
+// SubImport (32B): +0 alias_ptr, +8 alias_len, +16 target_mod_sym, +24 next
+SUBIMP_PTR  = 0
+SUBIMP_LEN  = 8
+SUBIMP_MOD  = 16
+SUBIMP_NEXT = 24
+
+// add_sub_import(owner_mod: arg0, alias_ptr: arg1, alias_len: arg2, target_mod: arg3)
+align 4
+add_sub_import:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let s_own @ abi.s0, s_ptr @ abi.s1, s_len @ abi.s2, s_tgt @ abi.s3, s_rec @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_own := a0
+            s_ptr := a1
+            s_len := a2
+            s_tgt := a3
+            if s_own == 0 then
+                goto .ret
+            end
+            a0 = 32
+            invoke sys.alloc
+            s_rec := r0
+            mem64[s_rec + SUBIMP_PTR] = s_ptr
+            mem64[s_rec + SUBIMP_LEN] = s_len
+            mem64[s_rec + SUBIMP_MOD] = s_tgt
+            a0 := s_own
+            invoke sema.sym_ptr
+            t0 = mem64[r0 + defs.Sym.aux]
+            mem64[s_rec + SUBIMP_NEXT] = t0
+            mem64[r0 + defs.Sym.aux] = s_rec
+        .ret:
+        end
+        ret
+    end
+
+// lookup_sub_import(owner_mod: arg0, alias_ptr: arg1, alias_len: arg2) -> target_mod_sym: ret0
+align 4
+lookup_sub_import:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let s_ptr @ abi.s0, s_len @ abi.s1, s_cur @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            if a0 == 0 then
+                r0 = 0
+                goto .ret
+            end
+            s_ptr := a1
+            s_len := a2
+            invoke sema.sym_ptr
+            s_cur = mem64[r0 + defs.Sym.aux]
+        .loop:
+            if s_cur == 0 then
+                r0 = 0
+                goto .ret
+            end
+            a0 := s_ptr
+            a1 := s_len
+            a2 = mem64[s_cur + SUBIMP_PTR]
+            a3 = mem64[s_cur + SUBIMP_LEN]
+            invoke sys.streq_slice
+            if r0 ~= 0 then
+                r0 = mem64[s_cur + SUBIMP_MOD]
+                goto .ret
+            end
+            s_cur = mem64[s_cur + SUBIMP_NEXT]
             goto .loop
         .ret:
         end
@@ -906,6 +1137,85 @@ parse_sig_type:
 
             s_const := s_p
             s_const -= s_start
+
+            // Check qualified type `<alias>.<Type>` FIRST (before prim/local lookup!)
+            // Resolves `<alias>` in the declaring .asm module's own private sub-imports first,
+            // falling back to consumer's lexical scope only for hand-written .asm headers.
+            if s_p <u s_end then
+                t0 = mem8[s_p]
+                if t0 == '.' then
+                    s_p += 1
+                    a0 = mem64[stack + frame.mod_sym]
+                    a1 := s_start
+                    a2 := s_const
+                    invoke lookup_sub_import
+                    if r0 == 0 then
+                        a0 := s_start
+                        a1 := s_const
+                        invoke sema.lookup_sym
+                        if r0 ~= 0 then
+                            s_start := r0
+                            a0 := r0
+                            invoke sema.sym_ptr
+                            t0:32 = mem32[r0 + defs.Sym.kind]
+                            if t0 == defs.SYMK_MODULE then
+                                r0 := s_start
+                            else
+                                r0 = 0
+                            end
+                        end
+                    end
+                    if r0 ~= 0 then
+                        s_start := r0
+                        if s_p <u s_end then
+                            a0 = mem8[s_p]
+                            invoke is_ident_start
+                            if r0 ~= 0 then
+                                s_const := s_p
+                                s_p += 1
+                                while s_p <u s_end do
+                                    a0 = mem8[s_p]
+                                    invoke is_ident_cont
+                                    if r0 == 0 then
+                                        break
+                                    end
+                                    s_p += 1
+                                end
+                                a0 := s_start
+                                a1 := s_const
+                                a2 := s_p
+                                a2 -= s_const
+                                invoke lookup_mod_member
+                                if r0 ~= 0 then
+                                    a0 := r0
+                                    invoke sema.sym_ptr
+                                    t0:32 = mem32[r0 + defs.Sym.kind]
+                                    if t0 == defs.SYMK_STRUCT then
+                                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                                        r1 := s_p
+                                        goto .ret
+                                    elseif t0 == defs.SYMK_ENUM then
+                                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                                        r1 := s_p
+                                        goto .ret
+                                    elseif t0 == defs.SYMK_TYPE_ALIAS then
+                                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                                        r1 := s_p
+                                        goto .ret
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    a0 := s_line
+                    addr.near @a1, m_sig_unk_type
+                    invoke sys.diag_err
+                    r0 = 0
+                    r1 := s_p
+                    goto .ret
+                end
+            end
+
             a0 := s_start
             a1 := s_const
             invoke sema.resolve_prim_name
@@ -914,7 +1224,7 @@ parse_sig_type:
                 goto .ret
             end
 
-            // Look up imported struct/enum in the same .asm module first
+            // Look up imported struct/enum/alias in the same .asm module first
             a0 = mem64[stack + frame.mod_sym]
             if a0 ~= 0 then
                 a1 := s_start
@@ -932,67 +1242,11 @@ parse_sig_type:
                         r0:32 = mem32[r0 + defs.Sym.type_id]
                         r1 := s_p
                         goto .ret
+                    elseif t0 == defs.SYMK_TYPE_ALIAS then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                        r1 := s_p
+                        goto .ret
                     end
-                end
-            end
-
-            // Check qualified type `<alias>.<Type>` (when another module is imported in the consumer)
-            if s_p <u s_end then
-                t0 = mem8[s_p]
-                if t0 == '.' then
-                    s_p += 1
-                    a0 := s_start
-                    a1 := s_const
-                    invoke sema.lookup_sym
-                    if r0 ~= 0 then
-                        s_start := r0
-                        a0 := r0
-                        invoke sema.sym_ptr
-                        t0:32 = mem32[r0 + defs.Sym.kind]
-                        if t0 == defs.SYMK_MODULE then
-                            if s_p <u s_end then
-                                a0 = mem8[s_p]
-                                invoke is_ident_start
-                                if r0 ~= 0 then
-                                    s_const := s_p
-                                    s_p += 1
-                                    while s_p <u s_end do
-                                        a0 = mem8[s_p]
-                                        invoke is_ident_cont
-                                        if r0 == 0 then
-                                            break
-                                        end
-                                        s_p += 1
-                                    end
-                                    a0 := s_start
-                                    a1 := s_const
-                                    a2 := s_p
-                                    a2 -= s_const
-                                    invoke lookup_mod_member
-                                    if r0 ~= 0 then
-                                        a0 := r0
-                                        invoke sema.sym_ptr
-                                        t0:32 = mem32[r0 + defs.Sym.kind]
-                                        if t0 == defs.SYMK_STRUCT then
-                                            r0:32 = mem32[r0 + defs.Sym.type_id]
-                                            r1 := s_p
-                                            goto .ret
-                                        elseif t0 == defs.SYMK_ENUM then
-                                            r0:32 = mem32[r0 + defs.Sym.type_id]
-                                            r1 := s_p
-                                            goto .ret
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    a0 := s_line
-                    addr.near @a1, m_sig_unk_type
-                    invoke sys.diag_err
-                    r0 = 0
-                    r1 := s_p
-                    goto .ret
                 end
             end
 
@@ -2775,6 +3029,36 @@ eval_asm_primary:
                                 r0 = 0
                                 goto .ret
                             end
+                            // First check private sub-import `alias.CONST`
+                            a1 = mem64[stack + frame.start1]
+                            a2 = mem64[stack + frame.len1]
+                            invoke lookup_sub_import
+                            if r0 ~= 0 then
+                                a0 := r0
+                                a1 = mem64[stack + frame.start2]
+                                a2 = mem64[stack + frame.len2]
+                                invoke lookup_mod_member
+                                if r0 ~= 0 then
+                                    a0 := r0
+                                    invoke sema.sym_ptr
+                                    t0:32 = mem32[r0 + defs.Sym.kind]
+                                    if t0 == defs.SYMK_CONST then
+                                        t0 = mem64[r0 + defs.Sym.val]
+                                        mem64[s_ctx + ECTX_CUR] = s_p
+                                        mem64[s_ctx + ECTX_LO] = t0
+                                        t1 = 0
+                                        if t0 <s 0 then
+                                            t1 = -1
+                                        end
+                                        mem64[s_ctx + ECTX_HI] = t1
+                                        r0 = 1
+                                        goto .ret
+                                    end
+                                end
+                            end
+                            // Else check local `Struct.SIZE` / `Struct.field`
+                            t0 = mem64[s_ctx + ECTX_CTBL]
+                            a0 = mem64[t0 + ACT_MOD]
                             a1 = mem64[stack + frame.start1]
                             a2 = mem64[stack + frame.len1]
                             invoke lookup_mod_member
@@ -3534,7 +3818,7 @@ parse_asm_field_type:
                 goto .ret
             end
 
-            // Base named type (primitive or previously declared struct in this module)
+            // Base named type (qualified `alias.Struct`, primitive, or local struct/enum in this module)
             a0 := t0
             invoke is_ident_start
             if r0 == 0 then
@@ -3555,8 +3839,87 @@ parse_asm_field_type:
             t0 -= s_tmp
             mem64[stack + frame.nlen] = t0
 
+            // Check module-qualified embedded type `<alias>.<StructName>` (#70)
+            if s_p <u s_end then
+                t0 = mem8[s_p]
+                if t0 == '.' then
+                    s_p += 1
+                    if s_p >=u s_end then
+                        r0 = 0
+                        goto .ret
+                    end
+                    a0 = mem8[s_p]
+                    invoke is_ident_start
+                    if r0 == 0 then
+                        r0 = 0
+                        goto .ret
+                    end
+                    // Resolve <alias> via this .asm module's private sub-imports first,
+                    // falling back to consumer's lexical scope only if not found privately.
+                    a0 := s_mod
+                    a1 := s_tmp
+                    a2 = mem64[stack + frame.nlen]
+                    invoke lookup_sub_import
+                    if r0 == 0 then
+                        a0 := s_tmp
+                        a1 = mem64[stack + frame.nlen]
+                        invoke sema.lookup_sym
+                        if r0 ~= 0 then
+                            s_tmp := r0
+                            a0 := r0
+                            invoke sema.sym_ptr
+                            t0:32 = mem32[r0 + defs.Sym.kind]
+                            if t0 == defs.SYMK_MODULE then
+                                r0 := s_tmp
+                            else
+                                r0 = 0
+                            end
+                        end
+                    end
+                    if r0 == 0 then
+                        goto .ret
+                    end
+                    mem64[stack + frame.base_tid] = r0 // temporarily holds target_mod_sym
+                    s_tmp := s_p
+                    s_p += 1
+                    while s_p <u s_end do
+                        a0 = mem8[s_p]
+                        invoke is_ident_cont
+                        if r0 == 0 then
+                            break
+                        end
+                        s_p += 1
+                    end
+                    a0 = mem64[stack + frame.base_tid]
+                    a1 := s_tmp
+                    a2 := s_p
+                    a2 -= s_tmp
+                    invoke lookup_mod_member
+                    if r0 == 0 then
+                        goto .ret
+                    end
+                    a0 := r0
+                    invoke sema.sym_ptr
+                    t0:32 = mem32[r0 + defs.Sym.kind]
+                    if t0 == defs.SYMK_STRUCT then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                    elseif t0 == defs.SYMK_ENUM then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                    elseif t0 == defs.SYMK_TYPE_ALIAS then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                    else
+                        r0 = 0
+                    end
+                    if r0 == 0 then
+                        goto .ret
+                    end
+                    mem64[stack + frame.base_tid] = r0
+                    goto .chk_arr
+                end
+            end
+
             a0 := s_tmp
-            a1 := t0
+            a1 = mem64[stack + frame.nlen]
             invoke sema.resolve_prim_name
             if r0 == 0 then
                 a0 := s_mod
@@ -3569,6 +3932,10 @@ parse_asm_field_type:
                     t0:32 = mem32[r0 + defs.Sym.kind]
                     if t0 == defs.SYMK_STRUCT then
                         r0:32 = mem32[r0 + defs.Sym.type_id]
+                    elseif t0 == defs.SYMK_ENUM then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
+                    elseif t0 == defs.SYMK_TYPE_ALIAS then
+                        r0:32 = mem32[r0 + defs.Sym.type_id]
                     else
                         r0 = 0
                     end
@@ -3579,7 +3946,8 @@ parse_asm_field_type:
             end
             mem64[stack + frame.base_tid] = r0
 
-            // Optional fixed array suffix: [N] or [CONST_NAME]
+        .chk_arr:
+            // Optional fixed array suffix: [N] or [CONST_EXPR]
             a0 := s_p
             a1 := s_end
             invoke skip_ws
@@ -3615,10 +3983,20 @@ parse_asm_field_type:
                     a0 = mem64[stack + frame.base_tid]
                     a2 = mem64[stack + frame.line]
                     invoke sema.intern_array_type
-                    goto .ret
+                    mem64[stack + frame.base_tid] = r0
+                    s_p += 1
+                    a0 := s_p
+                    a1 := s_end
+                    invoke skip_ws
+                    s_p := r0
                 end
             end
 
+            // Require full consumption of field type slice (reject trailing garbage)
+            if s_p ~= s_end then
+                r0 = 0
+                goto .ret
+            end
             r0 = mem64[stack + frame.base_tid]
         .ret:
         end
@@ -3630,7 +4008,7 @@ parse_asm_field_type:
 // from an imported .asm module, registering SYMK_STRUCT entries onto mod_sym.val.
 scan_asm_structs:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_p @ abi.s3, s_lend @ abi.s4
@@ -4245,6 +4623,145 @@ scan_asm_structs:
         .chk_skip_blk:
             t0 = mem64[stack + frame.blk_depth]
             if t0 ~= 0 then
+                goto .line_loop
+            end
+
+            // Case 0: Top-level `import "<path>" as <alias>` or `include [once] "<path>" as <alias>` (#70)
+            a0 = mem64[stack + frame.wstart]
+            a1 = mem64[stack + frame.wlen]
+            addr.near @a2, s_import_kw
+            invoke sys.streq_cstr
+            if r0 == 0 then
+                a0 = mem64[stack + frame.wstart]
+                a1 = mem64[stack + frame.wlen]
+                addr.near @a2, s_include_kw
+                invoke sys.streq_cstr
+            end
+            if r0 ~= 0 then
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                // Optional `once` keyword after `include`
+                t0 = mem8[s_p]
+                if t0 ~= 34 then
+                    a0 := t0
+                    invoke is_ident_start
+                    if r0 == 0 then
+                        goto .line_loop
+                    end
+                    t1 := s_p
+                    s_p += 1
+                    while s_p <u s_lend do
+                        a0 = mem8[s_p]
+                        invoke is_ident_cont
+                        if r0 == 0 then
+                            break
+                        end
+                        s_p += 1
+                    end
+                    a0 := t1
+                    a1 := s_p
+                    a1 -= t1
+                    addr.near @a2, s_once_kw
+                    invoke sys.streq_cstr
+                    if r0 == 0 then
+                        goto .line_loop
+                    end
+                    a0 := s_p
+                    a1 := s_lend
+                    invoke skip_ws
+                    s_p := r0
+                    if s_p >=u s_lend then
+                        goto .line_loop
+                    end
+                    t0 = mem8[s_p]
+                    if t0 ~= 34 then
+                        goto .line_loop
+                    end
+                end
+                // Parse quoted path `"..."`
+                s_p += 1
+                mem64[stack + frame.st_nptr] = s_p
+                while s_p <u s_lend do
+                    t0 = mem8[s_p]
+                    if t0 == 34 then
+                        break
+                    end
+                    s_p += 1
+                end
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.st_nptr]
+                t0 -= t1
+                mem64[stack + frame.st_nlen] = t0
+                s_p += 1
+                // Expect `as <alias>`
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                t0 := s_p
+                t0 += 2
+                if t0 >u s_lend then
+                    goto .line_loop
+                end
+                a0 := s_p
+                a1 = 2
+                addr.near @a2, s_as_kw
+                invoke sys.streq_cstr
+                if r0 == 0 then
+                    goto .line_loop
+                end
+                s_p += 2
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                t0 = mem8[s_p]
+                if t0 ~= ' ' then
+                    if t0 ~= 9 then
+                        goto .line_loop
+                    end
+                end
+                a0 := s_p
+                a1 := s_lend
+                invoke skip_ws
+                s_p := r0
+                if s_p >=u s_lend then
+                    goto .line_loop
+                end
+                a0 = mem8[s_p]
+                invoke is_ident_start
+                if r0 == 0 then
+                    goto .line_loop
+                end
+                mem64[stack + frame.wstart] = s_p
+                s_p += 1
+                while s_p <u s_lend do
+                    a0 = mem8[s_p]
+                    invoke is_ident_cont
+                    if r0 == 0 then
+                        break
+                    end
+                    s_p += 1
+                end
+                t0 := s_p
+                t1 = mem64[stack + frame.wstart]
+                t0 -= t1
+                mem64[stack + frame.wlen] = t0
+                // Load transitive .asm module and bind alias on s_mod's private sub-import list
+                a0 := s_mod
+                a1 = mem64[stack + frame.st_nptr]
+                a2 = mem64[stack + frame.st_nlen]
+                a3 = mem64[stack + frame.wstart]
+                a4 = mem64[stack + frame.wlen]
+                a5 = mem64[stack + frame.line]
+                invoke load_asm_sub_import
                 goto .line_loop
             end
 
@@ -5043,64 +5560,216 @@ load_hydro_import:
         ret
     end
 
-// ---- Exported Entry Point ----
-
-// load_import(import_node_id: arg0, mod_sym_id: arg1)
-load_import:
+// load_asm_sub_import(owner_mod: arg0, path_ptr: arg1, path_len: arg2, alias_ptr: arg3, alias_len: arg4, line: arg5)
+// Opens and loads a sub-imported .asm module in the declaring .asm file's context,
+// binding (alias -> sub_mod_sym) onto owner_mod's private sub-import list.
+align 4
+load_asm_sub_import:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0
-        let s_mod @ abi.s0, s_line @ abi.s1, s_cur @ abi.s2, s_end @ abi.s3, s_lstart @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, path_ptr: u64, path_len: u64), align 16
-            s_mod := a1
-            invoke parser.node_ptr
-            s_line:32 = mem32[r0 + defs.AstNode.line]
-            a1 = mem64[r0 + defs.AstNode.len]
-            a0 = mem64[r0 + defs.AstNode.ptr]
-            mem64[stack + frame.path_ptr] = a0
-            mem64[stack + frame.path_len] = a1
-            invoke try_open_import
-            if r0 == 0 then
-                a0 := s_line
-                addr.near @a1, m_import_open
-                invoke sys.diag_err
+        let s_own @ abi.s0, s_aptr @ abi.s1, s_alen @ abi.s2, s_line @ abi.s3, s_sub @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf: u64, blen: u64), align 16
+            s_own := a0
+            s_aptr := a3
+            s_alen := a4
+            s_line := a5
+
+            t0 = mem64[state + defs.State.import_depth]
+            if t0 >=u defs.MAX_IMPORT_DEPTH then
                 goto .ret
             end
 
-            mem64[stack + frame.buf_start] = r0
-            s_cur := r0
-            s_end := r0
-            s_end += r1
+            // Open relative to current State.src_path (already set to owner .asm file!)
+            a0 := a1
+            a1 := a2
+            invoke try_open_import
+            if r0 == 0 then
+                goto .ret
+            end
+            mem64[stack + frame.buf] = r0
+            mem64[stack + frame.blen] = r1
 
-            // Direct .hydro module import if path ends with ".hydro"
-            t0 = mem64[stack + frame.path_len]
-            if t0 >=u 6 then
-                a0 = mem64[stack + frame.path_ptr]
-                a0 += t0
-                a0 -= 6
-                a1 = 6
-                addr.near @a2, s_hydro_ext
-                invoke sys.streq_cstr
-                if r0 ~= 0 then
-                    a0 = mem64[stack + frame.buf_start]
-                    a1 := s_end
-                    a1 -= a0
-                    a2 := s_mod
-                    a3 := s_line
-                    invoke load_hydro_import
-                    goto .ret
-                end
+            // Allocate closed private SYMK_MODULE for the sub-import (never pollutes consumer sym_ht!)
+            a0 = defs.SYMK_MODULE
+            movi @a1, INTEROP_SCOPE_CLOSED
+            a2 := s_aptr
+            a3 := s_alen
+            a4 := s_line
+            invoke sema.alloc_sym
+            s_sub := r0
+            if s_sub == 0 then
+                goto .ret
             end
 
-            // Pass 1: Scan top-level constants and C-layout struct declarations
+            // Bind alias BEFORE loading so self/mutual sub-imports see the alias
+            a0 := s_own
+            a1 := s_aptr
+            a2 := s_alen
+            a3 := s_sub
+            invoke add_sub_import
+
+            // Load sub-imported .asm through unified canonical module cache
+            a0 = mem64[stack + frame.buf]
+            a1 = mem64[stack + frame.blen]
+            a2 := s_sub
+            a3 := s_line
+            invoke load_asm_import
+        .ret:
+        end
+        ret
+    end
+
+// load_asm_import(buf: arg0, len: arg1, mod_sym_id: arg2, import_line: arg3)
+// Canonical cached loader for .asm imports (shares State.mod_cache with .hydro imports).
+// Preserves diamond TypeDesc identity across differing aliases and sets State.src_path
+// to the .asm file's resolved path so relative sub-imports resolve in its own directory.
+align 4
+load_asm_import:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64), align 16
+            mem64[stack + frame.buf_start] = a0
+            s_cur := a0
+            s_end := a0
+            s_end += a1
+            s_mod := a2
+            s_line := a3
+
+            t0 = mem64[state + defs.State.import_depth]
+            if t0 >=u defs.MAX_IMPORT_DEPTH then
+                goto .ret
+            end
+
+            t0 = 0
+            mem64[stack + frame.cidx] = t0
+            a0 = mem64[state + defs.State.last_import_path]
+            mem64[stack + frame.rpath] = a0
+            if a0 ~= 0 then
+                invoke sys.strlen
+                mem64[stack + frame.rlen] = r0
+
+                // Ensure unified mod_cache is allocated
+                t0 = mem64[state + defs.State.mod_cache]
+                if t0 == 0 then
+                    movi @a0, MOD_CACHE_INIT * 32
+                    invoke sys.alloc
+                    mem64[state + defs.State.mod_cache] = r0
+                    movi @t0, MOD_CACHE_INIT
+                    mem64[state + defs.State.mod_cache_cap] = t0
+                end
+
+                // Search canonical cache for this .asm file
+                s_lstart = 0
+                t1 = mem64[state + defs.State.mod_cache_cnt]
+                while s_lstart <u t1 do
+                    t0 := s_lstart
+                    t0 <<= 5
+                    a0 = mem64[state + defs.State.mod_cache]
+                    t0 += a0
+                    a0 = mem64[t0]
+                    a1 = mem64[t0 + 8]
+                    a2 = mem64[stack + frame.rpath]
+                    a3 = mem64[stack + frame.rlen]
+                    invoke sys.streq_slice
+                    if r0 ~= 0 then
+                        t0 := s_lstart
+                        t0 <<= 5
+                        a0 = mem64[state + defs.State.mod_cache]
+                        t0 += a0
+                        a0 = mem64[t0 + 16]
+                        mem64[stack + frame.cached_mod] = a0
+                        t1 = mem64[t0 + 24]
+                        if t1 ~= 0 then
+                            // Already in progress (cyclic .asm import): skip re-scanning
+                            goto .ret
+                        end
+                        // Cache hit: clone canonical Sym headers & share TypeDesc IDs (diamond identity!)
+                        a1 := s_mod
+                        t0 = mem64[state + defs.State.import_depth]
+                        if t0 == 0 then
+                            a2 = 1
+                        else
+                            a2 = 0
+                        end
+                        a3 := s_line
+                        invoke clone_cached_members
+                        // Also copy sub-import alias list onto s_mod.aux
+                        a0 = mem64[stack + frame.cached_mod]
+                        invoke sema.sym_ptr
+                        a1 = mem64[r0 + defs.Sym.aux]
+                        a0 := s_mod
+                        invoke sema.sym_ptr
+                        mem64[r0 + defs.Sym.aux] = a1
+                        goto .ret
+                    end
+                    s_lstart += 1
+                    t1 = mem64[state + defs.State.mod_cache_cnt]
+                end
+
+                // Grow mod_cache geometrically if full
+                t1 = mem64[state + defs.State.mod_cache_cnt]
+                t0 = mem64[state + defs.State.mod_cache_cap]
+                if t1 >=u t0 then
+                    t0 <<= 1
+                    mem64[state + defs.State.mod_cache_cap] = t0
+                    a0 := t0
+                    a0 <<= 5
+                    invoke sys.alloc
+                    s_lstart := r0
+                    a0 = mem64[state + defs.State.mod_cache]
+                    a1 = mem64[state + defs.State.mod_cache_cnt]
+                    a1 <<= 5
+                    a2 = 0
+                    while a2 <u a1 do
+                        t0 = mem64[a0 + a2]
+                        mem64[s_lstart + a2] = t0
+                        a2 += 8
+                    end
+                    mem64[state + defs.State.mod_cache] = s_lstart
+                end
+
+                // Register in-progress cache entry (store 1-based cidx!)
+                t1 = mem64[state + defs.State.mod_cache_cnt]
+                t0 := t1
+                t0 <<= 5
+                a0 = mem64[state + defs.State.mod_cache]
+                t0 += a0
+                a0 = mem64[stack + frame.rpath]
+                mem64[t0] = a0
+                a0 = mem64[stack + frame.rlen]
+                mem64[t0 + 8] = a0
+                mem64[t0 + 16] = s_mod
+                a0 = 1
+                mem64[t0 + 24] = a0
+                t1 += 1
+                mem64[state + defs.State.mod_cache_cnt] = t1
+                mem64[stack + frame.cidx] = t1
+            end
+
+            // Save importer src_path & enter .asm file's directory context
+            t0 = mem64[state + defs.State.src_path]
+            mem64[stack + frame.sv_spath] = t0
+            t0 = mem64[state + defs.State.import_depth]
+            t0 += 1
+            mem64[state + defs.State.import_depth] = t0
+            t0 = mem64[stack + frame.rpath]
+            if t0 ~= 0 then
+                mem64[state + defs.State.src_path] = t0
+            end
+
+            // Pass 1: Scan top-level sub-imports, constants, enums, and C-layout struct declarations
             a0 := s_cur
             a1 := s_end
             a2 := s_mod
             a3 := s_line
             invoke scan_asm_structs
 
-            // Pass 2: Scan `// hydro: function` signatures (can reference module structs!)
+            // Pass 2: Scan `// hydro: function` signatures (resolves both local & sub-imported structs!)
         .line_loop:
             if s_cur >=u s_end then
                 goto .scan_contracts
@@ -5114,7 +5783,6 @@ load_import:
                 s_cur += 1
             end
             a1 := s_cur
-            // Strip trailing '\r' if CRLF
             if a1 >u s_lstart then
                 t0 = mem8[a1 - 1]
                 if t0 == 13 then
@@ -5137,6 +5805,79 @@ load_import:
             a2 := s_mod
             invoke scan_contract_clobbers
 
+            // Restore src_path, import_depth, and mark cache entry ready (re-indexed by cidx!)
+            t1 = mem64[stack + frame.cidx]
+            if t1 ~= 0 then
+                t1 -= 1
+                t1 <<= 5
+                t0 = mem64[state + defs.State.mod_cache]
+                t0 += t1
+                a0 = 0
+                mem64[t0 + 24] = a0
+            end
+            t0 = mem64[state + defs.State.import_depth]
+            t0 -= 1
+            mem64[state + defs.State.import_depth] = t0
+            t0 = mem64[stack + frame.sv_spath]
+            mem64[state + defs.State.src_path] = t0
+        .ret:
+        end
+        ret
+    end
+
+// ---- Exported Entry Point ----
+
+// load_import(import_node_id: arg0, mod_sym_id: arg1)
+load_import:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let s_mod @ abi.s0, s_line @ abi.s1, s_buf @ abi.s2, s_blen @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(path_ptr: u64, path_len: u64), align 16
+            s_mod := a1
+            invoke parser.node_ptr
+            s_line:32 = mem32[r0 + defs.AstNode.line]
+            a1 = mem64[r0 + defs.AstNode.len]
+            a0 = mem64[r0 + defs.AstNode.ptr]
+            mem64[stack + frame.path_ptr] = a0
+            mem64[stack + frame.path_len] = a1
+            invoke try_open_import
+            if r0 == 0 then
+                a0 := s_line
+                addr.near @a1, m_import_open
+                invoke sys.diag_err
+                goto .ret
+            end
+
+            s_buf := r0
+            s_blen := r1
+
+            // Direct .hydro module import if path ends with ".hydro"
+            t0 = mem64[stack + frame.path_len]
+            if t0 >=u 6 then
+                a0 = mem64[stack + frame.path_ptr]
+                a0 += t0
+                a0 -= 6
+                a1 = 6
+                addr.near @a2, s_hydro_ext
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    a0 := s_buf
+                    a1 := s_blen
+                    a2 := s_mod
+                    a3 := s_line
+                    invoke load_hydro_import
+                    goto .ret
+                end
+            end
+
+            // Canonical cached .asm module import
+            a0 := s_buf
+            a1 := s_blen
+            a2 := s_mod
+            a3 := s_line
+            invoke load_asm_import
         .ret:
         end
         ret
