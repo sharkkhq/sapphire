@@ -40,7 +40,7 @@ import "defogger/arch/gpu/rdna/format.asm" as rdnafmt
 import "defogger/desc/schema.asm" as khd
 import "defogger/desc/lookup.asm" as klook
 import "defogger/ui/term.asm" as term
-import "defogger/ui/term_linux.asm" as tlin
+import "std/tui/term_linux.asm" as tlin
 import "defogger/ui/model.asm" as mdl
 import "defogger/ui/path_elide.asm" as pe
 import "defogger/ui/gpu_views.asm" as gvw
@@ -1279,13 +1279,13 @@ _start:
     lea rdi, [rel g_tlin]
     mov esi, sys.STDIN
     mov edx, sys.STDOUT
-    call tlin.term_linux_enter
+    call tlin.enter
 
     // Query initial terminal size
     lea rdi, [rel g_tlin]
     lea rsi, [rel g_ws_cols]
     lea rdx, [rel g_ws_rows]
-    call tlin.term_linux_winsize
+    call tlin.winsize
 
     lea rdi, [rel g_grid]
     mov esi, dword [rel g_ws_cols]
@@ -1302,20 +1302,20 @@ _start:
     mov edi, sys.STDOUT
     mov rsi, qword [rel g_out_buf]
     mov rdx, rax
-    call tlin.term_linux_write_frame
+    call tlin.write_frame
 
 .ev_loop:
     cmp dword [rel g_app + tui.TuiApp.quit_flag], 0
     jne .ev_exit
 
     // Check SIGWINCH resize
-    call tlin.term_linux_take_winch
+    call tlin.take_winch
     test eax, eax
     jz .ev_poll
     lea rdi, [rel g_tlin]
     lea rsi, [rel g_ws_cols]
     lea rdx, [rel g_ws_rows]
-    call tlin.term_linux_winsize
+    call tlin.winsize
     lea rdi, [rel g_grid]
     mov esi, dword [rel g_ws_cols]
     mov edx, dword [rel g_ws_rows]
@@ -1327,7 +1327,7 @@ _start:
     lea rsi, [rel g_in_buf]
     mov edx, 256
     mov ecx, 50                     // 50 ms poll timeout
-    call tlin.term_linux_poll_read
+    call tlin.poll_read
     test rax, rax
     js .ev_exit                     // EOF / HUP -> clean exit
     jz .ev_loop                     // timeout / EINTR -> re-check SIGWINCH
@@ -1371,12 +1371,12 @@ _start:
     mov edi, sys.STDOUT
     mov rsi, qword [rel g_out_buf]
     mov rdx, rax
-    call tlin.term_linux_write_frame
+    call tlin.write_frame
     jmp .ev_loop
 
 .ev_exit:
     lea rdi, [rel g_tlin]
-    call tlin.term_linux_leave
+    call tlin.leave
     xor edi, edi
     call linux.exit
 

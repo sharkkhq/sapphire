@@ -128,6 +128,15 @@ contract parse_key
     stack_net 0
 end
 
+// hydro: function rgb_to_256(rgb: u32): u32
+contract rgb_to_256
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
 region text
     align 4
 
@@ -830,6 +839,69 @@ region text
 
             // Unrecognized byte
             res = 0
+            ret
+        end
+
+    // rgb_to_256(rgb: arg0) -> xterm-256 color index (16..255)
+    rgb_to_256:
+        do
+            let rgb @ abi.arg0, r @ abi.arg1, g @ abi.arg2, b @ abi.arg3
+            let t0 @ abi.t0, t1 @ abi.t1
+            let res @ abi.ret0
+
+            r = rgb
+            r >>= 16
+            r &= 0xFF
+            g = rgb
+            g >>= 8
+            g &= 0xFF
+            b = rgb
+            b &= 0xFF
+
+            // Grayscale ramp when r == g && g == b
+            if r == g then
+                if g == b then
+                    if r <u 8 then
+                        res = 16
+                        ret
+                    end
+                    if r >u 248 then
+                        res = 231
+                        ret
+                    end
+                    // 232 + ((r - 8) * 24) / 247, exact via * 67937 >> 24 for r in 8..248
+                    r -= 8
+                    t0 = 24
+                    r *= t0
+                    movi @t0, 67937
+                    r *= t0
+                    r >>= 24
+                    r += 232
+                    res = r
+                    ret
+                end
+            end
+
+            // 6x6x6 color cube: 16 + 36*((r*5)/255) + 6*((g*5)/255) + (b*5)/255
+            // Exact (x * 5) / 255 == (x * 1286) >> 16 for x in 0..255
+            movi @t0, 1286
+            r *= t0
+            r >>= 16
+            t1 = 36
+            r *= t1
+
+            g *= t0
+            g >>= 16
+            t1 = 6
+            g *= t1
+
+            b *= t0
+            b >>= 16
+
+            r += g
+            r += b
+            r += 16
+            res = r
             ret
         end
 end

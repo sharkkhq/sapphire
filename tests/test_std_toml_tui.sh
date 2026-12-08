@@ -910,6 +910,32 @@ end
                 invoke fail_exit
             end
 
+            // rgb_to_256 checks (black -> 16, white -> 231, mid-gray 0x808080 -> 243, red 0xFF0000 -> 196)
+            a0 = 0
+            invoke term.rgb_to_256
+            if r0 ~= 16 then
+                a0 = 104
+                invoke fail_exit
+            end
+            movi @a0, 0x00FFFFFF
+            invoke term.rgb_to_256
+            if r0 ~= 231 then
+                a0 = 105
+                invoke fail_exit
+            end
+            movi @a0, 0x00808080
+            invoke term.rgb_to_256
+            if r0 ~= 243 then
+                a0 = 106
+                invoke fail_exit
+            end
+            movi @a0, 0x00FF0000
+            invoke term.rgb_to_256
+            if r0 ~= 196 then
+                a0 = 107
+                invoke fail_exit
+            end
+
             // All tests passed! Exit 0
             a0 = 0
             invoke fail_exit
@@ -946,4 +972,32 @@ fi
 "$QEMU_X64" "$TMP/driver_x64"
 echo "PASS: sysv_x64 (qemu-x86_64) runtime verification passed (exit 0)."
 
-echo "ALL TESTS PASSED: std/toml.asm + std/tui/term.asm (aapcs64 + sysv_x64)"
+echo "=== 4. std/tui/term_linux.asm Zero-Byte Import & Dual-Target Contracts ==="
+cat > "$TMP/imp_tlin.asm" <<'EOF'
+import "std/tui/term_linux.asm" as tlin
+EOF
+for target in aapcs64 sysv_x64; do
+    "$KY" build --target "$target" "$TMP/imp_tlin.asm" -o "$TMP/imp_tlin_${target}.bin"
+    sz="$(wc -c < "$TMP/imp_tlin_${target}.bin")"
+    if [ "$sz" -ne 0 ]; then
+        echo "FAIL: importing std/tui/term_linux.asm emitted $sz bytes on $target (expected 0)"
+        exit 1
+    fi
+done
+cat > "$TMP/chk_tlin.asm" <<'EOF'
+import "std/tui/term_linux.asm" as tlin
+org 0x400000
+emit tlin.rodata
+emit tlin.text
+emit tlin.data
+EOF
+TLIN_OUT="$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/chk_tlin.asm")"
+TLIN_SUM="$(printf '%s\n' "$TLIN_OUT" | grep -c '^# check summary: [1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings$' || true)"
+if [ "$TLIN_SUM" -ne 2 ]; then
+    echo "$TLIN_OUT"
+    echo "FAIL: expected 2 clean contract summaries for std/tui/term_linux.asm, got $TLIN_SUM"
+    exit 1
+fi
+echo "PASS: std/tui/term_linux.asm 0 bytes on import + 100% PROVEN contracts (sysv_x64 + aapcs64)."
+
+echo "ALL TESTS PASSED: std/toml.asm + std/tui/term.asm + std/tui/term_linux.asm (aapcs64 + sysv_x64)"

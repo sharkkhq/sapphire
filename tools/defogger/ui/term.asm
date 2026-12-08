@@ -1,7 +1,6 @@
-// tools/defogger/ui/term.asm — Layer 1: Freestanding Double-Buffered Cell Grid, Diff Emitter & Input Parser
-// Zero OS calls, zero heap allocations, 0 bytes emitted on import.
-// Supports truecolor (24-bit SGR) + xterm-256 fallback, UTF-8 box/sparkline glyphs,
-// row-level damage tracking, SGR 1006 mouse, and bracketed paste input parsing.
+// tools/defogger/ui/term.asm — Layer 1: Double-Buffered Cell Grid, Diff Emitter & Input Parser
+// Delegates ANSI cursor/SGR formatting to std/tui/ansi.asm, 256-color mapping to std/tui/term.asm,
+// and UTF-8 encoding / Unicode wcwidth to std/unicode.asm. Zero OS calls, 0 bytes on import.
 
 if_arch x86_64
 else
@@ -9,6 +8,10 @@ else
 end
 
 bits 64
+
+import "std/tui/ansi.asm" as ansi
+import "std/tui/term.asm" as sterm
+import "std/unicode.asm" as uni
 
 // ---- Color & Attribute Constants ----
 COLOR_DEFAULT        = 0xFF000000
@@ -99,21 +102,21 @@ end
 assert Cell.SIZE == 16
 
 struct TermGrid
-    front_buf:      u64     // +0  Cell[max_cols * max_rows]
-    back_buf:       u64     // +8  Cell[max_cols * max_rows]
-    row_dirty:      u64     // +16 u8[max_rows]
-    cols:           u32     // +24 active width
-    rows:           u32     // +28 active height
-    max_cols:       u32     // +32 buffer capacity width
-    max_rows:       u32     // +36 buffer capacity height
-    color_mode:     u32     // +40 COLOR_MODE_TRUECOLOR or COLOR_MODE_256
-    full_redraw:    u32     // +44 1 = repaint entire grid
-    cursor_x:       u32     // +48 logical cursor X (0-based)
-    cursor_y:       u32     // +52 logical cursor Y (0-based)
-    cursor_visible: u32     // +56 1 = show terminal cursor after flush
-    pad0:           u32     // +60
-    last_diff_cells: u64    // +64 telemetry: cells emitted in last flush
-    last_diff_bytes: u64    // +72 telemetry: bytes emitted in last flush
+    front_buf:       u64     // +0  Cell[max_cols * max_rows]
+    back_buf:        u64     // +8  Cell[max_cols * max_rows]
+    row_dirty:       u64     // +16 u8[max_rows]
+    cols:            u32     // +24 active width
+    rows:            u32     // +28 active height
+    max_cols:        u32     // +32 buffer capacity width
+    max_rows:        u32     // +36 buffer capacity height
+    color_mode:      u32     // +40 COLOR_MODE_TRUECOLOR or COLOR_MODE_256
+    full_redraw:     u32     // +44 1 = repaint entire grid
+    cursor_x:        u32     // +48 logical cursor X (0-based)
+    cursor_y:        u32     // +52 logical cursor Y (0-based)
+    cursor_visible:  u32     // +56 1 = show terminal cursor after flush
+    pad0:            u32     // +60
+    last_diff_cells: u64     // +64 telemetry: cells emitted in last flush
+    last_diff_bytes: u64     // +72 telemetry: bytes emitted in last flush
 end
 assert TermGrid.SIZE == 80
 
@@ -147,34 +150,10 @@ contract term_grid_resize
     stack_net 0
 end
 
-contract term_grid_clear
-    inputs    rdi, rsi, rdx
-    outputs   none
-    clobbers  rax, rcx, r8..r11, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract term_put_cell
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, r10, r11, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract term_put_cell_attr
-    inputs    rdi, rsi, rdx, rcx, r8, r9
-    outputs   none
-    clobbers  rax, r10, r11, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract term_char_width
-    inputs    rdi
-    outputs   rax
-    clobbers  rsi, r10, r11, flags
     stack_max 0
     stack_net 0
 end
@@ -195,27 +174,11 @@ contract term_fill_rect
     stack_net 0
 end
 
-contract term_rgb_to_256
-    inputs    rdi
+contract _emit_sgr_color
+    inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
-    clobbers  rcx, rdx, r8, r9, r10, r11, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract term_emit_u32
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, r8, r9, r10, r11, flags
-    stack_max 32
-    stack_net 0
-end
-
-contract term_emit_utf8
-    inputs    rdi, rsi, rdx, rcx
-    outputs   rax
-    clobbers  rcx, rdx, rsi, r8, flags
-    stack_max 0
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 48
     stack_net 0
 end
 
@@ -223,7 +186,7 @@ contract term_diff_flush
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 192
+    stack_max 224
     stack_net 0
 end
 
@@ -237,6 +200,13 @@ end
 
 region text, align=16
 
+// Emit shared Layer 1 std/ dependencies (pruned automatically by --prune)
+emit ansi.text
+emit sterm.text
+emit uni.rodata
+emit uni.text
+
+align 16
 // term_grid_init(rdi=TermGrid*, rsi=front, rdx=back, rcx=row_dirty, r8=max_cols, r9=max_rows)
 term_grid_init:
     mov qword [rdi + TermGrid.front_buf], rsi
@@ -254,7 +224,6 @@ term_grid_init:
     mov dword [rdi + TermGrid.pad0], 0
     mov qword [rdi + TermGrid.last_diff_cells], 0
     mov qword [rdi + TermGrid.last_diff_bytes], 0
-    // Mark all rows dirty and invalidate front buffer
     xor eax, eax
 .tgi_dirty:
     cmp eax, r9d
@@ -288,7 +257,6 @@ term_grid_resize:
     mov dword [rdi + TermGrid.cols], esi
     mov dword [rdi + TermGrid.rows], edx
     mov dword [rdi + TermGrid.full_redraw], 1
-    // Mark all rows dirty
     mov r10, qword [rdi + TermGrid.row_dirty]
     xor eax, eax
 .tgr_dl:
@@ -298,7 +266,6 @@ term_grid_resize:
     inc eax
     jmp .tgr_dl
 .tgr_clr:
-    // Clear front_buf to sentinel (ch=0xFFFFFFFF) so diff emits everything
     mov eax, esi
     imul eax, edx
     mov r10, qword [rdi + TermGrid.front_buf]
@@ -322,36 +289,6 @@ term_grid_resize:
 .tgr_done:
     ret
 
-// term_grid_clear(rdi=TermGrid*, rsi=fg, rdx=bg)
-term_grid_clear:
-    mov r8d, dword [rdi + TermGrid.cols]
-    mov r9d, dword [rdi + TermGrid.rows]
-    mov eax, r8d
-    imul eax, r9d
-    mov r10, qword [rdi + TermGrid.back_buf]
-    xor ecx, ecx
-.tgc_lp:
-    cmp ecx, eax
-    jae .tgc_dirty
-    mov dword [r10 + Cell.ch], ' '
-    mov dword [r10 + Cell.fg], esi
-    mov dword [r10 + Cell.bg], edx
-    mov dword [r10 + Cell.attrs], 0
-    add r10, Cell.SIZE
-    inc ecx
-    jmp .tgc_lp
-.tgc_dirty:
-    mov r10, qword [rdi + TermGrid.row_dirty]
-    xor ecx, ecx
-.tgc_dl:
-    cmp ecx, r9d
-    jae .tgc_done
-    mov byte [r10 + rcx], 1
-    inc ecx
-    jmp .tgc_dl
-.tgc_done:
-    ret
-
 // term_put_cell(rdi=TermGrid*, rsi=x, rdx=y, rcx=ch, r8=fg, r9=bg)  (attrs=0)
 term_put_cell:
     cmp esi, dword [rdi + TermGrid.cols]
@@ -373,43 +310,19 @@ term_put_cell:
 .tpc_ret:
     ret
 
-// term_put_cell_attr(rdi=TermGrid*, rsi=x, rdx=y, rcx=ch, r8=fg, r9=bg_and_attrs)
-// Packed r9: low 32 bits = bg, high 16 bits (bits 32..47) = attrs
-term_put_cell_attr:
-    cmp esi, dword [rdi + TermGrid.cols]
-    jae .tpca_ret
-    cmp edx, dword [rdi + TermGrid.rows]
-    jae .tpca_ret
-    mov eax, edx
-    imul eax, dword [rdi + TermGrid.cols]
-    add eax, esi
-    shl rax, 4
-    mov r10, qword [rdi + TermGrid.back_buf]
-    add r10, rax
-    mov dword [r10 + Cell.ch], ecx
-    mov dword [r10 + Cell.fg], r8d
-    mov dword [r10 + Cell.bg], r9d
-    mov rax, r9
-    shr rax, 32
-    mov word [r10 + Cell.attrs], ax
-    mov word [r10 + Cell.pad], 0
-    mov r11, qword [rdi + TermGrid.row_dirty]
-    mov byte [r11 + rdx], 1
-.tpca_ret:
-    ret
-
 // term_put_str(rdi=TermGrid*, rsi=x_y_packed, rdx=str_ptr, rcx=str_len, r8=fg, r9=bg_attrs_maxw)
-// Packing to keep SysV 6-reg ABI clean:
 //   rsi: low 32 = x, high 32 = y
 //   r9:  low 32 = bg, bits 32..47 = attrs, bits 48..63 = max_w (0 => clip at grid.cols)
 // Returns rax = number of cells written
 term_put_str:
     push rbx
+    push rbp
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 16
+    sub rsp, 24
+    // [rsp+0]=max_w, [rsp+4]=attrs, [rsp+8]=fg, [rsp+12]=bg, [rsp+16]=str_len; rbp=str_ptr
 
     mov r12d, esi                   // x
     mov r13, rsi
@@ -419,26 +332,26 @@ term_put_str:
     cmp r12d, dword [rdi + TermGrid.cols]
     jae .tps_zero
 
-    mov rax, r9
-    shr rax, 48                     // max_w
-    test eax, eax
-    jnz .tps_has_maxw
     mov eax, dword [rdi + TermGrid.cols]
-    sub eax, r12d
-.tps_has_maxw:
-    mov ebx, dword [rdi + TermGrid.cols]
-    sub ebx, r12d
-    cmp eax, ebx
-    jbe .tps_mw_ok
-    mov eax, ebx
+    sub eax, r12d                   // rem_cols
+    mov r10, r9
+    shr r10, 48                     // max_w
+    test r10d, r10d
+    jz .tps_mw_ok
+    cmp r10d, eax
+    jae .tps_mw_ok
+    mov eax, r10d
 .tps_mw_ok:
-    mov dword [rsp + 0], eax        // max_w (remaining cols)
+    mov dword [rsp + 0], eax
     mov rax, r9
     shr rax, 32
     and eax, 0xFFFF
-    mov dword [rsp + 4], eax        // attrs
+    mov dword [rsp + 4], eax
+    mov dword [rsp + 8], r8d
+    mov dword [rsp + 12], r9d
+    mov rbp, rdx                    // str_ptr
+    mov qword [rsp + 16], rcx       // str_len
 
-    // Compute starting back_buf cell pointer
     mov eax, r13d
     imul eax, dword [rdi + TermGrid.cols]
     add eax, r12d
@@ -446,22 +359,22 @@ term_put_str:
     mov r14, qword [rdi + TermGrid.back_buf]
     add r14, rax
 
-    // Mark row dirty
     mov r15, qword [rdi + TermGrid.row_dirty]
     mov byte [r15 + r13], 1
 
     xor r15d, r15d                  // cells written
-    xor r10d, r10d                  // byte index in str
+    xor r12d, r12d                  // byte index
 .tps_lp:
-    cmp r10, rcx
+    mov rcx, qword [rsp + 16]
+    cmp r12, rcx
     jae .tps_done
     cmp r15d, dword [rsp + 0]
     jae .tps_done
-    movzx eax, byte [rdx + r10]
-    inc r10
+    movzx eax, byte [rbp + r12]
+    inc r12
     cmp al, 0x80
     jb .tps_ascii
-    // Full UTF-8 decode (2-, 3-, or 4-byte)
+    // UTF-8 decode (2-, 3-, or 4-byte)
     mov r11d, eax
     and r11d, 0xE0
     cmp r11d, 0xC0
@@ -477,92 +390,91 @@ term_put_str:
     mov eax, '?'
     jmp .tps_store
 .tps_u2:
-    cmp r10, rcx
+    cmp r12, rcx
     jae .tps_done
     and eax, 0x1F
     shl eax, 6
-    movzx r11d, byte [rdx + r10]
-    inc r10
+    movzx r11d, byte [rbp + r12]
+    inc r12
     and r11d, 0x3F
     or eax, r11d
     jmp .tps_store
 .tps_u3:
-    lea r11, [r10 + 1]
+    lea r11, [r12 + 1]
     cmp r11, rcx
     jae .tps_done
     and eax, 0x0F
     shl eax, 12
-    movzx r11d, byte [rdx + r10]
+    movzx r11d, byte [rbp + r12]
     and r11d, 0x3F
     shl r11d, 6
     or eax, r11d
-    movzx r11d, byte [rdx + r10 + 1]
+    movzx r11d, byte [rbp + r12 + 1]
     and r11d, 0x3F
     or eax, r11d
-    add r10, 2
+    add r12, 2
     jmp .tps_store
 .tps_u4:
-    lea r11, [r10 + 2]
+    lea r11, [r12 + 2]
     cmp r11, rcx
     jae .tps_done
     and eax, 0x07
     shl eax, 18
-    movzx r11d, byte [rdx + r10]
+    movzx r11d, byte [rbp + r12]
     and r11d, 0x3F
     shl r11d, 12
     or eax, r11d
-    movzx r11d, byte [rdx + r10 + 1]
+    movzx r11d, byte [rbp + r12 + 1]
     and r11d, 0x3F
     shl r11d, 6
     or eax, r11d
-    movzx r11d, byte [rdx + r10 + 2]
+    movzx r11d, byte [rbp + r12 + 2]
     and r11d, 0x3F
     or eax, r11d
-    add r10, 3
+    add r12, 3
     jmp .tps_store
 .tps_ascii:
     cmp al, 0x20
     jae .tps_store_w1
-    mov eax, ' '                    // sanitize control chars
+    mov eax, ' '
     jmp .tps_store_w1
 .tps_store:
-    // Determine display column width (0, 1, or 2) via compact wcwidth table
-    mov ebx, eax                    // save codepoint
-    mov qword [rsp + 8], r10        // save byte index
+    mov ebx, eax
     mov edi, ebx
-    call term_char_width
-    mov r10, qword [rsp + 8]
+    call uni.display_width
     test eax, eax
-    jz .tps_lp                      // zero-width combining/variation mark: skip
+    jz .tps_lp
     cmp eax, 2
     je .tps_store_w2
     mov eax, ebx
 .tps_store_w1:
+    mov r8d, dword [rsp + 8]
+    mov r9d, dword [rsp + 12]
+    mov r10d, dword [rsp + 4]
     mov dword [r14 + Cell.ch], eax
     mov dword [r14 + Cell.fg], r8d
     mov dword [r14 + Cell.bg], r9d
-    mov eax, dword [rsp + 4]
-    mov word [r14 + Cell.attrs], ax
+    mov word [r14 + Cell.attrs], r10w
     mov word [r14 + Cell.pad], 0
     add r14, Cell.SIZE
     inc r15d
     jmp .tps_lp
 .tps_store_w2:
-    // Wide char needs 2 columns; if only 1 column remains, pad with space and stop
+    mov r8d, dword [rsp + 8]
+    mov r9d, dword [rsp + 12]
+    mov r10d, dword [rsp + 4]
     lea eax, [r15d + 2]
     cmp eax, dword [rsp + 0]
     ja .tps_w2_clip
     mov dword [r14 + Cell.ch], ebx
     mov dword [r14 + Cell.fg], r8d
     mov dword [r14 + Cell.bg], r9d
-    mov eax, dword [rsp + 4]
-    mov word [r14 + Cell.attrs], ax
+    mov word [r14 + Cell.attrs], r10w
     mov word [r14 + Cell.pad], 0
-    // Continuation cell at next column
     mov dword [r14 + Cell.SIZE + Cell.ch], CH_WIDE_CONT
     mov dword [r14 + Cell.SIZE + Cell.fg], r8d
     mov dword [r14 + Cell.SIZE + Cell.bg], r9d
-    mov word [r14 + Cell.SIZE + Cell.attrs], ax
+    mov word [r14 + Cell.SIZE + Cell.attrs], r10w
     mov word [r14 + Cell.SIZE + Cell.pad], 0
     add r14, Cell.SIZE * 2
     add r15d, 2
@@ -571,34 +483,31 @@ term_put_str:
     mov dword [r14 + Cell.ch], ' '
     mov dword [r14 + Cell.fg], r8d
     mov dword [r14 + Cell.bg], r9d
-    mov eax, dword [rsp + 4]
-    mov word [r14 + Cell.attrs], ax
+    mov word [r14 + Cell.attrs], r10w
     mov word [r14 + Cell.pad], 0
-    add r14, Cell.SIZE
     inc r15d
 .tps_done:
     mov rax, r15
-    add rsp, 16
+    add rsp, 24
     pop r15
     pop r14
     pop r13
     pop r12
+    pop rbp
     pop rbx
     ret
 .tps_zero:
     xor eax, eax
-    add rsp, 16
+    add rsp, 24
     pop r15
     pop r14
     pop r13
     pop r12
+    pop rbp
     pop rbx
     ret
 
 // term_fill_rect(rdi=TermGrid*, rsi=x_y_packed, rdx=w_h_packed, rcx=ch, r8=fg, r9=bg_attrs)
-//   rsi: low 32 = x, high 32 = y
-//   rdx: low 32 = w, high 32 = h
-//   r9:  low 32 = bg, bits 32..47 = attrs
 term_fill_rect:
     push rbx
     push r12
@@ -635,12 +544,12 @@ term_fill_rect:
     jz .tfr_done
 
     mov rbx, r9
-    shr rbx, 32                     // attrs in bx
-    xor r10d, r10d                  // dy
+    shr rbx, 32
+    xor r10d, r10d
 .tfr_yloop:
     cmp r10d, r15d
     jae .tfr_done
-    lea eax, [r13d + r10d]          // row = y + dy
+    lea eax, [r13d + r10d]
     mov r11, qword [rdi + TermGrid.row_dirty]
     mov byte [r11 + rax], 1
     imul eax, dword [rdi + TermGrid.cols]
@@ -648,7 +557,7 @@ term_fill_rect:
     shl rax, 4
     mov r11, qword [rdi + TermGrid.back_buf]
     add r11, rax
-    xor edx, edx                    // dx
+    xor edx, edx
 .tfr_xloop:
     cmp edx, r14d
     jae .tfr_ynext
@@ -671,172 +580,119 @@ term_fill_rect:
     pop rbx
     ret
 
-// term_rgb_to_256(rdi=rgb 0x00RRGGBB) -> rax=xterm 256 color index (16..255)
-term_rgb_to_256:
-    mov eax, edi
-    shr eax, 16
-    and eax, 0xFF                   // r
-    mov ecx, edi
+// _emit_sgr_color(rdi=buf, rsi=pos, rdx=cap, rcx=color, r8=color_mode, r9=prefix '3'|'4') -> rax=new_pos
+_emit_sgr_color:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, rdi                    // buf
+    mov r12, rsi                    // pos
+    mov r13, rdx                    // cap
+    mov r14d, r9d                   // prefix ('3' or '4')
+
+    cmp ecx, COLOR_DEFAULT
+    jne .esc_col
+    lea rax, [r12 + 5]
+    cmp rax, r13
+    ja .esc_ret
+    mov byte [rbx + r12 + 0], 0x1B
+    mov byte [rbx + r12 + 1], '['
+    mov byte [rbx + r12 + 2], r14b
+    mov byte [rbx + r12 + 3], '9'
+    mov byte [rbx + r12 + 4], 'm'
+    add r12, 5
+    jmp .esc_ret
+
+.esc_col:
+    cmp r8d, COLOR_MODE_256
+    je .esc_256
+    // Truecolor: delegate to std/tui/ansi.asm (fg_rgb / bg_rgb)
+    lea rdi, [rbx + r12]
+    mov rsi, r13
+    sub rsi, r12
+    mov edx, ecx
+    shr edx, 16
+    and edx, 0xFF
+    mov r8d, ecx
+    and r8d, 0xFF
     shr ecx, 8
-    and ecx, 0xFF                   // g
-    mov edx, edi
-    and edx, 0xFF                   // b
-    // Check if near grayscale (r == g && g == b)
-    cmp eax, ecx
-    jne .c256_cube
-    cmp ecx, edx
-    jne .c256_cube
-    cmp eax, 8
-    jb .c256_blk
-    cmp eax, 248
-    ja .c256_wht
-    // 232 + ((r - 8) * 24) / 247
-    sub eax, 8
-    imul eax, 24
-    mov r8d, 247
-    xor edx, edx
-    div r8d
-    add eax, 232
-    ret
-.c256_blk:
-    mov eax, 16
-    ret
-.c256_wht:
-    mov eax, 231
-    ret
-.c256_cube:
-    // r6 = (r * 5) / 255, g6 = (g * 5) / 255, b6 = (b * 5) / 255
-    imul r8d, eax, 5
-    mov eax, r8d
-    mov r9d, 255
-    xor edx, edx
-    div r9d
-    mov r10d, eax                   // r6
-    imul eax, ecx, 5
-    xor edx, edx
-    div r9d
-    mov r11d, eax                   // g6
-    mov eax, edi
-    and eax, 0xFF
-    imul eax, 5
-    xor edx, edx
-    div r9d                         // b6 in eax
-    imul r10d, 36
-    imul r11d, 6
-    add eax, r10d
-    add eax, r11d
-    add eax, 16
-    ret
+    and ecx, 0xFF
+    cmp r14b, '3'
+    jne .esc_bg_rgb
+    call ansi.fg_rgb
+    jmp .esc_rgb_add
+.esc_bg_rgb:
+    call ansi.bg_rgb
+.esc_rgb_add:
+    test rax, rax
+    jle .esc_ret
+    add r12, rax
+    jmp .esc_ret
 
-// term_emit_u32(rdi=buf, rsi=pos, rdx=cap, rcx=val) -> rax=new_pos
-term_emit_u32:
-    sub rsp, 24
-    mov r10, rdx                    // save cap
-    mov eax, ecx
-    xor r8d, r8d                    // digit count
-    mov r9d, 10
-.eu_div:
+.esc_256:
+    // 256-color: \x1b[<prefix>8;5;<idx>m (max 11 bytes), using sterm.rgb_to_256
+    lea rax, [r12 + 11]
+    cmp rax, r13
+    ja .esc_ret
+    mov edi, ecx
+    call sterm.rgb_to_256           // eax = 0..255
+    mov byte [rbx + r12 + 0], 0x1B
+    mov byte [rbx + r12 + 1], '['
+    mov byte [rbx + r12 + 2], r14b
+    mov byte [rbx + r12 + 3], '8'
+    mov byte [rbx + r12 + 4], ';'
+    mov byte [rbx + r12 + 5], '5'
+    mov byte [rbx + r12 + 6], ';'
+    add r12, 7
+    // Format u8 (0..255) in eax
+    cmp eax, 100
+    jb .esc_u8_lt100
+    mov ecx, 100
     xor edx, edx
-    div r9d
+    div ecx
+    add al, '0'
+    mov byte [rbx + r12], al
+    inc r12
+    mov eax, edx
+    mov ecx, 10
+    xor edx, edx
+    div ecx
+    add al, '0'
+    mov byte [rbx + r12], al
     add dl, '0'
-    mov byte [rsp + r8], dl
-    inc r8d
-    test eax, eax
-    jnz .eu_div
-.eu_out:
-    test r8d, r8d
-    jz .eu_done
-    dec r8d
-    cmp rsi, r10
-    jae .eu_done
-    mov al, byte [rsp + r8]
-    mov byte [rdi + rsi], al
-    inc rsi
-    jmp .eu_out
-.eu_done:
-    mov rax, rsi
-    add rsp, 24
-    ret
-
-// term_emit_utf8(rdi=buf, rsi=pos, rdx=cap, rcx=codepoint) -> rax=new_pos
-term_emit_utf8:
-    cmp ecx, 0x80
-    jae .u8_multi
-    cmp rsi, rdx
-    jae .u8_done
-    mov byte [rdi + rsi], cl
-    inc rsi
-    mov rax, rsi
-    ret
-.u8_multi:
-    cmp ecx, 0x800
-    jae .u8_3
-    lea r8, [rsi + 2]
-    cmp r8, rdx
-    ja .u8_done
-    mov eax, ecx
-    shr eax, 6
-    or eax, 0xC0
-    mov byte [rdi + rsi], al
-    mov eax, ecx
-    and eax, 0x3F
-    or eax, 0x80
-    mov byte [rdi + rsi + 1], al
-    add rsi, 2
-    mov rax, rsi
-    ret
-.u8_3:
-    cmp ecx, 0x10000
-    jae .u8_4
-    lea r8, [rsi + 3]
-    cmp r8, rdx
-    ja .u8_done
-    mov eax, ecx
-    shr eax, 12
-    or eax, 0xE0
-    mov byte [rdi + rsi], al
-    mov eax, ecx
-    shr eax, 6
-    and eax, 0x3F
-    or eax, 0x80
-    mov byte [rdi + rsi + 1], al
-    mov eax, ecx
-    and eax, 0x3F
-    or eax, 0x80
-    mov byte [rdi + rsi + 2], al
-    add rsi, 3
-    mov rax, rsi
-    ret
-.u8_4:
-    lea r8, [rsi + 4]
-    cmp r8, rdx
-    ja .u8_done
-    mov eax, ecx
-    shr eax, 18
-    or eax, 0xF0
-    mov byte [rdi + rsi], al
-    mov eax, ecx
-    shr eax, 12
-    and eax, 0x3F
-    or eax, 0x80
-    mov byte [rdi + rsi + 1], al
-    mov eax, ecx
-    shr eax, 6
-    and eax, 0x3F
-    or eax, 0x80
-    mov byte [rdi + rsi + 2], al
-    mov eax, ecx
-    and eax, 0x3F
-    or eax, 0x80
-    mov byte [rdi + rsi + 3], al
-    add rsi, 4
-.u8_done:
-    mov rax, rsi
+    mov byte [rbx + r12 + 1], dl
+    add r12, 2
+    jmp .esc_256_m
+.esc_u8_lt100:
+    cmp eax, 10
+    jb .esc_u8_lt10
+    mov ecx, 10
+    xor edx, edx
+    div ecx
+    add al, '0'
+    mov byte [rbx + r12], al
+    add dl, '0'
+    mov byte [rbx + r12 + 1], dl
+    add r12, 2
+    jmp .esc_256_m
+.esc_u8_lt10:
+    add al, '0'
+    mov byte [rbx + r12], al
+    inc r12
+.esc_256_m:
+    mov byte [rbx + r12], 'm'
+    inc r12
+.esc_ret:
+    mov rax, r12
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
     ret
 
 // term_diff_flush(rdi=TermGrid*, rsi=out_buf, rdx=out_cap) -> rax=bytes_written
 // Emits minimal ANSI CUP + SGR + UTF-8 diff into out_buf for a single write() per frame.
-// Copies modified cells from back_buf to front_buf and clears row_dirty + full_redraw.
 term_diff_flush:
     push rbx
     push rbp
@@ -845,33 +701,14 @@ term_diff_flush:
     push r14
     push r15
     sub rsp, 104
-
-    // Stack frame layout:
-    // [rsp+0]  = grid (TermGrid*)
-    // [rsp+8]  = out_buf
-    // [rsp+16] = out_cap
-    // [rsp+24] = out_pos
-    // [rsp+32] = cur_x (i32, -1 = unknown)
-    // [rsp+36] = cur_y (i32, -1 = unknown)
-    // [rsp+40] = cur_fg (u32, 0xFE000000 = unset sentinel)
-    // [rsp+44] = cur_bg (u32, 0xFE000000 = unset sentinel)
-    // [rsp+48] = cur_attrs (u32, 0xFFFF = unset sentinel)
-    // [rsp+52] = cols
-    // [rsp+56] = rows
-    // [rsp+60] = full_redraw
-    // [rsp+64] = y
-    // [rsp+68] = x
-    // [rsp+72] = cells_emitted (u64)
-    // [rsp+80] = cell_fg (u32)
-    // [rsp+84] = cell_bg (u32)
-    // [rsp+88] = cell_attrs (u32)
-    // [rsp+92] = cell_ch (u32)
-    // [rsp+96] = color_mode (u32)
+    // [rsp+0]=grid, [rsp+8]=out_buf, [rsp+16]=out_cap, [rsp+32]=cur_x, [rsp+36]=cur_y
+    // [rsp+40]=cur_fg, [rsp+44]=cur_bg, [rsp+48]=cur_attrs, [rsp+52]=cols, [rsp+56]=rows
+    // [rsp+60]=full_redraw, [rsp+64]=y, [rsp+68]=x, [rsp+72]=cells_emitted
+    // [rsp+80]=cell_fg, [rsp+84]=cell_bg, [rsp+88]=cell_attrs, [rsp+92]=cell_ch, [rsp+96]=color_mode
 
     mov qword [rsp + 0], rdi
     mov qword [rsp + 8], rsi
     mov qword [rsp + 16], rdx
-    mov qword [rsp + 24], 0
     mov dword [rsp + 32], -1
     mov dword [rsp + 36], -1
     mov dword [rsp + 40], 0xFE000000
@@ -887,29 +724,25 @@ term_diff_flush:
     mov dword [rsp + 96], eax
     mov qword [rsp + 72], 0
 
-    // Always hide cursor during frame diff to avoid flicker: "\x1b[?25l"
     mov rbx, rsi                    // out_buf
-    xor r12, r12                      // out_pos
+    xor r12, r12                    // out_pos
     mov r13, rdx                    // out_cap
-    lea rax, [r12 + 6]
-    cmp rax, r13
-    ja .tdf_y_init
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '?'
-    mov byte [rbx + r12 + 3], '2'
-    mov byte [rbx + r12 + 4], '5'
-    mov byte [rbx + r12 + 5], 'l'
-    add r12, 6
+
+    // Hide cursor during frame diff via std/tui/ansi.asm
+    mov rdi, rbx
+    mov rsi, r13
+    call ansi.hide_cursor
+    test rax, rax
+    jle .tdf_y_init
+    add r12, rax
 
 .tdf_y_init:
-    mov dword [rsp + 64], 0         // y = 0
+    mov dword [rsp + 64], 0
 .tdf_y_loop:
     mov eax, dword [rsp + 64]
     cmp eax, dword [rsp + 56]
     jae .tdf_finish
 
-    // Check row_dirty[y] unless full_redraw
     mov rdi, qword [rsp + 0]
     cmp dword [rsp + 60], 0
     jne .tdf_row_go
@@ -918,11 +751,9 @@ term_diff_flush:
     je .tdf_y_next
 
 .tdf_row_go:
-    // Clear row_dirty[y]
     mov rcx, qword [rdi + TermGrid.row_dirty]
     mov byte [rcx + rax], 0
 
-    // Compute row base pointers: r14 = back_row, r15 = front_row
     imul eax, dword [rsp + 52]
     shl rax, 4
     mov r14, qword [rdi + TermGrid.back_buf]
@@ -930,13 +761,12 @@ term_diff_flush:
     mov r15, qword [rdi + TermGrid.front_buf]
     add r15, rax
 
-    mov dword [rsp + 68], 0         // x = 0
+    mov dword [rsp + 68], 0
 .tdf_x_loop:
     mov eax, dword [rsp + 68]
     cmp eax, dword [rsp + 52]
     jae .tdf_y_next
 
-    // Compare 16 bytes of back vs front
     mov r8, qword [r14 + 0]
     mov r9, qword [r14 + 8]
     cmp dword [rsp + 60], 0
@@ -947,18 +777,14 @@ term_diff_flush:
     je .tdf_x_next
 
 .tdf_emit_cell:
-    // Commit back -> front
     mov qword [r15 + 0], r8
     mov qword [r15 + 8], r9
 
-    // Skip continuation cell of a 2-column wide character (preceding wide glyph fills it)
     mov eax, dword [r14 + Cell.ch]
     cmp eax, CH_WIDE_CONT
     je .tdf_x_next
 
     inc qword [rsp + 72]
-
-    // Unpack cell fields
     mov dword [rsp + 92], eax
     mov eax, dword [r14 + Cell.fg]
     mov dword [rsp + 80], eax
@@ -967,7 +793,7 @@ term_diff_flush:
     movzx eax, word [r14 + Cell.attrs]
     mov dword [rsp + 88], eax
 
-    // Check if cursor needs CUP (\x1b[row;colH)
+    // Cursor positioning via std/tui/ansi.asm
     mov eax, dword [rsp + 68]
     cmp eax, dword [rsp + 32]
     jne .tdf_cup
@@ -976,34 +802,17 @@ term_diff_flush:
     je .tdf_sgr_chk
 
 .tdf_cup:
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_sgr_chk
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    add r12, 2
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov ecx, dword [rsp + 64]
-    inc ecx                         // 1-based row
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_cup_end
-    mov byte [rbx + r12], ';'
-    inc r12
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
+    lea rdi, [rbx + r12]
+    mov rsi, r13
+    sub rsi, r12
+    mov edx, dword [rsp + 64]
+    inc edx
     mov ecx, dword [rsp + 68]
-    inc ecx                         // 1-based col
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_cup_end
-    mov byte [rbx + r12], 'H'
-    inc r12
+    inc ecx
+    call ansi.cursor_to
+    test rax, rax
+    jle .tdf_cup_end
+    add r12, rax
 .tdf_cup_end:
     mov eax, dword [rsp + 68]
     mov dword [rsp + 32], eax
@@ -1011,21 +820,20 @@ term_diff_flush:
     mov dword [rsp + 36], eax
 
 .tdf_sgr_chk:
-    // Check if attrs, fg, or bg changed
     mov eax, dword [rsp + 88]
     cmp eax, dword [rsp + 48]
     jne .tdf_sgr_emit
     mov eax, dword [rsp + 80]
     cmp eax, dword [rsp + 40]
-    jne .tdf_sgr_fg_only
+    jne .tdf_sgr_fg
     mov eax, dword [rsp + 84]
     cmp eax, dword [rsp + 44]
-    jne .tdf_sgr_bg_only
+    jne .tdf_sgr_bg
     jmp .tdf_char_emit
 
 .tdf_sgr_emit:
-    // Reset SGR ("\x1b[0") and re-apply attrs + force fg/bg update
-    lea rax, [r12 + 4]
+    // Emit \x1b[0 then ;1/;2/;3/;4/;7 for set ATTR_* bits, terminated by 'm'
+    lea rax, [r12 + 14]
     cmp rax, r13
     ja .tdf_char_emit
     mov byte [rbx + r12 + 0], 0x1B
@@ -1033,257 +841,68 @@ term_diff_flush:
     mov byte [rbx + r12 + 2], '0'
     add r12, 3
     mov ebp, dword [rsp + 88]
-    test ebp, ATTR_BOLD
-    jz .tdf_a_dim
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_a_end
+    mov edx, ebp
+    mov ecx, 1                      // bit 0..3 -> '1'..'4'
+.tdf_attr_lp:
+    test edx, 1
+    jz .tdf_attr_next
     mov byte [rbx + r12 + 0], ';'
-    mov byte [rbx + r12 + 1], '1'
+    lea eax, [ecx + '0']
+    mov byte [rbx + r12 + 1], al
     add r12, 2
-.tdf_a_dim:
-    test ebp, ATTR_DIM
-    jz .tdf_a_it
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_a_end
-    mov byte [rbx + r12 + 0], ';'
-    mov byte [rbx + r12 + 1], '2'
-    add r12, 2
-.tdf_a_it:
-    test ebp, ATTR_ITALIC
-    jz .tdf_a_ul
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_a_end
-    mov byte [rbx + r12 + 0], ';'
-    mov byte [rbx + r12 + 1], '3'
-    add r12, 2
-.tdf_a_ul:
-    test ebp, ATTR_UNDERLINE
-    jz .tdf_a_rev
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_a_end
-    mov byte [rbx + r12 + 0], ';'
-    mov byte [rbx + r12 + 1], '4'
-    add r12, 2
-.tdf_a_rev:
-    test ebp, ATTR_REVERSE
-    jz .tdf_a_end
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_a_end
+.tdf_attr_next:
+    shr edx, 1
+    inc ecx
+    cmp ecx, 5
+    jb .tdf_attr_lp
+    test edx, 1                     // bit 4 (ATTR_REVERSE) -> '7'
+    jz .tdf_attr_m
     mov byte [rbx + r12 + 0], ';'
     mov byte [rbx + r12 + 1], '7'
     add r12, 2
-.tdf_a_end:
-    cmp r12, r13
-    jae .tdf_a_done
+.tdf_attr_m:
     mov byte [rbx + r12], 'm'
     inc r12
-.tdf_a_done:
     mov dword [rsp + 48], ebp
-    // Reset tracked fg/bg to COLOR_DEFAULT because \x1b[0m reset them
     mov dword [rsp + 40], COLOR_DEFAULT
     mov dword [rsp + 44], COLOR_DEFAULT
 
-.tdf_sgr_fg_only:
-    mov ebp, dword [rsp + 80]
-    cmp ebp, dword [rsp + 40]
-    je .tdf_sgr_bg_only
-    mov dword [rsp + 40], ebp
-    cmp ebp, COLOR_DEFAULT
-    jne .tdf_fg_col
-    lea rax, [r12 + 5]
-    cmp rax, r13
-    ja .tdf_sgr_bg_only
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '3'
-    mov byte [rbx + r12 + 3], '9'
-    mov byte [rbx + r12 + 4], 'm'
-    add r12, 5
-    jmp .tdf_sgr_bg_only
-.tdf_fg_col:
-    cmp dword [rsp + 96], COLOR_MODE_256
-    je .tdf_fg_256
-    // Truecolor: \x1b[38;2;R;G;Bm
-    lea rax, [r12 + 7]
-    cmp rax, r13
-    ja .tdf_sgr_bg_only
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '3'
-    mov byte [rbx + r12 + 3], '8'
-    mov byte [rbx + r12 + 4], ';'
-    mov byte [rbx + r12 + 5], '2'
-    mov byte [rbx + r12 + 6], ';'
-    add r12, 7
+.tdf_sgr_fg:
+    mov ecx, dword [rsp + 80]
+    cmp ecx, dword [rsp + 40]
+    je .tdf_sgr_bg
+    mov dword [rsp + 40], ecx
     mov rdi, rbx
     mov rsi, r12
     mov rdx, r13
-    mov ecx, ebp
-    shr ecx, 16
-    and ecx, 0xFF
-    call term_emit_u32
+    mov r8d, dword [rsp + 96]
+    mov r9d, '3'
+    call _emit_sgr_color
     mov r12, rax
-    cmp r12, r13
-    jae .tdf_sgr_bg_only
-    mov byte [rbx + r12], ';'
-    inc r12
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov ecx, ebp
-    shr ecx, 8
-    and ecx, 0xFF
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_sgr_bg_only
-    mov byte [rbx + r12], ';'
-    inc r12
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov ecx, ebp
-    and ecx, 0xFF
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_sgr_bg_only
-    mov byte [rbx + r12], 'm'
-    inc r12
-    jmp .tdf_sgr_bg_only
-.tdf_fg_256:
-    lea rax, [r12 + 7]
-    cmp rax, r13
-    ja .tdf_sgr_bg_only
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '3'
-    mov byte [rbx + r12 + 3], '8'
-    mov byte [rbx + r12 + 4], ';'
-    mov byte [rbx + r12 + 5], '5'
-    mov byte [rbx + r12 + 6], ';'
-    add r12, 7
-    mov edi, ebp
-    call term_rgb_to_256
-    mov ecx, eax
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_sgr_bg_only
-    mov byte [rbx + r12], 'm'
-    inc r12
 
-.tdf_sgr_bg_only:
-    mov ebp, dword [rsp + 84]
-    cmp ebp, dword [rsp + 44]
+.tdf_sgr_bg:
+    mov ecx, dword [rsp + 84]
+    cmp ecx, dword [rsp + 44]
     je .tdf_char_emit
-    mov dword [rsp + 44], ebp
-    cmp ebp, COLOR_DEFAULT
-    jne .tdf_bg_col
-    lea rax, [r12 + 5]
-    cmp rax, r13
-    ja .tdf_char_emit
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '4'
-    mov byte [rbx + r12 + 3], '9'
-    mov byte [rbx + r12 + 4], 'm'
-    add r12, 5
-    jmp .tdf_char_emit
-.tdf_bg_col:
-    cmp dword [rsp + 96], COLOR_MODE_256
-    je .tdf_bg_256
-    // Truecolor: \x1b[48;2;R;G;Bm
-    lea rax, [r12 + 7]
-    cmp rax, r13
-    ja .tdf_char_emit
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '4'
-    mov byte [rbx + r12 + 3], '8'
-    mov byte [rbx + r12 + 4], ';'
-    mov byte [rbx + r12 + 5], '2'
-    mov byte [rbx + r12 + 6], ';'
-    add r12, 7
+    mov dword [rsp + 44], ecx
     mov rdi, rbx
     mov rsi, r12
     mov rdx, r13
-    mov ecx, ebp
-    shr ecx, 16
-    and ecx, 0xFF
-    call term_emit_u32
+    mov r8d, dword [rsp + 96]
+    mov r9d, '4'
+    call _emit_sgr_color
     mov r12, rax
-    cmp r12, r13
-    jae .tdf_char_emit
-    mov byte [rbx + r12], ';'
-    inc r12
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov ecx, ebp
-    shr ecx, 8
-    and ecx, 0xFF
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_char_emit
-    mov byte [rbx + r12], ';'
-    inc r12
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov ecx, ebp
-    and ecx, 0xFF
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_char_emit
-    mov byte [rbx + r12], 'm'
-    inc r12
-    jmp .tdf_char_emit
-.tdf_bg_256:
-    lea rax, [r12 + 7]
-    cmp rax, r13
-    ja .tdf_char_emit
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    mov byte [rbx + r12 + 2], '4'
-    mov byte [rbx + r12 + 3], '8'
-    mov byte [rbx + r12 + 4], ';'
-    mov byte [rbx + r12 + 5], '5'
-    mov byte [rbx + r12 + 6], ';'
-    add r12, 7
-    mov edi, ebp
-    call term_rgb_to_256
-    mov ecx, eax
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_char_emit
-    mov byte [rbx + r12], 'm'
-    inc r12
 
 .tdf_char_emit:
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    mov ecx, dword [rsp + 92]
-    call term_emit_utf8
-    mov r12, rax
-    // Advance tracked terminal cursor x by display width (1 or 2); invalidate at right margin
+    // Encode UTF-8 via std/unicode.asm and advance cursor via uni.display_width
     mov edi, dword [rsp + 92]
-    call term_char_width
+    lea rsi, [rbx + r12]
+    mov rdx, r13
+    sub rdx, r12
+    call uni.utf8_encode_bounded
+    add r12, rax
+    mov edi, dword [rsp + 92]
+    call uni.display_width
     add eax, dword [rsp + 32]
     cmp eax, dword [rsp + 52]
     jb .tdf_cx_ok
@@ -1307,45 +926,26 @@ term_diff_flush:
     mov rax, qword [rsp + 72]
     mov qword [rdi + TermGrid.last_diff_cells], rax
 
-    // If cursor_visible, position cursor and show it: \x1b[row;colH\x1b[?25h
     cmp dword [rdi + TermGrid.cursor_visible], 0
     je .tdf_ret
-    lea rax, [r12 + 2]
-    cmp rax, r13
-    ja .tdf_ret
-    mov byte [rbx + r12 + 0], 0x1B
-    mov byte [rbx + r12 + 1], '['
-    add r12, 2
-    mov ecx, dword [rdi + TermGrid.cursor_y]
-    inc ecx
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    call term_emit_u32
-    mov r12, rax
-    cmp r12, r13
-    jae .tdf_ret
-    mov byte [rbx + r12], ';'
-    inc r12
-    mov rdi, qword [rsp + 0]
+    mov edx, dword [rdi + TermGrid.cursor_y]
+    inc edx
     mov ecx, dword [rdi + TermGrid.cursor_x]
     inc ecx
-    mov rdi, rbx
-    mov rsi, r12
-    mov rdx, r13
-    call term_emit_u32
-    mov r12, rax
-    lea rax, [r12 + 7]
-    cmp rax, r13
-    ja .tdf_ret
-    mov byte [rbx + r12 + 0], 'H'
-    mov byte [rbx + r12 + 1], 0x1B
-    mov byte [rbx + r12 + 2], '['
-    mov byte [rbx + r12 + 3], '?'
-    mov byte [rbx + r12 + 4], '2'
-    mov byte [rbx + r12 + 5], '5'
-    mov byte [rbx + r12 + 6], 'h'
-    add r12, 7
+    lea rdi, [rbx + r12]
+    mov rsi, r13
+    sub rsi, r12
+    call ansi.cursor_to
+    test rax, rax
+    jle .tdf_ret
+    add r12, rax
+    lea rdi, [rbx + r12]
+    mov rsi, r13
+    sub rsi, r12
+    call ansi.show_cursor
+    test rax, rax
+    jle .tdf_ret
+    add r12, rax
 
 .tdf_ret:
     mov rdi, qword [rsp + 0]
@@ -1368,7 +968,6 @@ term_parse_input:
     push r13
     push r14
 
-    // Zero KeyEvent (24 bytes)
     xor eax, eax
     mov qword [rdx + 0], rax
     mov qword [rdx + 8], rax
@@ -1380,41 +979,41 @@ term_parse_input:
     movzx eax, byte [rdi]
     cmp al, 0x1B
     je .tpi_esc
-    cmp al, 0x0D                    // CR -> Enter
+    cmp al, 0x0D
     je .tpi_enter
-    cmp al, 0x0A                    // LF -> Enter
+    cmp al, 0x0A
     je .tpi_enter
-    cmp al, 0x09                    // Tab
+    cmp al, 0x09
     je .tpi_tab
-    cmp al, 0x7F                    // DEL / Backspace
+    cmp al, 0x7F
     je .tpi_bs
-    cmp al, 0x08                    // Ctrl-H / Backspace
+    cmp al, 0x08
     je .tpi_bs
     cmp al, 0x20
     jb .tpi_ctrl
-    // Printable ASCII or UTF-8 lead byte
     mov dword [rdx + KeyEvent.kind], KEY_CHAR
     mov dword [rdx + KeyEvent.code], eax
     mov eax, 1
     jmp .tpi_done
 
 .tpi_enter:
-    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
-    mov dword [rdx + KeyEvent.code], SP_ENTER
-    mov eax, 1
-    jmp .tpi_done
+    mov ecx, SP_ENTER
+    jmp .tpi_sp1
 .tpi_tab:
-    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
-    mov dword [rdx + KeyEvent.code], SP_TAB
-    mov eax, 1
-    jmp .tpi_done
+    mov ecx, SP_TAB
+    jmp .tpi_sp1
 .tpi_bs:
+    mov ecx, SP_BS
+    jmp .tpi_sp1
+.tpi_plain_esc:
+    mov ecx, SP_ESC
+.tpi_sp1:
     mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
-    mov dword [rdx + KeyEvent.code], SP_BS
+    mov dword [rdx + KeyEvent.code], ecx
     mov eax, 1
     jmp .tpi_done
+
 .tpi_ctrl:
-    // Ctrl-A..Z => code = 'a' + (al - 1), mods = MOD_CTRL
     mov dword [rdx + KeyEvent.kind], KEY_CHAR
     add eax, 0x60
     mov dword [rdx + KeyEvent.code], eax
@@ -1432,76 +1031,28 @@ term_parse_input:
     je .tpi_csi
     cmp cl, 'O'
     je .tpi_ss3
-    // Alt + char
     mov dword [rdx + KeyEvent.kind], KEY_CHAR
     mov dword [rdx + KeyEvent.code], ecx
     mov dword [rdx + KeyEvent.mods], MOD_ALT
     mov eax, 2
     jmp .tpi_done
 
-.tpi_plain_esc:
-    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
-    mov dword [rdx + KeyEvent.code], SP_ESC
-    mov eax, 1
-    jmp .tpi_done
-
 .tpi_ss3:
     cmp rsi, 3
     jb .tpi_plain_esc
     movzx ecx, byte [rdi + 2]
-    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
-    cmp cl, 'A'
-    je .tpi_ss3_up
-    cmp cl, 'B'
-    je .tpi_ss3_dn
-    cmp cl, 'C'
-    je .tpi_ss3_rt
-    cmp cl, 'D'
-    je .tpi_ss3_lt
-    cmp cl, 'H'
-    je .tpi_ss3_home
-    cmp cl, 'F'
-    je .tpi_ss3_end
-    mov dword [rdx + KeyEvent.kind], KEY_NONE
-    mov eax, 3
-    jmp .tpi_done
-.tpi_ss3_up:
-    mov dword [rdx + KeyEvent.code], SP_UP
-    mov eax, 3
-    jmp .tpi_done
-.tpi_ss3_dn:
-    mov dword [rdx + KeyEvent.code], SP_DOWN
-    mov eax, 3
-    jmp .tpi_done
-.tpi_ss3_rt:
-    mov dword [rdx + KeyEvent.code], SP_RIGHT
-    mov eax, 3
-    jmp .tpi_done
-.tpi_ss3_lt:
-    mov dword [rdx + KeyEvent.code], SP_LEFT
-    mov eax, 3
-    jmp .tpi_done
-.tpi_ss3_home:
-    mov dword [rdx + KeyEvent.code], SP_HOME
-    mov eax, 3
-    jmp .tpi_done
-.tpi_ss3_end:
-    mov dword [rdx + KeyEvent.code], SP_END
-    mov eax, 3
-    jmp .tpi_done
+    mov r8d, 3
+    jmp .tpi_final_map
 
 .tpi_csi:
     cmp rsi, 3
     jb .tpi_plain_esc
     movzx ecx, byte [rdi + 2]
-    // SGR 1006 mouse: \x1b[<btn;x;yM or m
     cmp cl, '<'
     je .tpi_mouse
-    // Scan CSI parameters up to final byte in 0x40..0x7E
-    mov r8d, 2                       // index
+    mov r8d, 2                      // index
     xor r9d, r9d                    // p0
-    xor r10d, r10d                  // p1
-    xor r11d, r11d                  // param_idx (0 or 1)
+    xor r11d, r11d                  // param_idx
 .tpi_csi_lp:
     cmp r8, rsi
     jae .tpi_csi_trunc
@@ -1513,15 +1064,11 @@ term_parse_input:
     jb .tpi_csi_chk_fin
     cmp cl, '9'
     ja .tpi_csi_chk_fin
-    sub ecx, '0'
     test r11d, r11d
-    jnz .tpi_csi_p1
+    jnz .tpi_csi_lp
+    sub ecx, '0'
     imul r9d, 10
     add r9d, ecx
-    jmp .tpi_csi_lp
-.tpi_csi_p1:
-    imul r10d, 10
-    add r10d, ecx
     jmp .tpi_csi_lp
 .tpi_csi_semi:
     inc r11d
@@ -1531,86 +1078,63 @@ term_parse_input:
     jb .tpi_csi_lp
     cmp cl, 0x7E
     ja .tpi_csi_lp
-    // Final byte in cl, consumed length in r8
-    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
-    cmp cl, 'A'
-    je .tpi_c_up
-    cmp cl, 'B'
-    je .tpi_c_dn
-    cmp cl, 'C'
-    je .tpi_c_rt
-    cmp cl, 'D'
-    je .tpi_c_lt
-    cmp cl, 'H'
-    je .tpi_c_home
-    cmp cl, 'F'
-    je .tpi_c_end
     cmp cl, 'Z'
     je .tpi_c_btab
     cmp cl, '~'
     je .tpi_c_tilde
-    mov dword [rdx + KeyEvent.kind], KEY_NONE
+
+.tpi_final_map:
+    // Map final byte cl in {'A','B','C','D','H','F'} with consumed len in r8
+    xor eax, eax
+    cmp cl, 'A'
+    cmove eax, dword [rel _sp_tbl + 0]
+    cmp cl, 'B'
+    cmove eax, dword [rel _sp_tbl + 4]
+    cmp cl, 'C'
+    cmove eax, dword [rel _sp_tbl + 8]
+    cmp cl, 'D'
+    cmove eax, dword [rel _sp_tbl + 12]
+    cmp cl, 'H'
+    cmove eax, dword [rel _sp_tbl + 16]
+    cmp cl, 'F'
+    cmove eax, dword [rel _sp_tbl + 20]
+    test eax, eax
+    jz .tpi_csi_trunc
+    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
+    mov dword [rdx + KeyEvent.code], eax
     mov rax, r8
     jmp .tpi_done
 
-.tpi_c_up:
-    mov dword [rdx + KeyEvent.code], SP_UP
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_dn:
-    mov dword [rdx + KeyEvent.code], SP_DOWN
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_rt:
-    mov dword [rdx + KeyEvent.code], SP_RIGHT
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_lt:
-    mov dword [rdx + KeyEvent.code], SP_LEFT
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_home:
-    mov dword [rdx + KeyEvent.code], SP_HOME
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_end:
-    mov dword [rdx + KeyEvent.code], SP_END
-    mov rax, r8
-    jmp .tpi_done
 .tpi_c_btab:
-    mov dword [rdx + KeyEvent.code], SP_BTAB
+    mov eax, SP_BTAB
+    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
+    mov dword [rdx + KeyEvent.code], eax
     mov rax, r8
     jmp .tpi_done
+
 .tpi_c_tilde:
-    cmp r9d, 1
-    je .tpi_c_home
-    cmp r9d, 3
-    je .tpi_c_del
-    cmp r9d, 4
-    je .tpi_c_end
-    cmp r9d, 5
-    je .tpi_c_pgup
-    cmp r9d, 6
-    je .tpi_c_pgdn
     cmp r9d, 200
     je .tpi_paste_start
     cmp r9d, 201
     je .tpi_paste_end
-    mov dword [rdx + KeyEvent.kind], KEY_NONE
+    xor eax, eax
+    cmp r9d, 1
+    cmove eax, dword [rel _sp_tbl + 16]
+    cmp r9d, 3
+    cmove eax, dword [rel _sp_tbl + 24]
+    cmp r9d, 4
+    cmove eax, dword [rel _sp_tbl + 20]
+    cmp r9d, 5
+    cmove eax, dword [rel _sp_tbl + 28]
+    cmp r9d, 6
+    cmove eax, dword [rel _sp_tbl + 32]
+    test eax, eax
+    jz .tpi_csi_trunc
+    mov dword [rdx + KeyEvent.kind], KEY_SPECIAL
+    mov dword [rdx + KeyEvent.code], eax
     mov rax, r8
     jmp .tpi_done
-.tpi_c_del:
-    mov dword [rdx + KeyEvent.code], SP_DEL
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_pgup:
-    mov dword [rdx + KeyEvent.code], SP_PGUP
-    mov rax, r8
-    jmp .tpi_done
-.tpi_c_pgdn:
-    mov dword [rdx + KeyEvent.code], SP_PGDN
-    mov rax, r8
-    jmp .tpi_done
+
 .tpi_paste_start:
     mov dword [rdx + KeyEvent.kind], KEY_PASTE
     mov dword [rdx + KeyEvent.code], 1
@@ -1623,7 +1147,6 @@ term_parse_input:
     jmp .tpi_done
 
 .tpi_csi_trunc:
-    // Malformed / truncated CSI: consume entire incomplete sequence safely
     mov dword [rdx + KeyEvent.kind], KEY_NONE
     mov rax, r8
     jmp .tpi_done
@@ -1631,10 +1154,10 @@ term_parse_input:
 .tpi_mouse:
     // \x1b[<btn;x;yM or m
     mov r8d, 3
-    xor r9d, r9d                    // btn
-    xor r10d, r10d                  // x
-    xor r11d, r11d                  // y
-    xor r12d, r12d                  // field idx 0..2
+    xor r9d, r9d
+    xor r10d, r10d
+    xor r11d, r11d
+    xor r12d, r12d
 .tpi_m_lp:
     cmp r8, rsi
     jae .tpi_csi_trunc
@@ -1679,7 +1202,7 @@ term_parse_input:
     mov dword [rdx + KeyEvent.mouse_btn], r9d
     test r10d, r10d
     jz .tpi_mx0
-    dec r10d                        // 1-based -> 0-based
+    dec r10d
 .tpi_mx0:
     test r11d, r11d
     jz .tpi_my0
@@ -1696,146 +1219,8 @@ term_parse_input:
     pop rbx
     ret
 
-// term_char_width(edi=codepoint) -> eax=display column width (0, 1, or 2)
-// Compact East Asian Wide (W/F), Emoji_Presentation, and combining-mark width table.
-// Preserves rcx, rdx, r8, r9, rdi; clobbers rax, rsi, r10, r11, flags.
-term_char_width:
-    cmp edi, 0x80
-    jae .tcw_non_ascii
-    cmp edi, 0x20
-    jb .tcw_w0
-    cmp edi, 0x7F
-    je .tcw_w0
-    mov eax, 1
-    ret
-
-.tcw_non_ascii:
-    // Combining marks & zero-width format controls
-    cmp edi, 0x0300
-    jb .tcw_w1
-    cmp edi, 0x036F
-    jbe .tcw_w0
-    cmp edi, 0x1100
-    jb .tcw_w1
-    cmp edi, 0x200B
-    jb .tcw_bsearch
-    cmp edi, 0x200F
-    jbe .tcw_w0
-    cmp edi, 0x202A
-    jb .tcw_bsearch
-    cmp edi, 0x202E
-    jbe .tcw_w0
-    cmp edi, 0x20D0
-    jb .tcw_bsearch
-    cmp edi, 0x20FF
-    jbe .tcw_w0
-    cmp edi, 0xFE00
-    jb .tcw_bsearch
-    cmp edi, 0xFE0F
-    jbe .tcw_w0
-    cmp edi, 0xFE20
-    jb .tcw_bsearch
-    cmp edi, 0xFE2F
-    jbe .tcw_w0
-    cmp edi, 0xE0100
-    jb .tcw_bsearch
-    cmp edi, 0xE01EF
-    jbe .tcw_w0
-
-.tcw_bsearch:
-    // Binary search sorted [lo, hi] u32 pairs in term_wide_ranges
-    lea rsi, [rel term_wide_ranges]
-    xor r10d, r10d
-    mov r11d, TERM_WIDE_RANGE_COUNT - 1
-.tcw_bs_lp:
-    cmp r10d, r11d
-    jg .tcw_w1
-    lea eax, [r10d + r11d]
-    shr eax, 1
-    cmp edi, dword [rsi + rax * 8]
-    jb .tcw_bs_lo
-    cmp edi, dword [rsi + rax * 8 + 4]
-    ja .tcw_bs_hi
-    mov eax, 2
-    ret
-.tcw_bs_lo:
-    lea r11d, [eax - 1]
-    jmp .tcw_bs_lp
-.tcw_bs_hi:
-    lea r10d, [eax + 1]
-    jmp .tcw_bs_lp
-
-.tcw_w0:
-    xor eax, eax
-    ret
-.tcw_w1:
-    mov eax, 1
-    ret
-
-align 8
-term_wide_ranges:
-    // Sorted inclusive (lo, hi) codepoint ranges of width 2 (East Asian Wide/Fullwidth + Emoji)
-    dword 0x01100, 0x0115F  // Hangul Jamo init
-    dword 0x0231A, 0x0231B  // Watch, Hourglass
-    dword 0x02329, 0x0232A  // Angle brackets
-    dword 0x023E9, 0x023EC  // Fast-forward..down
-    dword 0x023F0, 0x023F0  // Alarm clock
-    dword 0x023F3, 0x023F3  // Hourglass flowing
-    dword 0x025FD, 0x025FE  // Medium small squares
-    dword 0x02614, 0x02615  // Umbrella, Hot beverage
-    dword 0x02648, 0x02653  // Zodiac
-    dword 0x0267F, 0x0267F  // Wheelchair
-    dword 0x02693, 0x02693  // Anchor
-    dword 0x026A1, 0x026A1  // High voltage
-    dword 0x026AA, 0x026AB  // Circles
-    dword 0x026BD, 0x026BE  // Soccer, Baseball
-    dword 0x026C4, 0x026C5  // Snowman, Sun behind cloud
-    dword 0x026CE, 0x026CE  // Ophiuchus
-    dword 0x026D4, 0x026D4  // No entry
-    dword 0x026EA, 0x026EA  // Church
-    dword 0x026F2, 0x026F3  // Fountain, Golf
-    dword 0x026F5, 0x026F5  // Sailboat
-    dword 0x026FA, 0x026FA  // Tent
-    dword 0x026FD, 0x026FD  // Fuel pump
-    dword 0x02705, 0x02705  // White heavy check mark
-    dword 0x0270A, 0x0270B  // Raised fist/hand
-    dword 0x02728, 0x02728  // Sparkles
-    dword 0x0274C, 0x0274C  // Cross mark
-    dword 0x0274E, 0x0274E  // Negative squared cross
-    dword 0x02753, 0x02755  // Question/Exclamation ornaments
-    dword 0x02757, 0x02757  // Heavy exclamation
-    dword 0x02795, 0x02797  // Heavy plus/minus/division
-    dword 0x027B0, 0x027B0  // Curly loop
-    dword 0x027BF, 0x027BF  // Double curly loop
-    dword 0x02B1B, 0x02B1C  // Large squares
-    dword 0x02B50, 0x02B50  // White medium star
-    dword 0x02B55, 0x02B55  // Heavy large circle
-    dword 0x02E80, 0x0303E  // CJK Radicals, Kangxi, Symbols & Punctuation
-    dword 0x03041, 0x033FF  // Hiragana, Katakana, Bopomofo, Hangul Compat, CJK Compat
-    dword 0x03400, 0x04DBF  // CJK Unified Ideographs Ext A
-    dword 0x04E00, 0x09FFF  // CJK Unified Ideographs
-    dword 0x0A000, 0x0A4CF  // Yi
-    dword 0x0A960, 0x0A97F  // Hangul Jamo Ext-A
-    dword 0x0AC00, 0x0D7A3  // Hangul Syllables
-    dword 0x0F900, 0x0FAFF  // CJK Compatibility Ideographs
-    dword 0x0FE10, 0x0FE19  // Vertical Forms
-    dword 0x0FE30, 0x0FE6F  // CJK Compatibility Forms
-    dword 0x0FF01, 0x0FF60  // Fullwidth ASCII
-    dword 0x0FFE0, 0x0FFE6  // Fullwidth symbols
-    dword 0x16FE0, 0x16FFF  // Ideographic Symbols
-    dword 0x17000, 0x187FF  // Tangut
-    dword 0x1B000, 0x1B2FF  // Kana Supplement
-    dword 0x1F004, 0x1F004  // Mahjong red dragon
-    dword 0x1F0CF, 0x1F0CF  // Playing card black joker
-    dword 0x1F18E, 0x1F18E  // Negative squared AB
-    dword 0x1F191, 0x1F19A  // Squared CL..VS
-    dword 0x1F1E6, 0x1F1FF  // Regional indicators
-    dword 0x1F200, 0x1F2FF  // Enclosed Ideographic Supplement
-    dword 0x1F300, 0x1F64F  // Misc Symbols & Pictographs, Emoticons
-    dword 0x1F680, 0x1F6FF  // Transport & Map Symbols
-    dword 0x1F900, 0x1FAFF  // Supplemental Symbols & Pictographs, Extended-A
-    dword 0x20000, 0x2FFFD  // CJK Unified Ideographs Ext B..F
-    dword 0x30000, 0x3FFFD  // CJK Unified Ideographs Ext G+
-TERM_WIDE_RANGE_COUNT = 61
+align 4
+_sp_tbl:
+    dword SP_UP, SP_DOWN, SP_RIGHT, SP_LEFT, SP_HOME, SP_END, SP_DEL, SP_PGUP, SP_PGDN
 
 end
