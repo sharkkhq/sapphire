@@ -956,12 +956,12 @@ if_arch x86_64
     .rr_print_ipc:
         // IPC = scaled_instructions * 100 / scaled_cycles
         mov r8, qword [r12 + PerfReportState.cnt_data + 32]         // cycles scaled
-        mov r9, qword [r12 + PerfReportState.cnt_data + 40 + 32]    // insns scaled
         test r8, r8
         jz .rr_print_lines
         lea rdi, [s_rep_ipc]
         call pout.out_cstr
-        mov rax, r9
+        mov r8, qword [r12 + PerfReportState.cnt_data + 32]         // cycles scaled
+        mov rax, qword [r12 + PerfReportState.cnt_data + 40 + 32]   // insns scaled
         imul rax, rax, 100
         xor edx, edx
         div r8                          // rax = ipc * 100

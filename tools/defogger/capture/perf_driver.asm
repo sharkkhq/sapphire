@@ -7,11 +7,17 @@ org 0x400000
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
+import "std/str.asm" as str
+import "std/fmt.asm" as sfmt
+import "std/crypto/sha256.asm" as sha
+import "defogger/platform/linux/sys.asm" as psys
+import "defogger/platform/linux/io.asm" as io
 
 import "defogger/api/event.asm" as ev
 import "defogger/trace/format.asm" as fmt
-import "defogger/trace/io.asm" as io
+import "defogger/trace/io.asm" as tio
 import "defogger/trace/crc.asm" as crc
 import "defogger/trace/lz4.asm" as lz4
 import "defogger/trace/codecs.asm" as codecs
@@ -26,7 +32,7 @@ import "defogger/arch/x86/format.asm" as x86f
 import "defogger/capture/perf/out.asm" as pout
 
 import "defogger/capture/perf/abi.asm" as pabi
-import "defogger/capture/perf/sys.asm" as psys
+import "defogger/capture/perf/sys.asm" as pfsys
 import "defogger/capture/perf/ring.asm" as pring
 import "defogger/capture/perf/ktr_emit.asm" as pkemit
 import "defogger/capture/perf/report.asm" as prep
@@ -455,12 +461,12 @@ drv_print_stat:
     // Print IPC estimate & branch mispredict rate
     lea rbx, [r12 + pabi.PerfStatGroup.slots]
     mov r8, qword [rbx + pabi.PerfCounterSlot.scaled_value]     // cycles
-    mov r9, qword [rbx + 64 + pabi.PerfCounterSlot.scaled_value] // instructions
     test r8, r8
     jz .ps_br
     lea rdi, [s_st_ipc]
     call pout.out_cstr
-    mov rax, r9
+    mov r8, qword [rbx + pabi.PerfCounterSlot.scaled_value]     // cycles
+    mov rax, qword [rbx + 64 + pabi.PerfCounterSlot.scaled_value] // instructions
     imul rax, rax, 100
     xor edx, edx
     div r8
@@ -484,12 +490,12 @@ drv_print_stat:
 .ps_br:
     lea rbx, [r12 + pabi.PerfStatGroup.slots + 128]             // branches (slot 2)
     mov r8, qword [rbx + pabi.PerfCounterSlot.scaled_value]
-    mov r9, qword [rbx + 64 + pabi.PerfCounterSlot.scaled_value] // branch-misses (slot 3)
     test r8, r8
     jz .ps_done
     lea rdi, [s_st_bmr]
     call pout.out_cstr
-    mov rax, r9
+    mov r8, qword [rbx + pabi.PerfCounterSlot.scaled_value]
+    mov rax, qword [rbx + 64 + pabi.PerfCounterSlot.scaled_value] // branch-misses (slot 3)
     imul rax, rax, 10000
     xor edx, edx
     div r8
@@ -825,7 +831,7 @@ cmd_stat:
     mov rdi, qword [r13 + rax * 8]      // prog path
     lea rsi, [r13 + rax * 8]            // prog argv
     mov rdx, qword [rsp + 0]            // envp
-    call psys.perf_spawn_stopped
+    call pfsys.perf_spawn_stopped
     test rax, rax
     js .cs_spawn_err
     mov r15, rax                        // child_pid
@@ -843,14 +849,14 @@ cmd_stat:
     mov rsi, r15
     xor edx, edx
     xor ecx, ecx
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
 
     // Wait for child completion
     mov rdi, r15
     lea rsi, [rsp + 32]
     xor edx, edx
     xor ecx, ecx
-    call psys.sys_wait4
+    call pfsys.sys_wait4
 
     lea rdi, [g_stat_grp]
     call pring.perf_stat_disable
@@ -901,7 +907,7 @@ cmd_stat:
     call pkemit.perf_ktr_init
     lea rdi, [g_emit_ctx]
     call pkemit.perf_ktr_emit_clock_cal
-    call psys.sys_clock_monotonic_ns
+    call pfsys.sys_clock_monotonic_ns
     mov rcx, rax
     lea rdi, [g_emit_ctx]
     lea rsi, [g_stat_grp]
@@ -1083,10 +1089,10 @@ cmd_record:
     test qword [rsp + 600], 1
     jnz .cr_probe_unc
     lea rdi, [pring.perf_sysfs_ibs_op]
-    call psys.perf_discover_pmu_type
+    call pfsys.perf_discover_pmu_type
     mov qword [rsp + 624], rax
     lea rdi, [pring.perf_sysfs_ibs_fetch]
-    call psys.perf_discover_pmu_type
+    call pfsys.perf_discover_pmu_type
     mov qword [rsp + 632], rax
 
 .cr_probe_unc:
@@ -1100,7 +1106,7 @@ cmd_record:
     mov rdi, qword [r13 + rax * 8]
     lea rsi, [r13 + rax * 8]
     mov rdx, qword [rsp + 576]
-    call psys.perf_spawn_stopped
+    call pfsys.perf_spawn_stopped
     test rax, rax
     js .cr_spawn_err
     mov r15, rax                        // child_pid
@@ -1109,7 +1115,7 @@ cmd_record:
     mov qword [rsp + 640], 0
     mov rdi, r15
     lea rsi, [rsp + 640]
-    call psys.perf_read_exec_load_base
+    call pfsys.perf_read_exec_load_base
     test rax, rax
     jz .cr_open_stat
     lea rdi, [g_emit_ctx]
@@ -1141,17 +1147,17 @@ cmd_record:
     mov rsi, r15
     xor edx, edx
     mov ecx, pabi.PTRACE_O_TRACECLONE
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
 
     // Record start timestamp and resume child at native speed
-    call psys.sys_clock_monotonic_ns
+    call pfsys.sys_clock_monotonic_ns
     mov rbp, rax                        // t_start_ns
 
     mov edi, pabi.PTRACE_CONT
     mov rsi, r15
     xor edx, edx
     xor ecx, ecx
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
 
 .cr_poll_lp:
     // Build pollfd array at [rsp+192] across all attached threads
@@ -1197,7 +1203,7 @@ cmd_record:
     lea rdi, [rsp + 192]
     mov rsi, rbx
     mov edx, 5
-    call psys.sys_poll
+    call pfsys.sys_poll
 
     call drv_drain_all_rings
 
@@ -1207,7 +1213,7 @@ cmd_record:
     lea rsi, [rsp + 616]
     mov edx, pabi.WNOHANG | pabi.WAIT_WALL
     xor ecx, ecx
-    call psys.sys_wait4
+    call pfsys.sys_wait4
     test rax, rax
     jz .cr_wait_none
     js .cr_all_done                     // -ECHILD: all threads exited
@@ -1238,7 +1244,7 @@ cmd_record:
     mov rsi, r14
     xor edx, edx
     // rcx = sig
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
     jmp .cr_wait_lp
 
 .cr_chk_new_tid:
@@ -1254,7 +1260,7 @@ cmd_record:
     mov rsi, r14
     xor edx, edx
     xor ecx, ecx
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
     jmp .cr_wait_lp
 
 .cr_ev_clone:
@@ -1264,7 +1270,7 @@ cmd_record:
     mov rsi, r14
     xor edx, edx
     lea rcx, [rsp + 640]
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
     mov rdi, qword [rsp + 640]
     test rdi, rdi
     jz .cr_clone_cont
@@ -1278,7 +1284,7 @@ cmd_record:
     mov rsi, r14
     xor edx, edx
     xor ecx, ecx
-    call psys.sys_ptrace
+    call pfsys.sys_ptrace
     jmp .cr_wait_lp
 
 .cr_tid_exited:
@@ -1320,7 +1326,7 @@ cmd_record:
     // Read & emit counting group + final clock cal pair
     lea rdi, [g_stat_grp]
     call pring.perf_stat_read_group
-    call psys.sys_clock_monotonic_ns
+    call pfsys.sys_clock_monotonic_ns
     mov r14, rax                        // t_end_ns
     mov rcx, rax
     lea rdi, [g_emit_ctx]
@@ -1739,6 +1745,13 @@ cmd_export:
 
 // ---- Emit Library Code ----
 emit mem.text
+emit str.text
+emit sfmt.text
+emit sha.text
+emit linux.text
+emit linux.ipc
+emit psys.text
+emit io.text
 emit crc.text
 emit lz4.text
 emit codecs.text
@@ -1749,7 +1762,7 @@ emit sidecar.text
 emit x86d.text
 emit x86f.text
 emit pout.text
-emit psys.text
+emit pfsys.text
 emit pring.text
 emit pkemit.text
 emit prep.text

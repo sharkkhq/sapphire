@@ -1,7 +1,9 @@
-// tools/defogger/capture/perf/sys.asm — Layer 1: Direct Linux x86-64 syscalls for perf capture
-// Dependencies: tools/defogger/capture/perf/abi.asm
+// tools/defogger/capture/perf/sys.asm — Layer 1: Linux x86-64 perf syscalls & helpers
+// Dependencies: std/os/linux.asm, tools/defogger/platform/linux/sys.asm, tools/defogger/capture/perf/abi.asm
 // Regions: text
 
+import "std/os/linux.asm" as linux
+import "defogger/platform/linux/sys.asm" as psys
 import "defogger/capture/perf/abi.asm" as pabi
 
 if_arch x86
@@ -141,97 +143,66 @@ region text, align=16
 if_arch x86_64
     // sys_perf_event_open(rdi=attr*, rsi=pid, rdx=cpu, rcx=group_fd, r8=flags) -> rax=fd or -errno
     sys_perf_event_open:
-        mov r10, rcx
-        mov eax, pabi.SYS_PERF_EVENT_OPEN
-        syscall
-        ret
+        jmp psys.perf_event_open
 
     // sys_ioctl(rdi=fd, rsi=req, rdx=arg) -> rax
     sys_ioctl:
-        mov eax, pabi.SYS_IOCTL
-        syscall
-        ret
+        jmp linux.ioctl
 
     // sys_mmap(rdi=addr, rsi=len, rdx=prot, rcx=flags, r8=fd, r9=off) -> rax
     sys_mmap:
-        mov r10, rcx
-        mov eax, pabi.SYS_MMAP
-        syscall
-        ret
+        jmp linux.mmap
 
     // sys_munmap(rdi=addr, rsi=len) -> rax
     sys_munmap:
-        mov eax, pabi.SYS_MUNMAP
-        syscall
-        ret
+        jmp linux.munmap
 
     // sys_read(rdi=fd, rsi=buf, rdx=len) -> rax
     sys_read:
-        mov eax, pabi.SYS_READ
-        syscall
-        ret
+        jmp linux.read
 
     // sys_close(rdi=fd) -> rax
     sys_close:
-        mov eax, pabi.SYS_CLOSE
-        syscall
-        ret
+        jmp linux.close
 
     // sys_openat_ro(rdi=path_cstr) -> rax=fd or -errno
     sys_openat_ro:
         mov rsi, rdi
         mov edi, pabi.AT_FDCWD
         mov edx, pabi.O_RDONLY | pabi.O_CLOEXEC
-        xor r10d, r10d
-        mov eax, pabi.SYS_OPENAT
-        syscall
-        ret
+        xor ecx, ecx
+        jmp linux.openat
 
     // sys_fork() -> rax=pid
     sys_fork:
-        mov eax, pabi.SYS_FORK
-        syscall
-        ret
+        jmp psys.fork
 
     // sys_execve(rdi=path, rsi=argv, rdx=envp) -> rax
     sys_execve:
-        mov eax, pabi.SYS_EXECVE
-        syscall
-        ret
+        jmp psys.execve
 
     // sys_wait4(rdi=pid, rsi=wstatus*, rdx=options, rcx=rusage*) -> rax
     sys_wait4:
-        mov r10, rcx
-        mov eax, pabi.SYS_WAIT4
-        syscall
-        ret
+        jmp psys.wait4
 
     // sys_ptrace(rdi=req, rsi=pid, rdx=addr, rcx=data) -> rax
     sys_ptrace:
-        mov r10, rcx
-        mov eax, pabi.SYS_PTRACE
-        syscall
-        ret
+        jmp psys.ptrace
 
     // sys_kill(rdi=pid, rsi=sig) -> rax
     sys_kill:
-        mov eax, pabi.SYS_KILL
-        syscall
-        ret
+        jmp psys.kill
 
     // sys_poll(rdi=fds*, rsi=nfds, rdx=timeout_ms) -> rax
     sys_poll:
-        mov eax, pabi.SYS_POLL
-        syscall
-        ret
+        jmp linux.poll
 
     // sys_clock_monotonic_ns() -> rax=monotonic ns
     sys_clock_monotonic_ns:
         sub rsp, 24
         mov edi, pabi.LINUX_CLOCK_MONOTONIC
         mov rsi, rsp
-        mov eax, pabi.SYS_CLOCK_GETTIME
-        syscall
+        call linux.clock_gettime
         mov rax, qword [rsp]
         imul rax, rax, 1000000000
         add rax, qword [rsp + 8]
