@@ -794,4 +794,164 @@ fi
 grep -q "cyclic .hydro import" "$TMP/m5/lc.out"
 echo "  PASS (neg): late cycle after >64 cached modules rejected cleanly"
 
+echo "=== 6. Imported .asm Constant Expressions & Growable Hashed Const Table (#68) ==="
+mkdir -p "$TMP/m6"
+python3 - "$TMP/m6/flags.asm" << 'PY'
+import sys
+lines = [
+    "// Bitflag & ioctl-style expressions (#68)\n",
+    "WIN_F_VISIBLE   = 1 << 0\n",
+    "WIN_F_MINIMIZED = 1 << 1\n",
+    "WIN_F_ZOOMED    = 1 << 2\n",
+    "WIN_F_RESIZABLE = 1 << 3\n",
+    "WIN_F_ALL       = WIN_F_VISIBLE | WIN_F_MINIMIZED | WIN_F_ZOOMED | WIN_F_RESIZABLE\n",
+    "PREC_TEST       = 1 + 2 * 3 << 1 | 0b1010_0101 & 0x0f ^ 0x3\n",
+    "UNARY_TEST      = (~0 & 0xff) - (+5) + (-(-2))\n",
+    "CHAR_SLASH      = '/' // trailing comment after slash char literal\n",
+    "CHAR_ESC        = '\\x2a' + '\\n'\n",
+    "WIDE_SHIFT      = (1 << 64) >> 64\n",
+    "WIDE_CHAIN_A    = 1 << 70\n",
+    "WIDE_CHAIN_B    = WIDE_CHAIN_A >> 68\n",
+    "NEG_SAR         = (-16) >> 2\n",
+    "WIDE_NEG_SAR    = ((-1) << 80) >> 80\n",
+    "/* Block comment hiding a bogus constant:\n",
+    "HIDDEN_CONST = 999\n",
+    "*/\n",
+    "struct Header, layout=c\n",
+    "    magic: u32\n",
+    "    flags: u32\n",
+    "    payload: u64\n",
+    "end\n",
+    "HDR_SIZE_PLUS   = Header.SIZE + 8\n",
+    "HDR_PAYLOAD_OFF = Header.payload\n",
+    "// >1200 chained constants (lifts old MAX_ASM_CONSTS=1024 cap and tests O(1) hashing)\n",
+    "CH_0 = 1\n",
+]
+for i in range(1, 1300):
+    lines.append(f"CH_{i} = CH_{i - 1} + 1\n")
+# Differential assertions verified by Kyogre assembler itself!
+lines += [
+    "assert WIN_F_ALL == 15\n",
+    "assert PREC_TEST == (1 + 2 * 3 << 1 | 0b1010_0101 & 0x0f ^ 0x3)\n",
+    "assert UNARY_TEST == 252\n",
+    "assert CHAR_SLASH == 47\n",
+    "assert CHAR_ESC == 52\n",
+    "assert WIDE_SHIFT == 1\n",
+    "assert WIDE_CHAIN_B == 4\n",
+    "assert NEG_SAR == -4\n",
+    "assert WIDE_NEG_SAR == -1\n",
+    "assert HDR_SIZE_PLUS == 24\n",
+    "assert HDR_PAYLOAD_OFF == 8\n",
+    "assert CH_1299 == 1300\n",
+]
+with open(sys.argv[1], "w") as fp:
+    fp.writelines(lines)
+PY
+
+python3 - "$TMP/m6/bad_flags.asm" << 'PY'
+import sys
+with open(sys.argv[1], "w") as fp:
+    fp.write("OK_VAL = 1 << 3\n")
+    fp.write("BAD_NEG_SH = 1 << -1\n")
+    fp.write("BAD_DEEP = " + "(" * 80 + "1" + ")" * 80 + "\n")
+    fp.write("BAD_REG = rax\n")
+PY
+
+# First prove differential parity with Kyogre's own evaluator
+"$KY" check --target sysv_x64 "$TMP/m6/flags.asm" >/dev/null
+
+cat > "$TMP/m6/use_flags.hydro" << 'EOF'
+import "flags.asm" as fl
+
+const assert(fl.WIN_F_VISIBLE == 1)
+const assert(fl.WIN_F_MINIMIZED == 2)
+const assert(fl.WIN_F_ZOOMED == 4)
+const assert(fl.WIN_F_RESIZABLE == 8)
+const assert(fl.WIN_F_ALL == 15)
+const assert(fl.PREC_TEST == 14)
+const assert(fl.UNARY_TEST == 252)
+const assert(fl.CHAR_SLASH == 47)
+const assert(fl.CHAR_ESC == 52)
+const assert(fl.WIDE_SHIFT == 1)
+const assert(fl.WIDE_CHAIN_B == 4)
+const assert((fl.NEG_SAR as i64) == -4)
+const assert((fl.WIDE_NEG_SAR as i64) == -1)
+const assert(fl.HDR_SIZE_PLUS == 24)
+const assert(fl.HDR_PAYLOAD_OFF == 8)
+const assert(fl.CH_1299 == 1300)
+
+region text
+export function run_flags(): u64
+    // 15 + 14 + 1 + 4 + 8 = 42
+    return (fl.WIN_F_ALL + fl.PREC_TEST + fl.WIDE_SHIFT + fl.WIDE_CHAIN_B + fl.HDR_PAYLOAD_OFF) as u64
+end
+end
+EOF
+
+run_hydro_both "$TMP/m6/use_flags.hydro" "$TMP/m6/use_flags.asm" -I "$TMP/m6"
+# Verify block-commented HIDDEN_CONST and invalid BAD_* were NOT registered
+check_neg "neg_blk_cmt_const" '
+import "flags.asm" as fl
+function f(): u64
+    return fl.HIDDEN_CONST
+end
+' "unknown imported function" -I "$TMP/m6"
+check_neg "neg_bad_neg_shift" '
+import "bad_flags.asm" as bf
+const assert(bf.OK_VAL == 8)
+function f(): u64
+    return bf.BAD_NEG_SH
+end
+' "unknown imported function" -I "$TMP/m6"
+check_neg "neg_bad_deep_paren" '
+import "bad_flags.asm" as bf
+const assert(bf.OK_VAL == 8)
+function f(): u64
+    return bf.BAD_DEEP
+end
+' "unknown imported function" -I "$TMP/m6"
+
+cat > "$TMP/m6/harness.asm" << 'EOF'
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "use_flags.asm" as app
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=0)
+
+emit app.text
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  abi.volatile_gp, abi.lr, abi.syscall_clobbers, flags
+    stack_max 512
+    noreturn
+end
+
+_start:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        invoke app.run_flags
+        a0 := r0
+        if_arch x86
+            sys_trap sys.SYS_EXIT_GROUP
+        elseif_arch aarch64
+            sys_trap sys.SYS_EXIT_GROUP
+        end
+    end
+
+align 0x1000
+text_end:
+rw_start:
+EOF
+
+build_and_run_dual "$TMP/m6/harness.asm" 42 "m6_flags" -I "$TMP/m6"
+echo "  PASS: .asm const exprs (bitflags, 128-bit shifts, char literals, Struct.SIZE/field, >1200 hashed chain) verified vs Kyogre & executed (exit 42 on x86_64 & aarch64)"
+
 echo "=== ALL HYDRO MODULE TESTS PASSED ==="
