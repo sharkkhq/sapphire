@@ -13,11 +13,11 @@
 if_abi linux
     import "linux_proc.asm" as impl
 
-    alias find_on_path    = impl.proc_find_on_path
-    alias fork_proc       = impl.fork_proc
+    alias find_on_path    = impl.find_on_path
+    alias fork       = impl.fork
     alias execve          = impl.execve
     alias wait4           = impl.wait4
-    alias kill_proc       = impl.kill_proc
+    alias kill       = impl.kill
     alias getppid         = impl.getppid
     alias dup2            = impl.dup2
     alias dup3            = impl.dup3
@@ -37,12 +37,12 @@ if_abi linux
 elseif_abi darwin
     import "darwin_proc.asm" as impl
 
-    alias find_on_path = impl.proc_find_on_path
+    alias find_on_path = impl.find_on_path
     alias pipe_create  = impl.pipe_create
-    alias fork_proc    = impl.fork_proc
+    alias fork    = impl.fork
     alias execve       = impl.execve
     alias wait4        = impl.wait4
-    alias kill_proc    = impl.kill_proc
+    alias kill    = impl.kill
     alias getppid      = impl.getppid
     alias dup2         = impl.dup2
     alias fcntl        = impl.fcntl

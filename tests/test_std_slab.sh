@@ -905,7 +905,7 @@ _start:
             // ================================================================
 
             // Child 1: read pool.base - 1 (leading PROT_NONE guard page) -> SIGSEGV (11)
-            invoke proc.fork_proc
+            invoke proc.fork
             if res <s 0 then
                 a0 = 86
                 invoke fail_code
@@ -939,7 +939,7 @@ _start:
             end
 
             // Child 2: read pool.map_base + pool.map_len - pool.page_size (trailing PROT_NONE guard page) -> SIGSEGV (11)
-            invoke proc.fork_proc
+            invoke proc.fork
             if res <s 0 then
                 a0 = 89
                 invoke fail_code

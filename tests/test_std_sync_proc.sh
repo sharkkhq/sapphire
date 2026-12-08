@@ -663,8 +663,8 @@ _start:
                 sys_trap sys.SYS_CLOSE
             end
 
-            // ==== I. fork_proc() + child exits(17) + parent wait4 reaps ====
-            invoke proc.fork_proc
+            // ==== I. fork() + child exits(17) + parent wait4 reaps ====
+            invoke proc.fork
             if res <s 0 then
                 a0 = 43
                 invoke fail_code
@@ -769,7 +769,7 @@ _start:
 
             a0 = pid
             a1 = sys.SIGUSR1
-            invoke proc.kill_proc
+            invoke proc.kill
             if res ~= 0 then
                 a0 = 51
                 invoke fail_code
@@ -829,7 +829,7 @@ _start:
 
             a0 = pid
             a1 = sys.SIGUSR1
-            invoke proc.kill_proc
+            invoke proc.kill
             if res ~= 0 then
                 a0 = 58
                 invoke fail_code

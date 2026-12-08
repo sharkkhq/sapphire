@@ -2,7 +2,7 @@
 // Built with ONLY `./kyogre build --target darwin_a64` + `kyogre_sign` (NO C, NO libc headers, NO codesign!).
 // Exercises LIVE on Apple M4:
 //   1. std/os/darwin_fs.asm   — mkdir, openat, pwrite64, pread64, lseek, fsync, stat64, file_size, ftruncate, rename, getdirentries64, unlink, rmdir
-//   2. std/os/darwin_proc.asm — pipe_create, fork_proc (XNU x1!=0 normalization!), pipe IPC, wait4, exit status 42
+//   2. std/os/darwin_proc.asm — pipe_create, fork (XNU x1!=0 normalization!), pipe IPC, wait4, exit status 42
 //   3. std/os/thread_darwin.asm + std/os/sync_darwin.asm — 4 real OS threads (pthread_create/join via LC_DYLD_CHAINED_FIXUPS),
 //      reusable Barrier (4 threads), and contended XNU ulock Mutex (4 x 10,000 = 40,000 exact increments!)
 //   4. std/os/net_darwin.asm  — net_resolve_ipv4 ("localhost" & dotted-quad IPv4)
@@ -198,14 +198,14 @@ _start:
         bl dfs.rmdir
         cbnz x0, .fail
 
-        // ---- 2. std/os/darwin_proc: pipe_create + fork_proc (XNU x1!=0 norm) + pipe IPC + wait4 ----
+        // ---- 2. std/os/darwin_proc: pipe_create + fork (XNU x1!=0 norm) + pipe IPC + wait4 ----
         add x0, sp, frame.fds
         bl dproc.pipe_create
         cbnz x0, .fail
         ldr w19, [sp, frame.fds + 0]    // rfd
         ldr w20, [sp, frame.fds + 4]    // wfd
 
-        bl dproc.fork_proc
+        bl dproc.fork
         cmp x0, 0
         b.lt .fail
         cbnz x0, .parent

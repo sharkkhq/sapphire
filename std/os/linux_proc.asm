@@ -10,8 +10,8 @@ end
 
 // ---- Routine Contracts ----
 
-// hydro: function fork_proc(): i64
-contract fork_proc
+// hydro: function fork(): i64
+contract fork
     inputs    none
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.syscall_clobbers, flags
@@ -37,8 +37,8 @@ contract wait4
     stack_net 0
 end
 
-// hydro: function kill_proc(pid: i32, sig: i32): i32
-contract kill_proc
+// hydro: function kill(pid: i32, sig: i32): i32
+contract kill
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.syscall_clobbers, flags
@@ -154,8 +154,8 @@ contract spawn_capture
     stack_net 0
 end
 
-// hydro: function proc_find_on_path(name_cstr: *const u8, envp: **const u8, dst_buf: *u8, cap: usize): usize
-contract proc_find_on_path
+// hydro: function find_on_path(name_cstr: *const u8, envp: **const u8, dst_buf: *u8, cap: usize): usize
+contract find_on_path
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -167,9 +167,9 @@ region text
 
 align 4
 
-// fork_proc() -> ret0=0 in child, child pid > 0 in parent, or -errno
+// fork() -> ret0=0 in child, child pid > 0 in parent, or -errno
 // Portable fork via SYS_CLONE(SIGCHLD, 0, 0, 0, 0) on both AArch64 and x86-64.
-fork_proc:
+fork:
     do
         if_arch x86
             mov edi, sys.SIGCHLD
@@ -212,8 +212,8 @@ wait4:
         ret
     end
 
-// kill_proc(arg0=pid, arg1=sig) -> ret0=0 or -errno
-kill_proc:
+// kill(arg0=pid, arg1=sig) -> ret0=0 or -errno
+kill:
     do
         if_arch x86
             sys_trap sys.SYS_KILL
@@ -669,12 +669,12 @@ _sc_dev_null:
     byte "/dev/null", 0
 align 4
 
-// proc_find_on_path(arg0=name_cstr, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len (> 0 && < cap) or 0
+// find_on_path(arg0=name_cstr, arg1=envp, arg2=dst_buf, arg3=cap) -> ret0=len (> 0 && < cap) or 0
 // Resolves an executable on POSIX PATH (or directly when name_cstr contains '/').
 // Empty PATH components (leading ':', trailing ':', or '::') map to '.' per POSIX.
 // Rejects directories and non-regular files (via statx S_IFREG) and checks X_OK via faccessat.
 // Never returns a truncated path; writes dst_buf[0] = 0 on failure when dst_buf != NULL && cap >= 1.
-proc_find_on_path:
+find_on_path:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let res @ abi.ret0

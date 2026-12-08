@@ -39,8 +39,8 @@ end
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
-// hydro: function bw_init(bw: *BufWriter, fd: i32, buf: *u8, cap: usize)
-contract bw_init
+// hydro: function writer_init(bw: *BufWriter, fd: i32, buf: *u8, cap: usize)
+contract writer_init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.t0, flags
@@ -48,8 +48,8 @@ contract bw_init
     stack_net 0
 end
 
-// hydro: function bw_flush(bw: *BufWriter): isize
-contract bw_flush
+// hydro: function writer_flush(bw: *BufWriter): isize
+contract writer_flush
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -57,8 +57,8 @@ contract bw_flush
     stack_net 0
 end
 
-// hydro: function bw_write(bw: *BufWriter, src: *const u8, len: usize): isize
-contract bw_write
+// hydro: function writer_write(bw: *BufWriter, src: *const u8, len: usize): isize
+contract writer_write
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -66,8 +66,8 @@ contract bw_write
     stack_net 0
 end
 
-// hydro: function bw_write_byte(bw: *BufWriter, b: u8): isize
-contract bw_write_byte
+// hydro: function writer_write_byte(bw: *BufWriter, b: u8): isize
+contract writer_write_byte
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -75,8 +75,8 @@ contract bw_write_byte
     stack_net 0
 end
 
-// hydro: function bw_write_cstr(bw: *BufWriter, s: *const u8): isize
-contract bw_write_cstr
+// hydro: function writer_write_cstr(bw: *BufWriter, s: *const u8): isize
+contract writer_write_cstr
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -84,8 +84,8 @@ contract bw_write_cstr
     stack_net 0
 end
 
-// hydro: function br_init(br: *BufReader, fd: i32, buf: *u8, cap: usize)
-contract br_init
+// hydro: function reader_init(br: *BufReader, fd: i32, buf: *u8, cap: usize)
+contract reader_init
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
     outputs   none
     clobbers  abi.t0, flags
@@ -93,8 +93,8 @@ contract br_init
     stack_net 0
 end
 
-// hydro: function br_read(br: *BufReader, dst: *u8, len: usize): isize
-contract br_read
+// hydro: function reader_read(br: *BufReader, dst: *u8, len: usize): isize
+contract reader_read
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -102,8 +102,8 @@ contract br_read
     stack_net 0
 end
 
-// hydro: function br_read_line(br: *BufReader, dst: *u8, cap: usize): isize
-contract br_read_line
+// hydro: function reader_read_line(br: *BufReader, dst: *u8, cap: usize): isize
+contract reader_read_line
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, abi.syscall_clobbers, flags
@@ -117,7 +117,7 @@ end
 region text, align=16
 
 // Initialize BufWriter with caller-owned buffer
-bw_init:
+writer_init:
     do
         let bw @ abi.arg0, fd @ abi.arg1, buf @ abi.arg2, cap @ abi.arg3
         let tmp @ abi.t0
@@ -133,7 +133,7 @@ bw_init:
 
 // Flush all buffered bytes handling short writes and EINTR.
 // Returns 0 on success or -errno on error (keeping remaining bytes at buf[0..rem)).
-bw_flush:
+writer_flush:
     do
         let bw_in @ abi.arg0
         let bw @ abi.s0, buf @ abi.s1, off @ abi.s2, rem @ abi.s3
@@ -216,7 +216,7 @@ bw_flush:
 // Write len bytes from src through BufWriter.
 // Buffers into buf, auto-flushes when full, writes directly if len >= cap.
 // Returns len on success or -errno on error.
-bw_write:
+writer_write:
     do
         let bw_in @ abi.arg0, src_in @ abi.arg1, len_in @ abi.arg2
         let bw @ abi.s0, src @ abi.s1, total @ abi.s2
@@ -271,7 +271,7 @@ bw_write:
                     src += avail
 
                     a0 = bw
-                    invoke bw_flush
+                    invoke writer_flush
                     if res >=s 0 then
                         dst = mem64[bw + BufWriter.buf]
                         off = 0
@@ -288,7 +288,7 @@ bw_write:
                     res = 0
                     if cur ~= 0 then
                         a0 = bw
-                        invoke bw_flush
+                        invoke writer_flush
                     end
                     if res >=s 0 then
                         off = 0
@@ -334,7 +334,7 @@ bw_write:
     end
 
 // Write a single byte to BufWriter -> 1 or -errno
-bw_write_byte:
+writer_write_byte:
     do
         let bw_in @ abi.arg0, b_in @ abi.arg1
         let bw @ abi.s0, bv @ abi.s1
@@ -362,10 +362,10 @@ bw_write_byte:
                 a0 = bw
                 addr_stack @a1, frame.tmp_b
                 a2 = 1
-                invoke bw_write
+                invoke writer_write
             else
                 a0 = bw
-                invoke bw_flush
+                invoke writer_flush
                 if res >=s 0 then
                     buf = mem64[bw + BufWriter.buf]
                     mem8[buf] = bv
@@ -379,7 +379,7 @@ bw_write_byte:
     end
 
 // Write NUL-terminated C string to BufWriter -> bytes written or -errno
-bw_write_cstr:
+writer_write_cstr:
     do
         let bw @ abi.arg0, s @ abi.arg1, slen @ abi.arg2
         let ch_b @ abi.t0
@@ -392,11 +392,11 @@ bw_write_cstr:
                 ch_b = mem8[s + slen]
             until ch_b == 0
         end
-        tail_invoke bw_write
+        tail_invoke writer_write
     end
 
 // Initialize BufReader with caller-owned buffer
-br_init:
+reader_init:
     do
         let br @ abi.arg0, fd @ abi.arg1, buf @ abi.arg2, cap @ abi.arg3
         let tmp @ abi.t0
@@ -414,7 +414,7 @@ br_init:
 // Read up to len bytes from BufReader into dst.
 // Serves from internal buffer first; refills on empty retrying EINTR.
 // Returns bytes read, 0 on EOF, or -errno.
-br_read:
+reader_read:
     do
         let br_in @ abi.arg0, dst_in @ abi.arg1, len_in @ abi.arg2
         let br @ abi.s0, dst @ abi.s1, want @ abi.s2
@@ -504,7 +504,7 @@ br_read:
 
 // Read a line up to '\n' inclusive or EOF into dst[0..cap).
 // Returns bytes written, 0 on clean EOF, -ENOSPC if line exceeds cap, or -errno.
-br_read_line:
+reader_read_line:
     do
         let br_in @ abi.arg0, dst_in @ abi.arg1, cap_in @ abi.arg2
         let br @ abi.s0, dst @ abi.s1, cap @ abi.s2

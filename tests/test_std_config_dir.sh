@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_config_dir.sh — Cross-Platform config_dir & POSIX proc_find_on_path Suite
+# tests/test_std_config_dir.sh — Cross-Platform config_dir & POSIX find_on_path Suite
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -176,7 +176,7 @@ _start:
         frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[512]), align 16
 
             // ================================================================
-            // PART A: proc_find_on_path
+            // PART A: find_on_path
             // ================================================================
 
             // A1. Skips directory bin_a/mytool and finds executable bin_b/mytool
@@ -184,7 +184,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             len_s = res
             if len_s == 0 then
                 a0 = 1
@@ -215,7 +215,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res == 0 then
                 a0 = 4
                 invoke fail_code
@@ -233,7 +233,7 @@ _start:
             addr.near @a1, env_path_trail_slash
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res == 0 then
                 a0 = 6
                 invoke fail_code
@@ -251,7 +251,7 @@ _start:
             addr.near @a1, env_empty
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= exp_len then
                 a0 = 8
                 invoke fail_code
@@ -269,7 +269,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 0 then
                 a0 = 10
                 invoke fail_code
@@ -280,7 +280,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 0 then
                 a0 = 11
                 invoke fail_code
@@ -296,7 +296,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             a3 = exp_len
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 0 then
                 a0 = 13
                 invoke fail_code
@@ -305,7 +305,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             a3 = 4
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 0 then
                 a0 = 14
                 invoke fail_code
@@ -314,7 +314,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             a3 = 1
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 0 then
                 a0 = 15
                 invoke fail_code
@@ -323,7 +323,7 @@ _start:
             addr.near @a1, env_path_ab
             addr_stack @a2, frame.buf
             a3 = 0
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 0 then
                 a0 = 16
                 invoke fail_code
@@ -346,7 +346,7 @@ _start:
             addr.near @a1, env_path_lead_colon
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 10 then
                 a0 = 18
                 invoke fail_code
@@ -364,7 +364,7 @@ _start:
             addr.near @a1, env_path_trail_colon
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 10 then
                 a0 = 20
                 invoke fail_code
@@ -382,7 +382,7 @@ _start:
             addr.near @a1, env_path_mid_colon
             addr_stack @a2, frame.buf
             movi @a3, 512
-            invoke proc.proc_find_on_path
+            invoke proc.find_on_path
             if res ~= 10 then
                 a0 = 22
                 invoke fail_code

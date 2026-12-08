@@ -4,14 +4,14 @@
 // Zero libc, zero hidden globals, 0 bytes emitted on import, 100% contract-verified.
 //
 // Mirrors std/os/linux_proc.asm core surface with Darwin XNU ABI normalization:
-//   fork_proc (normalizes Darwin x1!=0 child flag -> x0=0), execve, wait4, kill_proc,
+//   fork (normalizes Darwin x1!=0 child flag -> x0=0), execve, wait4, kill,
 //   getppid, dup2, fcntl, pipe_create (stores Darwin (x0,x1) fd pair into fds[2]).
 
 import "../abi/darwin.asm" as dar
 
 if_abi darwin_a64
 
-contract fork_proc
+contract fork
     inputs    none
     outputs   x0
     clobbers  x1, x16, flags
@@ -35,7 +35,7 @@ contract wait4
     stack_net 0
 end
 
-contract kill_proc
+contract kill
     inputs    x0, x1
     outputs   x0
     clobbers  x16, flags
@@ -75,7 +75,7 @@ contract pipe_create
     stack_net 0
 end
 
-contract proc_find_on_path
+contract find_on_path
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1, x2, x3, x9, x10, x11, x12, x13, x14, x15, x16, flags
@@ -85,10 +85,10 @@ end
 
 region text, align=16
 
-// fork_proc() -> x0 = 0 in child, child_pid (>0) in parent, or -errno on error
+// fork() -> x0 = 0 in child, child_pid (>0) in parent, or -errno on error
 // XNU SYS_FORK returns (x0=pid, x1=1) in child and (x0=child_pid, x1=0) in parent!
 align 4
-fork_proc:
+fork:
     mov x16, dar.SYS_FORK
     svc 0x80
     b.cs .err
@@ -123,9 +123,9 @@ wait4:
     neg x0, x0
     ret
 
-// kill_proc(x0=pid, x1=sig) -> x0=0 or -errno
+// kill(x0=pid, x1=sig) -> x0=0 or -errno
 align 4
-kill_proc:
+kill:
     mov x16, dar.SYS_KILL
     svc 0x80
     b.cs .err
@@ -179,12 +179,12 @@ pipe_create:
     neg x0, x0
     ret
 
-// proc_find_on_path(x0=name_cstr, x1=envp, x2=dst_buf, x3=cap) -> x0=len (> 0 && < cap) or 0
+// find_on_path(x0=name_cstr, x1=envp, x2=dst_buf, x3=cap) -> x0=len (> 0 && < cap) or 0
 // Resolves executable on POSIX PATH (or directly when name_cstr contains '/').
 // Empty PATH components (leading ':', trailing ':', or '::') map to '.' per POSIX.
 // Rejects directories/non-regular files via SYS_STAT64 (S_IFREG) and checks X_OK via SYS_ACCESS.
 align 4
-proc_find_on_path:
+find_on_path:
     cbz x2, .pfp_early0
     cbz x3, .pfp_early0
     strb wzr, [x2]

@@ -507,67 +507,67 @@ end
         a0 = sv3
         a1 = sv2
         a3 = 16                     // small 16-byte buffer
-        invoke io.bw_init
+        invoke io.writer_init
 
-        // 1. bw_write_cstr("line1\n") -> 6
+        // 1. writer_write_cstr("line1\n") -> 6
         a0 = sv3
         addr.near @a1, str_l1
-        invoke io.bw_write_cstr
+        invoke io.writer_write_cstr
         if r0 ~= 6 then
             a0 = 31
             tail_invoke fail
         end
 
-        // 2. bw_write_cstr("0123456789") -> 10 (fills buf to 16)
+        // 2. writer_write_cstr("0123456789") -> 10 (fills buf to 16)
         a0 = sv3
         addr.near @a1, str_l2a
-        invoke io.bw_write_cstr
+        invoke io.writer_write_cstr
         if r0 ~= 10 then
             a0 = 32
             tail_invoke fail
         end
 
-        // 3. bw_write_byte('\n') -> 1 (triggers auto-flush of 16B, buffers '\n')
+        // 3. writer_write_byte('\n') -> 1 (triggers auto-flush of 16B, buffers '\n')
         a0 = sv3
         a1 = 10
-        invoke io.bw_write_byte
+        invoke io.writer_write_byte
         if r0 ~= 1 then
             a0 = 33
             tail_invoke fail
         end
 
-        // 4. bw_write("short_2nd\n", 10) -> 10 (buffered: 11B)
+        // 4. writer_write("short_2nd\n", 10) -> 10 (buffered: 11B)
         a0 = sv3
         addr.near @a1, str_l3
         a2 = 10
-        invoke io.bw_write
+        invoke io.writer_write
         if r0 ~= 10 then
             a0 = 34
             tail_invoke fail
         end
 
-        // 5. bw_write("direct_big_line_over_16_bytes\n", 30) -> 30 (>= cap: flushes 11B, writes 30B directly)
+        // 5. writer_write("direct_big_line_over_16_bytes\n", 30) -> 30 (>= cap: flushes 11B, writes 30B directly)
         a0 = sv3
         addr.near @a1, str_l4
         a2 = 30
-        invoke io.bw_write
+        invoke io.writer_write
         if r0 ~= 30 then
             a0 = 35
             tail_invoke fail
         end
 
-        // 6. bw_write_cstr("last_no_nl") -> 10 (buffered)
+        // 6. writer_write_cstr("last_no_nl") -> 10 (buffered)
         a0 = sv3
         addr.near @a1, str_l5
-        invoke io.bw_write_cstr
+        invoke io.writer_write_cstr
         if r0 ~= 10 then
             a0 = 36
             tail_invoke fail
         end
 
-        // 7. bw_flush -> 0
+        // 7. writer_flush -> 0
         a0 = sv3
-        invoke io.bw_flush
+        invoke io.writer_flush
         if r0 ~= 0 then
             a0 = 37
             tail_invoke fail
@@ -587,15 +587,15 @@ end
         a0 = sv3
         a1 = sv1
         a3 = 16
-        invoke io.br_init
+        invoke io.reader_init
 
         addr.near @sv4, work_buf
 
-        // 1. br_read(6) -> "line1\n"
+        // 1. reader_read(6) -> "line1\n"
         a0 = sv3
         a1 = sv4
         a2 = 6
-        invoke io.br_read
+        invoke io.reader_read
         if r0 ~= 6 then
             a0 = 38
             tail_invoke fail
@@ -609,11 +609,11 @@ end
             tail_invoke fail
         end
 
-        // 2. br_read_line(32) -> 11 ("0123456789\n")
+        // 2. reader_read_line(32) -> 11 ("0123456789\n")
         a0 = sv3
         a1 = sv4
         a2 = 32
-        invoke io.br_read_line
+        invoke io.reader_read_line
         if r0 ~= 11 then
             a0 = 40
             tail_invoke fail
@@ -627,11 +627,11 @@ end
             tail_invoke fail
         end
 
-        // 3. br_read_line(32) -> 10 ("short_2nd\n")
+        // 3. reader_read_line(32) -> 10 ("short_2nd\n")
         a0 = sv3
         a1 = sv4
         a2 = 32
-        invoke io.br_read_line
+        invoke io.reader_read_line
         if r0 ~= 10 then
             a0 = 42
             tail_invoke fail
@@ -645,11 +645,11 @@ end
             tail_invoke fail
         end
 
-        // 4. br_read_line(8) on 30-byte line -> -ENOSPC (-28)
+        // 4. reader_read_line(8) on 30-byte line -> -ENOSPC (-28)
         a0 = sv3
         a1 = sv4
         a2 = 8
-        invoke io.br_read_line
+        invoke io.reader_read_line
         t0 = lsys.ENOSPC
         t0 = -t0
         if r0 ~= t0 then
@@ -665,11 +665,11 @@ end
             tail_invoke fail
         end
 
-        // 5. br_read_line(64) reads rest of line -> 22 ("ig_line_over_16_bytes\n")
+        // 5. reader_read_line(64) reads rest of line -> 22 ("ig_line_over_16_bytes\n")
         a0 = sv3
         a1 = sv4
         a2 = 64
-        invoke io.br_read_line
+        invoke io.reader_read_line
         if r0 ~= 22 then
             a0 = 46
             tail_invoke fail
@@ -683,11 +683,11 @@ end
             tail_invoke fail
         end
 
-        // 6. br_read_line(32) on last line without '\n' -> 10 ("last_no_nl")
+        // 6. reader_read_line(32) on last line without '\n' -> 10 ("last_no_nl")
         a0 = sv3
         a1 = sv4
         a2 = 32
-        invoke io.br_read_line
+        invoke io.reader_read_line
         if r0 ~= 10 then
             a0 = 48
             tail_invoke fail
@@ -701,11 +701,11 @@ end
             tail_invoke fail
         end
 
-        // 7. Clean EOF on br_read_line and br_read -> 0
+        // 7. Clean EOF on reader_read_line and reader_read -> 0
         a0 = sv3
         a1 = sv4
         a2 = 32
-        invoke io.br_read_line
+        invoke io.reader_read_line
         if r0 ~= 0 then
             a0 = 49
             tail_invoke fail
@@ -713,7 +713,7 @@ end
         a0 = sv3
         a1 = sv4
         a2 = 32
-        invoke io.br_read
+        invoke io.reader_read
         if r0 ~= 0 then
             a0 = 49
             tail_invoke fail
