@@ -30,11 +30,11 @@ if_arch x86
     bits 64
 end
 
-if_abi sysv_x64
+if_abi linux
     import "../abi/wayland.asm" as wl_abi
+    import "linux_window.asm" as lwin
     import "wayland.asm" as wl_os
     import "x11.asm" as x11_os
-    import "linux_window.asm" as lwin
 
     struct LinuxWinAdapter, layout=c
         lw:      lwin.LinuxWindow
@@ -43,8 +43,6 @@ if_abi sysv_x64
         _pad0:   u32
     end
     WIN_BACKEND_BYTES = LinuxWinAdapter.SIZE
-elseif_abi aapcs64
-    WIN_BACKEND_BYTES = 64
 elseif_abi win64
     import "../abi/win32.asm" as w32
     import "win32_csd.asm" as wcsd
@@ -179,6 +177,49 @@ if_abi sysv_x64
         outputs   abi.ret0
         clobbers  abi.volatile, abi.lr, flags
         stack_max 416
+        stack_net 0
+    end
+elseif_abi aapcs64
+    contract win_open
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 3024
+        stack_net 0
+    end
+    contract win_pump
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 864
+        stack_net 0
+    end
+    contract win_present
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+        outputs   abi.ret0
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 480
+        stack_net 0
+    end
+    contract win_set_title
+        inputs    abi.arg0, abi.arg1
+        outputs   abi.ret0
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract win_op
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract win_close
+        inputs    abi.arg0
+        outputs   abi.ret0
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 128
         stack_net 0
     end
 else
@@ -751,301 +792,327 @@ end
 
 // ---- 4. Platform-Dispatched Lifecycle, Poll/Pump, Present, Title, Ops & Close ----
 
-if_abi sysv_x64
+if_abi linux
 
-// win_poll_fd(rdi=const Window*) -> borrowed compositor fd >= 0, or WIN_ECLOSED / WIN_EINVAL
+// Unified Linux Adapter (`sysv_x64` & `aapcs64`) -> std/os/linux_window.asm (Wayland + X11)
+
+// win_poll_fd(arg0=const Window*) -> borrowed compositor fd >= 0, or WIN_ECLOSED / WIN_EINVAL
 win_poll_fd:
-    test rdi, rdi
-    jz .pfd_inval
-    mov eax, [rdi + wabi.Window.backend_id]
-    test eax, eax
-    jz .pfd_closed
-    mov rdx, [rdi + wabi.Window.backend_storage]
-    cmp eax, wabi.WIN_BACKEND_WAYLAND
-    je .pfd_wl
-    cmp eax, wabi.WIN_BACKEND_X11
-    je .pfd_x11
-    mov rax, wabi.WIN_EUNSUPPORTED
-    ret
-.pfd_wl:
-    movsxd rax, dword [rdx + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.fd]
-    ret
-.pfd_x11:
-    movsxd rax, dword [rdx + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.fd]
-    ret
-.pfd_inval:
-    mov rax, wabi.WIN_EINVAL
-    ret
-.pfd_closed:
-    mov rax, wabi.WIN_ECLOSED
-    ret
+    do
+        let win @ abi.arg0, r0 @ abi.ret0
+        let t0 @ abi.t0, st @ abi.arg2
+        if win == 0 then
+            r0 = wabi.WIN_EINVAL
+            ret
+        end
+        t0:32 = mem32[win + wabi.Window.backend_id]
+        if t0 == 0 then
+            r0 = wabi.WIN_ECLOSED
+            ret
+        end
+        st = mem64[win + wabi.Window.backend_storage]
+        if t0 == wabi.WIN_BACKEND_WAYLAND then
+            r0 = smem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + wl_os.WlWindow.fd]
+            ret
+        elseif t0 == wabi.WIN_BACKEND_X11 then
+            r0 = smem32[st + LinuxWinAdapter.lw + lwin.LinuxWindow.storage + x11_os.X11Window.fd]
+            ret
+        end
+        r0 = wabi.WIN_EUNSUPPORTED
+        ret
+    end
 
-// win_open(rdi=Window*, rsi=const WinConfig*, rdx=WinEventQueue*) -> WIN_OK / negative err
+// win_open(arg0=Window*, arg1=const WinConfig*, arg2=WinEventQueue*) -> WIN_OK / negative err
 win_open:
-    frame save rbx, r12, r13, r14, align 16
-        mov rbx, rdi
-        mov r12, rsi
-        mov r13, rdx
-        mov rax, wabi.WIN_EINVAL
-        test rbx, rbx
-        jz .wo_done
-        test r12, r12
-        jz .wo_done
-        test r13, r13
-        jz .wo_done
-        cmp dword [r12 + wabi.WinConfig.size], wabi.WinConfig.SIZE
-        jne .wo_done
-        cmp dword [r12 + wabi.WinConfig.width], 0
-        je .wo_done
-        cmp dword [r12 + wabi.WinConfig.height], 0
-        je .wo_done
-        cmp qword [rbx + wabi.Window.backend_storage], 0
-        je .wo_done
-        mov rax, wabi.WIN_ENOMEM
-        mov ecx, WIN_BACKEND_BYTES
-        cmp [rbx + wabi.Window.backend_bytes], rcx
-        jb .wo_done
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let win @ abi.s0, cfg @ abi.s1, queue @ abi.s2, adp @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            win = a0
+            cfg = a1
+            queue = a2
+            if win == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            if cfg == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            if queue == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            t0:32 = mem32[cfg + wabi.WinConfig.size]
+            if t0 ~= wabi.WinConfig.SIZE then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            t0:32 = mem32[cfg + wabi.WinConfig.width]
+            if t0 == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            t0:32 = mem32[cfg + wabi.WinConfig.height]
+            if t0 == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            adp = mem64[win + wabi.Window.backend_storage]
+            if adp == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wo_done
+            end
+            t0 = mem64[win + wabi.Window.backend_bytes]
+            movi @t1, WIN_BACKEND_BYTES
+            if t0 <u t1 then
+                r0 = wabi.WIN_ENOMEM
+                goto .wo_done
+            end
 
-        // Require WIN_CFG_ALLOW_LEGACY on interim legacy linux_window.asm adapter
-        test dword [r12 + wabi.WinConfig.flags], wabi.WIN_CFG_ALLOW_LEGACY
-        jnz .wo_leg
-        mov rax, wabi.WIN_EUNSUPPORTED
-        jmp .wo_done
+            // Require WIN_CFG_ALLOW_LEGACY on interim legacy linux_window.asm adapter
+            t0:32 = mem32[cfg + wabi.WinConfig.flags]
+            t1 = t0
+            t1 &= wabi.WIN_CFG_ALLOW_LEGACY
+            if t1 == 0 then
+                r0 = wabi.WIN_EUNSUPPORTED
+                goto .wo_done
+            end
 
-    .wo_leg:
-        mov rdi, r13
-        call win_evq_init
-        mov [rbx + wabi.Window.queue_ptr], r13
-        mov dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-        mov dword [rbx + wabi.Window.blur_active], 0
-        mov dword [rbx + wabi.Window.state], 0
-        mov eax, [r12 + wabi.WinConfig.flags]
-        mov [rbx + wabi.Window.cfg_flags], eax
+            a0 = queue
+            invoke win_evq_init
+            mem64[win + wabi.Window.queue_ptr] = queue
+            t0 = wabi.WIN_BACKEND_NONE
+            mem32[win + wabi.Window.backend_id] = t0:32
+            t0 = 0
+            mem32[win + wabi.Window.blur_active] = t0:32
+            mem32[win + wabi.Window.state] = t0:32
+            t0:32 = mem32[cfg + wabi.WinConfig.flags]
+            mem32[win + wabi.Window.cfg_flags] = t0:32
 
-        mov r14, [rbx + wabi.Window.backend_storage]
-        // lwin.win_open(rdi=&adapter.lw, rsi=envp, rdx=w, rcx=h, r8=title, r9=&adapter.inp)
-        lea rdi, [r14 + LinuxWinAdapter.lw]
-        mov rsi, [r12 + wabi.WinConfig.platform_ctx]
-        mov edx, [r12 + wabi.WinConfig.width]
-        mov ecx, [r12 + wabi.WinConfig.height]
-        mov r8, [r12 + wabi.WinConfig.title_utf8_z]
-        test r8, r8
-        jnz .wo_has_t
-        lea r8, [rel win_def_title]
-    .wo_has_t:
-        lea r9, [r14 + LinuxWinAdapter.inp]
-        call lwin.win_open
-        test rax, rax
-        js .wo_io
+            // lwin.win_open(arg0=&adapter.lw, arg1=&adapter.inp, arg2=envp, arg3=width, arg4=height, arg5=title)
+            a0 = adp
+            a0 += LinuxWinAdapter.lw
+            movi @a1, LinuxWinAdapter.inp
+            a1 += adp
+            a2 = mem64[cfg + wabi.WinConfig.platform_ctx]
+            a3:32 = mem32[cfg + wabi.WinConfig.width]
+            a4:32 = mem32[cfg + wabi.WinConfig.height]
+            a5 = mem64[cfg + wabi.WinConfig.title_utf8_z]
+            if a5 == 0 then
+                addr.near @a5, win_def_title
+            end
+            invoke lwin.win_open
+            if r0 <s 0 then
+                r0 = wabi.WIN_EIO
+                goto .wo_done
+            end
 
-        mov eax, [r14 + LinuxWinAdapter.lw + lwin.LinuxWindow.width]
-        mov [rbx + wabi.Window.client_w], eax
-        mov eax, [r14 + LinuxWinAdapter.lw + lwin.LinuxWindow.height]
-        mov [rbx + wabi.Window.client_h], eax
-        mov eax, [r14 + LinuxWinAdapter.lw + lwin.LinuxWindow.backend]
-        mov ecx, wabi.WIN_BACKEND_WAYLAND
-        cmp eax, lwin.LINUX_WIN_WAYLAND
-        je .wo_set_b
-        mov ecx, wabi.WIN_BACKEND_X11
-    .wo_set_b:
-        mov [rbx + wabi.Window.backend_id], ecx
-        mov dword [rbx + wabi.Window.state], wabi.WIN_STATE_FOCUSED
-        xor eax, eax
-        jmp .wo_done
-    .wo_io:
-        mov rax, wabi.WIN_EIO
-    .wo_done:
+            t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.width]
+            mem32[win + wabi.Window.client_w] = t0:32
+            t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.height]
+            mem32[win + wabi.Window.client_h] = t0:32
+            t0:32 = mem32[adp + LinuxWinAdapter.lw + lwin.LinuxWindow.backend]
+            if t0 == lwin.LINUX_WIN_WAYLAND then
+                t1 = wabi.WIN_BACKEND_WAYLAND
+            else
+                t1 = wabi.WIN_BACKEND_X11
+            end
+            mem32[win + wabi.Window.backend_id] = t1:32
+            t0 = wabi.WIN_STATE_FOCUSED
+            mem32[win + wabi.Window.state] = t0:32
+            r0 = 0
+        .wo_done:
+        end
+        ret
     end
-    ret
 
-// win_pump(rdi=Window*) -> WIN_OK / negative err
+// win_pump(arg0=Window*) -> WIN_OK / negative err
 win_pump:
-    frame save rbx, r12, locals(ev: wabi.InputEvent), align 16
-        mov rbx, rdi
-        mov rax, wabi.WIN_EINVAL
-        test rbx, rbx
-        jz .wp_done
-        mov rax, wabi.WIN_ECLOSED
-        cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-        je .wp_done
-        mov r12, [rbx + wabi.Window.backend_storage]
-        lea rdi, [r12 + LinuxWinAdapter.lw]
-        xor esi, esi                            // timeout_ms = 0 (non-blocking)
-        call lwin.win_poll
-        // Synthesize EV_CLOSE if legacy quit_req was triggered
-        cmp dword [r12 + LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req], 0
-        je .wp_ok
-        or dword [rbx + wabi.Window.state], wabi.WIN_STATE_CLOSE_REQUESTED
-        mov dword [rsp + frame.ev + wabi.InputEvent.kind], wabi.EV_CLOSE
-        mov dword [rsp + frame.ev + wabi.InputEvent.flags], 0
-        mov qword [rsp + frame.ev + wabi.InputEvent.a], 0
-        mov qword [rsp + frame.ev + wabi.InputEvent.c], 0
-        mov qword [rsp + frame.ev + wabi.InputEvent.time_ms], 0
-        mov rdi, [rbx + wabi.Window.queue_ptr]
-        lea rsi, [rsp + frame.ev]
-        call win_evq_push
-    .wp_ok:
-        xor eax, eax
-    .wp_done:
-    end
-    ret
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let win @ abi.s0, adp @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(ev: wabi.InputEvent), align 16
+            win = a0
+            if win == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wp_done
+            end
+            t0:32 = mem32[win + wabi.Window.backend_id]
+            if t0 == wabi.WIN_BACKEND_NONE then
+                r0 = wabi.WIN_ECLOSED
+                goto .wp_done
+            end
+            adp = mem64[win + wabi.Window.backend_storage]
+            a0 = adp
+            a0 += LinuxWinAdapter.lw
+            a1 = 0                              // timeout_ms = 0 (non-blocking)
+            invoke lwin.win_poll
 
-// win_present(rdi=Window*, rsi=const Surface*, rdx=const DamageRect*_or_0, ecx=flags) -> WIN_OK / err
+            // Synthesize EV_CLOSE if legacy quit_req was triggered
+            movi @t0, LinuxWinAdapter.inp + wl_abi.LinuxInput.quit_req
+            t0 += adp
+            t0:32 = mem32[t0]
+            if t0 ~= 0 then
+                t0:32 = mem32[win + wabi.Window.state]
+                t0 |= wabi.WIN_STATE_CLOSE_REQUESTED
+                mem32[win + wabi.Window.state] = t0:32
+                t0 = wabi.EV_CLOSE
+                mem32[stack + frame.ev + wabi.InputEvent.kind] = t0:32
+                t0 = 0
+                mem32[stack + frame.ev + wabi.InputEvent.flags] = t0:32
+                mem64[stack + frame.ev + wabi.InputEvent.a] = t0
+                mem64[stack + frame.ev + wabi.InputEvent.c] = t0
+                mem64[stack + frame.ev + wabi.InputEvent.time_ms] = t0
+                a0 = mem64[win + wabi.Window.queue_ptr]
+                addr_stack @a1, frame.ev
+                invoke win_evq_push
+            end
+            r0 = 0
+        .wp_done:
+        end
+        ret
+    end
+
+// win_present(arg0=Window*, arg1=const Surface*, arg2=const DamageRect*_or_0, arg3=flags) -> WIN_OK / err
 win_present:
-    frame save rbx, r12, align 16
-        mov rbx, rdi
-        mov r12, rsi
-        mov rax, wabi.WIN_EINVAL
-        test rbx, rbx
-        jz .wpr_done
-        mov rdi, r12
-        call win_surface_validate
-        test rax, rax
-        js .wpr_done
-        mov rax, wabi.WIN_ECLOSED
-        cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-        je .wpr_done
-        // Legacy Linux presenter requires exact dimensions & tight stride
-        mov eax, [r12 + wabi.Surface.width]
-        cmp eax, [rbx + wabi.Window.client_w]
-        jne .wpr_inval
-        mov ecx, [r12 + wabi.Surface.height]
-        cmp ecx, [rbx + wabi.Window.client_h]
-        jne .wpr_inval
-        shl eax, 2
-        cmp eax, [r12 + wabi.Surface.stride_bytes]
-        jne .wpr_inval
-        mov rdi, [rbx + wabi.Window.backend_storage]
-        lea rdi, [rdi + LinuxWinAdapter.lw]
-        mov rsi, [r12 + wabi.Surface.pixels]
-        call lwin.win_present_xrgb32
-        test rax, rax
-        js .wpr_io
-        xor eax, eax
-        jmp .wpr_done
-    .wpr_inval:
-        mov rax, wabi.WIN_EINVAL
-        jmp .wpr_done
-    .wpr_io:
-        mov rax, wabi.WIN_EIO
-    .wpr_done:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let win @ abi.s0, surf @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            win = a0
+            surf = a1
+            if win == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wpr_done
+            end
+            a0 = surf
+            invoke win_surface_validate
+            if r0 <s 0 then
+                goto .wpr_done
+            end
+            t0:32 = mem32[win + wabi.Window.backend_id]
+            if t0 == wabi.WIN_BACKEND_NONE then
+                r0 = wabi.WIN_ECLOSED
+                goto .wpr_done
+            end
+            // Legacy Linux presenter requires exact dimensions & tight stride
+            t0:32 = mem32[surf + wabi.Surface.width]
+            t1:32 = mem32[win + wabi.Window.client_w]
+            if t0 ~= t1 then
+                r0 = wabi.WIN_EINVAL
+                goto .wpr_done
+            end
+            t0:32 = mem32[surf + wabi.Surface.height]
+            t1:32 = mem32[win + wabi.Window.client_h]
+            if t0 ~= t1 then
+                r0 = wabi.WIN_EINVAL
+                goto .wpr_done
+            end
+            t0:32 = mem32[surf + wabi.Surface.width]
+            t0 <<= 2
+            t1:32 = mem32[surf + wabi.Surface.stride_bytes]
+            if t0 ~= t1 then
+                r0 = wabi.WIN_EINVAL
+                goto .wpr_done
+            end
+            a0 = mem64[win + wabi.Window.backend_storage]
+            a0 += LinuxWinAdapter.lw
+            a1 = mem64[surf + wabi.Surface.pixels]
+            invoke lwin.win_present_xrgb32
+            if r0 <s 0 then
+                r0 = wabi.WIN_EIO
+                goto .wpr_done
+            end
+            r0 = 0
+        .wpr_done:
+        end
+        ret
     end
-    ret
 
-// win_set_title(rdi=Window*, rsi=const char*) -> WIN_EUNSUPPORTED on legacy Linux adapter
+// win_set_title(arg0=Window*, arg1=const char*) -> WIN_EUNSUPPORTED on legacy Linux adapter
 win_set_title:
-    test rdi, rdi
-    jz .wst_inval
-    test rsi, rsi
-    jz .wst_inval
-    cmp dword [rdi + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-    je .wst_closed
-    mov rax, wabi.WIN_EUNSUPPORTED
-    ret
-.wst_inval:
-    mov rax, wabi.WIN_EINVAL
-    ret
-.wst_closed:
-    mov rax, wabi.WIN_ECLOSED
-    ret
+    do
+        let win @ abi.arg0, title @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        if win == 0 then
+            r0 = wabi.WIN_EINVAL
+            ret
+        end
+        if title == 0 then
+            r0 = wabi.WIN_EINVAL
+            ret
+        end
+        t0:32 = mem32[win + wabi.Window.backend_id]
+        if t0 == wabi.WIN_BACKEND_NONE then
+            r0 = wabi.WIN_ECLOSED
+            ret
+        end
+        r0 = wabi.WIN_EUNSUPPORTED
+        ret
+    end
 
-// win_op(rdi=Window*, esi=WIN_OP_*, edx=arg) -> WIN_OK / negative err
+// win_op(arg0=Window*, arg1=WIN_OP_*, arg2=arg) -> WIN_OK / negative err
 win_op:
-    frame save rbx, align 16
-        mov rbx, rdi
-        mov rax, wabi.WIN_EINVAL
-        test rbx, rbx
-        jz .wop_done
-        mov rax, wabi.WIN_ECLOSED
-        cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-        je .wop_done
-        cmp esi, wabi.WIN_OP_START_MOVE
-        jne .wop_unsup
-        cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_WAYLAND
-        jne .wop_unsup
-        mov rdi, [rbx + wabi.Window.backend_storage]
-        lea rdi, [rdi + LinuxWinAdapter.lw]
-        call lwin.win_start_move
-        xor eax, eax
-        jmp .wop_done
-    .wop_unsup:
-        mov rax, wabi.WIN_EUNSUPPORTED
-    .wop_done:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let win @ abi.s0, op @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            win = a0
+            op = a1
+            if win == 0 then
+                r0 = wabi.WIN_EINVAL
+                goto .wop_done
+            end
+            t0:32 = mem32[win + wabi.Window.backend_id]
+            if t0 == wabi.WIN_BACKEND_NONE then
+                r0 = wabi.WIN_ECLOSED
+                goto .wop_done
+            end
+            if op:32 ~= wabi.WIN_OP_START_MOVE then
+                r0 = wabi.WIN_EUNSUPPORTED
+                goto .wop_done
+            end
+            if t0 ~= wabi.WIN_BACKEND_WAYLAND then
+                r0 = wabi.WIN_EUNSUPPORTED
+                goto .wop_done
+            end
+            a0 = mem64[win + wabi.Window.backend_storage]
+            a0 += LinuxWinAdapter.lw
+            invoke lwin.win_start_move
+            r0 = 0
+        .wop_done:
+        end
+        ret
     end
-    ret
 
-// win_close(rdi=Window*) -> WIN_OK (idempotent)
+// win_close(arg0=Window*) -> WIN_OK (idempotent)
 win_close:
-    frame save rbx, align 16
-        mov rbx, rdi
-        test rbx, rbx
-        jz .wcl_ok
-        cmp dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-        je .wcl_ok
-        mov dword [rbx + wabi.Window.backend_id], wabi.WIN_BACKEND_NONE
-        mov dword [rbx + wabi.Window.state], 0
-        mov dword [rbx + wabi.Window.blur_active], 0
-        mov rdi, [rbx + wabi.Window.backend_storage]
-        lea rdi, [rdi + LinuxWinAdapter.lw]
-        call lwin.win_close
-    .wcl_ok:
-        xor eax, eax
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        let win @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            win = a0
+            if win ~= 0 then
+                t0:32 = mem32[win + wabi.Window.backend_id]
+                if t0 ~= wabi.WIN_BACKEND_NONE then
+                    t0 = wabi.WIN_BACKEND_NONE
+                    mem32[win + wabi.Window.backend_id] = t0:32
+                    t0 = 0
+                    mem32[win + wabi.Window.state] = t0:32
+                    mem32[win + wabi.Window.blur_active] = t0:32
+                    a0 = mem64[win + wabi.Window.backend_storage]
+                    a0 += LinuxWinAdapter.lw
+                    invoke lwin.win_close
+                end
+            end
+            r0 = 0
+        end
+        ret
     end
-    ret
 
 align 4
 win_def_title: byte "Kyogre", 0
-
-elseif_abi aapcs64
-
-// Linux AArch64 clean adapter (awaits #23 dual-arch Wayland/X11 landing)
-win_poll_fd:
-    mov x0, wabi.WIN_EUNSUPPORTED
-    ret
-
-win_open:
-    cbz x0, .a64_inval
-    cbz x1, .a64_inval
-    cbz x2, .a64_inval
-    ldr w9, [x1, wabi.WinConfig.size]
-    cmp w9, wabi.WinConfig.SIZE
-    b.ne .a64_inval
-    mov x0, wabi.WIN_EUNSUPPORTED
-    ret
-.a64_inval:
-    mov x0, wabi.WIN_EINVAL
-    ret
-
-win_pump:
-    mov x0, wabi.WIN_EUNSUPPORTED
-    ret
-
-win_present:
-    frame save x30, align 16
-        mov x0, x1
-        bl win_surface_validate
-        tbnz x0, 63, .a64_pr_done
-        mov x0, wabi.WIN_EUNSUPPORTED
-    .a64_pr_done:
-    end
-    ret
-
-win_set_title:
-    mov x0, wabi.WIN_EUNSUPPORTED
-    ret
-
-win_op:
-    mov x0, wabi.WIN_EUNSUPPORTED
-    ret
-
-win_close:
-    cbz x0, .a64_cl_ok
-    str wzr, [x0, wabi.Window.backend_id]
-    str wzr, [x0, wabi.Window.state]
-    str wzr, [x0, wabi.Window.blur_active]
-.a64_cl_ok:
-    mov x0, 0
-    ret
 
 elseif_abi win64
 

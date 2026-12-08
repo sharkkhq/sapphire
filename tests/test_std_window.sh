@@ -31,11 +31,11 @@ echo "PASS: All 6 targets emit 0 bytes on import for std/abi/{window,darwin,win3
 echo "=== 2. 6-Target Static Contract Verification ==="
 cat > "$TMP/chk_all6.asm" <<'EOF'
 import "std/os/window.asm" as win
-if_abi sysv_x64
+if_abi linux
     import "std/mem.asm" as mem
     import "std/os/linux.asm" as sys
     import "std/os/wayland.asm" as wl
-    import "std/os/x11.asm" as x11
+    import "std/os/x11.asm" as x11_os
     import "std/os/linux_window.asm" as lwin
 elseif_abi win64
     import "std/os/win32_csd.asm" as wcsd
@@ -47,13 +47,13 @@ if_arch x86
 end
 org 0x400000
 emit win.text
-if_abi sysv_x64
+if_abi linux
     emit mem.text
     emit sys.text
     emit sys.ipc
     emit sys.net
     emit wl.text
-    emit x11.text
+    emit x11_os.text
     emit lwin.text
 elseif_abi win64
     emit wcsd.text
@@ -89,11 +89,11 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
 import "std/abi/window.asm" as wabi
 import "std/os/window.asm" as win
-if_abi sysv_x64
+if_abi linux
     import "std/mem.asm" as mem
     import "std/os/linux.asm" as sys
     import "std/os/wayland.asm" as wl
-    import "std/os/x11.asm" as x11
+    import "std/os/x11.asm" as x11_os
     import "std/os/linux_window.asm" as lwin
 end
 
@@ -106,13 +106,13 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
 emit win.text
-if_abi sysv_x64
+if_abi linux
     emit mem.text
     emit sys.text
     emit sys.ipc
     emit sys.net
     emit wl.text
-    emit x11.text
+    emit x11_os.text
     emit lwin.text
 end
 
@@ -432,19 +432,94 @@ _start:
                 invoke fail_at
             end
 
+            // ---- Test 5: Linux win_open arg-order & storage guards (sysv_x64 & aapcs64, Issue #64) ----
+            t0 = wabi.WinConfig.SIZE
+            mem32[stack + frame.cfg + wabi.WinConfig.size] = t0:32
+            t0 = 640
+            mem32[stack + frame.cfg + wabi.WinConfig.width] = t0:32
+            t0 = 480
+            mem32[stack + frame.cfg + wabi.WinConfig.height] = t0:32
+            t0 = 0
+            mem32[stack + frame.cfg + wabi.WinConfig.flags] = t0:32
+            mem32[stack + frame.cfg + wabi.WinConfig.backdrop] = t0:32
+            mem32[stack + frame.cfg + wabi.WinConfig.titlebar_h] = t0:32
+            addr.near @t0, str_test_title
+            mem64[stack + frame.cfg + wabi.WinConfig.title_utf8_z] = t0
+            addr.near @t0, empty_envp
+            mem64[stack + frame.cfg + wabi.WinConfig.platform_ctx] = t0
+
+            // 5a: undersized backend_bytes -> WIN_ENOMEM
+            addr.near @t0, rw_backend
+            mem64[stack + frame.w + wabi.Window.backend_storage] = t0
+            t0 = 64
+            mem64[stack + frame.w + wabi.Window.backend_bytes] = t0
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.cfg
+            addr.near @a2, rw_evq
+            invoke win.win_open
+            movi @t0, wabi.WIN_ENOMEM
+            if r0 ~= t0 then
+                a0 = 44
+                invoke fail_at
+            end
+
+            // 5b: sufficient backend_bytes without WIN_CFG_ALLOW_LEGACY -> WIN_EUNSUPPORTED
+            movi @t0, win.WIN_BACKEND_BYTES
+            mem64[stack + frame.w + wabi.Window.backend_bytes] = t0
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.cfg
+            addr.near @a2, rw_evq
+            invoke win.win_open
+            movi @t0, wabi.WIN_EUNSUPPORTED
+            if r0 ~= t0 then
+                a0 = 45
+                invoke fail_at
+            end
+
+            // 5c: WIN_CFG_ALLOW_LEGACY with empty envp -> lwin.win_open receives exact (lw, inp, envp, 640, 480, title)
+            // and records width=640, height=480 before returning -ENOENT -> WIN_EIO (would crash/swap if args scrambled!)
+            t0 = wabi.WIN_CFG_ALLOW_LEGACY
+            mem32[stack + frame.cfg + wabi.WinConfig.flags] = t0:32
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.cfg
+            addr.near @a2, rw_evq
+            invoke win.win_open
+            movi @t0, wabi.WIN_EIO
+            if r0 ~= t0 then
+                a0 = 46
+                invoke fail_at
+            end
+            addr.near @sv1, rw_backend
+            t0:32 = mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.width]
+            if t0:32 ~= 640 then
+                a0 = 47
+                invoke fail_at
+            end
+            t0:32 = mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.height]
+            if t0:32 ~= 480 then
+                a0 = 48
+                invoke fail_at
+            end
+
             a0 = 0
             invoke sys_exit_group
         end
     end
+
+align 8
+empty_envp:     qword 0
+str_test_title: byte "Win64Test", 0
 
 align 0x1000
 text_end:
 rw_start:
 file_end:
 align 16
-rw_evq:    fill wabi.WinEventQueue.SIZE, 0
+rw_evq:     fill wabi.WinEventQueue.SIZE, 0
 align 16
-rw_pixels: fill 2048, 0
+rw_pixels:  fill 2048, 0
+align 16
+rw_backend: fill win.WIN_BACKEND_BYTES, 0
 mem_end:
 EOF
 
