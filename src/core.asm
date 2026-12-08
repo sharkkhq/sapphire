@@ -381,12 +381,12 @@ contract parse_float_data_stmt
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_incbin
+contract dir_incbin
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_assert
+contract dir_assert
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -420,53 +420,53 @@ contract layout_address_regions
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_parse_labels
+contract parse_labels
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_layout
+contract dir_layout
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_alias
+contract dir_alias
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_export_extern
+contract dir_export_extern
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_parse_insn
+contract parse_insn
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_handle_inactive
+contract handle_inactive
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_handle_cond
+contract handle_cond
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_reserve
+contract dir_reserve
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_region
+contract dir_region
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_emit
+contract dir_emit
     inputs    abi.arg0, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -483,7 +483,7 @@ contract parse_include_ex
     clobbers  abi.volatile_gp, flags
     stack_net 0
 end
-contract pft_dir_inc_imp
+contract dir_inc_imp
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.volatile_gp, flags
     stack_net 0
@@ -2594,8 +2594,8 @@ align 4
 // parse_file_tokens Helpers (PftCtx* in abi.arg0)
 // ============================================================================
 
-// pft_handle_inactive(ctx)
-pft_handle_inactive:
+// handle_inactive(ctx)
+handle_inactive:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -2932,8 +2932,8 @@ pft_handle_inactive:
         ret
     end
 
-// pft_handle_cond(ctx) -> handled(1/0)
-pft_handle_cond:
+// handle_cond(ctx) -> handled(1/0)
+handle_cond:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3198,8 +3198,8 @@ pft_handle_cond:
         ret
     end
 
-// pft_parse_labels(ctx)
-pft_parse_labels:
+// parse_labels(ctx)
+parse_labels:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3337,8 +3337,8 @@ pft_parse_labels:
         ret
     end
 
-// pft_dir_incbin(ctx)
-pft_dir_incbin:
+// dir_incbin(ctx)
+dir_incbin:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3447,8 +3447,8 @@ pft_dir_incbin:
         ret
     end
 
-// pft_dir_reserve(ctx)
-pft_dir_reserve:
+// dir_reserve(ctx)
+dir_reserve:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3597,8 +3597,8 @@ pft_dir_reserve:
         ret
     end
 
-// pft_dir_layout(ctx, stmt_kind)
-pft_dir_layout:
+// dir_layout(ctx, stmt_kind)
+dir_layout:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -3747,8 +3747,8 @@ pft_dir_layout:
         ret
     end
 
-// pft_dir_inc_imp(ctx, is_import)
-pft_dir_inc_imp:
+// dir_inc_imp(ctx, is_import)
+dir_inc_imp:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
@@ -3903,8 +3903,8 @@ pft_dir_inc_imp:
         ret
     end
 
-// pft_dir_region(ctx)
-pft_dir_region:
+// dir_region(ctx)
+dir_region:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -4069,8 +4069,8 @@ pft_dir_region:
         ret
     end
 
-// pft_dir_emit(ctx)
-pft_dir_emit:
+// dir_emit(ctx)
+dir_emit:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4
@@ -4283,8 +4283,8 @@ pft_dir_emit:
         ret
     end
 
-// pft_dir_assert(ctx)
-pft_dir_assert:
+// dir_assert(ctx)
+dir_assert:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -4376,8 +4376,8 @@ pft_dir_assert:
         ret
     end
 
-// pft_dir_alias(ctx)
-pft_dir_alias:
+// dir_alias(ctx)
+dir_alias:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -4523,8 +4523,8 @@ pft_dir_alias:
         ret
     end
 
-// pft_dir_export_extern(ctx, is_extern)
-pft_dir_export_extern:
+// dir_export_extern(ctx, is_extern)
+dir_export_extern:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -4784,8 +4784,8 @@ pft_dir_export_extern:
         ret
     end
 
-// pft_parse_insn(ctx)
-pft_parse_insn:
+// parse_insn(ctx)
+parse_insn:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -4957,7 +4957,7 @@ parse_file_tokens:
                 a0 = mem64[a0 + CF_CACT]
                 if a0 == 0 then
                     a0 = s_ctx
-                    invoke pft_handle_inactive
+                    invoke handle_inactive
                     goto .pft_loop
                 end
             end
@@ -4965,7 +4965,7 @@ parse_file_tokens:
             // Active conditional / end check
             if t0 == kyogre.TOK_IDENT then
                 a0 = s_ctx
-                invoke pft_handle_cond
+                invoke handle_cond
                 if r0 ~= 0 then
                     goto .pft_loop
                 end
@@ -4973,7 +4973,7 @@ parse_file_tokens:
 
             // Leading labels: zero or more `name:` or `.local:`
             a0 = s_ctx
-            invoke pft_parse_labels
+            invoke parse_labels
 
             t0 = mem64[s_ctx + PC_POS]
             t1 = mem64[s_ctx + PC_NTOKS]
@@ -5332,7 +5332,7 @@ parse_file_tokens:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 a0 = s_ctx
-                invoke pft_dir_incbin
+                invoke dir_incbin
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5378,7 +5378,7 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = kyogre.STMT_FILL
-                invoke pft_dir_layout
+                invoke dir_layout
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5387,7 +5387,7 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = kyogre.STMT_ALIGN
-                invoke pft_dir_layout
+                invoke dir_layout
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5396,7 +5396,7 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = kyogre.STMT_PADTO
-                invoke pft_dir_layout
+                invoke dir_layout
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5404,7 +5404,7 @@ parse_file_tokens:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 a0 = s_ctx
-                invoke pft_dir_reserve
+                invoke dir_reserve
                 goto .pft_loop
             end
 
@@ -5415,7 +5415,7 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = 0
-                invoke pft_dir_inc_imp
+                invoke dir_inc_imp
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5424,7 +5424,7 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = 1
-                invoke pft_dir_inc_imp
+                invoke dir_inc_imp
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5432,7 +5432,7 @@ parse_file_tokens:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 a0 = s_ctx
-                invoke pft_dir_region
+                invoke dir_region
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5440,7 +5440,7 @@ parse_file_tokens:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 a0 = s_ctx
-                invoke pft_dir_emit
+                invoke dir_emit
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5462,7 +5462,7 @@ parse_file_tokens:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 a0 = s_ctx
-                invoke pft_dir_assert
+                invoke dir_assert
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5590,7 +5590,7 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = 0
-                invoke pft_dir_export_extern
+                invoke dir_export_extern
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5598,7 +5598,7 @@ parse_file_tokens:
             invoke sys.strcaseeq
             if r0 ~= 0 then
                 a0 = s_ctx
-                invoke pft_dir_alias
+                invoke dir_alias
                 goto .pft_loop
             end
             a0 = s_txt
@@ -5643,13 +5643,13 @@ parse_file_tokens:
             if r0 ~= 0 then
                 a0 = s_ctx
                 a1 = 1
-                invoke pft_dir_export_extern
+                invoke dir_export_extern
                 goto .pft_loop
             end
 
             // Instruction statement
             a0 = s_ctx
-            invoke pft_parse_insn
+            invoke parse_insn
             goto .pft_loop
 
         .pft_do_data:

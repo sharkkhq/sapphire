@@ -1206,11 +1206,12 @@ disasm_dp_imm:
                             goto .mw_raw
                         end
                     end
-                    if t0 == 1 then
+                    match t0
+                    when 1 then
                         t1 <<= 16
-                    elseif t0 == 2 then
+                    when 2 then
                         t1 <<= 32
-                    elseif t0 == 3 then
+                    when 3 then
                         t1 <<= 48
                     end
                     goto .mw_emit_mov
@@ -1227,11 +1228,12 @@ disasm_dp_imm:
                             goto .mw_raw
                         end
                     end
-                    if t0 == 1 then
+                    match t0
+                    when 1 then
                         t1 <<= 16
-                    elseif t0 == 2 then
+                    when 2 then
                         t1 <<= 32
-                    elseif t0 == 3 then
+                    when 3 then
                         t1 <<= 48
                     end
                     t1 = ~t1
@@ -1319,13 +1321,14 @@ disasm_dp_imm:
                         goto .bf_emit_sh
                     end
                     if t0 == 0 then
-                        if t1 == 7 then
+                        match t1
+                        when 7 then
                             addr.near @a0, t_s_sxtb_op
                             goto .bf_emit_extw
-                        elseif t1 == 15 then
+                        when 15 then
                             addr.near @a0, t_s_sxth_op
                             goto .bf_emit_extw
-                        elseif t1 == 31 then
+                        when 31 then
                             if sf ~= 0 then
                                 addr.near @a0, t_s_sxtw_op
                                 goto .bf_emit_extw
@@ -2144,22 +2147,23 @@ disasm_dp_reg:
                 aux = insn
                 aux >>= 10
                 aux &= 0x3f
-                if aux == 2 then
+                match aux
+                when 2 then
                     addr.near @a0, t_s_udiv_op
                     goto .dp2_go
-                elseif aux == 3 then
+                when 3 then
                     addr.near @a0, t_s_sdiv_op
                     goto .dp2_go
-                elseif aux == 8 then
+                when 8 then
                     addr.near @a0, t_s_lsl_op
                     goto .dp2_go
-                elseif aux == 9 then
+                when 9 then
                     addr.near @a0, t_s_lsr_op
                     goto .dp2_go
-                elseif aux == 10 then
+                when 10 then
                     addr.near @a0, t_s_asr_op
                     goto .dp2_go
-                elseif aux == 11 then
+                when 11 then
                     addr.near @a0, t_s_ror_op
                 .dp2_go:
                     invoke sys.out_cstr
@@ -2179,7 +2183,7 @@ disasm_dp_reg:
                     invoke out_reg
                     r0 = 1
                     goto .ret
-                elseif aux == 12 then
+                when 12 then
                     // pacga (opcode==12, sf==1)
                     if sf == 0 then
                         goto .unk
@@ -2297,20 +2301,21 @@ disasm_dp_reg:
                 aux = insn
                 aux >>= 10
                 aux &= 0x3f
-                if aux == 0 then
+                match aux
+                when 0 then
                     addr.near @a0, t_s_rbit_op
-                elseif aux == 1 then
+                when 1 then
                     addr.near @a0, t_s_rev16_op
-                elseif aux == 4 then
+                when 4 then
                     addr.near @a0, t_s_clz_op
-                elseif aux == 5 then
+                when 5 then
                     addr.near @a0, t_s_cls_op
-                elseif aux == 3 then
+                when 3 then
                     if sf == 0 then
                         goto .unk
                     end
                     addr.near @a0, t_s_rev_op
-                elseif aux == 2 then
+                when 2 then
                     if sf ~= 0 then
                         addr.near @a0, t_s_rev32_op
                     else
@@ -2904,7 +2909,8 @@ disasm_ldst:
                 t1 >>= 22
                 t1 &= 3                 // opc
                 r64 = 0
-                if aux == 0 then
+                match aux
+                when 0 then
                     if t1 == 0 then
                         addr.near @a0, t_s_strb_op
                     elseif t1 == 1 then
@@ -2915,7 +2921,7 @@ disasm_ldst:
                             r64 = 1
                         end
                     end
-                elseif aux == 1 then
+                when 1 then
                     if t1 == 0 then
                         addr.near @a0, t_s_strh_op
                     elseif t1 == 1 then
@@ -2926,12 +2932,13 @@ disasm_ldst:
                             r64 = 1
                         end
                     end
-                elseif aux == 2 then
-                    if t1 == 0 then
+                when 2 then
+                    match t1
+                    when 0 then
                         addr.near @a0, t_s_str_op
-                    elseif t1 == 1 then
+                    when 1 then
                         addr.near @a0, t_s_ldr_op
-                    elseif t1 == 2 then
+                    when 2 then
                         r64 = 1
                         addr.near @a0, t_s_ldrsw_op
                     else
@@ -2940,11 +2947,12 @@ disasm_ldst:
                 else
                     // aux == 3
                     r64 = 1
-                    if t1 == 0 then
+                    match t1
+                    when 0 then
                         addr.near @a0, t_s_str_op
-                    elseif t1 == 1 then
+                    when 1 then
                         addr.near @a0, t_s_ldr_op
-                    elseif t1 == 2 then
+                    when 2 then
                         // PRFM / PRFUM (size=3, opc=2)
                         t0 = insn
                         t0 &= 1 << 24
@@ -3064,11 +3072,12 @@ disasm_ldst:
                     t0 = insn
                     t0 >>= 10
                     t0 &= 0xfff
-                    if aux == 1 then
+                    match aux
+                    when 1 then
                         t0 <<= 1
-                    elseif aux == 2 then
+                    when 2 then
                         t0 <<= 2
-                    elseif aux == 3 then
+                    when 3 then
                         t0 <<= 3
                     end
                     if t0 ~= 0 then

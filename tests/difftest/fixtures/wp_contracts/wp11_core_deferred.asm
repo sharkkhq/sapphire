@@ -12,7 +12,7 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, x7, x8, flags
         stack_net 0
     end
-    contract pft_dir_inc_imp
+    contract dir_inc_imp
         inputs    abi.arg0, abi.arg1, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, x7, x8, flags
         stack_net 0
@@ -35,7 +35,7 @@ elseif_arch x86
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
-    contract pft_dir_inc_imp
+    contract dir_inc_imp
         inputs    abi.arg0, abi.arg1, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0

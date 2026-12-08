@@ -5,77 +5,152 @@
 // ============================================================================
 
 // PrintContractLineArgs (56 bytes, module-private)
-PCLA_CTX    = 0
-PCLA_STATUS = 8
-PCLA_MOD    = 16
-PCLA_SYM    = 24
-PCLA_FILE   = 32
-PCLA_LINE   = 40
-PCLA_DETAIL = 48
-PCLA_SIZE   = 56
+struct PrintContractLineArgs
+    ctx:    u64
+    status: u64
+    mod:    u64
+    sym:    u64
+    file:   u64
+    line:   u64
+    detail: u64
+end
+assert PrintContractLineArgs.SIZE == 56
+PCLA_CTX    = PrintContractLineArgs.ctx
+PCLA_STATUS = PrintContractLineArgs.status
+PCLA_MOD    = PrintContractLineArgs.mod
+PCLA_SYM    = PrintContractLineArgs.sym
+PCLA_FILE   = PrintContractLineArgs.file
+PCLA_LINE   = PrintContractLineArgs.line
+PCLA_DETAIL = PrintContractLineArgs.detail
+PCLA_SIZE   = PrintContractLineArgs.SIZE
 
 // PushFindingArgs (72 bytes, module-private adapter for advise.push_finding)
-PFA_CTX  = 0
-PFA_RULE = 8
-PFA_FILE = 16
-PFA_LINE = 24
-PFA_MSG  = 32
-PFA_ACT  = 40
-PFA_CAN  = 48
-PFA_EVS  = 56
-PFA_CS   = 64
-PFA_SIZE = 72
+struct PushFindingArgs
+    ctx:  u64
+    rule: u64
+    file: u64
+    line: u64
+    msg:  u64
+    act:  u64
+    can:  u64
+    evs:  u64
+    cs:   u64
+end
+assert PushFindingArgs.SIZE == 72
+PFA_CTX  = PushFindingArgs.ctx
+PFA_RULE = PushFindingArgs.rule
+PFA_FILE = PushFindingArgs.file
+PFA_LINE = PushFindingArgs.line
+PFA_MSG  = PushFindingArgs.msg
+PFA_ACT  = PushFindingArgs.act
+PFA_CAN  = PushFindingArgs.can
+PFA_EVS  = PushFindingArgs.evs
+PFA_CS   = PushFindingArgs.cs
+PFA_SIZE = PushFindingArgs.SIZE
 
 // ContractCheckCtx (1248 bytes, stack-allocated in check_contracts)
-CCC_CTX          = 0            // AdviseCtx*
-CCC_CONTRACTS    = 8            // ST_CONTRACTS
-CCC_CONTRACT_LEN = 16           // ST_CONTRACT_LEN
-CCC_STMT_LEN     = 24           // ST_STMT_LEN
-CCC_ARCH         = 32           // ST_ARCH
-CCC_SYM2STMT     = 40           // AC_SYM2STMT
-CCC_CI           = 48           // contract index
-CCC_CD           = 56           // ContractDecl*
-CCC_SYM_IDX      = 64           // resolved sym_idx
-CCC_ENTRY_IDX    = 72           // entry_idx
-CCC_STATES       = 80           // ContractState* array
-CCC_WL           = 88           // worklist array
-CCC_WL_HEAD      = 96
-CCC_WL_TAIL      = 104
-CCC_WL_CAP       = 112
-CCC_ACT_REGS     = 120          // actual_regs
-CCC_ACT_VECS     = 128          // actual_vecs
-CCC_ACT_FLAGS    = 136          // actual_flags
-CCC_PEAK_STACK   = 144          // peak_stack
-CCC_SAW_RET      = 152          // saw_ret
-CCC_NET_MISMATCH = 160          // net_mismatch
-CCC_ACT_NET      = 168          // actual_net
-CCC_ANY_UNPROV   = 176          // any_unproven
-CCC_UNPROV_RSN   = 184          // unproven_reason (cstr)
-CCC_RET_IN_NR    = 192          // ret_in_noreturn
-CCC_STEPS        = 200          // steps
-CCC_FALLS_THRU   = 208          // falls_through
-CCC_BR_TGT       = 216          // branch_target_idx
-CCC_EXP_NET      = 224          // expected_net
-CCC_CUR_IDX      = 232          // cur_stmt_idx
-CCC_UNPROV_STMT  = 240          // unproven_stmt
-CCC_VAL_ERR      = 248          // 0=none, 1=read_unspec, 2=call_input, 3=output_missing, 4=cb_viol
-CCC_ST           = 256          // current Stmt*
-CCC_INS          = 264          // current Insn*
-CCC_MNEM         = 272          // current mnem cstr
-CCC_NOPS         = 280          // current nops
-CCC_OPS          = 288          // current ops ptr
-CCC_PRIOR_MREGS  = 296          // prior modified GP mask
-CCC_PRIOR_MVECS  = 304          // prior modified vec mask
-CCC_TAIL_CALLEE  = 312          // callee ContractDecl* for tail call
-CCC_CUR          = 320          // cur ContractState (advise.CS_SIZE = 864 B)
-CCC_CT_HT          = 1184       // open-addressed (mod_idx, name) hash table (u64* of 1 + ci)
-CCC_CT_HT_MASK     = 1192       // hash table mask (cap - 1)
-CCC_CLOB_STATES    = 1200       // ClobOrigin* array (512 B per stmt: 32 * {st, callee})
-CCC_CUR_CLOB       = 1208       // current ClobOrigin* (512 B, heap-allocated once)
-CCC_READ_VIOL_IDX  = 1216       // first violating read stmt_idx
-CCC_READ_VIOL_ST   = 1224       // first violating read Stmt* (0 = none)
-CCC_READ_VIOL_MASK = 1232       // violating GPR bitmask (0 = none)
-CCC_SIZE           = 1248
+assert advise.CS_SIZE == 864
+struct ContractCheckCtx
+    ctx:            u64         // AdviseCtx*
+    contracts:      u64         // ST_CONTRACTS
+    contract_len:   u64         // ST_CONTRACT_LEN
+    stmt_len:       u64         // ST_STMT_LEN
+    arch:           u64         // ST_ARCH
+    sym2stmt:       u64         // AC_SYM2STMT
+    ci:             u64         // contract index
+    cd:             u64         // ContractDecl*
+    sym_idx:        u64         // resolved sym_idx
+    entry_idx:      u64         // entry_idx
+    states:         u64         // ContractState* array
+    wl:             u64         // worklist array
+    wl_head:        u64
+    wl_tail:        u64
+    wl_cap:         u64
+    act_regs:       u64         // actual_regs
+    act_vecs:       u64         // actual_vecs
+    act_flags:      u64         // actual_flags
+    peak_stack:     u64         // peak_stack
+    saw_ret:        u64         // saw_ret
+    net_mismatch:   u64         // net_mismatch
+    act_net:        u64         // actual_net
+    any_unprov:     u64         // any_unproven
+    unprov_rsn:     u64         // unproven_reason (cstr)
+    ret_in_nr:      u64         // ret_in_noreturn
+    steps:          u64         // steps
+    falls_thru:     u64         // falls_through
+    br_tgt:         u64         // branch_target_idx
+    exp_net:        u64         // expected_net
+    cur_idx:        u64         // cur_stmt_idx
+    unprov_stmt:    u64         // unproven_stmt
+    val_err:        u64         // 0=none, 1=read_unspec, 2=call_input, 3=output_missing, 4=cb_viol
+    st:             u64         // current Stmt*
+    ins:            u64         // current Insn*
+    mnem:           u64         // current mnem cstr
+    nops:           u64         // current nops
+    ops:            u64         // current ops ptr
+    prior_mregs:    u64         // prior modified GP mask
+    prior_mvecs:    u64         // prior modified vec mask
+    tail_callee:    u64         // callee ContractDecl* for tail call
+    cur:            u8[864]     // cur ContractState (advise.CS_SIZE = 864 B)
+    ct_ht:          u64         // open-addressed (mod_idx, name) hash table (u64* of 1 + ci)
+    ct_ht_mask:     u64         // hash table mask (cap - 1)
+    clob_states:    u64         // ClobOrigin* array (512 B per stmt: 32 * {st, callee})
+    cur_clob:       u64         // current ClobOrigin* (512 B, heap-allocated once)
+    read_viol_idx:  u64         // first violating read stmt_idx
+    read_viol_st:   u64         // first violating read Stmt* (0 = none)
+    read_viol_mask: u64         // violating GPR bitmask (0 = none)
+    _pad:           u64         // 16-byte stack frame alignment padding
+end
+assert ContractCheckCtx.SIZE == 1248
+CCC_CTX            = ContractCheckCtx.ctx
+CCC_CONTRACTS      = ContractCheckCtx.contracts
+CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
+CCC_STMT_LEN       = ContractCheckCtx.stmt_len
+CCC_ARCH           = ContractCheckCtx.arch
+CCC_SYM2STMT       = ContractCheckCtx.sym2stmt
+CCC_CI             = ContractCheckCtx.ci
+CCC_CD             = ContractCheckCtx.cd
+CCC_SYM_IDX        = ContractCheckCtx.sym_idx
+CCC_ENTRY_IDX      = ContractCheckCtx.entry_idx
+CCC_STATES         = ContractCheckCtx.states
+CCC_WL             = ContractCheckCtx.wl
+CCC_WL_HEAD        = ContractCheckCtx.wl_head
+CCC_WL_TAIL        = ContractCheckCtx.wl_tail
+CCC_WL_CAP         = ContractCheckCtx.wl_cap
+CCC_ACT_REGS       = ContractCheckCtx.act_regs
+CCC_ACT_VECS       = ContractCheckCtx.act_vecs
+CCC_ACT_FLAGS      = ContractCheckCtx.act_flags
+CCC_PEAK_STACK     = ContractCheckCtx.peak_stack
+CCC_SAW_RET        = ContractCheckCtx.saw_ret
+CCC_NET_MISMATCH   = ContractCheckCtx.net_mismatch
+CCC_ACT_NET        = ContractCheckCtx.act_net
+CCC_ANY_UNPROV     = ContractCheckCtx.any_unprov
+CCC_UNPROV_RSN     = ContractCheckCtx.unprov_rsn
+CCC_RET_IN_NR      = ContractCheckCtx.ret_in_nr
+CCC_STEPS          = ContractCheckCtx.steps
+CCC_FALLS_THRU     = ContractCheckCtx.falls_thru
+CCC_BR_TGT         = ContractCheckCtx.br_tgt
+CCC_EXP_NET        = ContractCheckCtx.exp_net
+CCC_CUR_IDX        = ContractCheckCtx.cur_idx
+CCC_UNPROV_STMT    = ContractCheckCtx.unprov_stmt
+CCC_VAL_ERR        = ContractCheckCtx.val_err
+CCC_ST             = ContractCheckCtx.st
+CCC_INS            = ContractCheckCtx.ins
+CCC_MNEM           = ContractCheckCtx.mnem
+CCC_NOPS           = ContractCheckCtx.nops
+CCC_OPS            = ContractCheckCtx.ops
+CCC_PRIOR_MREGS    = ContractCheckCtx.prior_mregs
+CCC_PRIOR_MVECS    = ContractCheckCtx.prior_mvecs
+CCC_TAIL_CALLEE    = ContractCheckCtx.tail_callee
+CCC_CUR            = ContractCheckCtx.cur
+CCC_CT_HT          = ContractCheckCtx.ct_ht
+CCC_CT_HT_MASK     = ContractCheckCtx.ct_ht_mask
+CCC_CLOB_STATES    = ContractCheckCtx.clob_states
+CCC_CUR_CLOB       = ContractCheckCtx.cur_clob
+CCC_READ_VIOL_IDX  = ContractCheckCtx.read_viol_idx
+CCC_READ_VIOL_ST   = ContractCheckCtx.read_viol_st
+CCC_READ_VIOL_MASK = ContractCheckCtx.read_viol_mask
+CCC_SIZE           = ContractCheckCtx.SIZE
 
 // Step helper return codes
 CC_ACT_PROP = 0                 // propagate cur state
@@ -841,14 +916,8 @@ try_apply_stack_reset:
                         if a5 ~= 0 then
                             txt += 18
                             t0 = mem8[txt]
-                            if t0 == 0 then
-                                goto .tsr_match
-                            elseif t0 == 13 then
-                                goto .tsr_match
-                            elseif t0 == ' ' then
-                                goto .tsr_match
-                            elseif t0 == 9 then
-                                goto .tsr_match
+                            match t0
+                            when 0, 13, ' ', 9 goto .tsr_match
                             end
                         end
                     end
@@ -1205,7 +1274,8 @@ find_cb_field_for_expr:
                 cur = mem64[stk_base + top * 8]
                 if cur ~= 0 then
                     t0 = mem64[cur + kyogre.EX_KIND]
-                    if t0 == kyogre.EXPR_QUAL then
+                    match t0
+                    when kyogre.EXPR_QUAL then
                         a0 = mem64[stmt + kyogre.SN_MOD]
                         a1 = mem64[cur + kyogre.EX_A]
                         invoke core.find_mod_in_scope
@@ -1224,14 +1294,14 @@ find_cb_field_for_expr:
                         if r0 ~= 0 then
                             goto .fcfe_done
                         end
-                    elseif t0 == kyogre.EXPR_SYM then
+                    when kyogre.EXPR_SYM then
                         a0 = mem64[stmt + kyogre.SN_MOD]
                         a1 = mem64[cur + kyogre.EX_B]
                         invoke lookup_cb_field
                         if r0 ~= 0 then
                             goto .fcfe_done
                         end
-                    elseif t0 == kyogre.EXPR_BINARY then
+                    when kyogre.EXPR_BINARY then
                         t1 = mem64[cur + kyogre.EX_OP]
                         if t1 == '+' then
                             // Push EX_B first so EX_A is popped and visited first
@@ -3263,14 +3333,15 @@ cc_step_a64_mem:
                 if t0 == a64_enc.AOP_REG then
                     t0 = mem64[ops + a64_enc.AO_A]
                     t1 = mem64[ops + a64_enc.AO_B]
-                    if t0 == a64_enc.RCLS_X then
+                    match t0
+                    when a64_enc.RCLS_X then
                         if t1 <s 31 then
                             mem64[stack + frame.r0v] = t1
                         end
-                    elseif t0 == a64_enc.RCLS_D then
+                    when a64_enc.RCLS_D then
                         t1 += 100
                         mem64[stack + frame.r0v] = t1
-                    elseif t0 == a64_enc.RCLS_Q then
+                    when a64_enc.RCLS_Q then
                         t1 += 100
                         mem64[stack + frame.r0v] = t1
                         t0 = 16
@@ -3283,14 +3354,15 @@ cc_step_a64_mem:
                 if t0 == a64_enc.AOP_REG then
                     t0 = mem64[reg_k + a64_enc.AO_A]
                     t1 = mem64[reg_k + a64_enc.AO_B]
-                    if t0 == a64_enc.RCLS_X then
+                    match t0
+                    when a64_enc.RCLS_X then
                         if t1 <s 31 then
                             mem64[stack + frame.r1v] = t1
                         end
-                    elseif t0 == a64_enc.RCLS_D then
+                    when a64_enc.RCLS_D then
                         t1 += 100
                         mem64[stack + frame.r1v] = t1
-                    elseif t0 == a64_enc.RCLS_Q then
+                    when a64_enc.RCLS_Q then
                         t1 += 100
                         mem64[stack + frame.r1v] = t1
                         t0 = 16
@@ -3392,7 +3464,8 @@ cc_step_a64_mem:
                         t1 = mem64[stack + frame.s0_off]
                         t1 -= a1
                         mem64[stack + frame.s1_off] = t1
-                        if t0 == a64_enc.RCLS_X then
+                        match t0
+                        when a64_enc.RCLS_X then
                             if cnt <s 31 then
                                 a0 = ccc
                                 a0 += CCC_CUR
@@ -3404,7 +3477,7 @@ cc_step_a64_mem:
                                     goto .cam_ldp_w
                                 end
                             end
-                        elseif t0 == a64_enc.RCLS_W then
+                        when a64_enc.RCLS_W then
                         .cam_ldp_w:
                             if cnt <s 31 then
                                 t0 = 1
@@ -3422,10 +3495,7 @@ cc_step_a64_mem:
                                 a2 = 0
                                 invoke cstate_define
                             end
-                        elseif t0 == a64_enc.RCLS_D then
-                            goto .cam_ldp_dq
-                        elseif t0 == a64_enc.RCLS_Q then
-                        .cam_ldp_dq:
+                        when a64_enc.RCLS_D, a64_enc.RCLS_Q then
                             a0 = ccc
                             a0 += CCC_CUR
                             a1 = mem64[stack + frame.s1_off]
@@ -3449,7 +3519,7 @@ cc_step_a64_mem:
                                 a2 = t0
                                 invoke cstate_define
                             end
-                        elseif t0 == a64_enc.RCLS_S then
+                        when a64_enc.RCLS_S then
                             t0 = 1
                             if_arch aarch64
                                 lsl @t0, @t0, @cnt
@@ -3540,7 +3610,8 @@ cc_step_a64_mem:
                         if t0 == a64_enc.AOP_REG then
                             t0 = mem64[ops + a64_enc.AO_A]
                             t1 = mem64[ops + a64_enc.AO_B]
-                            if t0 == a64_enc.RCLS_X then
+                            match t0
+                            when a64_enc.RCLS_X then
                                 if t1 <s 31 then
                                     a0 = ccc
                                     a0 += CCC_CUR
@@ -3549,7 +3620,7 @@ cc_step_a64_mem:
                                     invoke cstate_save_slot
                                     goto .cam_str_post
                                 end
-                            elseif t0 == a64_enc.RCLS_D then
+                            when a64_enc.RCLS_D then
                                 a0 = ccc
                                 a0 += CCC_CUR
                                 a1 = mem64[stack + frame.s0_off]
@@ -3557,7 +3628,7 @@ cc_step_a64_mem:
                                 a2 += 100
                                 invoke cstate_save_slot
                                 goto .cam_str_post
-                            elseif t0 == a64_enc.RCLS_Q then
+                            when a64_enc.RCLS_Q then
                                 a0 = ccc
                                 a0 += CCC_CUR
                                 a1 = mem64[stack + frame.s0_off]
@@ -3696,17 +3767,16 @@ cc_step_a64_mem:
                     t0 = mem64[ops + a64_enc.AO_A]
                     t1 = mem64[ops + a64_enc.AO_B]
                     mem64[stack + frame.rcls] = t0
-                    if t0 == a64_enc.RCLS_X then
+                    match t0
+                    when a64_enc.RCLS_X, a64_enc.RCLS_W then
                         if t1 <s 31 then
                             mem64[stack + frame.r0v] = t1
                         end
-                    elseif t0 == a64_enc.RCLS_W then
-                        if t1 <s 31 then
-                            mem64[stack + frame.r0v] = t1
-                        end
-                    elseif t0 >=s a64_enc.RCLS_B then
-                        if t0 <=s a64_enc.RCLS_Q then
-                            mem64[stack + frame.r1v] = t1
+                    else
+                        if t0 >=s a64_enc.RCLS_B then
+                            if t0 <=s a64_enc.RCLS_Q then
+                                mem64[stack + frame.r1v] = t1
+                            end
                         end
                     end
                 end
@@ -6337,7 +6407,8 @@ cc_eval_and_report:
                     invoke advise.sb_cstr
                 end
                 t0 = mem64[ccc + CCC_VAL_ERR]
-                if t0 == 1 then
+                match t0
+                when 1 then
                     addr.near @a0, d_s_ct_read_unspec
                     invoke advise.sb_cstr
                     t0 = mem64[ccc + CCC_READ_VIOL_MASK]
@@ -6413,10 +6484,10 @@ cc_eval_and_report:
                             end
                         end
                     end
-                elseif t0 == 2 then
+                when 2 then
                     addr.near @a0, d_s_ct_call_input
                     invoke advise.sb_cstr
-                elseif t0 == 3 then
+                when 3 then
                     addr.near @a0, d_s_ct_output_missing
                     invoke advise.sb_cstr
                 else
@@ -7150,12 +7221,13 @@ check_contracts:
                 end
 
                 // Dispatch step action
-                if r0 == CC_ACT_RET then
+                match r0
+                when CC_ACT_RET then
                     a0 = ccc
                     invoke cc_do_ret
                     a0 = ccc
                     invoke cc_propagate
-                elseif r0 == CC_ACT_TAIL then
+                when CC_ACT_TAIL then
                     a0 = ccc
                     a1 = mem64[ccc + CCC_TAIL_CALLEE]
                     a2 = 4
@@ -7169,10 +7241,10 @@ check_contracts:
                     end
                     a0 = ccc
                     invoke cc_propagate
-                elseif r0 == CC_ACT_JT then
+                when CC_ACT_JT then
                     a0 = ccc
                     invoke cc_try_jumptable
-                elseif r0 == CC_ACT_PROP then
+                when CC_ACT_PROP then
                     a0 = ccc
                     invoke cc_propagate
                 end

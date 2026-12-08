@@ -34,7 +34,7 @@ w_sh_ptr:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0, base @ abi.t0
         frame save abi.lr, align 16
-            invoke shdr.sh_ptr
+            invoke shdr.ptr
             base = mem64[state + kyogre.ST_SHADERS]
             r0 -= base
         end
@@ -86,7 +86,7 @@ w_sh_skip_line:
             end
             a1 = r1
             addr_stack @a2, frame.pos
-            invoke shdr.sh_skip_line
+            invoke shdr.skip_line
             r0 = mem64[stack + frame.pos]
         end
         ret
@@ -134,7 +134,7 @@ w_sh_expr_uses_binding:
                 a1 = 0
                 a2 = 0
             end
-            invoke shdr.sh_expr_uses_binding
+            invoke shdr.expr_uses_binding
         end
         ret
     end
@@ -183,7 +183,7 @@ w_sh_eval_const:
                 mem64[stack + frame.seca + shdr.SECA_ALIAS_LEN] = t0
             end
             addr_stack @a0, frame.seca
-            invoke shdr.sh_eval_const
+            invoke shdr.eval_const
             mem64[outp + 0] = r0
             mem64[outp + 8] = a1
             mem64[outp + 16] = a2
@@ -232,7 +232,7 @@ w_sh_push_op:
                 a4 = 2
                 a5 = imm
                 a5 += t0
-                invoke shdr.sh_push_op
+                invoke shdr.push_op
                 t0 = mem64[stack + frame.i]
                 t0 += 1
                 mem64[stack + frame.i] = t0
@@ -282,7 +282,7 @@ w_sh_push_alias:
                 addr.near @a1, s_al_px
                 a2 = kind
                 a3 = idx
-                invoke shdr.sh_push_alias
+                invoke shdr.push_alias
                 idx += 1
             end
             t0 = mem64[stack + frame.sab + shdr.SAB_LEN]
@@ -346,7 +346,7 @@ w_parse_decl:
             mem64[outp + 8] = t1
             if t1 >s 0 then
                 a0 = 0
-                invoke shdr.sh_ptr
+                invoke shdr.ptr
                 sd = r0
                 t0 = mem64[sd + shdr.SD_LOCAL_X]
                 mem64[outp + 16] = t0
@@ -443,7 +443,7 @@ w_lower_target:
             end
 
             a0 = 0
-            invoke shdr.sh_ptr
+            invoke shdr.ptr
             if_abi sysv_x64
                 mov @a0, @r0
             elseif_abi aapcs64

@@ -210,7 +210,7 @@ IR3_CF_IF_ELSE    = 2
 IR3_CF_WHILE_HDR  = 3
 IR3_CF_WHILE_COND = 4
 
-// ShEvalConstArgs (64 bytes, caller-owned parameter record for sh_eval_const)
+// ShEvalConstArgs (64 bytes, caller-owned parameter record for eval_const)
 SECA_TOKS      = 0
 SECA_NTOKS     = 8
 SECA_POS_PTR   = 16
@@ -221,7 +221,7 @@ SECA_ALIASES   = 48
 SECA_ALIAS_LEN = 56
 SECA_SIZE      = 64
 
-// ShOpBuf (40 bytes, embedded in parse_decl frame for sh_push_op)
+// ShOpBuf (40 bytes, embedded in parse_decl frame for push_op)
 SOB_OPS      = 0
 SOB_LEN      = 8
 SOB_CAP      = 16
@@ -229,7 +229,7 @@ SOB_LINES    = 24
 SOB_CUR_LINE = 32
 SOB_SIZE     = 40
 
-// ShAliasBuf (24 bytes, embedded in parse_decl frame for sh_push_alias)
+// ShAliasBuf (24 bytes, embedded in parse_decl frame for push_alias)
 SAB_BUF  = 0
 SAB_LEN  = 8
 SAB_CAP  = 16
@@ -251,7 +251,7 @@ EAA_CUR_REGION = 88
 EAA_SIZE       = 96
 
 // ---- Contracts for all 15 portable routines (15/15 proven on both ABIs) ----
-contract sh_eval_const
+contract eval_const
     inputs    abi.arg0, state
     outputs   abi.ret0, abi.arg1, abi.arg2
     clobbers  abi.volatile_gp, flags
@@ -268,7 +268,7 @@ contract emit_as
     stack_net 0
 end
 
-contract sh_ptr
+contract ptr
     inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.ret0, flags
@@ -324,21 +324,21 @@ contract at_eol
     stack_net 0
 end
 
-contract sh_skip_line
+contract skip_line
     inputs    abi.arg0, abi.arg1, abi.arg2
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, flags
     stack_max 64
     stack_net 0
 end
 
-contract sh_expr_uses_binding
+contract expr_uses_binding
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
     stack_net 0
 end
 
-contract sh_push_op
+contract push_op
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
     outputs   abi.ret0
     clobbers  abi.volatile_gp, flags
@@ -346,7 +346,7 @@ contract sh_push_op
     stack_net 0
 end
 
-contract sh_push_alias
+contract push_alias
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
     clobbers  abi.volatile_gp, flags
     stack_max 192
@@ -362,8 +362,8 @@ contract lower_target
 end
 
 align 4
-// sh_ptr(abi.arg0=idx) -> abi.ret0=ShaderDecl*
-sh_ptr:
+// ptr(abi.arg0=idx) -> abi.ret0=ShaderDecl*
+ptr:
     do
         let idx @ abi.arg0, base @ abi.arg1, res @ abi.ret0
         base = mem64[state + kyogre.ST_SHADERS]
@@ -385,7 +385,7 @@ find_decl:
             idx = 0
             while idx <s slen do
                 a0 = idx
-                invoke sh_ptr
+                invoke ptr
                 tmp = mem64[r0 + SD_MOD]
                 if tmp == mod_idx then
                     a0 = mem64[r0 + SD_NAME]
@@ -587,8 +587,8 @@ at_eol:
         ret
     end
 
-// sh_skip_line(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos_ptr)
-sh_skip_line:
+// skip_line(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos_ptr)
+skip_line:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tk @ abi.t0
         let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2
@@ -619,8 +619,8 @@ sh_skip_line:
         ret
     end
 
-// sh_expr_uses_binding(abi.arg0=expr, abi.arg1=aliases_buf, abi.arg2=alias_len) -> abi.ret0=1/0
-sh_expr_uses_binding:
+// expr_uses_binding(abi.arg0=expr, abi.arg1=aliases_buf, abi.arg2=alias_len) -> abi.ret0=1/0
+expr_uses_binding:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, tmp @ abi.t0
@@ -665,14 +665,14 @@ sh_expr_uses_binding:
                 a0 = mem64[ex + kyogre.EX_A]
                 a1 = abuf
                 a2 = alen
-                invoke sh_expr_uses_binding
+                invoke expr_uses_binding
                 goto .seb_ret
             end
             if tmp == kyogre.EXPR_BINARY then
                 a0 = mem64[ex + kyogre.EX_A]
                 a1 = abuf
                 a2 = alen
-                invoke sh_expr_uses_binding
+                invoke expr_uses_binding
                 if r0 ~= 0 then
                     r0 = 1
                     goto .seb_ret
@@ -680,7 +680,7 @@ sh_expr_uses_binding:
                 a0 = mem64[ex + kyogre.EX_B]
                 a1 = abuf
                 a2 = alen
-                invoke sh_expr_uses_binding
+                invoke expr_uses_binding
                 goto .seb_ret
             end
             r0 = 0
@@ -689,8 +689,8 @@ sh_expr_uses_binding:
         ret
     end
 
-// sh_eval_const(abi.arg0=ShEvalConstArgs*) -> (abi.ret0=lo, abi.arg1=hi, abi.arg2=ok)
-sh_eval_const:
+// eval_const(abi.arg0=ShEvalConstArgs*) -> (abi.ret0=lo, abi.arg1=hi, abi.arg2=ok)
+eval_const:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0
@@ -710,7 +710,7 @@ sh_eval_const:
             a0 = ex
             a1 = mem64[seca + SECA_ALIASES]
             a2 = mem64[seca + SECA_ALIAS_LEN]
-            invoke sh_expr_uses_binding
+            invoke expr_uses_binding
             if r0 ~= 0 then
                 goto .sec_fail
             end
@@ -728,8 +728,8 @@ sh_eval_const:
         ret
     end
 
-// sh_push_op(abi.arg0=ShOpBuf*, abi.arg1=op, abi.arg2=dst, abi.arg3=src0, abi.arg4=src1, abi.arg5=imm32) -> abi.ret0=1
-sh_push_op:
+// push_op(abi.arg0=ShOpBuf*, abi.arg1=op, abi.arg2=dst, abi.arg3=src0, abi.arg4=src1, abi.arg5=imm32) -> abi.ret0=1
+push_op:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
@@ -798,8 +798,8 @@ sh_push_op:
         ret
     end
 
-// sh_push_alias(abi.arg0=ShAliasBuf*, abi.arg1=name, abi.arg2=kind, abi.arg3=index)
-sh_push_alias:
+// push_alias(abi.arg0=ShAliasBuf*, abi.arg1=name, abi.arg2=kind, abi.arg3=index)
+push_alias:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
@@ -1020,7 +1020,7 @@ parse_decl:
             sv3 = 0                  // d = 0..2
         .pd_dim_lp:
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_hdr_err
             end
@@ -1129,7 +1129,7 @@ parse_decl:
                 a1 += 1
                 mem64[pos_p] = a1
                 addr_stack @a0, frame.seca
-                invoke sh_eval_const
+                invoke eval_const
                 if a2 == 0 then
                     goto .pd_hdr_err
                 end
@@ -1159,7 +1159,7 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
 
             // Allocate ops_buf, parallel op_lines_buf, and aliases_buf
             a0 = SH_OPS_INIT * 8
@@ -1197,7 +1197,7 @@ parse_decl:
                 a2 = 0
                 a3 = 0
                 a4 = 0
-                invoke sh_push_op
+                invoke push_op
             end
 
             // ---- Body statement loop ----
@@ -1244,7 +1244,7 @@ parse_decl:
                     a0 = toks
                     a1 = ntoks
                     a2 = pos_p
-                    invoke sh_skip_line
+                    invoke skip_line
                     t0 = mem64[stack + frame.cf_depth]
                     if t0 == 0 then
                         t0 = 1
@@ -1265,7 +1265,7 @@ parse_decl:
                     a3 = 0
                     a4 = 0
                     a5 = 0
-                    invoke sh_push_op
+                    invoke push_op
                     goto .pd_body
                 end
             end
@@ -1284,7 +1284,7 @@ parse_decl:
                     a0 = toks
                     a1 = ntoks
                     a2 = pos_p
-                    invoke sh_skip_line
+                    invoke skip_line
                     t0 = mem64[stack + frame.cf_depth]
                     if t0 == 0 then
                         goto .pd_line_err_noskip
@@ -1303,7 +1303,7 @@ parse_decl:
                     a3 = 0
                     a4 = 0
                     a5 = 0
-                    invoke sh_push_op
+                    invoke push_op
                     goto .pd_body
                 end
             end
@@ -1484,7 +1484,7 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_CMP
                 a2 = mem64[stack + frame.tmp0]
@@ -1492,7 +1492,7 @@ parse_decl:
                 a3 = mem64[stack + frame.tmp2]
                 a4 = mem64[stack + frame.tmp3]
                 a5 = mem64[stack + frame.tmp1]
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
             // Expect 'then' (if) or 'do' (while) + EOL
@@ -1529,7 +1529,7 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             // Push CF frame and emit IR ops
             t0 = mem64[stack + frame.cf_depth]
             addr_stack @t1, frame.cf_stack
@@ -1545,7 +1545,7 @@ parse_decl:
                 a3 = mem64[stack + frame.tmp2]
                 a4 = mem64[stack + frame.tmp3]
                 a5 = mem64[stack + frame.tmp1]
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
             a3 = 3
@@ -1558,14 +1558,14 @@ parse_decl:
             a3 = 0
             a4 = 0
             a5 = 0
-            invoke sh_push_op
+            invoke push_op
             addr_stack @a0, frame.sob
             a1 = SH_OP_WHILE_COND
             a2 = 0
             a3 = mem64[stack + frame.tmp2]
             a4 = mem64[stack + frame.tmp3]
             a5 = mem64[stack + frame.tmp1]
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
         .pd_not_cf:
 
@@ -1591,14 +1591,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_END
                 a2 = 0
                 a3 = 0
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -1624,14 +1624,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_VS_EXPORT_PRIM_ID
                 a2 = 0
                 a3 = 0
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -1652,7 +1652,7 @@ parse_decl:
                 t0 = mem64[stack + frame.sab + SAB_LEN]
                 mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
                 addr_stack @a0, frame.seca
-                invoke sh_eval_const
+                invoke eval_const
                 if a2 == 0 then
                     goto .pd_line_err
                 end
@@ -1739,14 +1739,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_FS_OUT
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp1]
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -1802,7 +1802,7 @@ parse_decl:
                 t0 = mem64[stack + frame.sab + SAB_LEN]
                 mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
                 addr_stack @a0, frame.seca
-                invoke sh_eval_const
+                invoke eval_const
                 if a2 == 0 then
                     goto .pd_line_err
                 end
@@ -1823,12 +1823,12 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sab
                 a1 = sv4
                 a2 = SH_ALIAS_BUF
                 a3 = mem64[stack + frame.tmp0]
-                invoke sh_push_alias
+                invoke push_alias
                 t0 = mem64[stack + frame.tmp0]
                 t0 += 1
                 t1 = mem64[stack + frame.num_bufs]
@@ -1890,7 +1890,7 @@ parse_decl:
                 t0 = mem64[stack + frame.sab + SAB_LEN]
                 mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
                 addr_stack @a0, frame.seca
-                invoke sh_eval_const
+                invoke eval_const
                 if a2 == 0 then
                     goto .pd_line_err
                 end
@@ -1911,12 +1911,12 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sab
                 a1 = sv4
                 a2 = SH_ALIAS_UNIF
                 a3 = mem64[stack + frame.tmp0]
-                invoke sh_push_alias
+                invoke push_alias
                 goto .pd_body
             end
 
@@ -1972,7 +1972,7 @@ parse_decl:
                 t0 = mem64[stack + frame.sab + SAB_LEN]
                 mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
                 addr_stack @a0, frame.seca
-                invoke sh_eval_const
+                invoke eval_const
                 if a2 == 0 then
                     goto .pd_line_err
                 end
@@ -1993,12 +1993,12 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sab
                 a1 = sv4
                 a2 = SH_ALIAS_TEX
                 a3 = mem64[stack + frame.tmp0]
-                invoke sh_push_alias
+                invoke push_alias
                 goto .pd_body
             end
 
@@ -2072,7 +2072,7 @@ parse_decl:
                 addr_stack @a0, frame.sab
                 a1 = sv4
                 a2 = SH_ALIAS_VREG
-                invoke sh_push_alias
+                invoke push_alias
                 a1 = mem64[pos_p]
                 if a1 >=s ntoks then
                     goto .pd_let_done
@@ -2098,7 +2098,7 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 goto .pd_body
             end
 
@@ -2217,14 +2217,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_STORE_U32
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp1]
                 a4 = sv4
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2326,14 +2326,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_STORE_SHARED_U32
                 a2 = 0
                 a3 = mem64[stack + frame.tmp1]
                 a4 = sv4
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2359,14 +2359,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_BARRIER
                 a2 = 0
                 a3 = 0
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2495,14 +2495,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_LOAD_U32
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp1]
                 a4 = sv4
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2572,14 +2572,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_LOAD_SHARED_U32
                 a2 = mem64[stack + frame.tmp0]
                 a3 = sv4
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2698,14 +2698,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_ATOMIC_ADD_U32
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp2]
                 a4 = sv4
                 a5 = mem64[stack + frame.tmp1]
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2824,14 +2824,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_ATOMIC_ADD_F32
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp2]
                 a4 = sv4
                 a5 = mem64[stack + frame.tmp1]
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -2982,7 +2982,7 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 a5 = mem64[stack + frame.tmp1]
                 a5 <<= 8
                 a5 |= sv4                            // imm32 = desired_v | (bid << 8)
@@ -2991,7 +2991,7 @@ parse_decl:
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp2]
                 a4 = mem64[stack + frame.tmp3]
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -3048,7 +3048,7 @@ parse_decl:
             t0 = mem64[stack + frame.sab + SAB_LEN]
             mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_line_err
             end
@@ -3082,14 +3082,14 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = SH_OP_BARY_F
             a2 = mem64[stack + frame.tmp0]
             a3 = mem64[stack + frame.tmp1]
             a4 = 0
             a5 = sv4
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
         .pd_not_bary:
@@ -3194,7 +3194,7 @@ parse_decl:
             t0 = mem64[stack + frame.sab + SAB_LEN]
             mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_line_err
             end
@@ -3344,7 +3344,7 @@ parse_decl:
             t0 = mem64[stack + frame.sab + SAB_LEN]
             mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_line_err
             end
@@ -3482,7 +3482,7 @@ parse_decl:
             t0 = mem64[stack + frame.sab + SAB_LEN]
             mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_line_err
             end
@@ -3512,14 +3512,14 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = mem64[stack + frame.tmp1]
             a2 = mem64[stack + frame.tmp0]
             a3 = sv4
             a4 = mem64[stack + frame.tmp3]
             a5 = mem64[stack + frame.imm_v]
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
             // RHS Form 2: instance_id | local_id/wg_id/global_id.{x,y,z} | in_pos/col/uv.{x,y,z,w}
@@ -3545,14 +3545,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_MOV_SYS
                 a2 = mem64[stack + frame.tmp0]
                 a3 = SH_SYS_INSTANCE_ID
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -3577,14 +3577,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_MOV_SYS
                 a2 = mem64[stack + frame.tmp0]
                 a3 = SH_SYS_PRIM_ID
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -3708,14 +3708,14 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = SH_OP_MOV_SYS
             a2 = mem64[stack + frame.tmp0]
             a3 = sv4
             a4 = 0
             a5 = 0
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
             // RHS Form 3: <uniform_alias> alone
@@ -3736,14 +3736,14 @@ parse_decl:
                     a0 = toks
                     a1 = ntoks
                     a2 = pos_p
-                    invoke sh_skip_line
+                    invoke skip_line
                     addr_stack @a0, frame.sob
                     a1 = SH_OP_MOV_UNIFORM
                     a2 = mem64[stack + frame.tmp0]
                     a3 = sv4
                     a4 = 0
                     a5 = 0
-                    invoke sh_push_op
+                    invoke push_op
                     goto .pd_body
                 end
             end
@@ -3768,14 +3768,14 @@ parse_decl:
                 a0 = toks
                 a1 = ntoks
                 a2 = pos_p
-                invoke sh_skip_line
+                invoke skip_line
                 addr_stack @a0, frame.sob
                 a1 = SH_OP_MOV_REG
                 a2 = mem64[stack + frame.tmp0]
                 a3 = mem64[stack + frame.tmp1]
                 a4 = 0
                 a5 = 0
-                invoke sh_push_op
+                invoke push_op
                 goto .pd_body
             end
 
@@ -3838,14 +3838,14 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = mem64[stack + frame.tmp2]
             a2 = mem64[stack + frame.tmp0]
             a3 = mem64[stack + frame.tmp1]
             a4 = sv3
             a5 = 0
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
             // Right operand is compile-time constant expression
@@ -3855,7 +3855,7 @@ parse_decl:
             t0 = mem64[stack + frame.sab + SAB_LEN]
             mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_line_err
             end
@@ -3871,7 +3871,7 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
 
             if sv4 == kyogre.TOK_SHL then
                 goto .io_shift
@@ -3921,7 +3921,7 @@ parse_decl:
             a2 = mem64[stack + frame.tmp0]
             a3 = mem64[stack + frame.tmp1]
             a4 = 0
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
             // RHS Form 4b: IEEE-754 f32 literal: [+-] TOK_FLOAT -> SH_OP_MOV_IMM
@@ -3983,14 +3983,14 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = SH_OP_MOV_IMM
             a2 = mem64[stack + frame.tmp0]
             a3 = 0
             a4 = 0
             a5 = sv4
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
             // RHS Form 5: compile-time constant expression -> SH_OP_MOV_IMM
@@ -4000,7 +4000,7 @@ parse_decl:
             t0 = mem64[stack + frame.sab + SAB_LEN]
             mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
             addr_stack @a0, frame.seca
-            invoke sh_eval_const
+            invoke eval_const
             if a2 == 0 then
                 goto .pd_line_err
             end
@@ -4022,14 +4022,14 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = SH_OP_MOV_IMM
             a2 = mem64[stack + frame.tmp0]
             a3 = 0
             a4 = 0
             a5 = sv4
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
             // ---- Tuple Texture Sample: (r, g, b, a) = sample2d(tex_alias, u, v) ----
@@ -4244,21 +4244,21 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             addr_stack @a0, frame.sob
             a1 = SH_OP_SAMPLE_TEX2D
             a2 = mem64[stack + frame.tmp0]
             a3 = mem64[stack + frame.tmp2]
             a4 = mem64[stack + frame.tmp3]
             a5 = mem64[stack + frame.tmp1]
-            invoke sh_push_op
+            invoke push_op
             goto .pd_body
 
         .pd_line_err:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
         .pd_line_err_noskip:
             t0 = 1
             mem64[stack + frame.had_err] = t0
@@ -4276,7 +4276,7 @@ parse_decl:
             a0 = toks
             a1 = ntoks
             a2 = pos_p
-            invoke sh_skip_line
+            invoke skip_line
             goto .pd_ret
 
         .pd_body_done:
@@ -4328,7 +4328,7 @@ parse_decl:
             t1 += 1
             mem64[state + kyogre.ST_SHADER_LEN] = t1
             a0 = sv3
-            invoke sh_ptr
+            invoke ptr
             t0 = mem64[stack + frame.mid]
             mem64[r0 + SD_MOD] = t0
             t0 = mem64[stack + frame.sh_name]
@@ -4868,7 +4868,7 @@ emit_as:
             a0 = sv2
             a1 = sv3
             a2 = sv1
-            invoke sh_skip_line
+            invoke skip_line
 
             // Lookup shader declaration
             a0 = mem64[eaa + EAA_TARGET_MOD]
@@ -4878,7 +4878,7 @@ emit_as:
                 goto .ea_err_unk
             end
             a0 := r0
-            invoke sh_ptr
+            invoke ptr
             sv1 = r0                     // ShaderDecl*
             mem64[stack + frame.sd] = sv1
 
@@ -5040,7 +5040,7 @@ emit_as:
             a0 = mem64[eaa + EAA_TOKS]
             a1 = mem64[eaa + EAA_NTOKS]
             a2 = mem64[eaa + EAA_POS_PTR]
-            invoke sh_skip_line
+            invoke skip_line
             goto .ea_ret
         .ea_err_unk:
             a0 = mem64[eaa + EAA_FILE]

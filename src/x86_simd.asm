@@ -1652,11 +1652,12 @@ enc_vex_perm_gather:
                                         a3 = mem64[stack + frame.f_inum]
                                         a4 = mem64[stack + frame.f_sc]
                                         t0 = 0
-                                        if a4 == 2 then
+                                        match a4
+                                        when 2 then
                                             t0 = 1
-                                        elseif a4 == 4 then
+                                        when 4 then
                                             t0 = 2
-                                        elseif a4 == 8 then
+                                        when 8 then
                                             t0 = 3
                                         end
                                         // REX.X / REX.B
@@ -2325,13 +2326,14 @@ enc_tbl_legacy:
                         t0 = s_pk
                         t0 &= 255
                         a3 = 0
-                        if t0 == 0xcb then
+                        match t0
+                        when 0xcb then
                             a3 = 1
-                        elseif t0 == 0x10 then
+                        when 0x10 then
                             a3 = 1
-                        elseif t0 == 0x14 then
+                        when 0x14 then
                             a3 = 1
-                        elseif t0 == 0x15 then
+                        when 0x15 then
                             a3 = 1
                         end
                         if a3 ~= 0 then
@@ -2765,7 +2767,8 @@ enc_tbl_vex:
                         end
                     end
 
-                    if a4 == 1 then
+                    match a4
+                    when 1 then
                         // 2-op VEX load/reg-reg
                         s_imm = 0
                         a2 = 1
@@ -2984,7 +2987,7 @@ enc_tbl_vex:
                                 end
                             end
                         end
-                    elseif a4 == 2 then
+                    when 2 then
                         // VEX 2-op store
                         t0 = s_pk
                         t0 >>= 8
@@ -3062,7 +3065,7 @@ enc_tbl_vex:
                                 end
                             end
                         end
-                    elseif a4 == 3 then
+                    when 3 then
                         // 3-op VEX (or 4-op with imm8)
                         a0 = mem64[s_ctx + XSC_O0]
                         a1 = mem64[s_ctx + XSC_O1]
@@ -3989,9 +3992,10 @@ enc_conv_msk:
                                 if t1 == x86_enc.XOP_REG then
                                     t1 = mem64[a1 + x86_enc.XO_RCLS]
                                     a4 = 0
-                                    if t1 == x86_enc.XR_XMM then
+                                    match t1
+                                    when x86_enc.XR_XMM then
                                         a4 = 1
-                                    elseif t1 == x86_enc.XR_MM then
+                                    when x86_enc.XR_MM then
                                         t0 = mem64[s_ctx + XSC_IS_VEX]
                                         if t0 == 0 then
                                             if s_op == 0xd7 then
@@ -3999,7 +4003,7 @@ enc_conv_msk:
                                                 a4 = 1
                                             end
                                         end
-                                    elseif t1 == x86_enc.XR_YMM then
+                                    when x86_enc.XR_YMM then
                                         t0 = mem64[s_ctx + XSC_IS_VEX]
                                         if t0 ~= 0 then
                                             a4 = 1
@@ -4778,21 +4782,24 @@ enc_pextr_pinsr_mmx:
                                 a1 = mem64[t0 + x86_enc.XO_RCLS]
                                 a2 = mem64[t0 + x86_enc.XO_RNUM]
                                 invoke x86_enc.es_apply_reg_fld
-                                if s_op == 0x14 then
+                                match s_op
+                                when 0x14 then
                                     a1 = -4
                                     a2 = 1
-                                elseif s_op == 0x15 then
+                                when 0x15 then
                                     a1 = -3
                                     a2 = 2
-                                elseif s_op == 0x17 then
+                                when 0x17 then
                                     a1 = -4
                                     a2 = 4
-                                elseif s_aux == 0 then
-                                    a1 = x86_enc.XR_GP32
-                                    a2 = 4
                                 else
-                                    a1 = x86_enc.XR_GP64
-                                    a2 = 8
+                                    if s_aux == 0 then
+                                        a1 = x86_enc.XR_GP32
+                                        a2 = 4
+                                    else
+                                        a1 = x86_enc.XR_GP64
+                                        a2 = 8
+                                    end
                                 end
                                 t0 = mem64[s_ctx + XSC_O0]
                                 mem64[s_ctx + XSC_ARO_OP] = t0
@@ -5424,12 +5431,13 @@ disasm_simd_1op:
                             end
                         end
                     elseif a2 == 0 then
-                        if a1 == 0x77 then
+                        match a1
+                        when 0x77 then
                             addr.near @a0, s_emms
                             invoke sys.out_cstr
                             r0 = 1
                             goto .done
-                        elseif a1 == 0xc3 then
+                        when 0xc3 then
                             // 0F C3: movnti m32/64, r32/64 (mod != 3)
                             t0 = mem64[s_dc + x86_dis.DC_POS]
                             t1 = mem64[s_dc + x86_dis.DC_LEN]
@@ -5480,7 +5488,7 @@ disasm_simd_1op:
                                     end
                                 end
                             end
-                        elseif a1 == 0x18 then
+                        when 0x18 then
                             // prefetch* (mod != 3, ext 0..3)
                             t0 = mem64[s_dc + x86_dis.DC_POS]
                             t1 = mem64[s_dc + x86_dis.DC_LEN]
@@ -5514,11 +5522,12 @@ disasm_simd_1op:
                                             s_reg = a1
                                             s_reg &= 7
                                             s_rm = a2
-                                            if s_reg == 0 then
+                                            match s_reg
+                                            when 0 then
                                                 addr.near @a0, s_prefetchnta
-                                            elseif s_reg == 1 then
+                                            when 1 then
                                                 addr.near @a0, s_prefetcht0
-                                            elseif s_reg == 2 then
+                                            when 2 then
                                                 addr.near @a0, s_prefetcht1
                                             else
                                                 addr.near @a0, s_prefetcht2
@@ -5595,26 +5604,29 @@ disasm_simd_vex_m2:
                     if a0 == 0 then
                         t0 = a3
                         t0 &= 0xfe
-                        if t0 == 0x96 then
+                        match t0
+                        when 0x96 then
                             a0 = 2
-                        elseif t0 == 0xa6 then
+                        when 0xa6 then
                             a0 = 2
-                        elseif t0 == 0xb6 then
+                        when 0xb6 then
                             a0 = 2
                         else
                             t0 = a3
                             t0 &= 0xf8
-                            if t0 == 0x98 then
+                            match t0
+                            when 0x98 then
                                 a0 = 3
-                            elseif t0 == 0xa8 then
+                            when 0xa8 then
                                 a0 = 3
-                            elseif t0 == 0xb8 then
+                            when 0xb8 then
                                 a0 = 3
                             end
                         end
                     end
 
-                    if a0 == 1 then
+                    match a0
+                    when 1 then
                         // AVX2 VSIB gathers: op 0x90..0x93
                         a0 = s_dc
                         invoke x86_dis.dec_u8
@@ -5832,7 +5844,7 @@ disasm_simd_vex_m2:
                                 end
                             end
                         end
-                    elseif a0 == 2 then
+                    when 2 then
                         // vfmaddsub / vfmsubadd
                         a0 = s_dc
                         a1 = mem64[s_ctx + XDC_VSZ]
@@ -5890,7 +5902,7 @@ disasm_simd_vex_m2:
                             r0 = 1
                             goto .done
                         end
-                    elseif a0 == 3 then
+                    when 3 then
                         // FMA3 standard: vfm{add,sub} / vfnm{add,sub}
                         s_aux = a3
                         t0 = s_aux
@@ -5979,28 +5991,29 @@ disasm_simd_vex_m2:
                         // Broadcasts (18/19/1a/5a/78/79/58/59)
                         s_aux = 0
                         a2 = 0 // bc_kind: 1=w0, 2=256, 3=m256
-                        if a3 == 0x18 then
+                        match a3
+                        when 0x18 then
                             addr.near @s_aux, s_vbroadcastss
                             a2 = 1
-                        elseif a3 == 0x19 then
+                        when 0x19 then
                             addr.near @s_aux, s_vbroadcastsd
                             a2 = 2
-                        elseif a3 == 0x1a then
+                        when 0x1a then
                             addr.near @s_aux, s_vbroadcastf128
                             a2 = 3
-                        elseif a3 == 0x5a then
+                        when 0x5a then
                             addr.near @s_aux, s_vbroadcasti128
                             a2 = 3
-                        elseif a3 == 0x78 then
+                        when 0x78 then
                             addr.near @s_aux, s_vpbroadcastb
                             a2 = 1
-                        elseif a3 == 0x79 then
+                        when 0x79 then
                             addr.near @s_aux, s_vpbroadcastw
                             a2 = 1
-                        elseif a3 == 0x58 then
+                        when 0x58 then
                             addr.near @s_aux, s_vpbroadcastd
                             a2 = 1
-                        elseif a3 == 0x59 then
+                        when 0x59 then
                             addr.near @s_aux, s_vpbroadcastq
                             a2 = 1
                         end
@@ -6172,17 +6185,18 @@ disasm_simd_vex_m2:
                                 else
                                     // vmaskmovps(2C/2E), vmaskmovpd(2D/2F), vpmaskmovd/q(8C/8E)
                                     a2 = 0 // is_store
-                                    if a3 == 0x2c then
+                                    match a3
+                                    when 0x2c then
                                         addr.near @s_aux, s_vmaskmovps
-                                    elseif a3 == 0x2e then
+                                    when 0x2e then
                                         addr.near @s_aux, s_vmaskmovps
                                         a2 = 1
-                                    elseif a3 == 0x2d then
+                                    when 0x2d then
                                         addr.near @s_aux, s_vmaskmovpd
-                                    elseif a3 == 0x2f then
+                                    when 0x2f then
                                         addr.near @s_aux, s_vmaskmovpd
                                         a2 = 1
-                                    elseif a3 == 0x8c then
+                                    when 0x8c then
                                         t0 = mem64[s_ctx + XDC_PFX]
                                         t0 >>= 37
                                         t0 &= 1
@@ -6191,7 +6205,7 @@ disasm_simd_vex_m2:
                                         else
                                             addr.near @s_aux, s_vpmaskmovd
                                         end
-                                    elseif a3 == 0x8e then
+                                    when 0x8e then
                                         t0 = mem64[s_ctx + XDC_PFX]
                                         t0 >>= 37
                                         t0 &= 1
@@ -6418,11 +6432,12 @@ disasm_simd_vex_m3:
                         end
                     else
                         // VEX 4-op variable blends: vblendvps(4A), vblendvpd(4B), vpblendvb(4C)
-                        if a3 == 0x4a then
+                        match a3
+                        when 0x4a then
                             addr.near @s_aux, s_vblendvps
-                        elseif a3 == 0x4b then
+                        when 0x4b then
                             addr.near @s_aux, s_vblendvpd
-                        elseif a3 == 0x4c then
+                        when 0x4c then
                             addr.near @s_aux, s_vpblendvb
                         end
                         if s_aux ~= 0 then
@@ -6540,22 +6555,23 @@ disasm_simd_vex_m3:
                                     end
                                 else
                                     a1 = 0 // 1=vp2(32), 2=vinsert(16), 3=vextract(16)
-                                    if a3 == 0x06 then
+                                    match a3
+                                    when 0x06 then
                                         addr.near @s_aux, s_vperm2f128
                                         a1 = 1
-                                    elseif a3 == 0x46 then
+                                    when 0x46 then
                                         addr.near @s_aux, s_vperm2i128
                                         a1 = 1
-                                    elseif a3 == 0x38 then
+                                    when 0x38 then
                                         addr.near @s_aux, s_vinserti128
                                         a1 = 2
-                                    elseif a3 == 0x18 then
+                                    when 0x18 then
                                         addr.near @s_aux, s_vinsertf128
                                         a1 = 2
-                                    elseif a3 == 0x19 then
+                                    when 0x19 then
                                         addr.near @s_aux, s_vextractf128
                                         a1 = 3
-                                    elseif a3 == 0x39 then
+                                    when 0x39 then
                                         addr.near @s_aux, s_vextracti128
                                         a1 = 3
                                     end
@@ -6746,19 +6762,21 @@ disasm_simd_shifts_cvt:
                                             s_aux = 0
                                             t0 = mem64[s_ctx + XDC_OP]
                                             if t0 == 0x71 then
-                                                if s_reg == 2 then
+                                                match s_reg
+                                                when 2 then
                                                     addr.near @s_aux, s_psrlw
-                                                elseif s_reg == 4 then
+                                                when 4 then
                                                     addr.near @s_aux, s_psraw
-                                                elseif s_reg == 6 then
+                                                when 6 then
                                                     addr.near @s_aux, s_psllw
                                                 end
                                             elseif t0 == 0x72 then
-                                                if s_reg == 2 then
+                                                match s_reg
+                                                when 2 then
                                                     addr.near @s_aux, s_psrld
-                                                elseif s_reg == 4 then
+                                                when 4 then
                                                     addr.near @s_aux, s_psrad
-                                                elseif s_reg == 6 then
+                                                when 6 then
                                                     addr.near @s_aux, s_pslld
                                                 end
                                             else
@@ -6817,21 +6835,22 @@ disasm_simd_shifts_cvt:
                         // Packed shifts by xmm/m count: D1/D2/D3/E1/E2/F1/F2/F3
                         a3 = mem64[s_ctx + XDC_OP]
                         s_aux = 0
-                        if a3 == 0xd1 then
+                        match a3
+                        when 0xd1 then
                             addr.near @s_aux, s_psrlw
-                        elseif a3 == 0xd2 then
+                        when 0xd2 then
                             addr.near @s_aux, s_psrld
-                        elseif a3 == 0xd3 then
+                        when 0xd3 then
                             addr.near @s_aux, s_psrlq
-                        elseif a3 == 0xe1 then
+                        when 0xe1 then
                             addr.near @s_aux, s_psraw
-                        elseif a3 == 0xe2 then
+                        when 0xe2 then
                             addr.near @s_aux, s_psrad
-                        elseif a3 == 0xf1 then
+                        when 0xf1 then
                             addr.near @s_aux, s_psllw
-                        elseif a3 == 0xf2 then
+                        when 0xf2 then
                             addr.near @s_aux, s_pslld
-                        elseif a3 == 0xf3 then
+                        when 0xf3 then
                             addr.near @s_aux, s_psllq
                         end
                         if s_aux ~= 0 then
@@ -6889,7 +6908,8 @@ disasm_simd_shifts_cvt:
                     end
                 elseif a2 >=s 2 then
                     // 2. GP <-> XMM conversions: map=1, pp=2|3, op=2A/2C/2D
-                    if a3 == 0x2a then
+                    match a3
+                    when 0x2a then
                         t0 = mem64[s_ctx + XDC_IS_VEX]
                         t1 = mem64[s_ctx + XDC_PFX]
                         if t0 ~= 0 then
@@ -6945,9 +6965,9 @@ disasm_simd_shifts_cvt:
                             goto .done
                         end
                         a0 = 0
-                    elseif a3 == 0x2c then
+                    when 0x2c then
                         a0 = 1 // cvt2si
-                    elseif a3 == 0x2d then
+                    when 0x2d then
                         a0 = 1 // cvt2si
                     else
                         a0 = 0
@@ -7178,7 +7198,8 @@ disasm_simd_msk_pextr:
                     // Legacy MMX/SSE conversions: 0F/66 2A/2C/2D
                     t0 = mem64[s_ctx + XDC_IS_VEX]
                     if t0 == 0 then
-                        if a3 == 0x2a then
+                        match a3
+                        when 0x2a then
                             a0 = s_dc
                             a1 = 8
                             a2 = 4
@@ -7209,9 +7230,9 @@ disasm_simd_msk_pextr:
                                 r0 = 1
                                 goto .done
                             end
-                        elseif a3 == 0x2c then
+                        when 0x2c then
                             r0 = 3 // cvt2pi
-                        elseif a3 == 0x2d then
+                        when 0x2d then
                             r0 = 3 // cvt2pi
                         end
                     end
@@ -7404,11 +7425,11 @@ disasm_simd_msk_pextr:
                                         r0 = 1
                                         goto .done
                                     end
-                                elseif a3 == 0x6e then
-                                    r0 = 5
-                                elseif a3 == 0x7e then
-                                    r0 = 5
-                                elseif a3 == 0xd6 then
+                                else
+                                    match a3
+                                    when 0x6e, 0x7e then
+                                        r0 = 5
+                                    when 0xd6 then
                                     if a2 == 1 then
                                         a1 = 1
                                         t0 = mem64[s_ctx + XDC_IS_VEX]
@@ -7457,7 +7478,7 @@ disasm_simd_msk_pextr:
                                             end
                                         end
                                     end
-                                elseif a3 == 0xc5 then
+                                    when 0xc5 then
                                     // [v]pextrw r32, xmm/mm, imm8 (mod == 3)
                                     a1 = 1
                                     t0 = mem64[s_ctx + XDC_IS_VEX]
@@ -7539,8 +7560,9 @@ disasm_simd_msk_pextr:
                                             end
                                         end
                                     end
-                                elseif a3 == 0xc4 then
-                                    s_aux = 1 // shared pinsr path
+                                    when 0xc4 then
+                                        s_aux = 1 // shared pinsr path
+                                    end
                                 end
 
                                 if r0 == 5 then
@@ -7691,16 +7713,19 @@ disasm_simd_msk_pextr:
                                             invoke sys.out_push_byte
                                         end
                                         t0 = mem64[s_ctx + XDC_OP]
-                                        if t0 == 0x14 then
+                                        match t0
+                                        when 0x14 then
                                             addr.near @a0, s_pextrb
-                                        elseif t0 == 0x15 then
+                                        when 0x15 then
                                             addr.near @a0, s_pextrw
-                                        elseif t0 == 0x17 then
+                                        when 0x17 then
                                             addr.near @a0, s_extractps
-                                        elseif s_aux ~= 0 then
-                                            addr.near @a0, s_pextrq
                                         else
-                                            addr.near @a0, s_pextrd
+                                            if s_aux ~= 0 then
+                                                addr.near @a0, s_pextrq
+                                            else
+                                                addr.near @a0, s_pextrd
+                                            end
                                         end
                                         invoke sys.out_cstr
                                         a0 = ' '
@@ -8272,13 +8297,14 @@ disasm_simd_tbl:
                                             if t0 == 2 then
                                                 a3 = mem64[s_ctx + XDC_OP]
                                                 a4 = 0
-                                                if a3 == 0x10 then
+                                                match a3
+                                                when 0x10 then
                                                     a4 = 1
-                                                elseif a3 == 0x14 then
+                                                when 0x14 then
                                                     a4 = 1
-                                                elseif a3 == 0x15 then
+                                                when 0x15 then
                                                     a4 = 1
-                                                elseif a3 == 0xcb then
+                                                when 0xcb then
                                                     a4 = 1
                                                 end
                                                 if a4 ~= 0 then

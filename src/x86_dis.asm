@@ -465,17 +465,18 @@ decode_modrm_str:
             t1 = s_show
             t1 &= 1
             if t1 ~= 0 then
-                if s_rmsz == 1 then
+                match s_rmsz
+                when 1 then
                     addr.near @a0, t_sz_b
-                elseif s_rmsz == 2 then
+                when 2 then
                     addr.near @a0, t_sz_w
-                elseif s_rmsz == 4 then
+                when 4 then
                     addr.near @a0, t_sz_d
-                elseif s_rmsz == 16 then
+                when 16 then
                     addr.near @a0, t_sz_o
-                elseif s_rmsz == 32 then
+                when 32 then
                     addr.near @a0, t_sz_y
-                elseif s_rmsz == 10 then
+                when 10 then
                     addr.near @a0, t_sz_t
                 else
                     addr.near @a0, t_sz_q
@@ -603,11 +604,12 @@ decode_modrm_str:
             a3 >>= 6
             a3 &= 3                     // ss
             a4 = 1
-            if a3 == 1 then
+            match a3
+            when 1 then
                 a4 = 2
-            elseif a3 == 2 then
+            when 2 then
                 a4 = 4
-            elseif a3 == 3 then
+            when 3 then
                 a4 = 8
             end
             mem64[stack + frame.f_scale] = a4
@@ -902,19 +904,15 @@ disasm_evex:
             if a5 ~= 0 then
                 goto .sec_unk
             end
-            if s_op == 16 then
-                goto .ev_ups
-            end
-            if s_op == 17 then
-                goto .ev_ups_s
-            end
-            if s_op == 40 then
-                goto .ev_aps
-            end
-            if s_op ~= 41 then
+            match s_op
+            when 16 goto .ev_ups
+            when 17 goto .ev_ups_s
+            when 40 goto .ev_aps
+            when 41 then
+                s_osz = 1
+            else
                 goto .sec_unk
             end
-            s_osz = 1
         .ev_aps:
             addr.near @t0, t_s_vmovaps
             mem64[stack + frame.f_v23] = t0
@@ -933,10 +931,8 @@ disasm_evex:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
             t0 = s_v26
@@ -960,7 +956,6 @@ disasm_evex:
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 ~= 192 then
                 goto .ev_mem
             end
@@ -998,7 +993,6 @@ disasm_evex:
             mem64[stack + frame.f_x7] = t0
             t0 = mem64[stack + frame.f_stk1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             mem64[stack + frame.f_stk0] = t0
             addr.near @a0, t_s_zmm
             invoke sys.out_cstr
@@ -1129,10 +1123,8 @@ disasm_vex:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 == 192 then
                 goto .vk_kk
             end
@@ -1194,7 +1186,6 @@ disasm_vex:
             t0 = mem64[stack + frame.f_x6]
             t0 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 7
             mem64[stack + frame.f_x7] = t0
             t0 = mem64[stack + frame.f_x6]
@@ -1214,7 +1205,6 @@ disasm_vex:
             mem64[stack + frame.f_x7] = t0
             t0 = mem64[stack + frame.f_stk1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             mem64[stack + frame.f_stk0] = t0
             t0 = mem64[stack + frame.f_x7]
             mem64[stack + frame.f_stk2] = t0
@@ -1257,7 +1247,6 @@ disasm_vex:
             t0 = a0
             t0 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 7
             mem64[stack + frame.f_x7] = t0
             t0 = a0
@@ -1292,7 +1281,6 @@ disasm_vex:
             mem64[stack + frame.f_x7] = t0
             t0 = mem64[stack + frame.f_stk1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             mem64[stack + frame.f_stk0] = t0
             a0 = 4
             a4 = 8
@@ -1336,7 +1324,6 @@ disasm_vex:
             mem64[stack + frame.f_x7] = t0
             t0 = mem64[stack + frame.f_stk1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             mem64[stack + frame.f_stk0] = t0
             t0 = mem64[stack + frame.f_x7]
             mem64[stack + frame.f_stk2] = t0
@@ -1389,19 +1376,13 @@ disasm_vex:
             if a4 ~= 2 then
                 goto .vex_simd
             end
-            if s_op == 242 then
-                goto .vbmi_f2
-            end
-            if s_op == 243 then
-                goto .vbmi_f3
-            end
-            if s_op == 245 then
-                goto .vbmi_f5
-            end
-            if s_op == 246 then
-                goto .vbmi_f6
-            end
-            if s_op ~= 247 then
+            match s_op
+            when 242 goto .vbmi_f2
+            when 243 goto .vbmi_f3
+            when 245 goto .vbmi_f5
+            when 246 goto .vbmi_f6
+            when 247 then
+            else
                 goto .vex_simd
             end
             addr.near @t0, t_s_bextr_sp
@@ -1690,13 +1671,10 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 >u 5 then
                 goto .sec_unk
             end
@@ -1709,7 +1687,6 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 ~= 192 then
                 goto .e00_dec
             end
@@ -1746,27 +1723,22 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0 ~= 1 then
                 goto .e01_nof3
             end
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .e01_f3_fix
             end
             t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 ~= 5 then
                 goto .sec_unk
             end
@@ -1837,7 +1809,6 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x8]
             t0 = mem64[t0]
             mem64[stack + frame.f_x9] = t0
-            t0 = mem64[stack + frame.f_x9]
             if t0 == 0 then
                 goto .e01_nfix
             end
@@ -1858,10 +1829,8 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 == 4 then
                 goto .e01_smsw
             end
@@ -1872,7 +1841,6 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -1985,7 +1953,6 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
             a1 = 2
@@ -2027,68 +1994,51 @@ disasm_0f:
             invoke sys.out_cstr
             goto .sec_ok
         .e0:
-            if s_op ~= 5 then
-                goto .e_06
+            match s_op
+            when 5 then
+                addr.near @a0, t_s_syscall
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 6 then
+                addr.near @a0, t_s_clts
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 7 then
+                addr.near @a0, t_s_sysret
+                addr.near @a1, t_s_sysretq
+                t0 = s_pfx
+                t0 &= 0x800
+                if t0 ~= 0 then
+                    a0 = a1
+                end
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 8 then
+                addr.near @a0, t_s_invd
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 9 then
+                a4 = s_pfx
+                a4 >>= 1
+                a4 &= 3
+                if a4 == 1 then
+                    addr.near @a0, t_s_wbnoinvd
+                    invoke sys.out_cstr
+                    goto .sec_ok
+                end
+                t0 = s_pfx
+                t0 &= 14
+                if t0 ~= 0 then
+                    goto .sec_unk
+                end
+                addr.near @a0, t_s_wbinvd
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 11 then
+                addr.near @a0, t_s_ud2
+                invoke sys.out_cstr
+                goto .sec_ok
             end
-            addr.near @a0, t_s_syscall
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_06:
-            if s_op ~= 6 then
-                goto .e_07
-            end
-            addr.near @a0, t_s_clts
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_07:
-            if s_op ~= 7 then
-                goto .e_08
-            end
-            addr.near @a0, t_s_sysret
-            addr.near @a1, t_s_sysretq
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_08:
-            if s_op ~= 8 then
-                goto .e_09
-            end
-            addr.near @a0, t_s_invd
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_09:
-            if s_op ~= 9 then
-                goto .e1
-            end
-            a4 = s_pfx
-            a4 >>= 1
-            a4 &= 3
-            if a4 == 1 then
-                goto .e_wbnoinvd
-            end
-            t0 = s_pfx
-            t0 &= 14
-            if t0 ~= 0 then
-                goto .sec_unk
-            end
-            addr.near @a0, t_s_wbinvd
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_wbnoinvd:
-            addr.near @a0, t_s_wbnoinvd
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e1:
-            if s_op ~= 11 then
-                goto .e_crdr
-            end
-            addr.near @a0, t_s_ud2
-            invoke sys.out_cstr
-            goto .sec_ok
         .e_crdr:
             if s_op <s 32 then
                 goto .e_30
@@ -2233,53 +2183,38 @@ disasm_0f:
             invoke sys.out_cstr
             goto .sec_ok
         .e_30:
-            if s_op ~= 48 then
-                goto .e2
+            match s_op
+            when 48 then
+                addr.near @a0, t_s_wrmsr
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 49 then
+                addr.near @a0, t_s_rdtsc
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 50 then
+                addr.near @a0, t_s_rdmsr
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 51 then
+                addr.near @a0, t_s_rdpmc
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 52 then
+                addr.near @a0, t_s_sysenter
+                invoke sys.out_cstr
+                goto .sec_ok
+            when 53 then
+                addr.near @a0, t_s_sysexit
+                addr.near @a1, t_s_sysexitq
+                t0 = s_pfx
+                t0 &= 0x800
+                if t0 ~= 0 then
+                    a0 = a1
+                end
+                invoke sys.out_cstr
+                goto .sec_ok
             end
-            addr.near @a0, t_s_wrmsr
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e2:
-            if s_op ~= 49 then
-                goto .e_32
-            end
-            addr.near @a0, t_s_rdtsc
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_32:
-            if s_op ~= 50 then
-                goto .e_33
-            end
-            addr.near @a0, t_s_rdmsr
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_33:
-            if s_op ~= 51 then
-                goto .e_34
-            end
-            addr.near @a0, t_s_rdpmc
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_34:
-            if s_op ~= 52 then
-                goto .e_35
-            end
-            addr.near @a0, t_s_sysenter
-            invoke sys.out_cstr
-            goto .sec_ok
-        .e_35:
-            if s_op ~= 53 then
-                goto .e_38_crc
-            end
-            addr.near @a0, t_s_sysexit
-            addr.near @a1, t_s_sysexitq
-            t0 = s_pfx
-            t0 &= 0x800
-            if t0 ~= 0 then
-                a0 = a1
-            end
-            invoke sys.out_cstr
-            goto .sec_ok
         .e_38_crc:
             if s_op ~= 30 then
                 goto .e_1f_chk
@@ -2298,7 +2233,6 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 == 250 then
                 goto .e_eb64
             end
@@ -2309,7 +2243,6 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 248
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 ~= 200 then
                 goto .sec_unk
             end
@@ -2353,22 +2286,14 @@ disasm_0f:
             invoke sys.out_cstr
             goto .sec_ok
         .e_1f_chk:
-            if s_op == 55 then
-                goto .e_getsec
+            match s_op
+            when 55 goto .e_getsec
+            when 170 goto .e_rsm
+            when 120, 121 goto .e_vmrw
+            when 58 goto .e_3a_hreset
+            else
+                goto .e_1f_real
             end
-            if s_op == 170 then
-                goto .e_rsm
-            end
-            if s_op == 120 then
-                goto .e_vmrw
-            end
-            if s_op == 121 then
-                goto .e_vmrw
-            end
-            if s_op == 58 then
-                goto .e_3a_hreset
-            end
-            goto .e_1f_real
         .e_getsec:
             addr.near @a0, t_s_getsec
             invoke sys.out_cstr
@@ -2451,14 +2376,12 @@ disasm_0f:
             t0 = a4
             t0 += 2
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0 >=s a5 then
                 goto .e_simd
             end
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 ~= 240 then
                 goto .e_simd
             end
@@ -2469,7 +2392,6 @@ disasm_0f:
             t1 = mem64[stack + frame.f_x7]
             t0 = mem8[t0 + t1]
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 ~= 192 then
                 goto .e_simd
             end
@@ -2500,13 +2422,10 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 ~= 0 then
                 goto .sec_unk
             end
@@ -2537,7 +2456,6 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 == 128 then
                 goto .e38_invpcid
             end
@@ -2583,7 +2501,6 @@ disasm_0f:
             t0 = a4
             t0 += 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 >=s a5 then
                 goto .sec_unk
             end
@@ -2591,10 +2508,8 @@ disasm_0f:
             t1 = mem64[stack + frame.f_x8]
             t0 = mem8[t0 + t1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -2680,7 +2595,6 @@ disasm_0f:
             t0 = a4
             t0 += 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 >=s a5 then
                 goto .sec_unk
             end
@@ -2688,10 +2602,8 @@ disasm_0f:
             t1 = mem64[stack + frame.f_x8]
             t0 = mem8[t0 + t1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -2738,7 +2650,6 @@ disasm_0f:
             t0 = a4
             t0 += 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 >=s a5 then
                 goto .sec_unk
             end
@@ -2746,17 +2657,14 @@ disasm_0f:
             t1 = mem64[stack + frame.f_x8]
             t0 = mem8[t0 + t1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .sec_unk
             end
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 3
             mem64[stack + frame.f_x7] = t0
             addr.near @t0, t_s_enqcmds_sp
@@ -2817,10 +2725,8 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0 == 1 then
                 goto .e38_adox
             end
@@ -2894,10 +2800,8 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0 == 2 then
                 goto .do_crc32
             end
@@ -2908,7 +2812,6 @@ disasm_0f:
             t0 = a4
             t0 += 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 >=s a5 then
                 goto .sec_unk
             end
@@ -2916,10 +2819,8 @@ disasm_0f:
             t1 = mem64[stack + frame.f_x8]
             t0 = mem8[t0 + t1]
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -3040,10 +2941,8 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0 &= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0 ~= 1 then
                 goto .e3_ae_fence
             end
@@ -3054,17 +2953,14 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 ~= 192 then
                 goto .e3_ae_fence
             end
             t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 >u 3 then
                 goto .e3_ae_fence
             end
@@ -3076,7 +2972,6 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 8
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0 &= 1
             if t0 == 0 then
                 goto .efg_nb
@@ -3085,7 +2980,6 @@ disasm_0f:
         .efg_nb:
             addr.near @t0, t_fsgs_names
             mem64[stack + frame.f_x9] = t0
-            t0 = mem64[stack + frame.f_x9]
             t1 = mem64[stack + frame.f_x7]
             a0 = mem64[t0 + t1 * 8]
             invoke sys.out_cstr
@@ -3124,23 +3018,19 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .eae_mod3
             end
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0 &= 3
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 ~= 1 then
                 goto .eae_m_nf3
             end
@@ -3179,10 +3069,8 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0 &= 3
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 == 1 then
                 goto .eae_m3_f3
             end
@@ -3480,16 +3368,9 @@ disasm_0f:
             invoke sys.out_cstr
             goto .sec_ok
         .e_mzx:
-            if s_op == 163 then
-                goto .e_btr_reg
-            end
-            if s_op == 171 then
-                goto .e_btr_reg
-            end
-            if s_op == 179 then
-                goto .e_btr_reg
-            end
-            if s_op ~= 187 then
+            match s_op
+            when 163, 171, 179, 187 then
+            else
                 goto .e_af
             end
         .e_btr_reg:
@@ -3529,58 +3410,21 @@ disasm_0f:
             invoke sys.out_cstr
             goto .sec_ok
         .e_af:
-            if s_op == 160 then
-                goto .e_push_fs
+            match s_op
+            when 160 goto .e_push_fs
+            when 161 goto .e_pop_fs
+            when 168 goto .e_push_gs
+            when 169 goto .e_pop_gs
+            when 164, 165, 172, 173 goto .e_shd
+            when 176, 177, 192, 193 goto .e_cx_xadd
+            when 178 goto .e_lss
+            when 180 goto .e_lfs
+            when 181 goto .e_lgs
+            when 185 goto .e_ud1
+            when 255 goto .e_ud0
+            else
+                goto .e_af_real
             end
-            if s_op == 161 then
-                goto .e_pop_fs
-            end
-            if s_op == 168 then
-                goto .e_push_gs
-            end
-            if s_op == 169 then
-                goto .e_pop_gs
-            end
-            if s_op == 164 then
-                goto .e_shd
-            end
-            if s_op == 165 then
-                goto .e_shd
-            end
-            if s_op == 172 then
-                goto .e_shd
-            end
-            if s_op == 173 then
-                goto .e_shd
-            end
-            if s_op == 176 then
-                goto .e_cx_xadd
-            end
-            if s_op == 177 then
-                goto .e_cx_xadd
-            end
-            if s_op == 192 then
-                goto .e_cx_xadd
-            end
-            if s_op == 193 then
-                goto .e_cx_xadd
-            end
-            if s_op == 178 then
-                goto .e_lss
-            end
-            if s_op == 180 then
-                goto .e_lfs
-            end
-            if s_op == 181 then
-                goto .e_lgs
-            end
-            if s_op == 185 then
-                goto .e_ud1
-            end
-            if s_op == 255 then
-                goto .e_ud0
-            end
-            goto .e_af_real
         .e_lss:
             addr.near @t0, t_s_lss_sp
             mem64[stack + frame.f_v27] = t0
@@ -3601,10 +3445,8 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -3862,7 +3704,6 @@ disasm_0f:
             a4 -= 4
             addr.near @t0, t_bt_names
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             a0 = mem64[t0 + a4 * 8]
             invoke sys.out_cstr
             a0 = mem64[stack + frame.f_stk0]
@@ -3994,20 +3835,16 @@ disasm_0f:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 == 192 then
                 goto .e_c7_reg
             end
             t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 == 6 then
                 goto .e_c7_vm6
             end
@@ -4037,7 +3874,6 @@ disasm_0f:
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0 &= 3
             mem64[stack + frame.f_x8] = t0
             addr.near @t0, t_s_vmxon_sp
@@ -4143,16 +3979,13 @@ disasm_0f:
             t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
             t0 = s_pfx
             t0 >>= 1
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             t0 &= 3
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0 ~= 1 then
                 goto .e_c7_rr
             end
@@ -4359,7 +4192,6 @@ disasm_1byte_lo:
             t0 = s_op
             t0 &= 7
             mem64[stack + frame.f_v27] = t0
-            t0 = mem64[stack + frame.f_v27]
             if t0 >=s 4 then
                 goto .alu_acc
             end
@@ -4646,10 +4478,8 @@ disasm_1byte_lo:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -4929,7 +4759,6 @@ disasm_1byte_lo:
             a4 &= 7
             addr.near @t0, t_alu_names
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             a0 = mem64[t0 + a4 * 8]
             invoke sys.out_cstr
             a0 = mem64[stack + frame.f_stk0]
@@ -5080,7 +4909,6 @@ disasm_1byte_lo:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
             a1 = 2
@@ -5134,10 +4962,8 @@ disasm_1byte_lo:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 ~= 192 then
                 goto .d8e_sz
             end
@@ -5179,10 +5005,8 @@ disasm_1byte_lo:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -5251,7 +5075,6 @@ disasm_1byte_lo:
             a5 = mem64[stack + frame.f_stk0]
             addr.near @t0, t_sreg_names
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             a0 = mem64[t0 + a5 * 8]
             invoke sys.out_cstr
             goto .sec_ok
@@ -5855,10 +5678,8 @@ disasm_1byte_hi:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -6098,10 +5919,8 @@ disasm_1byte_hi:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
             t0 = 0
@@ -6387,7 +6206,6 @@ disasm_1byte_hi:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             if t0:32 ~= 248 then
                 goto .do_c6_mov
             end
@@ -6880,13 +6698,10 @@ disasm_1byte_hi:
             t0 = mem64[s_dc + DC_CODE]
             t0 = mem8[t0 + a4]
             mem64[stack + frame.f_x6] = t0
-            t0 = mem64[stack + frame.f_x6]
             t0:32 >>= 3
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             t0:32 &= 7
             mem64[stack + frame.f_x7] = t0
-            t0 = mem64[stack + frame.f_x7]
             if t0:32 == 3 then
                 goto .ff_far
             end
@@ -6949,7 +6764,6 @@ disasm_1byte_hi:
             t0 = mem64[stack + frame.f_x6]
             t0:32 &= 192
             mem64[stack + frame.f_x8] = t0
-            t0 = mem64[stack + frame.f_x8]
             if t0:32 == 192 then
                 goto .sec_unk
             end
@@ -7038,34 +6852,35 @@ disasm_one:
             end
             t0 = mem8[s_code + a4]
             t1 = mem64[s_dc + DC_PFX]
-            if t0 == 0xf0 then
+            match t0
+            when 0xf0 then
                 t1 |= 1
-            elseif t0 == 0xf3 then
+            when 0xf3 then
                 t1 &= -7
                 t1 |= 2
-            elseif t0 == 0xf2 then
+            when 0xf2 then
                 t1 &= -7
                 t1 |= 4
-            elseif t0 == 0x66 then
+            when 0x66 then
                 t1 |= 8
-            elseif t0 == 0x67 then
+            when 0x67 then
                 t1 |= 16
-            elseif t0 == 0x26 then
+            when 0x26 then
                 a0 = 1
                 goto .p_seg
-            elseif t0 == 0x2e then
+            when 0x2e then
                 a0 = 2
                 goto .p_seg
-            elseif t0 == 0x36 then
+            when 0x36 then
                 a0 = 3
                 goto .p_seg
-            elseif t0 == 0x3e then
+            when 0x3e then
                 a0 = 4
                 goto .p_seg
-            elseif t0 == 0x64 then
+            when 0x64 then
                 a0 = 5
                 goto .p_seg
-            elseif t0 == 0x65 then
+            when 0x65 then
                 a0 = 6
                 goto .p_seg
             else

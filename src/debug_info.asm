@@ -70,70 +70,138 @@ RK_PADTO_PAD = 5
 RK_ELF_META  = 6
 
 // Internal recording structs
-RE_PARENT = 0
-RE_KIND   = 8
-RE_FILE   = 16
-RE_LINE   = 24
-RE_NAME   = 32
-RE_DETAIL = 40
-RE_SIZE   = 48
+struct RecExp
+    parent: u64
+    kind:   u64
+    file:   u64
+    line:   u64
+    name:   u64
+    detail: u64
+end
+assert RecExp.SIZE == 48
+RE_PARENT = RecExp.parent
+RE_KIND   = RecExp.kind
+RE_FILE   = RecExp.file
+RE_LINE   = RecExp.line
+RE_NAME   = RecExp.name
+RE_DETAIL = RecExp.detail
+RE_SIZE   = RecExp.SIZE
 
-RF_FID      = 0
-RF_MOD      = 8
-RF_SCOPE    = 16
-RF_FILE     = 24
-RF_LINE     = 32
-RF_FRSZ     = 40
-RF_LOCSZ    = 48
-RF_SAVAREA  = 56
-RF_SAVBASE  = 64
-RF_GPMASK   = 72
-RF_VECMASK  = 80
-RF_SIZE     = 88
+struct RecFrame
+    fid:     u64
+    mod:     u64
+    scope:   u64
+    file:    u64
+    line:    u64
+    frsz:    u64
+    locsz:   u64
+    savarea: u64
+    savbase: u64
+    gpmask:  u64
+    vecmask: u64
+end
+assert RecFrame.SIZE == 88
+RF_FID      = RecFrame.fid
+RF_MOD      = RecFrame.mod
+RF_SCOPE    = RecFrame.scope
+RF_FILE     = RecFrame.file
+RF_LINE     = RecFrame.line
+RF_FRSZ     = RecFrame.frsz
+RF_LOCSZ    = RecFrame.locsz
+RF_SAVAREA  = RecFrame.savarea
+RF_SAVBASE  = RecFrame.savbase
+RF_GPMASK   = RecFrame.gpmask
+RF_VECMASK  = RecFrame.vecmask
+RF_SIZE     = RecFrame.SIZE
 
-RR_ADDR    = 0
-RR_FOFF    = 8
-RR_SIZE_B  = 16
-RR_REG     = 24
-RR_STMT    = 32
-RR_FLAGS   = 40
-RR_SIZE    = 48
+struct RecRange
+    addr:   u64
+    foff:   u64
+    size_b: u64
+    reg:    u64
+    stmt:   u64
+    flags:  u64
+end
+assert RecRange.SIZE == 48
+RR_ADDR   = RecRange.addr
+RR_FOFF   = RecRange.foff
+RR_SIZE_B = RecRange.size_b
+RR_REG    = RecRange.reg
+RR_STMT   = RecRange.stmt
+RR_FLAGS  = RecRange.flags
+RR_SIZE   = RecRange.SIZE
 
 // ElfSnap (64 bytes)
-ELFS_SECS     = 0
-ELFS_SEC_LEN  = 8
-ELFS_R2S      = 16
-ELFS_REG_LEN  = 24
-ELFS_SHSTR    = 32
-ELFS_SHOFF    = 40
-ELFS_TOTLEN   = 48
-ELFS_RCNT     = 56
-ELFS_SIZE     = 64
+struct ElfSnap
+    secs:    u64
+    sec_len: u64
+    r2s:     u64
+    reg_len: u64
+    shstr:   u64
+    shoff:   u64
+    totlen:  u64
+    rcnt:    u64
+end
+assert ElfSnap.SIZE == 64
+ELFS_SECS    = ElfSnap.secs
+ELFS_SEC_LEN = ElfSnap.sec_len
+ELFS_R2S     = ElfSnap.r2s
+ELFS_REG_LEN = ElfSnap.reg_len
+ELFS_SHSTR   = ElfSnap.shstr
+ELFS_SHOFF   = ElfSnap.shoff
+ELFS_TOTLEN  = ElfSnap.totlen
+ELFS_RCNT    = ElfSnap.rcnt
+ELFS_SIZE    = ElfSnap.SIZE
 
 // RecShader (128 bytes, stored in ST_DFG_SHADERS)
-RS_DATA_ITEM = 0
-RS_DECL      = 8
-RS_TARGET    = 16
-RS_PROV      = 24
-RS_EMIT_FILE = 32
-RS_EMIT_LINE = 40
-RS_EMIT_EXP  = 48
-RS_CODE_SIZE = 56
-RS_OP_COUNT  = 64
-RS_FULLREGS  = 72
-RS_CONSTVEC4 = 80
-RS_LOCAL_X   = 88
-RS_LOCAL_Y   = 96
-RS_LOCAL_Z   = 104
-RS_BSTACK    = 112
-RS_HOST_RNG  = 120
-RS_SIZE      = 128
+struct RecShader
+    data_item: u64
+    decl:      u64
+    target:    u64
+    prov:      u64
+    emit_file: u64
+    emit_line: u64
+    emit_exp:  u64
+    code_size: u64
+    op_count:  u64
+    fullregs:  u64
+    constvec4: u64
+    local_x:   u64
+    local_y:   u64
+    local_z:   u64
+    bstack:    u64
+    host_rng:  u64
+end
+assert RecShader.SIZE == 128
+RS_DATA_ITEM = RecShader.data_item
+RS_DECL      = RecShader.decl
+RS_TARGET    = RecShader.target
+RS_PROV      = RecShader.prov
+RS_EMIT_FILE = RecShader.emit_file
+RS_EMIT_LINE = RecShader.emit_line
+RS_EMIT_EXP  = RecShader.emit_exp
+RS_CODE_SIZE = RecShader.code_size
+RS_OP_COUNT  = RecShader.op_count
+RS_FULLREGS  = RecShader.fullregs
+RS_CONSTVEC4 = RecShader.constvec4
+RS_LOCAL_X   = RecShader.local_x
+RS_LOCAL_Y   = RecShader.local_y
+RS_LOCAL_Z   = RecShader.local_z
+RS_BSTACK    = RecShader.bstack
+RS_HOST_RNG  = RecShader.host_rng
+RS_SIZE      = RecShader.SIZE
 
 // Growable byte buffer (24 bytes): [0]=ptr, [8]=len, [16]=cap
-DB_PTR  = 0
-DB_LEN  = 8
-DB_CAP  = 16
-DB_SIZE = 24
+struct DfgBuf
+    ptr: u64
+    len: u64
+    cap: u64
+end
+assert DfgBuf.SIZE == 24
+DB_PTR  = DfgBuf.ptr
+DB_LEN  = DfgBuf.len
+DB_CAP  = DfgBuf.cap
+DB_SIZE = DfgBuf.SIZE
 
 // String-intern hash table extension on sbuf (u64[6] = 48 bytes)
 SBUF_HT_PTR      = 24
@@ -142,21 +210,38 @@ SBUF_HT_CNT      = 40
 SBUF_HT_INIT_CAP = 4096
 
 // ShaderEmitArgs layout (64 bytes): caller-owned parameter record for record_shader_emit(args*)
-SEA_DATA_ITEM = 0
-SEA_DECL      = 8
-SEA_TARGET    = 16
-SEA_META      = 24
-SEA_PROV      = 32
-SEA_EMIT_FILE = 40
-SEA_EMIT_LINE = 48
-SEA_EMIT_EXP  = 56
-SEA_SIZE      = 64
+struct ShaderEmitArgs
+    data_item: u64
+    decl:      u64
+    target:    u64
+    meta:      u64
+    prov:      u64
+    emit_file: u64
+    emit_line: u64
+    emit_exp:  u64
+end
+assert ShaderEmitArgs.SIZE == 64
+SEA_DATA_ITEM = ShaderEmitArgs.data_item
+SEA_DECL      = ShaderEmitArgs.decl
+SEA_TARGET    = ShaderEmitArgs.target
+SEA_META      = ShaderEmitArgs.meta
+SEA_PROV      = ShaderEmitArgs.prov
+SEA_EMIT_FILE = ShaderEmitArgs.emit_file
+SEA_EMIT_LINE = ShaderEmitArgs.emit_line
+SEA_EMIT_EXP  = ShaderEmitArgs.emit_exp
+SEA_SIZE      = ShaderEmitArgs.SIZE
 
 // BuildGpuOut layout (24 bytes): caller-owned out-struct for build_gpu_tables(..., out*)
-BGT_SH_CNT    = 0
-BGT_SHR_CNT   = 8
-BGT_SHRG_CNT  = 16
-BGT_OUT_SIZE  = 24
+struct BuildGpuOut
+    sh_cnt:   u64
+    shr_cnt:  u64
+    shrg_cnt: u64
+end
+assert BuildGpuOut.SIZE == 24
+BGT_SH_CNT   = BuildGpuOut.sh_cnt
+BGT_SHR_CNT  = BuildGpuOut.shr_cnt
+BGT_SHRG_CNT = BuildGpuOut.shrg_cnt
+BGT_OUT_SIZE = BuildGpuOut.SIZE
 
 // ============================================================================
 // Portable Contracts (all 33 routines)
