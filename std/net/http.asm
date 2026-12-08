@@ -2,7 +2,7 @@
 // Dependencies: none (zero OS/syscall references, 100% freestanding, fuzzable)
 // Regions: text
 //
-// Supported on BOTH x86_64 and aarch64!
+// Supported on BOTH x86_64 (--target sysv_x64) and aarch64 (--target aapcs64 / darwin_a64)!
 // All functions are strictly bounds-checked against caller-supplied buffer lengths.
 //
 // Return codes for parse_request / parse_response:
@@ -60,2267 +60,1545 @@ struct HttpResponse
 end
 assert HttpResponse.SIZE == 32
 
-if_arch x86_64
-    contract _http_ieq_x
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, r8, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract _http_app_x
-        inputs    rdi, rsi, rdx, rcx, r8
-        outputs   rax
-        clobbers  rax, rsi, r9, r10, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract _http_app_cstr_x
-        inputs    rdi, rsi, rdx, rcx
-        outputs   rax
-        clobbers  rax, rsi, r8..r10, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract _http_app_u64_x
-        inputs    rdi, rsi, rdx, rcx
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, r8..r11, flags
-        stack_max 48
-        stack_net 0
-    end
-    // parse_ipv4(rdi=str, rsi=len) -> rax = net-order u32 (0..0xFFFFFFFF) or -1
-    contract parse_ipv4
-        inputs    rdi, rsi
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 0
-        stack_net 0
-    end
-    // parse_request(rdi=buf, rsi=len, rdx=HttpRequest*) -> rax = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
-    contract parse_request
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
-        stack_net 0
-    end
-    // parse_response(rdi=buf, rsi=len, rdx=HttpResponse*) -> rax = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
-    contract parse_response
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
-        stack_net 0
-    end
-    // build_response(rdi=out, rsi=cap, rdx=status, rcx=ctype_cstr, r8=body, r9=body_len) -> rax = written len or -1
-    contract build_response
-        inputs    rdi, rsi, rdx, rcx, r8, r9
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
-        stack_net 0
-    end
-    // build_request(rdi=out, rsi=cap, rdx=method_cstr, rcx=host_cstr, r8=path_cstr, r9=body_cstr_or_null) -> rax = written len or -1
-    contract build_request
-        inputs    rdi, rsi, rdx, rcx, r8, r9
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
-        stack_net 0
-    end
-    // find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
-    contract find_header
-        inputs    rdi, rsi, rdx, rcx
-        outputs   rax, rdx
-        clobbers  rax, rdx, rsi, r8..r11, flags
-        stack_max 0
-        stack_net 0
-    end
-    // build_ws_upgrade(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
-    contract build_ws_upgrade
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, r8, flags
-        stack_max 0
-        stack_net 0
-    end
-elseif_arch aarch64
-    contract _http_ieq_a
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0, x3..x5, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract _http_app_a
-        inputs    x0, x1, x2, x3, x4
-        outputs   x0
-        clobbers  x0, x1, x5..x7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract _http_app_cstr_a
-        inputs    x0, x1, x2, x3
-        outputs   x0
-        clobbers  x0, x1, x4..x7, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract _http_app_u64_a
-        inputs    x0, x1, x2, x3
-        outputs   x0
-        clobbers  x0..x11, flags
-        stack_max 64
-        stack_net 0
-    end
-    contract parse_ipv4
-        inputs    x0, x1
-        outputs   x0
-        clobbers  x0..x12, flags
-        stack_max 0
-        stack_net 0
-    end
-    contract parse_request
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0..x15, flags
-        stack_max 128
-        stack_net 0
-    end
-    contract parse_response
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0..x15, flags
-        stack_max 128
-        stack_net 0
-    end
-    contract build_response
-        inputs    x0, x1, x2, x3, x4, x5
-        outputs   x0
-        clobbers  x0..x15, flags
-        stack_max 160
-        stack_net 0
-    end
-    contract build_request
-        inputs    x0, x1, x2, x3, x4, x5
-        outputs   x0
-        clobbers  x0..x15, flags
-        stack_max 160
-        stack_net 0
-    end
-    // find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
-    contract find_header
-        inputs    x0, x1, x2, x3
-        outputs   x0, x1
-        clobbers  x0, x1, x4..x11, flags
-        stack_max 0
-        stack_net 0
-    end
-    // build_ws_upgrade(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
-    contract build_ws_upgrade
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0, x3..x6, flags
-        stack_max 0
-        stack_net 0
-    end
-else
-    assert 0
+// ============================================================================
+// Portable Contracts
+// ============================================================================
+
+contract _http_ieq
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
 end
 
-region text
-if_arch x86_64
-    // Internal helper: ascii case-insensitive compare (rdi=a, rsi=b, rdx=len) -> eax=1 if equal else 0
-    align 16
-    _http_ieq_x:
-        xor ecx, ecx
-    .lp:
-        cmp rcx, rdx
-        jae .yes
-        movzx eax, byte [rdi + rcx]
-        movzx r8d, byte [rsi + rcx]
-        cmp eax, 'A'
-        jb .a_ok
-        cmp eax, 'Z'
-        ja .a_ok
-        or eax, 0x20
-    .a_ok:
-        cmp r8d, 'A'
-        jb .b_ok
-        cmp r8d, 'Z'
-        ja .b_ok
-        or r8d, 0x20
-    .b_ok:
-        cmp eax, r8d
-        jne .no
-        add rcx, 1
-        jmp .lp
-    .yes:
-        mov eax, 1
-        ret
-    .no:
-        xor eax, eax
-        ret
+contract _http_app
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg1, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 
-    // Internal helper: append raw bytes (rdi=dst, rsi=pos, rdx=cap, rcx=src, r8=n) -> rax=new_pos or -1
-    align 16
-    _http_app_x:
-        lea rax, [rsi + r8]
-        cmp rax, rdx
-        ja .ovf
-        xor r9d, r9d
-    .lp8:
-        lea r10, [r9 + 8]
-        cmp r10, r8
-        ja .lp
-        mov r10, qword [rcx + r9]
-        mov qword [rdi + rsi], r10
-        add rsi, 8
-        add r9, 8
-        jmp .lp8
-    .lp:
-        cmp r9, r8
-        jae .ok
-        mov r10b, [rcx + r9]
-        mov [rdi + rsi], r10b
-        add rsi, 1
-        add r9, 1
-        jmp .lp
-    .ok:
-        mov rax, rsi
-        ret
-    .ovf:
-        mov rax, -1
-        ret
+contract _http_app_cstr
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg1, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
 
-    // Internal helper: append NUL-terminated cstr (rdi=dst, rsi=pos, rdx=cap, rcx=cstr) -> rax=new_pos or -1
-    align 16
-    _http_app_cstr_x:
-        xor r8d, r8d
-    .ln:
-        cmp byte [rcx + r8], 0
-        je _http_app_x
-        add r8, 1
-        jmp .ln
+contract _http_app_u64
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
+end
 
-    // Internal helper: append unsigned decimal u64 (rdi=dst, rsi=pos, rdx=cap, rcx=val) -> rax=new_pos or -1
-    align 16
-    _http_app_u64_x:
-        frame locals(tmp: u8[24]), align 16
-            mov r10, rdx            // cap
-            mov r11, rsi            // pos
-            lea r8, [rsp + frame.tmp + 24]
-            mov rax, rcx
-            mov r9d, 10
-            test rax, rax
-            jnz .div_lp
-            sub r8, 1
-            mov byte [r8], '0'
-            jmp .copy
-        .div_lp:
-            xor edx, edx
-            div r9
-            add dl, '0'
-            sub r8, 1
-            mov [r8], dl
-            test rax, rax
-            jnz .div_lp
-        .copy:
-            lea r9, [rsp + frame.tmp + 24]
-            sub r9, r8              // len
-            mov rsi, r11
-            mov rdx, r10
-            mov rcx, r8
-            mov r8, r9
-            call _http_app_x
+// parse_ipv4(arg0=str, arg1=len) -> ret0 = net-order u32 (0..0xFFFFFFFF) or -1
+contract parse_ipv4
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// parse_request(arg0=buf, arg1=len, arg2=HttpRequest*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+contract parse_request
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+// parse_response(arg0=buf, arg1=len, arg2=HttpResponse*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+contract parse_response
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+// build_response(arg0=out, arg1=cap, arg2=status, arg3=ctype_cstr, arg4=body, arg5=body_len) -> ret0 = written len or -1
+contract build_response
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 224
+    stack_net 0
+end
+
+// build_request(arg0=out, arg1=cap, arg2=method_cstr, arg3=host_cstr, arg4=path_cstr, arg5=body_cstr_or_null) -> ret0 = written len or -1
+contract build_request
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 224
+    stack_net 0
+end
+
+// find_header(arg0=buf, arg1=hdr_end, arg2=name, arg3=name_len) -> (ret0=val_ptr, ret1=val_len) or (0, 0)
+contract find_header
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+
+// build_ws_upgrade(arg0=accept_key28, arg1=dst, arg2=cap) -> ret0 = 129 or -1
+contract build_ws_upgrade
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+// ============================================================================
+// Portable Implementation (region text)
+// ============================================================================
+region text, align=16
+
+// Internal helper: ascii case-insensitive compare (arg0=a, arg1=b, arg2=len) -> ret0=1 if equal else 0
+align 16
+_http_ieq:
+    do
+        let retv @ abi.ret0
+        let pa @ abi.arg0, pb @ abi.arg1, len @ abi.arg2
+        let idx @ abi.arg3, ca @ abi.t0, cb @ abi.t1
+
+        idx = 0
+        while idx <u len do
+            ca = mem8[pa + idx]
+            cb = mem8[pb + idx]
+            if ca >=u 'A' then
+                if ca <=u 'Z' then
+                    ca |= 0x20
+                end
+            end
+            if cb >=u 'A' then
+                if cb <=u 'Z' then
+                    cb |= 0x20
+                end
+            end
+            if ca ~= cb then
+                retv = 0
+                ret
+            end
+            idx += 1
+        end
+        retv = 1
+        ret
+    end
+
+// Internal helper: append raw bytes (arg0=dst, arg1=pos, arg2=cap, arg3=src, arg4=n) -> ret0=new_pos or -1
+align 16
+_http_app:
+    do
+        let retv @ abi.ret0
+        let dst @ abi.arg0, pos @ abi.arg1, cap @ abi.arg2
+        let src @ abi.arg3, cnt @ abi.arg4
+        let idx @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+
+        t0 = pos
+        t0 += cnt
+        if t0 >u cap then
+            retv = -1
+            ret
+        end
+
+        idx = 0
+        while idx <u cnt do
+            t0 = idx
+            t0 += 8
+            if t0 >u cnt then
+                break
+            end
+            t1 = mem64[src + idx]
+            mem64[dst + pos] = t1
+            pos += 8
+            idx += 8
+        end
+        while idx <u cnt do
+            t1 = mem8[src + idx]
+            mem8[dst + pos] = t1
+            pos += 1
+            idx += 1
+        end
+        retv = pos
+        ret
+    end
+
+// Internal helper: append NUL-terminated cstr (arg0=dst, arg1=pos, arg2=cap, arg3=cstr) -> ret0=new_pos or -1
+align 16
+_http_app_cstr:
+    do
+        let sptr @ abi.arg3, cnt @ abi.arg4, t0 @ abi.t0
+        frame save abi.lr, align 16
+            cnt = 0
+            while cnt == cnt do
+                t0 = mem8[sptr + cnt]
+                if t0 == 0 then
+                    break
+                end
+                cnt += 1
+            end
+            invoke _http_app
         end
         ret
+    end
 
-    // parse_ipv4(rdi=str, rsi=len) -> rax = net-order u32 (byte0 in low bits!) or -1
-    align 16
-    parse_ipv4:
-        xor ecx, ecx                // pos
-        xor r8d, r8d                // octet_idx (0..3)
-        xor r9d, r9d                // result u32
-    .oct:
-        cmp rcx, rsi
-        jae .bad
-        xor eax, eax                // val
-        xor edx, edx                // digits
-    .dig:
-        cmp rcx, rsi
-        jae .end_oct
-        movzx r10d, byte [rdi + rcx]
-        cmp r10d, '.'
-        je .end_oct
-        sub r10d, '0'
-        cmp r10d, 9
-        ja .bad
-        imul eax, eax, 10
-        add eax, r10d
-        cmp eax, 255
-        ja .bad
-        add edx, 1
-        cmp edx, 3
-        ja .bad
-        add rcx, 1
-        jmp .dig
-    .end_oct:
-        test edx, edx
-        jz .bad
-        // Store octet r8 at shift (r8 * 8) -> little-endian memory order = network byte order!
-        mov r11d, ecx
-        mov ecx, r8d
-        shl ecx, 3
-        shl eax, cl
-        or r9d, eax
-        mov ecx, r11d
-        add r8d, 1
-        cmp r8d, 4
-        je .done_check
-        cmp rcx, rsi
-        jae .bad
-        cmp byte [rdi + rcx], '.'
-        jne .bad
-        add rcx, 1
-        jmp .oct
-    .done_check:
-        cmp rcx, rsi
-        jne .bad
-        mov eax, r9d
-        ret
-    .bad:
-        mov rax, -1
-        ret
+// Internal helper: append unsigned decimal u64 (arg0=dst, arg1=pos, arg2=cap, arg3=val) -> ret0=new_pos or -1
+align 16
+_http_app_u64:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let ptr @ abi.arg5, q @ abi.t0, rem @ abi.t1
+        let dst_s @ abi.s0, pos_s @ abi.s1, cap_s @ abi.s2, val_s @ abi.s3, ten_s @ abi.s4
 
-    // parse_request(rdi=buf, rsi=len, rdx=HttpRequest*) -> rax
-    align 16
-    parse_request:
-        frame save rbx, r12, r13, r14, r15, align 16
-            mov r12, rdi            // buf
-            mov r13, rsi            // len
-            mov r14, rdx            // req*
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp: u8[24]), align 16
+            dst_s = a0
+            pos_s = a1
+            cap_s = a2
+            val_s = a3
+            ten_s = 10
+
+            addr_stack @ptr, frame.tmp
+            ptr += 24
+            repeat
+                if_arch aarch64
+                    udiv @q, @val_s, @ten_s
+                    msub @rem, @q, @ten_s, @val_s
+                elseif_arch x86
+                    mov rax, @val_s
+                    xor edx, edx
+                    div @ten_s
+                    mov @q, rax
+                    mov @rem, rdx
+                end
+                rem += '0'
+                ptr -= 1
+                mem8[ptr] = rem
+                val_s = q
+            until val_s == 0
+
+            addr_stack @a4, frame.tmp
+            a4 += 24
+            a4 -= ptr
+            a0 = dst_s
+            a1 = pos_s
+            a2 = cap_s
+            a3 = ptr
+            invoke _http_app
+        end
+        ret
+    end
+
+// parse_ipv4(arg0=str, arg1=len) -> ret0 = net-order u32 (byte0 in low bits) or -1
+align 16
+parse_ipv4:
+    do
+        let retv @ abi.ret0
+        let sptr @ abi.arg0, slen @ abi.arg1
+        let pos @ abi.arg2, oct @ abi.arg3, res @ abi.arg4
+        let val @ abi.arg5, digs @ abi.t0, chv @ abi.t1
+
+        pos = 0
+        oct = 0
+        res = 0
+
+        while oct <u 4 do
+            if pos >=u slen then
+                retv = -1
+                ret
+            end
+            val = 0
+            digs = 0
+            while pos <u slen do
+                chv = mem8[sptr + pos]
+                if chv == '.' then
+                    break
+                end
+                if chv <u '0' then
+                    retv = -1
+                    ret
+                end
+                chv -= '0'
+                if chv >u 9 then
+                    retv = -1
+                    ret
+                end
+                // val = val * 10 + chv (via 2*val + chv + 8*val)
+                val <<= 1
+                chv += val
+                val <<= 2
+                val += chv
+                if val >u 255 then
+                    retv = -1
+                    ret
+                end
+                digs += 1
+                if digs >u 3 then
+                    retv = -1
+                    ret
+                end
+                pos += 1
+            end
+            if digs == 0 then
+                retv = -1
+                ret
+            end
+
+            // Store octet at shift (oct * 8): little-endian memory order = network byte order
+            match oct
+            when 1 then
+                val <<= 8
+            when 2 then
+                val <<= 16
+            when 3 then
+                val <<= 24
+            end
+            res |= val
+            oct += 1
+            if oct <u 4 then
+                if pos >=u slen then
+                    retv = -1
+                    ret
+                end
+                chv = mem8[sptr + pos]
+                if chv ~= '.' then
+                    retv = -1
+                    ret
+                end
+                pos += 1
+            end
+        end
+
+        if pos ~= slen then
+            retv = -1
+            ret
+        end
+        retv = res
+        ret
+    end
+
+// parse_request(arg0=buf, arg1=len, arg2=HttpRequest*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+align 16
+parse_request:
+    do
+        let retv @ abi.ret0
+        let buf_in @ abi.arg0, len_in @ abi.arg1, req_in @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let buf @ abi.s0, blen @ abi.s1, req @ abi.s2
+        let hdr_end @ abi.s3, cur @ abi.s4, nstart @ abi.s5
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(vstart: u64, nlen: u64), align 16
+            buf = buf_in
+            blen = len_in
+            req = req_in
 
             // Zero HttpRequest (72 bytes = 9 qwords)
-            xor eax, eax
-            xor ecx, ecx
-        .zlp:
-            mov [r14 + rcx * 8], rax
-            add ecx, 1
-            cmp ecx, 9
-            jb .zlp
-            mov dword [r14 + HttpRequest.keep_alive], 1
+            t0 = 0
+            a3 = 0
+            while a3 <u 9 do
+                mem64[req + a3 * 8] = t0
+                a3 += 1
+            end
+            t0 = 1
+            mem32[req + HttpRequest.keep_alive] = t0
 
             // 1. Find "\r\n\r\n" header terminator
-            cmp r13, 4
-            jb .incomp
-            xor rcx, rcx
-            lea r8, [r13 - 3]
-        .find_end:
-            cmp rcx, r8
-            jae .incomp
-            cmp dword [r12 + rcx], 0x0a0d0a0d
-            je .found_end
-            add rcx, 1
-            jmp .find_end
-        .found_end:
-            lea r15, [rcx + 4]      // hdr_end
-            mov [r14 + HttpRequest.hdr_end], r15d
+            if blen <u 4 then
+                retv = HTTP_INCOMPLETE
+                goto .done
+            end
+            a3 = 0
+            a4 = blen
+            a4 -= 3
+            movi @t1, 0x0a0d0a0d
+            hdr_end = 0
+            while a3 <u a4 do
+                t0 = mem32[buf + a3]
+                if t0 == t1 then
+                    hdr_end = a3
+                    hdr_end += 4
+                    break
+                end
+                a3 += 1
+            end
+            if hdr_end == 0 then
+                retv = HTTP_INCOMPLETE
+                goto .done
+            end
+            mem32[req + HttpRequest.hdr_end] = hdr_end
 
             // 2. Parse request line: METHOD SP TARGET SP HTTP/1.x CRLF
-            xor rbx, rbx            // cursor
-            // Method
-            mov [r14 + HttpRequest.method_off], ebx
-        .m_lp:
-            cmp rbx, r15
-            jae .bad
-            movzx eax, byte [r12 + rbx]
-            cmp eax, ' '
-            je .m_end
-            cmp eax, 13
-            je .bad
-            cmp eax, 10
-            je .bad
-            add rbx, 1
-            jmp .m_lp
-        .m_end:
-            test rbx, rbx
-            jz .bad
-            mov [r14 + HttpRequest.method_len], ebx
+            cur = 0
+            mem32[req + HttpRequest.method_off] = cur
+            while cur <u hdr_end do
+                t0 = mem8[buf + cur]
+                if t0 == ' ' then
+                    break
+                end
+                if t0 == 13 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                if t0 == 10 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                cur += 1
+            end
+            if cur >=u hdr_end then
+                retv = HTTP_ERR
+                goto .done
+            end
+            if cur == 0 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            mem32[req + HttpRequest.method_len] = cur
+
             // Classify method
-            cmp rbx, 3
-            jne .m_chk4
-            cmp byte [r12], 'G'
-            jne .m_put
-            cmp word [r12 + 1], 0x5445  // "ET"
-            jne .m_done
-            mov dword [r14 + HttpRequest.method_id], HTTP_METHOD_GET
-            jmp .m_done
-        .m_put:
-            cmp byte [r12], 'P'
-            jne .m_done
-            cmp word [r12 + 1], 0x5455  // "UT"
-            jne .m_done
-            mov dword [r14 + HttpRequest.method_id], HTTP_METHOD_PUT
-            jmp .m_done
-        .m_chk4:
-            cmp rbx, 4
-            jne .m_chk6
-            cmp dword [r12], 0x54534f50     // "POST"
-            jne .m_head
-            mov dword [r14 + HttpRequest.method_id], HTTP_METHOD_POST
-            jmp .m_done
-        .m_head:
-            cmp dword [r12], 0x44414548     // "HEAD"
-            jne .m_done
-            mov dword [r14 + HttpRequest.method_id], HTTP_METHOD_HEAD
-            jmp .m_done
-        .m_chk6:
-            cmp rbx, 6
-            jne .m_done
-            cmp dword [r12], 0x454c4544     // "DELE"
-            jne .m_done
-            cmp word [r12 + 4], 0x4554      // "TE"
-            jne .m_done
-            mov dword [r14 + HttpRequest.method_id], HTTP_METHOD_DELETE
-        .m_done:
-            add rbx, 1                      // skip ' '
-            mov [r14 + HttpRequest.path_off], ebx
-            mov r8, rbx                     // path_start
-            xor r9d, r9d                    // found_q = 0
-        .p_lp:
-            cmp rbx, r15
-            jae .bad
-            movzx eax, byte [r12 + rbx]
-            cmp eax, ' '
-            je .p_end
-            cmp eax, 13
-            je .bad
-            cmp eax, 10
-            je .bad
-            cmp eax, '?'
-            jne .p_next
-            test r9d, r9d
-            jnz .p_next
-            mov r9d, 1
-            mov rcx, rbx
-            sub rcx, r8
-            mov [r14 + HttpRequest.path_len], ecx
-            lea rcx, [rbx + 1]
-            mov [r14 + HttpRequest.query_off], ecx
-        .p_next:
-            add rbx, 1
-            jmp .p_lp
-        .p_end:
-            test r9d, r9d
-            jnz .p_has_q
-            mov rcx, rbx
-            sub rcx, r8
-            test rcx, rcx
-            jz .bad
-            mov [r14 + HttpRequest.path_len], ecx
-            jmp .ver_chk
-        .p_has_q:
-            mov ecx, [r14 + HttpRequest.query_off]
-            mov rax, rbx
-            sub rax, rcx
-            mov [r14 + HttpRequest.query_len], eax
-        .ver_chk:
-            add rbx, 1                      // skip ' '
-            lea rcx, [rbx + 10]
-            cmp rcx, r15
-            ja .bad
-            cmp dword [r12 + rbx], 0x50545448   // "HTTP"
-            jne .bad
-            cmp word [r12 + rbx + 4], 0x312f    // "/1"
-            jne .bad
-            cmp byte [r12 + rbx + 6], '.'
-            jne .bad
-            movzx eax, byte [r12 + rbx + 7]
-            cmp eax, '0'
-            jne .ver_11
-            mov dword [r14 + HttpRequest.keep_alive], 0
-            jmp .ver_crlf
-        .ver_11:
-            cmp eax, '1'
-            jne .bad
-        .ver_crlf:
-            cmp word [r12 + rbx + 8], 0x0a0d
-            jne .bad
-            add rbx, 10
+            match cur
+            when 3 then
+                t0 = mem8[buf + 0]
+                t1 = mem16[buf + 1]
+                if t0 == 'G' then
+                    movi @a3, 0x5445        // "ET"
+                    if t1 == a3 then
+                        a4 = HTTP_METHOD_GET
+                        mem32[req + HttpRequest.method_id] = a4
+                    end
+                elseif t0 == 'P' then
+                    movi @a3, 0x5455        // "UT"
+                    if t1 == a3 then
+                        a4 = HTTP_METHOD_PUT
+                        mem32[req + HttpRequest.method_id] = a4
+                    end
+                end
+            when 4 then
+                t0 = mem32[buf + 0]
+                movi @a3, 0x54534f50        // "POST"
+                if t0 == a3 then
+                    a4 = HTTP_METHOD_POST
+                    mem32[req + HttpRequest.method_id] = a4
+                else
+                    movi @a3, 0x44414548    // "HEAD"
+                    if t0 == a3 then
+                        a4 = HTTP_METHOD_HEAD
+                        mem32[req + HttpRequest.method_id] = a4
+                    end
+                end
+            when 6 then
+                t0 = mem32[buf + 0]
+                movi @a3, 0x454c4544        // "DELE"
+                if t0 == a3 then
+                    t1 = mem16[buf + 4]
+                    movi @a3, 0x4554        // "TE"
+                    if t1 == a3 then
+                        a4 = HTTP_METHOD_DELETE
+                        mem32[req + HttpRequest.method_id] = a4
+                    end
+                end
+            end
 
-            // 3. Parse header lines until rbx >= hdr_end - 2
-            lea r10, [r15 - 2]
-        .hdr_lp:
-            cmp rbx, r10
-            jae .hdr_done
-            mov r8, rbx                     // name_start
-            // Find ':' and '\r\n'
-            mov r9, -1                      // colon_pos
-        .hl_scan:
-            cmp rbx, r15
-            jae .bad
-            cmp word [r12 + rbx], 0x0a0d
-            je .hl_eol
-            cmp r9, -1
-            jne .hl_nx
-            cmp byte [r12 + rbx], ':'
-            jne .hl_nx
-            mov r9, rbx
-        .hl_nx:
-            add rbx, 1
-            jmp .hl_scan
-        .hl_eol:
-            cmp r9, -1
-            je .bad
-            add dword [r14 + HttpRequest.header_count], 1
-            // name = [r8, r9), val_start = r9 + 1 (skip leading spaces/tabs), val_end = rbx
-            mov rcx, r9
-            sub rcx, r8                     // name_len
-            lea r11, [r9 + 1]
-        .trim_l:
-            cmp r11, rbx
-            jae .trim_done
-            movzx eax, byte [r12 + r11]
-            cmp eax, ' '
-            je .tl_adv
-            cmp eax, 9
-            jne .trim_done
-        .tl_adv:
-            add r11, 1
-            jmp .trim_l
-        .trim_done:
-            // Check Host (len 4)
-            cmp rcx, 4
-            jne .chk_clen
-            lea rdi, [r12 + r8]
-            lea rsi, [rel _s_host]
-            mov edx, 4
-            call _http_ieq_x
-            test eax, eax
-            jz .next_hdr
-            mov [r14 + HttpRequest.host_off], r11d
-            mov rax, rbx
-            sub rax, r11
-            mov [r14 + HttpRequest.host_len], eax
-            jmp .next_hdr
-        .chk_clen:
-            // Check Content-Length (len 14)
-            cmp rcx, 14
-            jne .chk_ctype
-            lea rdi, [r12 + r8]
-            lea rsi, [rel _s_clen]
-            mov edx, 14
-            call _http_ieq_x
-            test eax, eax
-            jz .next_hdr
-            xor rax, rax
-            mov rdx, r11
-            cmp rdx, rbx
-            jae .bad
-        .cl_lp:
-            cmp rdx, rbx
-            jae .cl_ok
-            movzx r8d, byte [r12 + rdx]
-            sub r8d, '0'
-            cmp r8d, 9
-            ja .bad
-            imul rax, rax, 10
-            add rax, r8
-            cmp rax, 0x10000000             // 256 MiB sanity cap
-            ja .bad
-            add rdx, 1
-            jmp .cl_lp
-        .cl_ok:
-            mov [r14 + HttpRequest.content_length], rax
-            jmp .next_hdr
-        .chk_ctype:
-            // Check Content-Type (len 12)
-            cmp rcx, 12
-            jne .chk_conn
-            lea rdi, [r12 + r8]
-            lea rsi, [rel _s_ctype]
-            mov edx, 12
-            call _http_ieq_x
-            test eax, eax
-            jz .next_hdr
-            mov [r14 + HttpRequest.ctype_off], r11d
-            mov rax, rbx
-            sub rax, r11
-            mov [r14 + HttpRequest.ctype_len], eax
-            jmp .next_hdr
-        .chk_conn:
-            // Check Connection (len 10)
-            cmp rcx, 10
-            jne .next_hdr
-            lea rdi, [r12 + r8]
-            lea rsi, [rel _s_conn]
-            mov edx, 10
-            call _http_ieq_x
-            test eax, eax
-            jz .next_hdr
-            mov rax, rbx
-            sub rax, r11
-            cmp rax, 5
-            jne .next_hdr
-            lea rdi, [r12 + r11]
-            lea rsi, [rel _s_close]
-            mov edx, 5
-            call _http_ieq_x
-            test eax, eax
-            jz .next_hdr
-            mov dword [r14 + HttpRequest.keep_alive], 0
-        .next_hdr:
-            add rbx, 2                      // skip CRLF
-            lea r10, [r15 - 2]
-            jmp .hdr_lp
+            // Parse request target (path[?query])
+            cur += 1                        // skip ' '
+            mem32[req + HttpRequest.path_off] = cur
+            nstart = cur                    // path_start
+            a5 = 0                          // found_q = 0
+            while cur <u hdr_end do
+                t0 = mem8[buf + cur]
+                if t0 == ' ' then
+                    break
+                end
+                if t0 == 13 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                if t0 == 10 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                if t0 == '?' then
+                    if a5 == 0 then
+                        a5 = 1
+                        a3 = cur
+                        a3 -= nstart
+                        mem32[req + HttpRequest.path_len] = a3
+                        a3 = cur
+                        a3 += 1
+                        mem32[req + HttpRequest.query_off] = a3
+                    end
+                end
+                cur += 1
+            end
+            if cur >=u hdr_end then
+                retv = HTTP_ERR
+                goto .done
+            end
+            if a5 == 0 then
+                a3 = cur
+                a3 -= nstart
+                if a3 == 0 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                mem32[req + HttpRequest.path_len] = a3
+            else
+                a3 = mem32[req + HttpRequest.query_off]
+                a4 = cur
+                a4 -= a3
+                mem32[req + HttpRequest.query_len] = a4
+            end
 
-        .hdr_done:
+            // Verify "HTTP/1.x\r\n"
+            cur += 1                        // skip ' '
+            a3 = cur
+            a3 += 10
+            if a3 >u hdr_end then
+                retv = HTTP_ERR
+                goto .done
+            end
+            a4 = buf
+            a4 += cur
+            t0 = mem32[a4 + 0]
+            movi @t1, 0x50545448            // "HTTP"
+            if t0 ~= t1 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem16[a4 + 4]
+            movi @t1, 0x312f                // "/1"
+            if t0 ~= t1 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem8[a4 + 6]
+            if t0 ~= '.' then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem8[a4 + 7]
+            if t0 == '0' then
+                t1 = 0
+                mem32[req + HttpRequest.keep_alive] = t1
+            elseif t0 ~= '1' then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem16[a4 + 8]
+            movi @t1, 0x0a0d
+            if t0 ~= t1 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            cur += 10
+
+            // 3. Parse header lines until cur >= hdr_end - 2
+            while cur == cur do
+                a3 = hdr_end
+                a3 -= 2
+                if cur >=u a3 then
+                    break
+                end
+                nstart = cur
+                a5 = -1                     // colon_pos
+                movi @t1, 0x0a0d
+                while cur <u hdr_end do
+                    t0 = mem16[buf + cur]
+                    if t0 == t1 then
+                        break
+                    end
+                    if a5 <s 0 then
+                        t0 = mem8[buf + cur]
+                        if t0 == ':' then
+                            a5 = cur
+                        end
+                    end
+                    cur += 1
+                end
+                if cur >=u hdr_end then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                if a5 <s 0 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                t0 = mem32[req + HttpRequest.header_count]
+                t0 += 1
+                mem32[req + HttpRequest.header_count] = t0
+
+                // name = [nstart, colon), val_start = colon + 1 (skip leading SP/HTAB), val_end = cur
+                a3 = a5
+                a3 -= nstart
+                mem64[stack + frame.nlen] = a3
+                a4 = a5
+                a4 += 1
+                while a4 <u cur do
+                    t0 = mem8[buf + a4]
+                    if t0 ~= ' ' then
+                        if t0 ~= 9 then
+                            break
+                        end
+                    end
+                    a4 += 1
+                end
+                mem64[stack + frame.vstart] = a4
+
+                match a3
+                when 4 then
+                    // Host
+                    a0 = buf
+                    a0 += nstart
+                    if_arch aarch64
+                        addr @a1, _s_host
+                    elseif_arch x86
+                        lea @a1, [rel _s_host]
+                    end
+                    a2 = 4
+                    invoke _http_ieq
+                    if retv ~= 0 then
+                        a4 = mem64[stack + frame.vstart]
+                        mem32[req + HttpRequest.host_off] = a4
+                        t0 = cur
+                        t0 -= a4
+                        mem32[req + HttpRequest.host_len] = t0
+                    end
+                when 14 then
+                    // Content-Length
+                    a0 = buf
+                    a0 += nstart
+                    if_arch aarch64
+                        addr @a1, _s_clen
+                    elseif_arch x86
+                        lea @a1, [rel _s_clen]
+                    end
+                    a2 = 14
+                    invoke _http_ieq
+                    if retv ~= 0 then
+                        a4 = mem64[stack + frame.vstart]
+                        if a4 >=u cur then
+                            retv = HTTP_ERR
+                            goto .done
+                        end
+                        a3 = 0              // acc
+                        movi @a5, 0x10000000 // 256 MiB sanity cap
+                        while a4 <u cur do
+                            t0 = mem8[buf + a4]
+                            if t0 <u '0' then
+                                retv = HTTP_ERR
+                                goto .done
+                            end
+                            t0 -= '0'
+                            if t0 >u 9 then
+                                retv = HTTP_ERR
+                                goto .done
+                            end
+                            a3 <<= 1
+                            t0 += a3
+                            a3 <<= 2
+                            a3 += t0
+                            if a3 >u a5 then
+                                retv = HTTP_ERR
+                                goto .done
+                            end
+                            a4 += 1
+                        end
+                        mem64[req + HttpRequest.content_length] = a3
+                    end
+                when 12 then
+                    // Content-Type
+                    a0 = buf
+                    a0 += nstart
+                    if_arch aarch64
+                        addr @a1, _s_ctype
+                    elseif_arch x86
+                        lea @a1, [rel _s_ctype]
+                    end
+                    a2 = 12
+                    invoke _http_ieq
+                    if retv ~= 0 then
+                        a4 = mem64[stack + frame.vstart]
+                        mem32[req + HttpRequest.ctype_off] = a4
+                        t0 = cur
+                        t0 -= a4
+                        mem32[req + HttpRequest.ctype_len] = t0
+                    end
+                when 10 then
+                    // Connection
+                    a0 = buf
+                    a0 += nstart
+                    if_arch aarch64
+                        addr @a1, _s_conn
+                    elseif_arch x86
+                        lea @a1, [rel _s_conn]
+                    end
+                    a2 = 10
+                    invoke _http_ieq
+                    if retv ~= 0 then
+                        a4 = mem64[stack + frame.vstart]
+                        t0 = cur
+                        t0 -= a4
+                        if t0 == 5 then
+                            a0 = buf
+                            a0 += a4
+                            if_arch aarch64
+                                addr @a1, _s_close
+                            elseif_arch x86
+                                lea @a1, [rel _s_close]
+                            end
+                            a2 = 5
+                            invoke _http_ieq
+                            if retv ~= 0 then
+                                t0 = 0
+                                mem32[req + HttpRequest.keep_alive] = t0
+                            end
+                        end
+                    end
+                end
+
+                cur += 2                    // skip CRLF
+            end
+
             // 4. Verify body length against content_length
-            mov [r14 + HttpRequest.body_off], r15d
-            mov rax, [r14 + HttpRequest.content_length]
-            mov rcx, r13
-            sub rcx, r15                    // avail body bytes
-            cmp rcx, rax
-            jb .incomp
-            mov [r14 + HttpRequest.body_len], eax
-            xor eax, eax                    // HTTP_OK
-            jmp .ret
-        .incomp:
-            mov eax, HTTP_INCOMPLETE
-            jmp .ret
-        .bad:
-            mov rax, HTTP_ERR
-        .ret:
+            mem32[req + HttpRequest.body_off] = hdr_end
+            t0 = mem64[req + HttpRequest.content_length]
+            t1 = blen
+            t1 -= hdr_end
+            if t1 <u t0 then
+                retv = HTTP_INCOMPLETE
+                goto .done
+            end
+            mem32[req + HttpRequest.body_len] = t0
+            retv = HTTP_OK
+        .done:
         end
         ret
+    end
 
-    // parse_response(rdi=buf, rsi=len, rdx=HttpResponse*) -> rax
-    align 16
-    parse_response:
-        frame save rbx, r12, r13, r14, r15, align 16
-            mov r12, rdi
-            mov r13, rsi
-            mov r14, rdx
+// parse_response(arg0=buf, arg1=len, arg2=HttpResponse*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
+align 16
+parse_response:
+    do
+        let retv @ abi.ret0
+        let buf_in @ abi.arg0, len_in @ abi.arg1, rsp_in @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let buf @ abi.s0, blen @ abi.s1, resp @ abi.s2
+        let hdr_end @ abi.s3, cur @ abi.s4, nstart @ abi.s5
 
-            xor eax, eax
-            mov [r14 + 0], rax
-            mov [r14 + 8], rax
-            mov [r14 + 16], rax
-            mov [r14 + 24], rax
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(vstart: u64, pad0: u64), align 16
+            buf = buf_in
+            blen = len_in
+            resp = rsp_in
 
-            cmp r13, 4
-            jb .incomp
-            xor rcx, rcx
-            lea r8, [r13 - 3]
-        .find_end:
-            cmp rcx, r8
-            jae .incomp
-            cmp dword [r12 + rcx], 0x0a0d0a0d
-            je .found_end
-            add rcx, 1
-            jmp .find_end
-        .found_end:
-            lea r15, [rcx + 4]
-            mov [r14 + HttpResponse.hdr_end], r15d
+            t0 = 0
+            mem64[resp + 0] = t0
+            mem64[resp + 8] = t0
+            mem64[resp + 16] = t0
+            mem64[resp + 24] = t0
+
+            if blen <u 4 then
+                retv = HTTP_INCOMPLETE
+                goto .done
+            end
+            a3 = 0
+            a4 = blen
+            a4 -= 3
+            movi @t1, 0x0a0d0a0d
+            hdr_end = 0
+            while a3 <u a4 do
+                t0 = mem32[buf + a3]
+                if t0 == t1 then
+                    hdr_end = a3
+                    hdr_end += 4
+                    break
+                end
+                a3 += 1
+            end
+            if hdr_end == 0 then
+                retv = HTTP_INCOMPLETE
+                goto .done
+            end
+            mem32[resp + HttpResponse.hdr_end] = hdr_end
 
             // Status line: "HTTP/1.x NNN ..."
-            cmp r15, 14
-            jb .bad
-            cmp dword [r12], 0x50545448     // "HTTP"
-            jne .bad
-            cmp word [r12 + 4], 0x312f      // "/1"
-            jne .bad
-            cmp byte [r12 + 6], '.'
-            jne .bad
-            cmp byte [r12 + 8], ' '
-            jne .bad
+            if hdr_end <u 14 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem32[buf + 0]
+            movi @t1, 0x50545448            // "HTTP"
+            if t0 ~= t1 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem16[buf + 4]
+            movi @t1, 0x312f                // "/1"
+            if t0 ~= t1 then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem8[buf + 6]
+            if t0 ~= '.' then
+                retv = HTTP_ERR
+                goto .done
+            end
+            t0 = mem8[buf + 8]
+            if t0 ~= ' ' then
+                retv = HTTP_ERR
+                goto .done
+            end
+
             // Parse 3-digit status code at [9..11]
-            movzx eax, byte [r12 + 9]
-            sub eax, '0'
-            cmp eax, 9
-            ja .bad
-            imul eax, eax, 100
-            movzx ecx, byte [r12 + 10]
-            sub ecx, '0'
-            cmp ecx, 9
-            ja .bad
-            imul ecx, ecx, 10
-            add eax, ecx
-            movzx ecx, byte [r12 + 11]
-            sub ecx, '0'
-            cmp ecx, 9
-            ja .bad
-            add eax, ecx
-            mov [r14 + HttpResponse.status_code], eax
+            a3 = 0
+            a4 = 9
+            while a4 <u 12 do
+                t0 = mem8[buf + a4]
+                if t0 <u '0' then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                t0 -= '0'
+                if t0 >u 9 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                a3 <<= 1
+                t0 += a3
+                a3 <<= 2
+                a3 += t0
+                a4 += 1
+            end
+            mem32[resp + HttpResponse.status_code] = a3
 
             // Advance past status line CRLF
-            mov ebx, 12
-        .skip_sl:
-            cmp rbx, r15
-            jae .bad
-            cmp word [r12 + rbx], 0x0a0d
-            je .sl_ok
-            add rbx, 1
-            jmp .skip_sl
-        .sl_ok:
-            add rbx, 2
-            lea r10, [r15 - 2]
-        .hdr_lp:
-            cmp rbx, r10
-            jae .hdr_done
-            mov r8, rbx
-            mov r9, -1
-        .hl_sc:
-            cmp rbx, r15
-            jae .bad
-            cmp word [r12 + rbx], 0x0a0d
-            je .hl_eol
-            cmp r9, -1
-            jne .hl_nx
-            cmp byte [r12 + rbx], ':'
-            jne .hl_nx
-            mov r9, rbx
-        .hl_nx:
-            add rbx, 1
-            jmp .hl_sc
-        .hl_eol:
-            cmp r9, -1
-            je .bad
-            mov rcx, r9
-            sub rcx, r8
-            lea r11, [r9 + 1]
-        .tl:
-            cmp r11, rbx
-            jae .tl_ok
-            cmp byte [r12 + r11], ' '
-            jne .tl_ok
-            add r11, 1
-            jmp .tl
-        .tl_ok:
-            cmp rcx, 14
-            jne .chk_te
-            lea rdi, [r12 + r8]
-            lea rsi, [rel _s_clen]
-            mov edx, 14
-            call _http_ieq_x
-            test eax, eax
-            jz .nx_h
-            xor rax, rax
-            mov rdx, r11
-            cmp rdx, rbx
-            jae .bad
-        .cl_l:
-            cmp rdx, rbx
-            jae .cl_s
-            movzx r8d, byte [r12 + rdx]
-            sub r8d, '0'
-            cmp r8d, 9
-            ja .bad
-            imul rax, rax, 10
-            add rax, r8
-            add rdx, 1
-            jmp .cl_l
-        .cl_s:
-            mov [r14 + HttpResponse.content_length], rax
-            mov dword [r14 + HttpResponse.has_clen], 1
-            jmp .nx_h
-        .chk_te:
-            cmp rcx, 17
-            jne .nx_h
-            lea rdi, [r12 + r8]
-            lea rsi, [rel _s_te]
-            mov edx, 17
-            call _http_ieq_x
-            test eax, eax
-            jz .nx_h
-            mov dword [r14 + HttpResponse.is_chunked], 1
-        .nx_h:
-            add rbx, 2
-            lea r10, [r15 - 2]
-            jmp .hdr_lp
-        .hdr_done:
-            mov [r14 + HttpResponse.body_off], r15d
-            mov rcx, r13
-            sub rcx, r15
-            cmp dword [r14 + HttpResponse.has_clen], 0
-            je .no_clen
-            mov rax, [r14 + HttpResponse.content_length]
-            cmp rcx, rax
-            jb .incomp
-            mov [r14 + HttpResponse.body_len], eax
-            xor eax, eax
-            jmp .ret
-        .no_clen:
-            mov [r14 + HttpResponse.body_len], ecx
-            xor eax, eax
-            jmp .ret
-        .incomp:
-            mov eax, HTTP_INCOMPLETE
-            jmp .ret
-        .bad:
-            mov rax, HTTP_ERR
-        .ret:
+            cur = 12
+            movi @t1, 0x0a0d
+            while cur <u hdr_end do
+                t0 = mem16[buf + cur]
+                if t0 == t1 then
+                    break
+                end
+                cur += 1
+            end
+            if cur >=u hdr_end then
+                retv = HTTP_ERR
+                goto .done
+            end
+            cur += 2
+
+            // Parse headers until cur >= hdr_end - 2
+            while cur == cur do
+                a3 = hdr_end
+                a3 -= 2
+                if cur >=u a3 then
+                    break
+                end
+                nstart = cur
+                a5 = -1
+                movi @t1, 0x0a0d
+                while cur <u hdr_end do
+                    t0 = mem16[buf + cur]
+                    if t0 == t1 then
+                        break
+                    end
+                    if a5 <s 0 then
+                        t0 = mem8[buf + cur]
+                        if t0 == ':' then
+                            a5 = cur
+                        end
+                    end
+                    cur += 1
+                end
+                if cur >=u hdr_end then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+                if a5 <s 0 then
+                    retv = HTTP_ERR
+                    goto .done
+                end
+
+                a3 = a5
+                a3 -= nstart
+                a4 = a5
+                a4 += 1
+                while a4 <u cur do
+                    t0 = mem8[buf + a4]
+                    if t0 ~= ' ' then
+                        break
+                    end
+                    a4 += 1
+                end
+                mem64[stack + frame.vstart] = a4
+
+                match a3
+                when 14 then
+                    a0 = buf
+                    a0 += nstart
+                    if_arch aarch64
+                        addr @a1, _s_clen
+                    elseif_arch x86
+                        lea @a1, [rel _s_clen]
+                    end
+                    a2 = 14
+                    invoke _http_ieq
+                    if retv ~= 0 then
+                        a4 = mem64[stack + frame.vstart]
+                        if a4 >=u cur then
+                            retv = HTTP_ERR
+                            goto .done
+                        end
+                        a3 = 0
+                        while a4 <u cur do
+                            t0 = mem8[buf + a4]
+                            if t0 <u '0' then
+                                retv = HTTP_ERR
+                                goto .done
+                            end
+                            t0 -= '0'
+                            if t0 >u 9 then
+                                retv = HTTP_ERR
+                                goto .done
+                            end
+                            a3 <<= 1
+                            t0 += a3
+                            a3 <<= 2
+                            a3 += t0
+                            a4 += 1
+                        end
+                        mem64[resp + HttpResponse.content_length] = a3
+                        t0 = 1
+                        mem32[resp + HttpResponse.has_clen] = t0
+                    end
+                when 17 then
+                    a0 = buf
+                    a0 += nstart
+                    if_arch aarch64
+                        addr @a1, _s_te
+                    elseif_arch x86
+                        lea @a1, [rel _s_te]
+                    end
+                    a2 = 17
+                    invoke _http_ieq
+                    if retv ~= 0 then
+                        t0 = 1
+                        mem32[resp + HttpResponse.is_chunked] = t0
+                    end
+                end
+
+                cur += 2
+            end
+
+            mem32[resp + HttpResponse.body_off] = hdr_end
+            t1 = blen
+            t1 -= hdr_end
+            a3 = mem32[resp + HttpResponse.has_clen]
+            if a3 ~= 0 then
+                t0 = mem64[resp + HttpResponse.content_length]
+                if t1 <u t0 then
+                    retv = HTTP_INCOMPLETE
+                    goto .done
+                end
+                mem32[resp + HttpResponse.body_len] = t0
+            else
+                mem32[resp + HttpResponse.body_len] = t1
+            end
+            retv = HTTP_OK
+        .done:
         end
         ret
+    end
 
-    // build_response(rdi=out, rsi=cap, rdx=status, rcx=ctype_cstr, r8=body, r9=body_len) -> rax=total_len or -1
-    align 16
-    build_response:
-        frame save rbx, r12, r13, r14, r15, locals(s_ctype: u64, s_body: u64, s_blen: u64), align 16
-            mov r12, rdi                // out
-            mov r13, rsi                // cap
-            mov r14, rdx                // status
-            mov [rsp + frame.s_ctype], rcx
-            mov [rsp + frame.s_body], r8
-            mov [rsp + frame.s_blen], r9
+// build_response(arg0=out, arg1=cap, arg2=status, arg3=ctype_cstr, arg4=body, arg5=body_len) -> ret0=total_len or -1
+align 16
+build_response:
+    do
+        let retv @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let out_s @ abi.s0, cap_s @ abi.s1, status_s @ abi.s2, pos_s @ abi.s3
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s_ctype: u64, s_body: u64, s_blen: u64, pad0: u64), align 16
+            out_s = a0
+            cap_s = a1
+            status_s = a2
+            mem64[stack + frame.s_ctype] = a3
+            mem64[stack + frame.s_body] = a4
+            mem64[stack + frame.s_blen] = a5
 
             // "HTTP/1.1 "
-            xor esi, esi
-            mov rdi, r12
-            mov rdx, r13
-            lea rcx, [rel _s_h11]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = 0
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_h11
+            elseif_arch x86
+                lea @a3, [rel _s_h11]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
             // status code
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, r14
-            call _http_app_u64_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            a3 = status_s
+            invoke _http_app_u64
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
             // reason phrase
-            lea rcx, [rel _s_r_ok]
-            cmp r14d, 200
-            je .got_r
-            lea rcx, [rel _s_r_bad]
-            cmp r14d, 400
-            je .got_r
-            lea rcx, [rel _s_r_nf]
-            cmp r14d, 404
-            je .got_r
-            lea rcx, [rel _s_r_err]
-        .got_r:
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            match status_s
+            when 200 then
+                if_arch aarch64
+                    addr @a3, _s_r_ok
+                elseif_arch x86
+                    lea @a3, [rel _s_r_ok]
+                end
+            when 400 then
+                if_arch aarch64
+                    addr @a3, _s_r_bad
+                elseif_arch x86
+                    lea @a3, [rel _s_r_bad]
+                end
+            when 404 then
+                if_arch aarch64
+                    addr @a3, _s_r_nf
+                elseif_arch x86
+                    lea @a3, [rel _s_r_nf]
+                end
+            else
+                if_arch aarch64
+                    addr @a3, _s_r_err
+                elseif_arch x86
+                    lea @a3, [rel _s_r_err]
+                end
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
             // "Content-Type: " + ctype
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_h_ct]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_h_ct
+            elseif_arch x86
+                lea @a3, [rel _s_h_ct]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, [rsp + frame.s_ctype]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            a3 = mem64[stack + frame.s_ctype]
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
             // "\r\nContent-Length: " + body_len + "\r\nServer: kyogre/1.0\r\nConnection: keep-alive\r\n\r\n"
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_h_cl]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_h_cl
+            elseif_arch x86
+                lea @a3, [rel _s_h_cl]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, [rsp + frame.s_blen]
-            call _http_app_u64_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            a3 = mem64[stack + frame.s_blen]
+            invoke _http_app_u64
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_h_tail]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_h_tail
+            elseif_arch x86
+                lea @a3, [rel _s_h_tail]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
             // Append body if len > 0
-            mov r8, [rsp + frame.s_blen]
-            test r8, r8
-            jz .ok
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, [rsp + frame.s_body]
-            call _http_app_x
-            test rax, rax
-            js .fail
-            mov r15, rax
-        .ok:
-            mov rax, r15
-            jmp .done
+            a4 = mem64[stack + frame.s_blen]
+            if a4 ~= 0 then
+                a0 = out_s
+                a1 = pos_s
+                a2 = cap_s
+                a3 = mem64[stack + frame.s_body]
+                invoke _http_app
+                if retv <s 0 then
+                    goto .fail
+                end
+                pos_s = retv
+            end
+            retv = pos_s
+            goto .done
         .fail:
-            mov rax, -1
+            retv = -1
         .done:
         end
         ret
+    end
 
-    // build_request(rdi=out, rsi=cap, rdx=method, rcx=host, r8=path, r9=body_cstr_or_null) -> rax=len or -1
-    align 16
-    build_request:
-        frame save rbx, r12, r13, r14, r15, locals(s_host: u64, s_path: u64, s_body: u64, s_blen: u64), align 16
-            mov r12, rdi
-            mov r13, rsi
-            mov [rsp + frame.s_host], rcx
-            mov [rsp + frame.s_path], r8
-            mov [rsp + frame.s_body], r9
+// build_request(arg0=out, arg1=cap, arg2=method, arg3=host, arg4=path, arg5=body_cstr_or_null) -> ret0=len or -1
+align 16
+build_request:
+    do
+        let retv @ abi.ret0
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let out_s @ abi.s0, cap_s @ abi.s1, pos_s @ abi.s2, blen_s @ abi.s3
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s_host: u64, s_path: u64, s_body: u64, pad0: u64), align 16
+            out_s = a0
+            cap_s = a1
+            mem64[stack + frame.s_host] = a3
+            mem64[stack + frame.s_path] = a4
+            mem64[stack + frame.s_body] = a5
 
             // Compute body_len if body != NULL
-            xor eax, eax
-            test r9, r9
-            jz .blen_ok
-        .bl_lp:
-            cmp byte [r9 + rax], 0
-            je .blen_ok
-            add rax, 1
-            jmp .bl_lp
-        .blen_ok:
-            mov [rsp + frame.s_blen], rax
+            blen_s = 0
+            if a5 ~= 0 then
+                while blen_s == blen_s do
+                    t0 = mem8[a5 + blen_s]
+                    if t0 == 0 then
+                        break
+                    end
+                    blen_s += 1
+                end
+            end
 
             // method + " " + path + " HTTP/1.1\r\nHost: " + host
-            xor esi, esi
-            mov rdi, r12
-            mov rcx, rdx
-            mov rdx, r13
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a3 = a2
+            a0 = out_s
+            a1 = 0
+            a2 = cap_s
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_sp]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_sp
+            elseif_arch x86
+                lea @a3, [rel _s_sp]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, [rsp + frame.s_path]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            a3 = mem64[stack + frame.s_path]
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_rq_mid]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_rq_mid
+            elseif_arch x86
+                lea @a3, [rel _s_rq_mid]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, [rsp + frame.s_host]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            a3 = mem64[stack + frame.s_host]
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            pos_s = retv
 
-            mov r14, [rsp + frame.s_blen]
-            test r14, r14
-            jz .no_body
+            if blen_s ~= 0 then
+                a0 = out_s
+                a1 = pos_s
+                a2 = cap_s
+                if_arch aarch64
+                    addr @a3, _s_rq_post
+                elseif_arch x86
+                    lea @a3, [rel _s_rq_post]
+                end
+                invoke _http_app_cstr
+                if retv <s 0 then
+                    goto .fail
+                end
+                pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_rq_post]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+                a0 = out_s
+                a1 = pos_s
+                a2 = cap_s
+                a3 = blen_s
+                invoke _http_app_u64
+                if retv <s 0 then
+                    goto .fail
+                end
+                pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, r14
-            call _http_app_u64_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+                a0 = out_s
+                a1 = pos_s
+                a2 = cap_s
+                if_arch aarch64
+                    addr @a3, _s_rq_end
+                elseif_arch x86
+                    lea @a3, [rel _s_rq_end]
+                end
+                invoke _http_app_cstr
+                if retv <s 0 then
+                    goto .fail
+                end
+                pos_s = retv
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_rq_end]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            mov r15, rax
+                a0 = out_s
+                a1 = pos_s
+                a2 = cap_s
+                a3 = mem64[stack + frame.s_body]
+                a4 = blen_s
+                invoke _http_app
+                if retv <s 0 then
+                    goto .fail
+                end
+                goto .done
+            end
 
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            mov rcx, [rsp + frame.s_body]
-            mov r8, r14
-            call _http_app_x
-            test rax, rax
-            js .fail
-            jmp .done
-
-        .no_body:
-            mov rdi, r12
-            mov rsi, r15
-            mov rdx, r13
-            lea rcx, [rel _s_rq_end]
-            call _http_app_cstr_x
-            test rax, rax
-            js .fail
-            jmp .done
+            a0 = out_s
+            a1 = pos_s
+            a2 = cap_s
+            if_arch aarch64
+                addr @a3, _s_rq_end
+            elseif_arch x86
+                lea @a3, [rel _s_rq_end]
+            end
+            invoke _http_app_cstr
+            if retv <s 0 then
+                goto .fail
+            end
+            goto .done
         .fail:
-            mov rax, -1
+            retv = -1
         .done:
         end
         ret
+    end
 
-    // find_header(rdi=buf, rsi=hdr_end, rdx=name, rcx=name_len) -> (rax=val_ptr, rdx=val_len) or (0, 0)
-    // Case-insensitive RFC 9112 header lookup over HTTP/1.1 request or response headers.
-    // Skips the start-line, enforces CRLF boundaries, rejects obs-fold/bare CR/LF/missing-colon lines
-    // encountered before a match, trims leading & trailing SP/HTAB from value, and returns (non-NULL, 0)
-    // for present empty headers vs (0, 0) on miss.
-    align 16
-    find_header:
-        test rdi, rdi
-        jz .miss
-        test rdx, rdx
-        jz .miss
-        test rcx, rcx
-        jz .miss
-        cmp rsi, 2
-        jb .miss
-        sub rsi, 1                  // rsi = limit = hdr_end - 1
-        xor r8d, r8d                // r8 = pos
-    .skip_start:
-        cmp r8, rsi
-        jae .miss
-        movzx eax, byte [rdi + r8]
-        cmp eax, 13
-        je .start_cr
-        cmp eax, 10
-        je .miss
-        add r8, 1
-        jmp .skip_start
-    .start_cr:
-        movzx eax, byte [rdi + r8 + 1]
-        cmp eax, 10
-        jne .miss
-        add r8, 2                   // past start-line CRLF
-    .hdr_loop:
-        cmp r8, rsi
-        jae .miss
-        movzx eax, byte [rdi + r8]
-        cmp eax, 13
-        je .maybe_end
-        cmp eax, 10
-        je .miss
-        cmp eax, 32
-        je .miss                    // reject obs-fold continuation line
-        cmp eax, 9
-        je .miss
-        mov r9, r8                  // r9 = line_start
-        mov r10, -1                 // r10 = colon_pos (-1 = unseen)
-    .scan_line:
-        cmp r8, rsi
-        jae .miss
-        movzx eax, byte [rdi + r8]
-        cmp eax, 13
-        je .line_cr
-        cmp eax, 10
-        je .miss
-        cmp eax, ':'
-        jne .scan_next
-        cmp r10, -1
-        jne .scan_next
-        mov r10, r8
-    .scan_next:
-        add r8, 1
-        jmp .scan_line
-    .maybe_end:
-        movzx eax, byte [rdi + r8 + 1]
-        cmp eax, 10
-        je .miss                    // reached blank line "\r\n"
-        jmp .miss                   // bare CR at line start -> invalid
-    .line_cr:
-        movzx eax, byte [rdi + r8 + 1]
-        cmp eax, 10
-        jne .miss
-        cmp r10, -1
-        je .miss                    // malformed header line without ':'
-        mov r11, r10
-        sub r11, r9                 // name len on this line
-        cmp r11, rcx
-        jne .next_line
-        xor r11d, r11d              // k = 0; r9 advances to colon_pos on full match
-    .cmp_lp:
-        cmp r11, rcx
-        jae .matched
-        movzx eax, byte [rdi + r9]
-        movzx r10d, byte [rdx + r11]
-        cmp eax, 'A'
-        jb .ca_ok
-        cmp eax, 'Z'
-        ja .ca_ok
-        add eax, 32
-    .ca_ok:
-        cmp r10d, 'A'
-        jb .cb_ok
-        cmp r10d, 'Z'
-        ja .cb_ok
-        add r10d, 32
-    .cb_ok:
-        cmp eax, r10d
-        jne .next_line
-        add r9, 1
-        add r11, 1
-        jmp .cmp_lp
-    .next_line:
-        add r8, 2                   // past line CRLF
-        jmp .hdr_loop
-    .matched:
-        // Reject if immediately following line is an obs-fold continuation (SP/HTAB)
-        lea r10, [r8 + 2]
-        cmp r10, rsi
-        ja .no_fold                 // next line start >= hdr_end
-        movzx eax, byte [rdi + r10]
-        cmp eax, 32
-        je .miss
-        cmp eax, 9
-        je .miss
-    .no_fold:
-        // r9 == colon_pos, r8 == eol
-        add r9, 1                   // val_start = colon_pos + 1
-    .trim_l:
-        cmp r9, r8
-        jae .trim_r
-        movzx eax, byte [rdi + r9]
-        cmp eax, 32
-        je .trim_l_adv
-        cmp eax, 9
-        jne .trim_r
-    .trim_l_adv:
-        add r9, 1
-        jmp .trim_l
-    .trim_r:
-        cmp r8, r9
-        jbe .ret_hit
-        lea r10, [r8 - 1]
-        movzx eax, byte [rdi + r10]
-        cmp eax, 32
-        je .trim_r_dec
-        cmp eax, 9
-        jne .ret_hit
-    .trim_r_dec:
-        mov r8, r10
-        jmp .trim_r
-    .ret_hit:
-        lea rax, [rdi + r9]
-        mov rdx, r8
-        sub rdx, r9
-        ret
-    .miss:
-        xor eax, eax
-        xor edx, edx
-        ret
+// find_header(arg0=buf, arg1=hdr_end, arg2=name, arg3=name_len) -> (ret0=val_ptr, ret1=val_len) or (0, 0)
+// Case-insensitive RFC 9112 header lookup over HTTP/1.1 request or response headers.
+// Skips the start-line, enforces CRLF boundaries, rejects obs-fold/bare CR/LF/missing-colon lines
+// encountered before a match, trims leading & trailing SP/HTAB from value, and returns (non-NULL, 0)
+// for present empty headers vs (0, 0) on miss.
+align 16
+find_header:
+    do
+        let ret0 @ abi.ret0, ret1 @ abi.ret1
+        let buf @ abi.arg0, limit @ abi.arg1, name @ abi.arg2, nlen @ abi.arg3
+        let pos @ abi.arg4, lstart @ abi.arg5, t0 @ abi.t0, t1 @ abi.t1
+        let colon @ abi.s0, k @ abi.s1
 
-    // build_ws_upgrade(rdi=accept_key28, rsi=dst, rdx=cap) -> rax = 129 or -1
-    // Emits RFC 6455 §4.2.2 101 Switching Protocols response; validates pointers, cap >= 129,
-    // and rejects CR/LF/NUL in accept_key[0..28) before writing to dst.
-    align 16
-    build_ws_upgrade:
-        test rdi, rdi
-        jz .fail
-        test rsi, rsi
-        jz .fail
-        cmp rdx, HTTP_WS_UPGRADE_LEN
-        jb .fail
-        xor ecx, ecx
-    .chk:
-        movzx eax, byte [rdi + rcx]
-        test eax, eax
-        jz .fail
-        cmp eax, 13
-        je .fail
-        cmp eax, 10
-        je .fail
-        add rcx, 1
-        cmp rcx, 28
-        jb .chk
-        lea r8, [rel _s_ws_up_pre]
-        xor ecx, ecx
-    .cp1:
-        movzx eax, byte [r8 + rcx]
-        mov byte [rsi + rcx], al
-        add rcx, 1
-        cmp rcx, 97
-        jb .cp1
-        xor ecx, ecx
-    .cp2:
-        movzx eax, byte [rdi + rcx]
-        mov byte [rsi + rcx + 97], al
-        add rcx, 1
-        cmp rcx, 28
-        jb .cp2
-        mov dword [rsi + 125], 0x0a0d0a0d
-        mov eax, HTTP_WS_UPGRADE_LEN
-        ret
-    .fail:
-        mov rax, -1
-        ret
-
-elseif_arch aarch64
-    align 4
-    // _http_ieq_a(x0=a, x1=b, x2=len) -> x0=1 if case-insensitive equal else 0
-    _http_ieq_a:
-        mov x3, 0
-    .lp:
-        cmp x3, x2
-        b.hs .yes
-        ldrb w4, [x0, x3]
-        ldrb w5, [x1, x3]
-        cmp w4, 'A'
-        b.lo .a_ok
-        cmp w4, 'Z'
-        b.hi .a_ok
-        orr w4, w4, 0x20
-    .a_ok:
-        cmp w5, 'A'
-        b.lo .b_ok
-        cmp w5, 'Z'
-        b.hi .b_ok
-        orr w5, w5, 0x20
-    .b_ok:
-        cmp w4, w5
-        b.ne .no
-        add x3, x3, 1
-        b .lp
-    .yes:
-        mov x0, 1
-        ret
-    .no:
-        mov x0, 0
-        ret
-
-    // _http_app_a(x0=dst, x1=pos, x2=cap, x3=src, x4=n) -> x0=new_pos or -1
-    _http_app_a:
-        add x5, x1, x4
-        cmp x5, x2
-        b.hi .ovf
-        mov x6, 0
-    .lp:
-        cmp x6, x4
-        b.hs .ok
-        ldrb w7, [x3, x6]
-        strb w7, [x0, x1]
-        add x1, x1, 1
-        add x6, x6, 1
-        b .lp
-    .ok:
-        mov x0, x1
-        ret
-    .ovf:
-        mov x0, -1
-        ret
-
-    // _http_app_cstr_a(x0=dst, x1=pos, x2=cap, x3=cstr) -> x0=new_pos or -1
-    _http_app_cstr_a:
-        mov x4, 0
-    .ln:
-        ldrb w5, [x3, x4]
-        cbz w5, _http_app_a
-        add x4, x4, 1
-        b .ln
-
-    // _http_app_u64_a(x0=dst, x1=pos, x2=cap, x3=val) -> x0=new_pos or -1
-    _http_app_u64_a:
-        frame save x30, locals(tmp: u8[24]), align 16
-            add x8, sp, frame.tmp + 24
-            mov x9, 10
-            cbnz x3, .dl
-            sub x8, x8, 1
-            mov w10, '0'
-            strb w10, [x8]
-            b .cp
-        .dl:
-            udiv x10, x3, x9
-            msub x11, x10, x9, x3
-            add w11, w11, '0'
-            sub x8, x8, 1
-            strb w11, [x8]
-            mov x3, x10
-            cbnz x3, .dl
-        .cp:
-            add x4, sp, frame.tmp + 24
-            sub x4, x4, x8
-            mov x3, x8
-            bl _http_app_a
+        if buf == 0 then
+            ret0 = 0
+            ret1 = 0
+            ret
         end
-        ret
-
-    // parse_ipv4(x0=str, x1=len) -> x0=net-order u32 or -1
-    parse_ipv4:
-        mov x2, 0                   // pos
-        mov x3, 0                   // oct_idx
-        mov w4, 0                   // res
-        mov w9, 10
-    .oct:
-        cmp x2, x1
-        b.hs .bad
-        mov w5, 0                   // val
-        mov w6, 0                   // digits
-    .dig:
-        cmp x2, x1
-        b.hs .eoct
-        ldrb w7, [x0, x2]
-        cmp w7, '.'
-        b.eq .eoct
-        sub w7, w7, '0'
-        cmp w7, 9
-        b.hi .bad
-        madd w5, w5, w9, w7
-        cmp w5, 255
-        b.hi .bad
-        add w6, w6, 1
-        cmp w6, 3
-        b.hi .bad
-        add x2, x2, 1
-        b .dig
-    .eoct:
-        cbz w6, .bad
-        lsl w8, w3, 3
-        lsl w5, w5, w8
-        orr w4, w4, w5
-        add x3, x3, 1
-        cmp x3, 4
-        b.eq .chk
-        cmp x2, x1
-        b.hs .bad
-        ldrb w7, [x0, x2]
-        cmp w7, '.'
-        b.ne .bad
-        add x2, x2, 1
-        b .oct
-    .chk:
-        cmp x2, x1
-        b.ne .bad
-        mov w0, w4
-        ret
-    .bad:
-        mov x0, -1
-        ret
-
-    // parse_request(x0=buf, x1=len, x2=HttpRequest*) -> x0
-    parse_request:
-        frame save x19, x20, x21, x22, x23, x24, x25, x26, x30, align 16
-            mov x19, x0             // buf
-            mov x20, x1             // len
-            mov x21, x2             // req*
-
-            mov x3, 0
-        .zlp:
-            str xzr, [x21, x3]
-            add x3, x3, 8
-            cmp x3, 72
-            b.lo .zlp
-            mov w4, 1
-            str w4, [x21, HttpRequest.keep_alive]
-
-            cmp x20, 4
-            b.lo .incomp
-            mov x3, 0
-            sub x4, x20, 3
-            movi w5, 0x0a0d0a0d
-        .fend:
-            cmp x3, x4
-            b.hs .incomp
-            ldr w6, [x19, x3]
-            cmp w6, w5
-            b.eq .fok
-            add x3, x3, 1
-            b .fend
-        .fok:
-            add x22, x3, 4          // hdr_end
-            str w22, [x21, HttpRequest.hdr_end]
-
-            mov x23, 0              // cursor
-            str w23, [x21, HttpRequest.method_off]
-        .mlp:
-            cmp x23, x22
-            b.hs .bad
-            ldrb w4, [x19, x23]
-            cmp w4, ' '
-            b.eq .mend
-            cmp w4, 13
-            b.eq .bad
-            cmp w4, 10
-            b.eq .bad
-            add x23, x23, 1
-            b .mlp
-        .mend:
-            cbz x23, .bad
-            str w23, [x21, HttpRequest.method_len]
-            cmp x23, 3
-            b.ne .m4
-            ldrb w4, [x19]
-            ldrh w5, [x19, 1]
-            cmp w4, 'G'
-            b.ne .mput
-            movi w6, 0x5445
-            cmp w5, w6
-            b.ne .mdone
-            mov w7, HTTP_METHOD_GET
-            str w7, [x21, HttpRequest.method_id]
-            b .mdone
-        .mput:
-            cmp w4, 'P'
-            b.ne .mdone
-            movi w6, 0x5455
-            cmp w5, w6
-            b.ne .mdone
-            mov w7, HTTP_METHOD_PUT
-            str w7, [x21, HttpRequest.method_id]
-            b .mdone
-        .m4:
-            cmp x23, 4
-            b.ne .m6
-            ldr w4, [x19]
-            movi w5, 0x54534f50
-            cmp w4, w5
-            b.ne .mhead
-            mov w7, HTTP_METHOD_POST
-            str w7, [x21, HttpRequest.method_id]
-            b .mdone
-        .mhead:
-            movi w5, 0x44414548
-            cmp w4, w5
-            b.ne .mdone
-            mov w7, HTTP_METHOD_HEAD
-            str w7, [x21, HttpRequest.method_id]
-            b .mdone
-        .m6:
-            cmp x23, 6
-            b.ne .mdone
-            ldr w4, [x19]
-            movi w5, 0x454c4544
-            cmp w4, w5
-            b.ne .mdone
-            ldrh w4, [x19, 4]
-            movi w5, 0x4554
-            cmp w4, w5
-            b.ne .mdone
-            mov w7, HTTP_METHOD_DELETE
-            str w7, [x21, HttpRequest.method_id]
-        .mdone:
-            add x23, x23, 1
-            str w23, [x21, HttpRequest.path_off]
-            mov x24, x23            // path_start
-            mov w25, 0              // found_q
-        .plp:
-            cmp x23, x22
-            b.hs .bad
-            ldrb w4, [x19, x23]
-            cmp w4, ' '
-            b.eq .pend
-            cmp w4, 13
-            b.eq .bad
-            cmp w4, 10
-            b.eq .bad
-            cmp w4, '?'
-            b.ne .pnx
-            cbnz w25, .pnx
-            mov w25, 1
-            sub x5, x23, x24
-            str w5, [x21, HttpRequest.path_len]
-            add x5, x23, 1
-            str w5, [x21, HttpRequest.query_off]
-        .pnx:
-            add x23, x23, 1
-            b .plp
-        .pend:
-            cbnz w25, .phasq
-            sub x5, x23, x24
-            cbz x5, .bad
-            str w5, [x21, HttpRequest.path_len]
-            b .vchk
-        .phasq:
-            ldr w5, [x21, HttpRequest.query_off]
-            sub x6, x23, x5
-            str w6, [x21, HttpRequest.query_len]
-        .vchk:
-            add x23, x23, 1
-            add x4, x23, 10
-            cmp x4, x22
-            b.hi .bad
-            add x5, x19, x23
-            ldr w6, [x5]
-            movi w7, 0x50545448
-            cmp w6, w7
-            b.ne .bad
-            ldrh w6, [x5, 4]
-            movi w7, 0x312f
-            cmp w6, w7
-            b.ne .bad
-            ldrb w6, [x5, 6]
-            cmp w6, '.'
-            b.ne .bad
-            ldrb w6, [x5, 7]
-            cmp w6, '0'
-            b.ne .v11
-            str wzr, [x21, HttpRequest.keep_alive]
-            b .vcrlf
-        .v11:
-            cmp w6, '1'
-            b.ne .bad
-        .vcrlf:
-            ldrh w6, [x5, 8]
-            movi w7, 0x0a0d
-            cmp w6, w7
-            b.ne .bad
-            add x23, x23, 10
-
-            sub x26, x22, 2
-        .hlp:
-            cmp x23, x26
-            b.hs .hdone
-            mov x24, x23            // name_start
-            mov x25, -1             // colon
-            movi w7, 0x0a0d
-        .hsc:
-            cmp x23, x22
-            b.hs .bad
-            ldrh w4, [x19, x23]
-            cmp w4, w7
-            b.eq .heol
-            cmn x25, 1
-            b.ne .hnx
-            ldrb w4, [x19, x23]
-            cmp w4, ':'
-            b.ne .hnx
-            mov x25, x23
-        .hnx:
-            add x23, x23, 1
-            b .hsc
-        .heol:
-            cmn x25, 1
-            b.eq .bad
-            ldr w4, [x21, HttpRequest.header_count]
-            add w4, w4, 1
-            str w4, [x21, HttpRequest.header_count]
-            sub x10, x25, x24       // name_len
-            add x11, x25, 1         // val_start
-        .tl:
-            cmp x11, x23
-            b.hs .tlok
-            ldrb w4, [x19, x11]
-            cmp w4, ' '
-            b.eq .tla
-            cmp w4, 9
-            b.ne .tlok
-        .tla:
-            add x11, x11, 1
-            b .tl
-        .tlok:
-            // Preserve x10/x11 across _http_ieq_a (clobbers x0..x5)
-            cmp x10, 4
-            b.ne .c_cl
-            add x0, x19, x24
-            adr x1, _s_host
-            mov x2, 4
-            bl _http_ieq_a
-            cbz x0, .nh
-            str w11, [x21, HttpRequest.host_off]
-            sub x4, x23, x11
-            str w4, [x21, HttpRequest.host_len]
-            b .nh
-        .c_cl:
-            cmp x10, 14
-            b.ne .c_ct
-            add x0, x19, x24
-            adr x1, _s_clen
-            mov x2, 14
-            bl _http_ieq_a
-            cbz x0, .nh
-            mov x4, 0
-            mov x5, x11
-            cmp x5, x23
-            b.hs .bad
-            mov x6, 10
-            movi x7, 0x10000000
-        .cll:
-            cmp x5, x23
-            b.hs .clok
-            ldrb w8, [x19, x5]
-            sub w8, w8, '0'
-            cmp w8, 9
-            b.hi .bad
-            madd x4, x4, x6, x8
-            cmp x4, x7
-            b.hi .bad
-            add x5, x5, 1
-            b .cll
-        .clok:
-            str x4, [x21, HttpRequest.content_length]
-            b .nh
-        .c_ct:
-            cmp x10, 12
-            b.ne .c_cn
-            add x0, x19, x24
-            adr x1, _s_ctype
-            mov x2, 12
-            bl _http_ieq_a
-            cbz x0, .nh
-            str w11, [x21, HttpRequest.ctype_off]
-            sub x4, x23, x11
-            str w4, [x21, HttpRequest.ctype_len]
-            b .nh
-        .c_cn:
-            cmp x10, 10
-            b.ne .nh
-            add x0, x19, x24
-            adr x1, _s_conn
-            mov x2, 10
-            bl _http_ieq_a
-            cbz x0, .nh
-            sub x4, x23, x11
-            cmp x4, 5
-            b.ne .nh
-            add x0, x19, x11
-            adr x1, _s_close
-            mov x2, 5
-            bl _http_ieq_a
-            cbz x0, .nh
-            str wzr, [x21, HttpRequest.keep_alive]
-        .nh:
-            add x23, x23, 2
-            b .hlp
-        .hdone:
-            str w22, [x21, HttpRequest.body_off]
-            ldr x4, [x21, HttpRequest.content_length]
-            sub x5, x20, x22
-            cmp x5, x4
-            b.lo .incomp
-            str w4, [x21, HttpRequest.body_len]
-            mov x0, HTTP_OK
-            b .ret
-        .incomp:
-            mov x0, HTTP_INCOMPLETE
-            b .ret
-        .bad:
-            mov x0, HTTP_ERR
-        .ret:
+        if name == 0 then
+            ret0 = 0
+            ret1 = 0
+            ret
         end
-        ret
-
-    // parse_response(x0=buf, x1=len, x2=HttpResponse*) -> x0
-    parse_response:
-        frame save x19, x20, x21, x22, x23, x24, x25, x26, x30, align 16
-            mov x19, x0
-            mov x20, x1
-            mov x21, x2
-
-            stp xzr, xzr, [x21]
-            stp xzr, xzr, [x21, 16]
-
-            cmp x20, 4
-            b.lo .incomp
-            mov x3, 0
-            sub x4, x20, 3
-            movi w5, 0x0a0d0a0d
-        .fe:
-            cmp x3, x4
-            b.hs .incomp
-            ldr w6, [x19, x3]
-            cmp w6, w5
-            b.eq .fok
-            add x3, x3, 1
-            b .fe
-        .fok:
-            add x22, x3, 4
-            str w22, [x21, HttpResponse.hdr_end]
-            cmp x22, 14
-            b.lo .bad
-            ldr w4, [x19]
-            movi w5, 0x50545448
-            cmp w4, w5
-            b.ne .bad
-            ldrh w4, [x19, 4]
-            movi w5, 0x312f
-            cmp w4, w5
-            b.ne .bad
-            ldrb w4, [x19, 6]
-            cmp w4, '.'
-            b.ne .bad
-            ldrb w4, [x19, 8]
-            cmp w4, ' '
-            b.ne .bad
-            ldrb w4, [x19, 9]
-            sub w4, w4, '0'
-            cmp w4, 9
-            b.hi .bad
-            mov w5, 100
-            mul w4, w4, w5
-            ldrb w6, [x19, 10]
-            sub w6, w6, '0'
-            cmp w6, 9
-            b.hi .bad
-            mov w5, 10
-            madd w4, w6, w5, w4
-            ldrb w6, [x19, 11]
-            sub w6, w6, '0'
-            cmp w6, 9
-            b.hi .bad
-            add w4, w4, w6
-            str w4, [x21, HttpResponse.status_code]
-
-            mov x23, 12
-            movi w7, 0x0a0d
-        .sk:
-            cmp x23, x22
-            b.hs .bad
-            ldrh w4, [x19, x23]
-            cmp w4, w7
-            b.eq .skok
-            add x23, x23, 1
-            b .sk
-        .skok:
-            add x23, x23, 2
-            sub x26, x22, 2
-        .hlp:
-            cmp x23, x26
-            b.hs .hdone
-            mov x24, x23
-            mov x25, -1
-            movi w7, 0x0a0d
-        .hsc:
-            cmp x23, x22
-            b.hs .bad
-            ldrh w4, [x19, x23]
-            cmp w4, w7
-            b.eq .heol
-            cmn x25, 1
-            b.ne .hnx
-            ldrb w4, [x19, x23]
-            cmp w4, ':'
-            b.ne .hnx
-            mov x25, x23
-        .hnx:
-            add x23, x23, 1
-            b .hsc
-        .heol:
-            cmn x25, 1
-            b.eq .bad
-            sub x10, x25, x24
-            add x11, x25, 1
-        .tl:
-            cmp x11, x23
-            b.hs .tlok
-            ldrb w4, [x19, x11]
-            cmp w4, ' '
-            b.ne .tlok
-            add x11, x11, 1
-            b .tl
-        .tlok:
-            cmp x10, 14
-            b.ne .cte
-            add x0, x19, x24
-            adr x1, _s_clen
-            mov x2, 14
-            bl _http_ieq_a
-            cbz x0, .nh
-            mov x4, 0
-            mov x5, x11
-            cmp x5, x23
-            b.hs .bad
-            mov x6, 10
-        .cll:
-            cmp x5, x23
-            b.hs .cls
-            ldrb w8, [x19, x5]
-            sub w8, w8, '0'
-            cmp w8, 9
-            b.hi .bad
-            madd x4, x4, x6, x8
-            add x5, x5, 1
-            b .cll
-        .cls:
-            str x4, [x21, HttpResponse.content_length]
-            mov w4, 1
-            str w4, [x21, HttpResponse.has_clen]
-            b .nh
-        .cte:
-            cmp x10, 17
-            b.ne .nh
-            add x0, x19, x24
-            adr x1, _s_te
-            mov x2, 17
-            bl _http_ieq_a
-            cbz x0, .nh
-            mov w4, 1
-            str w4, [x21, HttpResponse.is_chunked]
-        .nh:
-            add x23, x23, 2
-            b .hlp
-        .hdone:
-            str w22, [x21, HttpResponse.body_off]
-            sub x5, x20, x22
-            ldr w4, [x21, HttpResponse.has_clen]
-            cbz w4, .nocl
-            ldr x6, [x21, HttpResponse.content_length]
-            cmp x5, x6
-            b.lo .incomp
-            str w6, [x21, HttpResponse.body_len]
-            mov x0, HTTP_OK
-            b .ret
-        .nocl:
-            str w5, [x21, HttpResponse.body_len]
-            mov x0, HTTP_OK
-            b .ret
-        .incomp:
-            mov x0, HTTP_INCOMPLETE
-            b .ret
-        .bad:
-            mov x0, HTTP_ERR
-        .ret:
+        if nlen == 0 then
+            ret0 = 0
+            ret1 = 0
+            ret
         end
-        ret
+        if limit <u 2 then
+            ret0 = 0
+            ret1 = 0
+            ret
+        end
 
-    // build_response(x0=out, x1=cap, x2=status, x3=ctype, x4=body, x5=blen) -> x0
-    build_response:
-        frame save x19, x20, x21, x22, x23, x24, x25, x30, align 16
-            mov x19, x0
-            mov x20, x1
-            mov x21, x2
-            mov x22, x3
-            mov x23, x4
-            mov x24, x5
+        frame save abi.s0, abi.s1, align 16
+            limit -= 1                      // limit = hdr_end - 1
+            pos = 0
 
-            mov x0, x19
-            mov x1, 0
-            mov x2, x20
-            adr x3, _s_h11
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
+            // Skip start-line until CRLF
+            while pos <u limit do
+                t0 = mem8[buf + pos]
+                if t0 == 13 then
+                    break
+                end
+                if t0 == 10 then
+                    goto .miss
+                end
+                pos += 1
+            end
+            if pos >=u limit then
+                goto .miss
+            end
+            t1 = pos
+            t1 += 1
+            t0 = mem8[buf + t1]
+            if t0 ~= 10 then
+                goto .miss
+            end
+            pos += 2                        // past start-line CRLF
 
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x21
-            bl _http_app_u64_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
+            // Scan header lines
+            while pos <u limit do
+                t0 = mem8[buf + pos]
+                if t0 == 13 then
+                    goto .miss              // blank line "\r\n" or bare CR
+                end
+                if t0 == 10 then
+                    goto .miss
+                end
+                if t0 == 32 then
+                    goto .miss              // reject obs-fold continuation line
+                end
+                if t0 == 9 then
+                    goto .miss
+                end
 
-            adr x3, _s_r_ok
-            cmp w21, 200
-            b.eq .gr
-            adr x3, _s_r_bad
-            cmp w21, 400
-            b.eq .gr
-            adr x3, _s_r_nf
-            cmp w21, 404
-            b.eq .gr
-            adr x3, _s_r_err
-        .gr:
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
+                lstart = pos
+                colon = -1
+                while pos <u limit do
+                    t0 = mem8[buf + pos]
+                    if t0 == 13 then
+                        break
+                    end
+                    if t0 == 10 then
+                        goto .miss
+                    end
+                    if t0 == ':' then
+                        if colon <s 0 then
+                            colon = pos
+                        end
+                    end
+                    pos += 1
+                end
+                if pos >=u limit then
+                    goto .miss
+                end
+                t1 = pos
+                t1 += 1
+                t0 = mem8[buf + t1]
+                if t0 ~= 10 then
+                    goto .miss
+                end
+                if colon <s 0 then
+                    goto .miss              // malformed header line without ':'
+                end
 
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_h_ct
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
+                t0 = colon
+                t0 -= lstart
+                if t0 == nlen then
+                    k = 0
+                    while k <u nlen do
+                        t0 = mem8[buf + lstart]
+                        t1 = mem8[name + k]
+                        if t0 >=u 'A' then
+                            if t0 <=u 'Z' then
+                                t0 += 32
+                            end
+                        end
+                        if t1 >=u 'A' then
+                            if t1 <=u 'Z' then
+                                t1 += 32
+                            end
+                        end
+                        if t0 ~= t1 then
+                            break
+                        end
+                        lstart += 1
+                        k += 1
+                    end
+                    if k == nlen then
+                        // Reject if immediately following line is an obs-fold continuation (SP/HTAB)
+                        t1 = pos
+                        t1 += 2
+                        if t1 <=u limit then
+                            t0 = mem8[buf + t1]
+                            if t0 == 32 then
+                                goto .miss
+                            end
+                            if t0 == 9 then
+                                goto .miss
+                            end
+                        end
+                        // lstart == colon, pos == eol
+                        lstart += 1         // val_start = colon + 1
+                        while lstart <u pos do
+                            t0 = mem8[buf + lstart]
+                            if t0 ~= 32 then
+                                if t0 ~= 9 then
+                                    break
+                                end
+                            end
+                            lstart += 1
+                        end
+                        while pos >u lstart do
+                            t1 = pos
+                            t1 -= 1
+                            t0 = mem8[buf + t1]
+                            if t0 ~= 32 then
+                                if t0 ~= 9 then
+                                    break
+                                end
+                            end
+                            pos = t1
+                        end
+                        t0 = buf
+                        t0 += lstart
+                        t1 = pos
+                        t1 -= lstart
+                        ret0 = t0
+                        ret1 = t1
+                        goto .done
+                    end
+                end
 
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x22
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
+                pos += 2                    // past line CRLF
+            end
 
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_h_cl
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x24
-            bl _http_app_u64_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_h_tail
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            cbz x24, .ok
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x23
-            mov x4, x24
-            bl _http_app_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-        .ok:
-            mov x0, x25
-            b .done
-        .fail:
-            mov x0, -1
+        .miss:
+            ret0 = 0
+            ret1 = 0
         .done:
         end
         ret
+    end
 
-    // build_request(x0=out, x1=cap, x2=method, x3=host, x4=path, x5=body_cstr_or_null) -> x0
-    build_request:
-        frame save x19, x20, x21, x22, x23, x24, x25, x30, align 16
-            mov x19, x0
-            mov x20, x1
-            mov x21, x3
-            mov x22, x4
-            mov x23, x5
+// build_ws_upgrade(arg0=accept_key28, arg1=dst, arg2=cap) -> ret0 = 129 or -1
+// Emits RFC 6455 §4.2.2 101 Switching Protocols response; validates pointers, cap >= 129,
+// and rejects CR/LF/NUL in accept_key[0..28) before writing to dst.
+align 16
+build_ws_upgrade:
+    do
+        let retv @ abi.ret0
+        let key @ abi.arg0, dst @ abi.arg1, cap @ abi.arg2
+        let idx @ abi.arg3, ptr @ abi.arg4, t0 @ abi.t0, t1 @ abi.t1
 
-            mov x24, 0
-            cbz x23, .bl_ok
-        .bl_l:
-            ldrb w6, [x23, x24]
-            cbz w6, .bl_ok
-            add x24, x24, 1
-            b .bl_l
-        .bl_ok:
-            mov x0, x19
-            mov x1, 0
-            mov x3, x2
-            mov x2, x20
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_sp
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x22
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_rq_mid
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x21
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            cbz x24, .nb
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_rq_post
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x24
-            bl _http_app_u64_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_rq_end
-            bl _http_app_cstr_a
-            cmp x0, 0
-            b.lt .fail
-            mov x25, x0
-
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            mov x3, x23
-            mov x4, x24
-            bl _http_app_a
-            b .done
-        .nb:
-            mov x0, x19
-            mov x1, x25
-            mov x2, x20
-            adr x3, _s_rq_end
-            bl _http_app_cstr_a
-            b .done
-        .fail:
-            mov x0, -1
-        .done:
+        if key == 0 then
+            retv = -1
+            ret
         end
-        ret
+        if dst == 0 then
+            retv = -1
+            ret
+        end
+        if cap <u HTTP_WS_UPGRADE_LEN then
+            retv = -1
+            ret
+        end
 
-    // find_header(x0=buf, x1=hdr_end, x2=name, x3=name_len) -> (x0=val_ptr, x1=val_len) or (0, 0)
-    align 4
-    find_header:
-        cbz x0, .miss
-        cbz x2, .miss
-        cbz x3, .miss
-        cmp x1, 2
-        b.lo .miss
-        sub x1, x1, 1               // x1 = limit = hdr_end - 1
-        mov x4, 0                   // x4 = pos
-    .skip_start:
-        cmp x4, x1
-        b.hs .miss
-        ldrb w8, [x0, x4]
-        cmp w8, 13
-        b.eq .start_cr
-        cmp w8, 10
-        b.eq .miss
-        add x4, x4, 1
-        b .skip_start
-    .start_cr:
-        add x5, x4, 1
-        ldrb w8, [x0, x5]
-        cmp w8, 10
-        b.ne .miss
-        add x4, x4, 2               // past start-line CRLF
-    .hdr_loop:
-        cmp x4, x1
-        b.hs .miss
-        ldrb w8, [x0, x4]
-        cmp w8, 13
-        b.eq .miss                  // blank line "\r\n" or bare CR at line start
-        cmp w8, 10
-        b.eq .miss
-        cmp w8, 32
-        b.eq .miss                  // reject obs-fold continuation line
-        cmp w8, 9
-        b.eq .miss
-        mov x5, x4                  // x5 = line_start
-        mov x6, -1                  // x6 = colon_pos
-    .scan_line:
-        cmp x4, x1
-        b.hs .miss
-        ldrb w8, [x0, x4]
-        cmp w8, 13
-        b.eq .line_cr
-        cmp w8, 10
-        b.eq .miss
-        cmp w8, ':'
-        b.ne .scan_next
-        cmn x6, 1
-        b.ne .scan_next
-        mov x6, x4
-    .scan_next:
-        add x4, x4, 1
-        b .scan_line
-    .line_cr:
-        add x7, x4, 1
-        ldrb w8, [x0, x7]
-        cmp w8, 10
-        b.ne .miss
-        cmn x6, 1
-        b.eq .miss                  // malformed header line without ':'
-        sub x7, x6, x5              // name len on this line
-        cmp x7, x3
-        b.ne .next_line
-        mov x7, 0                   // k = 0
-    .cmp_lp:
-        cmp x7, x3
-        b.hs .matched
-        add x10, x5, x7
-        ldrb w8, [x0, x10]
-        ldrb w9, [x2, x7]
-        sub w11, w8, 65
-        cmp w11, 25
-        b.hi .ca_ok
-        add w8, w8, 32
-    .ca_ok:
-        sub w11, w9, 65
-        cmp w11, 25
-        b.hi .cb_ok
-        add w9, w9, 32
-    .cb_ok:
-        cmp w8, w9
-        b.ne .next_line
-        add x7, x7, 1
-        b .cmp_lp
-    .next_line:
-        add x4, x4, 2
-        b .hdr_loop
-    .matched:
-        // Reject if immediately following line is an obs-fold continuation (SP/HTAB)
-        add x7, x4, 2
-        cmp x7, x1
-        b.hi .no_fold
-        ldrb w8, [x0, x7]
-        cmp w8, 32
-        b.eq .miss
-        cmp w8, 9
-        b.eq .miss
-    .no_fold:
-        add x5, x6, 1               // val_start = colon_pos + 1; x4 = val_end (eol)
-    .trim_l:
-        cmp x5, x4
-        b.hs .trim_r
-        ldrb w8, [x0, x5]
-        cmp w8, 32
-        b.eq .trim_l_adv
-        cmp w8, 9
-        b.ne .trim_r
-    .trim_l_adv:
-        add x5, x5, 1
-        b .trim_l
-    .trim_r:
-        cmp x4, x5
-        b.ls .ret_hit
-        sub x7, x4, 1
-        ldrb w8, [x0, x7]
-        cmp w8, 32
-        b.eq .trim_r_dec
-        cmp w8, 9
-        b.ne .ret_hit
-    .trim_r_dec:
-        mov x4, x7
-        b .trim_r
-    .ret_hit:
-        add x0, x0, x5
-        sub x1, x4, x5
-        ret
-    .miss:
-        mov x0, 0
-        mov x1, 0
-        ret
+        idx = 0
+        while idx <u 28 do
+            t0 = mem8[key + idx]
+            if t0 == 0 then
+                retv = -1
+                ret
+            end
+            if t0 == 13 then
+                retv = -1
+                ret
+            end
+            if t0 == 10 then
+                retv = -1
+                ret
+            end
+            idx += 1
+        end
 
-    // build_ws_upgrade(x0=accept_key28, x1=dst, x2=cap) -> x0 = 129 or -1
-    align 4
-    build_ws_upgrade:
-        cbz x0, .fail
-        cbz x1, .fail
-        cmp x2, HTTP_WS_UPGRADE_LEN
-        b.lo .fail
-        mov x3, 0
-    .chk:
-        ldrb w4, [x0, x3]
-        cbz w4, .fail
-        cmp w4, 13
-        b.eq .fail
-        cmp w4, 10
-        b.eq .fail
-        add x3, x3, 1
-        cmp x3, 28
-        b.lo .chk
-        adr x5, _s_ws_up_pre
-        mov x3, 0
-    .cp1:
-        ldrb w4, [x5, x3]
-        strb w4, [x1, x3]
-        add x3, x3, 1
-        cmp x3, 97
-        b.lo .cp1
-        add x6, x1, 97
-        mov x3, 0
-    .cp2:
-        ldrb w4, [x0, x3]
-        strb w4, [x6, x3]
-        add x3, x3, 1
-        cmp x3, 28
-        b.lo .cp2
-        mov w4, 13
-        strb w4, [x1, 125]
-        strb w4, [x1, 127]
-        mov w4, 10
-        strb w4, [x1, 126]
-        strb w4, [x1, 128]
-        mov x0, HTTP_WS_UPGRADE_LEN
+        if_arch aarch64
+            addr @ptr, _s_ws_up_pre
+        elseif_arch x86
+            lea @ptr, [rel _s_ws_up_pre]
+        end
+        idx = 0
+        while idx <u 97 do
+            t0 = mem8[ptr + idx]
+            mem8[dst + idx] = t0
+            idx += 1
+        end
+
+        ptr = dst
+        ptr += 97
+        idx = 0
+        while idx <u 28 do
+            t0 = mem8[key + idx]
+            mem8[ptr + idx] = t0
+            idx += 1
+        end
+
+        movi @t0, 0x0a0d0a0d
+        mem32[dst + 125] = t0
+        retv = HTTP_WS_UPGRADE_LEN
         ret
-    .fail:
-        mov x0, -1
-        ret
-else
-    assert 0
-end
+    end
 
 // Shared read-only protocol string constants
 align 4

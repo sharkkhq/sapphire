@@ -42,7 +42,7 @@ emit dns.text
 emit net.text
 EOF
 
-for arch in x86 aarch64; do
+for arch in sysv_x64 aapcs64; do
     OUT=$("$KYOGRE" advise --target "$arch" --contracts "$TMP/all_dual.asm")
     if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN"; then
         echo "FAIL: contract violation/unproven on $arch"
@@ -54,7 +54,7 @@ for arch in x86 aarch64; do
 done
 
 for ex in examples/crypto/khash.asm examples/net/khttp_server.asm examples/net/kcurl.asm; do
-    OUT=$("$KYOGRE" advise --target x86 --contracts "$ex")
+    OUT=$("$KYOGRE" advise --target sysv_x64 --contracts "$ex")
     if echo "$OUT" | grep -qE "VIOLATED|UNPROVEN|\[.*-.*\]"; then
         echo "FAIL: advise issues in $ex"
         echo "$OUT"
@@ -194,20 +194,20 @@ int main(void) {
 }
 EOF
 
-"$KYOGRE" build --target x86 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_x.o"
+"$KYOGRE" build --target sysv_x64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_x.o"
 gcc -O2 "$TMP/dual_test.c" "$TMP/dual_x.o" -o "$TMP/dual_x"
 "$TMP/dual_x"
 
 if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >/dev/null 2>&1; then
-    "$KYOGRE" build --target aarch64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_a.o"
+    "$KYOGRE" build --target aapcs64 --emit obj "$TMP/dual_obj.asm" -o "$TMP/dual_a.o"
     aarch64-linux-gnu-gcc -O2 -static "$TMP/dual_test.c" "$TMP/dual_a.o" -o "$TMP/dual_a"
     qemu-aarch64 "$TMP/dual_a"
 fi
 
 echo "=== 3. Strict W^X Standalone Binaries (khash, khttp_server, kcurl) ==="
-"$KYOGRE" build --target x86 -o "$TMP/khash" examples/crypto/khash.asm
-"$KYOGRE" build --target x86 -o "$TMP/khttp_server" examples/net/khttp_server.asm
-"$KYOGRE" build --target x86 -o "$TMP/kcurl" examples/net/kcurl.asm
+"$KYOGRE" build --target sysv_x64 -o "$TMP/khash" examples/crypto/khash.asm
+"$KYOGRE" build --target sysv_x64 -o "$TMP/khttp_server" examples/net/khttp_server.asm
+"$KYOGRE" build --target sysv_x64 -o "$TMP/kcurl" examples/net/kcurl.asm
 chmod +x "$TMP/khash" "$TMP/khttp_server" "$TMP/kcurl"
 
 for b in khash khttp_server kcurl; do

@@ -1,7 +1,11 @@
 // std/crypto/sha256.asm — Layer 1: Dual-Arch FIPS 180-4 SHA-256, RFC 4231 HMAC-SHA256 & RFC 5869 HKDF-SHA256
 // Zero OS, zero libc, zero heap allocation. Emits 0 bytes on import.
-// Supports both x86-64 (SysV AMD64) and AArch64 (AAPCS64, preserves x18).
-// All routines are contract-verified by kyogre advise --contracts.
+// Supports both x86-64 (--target sysv_x64) and AArch64 (--target aapcs64 / darwin_a64).
+// All routines are contract-verified by kyogre check --contracts.
+
+if_arch x86
+    bits 64
+end
 
 // ============================================================================
 // Layer 0: Shared Constants & Context Struct (dual-arch)
@@ -19,74 +23,750 @@ end
 assert Sha256Ctx.SIZE == 112
 
 // ============================================================================
-// x86-64 Implementation
+// Portable Scalar Contracts
 // ============================================================================
-if_arch x86_64
-bits 64
 
 contract init
-    inputs    rdi
+    inputs    abi.arg0
     outputs   none
-    clobbers  rax, flags
+    clobbers  abi.arg1, abi.arg2, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract compress
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 352
     stack_net 0
 end
 
 contract update
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 416
     stack_net 0
 end
 
 contract finish
-    inputs    rdi, rsi
+    inputs    abi.arg0, abi.arg1
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 416
     stack_net 0
 end
 
 contract hash
-    inputs    rdi, rsi, rdx
+    inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 576
     stack_net 0
 end
 
 contract hmac
-    inputs    rdi, rsi, rdx, rcx, r8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 928
     stack_net 0
 end
 
 contract hkdf_extract
-    inputs    rdi, rsi, rdx, rcx, r8
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 992
     stack_net 0
 end
 
 contract hkdf_expand
-    inputs    rdi, rsi, rdx, rcx, r8
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 1360
     stack_net 0
 end
+
+// ============================================================================
+// Portable Scalar Implementation (region text)
+// ============================================================================
+region text, align=16
+
+align 16
+sha256_iv:
+    dword 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
+    dword 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+
+align 16
+sha256_k:
+    dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
+    dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
+    dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
+    dword 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
+    dword 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
+    dword 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
+    dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
+    dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+
+// init(arg0=Sha256Ctx*)
+align 16
+init:
+    do
+        let ctx @ abi.arg0, iv_p @ abi.arg1, idx @ abi.arg2, tmp @ abi.t0
+        if_arch aarch64
+            addr @iv_p, sha256_iv
+        elseif_arch x86
+            lea @iv_p, [rel sha256_iv]
+        end
+        idx = 0
+        while idx <u 8 do
+            tmp = mem32[iv_p + idx * 4]
+            mem32[ctx + idx * 4] = tmp
+            idx += 1
+        end
+        tmp = 0
+        mem64[ctx + Sha256Ctx.total] = tmp
+        mem32[ctx + Sha256Ctx.buf_len] = tmp
+        ret
+    end
+
+// compress(arg0=u32[8]* state, arg1=u8[64]* block)
+align 16
+compress:
+    do
+        let st_in @ abi.arg0, blk @ abi.arg1
+        let idx @ abi.arg2, w_p @ abi.arg3, t1 @ abi.arg4, t2 @ abi.arg5
+        let tmp0 @ abi.t0, tmp1 @ abi.t1
+        let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4, f @ abi.s5
+        let g @ abi.arg0, h @ abi.arg1
+
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(w: u32[64], st_p: u64, k_p: u64), align 16
+            mem64[stack + frame.st_p] = st_in
+            if_arch aarch64
+                addr @tmp0, sha256_k
+            elseif_arch x86
+                lea @tmp0, [rel sha256_k]
+            end
+            mem64[stack + frame.k_p] = tmp0
+            addr_stack @w_p, frame.w
+
+            // 1. Load 16 big-endian u32 words from block into w[0..15]
+            idx = 0
+            while idx <u 16 do
+                t1 = mem8[blk + 0]
+                t1 <<= 8
+                tmp0 = mem8[blk + 1]
+                t1 |= tmp0
+                t1 <<= 8
+                tmp0 = mem8[blk + 2]
+                t1 |= tmp0
+                t1 <<= 8
+                tmp0 = mem8[blk + 3]
+                t1 |= tmp0
+                mem32[w_p + idx * 4] = t1
+                blk += 4
+                idx += 1
+            end
+
+            // 2. Message schedule expansion w[16..63]
+            //    s0(x) = ROTR32(x, 7)  ^ ROTR32(x, 18) ^ (x >> 3)
+            //    s1(x) = ROTR32(x, 17) ^ ROTR32(x, 19) ^ (x >> 10)
+            //    w[i]  = w[i-16] + s0(w[i-15]) + w[i-7] + s1(w[i-2])
+            idx = 16
+            while idx <u 64 do
+                // x = w[idx - 15] (zero-extended u32)
+                tmp0 = idx
+                tmp0 -= 15
+                b = mem32[w_p + tmp0 * 4]
+                a = b
+                a >>= 7
+                tmp1 = b
+                tmp1 <<= 25
+                a |= tmp1
+                t1 = b
+                t1 >>= 18
+                tmp1 = b
+                tmp1 <<= 14
+                t1 |= tmp1
+                a ~= t1
+                t1 = b
+                t1 >>= 3
+                a ~= t1
+
+                // y = w[idx - 2] (zero-extended u32)
+                tmp0 = idx
+                tmp0 -= 2
+                b = mem32[w_p + tmp0 * 4]
+                c = b
+                c >>= 17
+                tmp1 = b
+                tmp1 <<= 15
+                c |= tmp1
+                t1 = b
+                t1 >>= 19
+                tmp1 = b
+                tmp1 <<= 13
+                t1 |= tmp1
+                c ~= t1
+                t1 = b
+                t1 >>= 10
+                c ~= t1
+
+                a += c
+                tmp0 = idx
+                tmp0 -= 16
+                tmp1 = mem32[w_p + tmp0 * 4]
+                a += tmp1
+                tmp0 = idx
+                tmp0 -= 7
+                tmp1 = mem32[w_p + tmp0 * 4]
+                a += tmp1
+                mem32[w_p + idx * 4] = a
+                idx += 1
+            end
+
+            // 3. Load working variables a..h = state[0..7] (all zero-extended u32)
+            tmp0 = mem64[stack + frame.st_p]
+            a = mem32[tmp0 + 0]
+            b = mem32[tmp0 + 4]
+            c = mem32[tmp0 + 8]
+            d = mem32[tmp0 + 12]
+            e = mem32[tmp0 + 16]
+            f = mem32[tmp0 + 20]
+            g = mem32[tmp0 + 24]
+            h = mem32[tmp0 + 28]
+
+            // 4. 64 compression rounds
+            idx = 0
+            while idx <u 64 do
+                // T1 = h + Sigma1(e) + Ch(e,f,g) + K[idx] + W[idx]
+                t1 = h
+
+                // Sigma1(e) = ROTR32(e, 6) ^ ROTR32(e, 11) ^ ROTR32(e, 25)
+                tmp0 = e
+                tmp0 >>= 6
+                tmp1 = e
+                tmp1 <<= 26
+                tmp0 |= tmp1
+
+                t2 = e
+                t2 >>= 11
+                tmp1 = e
+                tmp1 <<= 21
+                t2 |= tmp1
+                tmp0 ~= t2
+
+                t2 = e
+                t2 >>= 25
+                tmp1 = e
+                tmp1 <<= 7
+                t2 |= tmp1
+                tmp0 ~= t2
+                t1 += tmp0
+
+                // Ch(e, f, g) = g ^ (e & (f ^ g))
+                tmp0 = f
+                tmp0 ~= g
+                tmp0 &= e
+                tmp0 ~= g
+                t1 += tmp0
+
+                // + W[idx] + K[idx]
+                tmp0 = mem32[w_p + idx * 4]
+                t1 += tmp0
+                tmp1 = mem64[stack + frame.k_p]
+                tmp0 = mem32[tmp1 + idx * 4]
+                t1 += tmp0
+
+                // T2 = Sigma0(a) + Maj(a, b, c)
+                // Sigma0(a) = ROTR32(a, 2) ^ ROTR32(a, 13) ^ ROTR32(a, 22)
+                t2 = a
+                t2 >>= 2
+                tmp1 = a
+                tmp1 <<= 30
+                t2 |= tmp1
+
+                tmp0 = a
+                tmp0 >>= 13
+                tmp1 = a
+                tmp1 <<= 19
+                tmp0 |= tmp1
+                t2 ~= tmp0
+
+                tmp0 = a
+                tmp0 >>= 22
+                tmp1 = a
+                tmp1 <<= 10
+                tmp0 |= tmp1
+                t2 ~= tmp0
+
+                // Maj(a, b, c) = (a & b) | (c & (a | b))
+                tmp0 = a
+                tmp0 |= b
+                tmp0 &= c
+                tmp1 = a
+                tmp1 &= b
+                tmp0 |= tmp1
+                t2 += tmp0
+
+                // Rotate state; mask new a and e to u32 so ROTR32 inputs stay zero-extended
+                h = g
+                g = f
+                f = e
+                e = d
+                e += t1
+                e <<= 32
+                e >>= 32
+                d = c
+                c = b
+                b = a
+                a = t1
+                a += t2
+                a <<= 32
+                a >>= 32
+
+                idx += 1
+            end
+
+            // 5. Add back into state[0..7]
+            tmp0 = mem64[stack + frame.st_p]
+            tmp1 = mem32[tmp0 + 0]
+            tmp1 += a
+            mem32[tmp0 + 0] = tmp1
+
+            tmp1 = mem32[tmp0 + 4]
+            tmp1 += b
+            mem32[tmp0 + 4] = tmp1
+
+            tmp1 = mem32[tmp0 + 8]
+            tmp1 += c
+            mem32[tmp0 + 8] = tmp1
+
+            tmp1 = mem32[tmp0 + 12]
+            tmp1 += d
+            mem32[tmp0 + 12] = tmp1
+
+            tmp1 = mem32[tmp0 + 16]
+            tmp1 += e
+            mem32[tmp0 + 16] = tmp1
+
+            tmp1 = mem32[tmp0 + 20]
+            tmp1 += f
+            mem32[tmp0 + 20] = tmp1
+
+            tmp1 = mem32[tmp0 + 24]
+            tmp1 += g
+            mem32[tmp0 + 24] = tmp1
+
+            tmp1 = mem32[tmp0 + 28]
+            tmp1 += h
+            mem32[tmp0 + 28] = tmp1
+        end
+        ret
+    end
+
+// update(arg0=Sha256Ctx*, arg1=const u8* data, arg2=len)
+align 16
+update:
+    do
+        let ctx_in @ abi.arg0, data_in @ abi.arg1, len_in @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let dst_p @ abi.arg3, take @ abi.arg4, idx @ abi.arg5
+        let tmp0 @ abi.t0, tmp1 @ abi.t1
+        let ctx @ abi.s0, src @ abi.s1, rem @ abi.s2, blen @ abi.s3
+
+        if len_in == 0 then
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            ctx = ctx_in
+            src = data_in
+            rem = len_in
+
+            tmp0 = mem64[ctx + Sha256Ctx.total]
+            tmp0 += rem
+            mem64[ctx + Sha256Ctx.total] = tmp0
+
+            blen = mem32[ctx + Sha256Ctx.buf_len]
+
+            // Fill partial buffer if non-empty
+            if blen ~= 0 then
+                take = 64
+                take -= blen
+                if rem <u take then
+                    take = rem
+                end
+                dst_p = ctx
+                dst_p += Sha256Ctx.buf
+                dst_p += blen
+                idx = 0
+                while idx <u take do
+                    tmp0 = mem8[src + idx]
+                    mem8[dst_p + idx] = tmp0
+                    idx += 1
+                end
+                src += take
+                rem -= take
+                blen += take
+                if blen == 64 then
+                    a0 = ctx
+                    a1 = ctx
+                    a1 += Sha256Ctx.buf
+                    invoke compress
+                    blen = 0
+                end
+            end
+
+            // Process full 64-byte blocks directly from input
+            while rem >=u 64 do
+                a0 = ctx
+                a1 = src
+                invoke compress
+                src += 64
+                rem -= 64
+            end
+
+            // Copy remaining tail (< 64 bytes) into buf
+            if rem ~= 0 then
+                dst_p = ctx
+                dst_p += Sha256Ctx.buf
+                idx = 0
+                while idx <u rem do
+                    tmp0 = mem8[src + idx]
+                    mem8[dst_p + idx] = tmp0
+                    idx += 1
+                end
+                blen = rem
+            end
+
+            mem32[ctx + Sha256Ctx.buf_len] = blen
+        end
+        ret
+    end
+
+// finish(arg0=Sha256Ctx*, arg1=u8[32]* out)
+align 16
+finish:
+    do
+        let ctx_in @ abi.arg0, out_in @ abi.arg1
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let blen @ abi.arg2, buf_p @ abi.arg3, idx @ abi.arg4, wval @ abi.arg5
+        let tmp0 @ abi.t0, tmp1 @ abi.t1
+        let ctx @ abi.s0, outp @ abi.s1
+
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            ctx = ctx_in
+            outp = out_in
+
+            blen = mem32[ctx + Sha256Ctx.buf_len]
+            buf_p = ctx
+            buf_p += Sha256Ctx.buf
+            tmp0 = 0x80
+            mem8[buf_p + blen] = tmp0
+            blen += 1
+
+            tmp0 = 0
+            if blen >u 56 then
+                while blen <u 64 do
+                    mem8[buf_p + blen] = tmp0
+                    blen += 1
+                end
+                a0 = ctx
+                a1 = ctx
+                a1 += Sha256Ctx.buf
+                invoke compress
+                blen = 0
+                buf_p = ctx
+                buf_p += Sha256Ctx.buf
+                tmp0 = 0
+            end
+
+            while blen <u 56 do
+                mem8[buf_p + blen] = tmp0
+                blen += 1
+            end
+
+            // Write 64-bit big-endian bit length at buf[56..63]
+            wval = mem64[ctx + Sha256Ctx.total]
+            wval <<= 3
+            idx = 8
+            while idx ~= 0 do
+                idx -= 1
+                tmp0 = idx
+                tmp0 += 56
+                mem8[buf_p + tmp0] = wval
+                wval >>= 8
+            end
+
+            a0 = ctx
+            a1 = ctx
+            a1 += Sha256Ctx.buf
+            invoke compress
+
+            // Output 8 big-endian u32 words
+            idx = 0
+            while idx <u 8 do
+                wval = mem32[ctx + idx * 4]
+                tmp0 = idx
+                tmp0 <<= 2
+                tmp1 = wval
+                tmp1 >>= 24
+                mem8[outp + tmp0] = tmp1
+                tmp0 += 1
+                tmp1 = wval
+                tmp1 >>= 16
+                mem8[outp + tmp0] = tmp1
+                tmp0 += 1
+                tmp1 = wval
+                tmp1 >>= 8
+                mem8[outp + tmp0] = tmp1
+                tmp0 += 1
+                mem8[outp + tmp0] = wval
+                idx += 1
+            end
+        end
+        ret
+    end
+
+// hash(arg0=data, arg1=len, arg2=u8[32]* out)
+align 16
+hash:
+    do
+        let data_in @ abi.arg0, len_in @ abi.arg1, out_in @ abi.arg2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let dp @ abi.s0, dlen @ abi.s1, outp @ abi.s2
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ctx: Sha256Ctx), align 16
+            dp = data_in
+            dlen = len_in
+            outp = out_in
+            addr_stack @a0, frame.ctx
+            invoke init
+            addr_stack @a0, frame.ctx
+            a1 = dp
+            a2 = dlen
+            invoke update
+            addr_stack @a0, frame.ctx
+            a1 = outp
+            invoke finish
+        end
+        ret
+    end
+
+// hmac(arg0=key, arg1=key_len, arg2=msg, arg3=msg_len, arg4=u8[32]* out)
+// RFC 4231 HMAC-SHA256 (handles arbitrary key lengths including > 64 bytes).
+align 16
+hmac:
+    do
+        let key_in @ abi.arg0, klen_in @ abi.arg1, msg_in @ abi.arg2
+        let mlen_in @ abi.arg3, out_in @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let idx @ abi.arg3, kp @ abi.arg4, pp @ abi.arg5
+        let tmp0 @ abi.t0, tmp1 @ abi.t1
+        let key @ abi.s0, klen @ abi.s1, msg @ abi.s2, mlen @ abi.s3, outp @ abi.s4
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: Sha256Ctx, kblk: u8[64], ipad: u8[64], inner: u8[32]), align 16
+            key = key_in
+            klen = klen_in
+            msg = msg_in
+            mlen = mlen_in
+            outp = out_in
+
+            // Zero kblk[64]
+            addr_stack @kp, frame.kblk
+            tmp0 = 0
+            idx = 0
+            while idx <u 8 do
+                mem64[kp + idx * 8] = tmp0
+                idx += 1
+            end
+
+            if klen >u 64 then
+                a0 = key
+                a1 = klen
+                addr_stack @a2, frame.kblk
+                invoke hash
+            else
+                idx = 0
+                while idx <u klen do
+                    tmp0 = mem8[key + idx]
+                    mem8[kp + idx] = tmp0
+                    idx += 1
+                end
+            end
+
+            // Inner hash: SHA256((kblk ^ 0x36) || msg)
+            addr_stack @kp, frame.kblk
+            addr_stack @pp, frame.ipad
+            tmp1 = 0x36
+            idx = 0
+            while idx <u 64 do
+                tmp0 = mem8[kp + idx]
+                tmp0 ~= tmp1
+                mem8[pp + idx] = tmp0
+                idx += 1
+            end
+
+            addr_stack @a0, frame.ctx
+            invoke init
+            addr_stack @a0, frame.ctx
+            addr_stack @a1, frame.ipad
+            a2 = 64
+            invoke update
+            addr_stack @a0, frame.ctx
+            a1 = msg
+            a2 = mlen
+            invoke update
+            addr_stack @a0, frame.ctx
+            addr_stack @a1, frame.inner
+            invoke finish
+
+            // Outer hash: SHA256((kblk ^ 0x5c) || inner)
+            addr_stack @kp, frame.kblk
+            addr_stack @pp, frame.ipad
+            tmp1 = 0x5c
+            idx = 0
+            while idx <u 64 do
+                tmp0 = mem8[kp + idx]
+                tmp0 ~= tmp1
+                mem8[pp + idx] = tmp0
+                idx += 1
+            end
+
+            addr_stack @a0, frame.ctx
+            invoke init
+            addr_stack @a0, frame.ctx
+            addr_stack @a1, frame.ipad
+            a2 = 64
+            invoke update
+            addr_stack @a0, frame.ctx
+            addr_stack @a1, frame.inner
+            a2 = 32
+            invoke update
+            addr_stack @a0, frame.ctx
+            a1 = outp
+            invoke finish
+        end
+        ret
+    end
+
+// hkdf_extract(arg0=salt, arg1=salt_len, arg2=ikm, arg3=ikm_len, arg4=u8[32]* prk_out)
+// RFC 5869 Section 2.2: PRK = HMAC-SHA256(salt (or 32 zero bytes if salt_len==0), IKM)
+align 16
+hkdf_extract:
+    do
+        let salt @ abi.arg0, salt_len @ abi.arg1
+        let tmp0 @ abi.t0, z_p @ abi.t1
+
+        frame save abi.lr, locals(zsalt: u8[32]), align 16
+            if salt_len == 0 then
+                addr_stack @z_p, frame.zsalt
+                tmp0 = 0
+                mem64[z_p + 0] = tmp0
+                mem64[z_p + 8] = tmp0
+                mem64[z_p + 16] = tmp0
+                mem64[z_p + 24] = tmp0
+                salt = z_p
+                salt_len = 32
+            end
+            invoke hmac
+        end
+        ret
+    end
+
+// hkdf_expand(arg0=u8[32]* prk, arg1=info, arg2=info_len, arg3=okm_out, arg4=okm_len) -> ret0=1 ok / 0 err
+// RFC 5869 Section 2.3: supports okm_len <= 255*32 (8160 bytes) and info_len <= 256.
+align 16
+hkdf_expand:
+    do
+        let retv @ abi.ret0
+        let prk_in @ abi.arg0, info_in @ abi.arg1, ilen_in @ abi.arg2
+        let okm_in @ abi.arg3, olen_in @ abi.arg4
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let tmp0 @ abi.t0, tmp1 @ abi.t1, tp @ abi.arg5
+        let prk @ abi.s0, info @ abi.s1, ilen @ abi.s2, okm @ abi.s3
+        let rem @ abi.s4, ctr @ abi.s5
+
+        movi @tmp0, 8160
+        if olen_in >u tmp0 then
+            retv = 0
+            ret
+        end
+        if ilen_in >u 256 then
+            retv = 0
+            ret
+        end
+
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, abi.s5, locals(t_prev: u8[32], msg: u8[304]), align 16
+            prk = prk_in
+            info = info_in
+            ilen = ilen_in
+            okm = okm_in
+            rem = olen_in
+            ctr = 1
+
+            while rem ~= 0 do
+                addr_stack @a2, frame.msg
+                a3 = 0
+                if ctr ~= 1 then
+                    // Prepend T(i-1) (32 bytes)
+                    addr_stack @tp, frame.t_prev
+                    tmp0 = 0
+                    while tmp0 <u 4 do
+                        tmp1 = mem64[tp + tmp0 * 8]
+                        mem64[a2 + tmp0 * 8] = tmp1
+                        tmp0 += 1
+                    end
+                    a3 = 32
+                end
+                // Append info[0..ilen-1]
+                tmp0 = 0
+                while tmp0 <u ilen do
+                    tmp1 = mem8[info + tmp0]
+                    mem8[a2 + a3] = tmp1
+                    a3 += 1
+                    tmp0 += 1
+                end
+                // Append counter byte
+                mem8[a2 + a3] = ctr
+                a3 += 1
+
+                a0 = prk
+                a1 = 32
+                addr_stack @a4, frame.t_prev
+                invoke hmac
+
+                // Copy min(32, rem) bytes from t_prev to okm
+                a4 = rem
+                if a4 >u 32 then
+                    a4 = 32
+                end
+                addr_stack @tp, frame.t_prev
+                tmp0 = 0
+                while tmp0 <u a4 do
+                    tmp1 = mem8[tp + tmp0]
+                    mem8[okm + tmp0] = tmp1
+                    tmp0 += 1
+                end
+                okm += a4
+                rem -= a4
+                ctr += 1
+            end
+        end
+        retv = 1
+        ret
+    end
+
+end
+
+// ============================================================================
+// x86-64 Hardware-Accelerated SHA-NI Region (text_shani)
+// ============================================================================
+if_arch x86_64
 
 contract compress_blocks_shani
     inputs    rdi, rsi, rdx
@@ -110,479 +790,6 @@ contract hash_shani
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm11, flags
     stack_max 576
     stack_net 0
-end
-
-region text, align=16
-
-align 16
-sha256_k:
-    dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
-    dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
-    dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
-    dword 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
-    dword 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
-    dword 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
-    dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
-    dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-
-// init(rdi=Sha256Ctx*)
-align 16
-init:
-    mov dword [rdi + 0],  0x6a09e667
-    mov dword [rdi + 4],  0xbb67ae85
-    mov dword [rdi + 8],  0x3c6ef372
-    mov dword [rdi + 12], 0xa54ff53a
-    mov dword [rdi + 16], 0x510e527f
-    mov dword [rdi + 20], 0x9b05688c
-    mov dword [rdi + 24], 0x1f83d9ab
-    mov dword [rdi + 28], 0x5be0cd19
-    xor eax, eax
-    mov [rdi + Sha256Ctx.total], rax
-    mov [rdi + Sha256Ctx.buf_len], eax
-    ret
-
-// compress(rdi=u32[8]* state, rsi=u8[64]* block)
-align 16
-compress:
-    frame save rbx, r12, r13, r14, r15, locals(w: u32[64], st_p: u64, pad0: u64), align 16
-        mov [rsp + frame.st_p], rdi
-
-        // 1. Load 16 big-endian u32 words into w[0..15]
-        xor ecx, ecx
-    .ld_w:
-        mov eax, [rsi + rcx * 4]
-        bswap eax
-        mov [rsp + frame.w + rcx * 4], eax
-        add ecx, 1
-        cmp ecx, 16
-        jb .ld_w
-
-        // 2. Message schedule expansion w[16..63]
-        // s0 = rotr(w[i-15], 7) ^ rotr(w[i-15], 18) ^ (w[i-15] >> 3)
-        // s1 = rotr(w[i-2], 17) ^ rotr(w[i-2], 19)  ^ (w[i-2] >> 10)
-        // w[i] = w[i-16] + s0 + w[i-7] + s1
-        mov ecx, 16
-    .exp_w:
-        mov eax, [rsp + frame.w + rcx * 4 - 60]  // w[i-15]
-        mov edx, eax
-        mov r8d, eax
-        ror eax, 7
-        ror edx, 18
-        shr r8d, 3
-        xor eax, edx
-        xor eax, r8d                             // s0
-        add eax, [rsp + frame.w + rcx * 4 - 64]  // + w[i-16]
-        add eax, [rsp + frame.w + rcx * 4 - 28]  // + w[i-7]
-
-        mov edx, [rsp + frame.w + rcx * 4 - 8]   // w[i-2]
-        mov r8d, edx
-        mov r9d, edx
-        ror edx, 17
-        ror r8d, 19
-        shr r9d, 10
-        xor edx, r8d
-        xor edx, r9d                             // s1
-        add eax, edx
-        mov [rsp + frame.w + rcx * 4], eax
-        add ecx, 1
-        cmp ecx, 64
-        jb .exp_w
-
-        // 3. Load working variables a..h into registers:
-        //    r8d=a, r9d=b, r10d=c, r11d=d, r12d=e, r13d=f, r14d=g, r15d=h
-        mov r8d,  [rdi + 0]
-        mov r9d,  [rdi + 4]
-        mov r10d, [rdi + 8]
-        mov r11d, [rdi + 12]
-        mov r12d, [rdi + 16]
-        mov r13d, [rdi + 20]
-        mov r14d, [rdi + 24]
-        mov r15d, [rdi + 28]
-
-        lea rbx, [rel sha256_k]
-        xor ecx, ecx
-    .rnd_lp:
-        // S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
-        mov eax, r12d
-        mov edx, r12d
-        mov esi, r12d
-        ror eax, 6
-        ror edx, 11
-        ror esi, 25
-        xor eax, edx
-        xor eax, esi
-        // ch = (e & f) ^ (~e & g) = g ^ (e & (f ^ g))
-        mov edx, r13d
-        xor edx, r14d
-        and edx, r12d
-        xor edx, r14d
-        // temp1 = h + S1 + ch + K[i] + w[i]
-        add eax, r15d
-        add eax, edx
-        add eax, [rbx + rcx * 4]
-        add eax, [rsp + frame.w + rcx * 4]       // eax = temp1
-
-        // S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
-        mov edx, r8d
-        mov esi, r8d
-        mov edi, r8d
-        ror edx, 2
-        ror esi, 13
-        ror edi, 22
-        xor edx, esi
-        xor edx, edi
-        // maj = (a & b) ^ (a & c) ^ (b & c) = (a & b) | (c & (a | b))
-        mov esi, r8d
-        or  esi, r9d
-        and esi, r10d
-        mov edi, r8d
-        and edi, r9d
-        or  esi, edi
-        add edx, esi                             // edx = temp2 = S0 + maj
-
-        // Rotate state: h=g, g=f, f=e, e=d+temp1, d=c, c=b, b=a, a=temp1+temp2
-        mov r15d, r14d
-        mov r14d, r13d
-        mov r13d, r12d
-        lea r12d, [r11d + eax]
-        mov r11d, r10d
-        mov r10d, r9d
-        mov r9d,  r8d
-        lea r8d,  [eax + edx]
-
-        add ecx, 1
-        cmp ecx, 64
-        jb .rnd_lp
-
-        // 4. Add back into state[0..7]
-        mov rdi, [rsp + frame.st_p]
-        add [rdi + 0],  r8d
-        add [rdi + 4],  r9d
-        add [rdi + 8],  r10d
-        add [rdi + 12], r11d
-        add [rdi + 16], r12d
-        add [rdi + 20], r13d
-        add [rdi + 24], r14d
-        add [rdi + 28], r15d
-    end
-    ret
-
-// update(rdi=Sha256Ctx*, rsi=const u8* data, rdx=len)
-align 16
-update:
-    frame save rbx, r12, r13, align 16
-        test rdx, rdx
-        jz .done
-        mov rbx, rdi                // ctx
-        mov r12, rsi                // data
-        mov r13, rdx                // rem
-        add [rbx + Sha256Ctx.total], r13
-
-        // Fill partial buffer if buf_len > 0
-        mov ecx, [rbx + Sha256Ctx.buf_len]
-        test ecx, ecx
-        jz .full_blks
-    .fill_lp:
-        test r13, r13
-        jz .store_blen
-        mov al, [r12]
-        mov [rbx + Sha256Ctx.buf + rcx], al
-        add r12, 1
-        sub r13, 1
-        add ecx, 1
-        cmp ecx, 64
-        jb .fill_lp
-        mov dword [rbx + Sha256Ctx.buf_len], 0
-        mov rdi, rbx
-        lea rsi, [rbx + Sha256Ctx.buf]
-        call compress
-        jmp .full_blks
-    .store_blen:
-        mov [rbx + Sha256Ctx.buf_len], ecx
-        jmp .done
-
-    .full_blks:
-        cmp r13, 64
-        jb .tail
-        mov rdi, rbx
-        mov rsi, r12
-        call compress
-        add r12, 64
-        sub r13, 64
-        jmp .full_blks
-
-    .tail:
-        test r13, r13
-        jz .done
-        xor ecx, ecx
-    .tail_lp:
-        mov al, [r12 + rcx]
-        mov [rbx + Sha256Ctx.buf + rcx], al
-        add ecx, 1
-        cmp rcx, r13
-        jb .tail_lp
-        mov [rbx + Sha256Ctx.buf_len], r13d
-    .done:
-    end
-    ret
-
-// finish(rdi=Sha256Ctx*, rsi=u8[32]* out)
-align 16
-finish:
-    frame save rbx, r12, align 16
-        mov rbx, rdi                // ctx
-        mov r12, rsi                // out32
-
-        mov ecx, [rbx + Sha256Ctx.buf_len]
-        mov byte [rbx + Sha256Ctx.buf + rcx], 0x80
-        add ecx, 1
-        cmp ecx, 56
-        jbe .pad_z
-    .pad_hi:
-        cmp ecx, 64
-        jae .comp_hi
-        mov byte [rbx + Sha256Ctx.buf + rcx], 0
-        add ecx, 1
-        jmp .pad_hi
-    .comp_hi:
-        mov rdi, rbx
-        lea rsi, [rbx + Sha256Ctx.buf]
-        call compress
-        xor ecx, ecx
-    .pad_z:
-        cmp ecx, 56
-        jae .put_len
-        mov byte [rbx + Sha256Ctx.buf + rcx], 0
-        add ecx, 1
-        jmp .pad_z
-    .put_len:
-        mov rax, [rbx + Sha256Ctx.total]
-        shl rax, 3                  // bit length
-        bswap rax
-        mov [rbx + Sha256Ctx.buf + 56], rax
-        mov rdi, rbx
-        lea rsi, [rbx + Sha256Ctx.buf]
-        call compress
-
-        // Output 8 big-endian u32 words
-        xor ecx, ecx
-    .out_lp:
-        mov eax, [rbx + rcx * 4]
-        bswap eax
-        mov [r12 + rcx * 4], eax
-        add ecx, 1
-        cmp ecx, 8
-        jb .out_lp
-    end
-    ret
-
-// hash(rdi=data, rsi=len, rdx=u8[32]* out)
-align 16
-hash:
-    frame save rbx, r12, r13, locals(ctx: Sha256Ctx), align 16
-        mov rbx, rdi
-        mov r12, rsi
-        mov r13, rdx
-        lea rdi, [rsp + frame.ctx]
-        call init
-        lea rdi, [rsp + frame.ctx]
-        mov rsi, rbx
-        mov rdx, r12
-        call update
-        lea rdi, [rsp + frame.ctx]
-        mov rsi, r13
-        call finish
-    end
-    ret
-
-// hmac(rdi=key, rsi=key_len, rdx=msg, rcx=msg_len, r8=u8[32]* out)
-// RFC 4231 HMAC-SHA256 (handles arbitrary key lengths including > 64 bytes).
-align 16
-hmac:
-    frame save rbx, r12, r13, r14, r15, locals(ctx: Sha256Ctx, kblk: u8[64], ipad: u8[64], inner: u8[32]), align 16
-        mov rbx, rdi                // key
-        mov r12, rsi                // key_len
-        mov r13, rdx                // msg
-        mov r14, rcx                // msg_len
-        mov r15, r8                 // out32
-
-        // Zero kblk[64]
-        xor eax, eax
-        xor ecx, ecx
-    .zk:
-        mov [rsp + frame.kblk + rcx * 8], rax
-        add ecx, 1
-        cmp ecx, 8
-        jb .zk
-
-        cmp r12, 64
-        ja .hash_key
-        // Copy key_len bytes directly into kblk
-        xor ecx, ecx
-    .ck:
-        cmp rcx, r12
-        jae .build_pads
-        mov al, [rbx + rcx]
-        mov [rsp + frame.kblk + rcx], al
-        add rcx, 1
-        jmp .ck
-    .hash_key:
-        mov rdi, rbx
-        mov rsi, r12
-        lea rdx, [rsp + frame.kblk]
-        call hash
-
-    .build_pads:
-        // Inner hash: SHA256((kblk ^ 0x36) || msg)
-        xor ecx, ecx
-    .mk_ip:
-        mov al, [rsp + frame.kblk + rcx]
-        xor al, 0x36
-        mov [rsp + frame.ipad + rcx], al
-        add ecx, 1
-        cmp ecx, 64
-        jb .mk_ip
-
-        lea rdi, [rsp + frame.ctx]
-        call init
-        lea rdi, [rsp + frame.ctx]
-        lea rsi, [rsp + frame.ipad]
-        mov edx, 64
-        call update
-        lea rdi, [rsp + frame.ctx]
-        mov rsi, r13
-        mov rdx, r14
-        call update
-        lea rdi, [rsp + frame.ctx]
-        lea rsi, [rsp + frame.inner]
-        call finish
-
-        // Outer hash: SHA256((kblk ^ 0x5c) || inner)
-        xor ecx, ecx
-    .mk_op:
-        mov al, [rsp + frame.kblk + rcx]
-        xor al, 0x5c
-        mov [rsp + frame.ipad + rcx], al
-        add ecx, 1
-        cmp ecx, 64
-        jb .mk_op
-
-        lea rdi, [rsp + frame.ctx]
-        call init
-        lea rdi, [rsp + frame.ctx]
-        lea rsi, [rsp + frame.ipad]
-        mov edx, 64
-        call update
-        lea rdi, [rsp + frame.ctx]
-        lea rsi, [rsp + frame.inner]
-        mov edx, 32
-        call update
-        lea rdi, [rsp + frame.ctx]
-        mov rsi, r15
-        call finish
-    end
-    ret
-
-// hkdf_extract(rdi=salt, rsi=salt_len, rdx=ikm, rcx=ikm_len, r8=u8[32]* prk_out)
-// RFC 5869 Section 2.2: PRK = HMAC-SHA256(salt (or 32 zero bytes if salt_len==0), IKM)
-align 16
-hkdf_extract:
-    frame locals(zsalt: u8[32]), align 16
-        test rsi, rsi
-        jnz .go
-        xor eax, eax
-        mov [rsp + frame.zsalt + 0], rax
-        mov [rsp + frame.zsalt + 8], rax
-        mov [rsp + frame.zsalt + 16], rax
-        mov [rsp + frame.zsalt + 24], rax
-        lea rdi, [rsp + frame.zsalt]
-        mov esi, 32
-    .go:
-        call hmac
-    end
-    ret
-
-// hkdf_expand(rdi=u8[32]* prk, rsi=info, rdx=info_len, rcx=okm_out, r8=okm_len) -> rax=1 ok / 0 err
-// RFC 5869 Section 2.3: supports okm_len <= 255*32 (8160 bytes) and info_len <= 256.
-align 16
-hkdf_expand:
-    frame save rbx, r12, r13, r14, r15, locals(t_prev: u8[32], msg: u8[304], rem: u64, ctr: u32, pad0: u32), align 16
-        cmp r8, 8160
-        ja .fail
-        cmp rdx, 256
-        ja .fail
-        mov rbx, rdi                // prk
-        mov r12, rsi                // info
-        mov r13, rdx                // info_len
-        mov r14, rcx                // okm cursor
-        mov [rsp + frame.rem], r8
-        mov dword [rsp + frame.ctr], 1
-    .lp:
-        mov rax, [rsp + frame.rem]
-        test rax, rax
-        jz .ok
-        lea r15, [rsp + frame.msg]
-        xor ecx, ecx                // msg_len = 0
-        cmp dword [rsp + frame.ctr], 1
-        je .add_info
-        // Prepend T(i-1) (32 bytes)
-        xor eax, eax
-    .cp_t:
-        mov r9, [rsp + frame.t_prev + rax * 8]
-        mov [r15 + rax * 8], r9
-        add eax, 1
-        cmp eax, 4
-        jb .cp_t
-        mov ecx, 32
-    .add_info:
-        xor eax, eax
-    .cp_i:
-        cmp rax, r13
-        jae .add_ctr
-        mov dl, [r12 + rax]
-        mov [r15 + rcx], dl
-        add rcx, 1
-        add rax, 1
-        jmp .cp_i
-    .add_ctr:
-        mov eax, [rsp + frame.ctr]
-        mov [r15 + rcx], al
-        add rcx, 1
-
-        mov rdi, rbx
-        mov esi, 32
-        mov rdx, r15
-        lea r8, [rsp + frame.t_prev]
-        call hmac
-
-        // Copy min(32, rem) bytes from t_prev to okm
-        mov r9, [rsp + frame.rem]
-        cmp r9, 32
-        jbe .cp_okm
-        mov r9d, 32
-    .cp_okm:
-        xor ecx, ecx
-    .okm_lp:
-        cmp rcx, r9
-        jae .adv
-        mov al, [rsp + frame.t_prev + rcx]
-        mov [r14 + rcx], al
-        add rcx, 1
-        jmp .okm_lp
-    .adv:
-        add r14, r9
-        sub [rsp + frame.rem], r9
-        add dword [rsp + frame.ctr], 1
-        jmp .lp
-    .ok:
-        mov eax, 1
-        jmp .done
-    .fail:
-        xor eax, eax
-    .done:
-    end
-    ret
-
 end
 
 // Hardware-accelerated x86-64 SHA-NI region (explicitly gate via std/simd/cpu.asm::has_sha_ni).
@@ -889,530 +1096,6 @@ hash_shani:
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         call finish
-    end
-    ret
-
-end
-end
-
-// ============================================================================
-// AArch64 Implementation (AAPCS64, preserves x18)
-// ============================================================================
-if_arch aarch64
-
-contract init
-    inputs    x0
-    outputs   none
-    clobbers  x1, x2
-    stack_max 0
-    stack_net 0
-end
-
-contract compress
-    inputs    x0, x1
-    outputs   none
-    clobbers  x2..x17, flags
-    stack_max 384
-    stack_net 0
-end
-
-contract update
-    inputs    x0, x1, x2
-    outputs   none
-    clobbers  x0..x17, x30, flags
-    stack_max 448
-    stack_net 0
-end
-
-contract finish
-    inputs    x0, x1
-    outputs   none
-    clobbers  x0..x17, x30, flags
-    stack_max 448
-    stack_net 0
-end
-
-contract hash
-    inputs    x0, x1, x2
-    outputs   none
-    clobbers  x0..x17, x30, flags
-    stack_max 608
-    stack_net 0
-end
-
-contract hmac
-    inputs    x0, x1, x2, x3, x4
-    outputs   none
-    clobbers  x0..x17, x30, flags
-    stack_max 960
-    stack_net 0
-end
-
-contract hkdf_extract
-    inputs    x0, x1, x2, x3, x4
-    outputs   none
-    clobbers  x0..x17, x30, flags
-    stack_max 1024
-    stack_net 0
-end
-
-contract hkdf_expand
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x17, x30, flags
-    stack_max 1408
-    stack_net 0
-end
-
-region text, align=16
-
-align 16
-sha256_k_a64:
-    dword 0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5
-    dword 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174
-    dword 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da
-    dword 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967
-    dword 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85
-    dword 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070
-    dword 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3
-    dword 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-
-align 4
-sha256_iv_a64:
-    dword 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a
-    dword 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-
-// init(x0=Sha256Ctx*)
-align 4
-init:
-    adr x1, sha256_iv_a64
-    ldr x2, [x1, 0]
-    str x2, [x0, 0]
-    ldr x2, [x1, 8]
-    str x2, [x0, 8]
-    ldr x2, [x1, 16]
-    str x2, [x0, 16]
-    ldr x2, [x1, 24]
-    str x2, [x0, 24]
-    str xzr, [x0, Sha256Ctx.total]
-    str wzr, [x0, Sha256Ctx.buf_len]
-    ret
-
-// compress(x0=u32[8]* state, x1=u8[64]* block)
-align 4
-compress:
-    frame save x19..x28, locals(w: u32[64]), align 16
-        add x2, sp, frame.w
-        mov x3, 0
-    .ld_w:
-        ldr w4, [x1, x3, lsl 2]
-        rev w4, w4
-        str w4, [x2, x3, lsl 2]
-        add x3, x3, 1
-        cmp x3, 16
-        b.lo .ld_w
-
-        // Message schedule w[16..63]
-        mov x3, 16
-    .exp_w:
-        sub x4, x3, 15
-        ldr w5, [x2, x4, lsl 2]
-        ror w6, w5, 7
-        ror w7, w5, 18
-        eor w6, w6, w7
-        eor w6, w6, w5, lsr 3       // s0
-
-        sub x4, x3, 2
-        ldr w5, [x2, x4, lsl 2]
-        ror w7, w5, 17
-        ror w9, w5, 19
-        eor w7, w7, w9
-        eor w7, w7, w5, lsr 10      // s1
-
-        sub x4, x3, 16
-        ldr w9, [x2, x4, lsl 2]
-        sub x4, x3, 7
-        ldr w10, [x2, x4, lsl 2]
-        add w9, w9, w6
-        add w9, w9, w10
-        add w9, w9, w7
-        str w9, [x2, x3, lsl 2]
-        add x3, x3, 1
-        cmp x3, 64
-        b.lo .exp_w
-
-        // Load a..h into w19..w26
-        ldp w19, w20, [x0, 0]
-        ldp w21, w22, [x0, 8]
-        ldp w23, w24, [x0, 16]
-        ldp w25, w26, [x0, 24]
-
-        adr x27, sha256_k_a64
-        mov x3, 0
-    .rnd_lp:
-        // S1 = ror(e,6) ^ ror(e,11) ^ ror(e,25)
-        ror w4, w23, 6
-        ror w5, w23, 11
-        ror w6, w23, 25
-        eor w4, w4, w5
-        eor w4, w4, w6
-        // ch = g ^ (e & (f ^ g))
-        eor w5, w24, w25
-        and w5, w5, w23
-        eor w5, w5, w25
-        // temp1 = h + S1 + ch + K[i] + w[i]
-        ldr w6, [x27, x3, lsl 2]
-        ldr w7, [x2, x3, lsl 2]
-        add w4, w4, w26
-        add w4, w4, w5
-        add w4, w4, w6
-        add w4, w4, w7              // w4 = temp1
-
-        // S0 = ror(a,2) ^ ror(a,13) ^ ror(a,22)
-        ror w5, w19, 2
-        ror w6, w19, 13
-        ror w7, w19, 22
-        eor w5, w5, w6
-        eor w5, w5, w7
-        // maj = (a & b) | (c & (a | b))
-        orr w6, w19, w20
-        and w6, w6, w21
-        and w7, w19, w20
-        orr w6, w6, w7
-        add w5, w5, w6              // w5 = temp2
-
-        mov w26, w25
-        mov w25, w24
-        mov w24, w23
-        add w23, w22, w4
-        mov w22, w21
-        mov w21, w20
-        mov w20, w19
-        add w19, w4, w5
-
-        add x3, x3, 1
-        cmp x3, 64
-        b.lo .rnd_lp
-
-        ldp w4, w5, [x0, 0]
-        add w4, w4, w19
-        add w5, w5, w20
-        stp w4, w5, [x0, 0]
-        ldp w4, w5, [x0, 8]
-        add w4, w4, w21
-        add w5, w5, w22
-        stp w4, w5, [x0, 8]
-        ldp w4, w5, [x0, 16]
-        add w4, w4, w23
-        add w5, w5, w24
-        stp w4, w5, [x0, 16]
-        ldp w4, w5, [x0, 24]
-        add w4, w4, w25
-        add w5, w5, w26
-        stp w4, w5, [x0, 24]
-    end
-    ret
-
-// update(x0=Sha256Ctx*, x1=data, x2=len)
-align 4
-update:
-    frame save x19..x22, x30, align 16
-        cbz x2, .done
-        mov x19, x0                 // ctx
-        mov x20, x1                 // data
-        mov x21, x2                 // rem
-        ldr x3, [x19, Sha256Ctx.total]
-        add x3, x3, x21
-        str x3, [x19, Sha256Ctx.total]
-
-        ldr w22, [x19, Sha256Ctx.buf_len]
-        cbz w22, .full_blks
-        add x4, x19, Sha256Ctx.buf
-    .fill_lp:
-        cbz x21, .st_blen
-        ldrb w5, [x20], 1
-        strb w5, [x4, x22]
-        sub x21, x21, 1
-        add w22, w22, 1
-        cmp w22, 64
-        b.lo .fill_lp
-        str wzr, [x19, Sha256Ctx.buf_len]
-        mov x0, x19
-        add x1, x19, Sha256Ctx.buf
-        bl compress
-        b .full_blks
-    .st_blen:
-        str w22, [x19, Sha256Ctx.buf_len]
-        b .done
-
-    .full_blks:
-        cmp x21, 64
-        b.lo .tail
-        mov x0, x19
-        mov x1, x20
-        bl compress
-        add x20, x20, 64
-        sub x21, x21, 64
-        b .full_blks
-
-    .tail:
-        cbz x21, .done
-        add x4, x19, Sha256Ctx.buf
-        mov x3, 0
-    .tail_lp:
-        ldrb w5, [x20, x3]
-        strb w5, [x4, x3]
-        add x3, x3, 1
-        cmp x3, x21
-        b.lo .tail_lp
-        str w21, [x19, Sha256Ctx.buf_len]
-    .done:
-    end
-    ret
-
-// finish(x0=Sha256Ctx*, x1=u8[32]* out)
-align 4
-finish:
-    frame save x19..x21, x30, align 16
-        mov x19, x0
-        mov x20, x1
-        add x21, x19, Sha256Ctx.buf
-        ldr w3, [x19, Sha256Ctx.buf_len]
-        mov w4, 0x80
-        strb w4, [x21, x3]
-        add w3, w3, 1
-        cmp w3, 56
-        b.ls .pad_z
-    .pad_hi:
-        cmp w3, 64
-        b.hs .comp_hi
-        strb wzr, [x21, x3]
-        add w3, w3, 1
-        b .pad_hi
-    .comp_hi:
-        mov x0, x19
-        mov x1, x21
-        bl compress
-        mov w3, 0
-    .pad_z:
-        cmp w3, 56
-        b.hs .put_len
-        strb wzr, [x21, x3]
-        add w3, w3, 1
-        b .pad_z
-    .put_len:
-        ldr x4, [x19, Sha256Ctx.total]
-        lsl x4, x4, 3
-        rev x4, x4
-        str x4, [x21, 56]
-        mov x0, x19
-        mov x1, x21
-        bl compress
-
-        mov x3, 0
-    .out_lp:
-        ldr w4, [x19, x3, lsl 2]
-        rev w4, w4
-        str w4, [x20, x3, lsl 2]
-        add x3, x3, 1
-        cmp x3, 8
-        b.lo .out_lp
-    end
-    ret
-
-// hash(x0=data, x1=len, x2=out32)
-align 4
-hash:
-    frame save x19..x21, x30, locals(ctx: Sha256Ctx), align 16
-        mov x19, x0
-        mov x20, x1
-        mov x21, x2
-        add x0, sp, frame.ctx
-        bl init
-        add x0, sp, frame.ctx
-        mov x1, x19
-        mov x2, x20
-        bl update
-        add x0, sp, frame.ctx
-        mov x1, x21
-        bl finish
-    end
-    ret
-
-// hmac(x0=key, x1=key_len, x2=msg, x3=msg_len, x4=out32)
-align 4
-hmac:
-    frame save x19..x24, x30, locals(ctx: Sha256Ctx, kblk: u8[64], ipad: u8[64], inner: u8[32]), align 16
-        mov x19, x0                 // key
-        mov x20, x1                 // key_len
-        mov x21, x2                 // msg
-        mov x22, x3                 // msg_len
-        mov x23, x4                 // out32
-
-        add x5, sp, frame.kblk
-        mov x6, 0
-    .zk:
-        str xzr, [x5, x6, lsl 3]
-        add x6, x6, 1
-        cmp x6, 8
-        b.lo .zk
-
-        cmp x20, 64
-        b.hi .hash_k
-        mov x6, 0
-    .ck:
-        cmp x6, x20
-        b.hs .pads
-        ldrb w7, [x19, x6]
-        strb w7, [x5, x6]
-        add x6, x6, 1
-        b .ck
-    .hash_k:
-        mov x0, x19
-        mov x1, x20
-        add x2, sp, frame.kblk
-        bl hash
-
-    .pads:
-        add x5, sp, frame.kblk
-        add x6, sp, frame.ipad
-        mov x7, 0
-        mov w10, 0x36
-    .mk_ip:
-        ldrb w9, [x5, x7]
-        eor w9, w9, w10
-        strb w9, [x6, x7]
-        add x7, x7, 1
-        cmp x7, 64
-        b.lo .mk_ip
-
-        add x0, sp, frame.ctx
-        bl init
-        add x0, sp, frame.ctx
-        add x1, sp, frame.ipad
-        mov x2, 64
-        bl update
-        add x0, sp, frame.ctx
-        mov x1, x21
-        mov x2, x22
-        bl update
-        add x0, sp, frame.ctx
-        add x1, sp, frame.inner
-        bl finish
-
-        add x5, sp, frame.kblk
-        add x6, sp, frame.ipad
-        mov x7, 0
-        mov w10, 0x5c
-    .mk_op:
-        ldrb w9, [x5, x7]
-        eor w9, w9, w10
-        strb w9, [x6, x7]
-        add x7, x7, 1
-        cmp x7, 64
-        b.lo .mk_op
-
-        add x0, sp, frame.ctx
-        bl init
-        add x0, sp, frame.ctx
-        add x1, sp, frame.ipad
-        mov x2, 64
-        bl update
-        add x0, sp, frame.ctx
-        add x1, sp, frame.inner
-        mov x2, 32
-        bl update
-        add x0, sp, frame.ctx
-        mov x1, x23
-        bl finish
-    end
-    ret
-
-// hkdf_extract(x0=salt, x1=salt_len, x2=ikm, x3=ikm_len, x4=prk32)
-align 4
-hkdf_extract:
-    frame save x30, locals(zsalt: u8[32]), align 16
-        cbnz x1, .go
-        add x0, sp, frame.zsalt
-        stp xzr, xzr, [x0, 0]
-        stp xzr, xzr, [x0, 16]
-        mov x1, 32
-    .go:
-        bl hmac
-    end
-    ret
-
-// hkdf_expand(x0=prk32, x1=info, x2=info_len, x3=okm, x4=okm_len) -> x0=1 ok / 0 err
-align 4
-hkdf_expand:
-    frame save x19..x25, x30, locals(t_prev: u8[32], msg: u8[304]), align 16
-        movi x5, 8160
-        cmp x4, x5
-        b.hi .fail
-        cmp x2, 256
-        b.hi .fail
-        mov x19, x0                 // prk
-        mov x20, x1                 // info
-        mov x21, x2                 // info_len
-        mov x22, x3                 // okm cursor
-        mov x23, x4                 // rem
-        mov w24, 1                  // ctr
-    .lp:
-        cbz x23, .ok
-        add x25, sp, frame.msg
-        mov x5, 0                   // msg_len
-        cmp w24, 1
-        b.eq .add_info
-        add x6, sp, frame.t_prev
-        ldp x7, x9, [x6, 0]
-        stp x7, x9, [x25, 0]
-        ldp x7, x9, [x6, 16]
-        stp x7, x9, [x25, 16]
-        mov x5, 32
-    .add_info:
-        mov x6, 0
-    .cp_i:
-        cmp x6, x21
-        b.hs .add_ctr
-        ldrb w7, [x20, x6]
-        strb w7, [x25, x5]
-        add x5, x5, 1
-        add x6, x6, 1
-        b .cp_i
-    .add_ctr:
-        strb w24, [x25, x5]
-        add x5, x5, 1
-
-        mov x0, x19
-        mov x1, 32
-        mov x2, x25
-        mov x3, x5
-        add x4, sp, frame.t_prev
-        bl hmac
-
-        mov x6, 32
-        cmp x23, x6
-        csel x6, x23, x6, lo        // take = min(rem, 32)
-        add x7, sp, frame.t_prev
-        mov x9, 0
-    .cp_o:
-        cmp x9, x6
-        b.hs .adv
-        ldrb w10, [x7, x9]
-        strb w10, [x22, x9]
-        add x9, x9, 1
-        b .cp_o
-    .adv:
-        add x22, x22, x6
-        sub x23, x23, x6
-        add w24, w24, 1
-        b .lp
-    .ok:
-        mov x0, 1
-        b .done
-    .fail:
-        mov x0, 0
-    .done:
     end
     ret
 
