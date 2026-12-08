@@ -32,13 +32,23 @@ contract fill_bytes
     stack_net 0
 end
 
-// hydro: function u64(out: *u64): bool
-contract u64
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.volatile, abi.lr, flags
-    stack_max 144
-    stack_net 0
+// hydro: function u64(): (u64, bool)
+if_abi win64_x64
+    contract u64
+        inputs    none
+        outputs   rax, rdx
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 160
+        stack_net 0
+    end
+else
+    contract u64
+        inputs    none
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.volatile, abi.lr, flags
+        stack_max 160
+        stack_net 0
+    end
 end
 
 // ============================================================================
@@ -80,18 +90,20 @@ fill_bytes:
     end
     ret
 
-// u64(x0=out: *u64) -> x0=1 on success, 0 on failure
+// u64() -> (x0=val, x1=1) on success, (x0=0, x1=0) on failure
 align 4
 u64:
-    frame save x29, x30 align 16
-        cbz x0, .ru_fail
+    frame save x29, x30, locals(buf: u64) align 16
+        add x0, sp, frame.buf
         mov x1, 8
         bl fill_bytes
-        cmp x0, 0
-        cset x0, eq
+        cbnz x0, .ru_fail
+        ldr x0, [sp, frame.buf]
+        mov x1, 1
         b .ru_ret
     .ru_fail:
         mov x0, 0
+        mov x1, 0
     .ru_ret:
     end
     ret
@@ -133,20 +145,21 @@ fill_bytes:
     end
     ret
 
-// u64(rcx=out: *u64) -> rax=1 on success, 0 on failure
+// u64() -> (rax=val, rdx=1) on success, (rax=0, rdx=0) on failure
 align 16
 u64:
-    frame outargs 32 align 16
-        test rcx, rcx
-        jz .ru_fail
+    frame locals(buf: u64), outargs 32 align 16
+        lea rcx, [rsp + frame.buf]
         mov edx, 8
         call fill_bytes
         test rax, rax
-        sete al
-        movzx eax, al
+        jnz .ru_fail
+        mov rax, [rsp + frame.buf]
+        mov edx, 1
         jmp .ru_ret
     .ru_fail:
         xor eax, eax
+        xor edx, edx
     .ru_ret:
     end
     ret

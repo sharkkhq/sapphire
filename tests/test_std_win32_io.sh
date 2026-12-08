@@ -431,20 +431,20 @@ if_arch aarch64
             mov w0, 33
             bl fail
         .ok_rneq:
-            add x0, sp, frame.r1
             bl wrng.u64
-            cmp x0, 1
+            cmp x1, 1
             b.eq .ok_ru1
             mov w0, 34
             bl fail
         .ok_ru1:
-            add x0, sp, frame.r2
+            str x0, [sp, frame.r1]
             bl wrng.u64
-            cmp x0, 1
+            cmp x1, 1
             b.eq .ok_ru2
             mov w0, 35
             bl fail
         .ok_ru2:
+            str x0, [sp, frame.r2]
             ldr x9,  [sp, frame.r1]
             ldr x10, [sp, frame.r2]
             cmp x9, x10
@@ -811,20 +811,20 @@ elseif_arch x86_64
             mov ecx, 33
             call fail
         .ok_rneq:
-            lea rcx, [rsp + frame.r1]
             call wrng.u64
-            cmp rax, 1
+            cmp rdx, 1
             je .ok_ru1
             mov ecx, 34
             call fail
         .ok_ru1:
-            lea rcx, [rsp + frame.r2]
+            mov [rsp + frame.r1], rax
             call wrng.u64
-            cmp rax, 1
+            cmp rdx, 1
             je .ok_ru2
             mov ecx, 35
             call fail
         .ok_ru2:
+            mov [rsp + frame.r2], rax
             mov rax, [rsp + frame.r1]
             cmp rax, [rsp + frame.r2]
             jne .ok_all

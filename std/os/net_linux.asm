@@ -1,8 +1,8 @@
 // std/os/net_linux.asm — Layer 2: Dual-Arch Linux TCP/UDP Networking & DNS Resolver
 // Dependencies: Layer 0 (std/abi/linux.asm), Layer 1 (std/net/http.asm, std/net/dns.asm), Layer 2 (std/os/linux.asm)
+// Emits 0 bytes on import. 100% pure portable `do ... end` (`sysv_x64`, `aapcs64`).
 // Regions: text
 //
-// Supported on BOTH x86_64 and aarch64!
 // Provides clean zero-dependency socket helpers:
 //   tcp_listen(ipv4_net_u32, port_host_u16, backlog) -> listen_fd or -errno
 //   tcp_accept(listen_fd, nonblock_flag)             -> client_fd or -errno
@@ -21,642 +21,414 @@ if_arch x86
     bits 64
 end
 
-if_arch x86_64
-    contract tcp_listen
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 96
-        stack_net 0
-    end
-    contract tcp_accept
-        inputs    rdi, rsi
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 32
-        stack_net 0
-    end
-    contract tcp_connect
-        inputs    rdi, rsi
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 80
-        stack_net 0
-    end
-    contract send_all
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
-        stack_net 0
-    end
-    contract recv_some
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 16
-        stack_net 0
-    end
-    contract resolve_ipv4
-        inputs    rdi
-        outputs   rax
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1280
-        stack_net 0
-    end
-elseif_arch aarch64
-    contract tcp_listen
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0..x12, flags
-        stack_max 96
-        stack_net 0
-    end
-    contract tcp_accept
-        inputs    x0, x1
-        outputs   x0
-        clobbers  x0..x10, flags
-        stack_max 32
-        stack_net 0
-    end
-    contract tcp_connect
-        inputs    x0, x1
-        outputs   x0
-        clobbers  x0..x12, flags
-        stack_max 80
-        stack_net 0
-    end
-    contract send_all
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0..x12, flags
-        stack_max 48
-        stack_net 0
-    end
-    contract recv_some
-        inputs    x0, x1, x2
-        outputs   x0
-        clobbers  x0..x10, flags
-        stack_max 16
-        stack_net 0
-    end
-    contract resolve_ipv4
-        inputs    x0
-        outputs   x0
-        clobbers  x0..x15, flags
-        stack_max 1280
-        stack_net 0
-    end
-else
-    assert 0
+// ============================================================================
+// Unified Contracts (`sysv_x64`, `aapcs64`)
+// ============================================================================
+
+contract tcp_listen
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 112
+    stack_net 0
 end
 
-region text
-if_arch x86_64
-    // tcp_listen(rdi=ipv4_net_u32, rsi=port_host_u16, rdx=backlog) -> rax=fd or -errno
-    align 16
-    tcp_listen:
-        frame save rbx, r12, r13, r14, locals(sa: sys.SockAddrIn, one: u32), align 16
-            mov r12d, edi               // ipv4_net
-            mov r13d, esi               // port_host
-            mov r14d, edx               // backlog
+contract tcp_accept
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 64
+    stack_net 0
+end
 
-            mov edi, sys.AF_INET
-            mov esi, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
-            xor edx, edx
-            call linux.socket
-            test rax, rax
-            js .ret
-            mov rbx, rax                // fd
+contract tcp_connect
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract send_all
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract recv_some
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract resolve_ipv4
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 1280
+    stack_net 0
+end
+
+// ============================================================================
+// Implementation Region
+// ============================================================================
+
+region text, align=16
+
+// tcp_listen(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog) -> ret0=fd or -errno
+align 16
+tcp_listen:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, fd @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sa: sys.SockAddrIn, one: u32), align 16
+            ip:32 = a0:32
+            port:32 = a1:32
+            backlog:32 = a2:32
+
+            a0 = sys.AF_INET
+            movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
+            a2 = 0
+            invoke linux.socket
+            if rv <s 0 then
+                goto .ret
+            end
+            fd = rv
 
             // SO_REUSEADDR = 1
-            mov dword [rsp + frame.one], 1
-            mov rdi, rbx
-            mov esi, sys.SOL_SOCKET
-            mov edx, sys.SO_REUSEADDR
-            lea rcx, [rsp + frame.one]
-            mov r8d, 4
-            call linux.setsockopt
+            t0 = 1
+            mem32[stack + frame.one] = t0:32
+            a0 = fd
+            a1 = sys.SOL_SOCKET
+            a2 = sys.SO_REUSEADDR
+            addr_stack @a3, frame.one
+            a4 = 4
+            invoke linux.setsockopt
 
             // Build SockAddrIn (port big-endian)
-            mov qword [rsp + frame.sa + 0], 0
-            mov qword [rsp + frame.sa + 8], 0
-            mov word [rsp + frame.sa + sys.SockAddrIn.sin_family], sys.AF_INET
-            mov eax, r13d
-            bswap eax
-            shr eax, 16
-            mov [rsp + frame.sa + sys.SockAddrIn.sin_port], ax
-            mov [rsp + frame.sa + sys.SockAddrIn.sin_addr], r12d
+            t0 = 0
+            mem64[stack + frame.sa + 0] = t0
+            mem64[stack + frame.sa + 8] = t0
+            t0 = sys.AF_INET
+            mem16[stack + frame.sa + sys.SockAddrIn.sin_family] = t0:32
+            t0 = port
+            t0 &= 0xFF
+            t0 <<= 8
+            t1 = port
+            t1 >>= 8
+            t1 &= 0xFF
+            t0 |= t1
+            mem16[stack + frame.sa + sys.SockAddrIn.sin_port] = t0:32
+            mem32[stack + frame.sa + sys.SockAddrIn.sin_addr] = ip:32
 
-            mov rdi, rbx
-            lea rsi, [rsp + frame.sa]
-            mov edx, sys.SockAddrIn.SIZE
-            call linux.bind
-            test rax, rax
-            js .fail_close
+            a0 = fd
+            addr_stack @a1, frame.sa
+            a2 = sys.SockAddrIn.SIZE
+            invoke linux.bind
+            if rv <s 0 then
+                goto .fail_close
+            end
 
-            mov rdi, rbx
-            mov esi, r14d
-            call linux.listen
-            test rax, rax
-            js .fail_close
+            a0 = fd
+            a1:32 = backlog:32
+            invoke linux.listen
+            if rv <s 0 then
+                goto .fail_close
+            end
 
-            mov rax, rbx
-            jmp .ret
+            rv = fd
+            goto .ret
         .fail_close:
-            mov r12, rax
-            mov rdi, rbx
-            call linux.close
-            mov rax, r12
+            ip = rv
+            a0 = fd
+            invoke linux.close
+            rv = ip
         .ret:
         end
         ret
+    end
 
-    // tcp_accept(rdi=listen_fd, rsi=nonblock_bool) -> rax=client_fd or -errno (sets TCP_NODELAY)
-    align 16
-    tcp_accept:
-        frame save rbx, locals(one: u32), align 16
-            mov ecx, sys.SOCK_CLOEXEC
-            test esi, esi
-            jz .go
-            or ecx, sys.SOCK_NONBLOCK
-        .go:
-            xor esi, esi
-            xor edx, edx
-            call linux.accept4
-            test rax, rax
-            js .ret
-            mov rbx, rax
-            mov dword [rsp + frame.one], 1
-            mov rdi, rbx
-            mov esi, sys.IPPROTO_TCP
-            mov edx, sys.TCP_NODELAY
-            lea rcx, [rsp + frame.one]
-            mov r8d, 4
-            call linux.setsockopt
-            mov rax, rbx
+// tcp_accept(arg0=listen_fd, arg1=nonblock_bool) -> ret0=client_fd or -errno (sets TCP_NODELAY)
+align 16
+tcp_accept:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let rv @ abi.ret0, t0 @ abi.t0
+        let fd @ abi.s0
+        frame save abi.lr, abi.s0, locals(one: u32), align 16
+            movi @a3, sys.SOCK_CLOEXEC
+            if a1:32 ~= 0 then
+                movi @t0, sys.SOCK_NONBLOCK
+                a3 |= t0
+            end
+            a1 = 0
+            a2 = 0
+            invoke linux.accept4
+            if rv <s 0 then
+                goto .ret
+            end
+            fd = rv
+            t0 = 1
+            mem32[stack + frame.one] = t0:32
+            a0 = fd
+            a1 = sys.IPPROTO_TCP
+            a2 = sys.TCP_NODELAY
+            addr_stack @a3, frame.one
+            a4 = 4
+            invoke linux.setsockopt
+            rv = fd
         .ret:
         end
         ret
+    end
 
-    // tcp_connect(rdi=ipv4_net_u32, rsi=port_host_u16) -> rax=fd or -errno (sets TCP_NODELAY)
-    align 16
-    tcp_connect:
-        frame save rbx, r12, r13, locals(sa: sys.SockAddrIn, one: u32), align 16
-            mov r12d, edi
-            mov r13d, esi
+// tcp_connect(arg0=ipv4_net_u32, arg1=port_host_u16) -> ret0=fd or -errno (sets TCP_NODELAY)
+align 16
+tcp_connect:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let ip @ abi.s0, port @ abi.s1, fd @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(sa: sys.SockAddrIn, one: u32), align 16
+            ip:32 = a0:32
+            port:32 = a1:32
 
-            mov edi, sys.AF_INET
-            mov esi, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
-            xor edx, edx
-            call linux.socket
-            test rax, rax
-            js .ret
-            mov rbx, rax
+            a0 = sys.AF_INET
+            movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
+            a2 = 0
+            invoke linux.socket
+            if rv <s 0 then
+                goto .ret
+            end
+            fd = rv
 
-            mov qword [rsp + frame.sa + 0], 0
-            mov qword [rsp + frame.sa + 8], 0
-            mov word [rsp + frame.sa + sys.SockAddrIn.sin_family], sys.AF_INET
-            mov eax, r13d
-            bswap eax
-            shr eax, 16
-            mov [rsp + frame.sa + sys.SockAddrIn.sin_port], ax
-            mov [rsp + frame.sa + sys.SockAddrIn.sin_addr], r12d
+            t0 = 0
+            mem64[stack + frame.sa + 0] = t0
+            mem64[stack + frame.sa + 8] = t0
+            t0 = sys.AF_INET
+            mem16[stack + frame.sa + sys.SockAddrIn.sin_family] = t0:32
+            t0 = port
+            t0 &= 0xFF
+            t0 <<= 8
+            t1 = port
+            t1 >>= 8
+            t1 &= 0xFF
+            t0 |= t1
+            mem16[stack + frame.sa + sys.SockAddrIn.sin_port] = t0:32
+            mem32[stack + frame.sa + sys.SockAddrIn.sin_addr] = ip:32
 
-            mov rdi, rbx
-            lea rsi, [rsp + frame.sa]
-            mov edx, sys.SockAddrIn.SIZE
-            call linux.connect
-            test rax, rax
-            js .fail_close
-            mov dword [rsp + frame.one], 1
-            mov rdi, rbx
-            mov esi, sys.IPPROTO_TCP
-            mov edx, sys.TCP_NODELAY
-            lea rcx, [rsp + frame.one]
-            mov r8d, 4
-            call linux.setsockopt
-            mov rax, rbx
-            jmp .ret
+            a0 = fd
+            addr_stack @a1, frame.sa
+            a2 = sys.SockAddrIn.SIZE
+            invoke linux.connect
+            if rv <s 0 then
+                goto .fail_close
+            end
+
+            t0 = 1
+            mem32[stack + frame.one] = t0:32
+            a0 = fd
+            a1 = sys.IPPROTO_TCP
+            a2 = sys.TCP_NODELAY
+            addr_stack @a3, frame.one
+            a4 = 4
+            invoke linux.setsockopt
+            rv = fd
+            goto .ret
         .fail_close:
-            mov r12, rax
-            mov rdi, rbx
-            call linux.close
-            mov rax, r12
+            ip = rv
+            a0 = fd
+            invoke linux.close
+            rv = ip
         .ret:
         end
         ret
+    end
 
-    // send_all(rdi=fd, rsi=buf, rdx=len) -> rax=total_sent or -errno (uses MSG_NOSIGNAL!)
-    align 16
-    send_all:
-        frame save rbx, r12, r13, r14, align 16
-            mov rbx, rdi                // fd
-            mov r12, rsi                // cur
-            mov r13, rdx                // rem
-            mov r14, rdx                // total
-        .lp:
-            test r13, r13
-            jz .ok
-            mov rdi, rbx
-            mov rsi, r12
-            mov rdx, r13
-            mov ecx, sys.MSG_NOSIGNAL
-            xor r8d, r8d
-            xor r9d, r9d
-            call linux.sendto
-            test rax, rax
-            jg .adv
-            jz .eio
-            cmp rax, -sys.EINTR
-            je .lp
-            jmp .ret
-        .adv:
-            add r12, rax
-            sub r13, rax
-            jmp .lp
-        .eio:
-            mov rax, -sys.EIO
-            jmp .ret
-        .ok:
-            mov rax, r14
+// send_all(arg0=fd, arg1=buf, arg2=len) -> ret0=total_sent or -errno (uses MSG_NOSIGNAL)
+align 16
+send_all:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let rv @ abi.ret0, t0 @ abi.t0
+        let fd @ abi.s0, cur @ abi.s1, rem @ abi.s2, total @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            fd = a0
+            cur = a1
+            rem = a2
+            total = a2
+            while rem ~= 0 do
+                a0 = fd
+                a1 = cur
+                a2 = rem
+                movi @a3, sys.MSG_NOSIGNAL
+                a4 = 0
+                a5 = 0
+                invoke linux.sendto
+                if rv >s 0 then
+                    cur += rv
+                    rem -= rv
+                else
+                    if rv == 0 then
+                        rv = -sys.EIO
+                        goto .ret
+                    end
+                    t0 = -sys.EINTR
+                    if rv ~= t0 then
+                        goto .ret
+                    end
+                end
+            end
+            rv = total
         .ret:
         end
         ret
+    end
 
-    // recv_some(rdi=fd, rsi=buf, rdx=len) -> rax=bytes_read, 0=EOF, or -errno
-    align 16
-    recv_some:
-        frame align 16
-            xor ecx, ecx
-            xor r8d, r8d
-            xor r9d, r9d
-            call linux.recvfrom
+// recv_some(arg0=fd, arg1=buf, arg2=len) -> ret0=bytes_read, 0=EOF, or -errno
+align 16
+recv_some:
+    do
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        frame save abi.lr, align 16
+            a3 = 0
+            a4 = 0
+            a5 = 0
+            invoke linux.recvfrom
         end
         ret
+    end
 
-    // resolve_ipv4(rdi=host_cstr) -> rax=net-order u32 IPv4 or -1
-    align 16
-    resolve_ipv4:
-        frame save rbx, r12, r13, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd), align 16
-            mov r12, rdi
+// resolve_ipv4(arg0=host_cstr) -> ret0=net-order u32 IPv4 or -1
+align 16
+resolve_ipv4:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let host @ abi.s0, qlen @ abi.s1, fd @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd), align 16
+            host = a0
             // Compute length
-            xor rsi, rsi
-        .ln:
-            cmp byte [r12 + rsi], 0
-            je .got_ln
-            add rsi, 1
-            jmp .ln
-        .got_ln:
+            a1 = 0
+            t0:32 = mem8[host + a1]
+            while t0:32 ~= 0 do
+                a1 += 1
+                t0:32 = mem8[host + a1]
+            end
+
             // Fast path 1: "localhost" -> 127.0.0.1 (0x0100007f)
-            cmp rsi, 9
-            jne .try_ip
-            cmp dword [r12], 0x61636f6c         // "loca"
-            jne .try_ip
-            cmp dword [r12 + 4], 0x736f686c     // "lhos"
-            jne .try_ip
-            cmp byte [r12 + 8], 't'
-            jne .try_ip
-            mov eax, 0x0100007f
-            jmp .ret
-        .try_ip:
+            if a1 == 9 then
+                t0:32 = mem32[host + 0]
+                movi @t1, 0x61636f6c                // "loca"
+                if t0:32 == t1:32 then
+                    t0:32 = mem32[host + 4]
+                    movi @t1, 0x736f686c            // "lhos"
+                    if t0:32 == t1:32 then
+                        t0:32 = mem8[host + 8]
+                        if t0:32 == 't' then
+                            movi @rv, 0x0100007f
+                            goto .ret
+                        end
+                    end
+                end
+            end
+
             // Fast path 2: dotted-quad IPv4
-            mov rdi, r12
-            call http.parse_ipv4
-            test rax, rax
-            jns .ret
+            a0 = host
+            invoke http.parse_ipv4
+            if rv >=s 0 then
+                goto .ret
+            end
 
             // Path 3: Live RFC 1035 UDP DNS A-record query to 1.1.1.1:53 (timeout 2000 ms)
-            lea rdi, [rsp + frame.pkt]
-            mov esi, 512
-            mov edx, 0x4b59                     // TXID "KY"
-            mov rcx, r12
-            call dns.build_query_a
-            test rax, rax
-            js .fail
-            mov r13, rax                        // query_len
+            addr_stack @a0, frame.pkt
+            a1 = 512
+            movi @a2, 0x4b59                        // TXID "KY"
+            a3 = host
+            invoke dns.build_query_a
+            if rv <s 0 then
+                goto .fail
+            end
+            qlen = rv
 
-            mov edi, sys.AF_INET
-            mov esi, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
-            xor edx, edx
-            call linux.socket
-            test rax, rax
-            js .fail
-            mov rbx, rax
+            a0 = sys.AF_INET
+            movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
+            a2 = 0
+            invoke linux.socket
+            if rv <s 0 then
+                goto .fail
+            end
+            fd = rv
 
-            mov qword [rsp + frame.sa + 0], 0
-            mov qword [rsp + frame.sa + 8], 0
-            mov word [rsp + frame.sa + sys.SockAddrIn.sin_family], sys.AF_INET
-            mov word [rsp + frame.sa + sys.SockAddrIn.sin_port], 0x3500     // port 53 BE
-            mov dword [rsp + frame.sa + sys.SockAddrIn.sin_addr], 0x01010101 // 1.1.1.1
+            addr_stack @t0, frame.sa
+            t1 = 0
+            mem64[t0 + 0] = t1
+            mem64[t0 + 8] = t1
+            t1 = sys.AF_INET
+            mem16[t0 + sys.SockAddrIn.sin_family] = t1:32
+            movi @t1, 0x3500                        // port 53 BE
+            mem16[t0 + sys.SockAddrIn.sin_port] = t1:32
+            movi @t1, 0x01010101                    // 1.1.1.1
+            mem32[t0 + sys.SockAddrIn.sin_addr] = t1:32
 
-            mov rdi, rbx
-            lea rsi, [rsp + frame.pkt]
-            mov rdx, r13
-            xor ecx, ecx
-            lea r8, [rsp + frame.sa]
-            mov r9d, sys.SockAddrIn.SIZE
-            call linux.sendto
-            test rax, rax
-            js .fail_close
+            a0 = fd
+            addr_stack @a1, frame.pkt
+            a2 = qlen
+            a3 = 0
+            addr_stack @a4, frame.sa
+            a5 = sys.SockAddrIn.SIZE
+            invoke linux.sendto
+            if rv <s 0 then
+                goto .fail_close
+            end
 
             // Poll up to 2000 ms for UDP reply
-            mov [rsp + frame.pfd + sys.PollFd.fd], ebx
-            mov word [rsp + frame.pfd + sys.PollFd.events], sys.POLLIN
-            mov word [rsp + frame.pfd + sys.PollFd.revents], 0
-            lea rdi, [rsp + frame.pfd]
-            mov esi, 1
-            mov edx, 2000
-            call linux.poll
-            cmp rax, 1
-            jne .fail_close
+            addr_stack @t0, frame.pfd
+            mem32[t0 + sys.PollFd.fd] = fd:32
+            t1 = sys.POLLIN
+            mem16[t0 + sys.PollFd.events] = t1:32
+            t1 = 0
+            mem16[t0 + sys.PollFd.revents] = t1:32
+            a0 = t0
+            a1 = 1
+            a2 = 2000
+            invoke linux.poll
+            if rv ~= 1 then
+                goto .fail_close
+            end
 
-            mov rdi, rbx
-            lea rsi, [rsp + frame.resp]
-            mov edx, 512
-            xor ecx, ecx
-            xor r8d, r8d
-            xor r9d, r9d
-            call linux.recvfrom
-            mov r13, rax
-            mov rdi, rbx
-            call linux.close
-            cmp r13, 12
-            jl .fail
+            a0 = fd
+            addr_stack @a1, frame.resp
+            a2 = 512
+            a3 = 0
+            a4 = 0
+            a5 = 0
+            invoke linux.recvfrom
+            qlen = rv
+            a0 = fd
+            invoke linux.close
+            if qlen <s 12 then
+                goto .fail
+            end
 
-            lea rdi, [rsp + frame.resp]
-            mov rsi, r13
-            mov edx, 0x4b59
-            call dns.parse_response_a
-            jmp .ret
+            addr_stack @a0, frame.resp
+            a1 = qlen
+            movi @a2, 0x4b59
+            invoke dns.parse_response_a
+            goto .ret
         .fail_close:
-            mov rdi, rbx
-            call linux.close
+            a0 = fd
+            invoke linux.close
         .fail:
-            mov rax, -1
+            rv = -1
         .ret:
         end
         ret
+    end
 
-elseif_arch aarch64
-    align 4
-    tcp_listen:
-        frame save x19, x20, x21, x22, x30, locals(sa: sys.SockAddrIn, one: u32), align 16
-            mov w19, w0
-            mov w20, w1
-            mov w21, w2
-
-            mov x0, sys.AF_INET
-            movi x1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
-            mov x2, 0
-            bl linux.socket
-            cmp x0, 0
-            b.lt .ret
-            mov x22, x0
-
-            mov w4, 1
-            str w4, [sp, frame.one]
-            mov x0, x22
-            mov x1, sys.SOL_SOCKET
-            mov x2, sys.SO_REUSEADDR
-            add x3, sp, frame.one
-            mov x4, 4
-            bl linux.setsockopt
-
-            stp xzr, xzr, [sp, frame.sa]
-            mov w4, sys.AF_INET
-            strh w4, [sp, frame.sa + sys.SockAddrIn.sin_family]
-            rev16 w5, w20
-            strh w5, [sp, frame.sa + sys.SockAddrIn.sin_port]
-            str w19, [sp, frame.sa + sys.SockAddrIn.sin_addr]
-
-            mov x0, x22
-            add x1, sp, frame.sa
-            mov x2, sys.SockAddrIn.SIZE
-            bl linux.bind
-            cmp x0, 0
-            b.lt .fc
-
-            mov x0, x22
-            mov w1, w21
-            bl linux.listen
-            cmp x0, 0
-            b.lt .fc
-
-            mov x0, x22
-            b .ret
-        .fc:
-            mov x19, x0
-            mov x0, x22
-            bl linux.close
-            mov x0, x19
-        .ret:
-        end
-        ret
-
-    align 4
-    tcp_accept:
-        frame save x30, align 16
-            movi x3, sys.SOCK_CLOEXEC
-            cbz w1, .go
-            movi x4, sys.SOCK_NONBLOCK
-            orr x3, x3, x4
-        .go:
-            mov x1, 0
-            mov x2, 0
-            bl linux.accept4
-        end
-        ret
-
-    align 4
-    tcp_connect:
-        frame save x19, x20, x21, x30, locals(sa: sys.SockAddrIn), align 16
-            mov w19, w0
-            mov w20, w1
-
-            mov x0, sys.AF_INET
-            movi x1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
-            mov x2, 0
-            bl linux.socket
-            cmp x0, 0
-            b.lt .ret
-            mov x21, x0
-
-            stp xzr, xzr, [sp, frame.sa]
-            mov w4, sys.AF_INET
-            strh w4, [sp, frame.sa + sys.SockAddrIn.sin_family]
-            rev16 w5, w20
-            strh w5, [sp, frame.sa + sys.SockAddrIn.sin_port]
-            str w19, [sp, frame.sa + sys.SockAddrIn.sin_addr]
-
-            mov x0, x21
-            add x1, sp, frame.sa
-            mov x2, sys.SockAddrIn.SIZE
-            bl linux.connect
-            cmp x0, 0
-            b.lt .fc
-            mov x0, x21
-            b .ret
-        .fc:
-            mov x19, x0
-            mov x0, x21
-            bl linux.close
-            mov x0, x19
-        .ret:
-        end
-        ret
-
-    align 4
-    send_all:
-        frame save x19, x20, x21, x22, x30, align 16
-            mov x19, x0
-            mov x20, x1
-            mov x21, x2
-            mov x22, x2
-        .lp:
-            cbz x21, .ok
-            mov x0, x19
-            mov x1, x20
-            mov x2, x21
-            movi x3, sys.MSG_NOSIGNAL
-            mov x4, 0
-            mov x5, 0
-            bl linux.sendto
-            cmp x0, 0
-            b.gt .adv
-            b.eq .eio
-            cmn x0, sys.EINTR
-            b.eq .lp
-            b .ret
-        .adv:
-            add x20, x20, x0
-            sub x21, x21, x0
-            b .lp
-        .eio:
-            mov x0, -sys.EIO
-            b .ret
-        .ok:
-            mov x0, x22
-        .ret:
-        end
-        ret
-
-    align 4
-    recv_some:
-        frame save x30, align 16
-            mov x3, 0
-            mov x4, 0
-            mov x5, 0
-            bl linux.recvfrom
-        end
-        ret
-
-    align 4
-    resolve_ipv4:
-        frame save x19, x20, x21, x30, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd), align 16
-            mov x19, x0
-            mov x1, 0
-        .ln:
-            ldrb w4, [x19, x1]
-            cbz w4, .gl
-            add x1, x1, 1
-            b .ln
-        .gl:
-            cmp x1, 9
-            b.ne .tip
-            ldr w4, [x19]
-            movi w5, 0x61636f6c
-            cmp w4, w5
-            b.ne .tip
-            ldr w4, [x19, 4]
-            movi w5, 0x736f686c
-            cmp w4, w5
-            b.ne .tip
-            ldrb w4, [x19, 8]
-            cmp w4, 't'
-            b.ne .tip
-            movi w0, 0x0100007f
-            b .ret
-        .tip:
-            mov x0, x19
-            bl http.parse_ipv4
-            cmp x0, 0
-            b.ge .ret
-
-            add x0, sp, frame.pkt
-            mov x1, 512
-            movi x2, 0x4b59
-            mov x3, x19
-            bl dns.build_query_a
-            cmp x0, 0
-            b.lt .fail
-            mov x20, x0
-
-            mov x0, sys.AF_INET
-            movi x1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
-            mov x2, 0
-            bl linux.socket
-            cmp x0, 0
-            b.lt .fail
-            mov x21, x0
-
-            add x4, sp, frame.sa
-            stp xzr, xzr, [x4]
-            mov w4, sys.AF_INET
-            strh w4, [sp, frame.sa + sys.SockAddrIn.sin_family]
-            movi w4, 0x3500
-            strh w4, [sp, frame.sa + sys.SockAddrIn.sin_port]
-            movi w4, 0x01010101
-            str w4, [sp, frame.sa + sys.SockAddrIn.sin_addr]
-
-            mov x0, x21
-            add x1, sp, frame.pkt
-            mov x2, x20
-            mov x3, 0
-            add x4, sp, frame.sa
-            mov x5, sys.SockAddrIn.SIZE
-            bl linux.sendto
-            cmp x0, 0
-            b.lt .fc
-
-            str w21, [sp, frame.pfd + sys.PollFd.fd]
-            mov w4, sys.POLLIN
-            strh w4, [sp, frame.pfd + sys.PollFd.events]
-            strh wzr, [sp, frame.pfd + sys.PollFd.revents]
-            add x0, sp, frame.pfd
-            mov x1, 1
-            mov x2, 2000
-            bl linux.poll
-            cmp x0, 1
-            b.ne .fc
-
-            mov x0, x21
-            add x1, sp, frame.resp
-            mov x2, 512
-            mov x3, 0
-            mov x4, 0
-            mov x5, 0
-            bl linux.recvfrom
-            mov x20, x0
-            mov x0, x21
-            bl linux.close
-            cmp x20, 12
-            b.lt .fail
-
-            add x0, sp, frame.resp
-            mov x1, x20
-            movi x2, 0x4b59
-            bl dns.parse_response_a
-            b .ret
-        .fc:
-            mov x0, x21
-            bl linux.close
-        .fail:
-            mov x0, -1
-        .ret:
-        end
-        ret
-else
-    assert 0
-end
 end
