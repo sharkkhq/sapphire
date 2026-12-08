@@ -54,49 +54,49 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract gpurep_dev_open
+    contract open
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 704
         stack_net 0
     end
-    contract gpurep_dev_recreate_bos
+    contract recreate_bos
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract gpurep_dev_restore_submit
+    contract restore_submit
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 96
         stack_net 0
     end
-    contract gpurep_dev_submit_wait
+    contract submit_wait
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1024
         stack_net 0
     end
-    contract gpurep_dev_verify_post
+    contract verify_post
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    contract gpurep_dev_goto_submit
+    contract goto_submit
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1152
         stack_net 0
     end
-    contract gpurep_dev_close
+    contract close
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -152,7 +152,7 @@ _grep_is_render_path:
     ret
 
 // gpurep_dev_open(rdi=GpuReplayDev*, rsi=const char* render_path) -> rax=GREP_OK or GREP_ERR_DRM
-gpurep_dev_open:
+open:
     push rbx
     push r12
     push r13
@@ -282,7 +282,7 @@ gpurep_dev_open:
 
 // gpurep_dev_recreate_bos(rdi=GpuReplayDev*, rsi=GpuReplayPlan*) -> rax=GREP_OK or GREP_ERR_*
 // Recreates every BO (GEM_CREATE + GEM_MMAP + mmap) and maps every active VA at its exact captured GPU VA.
-gpurep_dev_recreate_bos:
+recreate_bos:
     push rbx
     push r12
     push r13
@@ -375,7 +375,7 @@ gpurep_dev_recreate_bos:
 
     mov rdi, r12
     mov esi, dword [r15 + rsch.GpuReplayVa.bo_handle]
-    call gplan.gpurep_bo_find
+    call gplan.find_bo
     test rax, rax
     jz .rb_unavail_err
 
@@ -516,7 +516,7 @@ gpurep_dev_recreate_bos:
 
 // gpurep_dev_restore_submit(rdi=GpuReplayDev*, rsi=GpuReplayPlan*, edx=submit_id) -> rax=GREP_OK
 // Uploads captured pre-submit BO contents for submit_id (falling back to submit 0) into live BOs + sfence.
-gpurep_dev_restore_submit:
+restore_submit:
     push rbx
     push r12
     push r13
@@ -541,7 +541,7 @@ gpurep_dev_restore_submit:
     mov esi, r12d
     mov edx, dword [r14 + rsch.GpuReplayBo.cap_handle]
     xor ecx, ecx
-    call gplan.gpurep_snap_find
+    call gplan.find_snapshot
     test rax, rax
     jnz .rs_have
     // Fallback to submit 0 pre-submit snapshot
@@ -551,7 +551,7 @@ gpurep_dev_restore_submit:
     xor esi, esi
     mov edx, dword [r14 + rsch.GpuReplayBo.cap_handle]
     xor ecx, ecx
-    call gplan.gpurep_snap_find
+    call gplan.find_snapshot
     test rax, rax
     jz .rs_nx
 
@@ -590,7 +590,7 @@ gpurep_dev_restore_submit:
     ret
 
 // gpurep_dev_submit_wait(rdi=GpuReplayDev*, rsi=GpuReplayPlan*, edx=submit_id, rcx=override_ib_va, r8d=override_ib_bytes, r9=u64* out_elapsed_ns) -> rax=GREP_OK or err
-gpurep_dev_submit_wait:
+submit_wait:
     push rbx
     push r12
     push r13
@@ -778,7 +778,7 @@ gpurep_dev_submit_wait:
     ret
 
 // gpurep_dev_verify_post(rdi=GpuReplayDev*, rsi=GpuReplayPlan*, edx=submit_id, rcx=u64* out_checked, r8=u64* out_bo, r9=u64* out_off) -> rax=GREP_OK or GREP_ERR_MISMATCH
-gpurep_dev_verify_post:
+verify_post:
     push rbx
     push r12
     push r13
@@ -810,7 +810,7 @@ gpurep_dev_verify_post:
     mov esi, dword [rsp + 0]
     mov edx, dword [r13 + rsch.GpuReplayBo.cap_handle]
     mov ecx, 1
-    call gplan.gpurep_snap_find
+    call gplan.find_snapshot
     test rax, rax
     jz .vp_nx
     cmp dword [rax + rsch.GpuBoSnap.cap_status], dabi.GPU_CAP_EXACT
@@ -880,7 +880,7 @@ gpurep_dev_verify_post:
 
 // gpurep_dev_goto_submit(rdi=GpuReplayDev*, rsi=GpuReplayPlan*, edx=target_submit_id) -> rax=GREP_OK or err
 // GPU Reverse: restores BO state before target submit (or submit 0) and replays forward to target_submit_id.
-gpurep_dev_goto_submit:
+goto_submit:
     push rbx
     push r12
     push r13
@@ -898,7 +898,7 @@ gpurep_dev_goto_submit:
     mov rdi, rbx
     mov rsi, r12
     xor edx, edx
-    call gpurep_dev_restore_submit
+    call restore_submit
 
     xor r14d, r14d              // cur = 0
 .gt_lp:
@@ -912,7 +912,7 @@ gpurep_dev_goto_submit:
     mov rdi, rbx
     mov rsi, r12
     mov edx, r14d
-    call gpurep_dev_restore_submit
+    call restore_submit
 .gt_sub:
     mov rdi, rbx
     mov rsi, r12
@@ -920,7 +920,7 @@ gpurep_dev_goto_submit:
     xor ecx, ecx
     xor r8d, r8d
     lea r9, [rsp + 0]
-    call gpurep_dev_submit_wait
+    call submit_wait
     test rax, rax
     jnz .gt_ret
     inc r14d
@@ -942,7 +942,7 @@ gpurep_dev_goto_submit:
 
 // gpurep_dev_close(rdi=GpuReplayDev*, rsi=GpuReplayPlan*)
 // Cleanly unmaps all VAs, munmaps CPU BOs, closes GEM handles, frees ctx, closes DRM fd.
-gpurep_dev_close:
+close:
     push rbx
     push r12
     push r13

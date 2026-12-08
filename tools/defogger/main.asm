@@ -268,7 +268,7 @@ _start:
     lea rdx, [cmn.ks_cb_resolve_sym]
     lea rcx, [cmn.ks_cb_emit]
     lea r8,  [cmn.ks_cb_cmd]
-    call ksb.ks_host_init
+    call ksb.init
     lea rax, [cmn.ks_native_bp_eval]
     mov qword [st.g_ctx + kapi.TargetCtx.kscript_eval_cb], rax
 
@@ -284,7 +284,7 @@ _start:
 
     lea rdi, [st.g_replay_cmds]
     lea rsi, [g_replay_handlers]
-    call rcmd.kdbr_fill_cmd_descs
+    call rcmd.fill_descs
     lea rdi, [st.g_cmd_reg]
     lea rsi, [st.g_replay_cmds]
     mov edx, rcmd.KDBR_REG_COUNT
@@ -317,11 +317,11 @@ _start:
 
     // Initialize KFD wave-debug session + signal cleanup handlers + GPU capture subsystem
     lea rdi, [st.g_kfd_sess]
-    call kfdcli.kfd_session_init
+    call kfdcli.session_init
     lea rdi, [st.g_kfd_bp_tbl]
-    call kfdbrk.kfd_bp_table_init
+    call kfdbrk.table_init
     lea rdi, [st.g_gpu_ent]
-    call gent.gpu_entity_init
+    call gent.init
     lea rax, [st.g_kfd_sess]
     mov qword [st.g_wave_ctx + wi.WaveInspectCtx.kfd_sess], rax
     lea rax, [st.g_gpu_ent]
@@ -338,7 +338,7 @@ _start:
     lea rdi, [st.g_kfd_sess]
     lea rsi, [st.g_kfd_altstack]
     mov edx, kfdsig.KFD_ALTSTACK_SIZE
-    call kfdsig.kfd_sig_install
+    call kfdsig.install
     lea rdi, [st.g_gpu_sess]
     lea rsi, [st.g_gpu_ib_pool]
     mov edx, 262144
@@ -346,7 +346,7 @@ _start:
     mov r8d, 262144
     call gst.gpu_state_init
     lea rdi, [st.g_gpu_hooks]
-    call dtr.drm_init_amdgpu_hooks
+    call dtr.init_amdgpu_hooks
     lea rax, [st.g_gpu_hooks]
     mov qword [st.g_gpu_sess + gst.GpuCapSession.hooks], rax
     lea rax, [st.g_gpu_sess]
@@ -435,7 +435,7 @@ _start:
     call cmdt.register
     lea rdi, [st.g_gbreak_cmds]
     lea rsi, [cmd_gpu.cmd_gbreak]
-    call kfdbcmd.kfd_gbreak_fill_cmd_descs
+    call kfdbcmd.fill_cmd_descs
     lea rdi, [st.g_cmd_reg]
     lea rsi, [st.g_gbreak_cmds]
     mov edx, kfdbcmd.KFD_GBREAK_REG_COUNT
@@ -790,7 +790,7 @@ _start:
 .exit_ok:
     // Mandatory KFD cleanup on every normal exit path
     lea rdi, [st.g_kfd_sess]
-    call kfdcli.kfd_detach
+    call kfdcli.detach
     mov edi, dword [st.g_exit_code]
     call linux.exit
 
@@ -977,7 +977,7 @@ exec_line:
     je .el_done
 
     lea rdi, [st.g_target]
-    call disp.tgt_caps
+    call disp.caps
     or rax, qword [st.g_gpu_ent + gent.GpuEntityTable.caps]
     cmp dword [st.g_gpu_ent + gent.GpuEntityTable.wave_count], 0
     je .el_caps_ok

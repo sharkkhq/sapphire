@@ -164,56 +164,56 @@ if_arch x86_64
         stack_max 568
         stack_net 0
     end
-    contract rev_open
+    contract open
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 704
         stack_net 0
     end
-    contract rev_goto
+    contract goto_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 608
         stack_net 0
     end
-    contract rev_step_forward
+    contract step_forward
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 608
         stack_net 0
     end
-    contract rev_step_backward
+    contract step_backward
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 608
         stack_net 0
     end
-    contract rev_read_mem
+    contract read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 80
         stack_net 0
     end
-    contract rev_add_bp
+    contract add_breakpoint
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  r8, r9, flags
         stack_max 0
         stack_net 0
     end
-    contract rev_continue_backward
+    contract continue_backward
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 768
         stack_net 0
     end
-    contract rev_last_write
+    contract last_write
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -381,7 +381,7 @@ if_arch x86_64
         mov rcx, r12
         add rcx, qword [r15 + sch.KdbrDeltaChunkHdr.first_step]
         lea r8, [rsp + 0]               // KdbrDecStep*
-        call dcod.kdbr_dec_step_hdr
+        call dcod.decode_step_header
         test rax, rax
         jz .lb_bad
         mov rbp, rax                    // body_ptr
@@ -402,7 +402,7 @@ if_arch x86_64
         mov rsi, r14
         mov edx, dword [rsp + 68 + 8]
         lea rcx, [rsp + 32 + 8]         // KdbrDecDelta*
-        call dcod.kdbr_dec_delta
+        call dcod.decode_delta
         pop rcx
         test rax, rax
         jz .lb_bad
@@ -749,7 +749,7 @@ if_arch x86_64
         // rdx = version
         mov rcx, r12
         lea r8, [rsp + 32]              // KdbrDecStep*
-        call dcod.kdbr_dec_step_hdr
+        call dcod.decode_step_header
         test rax, rax
         jz .as_inexact
         mov rbp, rax                    // body_ptr
@@ -763,7 +763,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 8]
         mov rdx, qword [rsp + 16]
         lea rcx, [rsp + 64]             // KdbrDecDelta*
-        call dcod.kdbr_dec_delta
+        call dcod.decode_delta
         test rax, rax
         jz .as_inexact
         mov rbp, rax                    // advance rbp to next delta
@@ -921,7 +921,7 @@ if_arch x86_64
         ret
 
     // rev_open(rdi=RevCtx*, rsi=io_vtable, rdx=io_ctx, rcx=work_buf, r8=work_cap) -> rax=REV_OK or neg_err
-    rev_open:
+    open:
         push rbx
         push rbp
         push r12
@@ -1234,7 +1234,7 @@ if_arch x86_64
         ret
 
     // rev_goto(rdi=RevCtx*, rsi=target_step) -> rax=REV_OK or neg_err
-    rev_goto:
+    goto_step:
         push rbx
         push r12
         push r13
@@ -1337,24 +1337,24 @@ if_arch x86_64
         ret
 
     // rev_step_forward(rdi=RevCtx*) -> rax=REV_OK or neg_err
-    rev_step_forward:
+    step_forward:
         mov rsi, qword [rdi + RevCtx.cur_step]
         inc rsi
-        jmp rev_goto
+        jmp goto_step
 
     // rev_step_backward(rdi=RevCtx*) -> rax=REV_OK or neg_err
-    rev_step_backward:
+    step_backward:
         mov rsi, qword [rdi + RevCtx.cur_step]
         test rsi, rsi
         jz .sb_bounds
         dec rsi
-        jmp rev_goto
+        jmp goto_step
     .sb_bounds:
         mov rax, sch.REV_ERR_BOUNDS
         ret
 
     // rev_read_mem(rdi=RevCtx*, rsi=addr, rdx=out_buf, rcx=len) -> rax=REV_OK or neg_err
-    rev_read_mem:
+    read_mem:
         push rbx
         push r12
         push r13
@@ -1442,7 +1442,7 @@ if_arch x86_64
         ret
 
     // rev_add_bp(rdi=RevCtx*, rsi=kind, rdx=addr, rcx=len) -> rax=bp_id or neg_err
-    rev_add_bp:
+    add_breakpoint:
         mov eax, dword [rdi + RevCtx.bp_count]
         cmp eax, sch.KDBR_MAX_REV_BPS
         jae .ab_full
@@ -1461,7 +1461,7 @@ if_arch x86_64
         ret
 
     // rev_continue_backward(rdi=RevCtx*, rsi=out_reason_u32*, rdx=out_id_u32*) -> rax=REV_OK or REV_ERR_NOT_FOUND
-    rev_continue_backward:
+    continue_backward:
         push rbx
         push rbp
         push r12
@@ -1498,7 +1498,7 @@ if_arch x86_64
         mov rsi, r9
         mov rcx, r12
         lea r8, [rsp + 32]              // KdbrDecStep*
-        call dcod.kdbr_dec_step_hdr
+        call dcod.decode_step_header
         test rax, rax
         jz .cb_prev_step
         mov rbp, rax                    // body_ptr
@@ -1553,7 +1553,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 16]
         mov rdx, qword [rsp + 24]
         lea rcx, [rsp + 64]             // KdbrDecDelta*
-        call dcod.kdbr_dec_delta
+        call dcod.decode_delta
         test rax, rax
         jz .cb_prev_step
         mov rbp, rax
@@ -1642,7 +1642,7 @@ if_arch x86_64
     .cb_goto_hit:
         mov rdi, rbx
         mov rsi, r12
-        call rev_goto
+        call goto_step
         jmp .cb_ret
 
     .cb_inexact:
@@ -1662,7 +1662,7 @@ if_arch x86_64
 
     // rev_last_write(rdi=RevCtx*, rsi=KidxReader*, rdx=addr, rcx=ev_buf, r8=out_event_64, r9=out_step_u64*) -> rax=REV_OK or err
     // Uses KIDX last_write before cur_step!
-    rev_last_write:
+    last_write:
         push rbx
         push r12
         push r13

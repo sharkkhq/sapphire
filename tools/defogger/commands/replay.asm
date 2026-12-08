@@ -607,14 +607,14 @@ _live_rec_stop:
     cmp dword [st.g_rev_open], 0
     je .lrst_open
     lea rdi, [st.g_rev_sess]
-    call ctrl.ctrl_close
+    call ctrl.close
     mov dword [st.g_rev_open], 0
 .lrst_open:
     lea rdi, [st.g_rev_sess]
     lea rsi, [st.g_live_rec_path]
     lea rdx, [st.g_rev_arena]
     mov ecx, ctrl.CTRL_MIN_ARENA
-    call ctrl.ctrl_open
+    call ctrl.open
     test rax, rax
     js .lrst_ok
     mov dword [st.g_rev_open], 1
@@ -623,7 +623,7 @@ _live_rec_stop:
     jz .lrst_ok
     dec rsi
     lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
-    call rev.rev_goto
+    call rev.goto_step
 .lrst_ok:
     xor eax, eax
     pop rbx
@@ -716,14 +716,14 @@ cmd_record:
     cmp dword [st.g_rev_open], 0
     je .rec_b_open
     lea rdi, [st.g_rev_sess]
-    call ctrl.ctrl_close
+    call ctrl.close
     mov dword [st.g_rev_open], 0
 .rec_b_open:
     lea rdi, [st.g_rev_sess]
     mov rsi, qword [rsp + aud.AuditCfg.out_ktr_path]
     lea rdx, [st.g_rev_arena]
     mov ecx, ctrl.CTRL_MIN_ARENA
-    call ctrl.ctrl_open
+    call ctrl.open
     test rax, rax
     js .rec_ok
     mov dword [st.g_rev_open], 1
@@ -779,14 +779,14 @@ cmd_open:
     cmp dword [st.g_rev_open], 0
     je .op_go
     lea rdi, [st.g_rev_sess]
-    call ctrl.ctrl_close
+    call ctrl.close
     mov dword [st.g_rev_open], 0
 .op_go:
     lea rdi, [st.g_rev_sess]
     mov rsi, qword [st.g_sub_argv + 0]
     lea rdx, [st.g_rev_arena]
     mov ecx, ctrl.CTRL_MIN_ARENA
-    call ctrl.ctrl_open
+    call ctrl.open
     test rax, rax
     js .op_err
     mov dword [st.g_rev_open], 1
@@ -845,7 +845,7 @@ cmd_rsi:
     je .rsi_no_tr
 .rsi_lp:
     lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
-    call rev.rev_step_backward
+    call rev.step_backward
     test rax, rax
     js .rsi_err
     dec rbx
@@ -899,7 +899,7 @@ cmd_rc:
     lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
     lea rsi, [rsp + 48]
     lea rdx, [rsp + 56]
-    call rev.rev_continue_backward
+    call rev.continue_backward
     test rax, rax
     js .rc_nf
     lea rdi, [s_rc_ok]
@@ -946,7 +946,7 @@ cmd_last_write:
     mov rcx, qword [st.g_rev_sess + ctrl.RevSession.ev_buf]
     mov r8, rsp                     // out_event_64 (KtrEvent*)
     lea r9, [rsp + 64]              // out_step_u64*
-    call rev.rev_last_write
+    call rev.last_write
     test rax, rax
     js .lw_nf
     lea rdi, [s_lw_ok]
@@ -992,7 +992,7 @@ cmd_goto:
     jz .gt_err
     lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
     mov rsi, rax
-    call rev.rev_goto
+    call rev.goto_step
     test rax, rax
     js .gt_err
     lea rdi, [s_goto_ok]
@@ -1050,7 +1050,7 @@ cmd_verify:
     mov rdx, qword [st.g_rev_sess + ctrl.RevSession.oracle_cap]
     xor ecx, ecx
     mov r8, rsp
-    call ver.rev_verify_roundtrip
+    call ver.verify_roundtrip
     test rax, rax
     js .vf_fail
     mov qword [rsp + 24], rax
@@ -1132,7 +1132,7 @@ cmd_rr:
     lea rdx, [abs st.g_sub_argv + rbx*8]
     mov rcx, r12
     sub rcx, rbx
-    call rrec.rr_record
+    call rrec.run
     jmp .rr_ok
 
 .rr_rep:
@@ -1159,7 +1159,7 @@ cmd_rr:
     mov rdi, rbx
     mov rsi, qword [st.g_sub_argv + 8]
     mov rdx, r13
-    call rrep.rr_replay
+    call rrep.run
     jmp .rr_ok
 
 .rr_chk:
@@ -1168,7 +1168,7 @@ cmd_rr:
     mov qword [rbx + rrep.RrRepState.scratch_buf], rax
     mov rdi, rbx
     mov rsi, qword [st.g_sub_argv + 8]
-    call rrep.rr_check
+    call rrep.check
     jmp .rr_ok
 
 .rr_usage:

@@ -98,7 +98,7 @@ end
 assert KfdWaveStopInfo.SIZE == 40
 
 if_arch x86_64
-    contract kfd_trap_check_hazard
+    contract check_hazard
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -106,7 +106,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_write_tracee_mem
+    contract write_tracee_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -114,7 +114,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_trap_classify_wave
+    contract classify_wave
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, r9, r10, flags
@@ -122,7 +122,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_trap_set_wave_state
+    contract set_wave_state
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -130,7 +130,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_trap_set_watch
+    contract set_watch
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -138,7 +138,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_trap_clear_watch
+    contract clear_watch
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -146,7 +146,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_trap_wait_event
+    contract wait_event
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -154,7 +154,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_trap_enable_all_exceptions
+    contract enable_all_exceptions
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -168,12 +168,12 @@ if_arch x86_64
 
     // kfd_trap_check_hazard(sess=rdi, dbg_op=rsi) -> rax = 0 (safe) or -EPERM (hazard blocked)
     // Delegates to official tools/defogger/target/kfd/hazard.asm via kfd_check_suspend_hazard.
-    kfd_trap_check_hazard:
+    check_hazard:
         cmp esi, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
         jne .safe
         frame align 16
             mov esi, kfd.KFD_ALL_QUEUES
-            call kfd.kfd_check_suspend_hazard
+            call kfd.check_suspend_hazard
             test rax, rax
             jz .hz_safe
             mov rax, -sys.EPERM
@@ -189,7 +189,7 @@ if_arch x86_64
 
     // kfd_write_tracee_mem(pid=rdi, dst_va=rsi, src_buf=rdx, len=rcx) -> rax = bytes written or -errno
     // Uses PTRACE_PEEKDATA + PTRACE_POKEDATA on 8-byte aligned words (works on GEM/KFD mappings).
-    kfd_write_tracee_mem:
+    write_tracee_mem:
         frame save rbx, r12, r13, r14, r15, locals(word_buf: u64, written: u64), align 16
             mov r12d, edi               // pid
             mov r13, rsi                // dst_va
@@ -274,7 +274,7 @@ if_arch x86_64
 
     // kfd_trap_classify_wave(wave=rdi, ttmp6=esi, out_info=rdx) -> rax = stop_reason bitmask
     // Pure freestanding classifier (100% offline testable).
-    kfd_trap_classify_wave:
+    classify_wave:
         xor eax, eax
         mov dword [rdx + KfdWaveStopInfo.reason], 0
         mov dword [rdx + KfdWaveStopInfo.trap_id], 0
@@ -392,7 +392,7 @@ if_arch x86_64
 
     // kfd_trap_set_wave_state(pid=rdi, wave=rsi, state=rdx, new_pc=rcx, set_pc=r8, ledger=r9) -> rax = 0 or -errno
     // Mutates CWSR HWREG block (STATUS, TRAPSTS, MODE, TTMP6, and optionally PC_LO/PC_HI).
-    kfd_trap_set_wave_state:
+    set_wave_state:
         frame save rbx, r12, r13, r14, r15, locals(hw: u8[128], orig_status: u32, orig_mode: u32, set_pc_f: u32, new_pc_v: u64, ledger_p: u64), align 16
             mov r12d, edi               // pid
             mov r13, rsi                // wave*
@@ -410,7 +410,7 @@ if_arch x86_64
             mov rsi, rbx
             lea rdx, [rsp + frame.hw]
             mov ecx, kabi.CWSR_GFX10_HWREG_BYTES
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, kabi.CWSR_GFX10_HWREG_BYTES
             jne .read_fail
 
@@ -492,7 +492,7 @@ if_arch x86_64
             lea rsi, [rbx + kabi.CWSR_HWREG_STATUS]
             lea rdx, [rsp + frame.hw + kabi.CWSR_HWREG_STATUS]
             mov ecx, 16
-            call kfd_write_tracee_mem
+            call write_tracee_mem
             test rax, rax
             js .ret
 
@@ -500,7 +500,7 @@ if_arch x86_64
             lea rsi, [rbx + CWSR_HWREG_TTMP6_OFF]
             lea rdx, [rsp + frame.hw + CWSR_HWREG_TTMP6_OFF]
             mov ecx, 4
-            call kfd_write_tracee_mem
+            call write_tracee_mem
             test rax, rax
             js .ret
 
@@ -510,7 +510,7 @@ if_arch x86_64
             lea rsi, [rbx + kabi.CWSR_HWREG_PC_LO]
             lea rdx, [rsp + frame.hw + kabi.CWSR_HWREG_PC_LO]
             mov ecx, 8
-            call kfd_write_tracee_mem
+            call write_tracee_mem
             test rax, rax
             js .ret
             mov rax, qword [rsp + frame.new_pc_v]
@@ -554,7 +554,7 @@ if_arch x86_64
     // kfd_trap_set_watch(sess=rdi, gpu_id=esi, addr=rdx, mask=ecx, mode=r8d, out_id=r9) -> rax = 0 or -errno
     // Installs hardware address watchpoint via DBG_TRAP SET_NODE_ADDRESS_WATCH and enables
     // MODE.EXCP_EN.ADDR_WATCH via SET_WAVE_LAUNCH_OVERRIDE(OR, DBG_ADDRESS_WATCH).
-    kfd_trap_set_watch:
+    set_watch:
         frame save rbx, r12, r13, locals(trap: kabi.KfdDbgTrapArgs), align 16
             mov rbx, rdi
             mov r12, r9
@@ -578,7 +578,7 @@ if_arch x86_64
             mov esi, dword [rbx + kfd.KfdSession.kfd_fd]
             mov edx, kabi.AMDKFD_IOC_DBG_TRAP
             lea rcx, [rsp + frame.trap]
-            call ksys.kfd_vtable_ioctl
+            call ksys.vtable_ioctl
             test rax, rax
             js .err
 
@@ -595,7 +595,7 @@ if_arch x86_64
             mov ecx, KFD_DBG_TRAP_MASK_DBG_ADDRESS_WATCH
             xor r8d, r8d
             xor r9d, r9d
-            call kfd.kfd_set_wave_launch_override
+            call kfd.set_wave_launch_override
             test rax, rax
             js .err
             xor eax, eax
@@ -610,7 +610,7 @@ if_arch x86_64
         ret
 
     // kfd_trap_clear_watch(sess=rdi, gpu_id=esi, watch_id=edx) -> rax = 0 or -errno
-    kfd_trap_clear_watch:
+    clear_watch:
         frame save rbx, locals(trap: kabi.KfdDbgTrapArgs), align 16
             mov rbx, rdi
             cmp dword [rbx + kfd.KfdSession.attached], 0
@@ -628,7 +628,7 @@ if_arch x86_64
             mov esi, dword [rbx + kfd.KfdSession.kfd_fd]
             mov edx, kabi.AMDKFD_IOC_DBG_TRAP
             lea rcx, [rsp + frame.trap]
-            call ksys.kfd_vtable_ioctl
+            call ksys.vtable_ioctl
             test rax, rax
             js .err
             xor eax, eax
@@ -643,7 +643,7 @@ if_arch x86_64
 
     // kfd_trap_wait_event(sess=rdi, timeout_ms=esi, out_mask=rdx, out_gpu_id=rcx, out_qid=r8) -> rax = 1 (got event), 0 (timeout), <0 (-errno)
     // Polls notification pipe with bounded timeout, drains pipe bytes, and calls QUERY_DEBUG_EVENT.
-    kfd_trap_wait_event:
+    wait_event:
         frame save rbx, r12, r13, r14, r15, locals(t0: u64, deadline: u64, rem_ms: i32), align 16
             mov rbx, rdi
             mov r12d, esi
@@ -660,14 +660,14 @@ if_arch x86_64
             mov rdx, r13
             mov rcx, r14
             mov r8, r15
-            call kfd.kfd_query_debug_event
+            call kfd.query_debug_event
             test rax, rax
             jz .got_evt
             cmp rax, -sys.EAGAIN
             jne .done
 
             // Compute deadline = now + timeout_ms * 1_000_000
-            call ksys.kfd_clock_monotonic_ns
+            call ksys.clock_monotonic_ns
             mov [rsp + frame.t0], rax
             movsxd rcx, r12d
             imul rcx, rcx, 1000000
@@ -675,7 +675,7 @@ if_arch x86_64
             mov [rsp + frame.deadline], rax
 
         .poll_lp:
-            call ksys.kfd_clock_monotonic_ns
+            call ksys.clock_monotonic_ns
             mov rcx, [rsp + frame.deadline]
             sub rcx, rax
             jle .timeout
@@ -694,7 +694,7 @@ if_arch x86_64
         .rem_cap:
             mov rdi, rbx
             mov esi, eax
-            call kfd.kfd_poll_notify
+            call kfd.poll_notify
             test rax, rax
             js .done
 
@@ -703,7 +703,7 @@ if_arch x86_64
             mov rdx, r13
             mov rcx, r14
             mov r8, r15
-            call kfd.kfd_query_debug_event
+            call kfd.query_debug_event
             test rax, rax
             jz .got_evt
             cmp rax, -sys.EAGAIN
@@ -724,7 +724,7 @@ if_arch x86_64
 
     // kfd_trap_enable_all_exceptions(sess=rdi) -> rax = 0 or -errno
     // Subscribes to full debug exception mask including APERTURE_VIOL, DEVICE_MEM_VIOL, MATH_ERROR.
-    kfd_trap_enable_all_exceptions:
+    enable_all_exceptions:
         frame save rbx, locals(trap: kabi.KfdDbgTrapArgs), align 16
             mov rbx, rdi
             cmp dword [rbx + kfd.KfdSession.attached], 0
@@ -742,7 +742,7 @@ if_arch x86_64
             mov esi, dword [rbx + kfd.KfdSession.kfd_fd]
             mov edx, kabi.AMDKFD_IOC_DBG_TRAP
             lea rcx, [rsp + frame.trap]
-            call ksys.kfd_vtable_ioctl
+            call ksys.vtable_ioctl
             test rax, rax
             js .err
             xor eax, eax

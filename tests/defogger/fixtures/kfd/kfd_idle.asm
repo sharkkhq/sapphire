@@ -35,7 +35,7 @@ _start:
     lea rsi, [rel s_kfd]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
-    call ksys.kfd_openat
+    call ksys.openat
     test rax, rax
     js .fail_open
     mov r12d, eax
@@ -53,11 +53,11 @@ _start:
     mov rdi, rsp
     mov esi, 1
     mov edx, 5000
-    call ksys.kfd_poll
+    call ksys.poll
 
     // Close /dev/kfd and exit 0
     mov edi, r12d
-    call ksys.kfd_close
+    call ksys.close
     xor edi, edi
     call linux.exit
 

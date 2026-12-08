@@ -13,42 +13,42 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract perf_open_rcb
+    contract open_rcb
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 168
         stack_net 0
     end
-    contract perf_read_rcb
+    contract read_rcb
         inputs    rdi
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r11, flags
         stack_max 48
         stack_net 0
     end
-    contract perf_enable
+    contract enable
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, r11, flags
         stack_max 8
         stack_net 0
     end
-    contract perf_disable
+    contract disable
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, r11, flags
         stack_max 8
         stack_net 0
     end
-    contract perf_reset
+    contract reset
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, r11, flags
         stack_max 8
         stack_net 0
     end
-    contract perf_set_period
+    contract set_period
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, r11, flags
@@ -62,7 +62,7 @@ if_arch x86_64
     // perf_open_rcb(tid=rdi, sample_period=rsi, use_sigtrap=rdx) -> rax=fd or -errno
     // Opens pinned user-only Zen 4 RCB counter (config=0x5100D1) on tracee TID.
     // If use_sigtrap != 0, sets remove_on_exec=1 and sigtrap=1 for synchronous TRAP_PERF stops.
-    perf_open_rcb:
+    open_rcb:
         push rbx
         push r12
         push r13
@@ -116,7 +116,7 @@ if_arch x86_64
         ret
 
     // perf_read_rcb(fd=rdi) -> (rax=rcb_count, rdx=0 if exact else -1 if multiplexed/error)
-    perf_read_rcb:
+    read_rcb:
         sub rsp, 40                     // 24B PerfReadVal + 16B align
         mov rsi, rsp
         mov edx, abi.PerfReadVal.SIZE
@@ -142,28 +142,28 @@ if_arch x86_64
         ret
 
     // perf_enable(fd=rdi) -> rax=0 or -errno
-    perf_enable:
+    enable:
         mov esi, abi.PERF_IOC_ENABLE
         xor edx, edx
         call linux.ioctl
         ret
 
     // perf_disable(fd=rdi) -> rax=0 or -errno
-    perf_disable:
+    disable:
         mov esi, abi.PERF_IOC_DISABLE
         xor edx, edx
         call linux.ioctl
         ret
 
     // perf_reset(fd=rdi) -> rax=0 or -errno
-    perf_reset:
+    reset:
         mov esi, abi.PERF_IOC_RESET
         xor edx, edx
         call linux.ioctl
         ret
 
     // perf_set_period(fd=rdi, period=rsi) -> rax=0 or -errno
-    perf_set_period:
+    set_period:
         push rsi
         mov esi, abi.PERF_IOC_PERIOD
         mov rdx, rsp

@@ -445,7 +445,7 @@ cmd_target:
 .print_desc:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_describe
+    call disp.describe
     lea rdi, [s_tgt_hdr]
     call io.write_cstr
     mov rdi, qword [rsp + ct.TargetDesc.name_ptr]
@@ -490,7 +490,7 @@ cmd_cont:
 .rem_lp:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_resume
+    call disp.resume
     test rax, rax
     js .io_err
     // Check Kscript condition if stopped at a remote BP
@@ -499,7 +499,7 @@ cmd_cont:
     jz .rem_rep
     lea rdi, [st.g_ks_host]
     xor edx, edx
-    call ksb.ks_host_eval_bp_cond
+    call ksb.eval_bp_cond
     test eax, eax
     jz .rem_lp
 .rem_rep:
@@ -558,7 +558,7 @@ cmd_si:
 .rem_lp:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_step
+    call disp.step
     test rax, rax
     js .ok
     dec rbx
@@ -578,7 +578,7 @@ cmd_caps:
     sub rsp, 72                     // [rsp+0..63]=TargetDesc
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_describe
+    call disp.describe
     lea rdi, [s_tgt_hdr]
     call io.write_cstr
     mov rdi, qword [rsp + ct.TargetDesc.name_ptr]
@@ -688,7 +688,7 @@ cmd_info:
     mov rsi, rsp
     mov edx, 32
     lea rcx, [rsp + 128]
-    call disp.tgt_threads_list
+    call disp.threads_list
     test rax, rax
     jle .ok
     mov r14, rax
@@ -768,7 +768,7 @@ cmd_thread:
 .thr_wave_sel:
     lea rdi, [st.g_gpu_ent]
     mov esi, ecx
-    call gent.gpu_entity_select_wave
+    call gent.select_wave
     test rax, rax
     jz .thr_bad_wave
     mov rbx, rax
@@ -776,7 +776,7 @@ cmd_thread:
     mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
     lea rdi, [st.g_wave_ctx]
     mov rsi, rbx
-    call wi.wave_auto_associate_shader
+    call wi.auto_associate_shader
     lea rdi, [s_thr_wave_sw]
     call io.write_cstr
     mov edi, dword [rbx + gent.GpuWaveEntity.wave_id]
@@ -794,7 +794,7 @@ cmd_thread:
 
 .thr_cpu_disp:
     lea rdi, [st.g_gpu_ent]
-    call gent.gpu_entity_select_cpu
+    call gent.select_cpu
     call cmn.is_native_target
     test eax, eax
     jz .remote
@@ -819,7 +819,7 @@ cmd_thread:
     mov rbx, rax
     lea rdi, [st.g_target]
     mov rsi, rbx
-    call disp.tgt_thread_select
+    call disp.thread_select
     test rax, rax
     js .ok
     lea rdi, [cmn.s_thr_sw]
@@ -836,7 +836,7 @@ cmd_thread:
 
 cmd_detach:
     lea rdi, [st.g_target]
-    call disp.tgt_detach
+    call disp.detach
     test rax, rax
     js .notgt
     lea rdi, [cmn.s_detached]
@@ -852,7 +852,7 @@ cmd_detach:
 cmd_kill:
     frame save rbx, align 16
         lea rdi, [st.g_kfd_sess]
-        call kfdcli.kfd_check_kill_hazard
+        call kfdcli.check_kill_hazard
         test rax, rax
         jz .kill_ok
         mov rbx, rax
@@ -872,7 +872,7 @@ cmd_kill:
         jmp .done
     .kill_ok:
         lea rdi, [st.g_target]
-        call disp.tgt_kill
+        call disp.kill
         test rax, rax
         js .notgt
         lea rdi, [cmn.s_killed_ok]
@@ -898,7 +898,7 @@ cmd_eval:
     lea rdi, [st.g_ks_host]
     mov rcx, rsp
     lea r8, [rsp + 64]
-    call ksb.ks_host_run_script
+    call ksb.run_script
     test rax, rax
     js .err
     cmp dword [rsp + ks.KsResult.stack_depth], 0
@@ -977,7 +977,7 @@ cmd_assert:
     mov rsi, rbx
     mov rcx, rsp
     lea r8, [rsp + 64]
-    call ksb.ks_host_run_script
+    call ksb.run_script
     mov rbx, rax
     test eax, eax
     jz .pass
@@ -1089,7 +1089,7 @@ cmd_list:
     mov rbx, rsi
     // If GPU wave selected and no explicit arg, list shader source at wave PC
     lea rdi, [st.g_gpu_ent]
-    call gent.gpu_entity_get_selected_wave
+    call gent.get_selected_wave
     test rax, rax
     jz .list_cpu
     push rax
@@ -1103,7 +1103,7 @@ cmd_list:
     mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
     lea rdi, [st.g_wave_ctx]
     mov rsi, r8
-    call wi.wave_print_list
+    call wi.print_list
     xor eax, eax
     pop r12
     pop rbx
@@ -1350,30 +1350,30 @@ cmd_tui:
 .tui_act_step:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_step
+    call disp.step
     jmp .tui_ref
 .tui_act_cont:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_resume
+    call disp.resume
     jmp .tui_ref
 .tui_act_brk:
     lea rdi, [st.g_target]
     mov esi, kapi.BP_SW
     mov rdx, r15
     lea rcx, [rsp + 48]
-    call disp.tgt_break_set
+    call disp.break_set
     jmp .tui_ref
 .tui_act_del:
     lea rdi, [st.g_target]
     mov rsi, r15
-    call disp.tgt_break_clear
+    call disp.break_clear
     jmp .tui_ref
 .tui_act_rstep:
     cmp dword [st.g_rev_open], 0
     je .tui_ref
     lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
-    call rev.rev_step_backward
+    call rev.step_backward
     jmp .tui_ref
 .tui_act_rcont:
     cmp dword [st.g_rev_open], 0
@@ -1381,7 +1381,7 @@ cmd_tui:
     lea rdi, [st.g_rev_sess + ctrl.RevSession.rev_ctx]
     lea rsi, [rsp + 48]
     lea rdx, [rsp + 52]
-    call rev.rev_continue_backward
+    call rev.continue_backward
     jmp .tui_ref
 .tui_act_mem:
     lea rdi, [st.g_live_model]

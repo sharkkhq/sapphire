@@ -161,7 +161,7 @@ if_arch x86_64
         stack_max 5064
         stack_net 0
     end
-    contract rr_record
+    contract run
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -460,7 +460,7 @@ if_arch x86_64
 
         // Read RCB count
         mov rdi, qword [r13 + abi.RrThread.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .cbe_err
         add rax, qword [r13 + abi.RrThread.base_rcb]
@@ -543,7 +543,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r14
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .cbe_err
         inc qword [rbx + RrRecState.ev_index]
@@ -630,9 +630,9 @@ if_arch x86_64
 
         // Fold current counting fd into base_rcb and close it
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_disable
+        call perf.disable
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .ap_err
         add qword [rbx + RrRecState.base_rcb], rax
@@ -648,14 +648,14 @@ if_arch x86_64
         mov rdi, r12
         mov esi, abi.RR_PREEMPT_QUANTUM
         mov edx, 1
-        call perf.perf_open_rcb
+        call perf.open_rcb
         test rax, rax
         js .ap_err
         mov qword [rbx + RrRecState.perf_fd], rax
         mov rdi, rax
-        call perf.perf_reset
+        call perf.reset
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_enable
+        call perf.enable
         test rax, rax
         js .ap_err
         mov dword [rbx + RrRecState.preempt_armed], 1
@@ -679,9 +679,9 @@ if_arch x86_64
         cmp dword [rbx + RrRecState.preempt_armed], 0
         je .dp_ok
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_disable
+        call perf.disable
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .dp_err
         add qword [rbx + RrRecState.base_rcb], rax
@@ -697,14 +697,14 @@ if_arch x86_64
         mov rdi, r12
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         test rax, rax
         js .dp_err
         mov qword [rbx + RrRecState.perf_fd], rax
         mov rdi, rax
-        call perf.perf_reset
+        call perf.reset
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_enable
+        call perf.enable
         test rax, rax
         js .dp_err
         mov dword [rbx + RrRecState.preempt_armed], 0
@@ -721,7 +721,7 @@ if_arch x86_64
 
     // rr_record(state=rdi, trace_dir=rsi, prog_argv=rdx, prog_argc=rcx) -> rax=0(ok), 1(err), 2(refused)
     // prog_argv[0] is program path; prog_argv[prog_argc] must be NULL.
-    rr_record:
+    run:
         push rbx
         push r12
         push r13
@@ -988,15 +988,15 @@ if_arch x86_64
         mov rdi, r15
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         test rax, rax
         js .rec_perf_fail
         mov qword [rbx + RrRecState.perf_fd], rax
 
         mov rdi, rax
-        call perf.perf_reset
+        call perf.reset
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_enable
+        call perf.enable
         test rax, rax
         js .rec_perf_fail
 
@@ -1041,7 +1041,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -1079,7 +1079,7 @@ if_arch x86_64
 
         // Read RCB counter (base_rcb + current fd count)
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rec_perf_fail
         add rax, qword [rbx + RrRecState.base_rcb]
@@ -1132,7 +1132,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -1233,7 +1233,7 @@ if_arch x86_64
 
         // Reset RCB counter cleanly for new exec image
         mov rdi, qword [rbx + RrRecState.perf_fd]
-        call perf.perf_reset
+        call perf.reset
         mov qword [rbx + RrRecState.base_rcb], 0
         mov qword [rbx + RrRecState.cur_rcb], 0
 
@@ -1277,7 +1277,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -1316,14 +1316,14 @@ if_arch x86_64
         mov rdi, r8
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         mov r9, rax                     // new perf_fd
         test r9, r9
         js .rec_clone_pfail
         mov rdi, r9
-        call perf.perf_reset
+        call perf.reset
         mov rdi, r9
-        call perf.perf_enable
+        call perf.enable
         pop r8                          // new_tid
         pop rax                         // new_idx
         pop rdx                         // ptrace_event
@@ -1439,7 +1439,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_vfork_io_err
         inc qword [rbx + RrRecState.ev_index]
@@ -1517,7 +1517,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -1705,7 +1705,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -1765,7 +1765,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -1822,7 +1822,7 @@ if_arch x86_64
 
     .rec_do_classify:
         lea rsi, [rbx + RrRecState.entry_regs]
-        call sc.syscall_classify
+        call sc.classify
         cmp rax, abi.SYSCALL_REFUSE
         je .rec_refuse_syscall
         mov dword [rbx + RrRecState.cur_sc_class], eax
@@ -1849,14 +1849,14 @@ if_arch x86_64
         jne .rec_chk_rseq_ent
         lea rdi, [rbx + RrRecState.iourings]
         mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdi]
-        call iour.iouring_find
+        call iour.find
         mov qword [rbx + RrRecState.cur_sc_iouring], rax
         test rax, rax
         jz .rec_sc_enter_norm
         mov rdi, rax
         mov rsi, r15
         mov rdx, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rsi]
-        call iour.iouring_enter_pre
+        call iour.enter_pre
         jmp .rec_sc_enter_norm
 
     .rec_chk_rseq_ent:
@@ -2001,7 +2001,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -2037,7 +2037,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
@@ -2238,7 +2238,7 @@ if_arch x86_64
         mov rsi, rcx
         mov edx, dword [rbx + RrRecState.cur_tidx]
         mov rcx, qword [rbx + RrRecState.mem_buf]
-        call iour.iouring_register_setup
+        call iour.register_setup
         jmp .rec_trk_done
     .rec_trk_dup:
         test rcx, rcx
@@ -2259,7 +2259,7 @@ if_arch x86_64
         jne .rec_trk_cls_fd
         lea rdi, [rbx + RrRecState.iourings]
         mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdi]
-        call iour.iouring_on_close
+        call iour.on_close
     .rec_trk_cls_fd:
         mov rdi, rbx
         mov esi, dword [rbx + RrRecState.cur_tidx]
@@ -2281,7 +2281,7 @@ if_arch x86_64
         mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.r8]
         mov rdx, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.r9]
         mov r8, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rsi]
-        call iour.iouring_on_mmap
+        call iour.on_mmap
 
     .rec_chk_iour_post:
         // Special output capture for SYS_IO_URING_ENTER: pack SQ head, CQEs, READ bufs, CQ tail
@@ -2294,7 +2294,7 @@ if_arch x86_64
         mov rsi, r15
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov ecx, RR_MEM_CAP
-        call iour.iouring_enter_post
+        call iour.enter_post
         test rax, rax
         js .rec_refuse_memcap
         xor r8d, r8d                    // aux1 = 0 (addresses are inside packed patch list)
@@ -2327,7 +2327,7 @@ if_arch x86_64
     .rec_ob_call:
         lea rsi, [rbx + RrRecState.entry_regs]
         lea rdx, [rbx + RrRecState.exit_regs]
-        call sc.syscall_output_buf
+        call sc.output_buf
         // rax = remote_addr, rdx = byte_len
         mov r8, rax                     // mem_addr
         mov r9, rdx                     // mem_len
@@ -2437,7 +2437,7 @@ if_arch x86_64
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
-        call tio.rr_emit_event
+        call tio.emit_event
         pop r10
         pop r9
         pop r8
@@ -2470,7 +2470,7 @@ if_arch x86_64
         jne .rec_str_fail
         lea rdi, [rbx + RrRecState.writer]
         mov rsi, qword [rbx + RrRecState.mem_buf]
-        call tio.rr_emit_blob_chunk
+        call tio.emit_blob_chunk
         test rax, rax
         js .rec_str_fail
         pop rcx
@@ -2601,7 +2601,7 @@ if_arch x86_64
         call pio.write_cstr
         mov rdi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
         lea rsi, [rbx + RrRecState.entry_regs]
-        call sc.syscall_refuse_reason
+        call sc.refuse_reason
         mov rdi, rax
         call pio.write_cstr
         call pio.write_nl

@@ -13,7 +13,7 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract cwsr_validate_header
+    contract validate_header
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, r8, flags
@@ -21,7 +21,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract cwsr_parse_control_stack
+    contract parse_control_stack
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -29,7 +29,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract cwsr_decode_hwregs
+    contract decode_hwregs
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, flags
@@ -42,7 +42,7 @@ region text, align=16
 if_arch x86_64
 
     // cwsr_validate_header(hdr=rdi, area_size=rsi) -> rax = status
-    cwsr_validate_header:
+    validate_header:
         test rdi, rdi
         jz .bad_arg
         cmp rsi, kabi.KfdCwsrHeader.SIZE
@@ -80,7 +80,7 @@ if_arch x86_64
         ret
 
     // cwsr_parse_control_stack(hdr=rdi, ctl_words=rsi, base_va=rdx, out_waves=rcx, max_waves=r8, out_count=r9) -> rax = status
-    cwsr_parse_control_stack:
+    parse_control_stack:
         frame save rbx, r12, r13, r14, r15, locals(wave_begin: u64, out_ptr: u64, max_w: u64, out_cnt_ptr: u64, state0: u32, state1: u32), align 16
             test rdi, rdi
             jz .bad_arg
@@ -282,7 +282,7 @@ if_arch x86_64
         ret
 
     // cwsr_decode_hwregs(wave=rdi, hwregs_128b=rsi, sgprs_512b=rdx) -> rax = status
-    cwsr_decode_hwregs:
+    decode_hwregs:
         test rdi, rdi
         jz .bad_arg
         test rsi, rsi

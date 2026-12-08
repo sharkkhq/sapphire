@@ -63,112 +63,112 @@ end
 assert KdbrDecDelta.SIZE == 32
 
 if_arch x86_64
-    contract kdbr_enc_chunk_hdr
+    contract encode_chunk_header
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   none
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_chunk_hdr_v3
+    contract encode_chunk_header_v3
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   none
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_step_begin
+    contract encode_step_begin
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  r9, r10, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_step_end
+    contract encode_step_end
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  rax, r9, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_reg_xor
+    contract encode_reg_xor
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  r8, r9, r10, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_mem
+    contract encode_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 48
         stack_net 0
     end
-    contract kdbr_enc_xstate
+    contract encode_xstate
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 48
         stack_net 0
     end
-    contract kdbr_enc_mem_unk
+    contract encode_mem_unknown
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  r10, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_stop
+    contract encode_stop
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  r10, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_a64_fp_ctrl
+    contract encode_a64_fp_ctrl
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  r9, r10, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_a64_vreg
+    contract encode_a64_vreg
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  r10, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_enc_a64_zreg
+    contract encode_a64_zreg
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 40
         stack_net 0
     end
-    contract kdbr_enc_a64_preg
+    contract encode_a64_preg
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 40
         stack_net 0
     end
-    contract kdbr_enc_a64_ffr
+    contract encode_a64_ffr
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 40
         stack_net 0
     end
-    contract kdbr_dec_step_hdr
+    contract decode_step_header
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  r9, r10, flags
         stack_max 0
         stack_net 0
     end
-    contract kdbr_dec_delta
+    contract decode_delta
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdi, r8..r11, flags
@@ -180,7 +180,7 @@ end
 region text, align=16
 if_arch x86_64
     // kdbr_enc_chunk_hdr(buf=rdi, step_count=rsi, first_step=rdx, last_step=rcx, body_bytes=r8, flags=r9)
-    kdbr_enc_chunk_hdr:
+    encode_chunk_header:
         mov dword [rdi + sch.KdbrDeltaChunkHdr.magic], sch.KDBR_DELTA_MAGIC
         mov word  [rdi + sch.KdbrDeltaChunkHdr.version], sch.KDBR_DELTA_VERSION
         mov word  [rdi + sch.KdbrDeltaChunkHdr.flags], r9w
@@ -191,7 +191,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_chunk_hdr_v3(buf=rdi, step_count=rsi, first_step=rdx, last_step=rcx, body_bytes=r8, flags=r9)
-    kdbr_enc_chunk_hdr_v3:
+    encode_chunk_header_v3:
         mov dword [rdi + sch.KdbrDeltaChunkHdr.magic], sch.KDBR_DELTA_MAGIC
         mov word  [rdi + sch.KdbrDeltaChunkHdr.version], sch.KDBR_DELTA_VERSION_V3
         mov word  [rdi + sch.KdbrDeltaChunkHdr.flags], r9w
@@ -202,7 +202,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_step_begin(buf=rdi, pos=rsi, cap=rdx, pc=rcx, flags=r8) -> rax=new_pos or -1
-    kdbr_enc_step_begin:
+    encode_step_begin:
         lea r9, [rsi + sch.KdbrStepHdrV2.SIZE]
         cmp r9, rdx
         ja .sb_fail
@@ -218,7 +218,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_step_end(buf=rdi, hdr_pos=rsi, end_pos=rdx, delta_count=rcx, extra_flags=r8)
-    kdbr_enc_step_end:
+    encode_step_end:
         lea r9, [rdi + rsi]
         or  word  [r9 + sch.KdbrStepHdrV2.flags], r8w
         mov word  [r9 + sch.KdbrStepHdrV2.delta_count], cx
@@ -228,7 +228,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_reg_xor(buf=rdi, pos=rsi, cap=rdx, reg_idx=rcx, xor_val=r8) -> rax=new_pos or -1
-    kdbr_enc_reg_xor:
+    encode_reg_xor:
         lea r9, [rsi + 11]              // max 1B tag + 10B uleb128
         cmp r9, rdx
         ja .rx_fail
@@ -255,7 +255,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_mem(buf=rdi, pos=rsi, cap=rdx, desc=rcx:KdbrMemEncDesc*) -> rax=new_pos or -1
-    kdbr_enc_mem:
+    encode_mem:
         push rbx
         push r12
         push r13
@@ -309,7 +309,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_xstate(buf=rdi, pos=rsi, cap=rdx, desc=rcx:KdbrXsEncDesc*) -> rax=new_pos or -1
-    kdbr_enc_xstate:
+    encode_xstate:
         push rbx
         push r12
         push r13
@@ -355,7 +355,7 @@ if_arch x86_64
 
     // kdbr_enc_mem_unk(buf=rdi, pos=rsi, cap=rdx, addr=rcx, len=r8, reason_and_sys=r9) -> rax=new_pos or -1
     // reason = r9d (low 32), syscall_nr = r9 >> 32 (high 32)
-    kdbr_enc_mem_unk:
+    encode_mem_unknown:
         lea r10, [rsi + 5 + sch.KdbrDeltaMemUnknown.SIZE]
         cmp r10, rdx
         ja .eu_fail
@@ -376,7 +376,7 @@ if_arch x86_64
 
     // kdbr_enc_stop(buf=rdi, pos=rsi, cap=rdx, kind_and_code=rcx, val0=r8, val1=r9) -> rax=new_pos or -1
     // stop_kind = ecx (low 32), code = rcx >> 32 (high 32)
-    kdbr_enc_stop:
+    encode_stop:
         lea r10, [rsi + 5 + sch.KdbrDeltaStop.SIZE]
         cmp r10, rdx
         ja .es_fail
@@ -397,7 +397,7 @@ if_arch x86_64
 
     // kdbr_enc_a64_fp_ctrl(buf=rdi, pos=rsi, cap=rdx, fpcr_fpsr=rcx, vl_evid=r8) -> rax=new_pos or -1
     // fpcr = ecx (low 32), fpsr = rcx >> 32 (high 32), sve_vl = r8d (low 32), evid_flags = r8 >> 32
-    kdbr_enc_a64_fp_ctrl:
+    encode_a64_fp_ctrl:
         lea r10, [rsi + 5 + sch.KdbrDeltaA64FpCtrl.SIZE]
         cmp r10, rdx
         ja .efc_fail
@@ -419,7 +419,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_a64_vreg(buf=rdi, pos=rsi, cap=rdx, reg_idx=rcx, xor_lo=r8, xor_hi=r9) -> rax=new_pos or -1
-    kdbr_enc_a64_vreg:
+    encode_a64_vreg:
         lea r10, [rsi + 5 + sch.KdbrDeltaA64Vreg.SIZE]
         cmp r10, rdx
         ja .ev_fail
@@ -437,7 +437,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_a64_zreg(buf=rdi, pos=rsi, cap=rdx, desc=rcx:KdbrA64ZEncDesc*) -> rax=new_pos or -1
-    kdbr_enc_a64_zreg:
+    encode_a64_zreg:
         push rbx
         push r12
         push r13
@@ -478,7 +478,7 @@ if_arch x86_64
 
     // kdbr_enc_a64_preg(buf=rdi, pos=rsi, cap=rdx, reg_and_pl=rcx, xor_ptr=r8) -> rax=new_pos or -1
     // reg_idx = cx (low 16), pl_bytes = (ecx >> 16) (high 16)
-    kdbr_enc_a64_preg:
+    encode_a64_preg:
         push rbx
         push r12
         push r13
@@ -516,7 +516,7 @@ if_arch x86_64
         ret
 
     // kdbr_enc_a64_ffr(buf=rdi, pos=rsi, cap=rdx, pl_bytes=rcx, xor_ptr=r8) -> rax=new_pos or -1
-    kdbr_enc_a64_ffr:
+    encode_a64_ffr:
         push rbx
         push r12
         push r13
@@ -553,7 +553,7 @@ if_arch x86_64
 
     // kdbr_dec_step_hdr(ptr=rdi, end=rsi, version=rdx, step_idx_in=rcx, out_step=r8:KdbrDecStep*) -> rax=body_ptr or 0
     // Version-tagged decoder supporting v3, v2 (16B KdbrStepHdrV2), and legacy v1 (32B KdbrStepHdrV1).
-    kdbr_dec_step_hdr:
+    decode_step_header:
         cmp edx, sch.KDBR_DELTA_VERSION_V3
         je .ds_v2
         cmp edx, sch.KDBR_DELTA_VERSION
@@ -603,7 +603,7 @@ if_arch x86_64
 
     // kdbr_dec_delta(ptr=rdi, end=rsi, version=rdx, out_delta=rcx:KdbrDecDelta*) -> rax=next_ptr or 0
     // Version-tagged delta sub-record decoder supporting v3, v2, and legacy v1.
-    kdbr_dec_delta:
+    decode_delta:
         cmp edx, sch.KDBR_DELTA_VERSION_V3
         je .dd_v2
         cmp edx, sch.KDBR_DELTA_VERSION

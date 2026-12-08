@@ -116,7 +116,7 @@ cmd_break:
     mov esi, kapi.BP_SW
     mov rdx, rbx
     mov rcx, rsp
-    call disp.tgt_break_set
+    call disp.break_set
     test rax, rax
     js .bp_err
     lea rdi, [cmn.s_bp_set]
@@ -164,7 +164,7 @@ cmd_hbreak:
     mov esi, kapi.BP_HW_EXEC
     mov rdx, rbx
     mov rcx, rsp
-    call disp.tgt_break_set
+    call disp.break_set
     test rax, rax
     js .hbp_err
     lea rdi, [cmn.s_hbp_set]
@@ -252,7 +252,7 @@ cmd_watch_impl:
     mov rdx, rbx
     mov rcx, qword [rsp + 8]
     mov r8, rsp
-    call disp.tgt_watch_set
+    call disp.watch_set
     test rax, rax
     js .wp_err
     lea rdi, [cmn.s_watch_set]
@@ -318,12 +318,12 @@ cmd_delete:
     mov rbx, rax
     lea rdi, [st.g_target]
     mov rsi, rbx
-    call disp.tgt_break_clear
+    call disp.break_clear
     test rax, rax
     js .not_found
     lea rdi, [st.g_ks_host]
     mov esi, ebx
-    call ksb.ks_host_clear_bp_cond
+    call ksb.clear_bp_cond
     lea rdi, [cmn.s_bp_del]
     call io.write_cstr
     mov rdi, rbx
@@ -400,7 +400,7 @@ cmd_cond:
     mov esi, ebx
     mov rdx, r12
     mov rcx, r14
-    call ksb.ks_host_set_bp_cond
+    call ksb.set_bp_cond
     pop r14                         // is_native in callee-saved r14
     test rax, rax
     js .comp_err

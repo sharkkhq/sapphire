@@ -40,14 +40,14 @@ if_arch x86_64
         stack_max 408
         stack_net 0
     end
-    contract rr_emit_event
+    contract emit_event
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4928
         stack_net 0
     end
-    contract rr_emit_blob_chunk
+    contract emit_blob_chunk
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -247,7 +247,7 @@ if_arch x86_64
 
     // rr_emit_event(writer=rdi, rec_hdr=rsi, mem_buf=rdx, pack_buf=rcx, actor_tid=r8) -> rax=0 or err
     // Appends KtrEvent to KTR_CHUNK_EVENT_COLUMNS AND writes RrRecordHdr+mem_buf as KTR_CHUNK_NONDET_INPUT.
-    rr_emit_event:
+    emit_event:
         push rbx
         push r12
         push r13
@@ -349,7 +349,7 @@ if_arch x86_64
         ret
 
     // rr_emit_blob_chunk(writer=rdi, data_ptr=rsi, data_len=rdx) -> rax=0 or err
-    rr_emit_blob_chunk:
+    emit_blob_chunk:
         mov r8, rdx
         mov rcx, rsi
         mov esi, fmt.KTR_CHUNK_BLOB

@@ -334,7 +334,7 @@ trace_record_x64:
     mov edx, TR_X64_DELTA_CAP
     mov rcx, qword [r13 + ct.KtrRegSnapX64.rip]
     mov r8d, rsc.STEP_FL_RETIRED
-    call dcod.kdbr_enc_step_begin
+    call dcod.encode_step_begin
     test rax, rax
     js .tx_skip_delta
     mov r15, rax                // cur_pos after step hdr
@@ -371,7 +371,7 @@ trace_record_x64:
     mov rsi, r15
     mov edx, TR_X64_DELTA_CAP
     lea rcx, [rsp + 320]
-    call dcod.kdbr_enc_mem
+    call dcod.encode_mem
     test rax, rax
     js .tx_skip_delta
     mov r15, rax
@@ -380,7 +380,7 @@ trace_record_x64:
     mov rdx, r15
     mov ecx, 1
     xor r8d, r8d
-    call dcod.kdbr_enc_step_end
+    call dcod.encode_step_end
     jmp .tx_delta_done
 
 .tx_emit_unk:
@@ -394,7 +394,7 @@ trace_record_x64:
     mov edx, TR_X64_DELTA_CAP
     mov rcx, qword [rsp + 296]
     mov r8d, dword [rsp + 304]
-    call dcod.kdbr_enc_mem_unk
+    call dcod.encode_mem_unknown
     test rax, rax
     js .tx_skip_delta
     mov r15, rax
@@ -403,7 +403,7 @@ trace_record_x64:
     mov rdx, r15
     mov ecx, 1
     mov r8d, rsc.STEP_FL_UNKNOWN_MEM
-    call dcod.kdbr_enc_step_end
+    call dcod.encode_step_end
 
 .tx_delta_done:
     mov qword [rsp + 272], r15
@@ -440,7 +440,7 @@ trace_record_x64:
     mov r8, qword [rsp + 272]
     sub r8, rsc.KdbrDeltaChunkHdr.SIZE
     xor r9d, r9d
-    call dcod.kdbr_enc_chunk_hdr
+    call dcod.encode_chunk_header
     lea rdi, [rbx + TracerX64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
     lea rdx, [rbx + TracerX64Work.delta_buf]
@@ -491,7 +491,7 @@ trace_record_x64:
     mov r8, qword [rsp + 272]
     sub r8, rsc.KdbrDeltaChunkHdr.SIZE
     xor r9d, r9d
-    call dcod.kdbr_enc_chunk_hdr
+    call dcod.encode_chunk_header
     lea rdi, [rbx + TracerX64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
     lea rdx, [rbx + TracerX64Work.delta_buf]

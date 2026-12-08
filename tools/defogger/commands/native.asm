@@ -646,7 +646,7 @@ exec_native_cmd:
     jmp .it_lp
 .it_gpu:
     lea rdi, [st.g_wave_ctx]
-    call wi.wave_print_threads
+    call wi.print_threads
     jmp .done
 
 .cmd_info_contract:

@@ -121,17 +121,17 @@ read_sysfs_u32:
         mov edi, sys.AT_FDCWD
         mov edx, sys.O_RDONLY | sys.O_CLOEXEC
         xor ecx, ecx
-        call ksys.kfd_openat
+        call ksys.openat
         test rax, rax
         js .fail
         mov ebx, eax
         mov edi, ebx
         lea rsi, [rsp + frame.buf]
         mov edx, 31
-        call ksys.kfd_read
+        call ksys.read
         push rax
         mov edi, ebx
-        call ksys.kfd_close
+        call ksys.close
         pop rcx
         cmp rcx, 1
         jl .fail
@@ -190,7 +190,7 @@ alloc_map_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_ALLOC_MEMORY_OF_GPU
         lea rdx, [rsp + frame.alloc]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
         test rax, rax
         js .fail_unmap_va
 
@@ -216,7 +216,7 @@ alloc_map_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_MAP_MEMORY_TO_GPU
         lea rdx, [rsp + frame.map]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
         test rax, rax
         js .fail_free
 
@@ -231,7 +231,7 @@ alloc_map_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_FREE_MEMORY_OF_GPU
         lea rdx, [rsp + 8 + frame.alloc + kabi.KfdAllocMemArgs.handle]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
         pop rax
     .fail_unmap_va:
         push rax
@@ -270,13 +270,13 @@ free_unmap_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_UNMAP_MEMORY_FROM_GPU
         lea rdx, [rsp + frame.unmap]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
 
         mov qword [rsp + frame.free_a + kabi.KfdFreeMemArgs.handle], r13
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_FREE_MEMORY_OF_GPU
         lea rdx, [rsp + frame.free_a]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
 
         test rbx, rbx
         jz .done
@@ -402,7 +402,7 @@ _start:
     lea rsi, [rel s_kfd_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
-    call ksys.kfd_openat
+    call ksys.openat
     test rax, rax
     js .fail_exit
     mov dword [g_kfd_fd], eax
@@ -413,7 +413,7 @@ _start:
     mov rsi, qword [g_drm_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
-    call ksys.kfd_openat
+    call ksys.openat
     test rax, rax
     js .fail_exit
     mov dword [g_drm_fd], eax
@@ -424,7 +424,7 @@ _start:
     test rax, rax
     js .fail_exit
     mov edi, eax
-    call ksys.kfd_close
+    call ksys.close
 
     mov eax, dword [g_drm_fd]
     mov dword [rsp + kabi.KfdAcquireVmArgs.drm_fd], eax
@@ -433,7 +433,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_ACQUIRE_VM
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_exit
 
@@ -442,7 +442,7 @@ _start:
     mov rsi, qword [g_other_drm_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
-    call ksys.kfd_openat
+    call ksys.openat
     test rax, rax
     js .skip_other_vm
     mov dword [g_other_drm_fd], eax
@@ -452,7 +452,7 @@ _start:
     test rax, rax
     js .fail_exit
     mov edi, eax
-    call ksys.kfd_close
+    call ksys.close
     mov eax, dword [g_other_drm_fd]
     mov dword [rsp + kabi.KfdAcquireVmArgs.drm_fd], eax
     mov eax, dword [g_node1_gpu_id]
@@ -460,7 +460,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_ACQUIRE_VM
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_exit
 .skip_other_vm:
@@ -474,7 +474,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_RUNTIME_ENABLE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_exit
     mov dword [g_rt_ok], 1
@@ -581,7 +581,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_SET_TRAP_HANDLER
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_trap
 
@@ -635,7 +635,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_CREATE_QUEUE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_exit
 
@@ -747,7 +747,7 @@ _start:
     call io.write_nl
 
     // 11. Wait up to 8s for 1 byte on stdin (or SIGTERM) before ringing doorbell
-    call ksys.kfd_clock_monotonic_ns
+    call ksys.clock_monotonic_ns
     mov r15, 8000000000
     add r15, rax
 .wait_go:
@@ -759,10 +759,10 @@ _start:
     mov rdi, rsp
     mov esi, 1
     mov edx, 20
-    call ksys.kfd_poll
+    call ksys.poll
     cmp rax, 0
     jg .got_go
-    call ksys.kfd_clock_monotonic_ns
+    call ksys.clock_monotonic_ns
     cmp rax, r15
     jb .wait_go
     mov r12d, 2
@@ -772,7 +772,7 @@ _start:
     mov edi, sys.STDIN
     lea rsi, [rsp + 16]
     mov edx, 1
-    call ksys.kfd_read
+    call ksys.read
 
     // 12. Submit: write wptr and ring 64-bit doorbell
     mov r14, qword [g_pm4 + apm4.AmdPm4Stream.dwords]
@@ -786,7 +786,7 @@ _start:
     mfence
 
     // 13. Poll fence (max 8s or SIGTERM)
-    call ksys.kfd_clock_monotonic_ns
+    call ksys.clock_monotonic_ns
     mov r15, 8000000000
     add r15, rax
 .wait_done:
@@ -801,8 +801,8 @@ _start:
     mov rdi, rsp
     mov esi, 1
     mov edx, 10
-    call ksys.kfd_poll
-    call ksys.kfd_clock_monotonic_ns
+    call ksys.poll
+    call ksys.clock_monotonic_ns
     cmp rax, r15
     jb .wait_done
 
@@ -862,7 +862,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_DESTROY_QUEUE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
 .no_q:
     mov rdi, qword [g_db_map]
     test rdi, rdi
@@ -913,22 +913,22 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_RUNTIME_ENABLE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
 .no_rt:
     mov edi, dword [g_other_drm_fd]
     cmp edi, 0
     jl .no_odrm
-    call ksys.kfd_close
+    call ksys.close
 .no_odrm:
     mov edi, dword [g_drm_fd]
     cmp edi, 0
     jl .no_drm
-    call ksys.kfd_close
+    call ksys.close
 .no_drm:
     mov edi, dword [g_kfd_fd]
     cmp edi, 0
     jl .no_kfd
-    call ksys.kfd_close
+    call ksys.close
 .no_kfd:
     mov edi, r12d
     call linux.exit

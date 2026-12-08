@@ -60,7 +60,7 @@ assert KfdHazardRule.SIZE == 40
 KFD_HAZARD_RULE_COUNT = 4
 
 if_arch x86_64
-    contract kfd_parse_uname_release
+    contract parse_uname_release
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rdi, r8, r9, flags
@@ -68,7 +68,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_verify_observed_vms
+    contract verify_observed_vms
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  r9, r10, r11, flags
@@ -76,7 +76,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_check_hazard
+    contract check_hazard
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, r9, r10, r11, flags
@@ -84,7 +84,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_find_device_gfx_target
+    contract find_device_gfx_target
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, flags
@@ -92,7 +92,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_check_session_hazard
+    contract check_session_hazard
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -166,7 +166,7 @@ if_arch x86_64
 
     // kfd_parse_uname_release(cstr=rdi, out_ver=rsi) -> rax = 1 if valid else 0
     // Parses "<major>.<minor>[.<patch>]..." (digits stopped by non-digit).
-    kfd_parse_uname_release:
+    parse_uname_release:
         mov qword [rsi + 0], 0
         mov qword [rsi + 8], 0
         test rdi, rdi
@@ -249,7 +249,7 @@ if_arch x86_64
     // Sound verification: returns 1 ONLY when obs_complete != 0 (traced since before first /dev/kfd open),
     // dev_count > 0, and every device in devices[0..dev_count-1] has its gpu_id in acq_ids[0..acq_count-1]
     // (positively observed AMDKFD_IOC_ACQUIRE_VM syscall exit == 0). Fails closed otherwise.
-    kfd_verify_observed_vms:
+    verify_observed_vms:
         test r8d, r8d
         jz .unverified
         test esi, esi
@@ -294,7 +294,7 @@ if_arch x86_64
         ret
 
     // kfd_check_hazard(ver=rdi, gfx_target=rsi, op=rdx) -> rax = KfdHazardRule* or 0
-    kfd_check_hazard:
+    check_hazard:
         test rdi, rdi
         jz .none
         cmp dword [rdi + KfdKernelVer.valid], 0
@@ -375,7 +375,7 @@ if_arch x86_64
         ret
 
     // kfd_find_device_gfx_target(devices=rdi, dev_count=rsi, gpu_id=rdx) -> rax = gfx_target_version or 0
-    kfd_find_device_gfx_target:
+    find_device_gfx_target:
         xor ecx, ecx
     .lp:
         cmp ecx, esi
@@ -398,7 +398,7 @@ if_arch x86_64
     //   bits 31:0  = target queue_id (0xFFFFFFFF = all)
     //   bits 47:32 = hazard op
     //   bit  48    = KFD_HAZARD_CTX_ALL_VM_BIT (1 if all KFD GPU nodes have verified VM acquisition)
-    kfd_check_session_hazard:
+    check_session_hazard:
         frame save rbx, r12, r13, r14, r15, locals(ver_ptr: u64, devs_ptr: u64, dev_cnt: u32, q_cnt: u32, tgt_qid: u32, haz_op: u32, all_vm: u32), align 16
             mov [rsp + frame.ver_ptr], rdi
             mov [rsp + frame.devs_ptr], rsi
@@ -433,14 +433,14 @@ if_arch x86_64
             mov rdi, [rsp + frame.devs_ptr]
             mov esi, dword [rsp + frame.dev_cnt]
             mov edx, dword [r14 + kabi.KfdQueueSnapshotEntry.gpu_id]
-            call kfd_find_device_gfx_target
+            call find_device_gfx_target
             test eax, eax
             jz .q_next
 
             mov rdi, [rsp + frame.ver_ptr]
             mov esi, eax                // gfx_target
             mov edx, dword [rsp + frame.haz_op]
-            call kfd_check_hazard
+            call check_hazard
             test rax, rax
             jz .q_next
 

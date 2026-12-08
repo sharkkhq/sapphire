@@ -263,7 +263,7 @@ _clc_init_regs:
     mov rdi, rbx
     mov rsi, qword [r13 + rcx*8]
     movzx edx, byte [r14 + rcx]
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     pop rcx
     test rax, rax
     js .ir_unavail
@@ -318,7 +318,7 @@ _clc_init_a64_ext:
     mov rdi, rbx
     lea rsi, [a64_pstate]
     mov edx, 6
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_fpcr
     mov dword [r12 + CommonLiveWork.reg_idx + 33*4], eax
@@ -327,7 +327,7 @@ _clc_init_a64_ext:
     mov rdi, rbx
     lea rsi, [a64_fpcr]
     mov edx, 4
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_fpsr
     mov dword [r12 + CommonLiveWork.a64_fpcr_idx], eax
@@ -336,7 +336,7 @@ _clc_init_a64_ext:
     mov rdi, rbx
     lea rsi, [a64_fpsr]
     mov edx, 4
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_vg
     mov dword [r12 + CommonLiveWork.a64_fpsr_idx], eax
@@ -345,7 +345,7 @@ _clc_init_a64_ext:
     mov rdi, rbx
     lea rsi, [a64_vg]
     mov edx, 2
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_z_try
     mov dword [r12 + CommonLiveWork.a64_vg_idx], eax
@@ -357,7 +357,7 @@ _clc_init_a64_ext:
     mov rdi, rbx
     mov rsi, rsp
     mov edx, 2
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_v_try
 
@@ -388,7 +388,7 @@ _clc_init_a64_ext:
 .iae_z_lk:
     mov rdi, rbx
     mov rsi, rsp
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_z_none
     imul rax, ctgt.TargetRegDesc.SIZE
@@ -426,7 +426,7 @@ _clc_init_a64_ext:
 .iae_p_lk:
     mov rdi, rbx
     mov rsi, rsp
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_p_none
     imul rax, ctgt.TargetRegDesc.SIZE
@@ -446,7 +446,7 @@ _clc_init_a64_ext:
     mov rdi, rbx
     mov rsi, rsp
     mov edx, 2
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_ret
 
@@ -476,7 +476,7 @@ _clc_init_a64_ext:
 .iae_v_lk:
     mov rdi, rbx
     mov rsi, rsp
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .iae_v_none
     imul rax, ctgt.TargetRegDesc.SIZE
@@ -530,7 +530,7 @@ _clc_read_a64_fp_sve:
     mov esi, kproto.KDP_BANK_FP
     lea rdx, [r12 + CommonLiveWork.raw_reg_buf]
     mov ecx, 528
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 528
     jl .ra_kdp_sve
 
@@ -550,7 +550,7 @@ _clc_read_a64_fp_sve:
     mov esi, kproto.KDP_BANK_SVE
     lea rdx, [r12 + CommonLiveWork.raw_reg_buf]
     mov ecx, 9216
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 8
     jl .ra_done
     mov qword [rsp + 16], rax   // total_bytes
@@ -618,7 +618,7 @@ _clc_read_a64_fp_sve:
     je .ra_rsp_vec
     mov rdi, rbx
     mov rdx, rsp
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .ra_rsp_vec
     mov eax, dword [rsp]
@@ -629,7 +629,7 @@ _clc_read_a64_fp_sve:
     je .ra_rsp_vec
     mov rdi, rbx
     mov rdx, rsp
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .ra_rsp_vec
     mov eax, dword [rsp]
@@ -647,7 +647,7 @@ _clc_read_a64_fp_sve:
     je .ra_rsp_vl_ok
     mov rdi, rbx
     mov rdx, rsp
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .ra_rsp_vl_ok
     mov rax, qword [rsp]
@@ -675,7 +675,7 @@ _clc_read_a64_fp_sve:
     mov rdi, qword [rbx + ctgt.TargetHandle.self]
     lea rdx, [r12 + CommonLiveWork.raw_reg_buf]
     mov ecx, 256
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, 16
     jl .ra_rz_nx
     mov rbp, rax                // bytes read
@@ -715,7 +715,7 @@ _clc_read_a64_fp_sve:
     shl rax, 5                  // * 32
     lea rdx, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_P_OFF + rax]
     mov ecx, 32
-    call rcli.rsp_read_reg
+    call rcli.read_reg
 .ra_rp_nx:
     inc r15d
     jmp .ra_rp_lp
@@ -739,7 +739,7 @@ _clc_read_a64_fp_sve:
     shl rax, 4
     lea rdx, [r12 + CommonLiveWork.a64_snap + ct.A64FpSveSnap.vec + ct.A64_V_OFF + rax]
     mov ecx, 16
-    call rcli.rsp_read_reg
+    call rcli.read_reg
 .ra_rv_nx:
     inc r15d
     jmp .ra_rv_lp
@@ -792,7 +792,7 @@ _clc_read_regs:
     je .rr_zero
     mov rdi, rbx
     lea rdx, [r13 + r15*8]
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .rr_err
     jmp .rr_nx
@@ -809,7 +809,7 @@ _clc_read_regs:
     je .rr_err
     mov rdi, rbx
     mov rdx, qword [rsp + 0]
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .rr_err
 
@@ -820,7 +820,7 @@ _clc_read_regs:
     cmp esi, ctgt.TREG_IDX_NONE
     je .rr_ok
     mov rdi, rbx
-    call disp.tgt_read_reg
+    call disp.read_reg
 .rr_ok:
     xor eax, eax
     jmp .rr_ret
@@ -866,7 +866,7 @@ _clc_paint_poison:
     mov rsi, r12
     mov rdx, rcx
     mov rcx, r13
-    call disp.tgt_write_mem
+    call disp.write_mem
     cmp rax, r13
     jne .cpp_zero
     mov rax, r13
@@ -894,7 +894,7 @@ _clc_scan_poison:
 .csp_rd:
     mov rdx, r12
     mov rcx, rbx
-    call disp.tgt_read_mem
+    call disp.read_mem
     cmp rax, rbx
     jne .csp_fail
     test rdx, rdx
@@ -999,7 +999,7 @@ _clc_add_ret_bp:
     mov esi, kapi.BP_SW
     mov rdx, r13
     mov rcx, rsp
-    call disp.tgt_break_set
+    call disp.break_set
     test rax, rax
     js .car_err
     mov eax, dword [rsp]
@@ -1046,7 +1046,7 @@ _clc_del_ret_bp:
     mov esi, dword [rax + live.RetBpRec.bp_id]
     mov dword [rax + live.RetBpRec.bp_id], 0
     mov rdi, r12
-    call disp.tgt_break_clear
+    call disp.break_clear
     jmp .cdr_done
 .cdr_nx:
     inc ecx
@@ -1089,10 +1089,10 @@ _clc_step_over_bp:
     mov r15, rax                // EntryBpRec*
     mov rdi, r12
     mov esi, dword [r15 + live.EntryBpRec.bp_id]
-    call disp.tgt_break_clear
+    call disp.break_clear
     mov rdi, r12
     mov rsi, r14
-    call disp.tgt_step
+    call disp.step
     test rax, rax
     js .sob_exited
     mov eax, dword [r14 + ctgt.TargetStopInfo.reason]
@@ -1104,7 +1104,7 @@ _clc_step_over_bp:
     mov esi, kapi.BP_SW
     mov rdx, r13
     mov rcx, rsp
-    call disp.tgt_break_set
+    call disp.break_set
     mov eax, dword [rsp]
     mov dword [r15 + live.EntryBpRec.bp_id], eax
     xor eax, eax
@@ -1132,10 +1132,10 @@ _clc_step_over_bp:
     mov r15, rax                // RetBpRec*
     mov rdi, r12
     mov esi, dword [r15 + live.RetBpRec.bp_id]
-    call disp.tgt_break_clear
+    call disp.break_clear
     mov rdi, r12
     mov rsi, r14
-    call disp.tgt_step
+    call disp.step
     test rax, rax
     js .sob_exited
     mov eax, dword [r14 + ctgt.TargetStopInfo.reason]
@@ -1147,7 +1147,7 @@ _clc_step_over_bp:
     mov esi, kapi.BP_SW
     mov rdx, r13
     mov rcx, rsp
-    call disp.tgt_break_set
+    call disp.break_set
     mov eax, dword [rsp]
     mov dword [r15 + live.RetBpRec.bp_id], eax
     xor eax, eax
@@ -1208,7 +1208,7 @@ run:
     mov r15, qword [rsp + 192]  // work*
     mov rdi, qword [rsp + 176]  // handle*
     lea rsi, [r15 + CommonLiveWork.desc]
-    call disp.tgt_describe
+    call disp.describe
     test rax, rax
     js .clc_err
 
@@ -1285,7 +1285,7 @@ run:
     mov esi, kapi.BP_SW
     // rdx = entry_va
     lea rcx, [rsp + 208 + 24]   // &bp_id_tmp
-    call disp.tgt_break_set
+    call disp.break_set
     pop r8
     pop rdx
     pop r9                      // sym_id
@@ -1314,7 +1314,7 @@ run:
     mov r15, qword [rsp + 192]
     mov rdi, qword [rsp + 176]
     lea rsi, [r15 + CommonLiveWork.stop]
-    call disp.tgt_resume
+    call disp.resume
     test rax, rax
     js .clc_exited
 
@@ -1456,7 +1456,7 @@ run:
     mov rsi, r14
     lea rdx, [rsp + 168]
     mov ecx, 8
-    call disp.tgt_read_mem
+    call disp.read_mem
     cmp rax, 8
     jne .clc_step_cont
     test rdx, rdx
@@ -1510,7 +1510,7 @@ run:
     mov rdi, qword [rsp + 176 + 8]
     mov rsi, r13
     lea rdx, [r15 + CommonLiveWork.code_buf]
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     jle .clc_en_psn
     mov rcx, rax                // code_len
@@ -1579,7 +1579,7 @@ run:
     test qword [r15 + CommonLiveWork.desc + ctgt.TargetDesc.caps], ctgt.TCAP_KILL
     jz .clc_sig_ok
     mov rdi, qword [rsp + 176]
-    call disp.tgt_kill
+    call disp.kill
 .clc_sig_ok:
     xor eax, eax
     jmp .clc_done

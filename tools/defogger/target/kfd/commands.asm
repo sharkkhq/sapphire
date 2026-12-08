@@ -29,7 +29,7 @@ end
 KFD_REG_COUNT = 1
 
 if_arch x86_64
-    contract kfd_fill_cmd_descs
+    contract fill_cmd_descs
         inputs    rdi, rsi
         outputs   rax
         clobbers  rdx, flags
@@ -37,7 +37,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_cmd_dispatch
+    contract cmd_dispatch
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -145,7 +145,7 @@ region text, align=16
 if_arch x86_64
 
     // kfd_fill_cmd_descs(out_descs=rdi, handler=rsi) -> rax = KFD_REG_COUNT
-    kfd_fill_cmd_descs:
+    fill_cmd_descs:
         lea rdx, [rel s_gpu_name]
         mov qword [rdi + 0], rdx
         mov qword [rdi + 8], 0
@@ -385,7 +385,7 @@ if_arch x86_64
         ret
 
     // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx, dfg_view=r8, batch_mode=r9)
-    kfd_cmd_dispatch:
+    cmd_dispatch:
         frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, batch_mode: u32, unsafe_flg: u32, dfg_ptr: u64, conf_buf: u8[16], ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
             mov rbx, rdi                // sess
             mov dword [rsp + frame.def_pid], esi
@@ -498,7 +498,7 @@ if_arch x86_64
             jz .err_nopid
             mov rdi, rbx
             mov esi, r13d
-            call kfd.kfd_attach
+            call kfd.attach
             test rax, rax
             js .io_err
 
@@ -535,7 +535,7 @@ if_arch x86_64
         // ---- gpu detach ----
         .do_detach:
             mov rdi, rbx
-            call kfd.kfd_detach
+            call kfd.detach
             lea rdi, [rel s_ok_detach]
             call io.write_cstr
             jmp .done
@@ -545,9 +545,9 @@ if_arch x86_64
             cmp dword [rbx + kfd.KfdSession.attached], 0
             je .err_notatt
             mov rdi, rbx
-            call kfd.kfd_refresh_devices
+            call kfd.refresh_devices
             mov rdi, rbx
-            call kfd.kfd_refresh_queues
+            call kfd.refresh_queues
 
             lea rdi, [rel s_ok_attach]
             call io.write_cstr
@@ -674,7 +674,7 @@ if_arch x86_64
         .susp_chk_haz:
             mov rdi, rbx
             mov esi, r13d
-            call kfd.kfd_check_suspend_hazard
+            call kfd.check_suspend_hazard
             test rax, rax
             jz .susp_go
             mov r14, rax                // KfdHazardRule*
@@ -698,7 +698,7 @@ if_arch x86_64
             cmp dword [rsp + frame.batch_mode], 0
             jne .susp_nobatch
             xor edi, edi                // stdin fd 0
-            call ksys.kfd_is_tty
+            call ksys.is_tty
             test eax, eax
             jz .susp_nobatch
 
@@ -708,7 +708,7 @@ if_arch x86_64
             xor edi, edi
             lea rsi, [rsp + frame.conf_buf]
             mov edx, 16
-            call ksys.kfd_read
+            call ksys.read
             cmp rax, 3
             jb .susp_cancel
             cmp byte [rsp + frame.conf_buf + 0], 'y'
@@ -753,7 +753,7 @@ if_arch x86_64
             mov rdi, rbx
             mov esi, r13d
             xor edx, edx                // grace_period = 0
-            call kfd.kfd_suspend_queues
+            call kfd.suspend_queues
             test rax, rax
             js .io_err
             mov r13, rax
@@ -778,7 +778,7 @@ if_arch x86_64
             mov esi, eax
         .res_go:
             mov rdi, rbx
-            call kfd.kfd_resume_queues
+            call kfd.resume_queues
             test rax, rax
             js .io_err
             mov r13, rax
@@ -826,7 +826,7 @@ if_arch x86_64
         .m_go:
             mov rdi, rbx
             mov esi, r14d
-            call kfd.kfd_set_wave_launch_mode
+            call kfd.set_wave_launch_mode
             test rax, rax
             js .io_err
             lea rdi, [rel s_mode_ok]
@@ -849,7 +849,7 @@ if_arch x86_64
             lea rdx, [rsp + frame.ev_mask]
             lea rcx, [rsp + frame.ev_gpu]
             lea r8,  [rsp + frame.ev_qid]
-            call kfd.kfd_query_debug_event
+            call kfd.query_debug_event
             test rax, rax
             js .ev_end
             inc r13d
@@ -879,7 +879,7 @@ if_arch x86_64
             cmp dword [rbx + kfd.KfdSession.attached], 0
             je .err_notatt
             mov rdi, rbx
-            call kfd.kfd_read_waves
+            call kfd.read_waves
             test rax, rax
             js .io_err
 
@@ -968,7 +968,7 @@ if_arch x86_64
             mov rsi, r14                // base_va
             mov edx, dword [r15 + sidecar.SH_CODE_SIZE]
             mov ecx, dword [r15 + sidecar.SH_ID]
-            call kfd.kfd_set_shader_map
+            call kfd.set_shader_map
 
             lea rdi, [rel s_sh_mapped]
             call io.write_cstr
@@ -1074,7 +1074,7 @@ if_arch x86_64
             mov rsi, qword [r14 + kabi.KfdWaveInfo.sgprs_va]
             lea rdx, [rsp + frame.sgprs]
             mov ecx, 64
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, 64
             jne .skip_sgpr
 
@@ -1122,7 +1122,7 @@ if_arch x86_64
             mov rsi, rax
             lea rdx, [rsp + frame.vgpr_w]
             mov ecx, 4
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, 4
             jne .done
             lea rdi, [rel s_reg_vgpr]
@@ -1159,7 +1159,7 @@ if_arch x86_64
             mov rsi, r13
             lea rdx, [rsp + frame.code_buf]
             mov ecx, 64
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, 4
             jb .err_mem_pc
 

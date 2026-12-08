@@ -12,14 +12,14 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract qemu_rsp_reverse_step
+    contract reverse_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1360
         stack_net 0
     end
-    contract qemu_rsp_reverse_continue
+    contract reverse_continue
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -37,7 +37,7 @@ region text, align=16
 if_arch x86_64
     // qemu_rsp_reverse_step(rdi=RspCtx*, rsi=RspStopInfo*) -> rax=0 or <0
     // Sends GDB RSP 'bs' packet to QEMU gdbstub in -icount rr=replay mode.
-    qemu_rsp_reverse_step:
+    reverse_step:
         push rbx
         push r12
         mov r12, rdi
@@ -52,7 +52,7 @@ if_arch x86_64
         jl .qrs_done
         mov rdi, r12
         mov rsi, rbx
-        call rspc.rsp_recv_stop
+        call rspc.recv_stop
     .qrs_done:
         pop r12
         pop rbx
@@ -60,7 +60,7 @@ if_arch x86_64
 
     // qemu_rsp_reverse_continue(rdi=RspCtx*, rsi=RspStopInfo*) -> rax=0 or <0
     // Sends GDB RSP 'bc' packet to QEMU gdbstub in -icount rr=replay mode.
-    qemu_rsp_reverse_continue:
+    reverse_continue:
         push rbx
         push r12
         mov r12, rdi
@@ -75,7 +75,7 @@ if_arch x86_64
         jl .qrc_done
         mov rdi, r12
         mov rsi, rbx
-        call rspc.rsp_recv_stop
+        call rspc.recv_stop
     .qrc_done:
         pop r12
         pop rbx

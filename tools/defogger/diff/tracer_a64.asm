@@ -803,7 +803,7 @@ _ta64_capture_fp_sve_deltas:
     mov edx, r15d
     lea rcx, [rbx + TracerA64Work.regs_raw]
     mov r8d, dword [rbx + TracerA64Work.last_g_len]
-    call rcli.rsp_read_regs_bulk
+    call rcli.read_regs_bulk
 
 .cap_process:
     // 1. Update FPCR & FPSR from bulk results
@@ -904,7 +904,7 @@ _ta64_capture_fp_sve_deltas:
     lea rdi, [rbx + TracerA64Work.delta_buf]
     mov rsi, r12
     mov edx, TR_A64_DELTA_CAP
-    call dcod.kdbr_enc_a64_fp_ctrl
+    call dcod.encode_a64_fp_ctrl
     test rax, rax
     js .cap_done
     mov r12, rax
@@ -985,7 +985,7 @@ _ta64_capture_fp_sve_deltas:
     mov rsi, r12
     mov edx, TR_A64_DELTA_CAP
     lea rcx, [rsp + 32]
-    call dcod.kdbr_enc_a64_zreg
+    call dcod.encode_a64_zreg
     test rax, rax
     js .cap_done
     mov r12, rax
@@ -1041,7 +1041,7 @@ _ta64_capture_fp_sve_deltas:
     mov rsi, r12
     mov edx, TR_A64_DELTA_CAP
     lea r8, [rbx + TracerA64Work.xor_buf]
-    call dcod.kdbr_enc_a64_preg
+    call dcod.encode_a64_preg
     test rax, rax
     js .cap_done
     mov r12, rax
@@ -1086,7 +1086,7 @@ _ta64_capture_fp_sve_deltas:
     mov edx, TR_A64_DELTA_CAP
     mov ecx, r14d
     lea r8, [rbx + TracerA64Work.xor_buf]
-    call dcod.kdbr_enc_a64_ffr
+    call dcod.encode_a64_ffr
     test rax, rax
     js .cap_done
     mov r12, rax
@@ -1129,7 +1129,7 @@ _ta64_capture_fp_sve_deltas:
     mov rsi, r12
     mov edx, TR_A64_DELTA_CAP
     mov ecx, r13d
-    call dcod.kdbr_enc_a64_vreg
+    call dcod.encode_a64_vreg
     test rax, rax
     js .cap_done
     mov r12, rax
@@ -1195,24 +1195,24 @@ trace_record_a64:
     lea rdi, [rbx + TracerA64Work.rsp]
     lea rsi, [rbx + TracerA64Work.vt]
     lea rdx, [rbx + TracerA64Work.lt]
-    call rcli.rsp_init
+    call rcli.init
 
     lea rdi, [rbx + TracerA64Work.rsp]
     lea rsi, [rbx + TracerA64Work.rx_buf]
     mov edx, 8192
     lea rcx, [rbx + TracerA64Work.pkt_buf]
     mov r8d, 8192
-    call rcli.rsp_set_rx_pkt
+    call rcli.set_rx_pkt
 
     lea rdi, [rbx + TracerA64Work.rsp]
     lea rsi, [rbx + TracerA64Work.tx_buf]
     mov edx, 8192
-    call rcli.rsp_set_tx
+    call rcli.set_tx
 
     // Handshake with qemu-aarch64
     lea rdi, [rbx + TracerA64Work.rsp]
     lea rsi, [rbx + TracerA64Work.stop]
-    call rcli.rsp_handshake
+    call rcli.handshake
     test rax, rax
     js .err_proto
 
@@ -1239,7 +1239,7 @@ trace_record_a64:
     lea rsi, [rbx + TracerA64Work.regs_raw]
     mov edx, 4096
     lea rcx, [rbx + TracerA64Work.regs_avail]
-    call rcli.rsp_read_all_regs
+    call rcli.read_all_regs
     test rax, rax
     js .flush_end
     // Need at least 268 bytes (x0..x30 = 248B, sp = 8B, pc = 8B, cpsr = 4B)
@@ -1306,7 +1306,7 @@ trace_record_a64:
     mov rsi, rax
     mov edx, 4
     lea rcx, [r15 + dt.KtrStepCode.bytes]
-    call rcli.rsp_read_mem
+    call rcli.read_mem
     pop rcx
     cmp rax, 4
     jne .a64_code_fail
@@ -1365,7 +1365,7 @@ trace_record_a64:
     mov rsi, r13
     mov edx, eax
     lea rcx, [rbx + TracerA64Work.old_mem]
-    call rcli.rsp_read_mem
+    call rcli.read_mem
     mov ecx, dword [rsp + 64]
     cmp rax, rcx
     jne .a64_mw_unrd
@@ -1388,7 +1388,7 @@ trace_record_a64:
     mov edx, TR_A64_DELTA_CAP
     mov rcx, qword [r14 + dt.KtrRegSnapA64.pc]
     mov r8d, rsc.STEP_FL_RETIRED
-    call dcod.kdbr_enc_step_begin
+    call dcod.encode_step_begin
     test rax, rax
     js .a64_do_step
     mov dword [rsp + 108], 1
@@ -1409,7 +1409,7 @@ trace_record_a64:
     mov dword [rsp + 52], 0
     lea rdi, [rbx + TracerA64Work.rsp]
     lea rsi, [rbx + TracerA64Work.stop]
-    call rcli.rsp_step
+    call rcli.step
     test rax, rax
     js .a64_mark_exited
     mov eax, dword [rbx + TracerA64Work.stop + t.RspStopReply.kind]
@@ -1438,7 +1438,7 @@ trace_record_a64:
     mov rsi, qword [rsp + 56]
     mov edx, dword [rsp + 64]
     lea rcx, [rbx + TracerA64Work.new_mem]
-    call rcli.rsp_read_mem
+    call rcli.read_mem
     mov ecx, dword [rsp + 64]
     cmp rax, rcx
     jne .a64_emit_unk
@@ -1457,7 +1457,7 @@ trace_record_a64:
     mov rsi, r13
     mov edx, TR_A64_DELTA_CAP
     lea rcx, [rsp + 72]
-    call dcod.kdbr_enc_mem
+    call dcod.encode_mem
     test rax, rax
     js .a64_fin_step_hdr
     mov r13, rax
@@ -1474,7 +1474,7 @@ trace_record_a64:
     mov edx, TR_A64_DELTA_CAP
     mov rcx, qword [rsp + 56]
     mov r8d, dword [rsp + 64]
-    call dcod.kdbr_enc_mem_unk
+    call dcod.encode_mem_unknown
     test rax, rax
     js .a64_fin_step_hdr
     mov r13, rax
@@ -1484,7 +1484,7 @@ trace_record_a64:
     mov rdx, r13
     mov ecx, dword [rsp + 104]
     mov r8d, rsc.STEP_FL_UNKNOWN_MEM
-    call dcod.kdbr_enc_step_end
+    call dcod.encode_step_end
     jmp .a64_delta_done
 
 .a64_fin_step_hdr:
@@ -1493,7 +1493,7 @@ trace_record_a64:
     mov rdx, r13
     mov ecx, dword [rsp + 104]
     xor r8d, r8d
-    call dcod.kdbr_enc_step_end
+    call dcod.encode_step_end
 
 .a64_delta_done:
     mov qword [rsp + 32], r13
@@ -1585,7 +1585,7 @@ trace_record_a64:
     mov r8, qword [rsp + 32]
     sub r8, rsc.KdbrDeltaChunkHdr.SIZE
     xor r9d, r9d
-    call dcod.kdbr_enc_chunk_hdr_v3
+    call dcod.encode_chunk_header_v3
     lea rdi, [rbx + TracerA64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
     lea rdx, [rbx + TracerA64Work.delta_buf]
@@ -1628,7 +1628,7 @@ trace_record_a64:
     mov r8, qword [rsp + 32]
     sub r8, rsc.KdbrDeltaChunkHdr.SIZE
     xor r9d, r9d
-    call dcod.kdbr_enc_chunk_hdr_v3
+    call dcod.encode_chunk_header_v3
     lea rdi, [rbx + TracerA64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
     lea rdx, [rbx + TracerA64Work.delta_buf]

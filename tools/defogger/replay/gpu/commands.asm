@@ -125,7 +125,7 @@ if_arch x86_64
         stack_max 9248
         stack_net 0
     end
-    contract gpurep_try_dispatch_argv
+    contract dispatch_argv
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -395,7 +395,7 @@ _gr_load_ktr_plan:
     mov rdx, qword [rbx + GpuRepCliCtx.ib_pool_a_cap]
     mov rcx, r8                 // bo_pool
     mov r8, qword [rbx + GpuRepCliCtx.bo_pool_a_cap]
-    call gplan.gpurep_plan_init
+    call gplan.init
 
     // Open KTR file read-only into KtrLinuxFile at [rsp+96]
     mov rdi, sys.AT_FDCWD
@@ -420,7 +420,7 @@ _gr_load_ktr_plan:
 
     mov rdi, r13
     lea rsi, [rsp + 0]
-    call gplan.gpurep_plan_load_ktr
+    call gplan.load_trace
     push rax
     mov rdi, qword [rsp + 104 + lio.KtrLinuxFile.fd]
     call linux.close
@@ -578,7 +578,7 @@ _gr_cmd_plan:
     mov r15, qword [rbx + GpuRepCliCtx.plan_a]
     mov rdi, r15
     mov esi, dword [rsp + 3624]
-    call gplan.gpurep_validate_plan
+    call gplan.validate
     test rax, rax
     jz .pl_valid
     mov rdi, r15
@@ -654,7 +654,7 @@ _gr_cmd_plan:
     mov rcx, r9
     mov r8, rsp                 // GpuDispatchInfo[32]
     mov r9d, 32
-    call gext.gpurep_scan_dispatches
+    call gext.scan_dispatches
     mov r14d, eax               // disp_cnt
     xor r12d, r12d
 .pl_disp_lp:
@@ -707,7 +707,7 @@ _gr_cmd_plan:
     mov rdx, qword [rsp + 3640]
     mov rcx, qword [rsp + 3648]
     lea r8, [rsp + 3584]
-    call gext.gpurep_extract_dispatch
+    call gext.extract_dispatch
     test rax, rax
     js .pl_ext_err
     mov r14, rax
@@ -896,7 +896,7 @@ _gr_cmd_replay:
     mov r15, qword [rbx + GpuRepCliCtx.plan_a]
     mov rdi, r15
     mov esi, dword [rsp + 224]
-    call gplan.gpurep_validate_plan
+    call gplan.validate
     test rax, rax
     jz .rp_val_ok
     mov rdi, r15
@@ -950,7 +950,7 @@ _gr_cmd_replay:
     mov rdx, r8
     mov rcx, r9
     lea r8, [rsp + 176]
-    call gext.gpurep_extract_dispatch
+    call gext.extract_dispatch
     test rax, rax
     js .rp_ext_err
     mov dword [rsp + 252], eax
@@ -967,13 +967,13 @@ _gr_cmd_replay:
     // Open render node & recreate BOs at captured VAs
     mov rdi, rsp
     mov rsi, qword [rsp + 216]
-    call gexec.gpurep_dev_open
+    call gexec.open
     test rax, rax
     jnz .rp_drm_err
 
     mov rdi, rsp
     mov rsi, r15
-    call gexec.gpurep_dev_recreate_bos
+    call gexec.recreate_bos
     test rax, rax
     jnz .rp_close_err
 
@@ -1024,7 +1024,7 @@ _gr_cmd_replay:
     mov rdi, rsp
     mov rsi, r15
     mov edx, r14d
-    call gexec.gpurep_dev_restore_submit
+    call gexec.restore_submit
 
     // Submit & wait (either full IB or extracted dispatch scratch IB)
     xor ecx, ecx
@@ -1038,7 +1038,7 @@ _gr_cmd_replay:
     mov rsi, r15
     mov edx, r14d
     lea r9, [rsp + 272]         // elapsed_ns
-    call gexec.gpurep_dev_submit_wait
+    call gexec.submit_wait
     test rax, rax
     jnz .rp_close_err
 
@@ -1072,7 +1072,7 @@ _gr_cmd_replay:
     lea rcx, [rsp + 280]        // checked_bytes
     lea r8, [rsp + 288]         // mismatch_bo
     lea r9, [rsp + 296]         // mismatch_off
-    call gexec.gpurep_dev_verify_post
+    call gexec.verify_post
     test rax, rax
     jnz .rp_vmis
 
@@ -1113,7 +1113,7 @@ _gr_cmd_replay:
 .rp_live_done:
     mov rdi, rsp
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
     mov eax, dword [rsp + 260]
     jmp .rp_ret
 
@@ -1122,7 +1122,7 @@ _gr_cmd_replay:
     mov rdi, rsp
     add rdi, 8
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
     pop rax
     mov rdi, r15
     mov rsi, rax
@@ -1236,7 +1236,7 @@ _gr_cmd_goto:
     mov r15, qword [rbx + GpuRepCliCtx.plan_a]
     mov rdi, r15
     mov esi, dword [rsp + 72]
-    call gplan.gpurep_validate_plan
+    call gplan.validate
     test rax, rax
     jz .gt_val_ok
     mov rdi, r15
@@ -1262,18 +1262,18 @@ _gr_cmd_goto:
 .gt_live:
     mov rdi, rsp
     mov rsi, qword [rsp + 80]
-    call gexec.gpurep_dev_open
+    call gexec.open
     test rax, rax
     jnz .gt_drm_err
     mov rdi, rsp
     mov rsi, r15
-    call gexec.gpurep_dev_recreate_bos
+    call gexec.recreate_bos
     test rax, rax
     jnz .gt_close_err
     mov rdi, rsp
     mov rsi, r15
     mov edx, dword [rsp + 72]
-    call gexec.gpurep_dev_goto_submit
+    call gexec.goto_submit
     test rax, rax
     jnz .gt_close_err
 
@@ -1283,12 +1283,12 @@ _gr_cmd_goto:
     lea rcx, [rsp + 96]         // checked_bytes
     lea r8, [rsp + 104]
     lea r9, [rsp + 112]
-    call gexec.gpurep_dev_verify_post
+    call gexec.verify_post
     push rax
     mov rdi, rsp
     add rdi, 8
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
     pop rax
     test rax, rax
     jnz .gt_mis
@@ -1314,7 +1314,7 @@ _gr_cmd_goto:
     mov rdi, rsp
     add rdi, 8
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
     pop rax
     mov rdi, r15
     mov rsi, rax
@@ -1492,7 +1492,7 @@ _gr_cmd_diff_replay:
     mov r15, qword [rbx + GpuRepCliCtx.plan_a]
     mov rdi, r15
     mov esi, dword [rsp + 3944]
-    call gplan.gpurep_validate_plan
+    call gplan.validate
     test rax, rax
     jnz .dr_err
 
@@ -1521,7 +1521,7 @@ _gr_cmd_diff_replay:
     mov rcx, r9
     lea r8, [rsp + 208]
     mov r9d, 32
-    call gext.gpurep_scan_dispatches
+    call gext.scan_dispatches
     mov dword [rsp + 3976], eax
 
 .dr_chk_dfg:
@@ -1545,18 +1545,18 @@ _gr_cmd_diff_replay:
     // Run on dev A -> copy writable BOs into aux_buf_a
     mov rdi, rsp
     mov rsi, qword [rsp + 3928]
-    call gexec.gpurep_dev_open
+    call gexec.open
     test rax, rax
     jnz .dr_err
     mov rdi, rsp
     mov rsi, r15
-    call gexec.gpurep_dev_recreate_bos
+    call gexec.recreate_bos
     test rax, rax
     jnz .dr_close_a_err
     mov rdi, rsp
     mov rsi, r15
     mov edx, dword [rsp + 3944]
-    call gexec.gpurep_dev_goto_submit
+    call gexec.goto_submit
     test rax, rax
     jnz .dr_close_a_err
 
@@ -1599,23 +1599,23 @@ _gr_cmd_diff_replay:
     mov qword [rsp + 3992], r13 // total_bytes
     mov rdi, rsp
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
 
     // Run on dev B -> copy writable BOs into aux_buf_b
     lea rdi, [rsp + 64]
     mov rsi, qword [rsp + 3936]
-    call gexec.gpurep_dev_open
+    call gexec.open
     test rax, rax
     jnz .dr_err
     lea rdi, [rsp + 64]
     mov rsi, r15
-    call gexec.gpurep_dev_recreate_bos
+    call gexec.recreate_bos
     test rax, rax
     jnz .dr_close_b_err
     lea rdi, [rsp + 64]
     mov rsi, r15
     mov edx, dword [rsp + 3944]
-    call gexec.gpurep_dev_goto_submit
+    call gexec.goto_submit
     test rax, rax
     jnz .dr_close_b_err
 
@@ -1654,7 +1654,7 @@ _gr_cmd_diff_replay:
 .dr_cpb_done:
     lea rdi, [rsp + 64]
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
 
     // Diff aux_buf_a vs aux_buf_b using gpu_buf_diff!
     mov rdi, qword [rbx + GpuRepCliCtx.aux_buf_a]
@@ -1781,12 +1781,12 @@ _gr_cmd_diff_replay:
 .dr_close_a_err:
     mov rdi, rsp
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
     jmp .dr_err
 .dr_close_b_err:
     lea rdi, [rsp + 64]
     mov rsi, r15
-    call gexec.gpurep_dev_close
+    call gexec.close
 .dr_err:
     lea rdi, [rel s_err_drm]
     call io.write_cstr
@@ -1997,7 +1997,7 @@ _gr_cmd_diff_cap:
     mov rcx, r9
     lea r8, [rsp + 80]
     mov r9d, 32
-    call gext.gpurep_scan_dispatches
+    call gext.scan_dispatches
     mov dword [rsp + 3840], eax
 
     // Parse IB A -> pkt_buf[0..511], IB B -> pkt_buf[512..1023]
@@ -2046,7 +2046,7 @@ _gr_cmd_diff_cap:
     mov esi, dword [rsp + 3824]
     mov edx, dword [r13 + rsch.GpuReplayBo.cap_handle]
     mov ecx, 1                  // is_post = 1
-    call gplan.gpurep_snap_find
+    call gplan.find_snapshot
     test rax, rax
     jz .dc_bo_nx
     mov qword [rsp + 3912], rax // snap_a
@@ -2055,7 +2055,7 @@ _gr_cmd_diff_cap:
     mov esi, dword [rsp + 3824]
     mov edx, dword [r13 + rsch.GpuReplayBo.cap_handle]
     mov ecx, 1
-    call gplan.gpurep_snap_find
+    call gplan.find_snapshot
     test rax, rax
     jz .dc_bo_nx
     mov r8, rax                 // snap_b
@@ -2217,7 +2217,7 @@ _gr_cmd_diff_cap:
     ret
 
 // gpurep_try_dispatch_argv(rdi=GpuRepCliCtx*, rsi=argc, rdx=argv) -> rax = -1 if not a gpureplay subcmd, else exit_code (>= 0)
-gpurep_try_dispatch_argv:
+dispatch_argv:
     push rbx
     push r12
     push r13

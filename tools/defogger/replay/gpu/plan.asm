@@ -16,56 +16,56 @@ import "defogger/capture/gpu/state.asm" as gst
 import "defogger/replay/gpu/schema.asm" as rsch
 
 if_arch x86_64
-    contract gpurep_plan_init
+    contract init
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  rax, rcx, rdi, flags
         stack_max 8
         stack_net 0
     end
-    contract gpurep_bo_find
+    contract find_bo
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract gpurep_bo_find_idx
+    contract find_bo_index
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract gpurep_submit_get_or_add
+    contract get_or_add_submit
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, r8, flags
         stack_max 0
         stack_net 0
     end
-    contract gpurep_snap_find
+    contract find_snapshot
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  r8, r9, r10, flags
         stack_max 0
         stack_net 0
     end
-    contract gpurep_plan_ingest_blob
+    contract ingest_blob
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    contract gpurep_plan_load_ktr
+    contract load_trace
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 448
         stack_net 0
     end
-    contract gpurep_validate_plan
+    contract validate
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -78,7 +78,7 @@ region text, align=16
 if_arch x86_64
 
 // gpurep_plan_init(rdi=GpuReplayPlan*, rsi=ib_pool, rdx=ib_cap, rcx=bo_pool, r8=bo_cap)
-gpurep_plan_init:
+init:
     push rcx
     xor eax, eax
     mov ecx, rsch.GpuReplayPlan.SIZE >> 3
@@ -95,7 +95,7 @@ gpurep_plan_init:
     ret
 
 // gpurep_bo_find(rdi=plan, esi=cap_handle) -> rax=GpuReplayBo* or 0
-gpurep_bo_find:
+find_bo:
     mov ecx, dword [rdi + rsch.GpuReplayPlan.bo_cnt]
     test ecx, ecx
     jz .bf_none
@@ -112,7 +112,7 @@ gpurep_bo_find:
     ret
 
 // gpurep_bo_find_idx(rdi=plan, esi=cap_handle) -> rax=index or -1
-gpurep_bo_find_idx:
+find_bo_index:
     mov ecx, dword [rdi + rsch.GpuReplayPlan.bo_cnt]
     xor eax, eax
     lea rdx, [rdi + rsch.GpuReplayPlan.bos]
@@ -130,7 +130,7 @@ gpurep_bo_find_idx:
     ret
 
 // gpurep_submit_get_or_add(rdi=plan, esi=submit_id) -> rax=GpuReplaySubmit* or 0
-gpurep_submit_get_or_add:
+get_or_add_submit:
     mov ecx, dword [rdi + rsch.GpuReplayPlan.submit_cnt]
     xor r8d, r8d
     lea rax, [rdi + rsch.GpuReplayPlan.submits]
@@ -155,7 +155,7 @@ gpurep_submit_get_or_add:
     ret
 
 // gpurep_snap_find(rdi=plan, esi=submit_id, edx=bo_handle, ecx=is_post) -> rax=GpuBoSnap* or 0
-gpurep_snap_find:
+find_snapshot:
     mov r8d, dword [rdi + rsch.GpuReplayPlan.snap_cnt]
     test r8d, r8d
     jz .sf_none
@@ -178,7 +178,7 @@ gpurep_snap_find:
 
 // gpurep_plan_ingest_blob(rdi=plan, rsi=blob_ptr, rdx=blob_len) -> rax=GREP_OK or err
 // Ignores non-KGRP blobs (returns GREP_OK). Parses KGRP_REC_* records into plan.
-gpurep_plan_ingest_blob:
+ingest_blob:
     push rbx
     push r12
     push r13
@@ -244,7 +244,7 @@ gpurep_plan_ingest_blob:
     mov edi, dword [rsi + rsch.KgrpBoRec.handle]
     mov esi, edi
     mov rdi, rbx
-    call gpurep_bo_find
+    call find_bo
     mov rsi, qword [rsp + 0]
     test rax, rax
     jnz .rec_bo_fill
@@ -306,7 +306,7 @@ gpurep_plan_ingest_blob:
     mov qword [rsp + 8], rsi
     mov rdi, rbx
     mov esi, dword [r8 + rsch.GpuReplayVa.bo_handle]
-    call gpurep_bo_find_idx
+    call find_bo_index
     mov r8, qword [rsp + 0]
     mov rsi, qword [rsp + 8]
     mov dword [r8 + rsch.GpuReplayVa.bo_idx], eax
@@ -348,7 +348,7 @@ gpurep_plan_ingest_blob:
     mov qword [rsp + 0], rsi
     mov rdi, rbx
     mov esi, r15d
-    call gpurep_submit_get_or_add
+    call get_or_add_submit
     mov rsi, qword [rsp + 0]
     test rax, rax
     jz .ib_ok
@@ -432,7 +432,7 @@ gpurep_plan_ingest_blob:
     // Ensure submit exists and mark has_pre_snap / has_post_snap
     mov rdi, rbx
     mov esi, r15d
-    call gpurep_submit_get_or_add
+    call get_or_add_submit
     test rax, rax
     jz .rbd_find_snap
     cmp dword [rsp + 8], 0
@@ -448,7 +448,7 @@ gpurep_plan_ingest_blob:
     mov rdi, rbx
     mov esi, r15d
     mov ecx, dword [rsp + 8]
-    call gpurep_snap_find
+    call find_snapshot
     mov rsi, qword [rsp + 0]
     test rax, rax
     jnz .rbd_have_snap
@@ -505,7 +505,7 @@ gpurep_plan_ingest_blob:
     mov dword [rax + rsch.GpuBoSnap.cap_status], dabi.GPU_CAP_UNAVAILABLE
     mov rdi, rbx
     mov esi, dword [rsi + rsch.KgrpBoDataRec.bo_handle]
-    call gpurep_bo_find
+    call find_bo
     test rax, rax
     jz .ib_ok
     mov dword [rax + rsch.GpuReplayBo.has_unavail], 1
@@ -570,7 +570,7 @@ gpurep_plan_ingest_blob:
 
 // gpurep_plan_load_ktr(rdi=GpuReplayPlan*, rsi=KtrReader*) -> rax=GREP_OK or err
 // Walks all chunks in an already-opened KtrReader, ingesting every KGRP KTR_CHUNK_BLOB.
-gpurep_plan_load_ktr:
+load_trace:
     push rbx
     push r12
     push r13
@@ -598,7 +598,7 @@ gpurep_plan_load_ktr:
     mov rdi, rbx
     mov rsi, qword [r12 + krd.KtrReader.scratch_buf]
     mov rdx, qword [rsp + kfmt.KtrChunkHeader.stored_bytes]
-    call gpurep_plan_ingest_blob
+    call ingest_blob
     test rax, rax
     jnz .lk_ret
     jmp .lk_lp
@@ -617,7 +617,7 @@ gpurep_plan_load_ktr:
 // 1. Verifies no two active VA ranges overlap (GREP_ERR_VA_COLLISION).
 // 2. Verifies no active BO is unavailable or missing pre-submit data (GREP_ERR_BO_UNAVAIL).
 // 3. Verifies target submit(s) exist and have exact IBs (GREP_ERR_NO_SUBMIT / GREP_ERR_BO_UNAVAIL).
-gpurep_validate_plan:
+validate:
     push rbx
     push r12
     push r13
@@ -690,7 +690,7 @@ gpurep_validate_plan:
     mov edi, dword [r8 + rsch.GpuReplayVa.bo_handle]
     mov esi, edi
     mov rdi, rbx
-    call gpurep_bo_find
+    call find_bo
     test rax, rax
     jz .vp_bo_nx
     cmp dword [rax + rsch.GpuReplayBo.has_unavail], 0

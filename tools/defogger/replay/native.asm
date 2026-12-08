@@ -178,7 +178,7 @@ _start:
     lea rdx, [r13 + r15 * 8]        // prog_argv
     mov rcx, r12
     sub rcx, r15                    // prog_argc
-    call rec.rr_record
+    call rec.run
     mov rdi, rax
     call linux.exit
 
@@ -207,7 +207,7 @@ _start:
     mov rdi, rbx
     mov rsi, r14
     mov rdx, r15
-    call rep.rr_replay
+    call rep.run
     mov rdi, rax
     call linux.exit
 
@@ -219,7 +219,7 @@ _start:
     mov qword [rbx + rep.RrRepState.scratch_buf], rax
     mov rdi, rbx
     mov rsi, r14
-    call rep.rr_check
+    call rep.check
     mov rdi, rax
     call linux.exit
 

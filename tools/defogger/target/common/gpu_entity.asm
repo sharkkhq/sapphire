@@ -154,7 +154,7 @@ assert GpuEntityTable.waves == 3624
 assert GpuEntityTable.SIZE == 17704
 
 if_arch x86_64
-    contract gpu_entity_init
+    contract init
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rsi, rdi, r8, flags
@@ -162,7 +162,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_sync_kfd
+    contract sync_kfd
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -170,7 +170,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_add_dispatch
+    contract add_dispatch
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, r8..r11, flags
@@ -178,7 +178,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_select_cpu
+    contract select_cpu
         inputs    rdi
         outputs   none
         clobbers  flags
@@ -186,7 +186,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_select_wave
+    contract select_wave
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
@@ -194,7 +194,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_get_selected_wave
+    contract get_selected_wave
         inputs    rdi
         outputs   rax
         clobbers  rcx, flags
@@ -202,7 +202,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_index_dfg_image
+    contract index_dfg_image
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -210,7 +210,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_register_shader_map
+    contract register_shader_map
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -218,7 +218,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_lookup_shader_by_pc
+    contract lookup_shader_by_pc
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, r8, r9, flags
@@ -226,7 +226,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_match_bytes
+    contract match_bytes
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -234,7 +234,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract gpu_entity_find_reg_provenance
+    contract find_reg_provenance
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -263,7 +263,7 @@ region text, align=16
 if_arch x86_64
 
     // gpu_entity_init(tbl=rdi)
-    gpu_entity_init:
+    init:
         frame align 16
             mov esi, GpuEntityTable.SIZE
             call mem.zero
@@ -271,12 +271,12 @@ if_arch x86_64
         ret
 
     // gpu_entity_select_cpu(tbl=rdi)
-    gpu_entity_select_cpu:
+    select_cpu:
         mov dword [rdi + GpuEntityTable.selected_kind], ct.TENTITY_CPU_THREAD
         ret
 
     // gpu_entity_select_wave(tbl=rdi, wave_id=esi) -> rax = GpuWaveEntity* or 0
-    gpu_entity_select_wave:
+    select_wave:
         mov ecx, dword [rdi + GpuEntityTable.wave_count]
         cmp esi, ecx
         jae .not_found
@@ -291,7 +291,7 @@ if_arch x86_64
         ret
 
     // gpu_entity_get_selected_wave(tbl=rdi) -> rax = GpuWaveEntity* or 0
-    gpu_entity_get_selected_wave:
+    get_selected_wave:
         cmp dword [rdi + GpuEntityTable.selected_kind], ct.TENTITY_GPU_WAVE
         jne .none
         mov ecx, dword [rdi + GpuEntityTable.selected_wave_idx]
@@ -305,7 +305,7 @@ if_arch x86_64
         ret
 
     // gpu_entity_add_dispatch(tbl=rdi, queue_id=esi, gpu_id=edx, code_va=rcx, code_size=r8d, tick=r9) -> rax = idx or -1
-    gpu_entity_add_dispatch:
+    add_dispatch:
         mov eax, dword [rdi + GpuEntityTable.dispatch_count]
         cmp eax, GPU_ENT_MAX_DISPATCHES
         jae .full
@@ -336,7 +336,7 @@ if_arch x86_64
         ret
 
     // gpu_entity_sync_kfd(tbl=rdi, kfd_sess=rsi) -> rax = wave_count
-    gpu_entity_sync_kfd:
+    sync_kfd:
         frame save rbx, r12, r13, r14, r15, align 16
             mov rbx, rdi                // tbl
             mov r12, rsi                // KfdSession*
@@ -526,7 +526,7 @@ if_arch x86_64
             mov r15, r9
             mov rdi, rbx
             mov rsi, qword [r15 + GpuWaveEntity.pc]
-            call gpu_entity_lookup_shader_by_pc
+            call lookup_shader_by_pc
             test rax, rax
             jz .w_no_sh
             mov ecx, dword [rax + GpuShaderMapEntry.shader_id]
@@ -564,7 +564,7 @@ if_arch x86_64
 
     // gpu_entity_index_dfg_image(tbl=rdi, dfg_view=rsi, img_buf=rdx, img_len=rcx) -> rax = indexed_count
     // Precomputes SHA-256 of every .defogger SHADERS[i] blob from host binary image bytes.
-    gpu_entity_index_dfg_image:
+    index_dfg_image:
         frame save rbx, r12, r13, r14, r15, locals(img_buf: u64, img_len: u64, out_cnt: u32, _p: u32), align 16
             mov rbx, rdi                // tbl
             mov r12, rsi                // DefoggerView*
@@ -644,7 +644,7 @@ if_arch x86_64
         ret
 
     // gpu_entity_register_shader_map(tbl=rdi, base_va=rsi, code_size=edx, shader_id=ecx, match_kind=r8d, hash_ptr=r9) -> rax = entry* or 0
-    gpu_entity_register_shader_map:
+    register_shader_map:
         frame save rbx, r12, r13, align 16
             mov rbx, rdi
             mov r12d, dword [rbx + GpuEntityTable.shader_map_count]
@@ -700,7 +700,7 @@ if_arch x86_64
         ret
 
     // gpu_entity_lookup_shader_by_pc(tbl=rdi, pc=rsi) -> rax = GpuShaderMapEntry* or 0
-    gpu_entity_lookup_shader_by_pc:
+    lookup_shader_by_pc:
         mov ecx, dword [rdi + GpuEntityTable.shader_map_count]
         xor edx, edx
     .lp:
@@ -729,7 +729,7 @@ if_arch x86_64
     // gpu_entity_match_bytes(tbl=rdi, buf=rsi, buf_len=rdx, buf_base_va=rcx, target_pc=r8) -> rax = GpuShaderMapEntry* or 0
     // Scans candidate aligned shader start offsets in buf[] that cover target_pc (or offset 0 if target_pc==0),
     // hashes [off .. off + shader.code_size) with SHA-256, and matches against tbl.dfg_hashes[].
-    gpu_entity_match_bytes:
+    match_bytes:
         frame save rbx, r12, r13, r14, r15, locals(buf: u64, buf_len: u64, base_va: u64, target_pc: u64, digest: u8[32]), align 16
             mov rbx, rdi                // tbl
             mov [rsp + frame.buf], rsi
@@ -742,7 +742,7 @@ if_arch x86_64
             jz .scan_hashes
             mov rdi, rbx
             mov rsi, r8
-            call gpu_entity_lookup_shader_by_pc
+            call lookup_shader_by_pc
             test rax, rax
             jnz .done
 
@@ -832,7 +832,7 @@ if_arch x86_64
             mov ecx, dword [r14 + GpuDfgShaderHash.shader_id]
             mov r8d, ct.SHMAP_EXACT_HASH
             lea r9, [r14 + GpuDfgShaderHash.sha256]
-            call gpu_entity_register_shader_map
+            call register_shader_map
             jmp .done
 
         .h_nx:
@@ -847,7 +847,7 @@ if_arch x86_64
 
     // gpu_entity_find_reg_provenance(dfg_view=rdi, shader_id=esi, byte_off=edx, hw_class=ecx, hw_reg=r8d) -> rax = ShaderReg* or 0
     // Looks up SHADER_REGS entry matching (shader_id, hw_class, hw_reg) whose [start_off, end_off) covers byte_off.
-    gpu_entity_find_reg_provenance:
+    find_reg_provenance:
         frame save rbx, r12, r13, r14, align 16
             test rdi, rdi
             jz .none

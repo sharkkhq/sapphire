@@ -118,7 +118,7 @@ alloc_map_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_ALLOC_MEMORY_OF_GPU
         lea rdx, [rsp + frame.alloc]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
         test rax, rax
         js .fail_unmap_va
 
@@ -146,7 +146,7 @@ alloc_map_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_MAP_MEMORY_TO_GPU
         lea rdx, [rsp + frame.map]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
         test rax, rax
         js .fail_free_bo
 
@@ -161,7 +161,7 @@ alloc_map_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_FREE_MEMORY_OF_GPU
         lea rdx, [rsp + 8 + frame.alloc + kabi.KfdAllocMemArgs.handle]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
         pop rax
     .fail_unmap_va:
         push rax
@@ -201,13 +201,13 @@ free_unmap_gtt:
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_UNMAP_MEMORY_FROM_GPU
         lea rdx, [rsp + frame.unmap]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
 
         mov qword [rsp + frame.free_a + kabi.KfdFreeMemArgs.handle], r13
         mov edi, dword [g_kfd_fd]
         mov esi, kabi.AMDKFD_IOC_FREE_MEMORY_OF_GPU
         lea rdx, [rsp + frame.free_a]
-        call ksys.kfd_ioctl
+        call ksys.ioctl
 
         test rbx, rbx
         jz .done
@@ -283,7 +283,7 @@ _start:
     lea rsi, [rel s_kfd_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
-    call ksys.kfd_openat
+    call ksys.openat
     test rax, rax
     js .fail_kfd_open
     mov dword [g_kfd_fd], eax
@@ -293,7 +293,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_GET_VERSION
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_step
 
@@ -302,7 +302,7 @@ _start:
     mov rsi, qword [g_drm_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
-    call ksys.kfd_openat
+    call ksys.openat
     test rax, rax
     js .fail_step
     mov dword [g_drm_fd], eax
@@ -318,7 +318,7 @@ _start:
     test rax, rax
     js .fail_step
     mov edi, eax
-    call ksys.kfd_close
+    call ksys.close
 
     // 4. ACQUIRE_VM(drm_fd, gpu_id)
     mov dword [g_step], 4
@@ -329,7 +329,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_ACQUIRE_VM
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_step
 
@@ -342,7 +342,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_RUNTIME_ENABLE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_step
     mov dword [g_rt_ok], 1
@@ -453,7 +453,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_CREATE_QUEUE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
     test rax, rax
     js .fail_step
 
@@ -555,13 +555,13 @@ _start:
     mov rdi, rsp
     mov esi, 1
     mov edx, 5000
-    call ksys.kfd_poll
+    call ksys.poll
     cmp rax, 0
     jle .ring_doorbell
     mov edi, sys.STDIN
     lea rsi, [rsp + 16]
     mov edx, 1
-    call ksys.kfd_read
+    call ksys.read
 
 .ring_doorbell:
     // 10. Write wptr (in dwords) to *write_pointer_address and ring 64-bit doorbell
@@ -576,7 +576,7 @@ _start:
     mfence
 
     // 11. Bounded completion wait (2s normal, 5s --wait-dispatch) on CLOCK_MONOTONIC
-    call ksys.kfd_clock_monotonic_ns
+    call ksys.clock_monotonic_ns
     mov r15d, 2000000000
     cmp dword [g_wait_disp], 0
     je .set_dl
@@ -590,7 +590,7 @@ _start:
     cmp ecx, FENCE_VAL
     je .wait_ok
     pause
-    call ksys.kfd_clock_monotonic_ns
+    call ksys.clock_monotonic_ns
     cmp rax, r15
     jb .wait_lp
 
@@ -687,7 +687,7 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_DESTROY_QUEUE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
 .cl_db:
     mov rdi, qword [g_db_map]
     test rdi, rdi
@@ -733,17 +733,17 @@ _start:
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_RUNTIME_ENABLE
     mov rdx, rsp
-    call ksys.kfd_ioctl
+    call ksys.ioctl
 .cl_fds:
     mov edi, dword [g_drm_fd]
     test edi, edi
     js .cl_kfd
-    call ksys.kfd_close
+    call ksys.close
 .cl_kfd:
     mov edi, dword [g_kfd_fd]
     test edi, edi
     js .cl_exit
-    call ksys.kfd_close
+    call ksys.close
 .cl_exit:
     mov edi, r12d
     call linux.exit

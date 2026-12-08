@@ -58,7 +58,7 @@ end
 assert SigAltStack.SIZE == 24
 
 if_arch x86_64
-    contract kfd_sig_install
+    contract install
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -66,7 +66,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_sig_set_test_mode
+    contract set_test_mode
         inputs    rdi
         outputs   none
         clobbers  flags
@@ -74,7 +74,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_sig_get_last_signum
+    contract get_last_signum
         inputs    none
         outputs   rax
         clobbers  flags
@@ -82,7 +82,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_sig_raise_self
+    contract raise_self
         inputs    rdi
         outputs   rax
         clobbers  rcx, rsi, rdi, r11, flags
@@ -90,7 +90,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_sig_handler
+    contract handler
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
@@ -118,24 +118,24 @@ region text, align=16
 if_arch x86_64
 
     // Signal trampoline required by Linux x86-64 rt_sigaction (SA_RESTORER)
-    kfd_sig_restorer:
+    restorer:
         mov eax, SYS_RT_SIGRETURN
         syscall
 
     // kfd_sig_set_test_mode(mode=rdi)
-    kfd_sig_set_test_mode:
+    set_test_mode:
         mov dword [rel g_kfd_sig_test_mode], edi
         mov dword [rel g_kfd_sig_last_signum], 0
         mov dword [rel g_kfd_sig_in_progress], 0
         ret
 
     // kfd_sig_get_last_signum() -> rax
-    kfd_sig_get_last_signum:
+    get_last_signum:
         mov eax, dword [rel g_kfd_sig_last_signum]
         ret
 
     // kfd_sig_raise_self(signum=rdi) -> rax = 0 or -errno
-    kfd_sig_raise_self:
+    raise_self:
         mov esi, edi
         mov eax, SYS_GETPID
         syscall
@@ -147,7 +147,7 @@ if_arch x86_64
     // kfd_sig_handler(signum=rdi)
     // Runs on the alternate signal stack; performs KFD finally-path cleanup then exits
     // (or returns via rt_sigreturn when g_kfd_sig_test_mode != 0).
-    kfd_sig_handler:
+    handler:
         frame save rbx, align 16
             mov ebx, edi
             // Re-entrancy guard (all handled signals are also masked in sa_mask + SA_RESETHAND)
@@ -161,7 +161,7 @@ if_arch x86_64
             jz .after_detach
             cmp dword [rdi + kfd.KfdSession.attached], 0
             je .after_detach
-            call kfd.kfd_detach
+            call kfd.detach
         .after_detach:
             cmp dword [rel g_kfd_sig_test_mode], 0
             jne .test_ret
@@ -175,7 +175,7 @@ if_arch x86_64
         ret
 
     // kfd_sig_install(sess=rdi, altstack_buf=rsi, altstack_size=rdx) -> rax = 0 or -errno
-    kfd_sig_install:
+    install:
         frame save rbx, r12, locals(ss: SigAltStack, sa: KernelSigAction), align 16
             mov qword [rel g_kfd_sig_sess], rdi
             mov dword [rel g_kfd_sig_in_progress], 0
@@ -196,11 +196,11 @@ if_arch x86_64
             js .done
         .skip_alt:
             // 2. Prepare KernelSigAction
-            lea rax, [rel kfd_sig_handler]
+            lea rax, [rel handler]
             mov qword [rsp + frame.sa + KernelSigAction.sa_handler], rax
             mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK | KFD_SA_RESETHAND
             mov qword [rsp + frame.sa + KernelSigAction.sa_flags], rax
-            lea rax, [rel kfd_sig_restorer]
+            lea rax, [rel restorer]
             mov qword [rsp + frame.sa + KernelSigAction.sa_restorer], rax
             mov eax, KFD_SIG_BLOCK_MASK
             mov qword [rsp + frame.sa + KernelSigAction.sa_mask], rax

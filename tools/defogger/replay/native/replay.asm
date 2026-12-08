@@ -129,14 +129,14 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract rr_check
+    contract check
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4960
         stack_net 0
     end
-    contract rr_replay
+    contract run
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -560,7 +560,7 @@ if_arch x86_64
         ret
 
     // rr_check(state=rdi, trace_dir=rsi) -> rax=0(ok), 1(invalid/corrupted)
-    rr_check:
+    check:
         push rbx
         push r12
         mov rbx, rdi
@@ -679,7 +679,7 @@ if_arch x86_64
         ret
 
     // rr_replay(state=rdi, trace_dir=rsi, stop_at_ev=rdx) -> rax=0(ok), 1(divergence/err)
-    rr_replay:
+    run:
         push rbx
         push r12
         push r13
@@ -882,14 +882,14 @@ if_arch x86_64
         mov rdi, r15
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         test rax, rax
         js .rep_fail_kill
         mov qword [rbx + RrRepState.perf_fd], rax
         mov rdi, rax
-        call perf.perf_reset
+        call perf.reset
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_enable
+        call perf.enable
         test rax, rax
         js .rep_fail_kill
 
@@ -1076,7 +1076,7 @@ if_arch x86_64
         jne .rep_div_stop
         // Verify RCB at vfork entry, then resume into kernel for PTRACE_EVENT_VFORK
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add rax, qword [rbx + RrRepState.base_rcb]
@@ -1116,14 +1116,14 @@ if_arch x86_64
         mov rdi, r8
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         mov r9, rax
         test r9, r9
         js .rep_cl_pfail
         mov rdi, r9
-        call perf.perf_reset
+        call perf.reset
         mov rdi, r9
-        call perf.perf_enable
+        call perf.enable
         pop r8
         pop rax
         push rax
@@ -1206,7 +1206,7 @@ if_arch x86_64
 
         // Check RCB count
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add rax, qword [rbx + RrRepState.base_rcb]
@@ -1276,7 +1276,7 @@ if_arch x86_64
         mov rsi, qword [rbx + RrRepState.scratch_buf]
         add rsi, abi.RrRecordHdr.SIZE
         mov rdx, rcx
-        call iour.iouring_replay_patches
+        call iour.replay_patches
         test rax, rax
         js .rep_fail_kill
         jmp .rep_sysemu_regs
@@ -1390,7 +1390,7 @@ if_arch x86_64
 
         // Check RCB & orig_rax at syscall entry
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add rax, qword [rbx + RrRepState.base_rcb]
@@ -1541,14 +1541,14 @@ if_arch x86_64
         mov rdi, r8
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         mov r9, rax
         test r9, r9
         js .rep_cl_pfail3
         mov rdi, r9
-        call perf.perf_reset
+        call perf.reset
         mov rdi, r9
-        call perf.perf_enable
+        call perf.enable
         pop r8                          // live_new_tid
         pop rax                         // new_idx
         pop r10                         // ptrace_event
@@ -1834,7 +1834,7 @@ if_arch x86_64
         mov ecx, RR_RDR_SCRATCH_CAP
         call rmem.patch_vdso_clock_gettime
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_reset
+        call perf.reset
         mov qword [rbx + RrRepState.base_rcb], 0
         mov qword [rbx + RrRepState.cur_rcb], 0
         mov eax, dword [rbx + RrRepState.cur_tidx]
@@ -1897,7 +1897,7 @@ if_arch x86_64
 
         // Verify RCB count
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add rax, qword [rbx + RrRepState.base_rcb]
@@ -1968,7 +1968,7 @@ if_arch x86_64
     .rep_sig_ready:
         // Update cur_rcb
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add rax, qword [rbx + RrRepState.base_rcb]
@@ -1990,9 +1990,9 @@ if_arch x86_64
 
         // Fold current counting perf_fd into base_rcb and close it
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_disable
+        call perf.disable
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add qword [rbx + RrRepState.base_rcb], rax
@@ -2003,14 +2003,14 @@ if_arch x86_64
         mov rdi, r15
         mov rsi, qword [rsp + 24]
         mov edx, 1                      // use_sigtrap = 1
-        call perf.perf_open_rcb
+        call perf.open_rcb
         test rax, rax
         js .rep_fail_kill
         mov qword [rbx + RrRepState.perf_fd], rax
         mov rdi, rax
-        call perf.perf_reset
+        call perf.reset
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_enable
+        call perf.enable
         test rax, rax
         js .rep_fail_kill
 
@@ -2037,9 +2037,9 @@ if_arch x86_64
 
         // Disable overflow counter, read exact count, compute skid
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_disable
+        call perf.disable
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         mov r9, rax                     // count during overflow run
@@ -2067,14 +2067,14 @@ if_arch x86_64
         mov rdi, r15
         xor esi, esi
         xor edx, edx
-        call perf.perf_open_rcb
+        call perf.open_rcb
         test rax, rax
         js .rep_fail_kill
         mov qword [rbx + RrRepState.perf_fd], rax
         mov rdi, rax
-        call perf.perf_reset
+        call perf.reset
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_enable
+        call perf.enable
         test rax, rax
         js .rep_fail_kill
 
@@ -2102,7 +2102,7 @@ if_arch x86_64
 
     .rep_sig_p2_loop:
         mov rdi, qword [rbx + RrRepState.perf_fd]
-        call perf.perf_read_rcb
+        call perf.read_rcb
         test rdx, rdx
         jnz .rep_fail_kill
         add rax, qword [rbx + RrRepState.base_rcb]

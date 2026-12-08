@@ -66,7 +66,7 @@ end
 assert KfdGpuBpTable.SIZE == 2064
 
 if_arch x86_64
-    contract kfd_bp_encode_strap
+    contract encode_strap
         inputs    rdi
         outputs   rax
         clobbers  flags
@@ -74,7 +74,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_table_init
+    contract table_init
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rsi, rdi, r8, flags
@@ -82,7 +82,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_find_va
+    contract find_va
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
@@ -90,7 +90,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_find_id
+    contract find_id
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
@@ -98,7 +98,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_set
+    contract set
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -106,7 +106,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_del
+    contract del
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -114,7 +114,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_disarm_one
+    contract disarm_one
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -122,7 +122,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_rearm_one
+    contract rearm_one
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -130,7 +130,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_set_cond
+    contract set_cond
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  flags
@@ -138,7 +138,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_eval_cond_lanes
+    contract eval_cond_lanes
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rsi, r8, r9, r10, r11, flags
@@ -146,7 +146,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_bp_eval_cond_live
+    contract eval_cond_live
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -159,14 +159,14 @@ region text, align=16
 if_arch x86_64
 
     // kfd_bp_encode_strap(trap_id=rdi) -> rax = 0xBF920000 | (trap_id & 0xFF)
-    kfd_bp_encode_strap:
+    encode_strap:
         mov eax, edi
         and eax, 0xFF
         or eax, KFD_RDNA2_STRAP_BASE
         ret
 
     // kfd_bp_table_init(tbl=rdi)
-    kfd_bp_table_init:
+    table_init:
         frame save rbx, align 16
             mov rbx, rdi
             mov esi, KfdGpuBpTable.SIZE
@@ -176,7 +176,7 @@ if_arch x86_64
         ret
 
     // kfd_bp_find_va(tbl=rdi, gpu_va=rsi) -> rax = KfdGpuBp* or 0
-    kfd_bp_find_va:
+    find_va:
         xor ecx, ecx
     .lp:
         cmp ecx, KFD_MAX_GPU_BPS
@@ -197,7 +197,7 @@ if_arch x86_64
         ret
 
     // kfd_bp_find_id(tbl=rdi, id=esi) -> rax = KfdGpuBp* or 0
-    kfd_bp_find_id:
+    find_id:
         xor ecx, ecx
     .lp:
         cmp ecx, KFD_MAX_GPU_BPS
@@ -219,7 +219,7 @@ if_arch x86_64
 
     // kfd_bp_set(tbl=rdi, pid=esi, gpu_va=rdx, trap_id=ecx, ledger=r8, out_id=r9) -> rax = 0 or -errno
     // Patches s_trap <trap_id> at gpu_va, saving original dword and recording EFF_KIND_GPU_PATCH.
-    kfd_bp_set:
+    set:
         frame save rbx, r12, r13, r14, r15, locals(orig_dw: u32, patch_dw: u32, ledger_p: u64, out_id_p: u64), align 16
             mov rbx, rdi                // tbl
             mov r12d, esi               // pid
@@ -237,7 +237,7 @@ if_arch x86_64
             // Duplicate VA check
             mov rdi, rbx
             mov rsi, r13
-            call kfd_bp_find_va
+            call find_va
             test rax, rax
             jnz .exists
 
@@ -260,13 +260,13 @@ if_arch x86_64
             mov rsi, r13
             lea rdx, [rsp + frame.orig_dw]
             mov ecx, 4
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, 4
             jne .io_err
 
             // Encode s_trap <trap_id>
             mov edi, r14d
-            call kfd_bp_encode_strap
+            call encode_strap
             mov dword [rsp + frame.patch_dw], eax
 
             // Write s_trap into tracee shader BO
@@ -274,7 +274,7 @@ if_arch x86_64
             mov rsi, r13
             lea rdx, [rsp + frame.patch_dw]
             mov ecx, 4
-            call ktrap.kfd_write_tracee_mem
+            call ktrap.write_tracee_mem
             cmp rax, 4
             jne .io_err
 
@@ -330,7 +330,7 @@ if_arch x86_64
 
     // kfd_bp_disarm_one(bp=rdi, pid=esi, ledger=rdx) -> rax = 0 or -errno
     // Restores original dword without freeing slot (used for step-over).
-    kfd_bp_disarm_one:
+    disarm_one:
         frame save rbx, r12, r13, locals(dw: u32), align 16
             mov rbx, rdi
             mov r12d, esi
@@ -344,7 +344,7 @@ if_arch x86_64
             mov rsi, qword [rbx + KfdGpuBp.gpu_va]
             lea rdx, [rsp + frame.dw]
             mov ecx, 4
-            call ktrap.kfd_write_tracee_mem
+            call ktrap.write_tracee_mem
             cmp rax, 4
             jne .io_err
 
@@ -367,7 +367,7 @@ if_arch x86_64
         ret
 
     // kfd_bp_rearm_one(bp=rdi, pid=esi, ledger=rdx) -> rax = 0 or -errno
-    kfd_bp_rearm_one:
+    rearm_one:
         frame save rbx, r12, r13, locals(dw: u32), align 16
             mov rbx, rdi
             mov r12d, esi
@@ -381,7 +381,7 @@ if_arch x86_64
             mov rsi, qword [rbx + KfdGpuBp.gpu_va]
             lea rdx, [rsp + frame.dw]
             mov ecx, 4
-            call ktrap.kfd_write_tracee_mem
+            call ktrap.write_tracee_mem
             cmp rax, 4
             jne .io_err
 
@@ -404,14 +404,14 @@ if_arch x86_64
         ret
 
     // kfd_bp_del(tbl=rdi, pid=esi, bp_id=edx, ledger=rcx) -> rax = 0 or -errno
-    kfd_bp_del:
+    del:
         frame save rbx, r12, r13, align 16
             mov rbx, rdi
             mov r12d, esi
             mov r13, rcx
 
             mov esi, edx
-            call kfd_bp_find_id
+            call find_id
             test rax, rax
             jz .no_ent
 
@@ -419,7 +419,7 @@ if_arch x86_64
             mov rdi, rax
             mov esi, r12d
             mov rdx, r13
-            call kfd_bp_disarm_one
+            call disarm_one
             pop rcx
             test rax, rax
             js .done
@@ -436,7 +436,7 @@ if_arch x86_64
         ret
 
     // kfd_bp_set_cond(bp=rdi, scope=esi, rkind=edx, rnum=ecx, op=r8d, imm=r9d) -> rax = 0
-    kfd_bp_set_cond:
+    set_cond:
         mov dword [rdi + KfdGpuBp.cond_scope], esi
         mov dword [rdi + KfdGpuBp.cond_rkind], edx
         mov dword [rdi + KfdGpuBp.cond_rnum], ecx
@@ -449,7 +449,7 @@ if_arch x86_64
     // Pure freestanding lane-aware condition evaluator (100% offline testable).
     // If is_uniform != 0 (SGPR), lane_vals[0] is compared once (requires exec_mask != 0).
     // Otherwise (VGPR), each active lane i (where (exec_mask >> i) & 1) compares lane_vals[i] vs cond_imm.
-    kfd_bp_eval_cond_lanes:
+    eval_cond_lanes:
         mov r9d, dword [rdi + KfdGpuBp.cond_scope]
         cmp r9d, KFD_COND_NONE
         je .ret_true
@@ -571,7 +571,7 @@ if_arch x86_64
 
     // kfd_bp_eval_cond_live(bp=rdi, pid=esi, wave=rdx) -> rax = 1 (hit), 0 (skip), <0 (-errno)
     // Reads the referenced SGPR or VGPR (all lanes) from the wave's CWSR save area and evaluates condition.
-    kfd_bp_eval_cond_live:
+    eval_cond_live:
         frame save rbx, r12, r13, locals(vals: u32[64]), align 16
             mov rbx, rdi                // bp
             mov r12d, esi               // pid
@@ -593,7 +593,7 @@ if_arch x86_64
             mov edi, r12d
             lea rdx, [rsp + frame.vals]
             mov ecx, 4
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, 4
             jne .io_err
 
@@ -602,7 +602,7 @@ if_arch x86_64
             lea rdx, [rsp + frame.vals]
             mov ecx, dword [r13 + kabi.KfdWaveInfo.lane_count]
             mov r8d, 1
-            call kfd_bp_eval_cond_lanes
+            call eval_cond_lanes
             jmp .done
 
         .do_vgpr:
@@ -620,7 +620,7 @@ if_arch x86_64
             mov edi, r12d
             lea rdx, [rsp + frame.vals]
             shl ecx, 2
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             mov ecx, dword [r13 + kabi.KfdWaveInfo.lane_count]
             shl ecx, 2
             cmp rax, rcx
@@ -631,7 +631,7 @@ if_arch x86_64
             lea rdx, [rsp + frame.vals]
             mov ecx, dword [r13 + kabi.KfdWaveInfo.lane_count]
             xor r8d, r8d
-            call kfd_bp_eval_cond_lanes
+            call eval_cond_lanes
             jmp .done
 
         .hit:

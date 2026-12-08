@@ -91,42 +91,42 @@ if_arch x86_64
         stack_max 1216
         stack_net 0
     end
-    contract ks_host_init
+    contract init
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  rax, rcx, rsi, rdi, r8, flags
         stack_max 48
         stack_net 0
     end
-    contract ks_host_set_bp_cond
+    contract set_bp_cond
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 2656
         stack_net 0
     end
-    contract ks_host_clear_bp_cond
+    contract clear_bp_cond
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 64
         stack_net 0
     end
-    contract ks_host_get_bp_ksp
+    contract get_bp_ksp
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, r9, flags
         stack_max 0
         stack_net 0
     end
-    contract ks_host_eval_bp_cond
+    contract eval_bp_cond
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1344
         stack_net 0
     end
-    contract ks_host_run_script
+    contract run_script
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -226,7 +226,7 @@ end
 region text
 if_arch x86_64
     // ks_host_init(hctx=rdi, target_handle=rsi, sym_cb=rdx, emit_cb=rcx, cmd_cb=r8)
-    ks_host_init:
+    init:
         push rbx
         push r12
         push r13
@@ -308,7 +308,7 @@ if_arch x86_64
         test rdi, rdi
         jz .unavail
         mov rsi, rsp
-        call disp.tgt_describe
+        call disp.describe
         test rax, rax
         js .unavail
 
@@ -325,13 +325,13 @@ if_arch x86_64
         mov rdi, rsp
         mov rsi, r13
         mov rdx, r14
-        call disp.tgt_find_reg_by_name
+        call disp.find_reg_by_name
         test rax, rax
         js .unavail
         mov rdi, qword [rbx + KsHostCtx.target_handle]
         mov rsi, rax
         lea rdx, [rsp + 64]
-        call disp.tgt_read_reg
+        call disp.read_reg
         test rax, rax
         js .unavail
         mov rax, qword [rsp + 64]
@@ -371,7 +371,7 @@ if_arch x86_64
         mov rsi, rdx                    // addr
         mov rdx, rsp                    // buf
         mov rcx, rbx                    // size
-        call disp.tgt_read_mem
+        call disp.read_mem
         cmp rax, rbx
         jne .unreadable
         test rdx, rdx
@@ -451,7 +451,7 @@ if_arch x86_64
         test rdi, rdi
         jz .unk
         mov rsi, rsp
-        call disp.tgt_read_pc
+        call disp.read_pc
         test rax, rax
         js .unk
         mov rax, qword [rsp]
@@ -483,7 +483,7 @@ if_arch x86_64
         mov rsi, rsp
         mov edx, 4
         lea rcx, [rsp + 16]
-        call disp.tgt_threads_list
+        call disp.threads_list
         test rax, rax
         js .unk
         movsxd rax, dword [rsp + 16]
@@ -531,7 +531,7 @@ if_arch x86_64
         ret
 
     // ks_host_clear_bp_cond(hctx=rdi, bp_id=esi)
-    ks_host_clear_bp_cond:
+    clear_bp_cond:
         push rbx
         push r12
         mov rbx, rdi
@@ -564,7 +564,7 @@ if_arch x86_64
 
     // ks_host_get_bp_ksp(hctx=rdi, bp_id=esi, out_len=rdx) -> rax (ksp_ptr or 0)
     // Interface for pushing KSP1 predicate bytecode to KDP stubs (lane I).
-    ks_host_get_bp_ksp:
+    get_bp_ksp:
         xor ecx, ecx
     .lp:
         cmp ecx, KS_MAX_BP_CONDS
@@ -588,7 +588,7 @@ if_arch x86_64
         ret
 
     // ks_host_set_bp_cond(hctx=rdi, bp_id=esi, src_ptr=rdx, src_len=rcx, is_native=r8d) -> rax (0 or <0)
-    ks_host_set_bp_cond:
+    set_bp_cond:
         push rbx
         push r12
         push r13
@@ -618,7 +618,7 @@ if_arch x86_64
         // Clear any previous condition for this bp_id
         mov rdi, rbx
         mov esi, r12d
-        call ks_host_clear_bp_cond
+        call clear_bp_cond
 
         // Find free slot
         xor ecx, ecx
@@ -699,7 +699,7 @@ if_arch x86_64
         ret
 
     // ks_host_eval_bp_cond(hctx=rdi, bp_id=esi, regs_snap=rdx) -> rax (1=hit/stop, 0=skip)
-    ks_host_eval_bp_cond:
+    eval_bp_cond:
         push rbx
         push r12
         sub rsp, 40                     // [rsp+0..31]=KsBudget
@@ -753,7 +753,7 @@ if_arch x86_64
         ret
 
     // ks_host_run_script(hctx=rdi, src_ptr=rsi, src_len=rdx, res_out=rcx, err_out=r8) -> rax (KS_OK or <0)
-    ks_host_run_script:
+    run_script:
         push rbx
         push r12
         push r13

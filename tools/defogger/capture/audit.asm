@@ -764,7 +764,7 @@ if_arch x86_64
         mov rdi, qword [rbx + AuditState.delta_buf]
         mov rsi, qword [rbx + AuditState.delta_len]
         mov edx, AUDIT_DELTA_CAP
-        call dcod.kdbr_enc_reg_xor
+        call dcod.encode_reg_xor
         test rax, rax
         js .adr_fail
         mov qword [rbx + AuditState.delta_len], rax
@@ -790,7 +790,7 @@ if_arch x86_64
         mov rsi, qword [rbx + AuditState.delta_len]
         mov edx, AUDIT_DELTA_CAP
         mov rcx, rsp
-        call dcod.kdbr_enc_mem
+        call dcod.encode_mem
         test rax, rax
         js .adm_fail
         mov qword [rbx + AuditState.delta_len], rax
@@ -817,7 +817,7 @@ if_arch x86_64
         mov rsi, qword [rbx + AuditState.delta_len]
         mov edx, AUDIT_DELTA_CAP
         mov rcx, rsp
-        call dcod.kdbr_enc_xstate
+        call dcod.encode_xstate
         test rax, rax
         js .adx_fail
         mov qword [rbx + AuditState.delta_len], rax
@@ -844,7 +844,7 @@ if_arch x86_64
         mov rdi, qword [rbx + AuditState.delta_buf]
         mov rsi, qword [rbx + AuditState.delta_len]
         mov edx, AUDIT_DELTA_CAP
-        call dcod.kdbr_enc_mem_unk
+        call dcod.encode_mem_unknown
         test rax, rax
         js .adu_fail
         mov qword [rbx + AuditState.delta_len], rax
@@ -870,7 +870,7 @@ if_arch x86_64
         mov rdi, qword [rbx + AuditState.delta_buf]
         mov rsi, qword [rbx + AuditState.delta_len]
         mov edx, AUDIT_DELTA_CAP
-        call dcod.kdbr_enc_stop
+        call dcod.encode_stop
         test rax, rax
         js .ads_fail
         mov qword [rbx + AuditState.delta_len], rax
@@ -1070,7 +1070,7 @@ if_arch x86_64
         mov rcx, qword [rbx + AuditState.delta_last_step]
         mov r8, r13
         xor r9d, r9d
-        call dcod.kdbr_enc_chunk_hdr
+        call dcod.encode_chunk_header
 
         // Try LZ4 compression of body [r12 + 32 .. r12 + 32 + r13) into lz4_buf + 32
         lea rdi, [r12 + sch.KdbrDeltaChunkHdr.SIZE]

@@ -415,23 +415,23 @@ if_arch x86_64
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.vt]
         lea rdx, [rbx + RspAdapter.tr]
-        call rcli.rsp_init
+        call rcli.init
 
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.rx_buf]
         mov edx, RSP_AD_RX_CAP
         lea rcx, [rbx + RspAdapter.pkt_buf]
         mov r8d, RSP_AD_PKT_CAP
-        call rcli.rsp_set_rx_pkt
+        call rcli.set_rx_pkt
 
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.tx_buf]
         mov edx, RSP_AD_TX_CAP
-        call rcli.rsp_set_tx
+        call rcli.set_tx
 
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.stop_reply]
-        call rcli.rsp_handshake
+        call rcli.handshake
         test rax, rax
         js .err_io_close
 
@@ -799,7 +799,7 @@ if_arch x86_64
         mov dword [rbx + RspAdapter.regs_cache_valid], 0
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.stop_reply]
-        call rcli.rsp_interrupt
+        call rcli.interrupt
         test rax, rax
         js .io_err
         mov rdi, rbx
@@ -831,7 +831,7 @@ if_arch x86_64
         mov dword [rbx + RspAdapter.regs_cache_valid], 0
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.stop_reply]
-        call rcli.rsp_continue
+        call rcli.cont
         test rax, rax
         js .io_err
         mov rdi, rbx
@@ -863,7 +863,7 @@ if_arch x86_64
         mov dword [rbx + RspAdapter.regs_cache_valid], 0
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.stop_reply]
-        call rcli.rsp_step
+        call rcli.step
         test rax, rax
         js .io_err
         mov rdi, rbx
@@ -932,7 +932,7 @@ if_arch x86_64
         lea rsi, [rbx + RspAdapter.g_buf]
         mov edx, RSP_AD_G_CAP
         lea rcx, [rbx + RspAdapter.g_avail]
-        call rcli.rsp_read_all_regs
+        call rcli.read_all_regs
         pop rdx
         pop rcx
         test rax, rax
@@ -981,7 +981,7 @@ if_arch x86_64
         mov esi, dword [r14 + t.TargetRegDesc.reg_id]
         mov rdx, rsp
         mov ecx, 16
-        call rcli.rsp_read_reg
+        call rcli.read_reg
         cmp rax, rt.RSP_ERR_UNAVAIL
         je .unavail
         test rax, rax
@@ -1030,7 +1030,7 @@ if_arch x86_64
         lea rdi, [rbx + RspAdapter.ctx]
         mov esi, dword [r8 + t.TargetRegDesc.reg_id]
         mov rdx, rsp
-        call rcli.rsp_write_reg
+        call rcli.write_reg
         test rax, rax
         js .io_err
         xor eax, eax
@@ -1059,7 +1059,7 @@ if_arch x86_64
         mov r8, rdx                     // out_buf
         mov rdx, rcx                    // len
         mov rcx, r8                     // out_buf
-        call rcli.rsp_read_mem
+        call rcli.read_mem
         test rax, rax
         js .fault
         xor edx, edx
@@ -1110,7 +1110,7 @@ if_arch x86_64
         mov rsi, r13
         mov rdx, r14
         mov rcx, rbx
-        call rcli.rsp_write_mem
+        call rcli.write_mem
         test rax, rax
         js .fault
         mov rax, rbx
@@ -1172,7 +1172,7 @@ if_arch x86_64
     .sz_ok:
         lea rdi, [rbx + RspAdapter.ctx]
         mov rdx, r13
-        call rcli.rsp_insert_bp
+        call rcli.insert_bp
         cmp rax, rt.RSP_ERR_UNSUPPORTED
         je .unsup
         test rax, rax
@@ -1253,7 +1253,7 @@ if_arch x86_64
         lea rdi, [rbx + RspAdapter.ctx]
         mov rdx, qword [r12 + t.RemoteBpEntry.addr]
         mov rcx, qword [r12 + t.RemoteBpEntry.len]
-        call rcli.rsp_remove_bp
+        call rcli.remove_bp
         mov dword [r12 + t.RemoteBpEntry.id], 0
         mov dword [r12 + t.RemoteBpEntry.kind], 0
         test rax, rax
@@ -1316,7 +1316,7 @@ if_arch x86_64
         lea rdi, [rbx + RspAdapter.ctx]
         mov rdx, r13
         mov rcx, r14
-        call rcli.rsp_insert_bp
+        call rcli.insert_bp
         cmp rax, rt.RSP_ERR_UNSUPPORTED
         je .unsup
         test rax, rax
@@ -1375,7 +1375,7 @@ if_arch x86_64
         mov dword [r12], eax
     .no_cur:
         lea rdi, [rbx + RspAdapter.ctx]
-        call rcli.rsp_list_threads
+        call rcli.list_threads
         test rax, rax
         js .io_err
         pop r12
@@ -1404,13 +1404,13 @@ if_arch x86_64
         lea rdi, [rbx + RspAdapter.ctx]
         mov esi, 'g'
         mov rdx, r12
-        call rcli.rsp_set_thread
+        call rcli.set_thread
         test rax, rax
         js .io_err
         lea rdi, [rbx + RspAdapter.ctx]
         mov esi, 'c'
         mov rdx, r12
-        call rcli.rsp_set_thread
+        call rcli.set_thread
         mov dword [rbx + RspAdapter.ctx + rt.RspCtx.cur_tid], r12d
         xor eax, eax
         pop r12
@@ -1434,7 +1434,7 @@ if_arch x86_64
         cmp dword [rbx + RspAdapter.connected], 0
         je .no_tgt
         lea rdi, [rbx + RspAdapter.ctx]
-        call rcli.rsp_detach
+        call rcli.detach
         lea rdi, [rbx + RspAdapter.tr]
         call rtr.close_fn
         mov dword [rbx + RspAdapter.connected], 0
@@ -1454,7 +1454,7 @@ if_arch x86_64
         cmp dword [rbx + RspAdapter.connected], 0
         je .no_tgt
         lea rdi, [rbx + RspAdapter.ctx]
-        call rcli.rsp_kill
+        call rcli.kill
         lea rdi, [rbx + RspAdapter.tr]
         call rtr.close_fn
         mov dword [rbx + RspAdapter.connected], 0
@@ -1560,7 +1560,7 @@ if_arch x86_64
         cmp dword [rbx + RspAdapter.connected], 0
         je .ns_notgt
         lea rdi, [rbx + RspAdapter.ctx]
-        call rcli.rsp_set_nonstop
+        call rcli.set_nonstop
         cmp rax, rt.RSP_ERR_UNSUPPORTED
         je .ns_unsup
         test rax, rax
@@ -1592,7 +1592,7 @@ if_arch x86_64
         mov dword [rbx + RspAdapter.regs_cache_valid], 0
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.stop_reply]
-        call rcli.rsp_reverse_step
+        call rcli.reverse_step
         cmp rax, rt.RSP_ERR_UNSUPPORTED
         je .rs_unsup
         test rax, rax
@@ -1633,7 +1633,7 @@ if_arch x86_64
         mov dword [rbx + RspAdapter.regs_cache_valid], 0
         lea rdi, [rbx + RspAdapter.ctx]
         lea rsi, [rbx + RspAdapter.stop_reply]
-        call rcli.rsp_reverse_continue
+        call rcli.reverse_continue
         cmp rax, rt.RSP_ERR_UNSUPPORTED
         je .rc_unsup
         test rax, rax

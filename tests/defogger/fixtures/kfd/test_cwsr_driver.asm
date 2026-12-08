@@ -63,14 +63,14 @@ _start:
     // 1a. NULL header -> BAD_ARG
     xor edi, edi
     mov esi, 4096
-    call cwsr.cwsr_validate_header
+    call cwsr.validate_header
     cmp eax, kabi.CWSR_ERR_BAD_ARG
     jne .fail_1
 
     // 1b. Area too small -> BAD_HEADER
     lea rdi, [g_hdr]
     mov esi, 39
-    call cwsr.cwsr_validate_header
+    call cwsr.validate_header
     cmp eax, kabi.CWSR_ERR_BAD_HEADER
     jne .fail_1
 
@@ -80,7 +80,7 @@ _start:
     call mem.zero
     lea rdi, [g_hdr]
     mov esi, 4096
-    call cwsr.cwsr_validate_header
+    call cwsr.validate_header
     test eax, eax
     jnz .fail_1
 
@@ -89,7 +89,7 @@ _start:
     mov dword [g_hdr + kabi.KfdCwsrHeader.control_stack_size], 6
     lea rdi, [g_hdr]
     mov esi, 4096
-    call cwsr.cwsr_validate_header
+    call cwsr.validate_header
     cmp eax, kabi.CWSR_ERR_BAD_HEADER
     jne .fail_1
 
@@ -100,7 +100,7 @@ _start:
     mov dword [g_hdr + kabi.KfdCwsrHeader.wave_state_size], 1024
     lea rdi, [g_hdr]
     mov esi, 4096
-    call cwsr.cwsr_validate_header
+    call cwsr.validate_header
     cmp eax, kabi.CWSR_ERR_BAD_HEADER
     jne .fail_1
 
@@ -112,7 +112,7 @@ _start:
     mov dword [g_hdr + kabi.KfdCwsrHeader.wave_state_size], 6400
     lea rdi, [g_hdr]
     mov esi, 0x4000
-    call cwsr.cwsr_validate_header
+    call cwsr.validate_header
     test eax, eax
     jnz .fail_1
 
@@ -140,7 +140,7 @@ _start:
     lea rcx, [g_waves]
     mov r8d, 8
     lea r9, [g_wcnt]
-    call cwsr.cwsr_parse_control_stack
+    call cwsr.parse_control_stack
     test eax, eax
     jnz .fail_2
 
@@ -211,7 +211,7 @@ _start:
     lea rcx, [g_waves]
     mov r8d, 8
     lea r9, [g_wcnt]
-    call cwsr.cwsr_parse_control_stack
+    call cwsr.parse_control_stack
     test eax, eax
     jnz .fail_3
     cmp dword [g_wcnt], 1
@@ -230,7 +230,7 @@ _start:
     lea rcx, [g_waves]
     xor r8d, r8d
     lea r9, [g_wcnt]
-    call cwsr.cwsr_parse_control_stack
+    call cwsr.parse_control_stack
     cmp eax, kabi.CWSR_ERR_OVERFLOW
     jne .fail_3
 
@@ -242,7 +242,7 @@ _start:
     lea rcx, [g_waves]
     mov r8d, 8
     lea r9, [g_wcnt]
-    call cwsr.cwsr_parse_control_stack
+    call cwsr.parse_control_stack
     cmp eax, kabi.CWSR_ERR_CORRUPT_STACK
     jne .fail_3
 
@@ -273,7 +273,7 @@ _start:
     lea rdi, [g_waves]
     lea rsi, [g_hw]
     lea rdx, [g_sgpr]
-    call cwsr.cwsr_decode_hwregs
+    call cwsr.decode_hwregs
     test eax, eax
     jnz .fail_4
 

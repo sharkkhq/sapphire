@@ -106,10 +106,10 @@ _start:
 
     // 1. Initialize KfdSession with mock vtable and synthetic active state
     lea rdi, [g_sess]
-    call kfd.kfd_session_init
+    call kfd.session_init
     lea rdi, [g_sess]
     lea rsi, [rel mock_ops_vtable]
-    call kfd.kfd_set_ops
+    call kfd.set_ops
 
     mov dword [g_sess + kfd.KfdSession.kfd_fd], 77
     mov dword [g_sess + kfd.KfdSession.pipe_r], 78
@@ -127,21 +127,21 @@ _start:
     lea rdi, [g_sess]
     lea rsi, [g_altstack]
     mov edx, ksig.KFD_ALTSTACK_SIZE
-    call ksig.kfd_sig_install
+    call ksig.install
     test rax, rax
     js .fail_1
 
     mov edi, 1
-    call ksig.kfd_sig_set_test_mode
+    call ksig.set_test_mode
 
     // 3. Deliver real SIGTERM to self (runs kfd_sig_handler on altstack, returns via rt_sigreturn)
     mov edi, ksig.KFD_SIGTERM
-    call ksig.kfd_sig_raise_self
+    call ksig.raise_self
     test rax, rax
     js .fail_2
 
     // 4. Verify signal was handled and exact 6-step cleanup sequence was recorded
-    call ksig.kfd_sig_get_last_signum
+    call ksig.get_last_signum
     cmp eax, ksig.KFD_SIGTERM
     jne .fail_3
 
@@ -208,10 +208,10 @@ _start:
 
     // 6. Deliver second signal (SIGINT) when already detached -> must be a clean no-op
     mov edi, ksig.KFD_SIGINT
-    call ksig.kfd_sig_raise_self
+    call ksig.raise_self
     test rax, rax
     js .fail_10
-    call ksig.kfd_sig_get_last_signum
+    call ksig.get_last_signum
     cmp eax, ksig.KFD_SIGINT
     jne .fail_10
     cmp dword [g_log_cnt], 6

@@ -1538,13 +1538,13 @@ _start:
     mov r8d, 262144
     call gst.gpu_state_init
     lea rdi, [rel g_gpu_hooks]
-    call dtr.drm_init_amdgpu_hooks
+    call dtr.init_amdgpu_hooks
     lea rax, [rel g_gpu_hooks]
     mov [rel g_gpu_sess + gst.GpuCapSession.hooks], rax
     pop rdx
     lea rdi, [rel g_gpu_sess]
     lea rsi, [rel g_tr_buf]
-    call dtr.drm_trace_replay_transcript
+    call dtr.replay_transcript
     // Walk GFX draws into g_gfx_table
     lea rax, [rel g_gpu_sess]
     mov [rel g_walk_opts + gxs.GfxWalkOpts.session], rax

@@ -39,77 +39,77 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
-    contract kfd_vtable_ioctl
+    contract vtable_ioctl
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 80
         stack_net 0
     end
-    contract kfd_vtable_close
+    contract vtable_close
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 80
         stack_net 0
     end
-    contract kfd_openat
+    contract openat
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, r10, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_close
+    contract close
         inputs    rdi
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_ioctl
+    contract ioctl
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_pipe2
+    contract pipe2
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_poll
+    contract poll
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_read
+    contract read
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_clock_monotonic_ns
+    contract clock_monotonic_ns
         inputs    none
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r11, flags
         stack_max 32
         stack_net 0
     end
-    contract kfd_uname
+    contract uname
         inputs    rdi
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
         stack_net 0
     end
-    contract kfd_is_tty
+    contract is_tty
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r11, flags
@@ -127,7 +127,7 @@ end
 region text, align=16
 if_arch x86_64
     // kfd_vtable_ioctl(ops=rdi, fd=esi, req=rdx, arg=rcx) -> rax = result or -errno
-    kfd_vtable_ioctl:
+    vtable_ioctl:
         mov rax, rdi
         mov edi, esi
         mov rsi, rdx
@@ -140,7 +140,7 @@ if_arch x86_64
         jmp linux.ioctl
 
     // kfd_vtable_close(ops=rdi, fd=esi) -> rax = 0 or -errno
-    kfd_vtable_close:
+    vtable_close:
         mov rax, rdi
         mov edi, esi
         test rax, rax
@@ -150,32 +150,32 @@ if_arch x86_64
     .direct:
         jmp linux.close
 
-    kfd_openat:
+    openat:
         jmp linux.openat
 
-    kfd_close:
+    close:
         jmp linux.close
 
-    kfd_ioctl:
+    ioctl:
         jmp linux.ioctl
 
     // (lfs.pipe2 lives in linux_fs.text, which standalone KFD test fixtures do not emit)
-    kfd_pipe2:
+    pipe2:
         mov eax, sys.SYS_PIPE2
         syscall
         ret
 
     // (linux.poll lives in linux.ipc, which standalone KFD test fixtures do not emit)
-    kfd_poll:
+    poll:
         mov eax, sys.SYS_POLL
         syscall
         ret
 
-    kfd_read:
+    read:
         jmp linux.read
 
     // (linux.clock_gettime lives in linux.ipc, which standalone KFD test fixtures do not emit)
-    kfd_clock_monotonic_ns:
+    clock_monotonic_ns:
         sub rsp, 24
         mov edi, sys.CLOCK_MONOTONIC
         mov rsi, rsp
@@ -193,13 +193,13 @@ if_arch x86_64
         add rsp, 24
         ret
 
-    kfd_uname:
+    uname:
         mov eax, SYS_UNAME
         syscall
         ret
 
     // kfd_is_tty(fd=rdi) -> rax = 1 if tty, 0 otherwise
-    kfd_is_tty:
+    is_tty:
         sub rsp, 64
         mov esi, TCGETS
         mov rdx, rsp

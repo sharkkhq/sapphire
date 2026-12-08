@@ -66,126 +66,126 @@ if_arch x86_64
         stack_max 128
         stack_net 0
     end
-    contract kdp_hello
+    contract hello
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_target_desc
+    contract target_desc
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 224
         stack_net 0
     end
-    contract kdp_read_regs
+    contract read_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract kdp_write_regs
+    contract write_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 544
         stack_net 0
     end
-    contract kdp_read_mem
+    contract read_mem
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 272
         stack_net 0
     end
-    contract kdp_write_mem
+    contract write_mem
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 544
         stack_net 0
     end
-    contract kdp_core_info
+    contract core_info
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_select_core
+    contract select_core
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_bp_set
+    contract bp_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract kdp_bp_clear
+    contract bp_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_bp_set_cond
+    contract bp_set_cond
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 544
         stack_net 0
     end
-    contract kdp_wp_set
+    contract wp_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract kdp_wp_clear
+    contract wp_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_step
+    contract step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_step_flags
+    contract step_flags
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_continue
+    contract cont
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_halt
+    contract halt
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 240
         stack_net 0
     end
-    contract kdp_detach
+    contract detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -356,7 +356,7 @@ if_arch x86_64
         ret
 
     // kdp_hello(cli=rdi) -> rax (0 or <0)
-    kdp_hello:
+    hello:
         push rbx
         sub rsp, 32
         mov rbx, rdi
@@ -416,7 +416,7 @@ if_arch x86_64
         ret
 
     // kdp_target_desc(cli=rdi) -> rax (0 or <0)
-    kdp_target_desc:
+    target_desc:
         push rbx
         mov rbx, rdi
         mov esi, proto.KDP_MSG_TARGET_DESC
@@ -456,7 +456,7 @@ if_arch x86_64
         ret
 
     // kdp_read_regs(cli=rdi, bank=esi, out_buf=rdx, out_cap=ecx) -> rax (bytes or <0)
-    kdp_read_regs:
+    read_regs:
         push rbx
         push r12
         push r13
@@ -508,7 +508,7 @@ if_arch x86_64
         ret
 
     // kdp_read_mem(cli=rdi, addr=rsi, out_buf=rdx, len=ecx, out_fault=r8) -> rax (read_len or <0)
-    kdp_read_mem:
+    read_mem:
         push rbx
         push r12
         push r13
@@ -570,7 +570,7 @@ if_arch x86_64
         ret
 
     // kdp_write_mem(cli=rdi, addr=rsi, in_buf=rdx, len=ecx, out_fault=r8) -> rax (written or <0)
-    kdp_write_mem:
+    write_mem:
         push rbx
         push r12
         push r13
@@ -631,7 +631,7 @@ if_arch x86_64
         ret
 
     // kdp_bp_set(cli=rdi, kind=esi, size=edx, addr=rcx, explicit_req_id=r8) -> rax (bp_id or <0)
-    kdp_bp_set:
+    bp_set:
         push rbx
         sub rsp, 32
         mov rbx, rdi
@@ -660,7 +660,7 @@ if_arch x86_64
         ret
 
     // kdp_bp_clear(cli=rdi, bp_id=esi) -> rax (0 or <0)
-    kdp_bp_clear:
+    bp_clear:
         push rbx
         sub rsp, 24
         mov rbx, rdi
@@ -683,7 +683,7 @@ if_arch x86_64
         ret
 
     // kdp_wp_set(cli=rdi, access=esi, size=edx, addr=rcx) -> rax (wp_id or <0)
-    kdp_wp_set:
+    wp_set:
         push rbx
         sub rsp, 32
         mov rbx, rdi
@@ -712,7 +712,7 @@ if_arch x86_64
         ret
 
     // kdp_wp_clear(cli=rdi, wp_id=esi) -> rax (0 or <0)
-    kdp_wp_clear:
+    wp_clear:
         push rbx
         sub rsp, 24
         mov rbx, rdi
@@ -735,7 +735,7 @@ if_arch x86_64
         ret
 
     // kdp_step(cli=rdi, count=esi) -> rax (0 or <0)
-    kdp_step:
+    step:
         push rbx
         sub rsp, 24
         mov rbx, rdi
@@ -758,7 +758,7 @@ if_arch x86_64
         ret
 
     // kdp_continue(cli=rdi) -> rax (0 or <0)
-    kdp_continue:
+    cont:
         push rbx
         sub rsp, 24
         mov rbx, rdi
@@ -781,7 +781,7 @@ if_arch x86_64
         ret
 
     // kdp_detach(cli=rdi) -> rax (0 or <0)
-    kdp_detach:
+    detach:
         push rbx
         sub rsp, 16
         mov rbx, rdi
@@ -802,7 +802,7 @@ if_arch x86_64
 
     // kdp_write_regs(cli=rdi, bank=esi, pairs=rdx, count=ecx) -> rax (written or <0)
     // Max 16 pairs (256 bytes + 16 header = 272 bytes)
-    kdp_write_regs:
+    write_regs:
         push rbx
         sub rsp, 304
         mov rbx, rdi
@@ -851,7 +851,7 @@ if_arch x86_64
         ret
 
     // kdp_core_info(cli=rdi, out_info=rsi) -> rax (0 or <0)
-    kdp_core_info:
+    core_info:
         push rbx
         push r12
         mov rbx, rdi
@@ -886,7 +886,7 @@ if_arch x86_64
         ret
 
     // kdp_select_core(cli=rdi, core_id=esi) -> rax (0 or <0)
-    kdp_select_core:
+    select_core:
         push rbx
         sub rsp, 24
         mov rbx, rdi
@@ -909,7 +909,7 @@ if_arch x86_64
         ret
 
     // kdp_bp_set_cond(cli=rdi, bp_id=esi, ksp_ptr=rdx, ksp_len=ecx) -> rax (0 or <0)
-    kdp_bp_set_cond:
+    bp_set_cond:
         push rbx
         sub rsp, 304
         mov rbx, rdi
@@ -951,7 +951,7 @@ if_arch x86_64
         ret
 
     // kdp_step_flags(cli=rdi, count=esi, flags=edx) -> rax (0 or <0)
-    kdp_step_flags:
+    step_flags:
         push rbx
         sub rsp, 24
         mov rbx, rdi
@@ -974,7 +974,7 @@ if_arch x86_64
         ret
 
     // kdp_halt(cli=rdi) -> rax (0 or <0)
-    kdp_halt:
+    halt:
         push rbx
         sub rsp, 16
         mov rbx, rdi

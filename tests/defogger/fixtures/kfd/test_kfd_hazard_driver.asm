@@ -82,7 +82,7 @@ _start:
     // 1. Test kfd_parse_uname_release
     lea rdi, [rel s_rel_7215]
     lea rsi, [rsp]
-    call haz.kfd_parse_uname_release
+    call haz.parse_uname_release
     cmp eax, 1
     jne .fail1
     cmp dword [rsp + haz.KfdKernelVer.major], 7
@@ -94,7 +94,7 @@ _start:
 
     lea rdi, [rel s_rel_73]
     lea rsi, [rsp]
-    call haz.kfd_parse_uname_release
+    call haz.parse_uname_release
     cmp eax, 1
     jne .fail1
     cmp dword [rsp + haz.KfdKernelVer.major], 7
@@ -106,16 +106,16 @@ _start:
 
     lea rdi, [rel s_rel_bad]
     lea rsi, [rsp]
-    call haz.kfd_parse_uname_release
+    call haz.parse_uname_release
     test eax, eax
     jnz .fail1
 
     // 2. Initialize mock KfdSession with both gfx1032 (57311/100301) and gfx1036 (6471/100306)
     lea rdi, [g_sess]
-    call kfd.kfd_session_init
+    call kfd.session_init
     lea rdi, [g_sess]
     lea rsi, [rel mock_ops_vtable]
-    call kfd.kfd_set_ops
+    call kfd.set_ops
 
     mov dword [g_sess + kfd.KfdSession.attached], 1
     mov dword [g_sess + kfd.KfdSession.kfd_fd], 99
@@ -141,7 +141,7 @@ _start:
     // Set mocked kernel release = 7.2.15-4-omarchy
     lea rdi, [g_sess]
     lea rsi, [rel s_rel_7215]
-    call kfd.kfd_set_kernel_ver
+    call kfd.set_kernel_ver
     cmp eax, 1
     jne .fail2
 
@@ -149,7 +149,7 @@ _start:
     lea rdi, [g_sess]
     mov esi, kfd.KFD_ALL_QUEUES
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, -sys.EPERM
     jne .fail3
     cmp dword [g_susp_calls], 0
@@ -161,7 +161,7 @@ _start:
     lea rdi, [g_sess]
     xor esi, esi
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, -sys.EPERM
     jne .fail4
     cmp dword [g_susp_calls], 0
@@ -171,7 +171,7 @@ _start:
     lea rdi, [g_sess]
     mov esi, 1
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, 1
     jne .fail5
     cmp dword [g_susp_calls], 1
@@ -184,7 +184,7 @@ _start:
     mov ecx, s_cmd_susp_end - s_cmd_susp
     xor r8d, r8d
     mov r9d, 1
-    call kcmd.kfd_cmd_dispatch
+    call kcmd.cmd_dispatch
     cmp dword [g_susp_calls], 1
     jne .fail6
 
@@ -194,7 +194,7 @@ _start:
     mov ecx, s_cmd_unsafe_end - s_cmd_unsafe
     xor r8d, r8d
     mov r9d, 1
-    call kcmd.kfd_cmd_dispatch
+    call kcmd.cmd_dispatch
     cmp dword [g_susp_calls], 1
     jne .fail6
 
@@ -203,7 +203,7 @@ _start:
     lea rdi, [g_sess]
     xor esi, esi
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, 1
     jne .fail7
     cmp dword [g_susp_calls], 2
@@ -214,11 +214,11 @@ _start:
     // 8. On Linux 7.3.0 (outside 7.2.x), gfx1032 suspend MUST succeed
     lea rdi, [g_sess]
     lea rsi, [rel s_rel_73]
-    call kfd.kfd_set_kernel_ver
+    call kfd.set_kernel_ver
     lea rdi, [g_sess]
     xor esi, esi
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, 1
     jne .fail8
     cmp dword [g_susp_calls], 3
@@ -226,21 +226,21 @@ _start:
 
     // 9. Test SIGKILL hazard detection: 7.2.15 attached -> hazard; 7.3 -> none; detached -> none
     lea rdi, [g_sess]
-    call kfd.kfd_check_kill_hazard
+    call kfd.check_kill_hazard
     test rax, rax
     jnz .fail9
 
     lea rdi, [g_sess]
     lea rsi, [rel s_rel_7215]
-    call kfd.kfd_set_kernel_ver
+    call kfd.set_kernel_ver
     lea rdi, [g_sess]
-    call kfd.kfd_check_kill_hazard
+    call kfd.check_kill_hazard
     test rax, rax
     jz .fail9
 
     mov dword [g_sess + kfd.KfdSession.attached], 0
     lea rdi, [g_sess]
-    call kfd.kfd_check_kill_hazard
+    call kfd.check_kill_hazard
     test rax, rax
     jnz .fail9
 
@@ -253,7 +253,7 @@ _start:
     lea rdi, [g_sess]
     xor esi, esi                    // qid=0 on gfx1032
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, -sys.EPERM
     jne .fail10
     cmp dword [g_susp_calls], 3
@@ -262,17 +262,17 @@ _start:
     // 11. Complete observation, missing one node (only 57311 observed, 6471 missing) -> MUST REFUSE (-EPERM)
     lea rdi, [g_sess]
     mov esi, 12345
-    call kfd.kfd_begin_vm_observation
+    call kfd.begin_vm_observation
     lea rdi, [g_sess]
     mov esi, 57311
     xor edx, edx                    // ret == 0
-    call kfd.kfd_record_acquire_vm
+    call kfd.record_acquire_vm
     cmp eax, 1
     jne .fail11
     lea rdi, [g_sess]
     xor esi, esi
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, -sys.EPERM
     jne .fail11
     cmp dword [g_susp_calls], 3
@@ -282,7 +282,7 @@ _start:
     lea rdi, [g_sess]
     mov esi, 6471
     mov rdx, -sys.EINVAL
-    call kfd.kfd_record_acquire_vm
+    call kfd.record_acquire_vm
     test eax, eax
     jnz .fail12
     cmp dword [g_sess + kfd.KfdSession.kfd_acq_fail_cnt], 1
@@ -290,7 +290,7 @@ _start:
     lea rdi, [g_sess]
     xor esi, esi
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, -sys.EPERM
     jne .fail12
     cmp dword [g_susp_calls], 3
@@ -300,13 +300,13 @@ _start:
     lea rdi, [g_sess]
     mov esi, 6471
     xor edx, edx                    // ret == 0
-    call kfd.kfd_record_acquire_vm
+    call kfd.record_acquire_vm
     cmp eax, 1
     jne .fail13
     lea rdi, [g_sess]
     xor esi, esi                    // qid=0 on gfx1032
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, 1
     jne .fail13
     cmp dword [g_susp_calls], 4
@@ -323,11 +323,11 @@ _start:
     lea rcx, [rsp]
     mov r8d, 2
     xor r9d, r9d
-    call kfd.kfd_sync_vm_evidence
+    call kfd.sync_vm_evidence
     lea rdi, [g_sess]
     mov esi, kfd.KFD_ALL_QUEUES
     xor edx, edx
-    call kfd.kfd_suspend_queues
+    call kfd.suspend_queues
     cmp rax, 2
     jne .fail13
     cmp dword [g_susp_calls], 5

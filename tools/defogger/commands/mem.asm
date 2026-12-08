@@ -74,7 +74,7 @@ cmd_regs:
 
     // GPU wave selected?
     lea rdi, [st.g_gpu_ent]
-    call gent.gpu_entity_get_selected_wave
+    call gent.get_selected_wave
     test rax, rax
     jz .regs_cpu
     mov rbx, rax                    // GpuWaveEntity*
@@ -122,13 +122,13 @@ cmd_regs:
     mov rsi, rbx
     mov edx, r14d
     mov ecx, r15d
-    call wi.wave_print_regs
+    call wi.print_regs
     jmp .ok
 
 .regs_cpu:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_describe
+    call disp.describe
     test rax, rax
     js .notgt
 
@@ -152,7 +152,7 @@ cmd_regs:
     mov rdi, rsp
     mov rsi, r14
     mov rdx, r15
-    call disp.tgt_find_reg_by_name
+    call disp.find_reg_by_name
     test rax, rax
     js .bad_reg
     mov rbx, rax
@@ -164,7 +164,7 @@ cmd_regs:
     lea rdi, [st.g_target]
     mov rsi, rbx
     lea rdx, [rsp + 64]
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .s_unavail
     mov rdi, qword [rsp + 64]
@@ -211,7 +211,7 @@ cmd_regs:
     lea rdi, [st.g_target]
     mov rsi, r15
     lea rdx, [rsp + 64]
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .r_unav
     mov rdi, qword [rsp + 64]
@@ -290,7 +290,7 @@ cmd_x:
     lea rdi, [st.g_wave_ctx]
     mov rsi, qword [rsp + 16]
     lea rdx, [st.g_mem_buf]
-    call wi.wave_read_mem
+    call wi.read_mem
     test rax, rax
     jle .x_gpu_unavail
     xor edx, edx
@@ -306,7 +306,7 @@ cmd_x:
     lea rdi, [st.g_target]
     mov rsi, qword [rsp + 16]
     lea rdx, [st.g_mem_buf]
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     jle .mem_err
 .x_rd_ok:
@@ -410,7 +410,7 @@ cmd_disas:
 
     // GPU wave selected?
     lea rdi, [st.g_gpu_ent]
-    call gent.gpu_entity_get_selected_wave
+    call gent.get_selected_wave
     test rax, rax
     jz .disas_cpu
     mov rbx, rax                    // GpuWaveEntity*
@@ -449,13 +449,13 @@ cmd_disas:
     mov rsi, rbx
     mov rdx, r14
     mov ecx, r15d
-    call wi.wave_print_disas
+    call wi.print_disas
     jmp .ok
 
 .disas_cpu:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_describe
+    call disp.describe
     test rax, rax
     js .notgt
 
@@ -491,7 +491,7 @@ cmd_disas:
 .use_pc:
     lea rdi, [st.g_target]
     lea rsi, [rsp + 80]
-    call disp.tgt_read_pc
+    call disp.read_pc
     test rax, rax
     js .notgt
     cmp dword [rsp + ct.TargetDesc.backend], ct.TBACKEND_RSP
@@ -514,7 +514,7 @@ cmd_disas:
     mov rsi, r14
     lea rdx, [rsp + 64]
     mov ecx, 16
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     jle .ok
     mov edi, dword [rsp + ct.TargetDesc.arch]
@@ -590,7 +590,7 @@ cmd_where:
     sub rsp, 112                    // [rsp+0..63]=TargetDesc, [rsp+64..79]=bytes, [rsp+80]=pc
     // GPU wave selected?
     lea rdi, [st.g_gpu_ent]
-    call gent.gpu_entity_get_selected_wave
+    call gent.get_selected_wave
     test rax, rax
     jz .where_cpu
     mov rbx, rax
@@ -598,18 +598,18 @@ cmd_where:
     mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], eax
     lea rdi, [st.g_wave_ctx]
     mov rsi, rbx
-    call wi.wave_print_where
+    call wi.print_where
     jmp .ok
 
 .where_cpu:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_describe
+    call disp.describe
     test rax, rax
     js .notgt
     lea rdi, [st.g_target]
     lea rsi, [rsp + 80]
-    call disp.tgt_read_pc
+    call disp.read_pc
     test rax, rax
     js .notgt
     mov r12, qword [rsp + 80]
@@ -713,7 +713,7 @@ cmd_where:
     mov rsi, r12
     lea rdx, [rsp + 64]
     mov ecx, 16
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     jle .ok
     mov rbx, rax

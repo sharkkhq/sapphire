@@ -41,14 +41,14 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract kdbr_lookup_cmd
+    contract lookup
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, flags
         stack_max 32
         stack_net 0
     end
-    contract kdbr_fill_cmd_descs
+    contract fill_descs
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, r8, r9, flags
@@ -190,7 +190,7 @@ if_arch x86_64
         ret
 
     // kdbr_lookup_cmd(rdi=name_ptr, rsi=name_len) -> rax=KDBR_CMD_* (or 0 if not found)
-    kdbr_lookup_cmd:
+    lookup:
         push rbx
         push r12
         push r13
@@ -237,7 +237,7 @@ if_arch x86_64
 
     // kdbr_fill_cmd_descs(out_descs=rdi, handlers_u64_arr=rsi) -> rax = KDBR_REG_COUNT
     // Populates KDBR_REG_COUNT 56-byte core/cmd_table.CmdDesc entries for cmd_reg_add.
-    kdbr_fill_cmd_descs:
+    fill_descs:
         lea r8, [rel kdbr_reg_meta]
         xor ecx, ecx
     .kf_lp:

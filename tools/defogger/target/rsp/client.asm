@@ -13,7 +13,7 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract rsp_init
+    contract init
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rsi, rdi, r8, flags
@@ -48,210 +48,210 @@ if_arch x86_64
         stack_max 320
         stack_net 0
     end
-    contract rsp_set_rx_pkt
+    contract set_rx_pkt
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract rsp_set_tx
+    contract set_tx
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract rsp_set_console_cb
+    contract set_console_cb
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  flags
         stack_max 0
         stack_net 0
     end
-    contract rsp_parse_stop
+    contract parse_stop
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 192
         stack_net 0
     end
-    contract rsp_recv_stop
+    contract recv_stop
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1280
         stack_net 0
     end
-    contract rsp_query_halt
+    contract query_halt
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1344
         stack_net 0
     end
-    contract rsp_handshake
+    contract handshake
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1408
         stack_net 0
     end
-    contract rsp_read_all_regs
+    contract read_all_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract rsp_write_all_regs
+    contract write_all_regs
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract rsp_read_reg
+    contract read_reg
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 288
         stack_net 0
     end
-    contract rsp_read_regs_bulk
+    contract read_regs_bulk
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 448
         stack_net 0
     end
-    contract rsp_write_reg
+    contract write_reg
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 288
         stack_net 0
     end
-    contract rsp_read_mem
+    contract read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 320
         stack_net 0
     end
-    contract rsp_write_mem
+    contract write_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 320
         stack_net 0
     end
-    contract rsp_write_mem_bin
+    contract write_mem_bin
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 320
         stack_net 0
     end
-    contract rsp_continue
+    contract cont
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1344
         stack_net 0
     end
-    contract rsp_step
+    contract step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1344
         stack_net 0
     end
-    contract rsp_vcont
+    contract vcont
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1408
         stack_net 0
     end
-    contract rsp_insert_bp
+    contract insert_bp
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 320
         stack_net 0
     end
-    contract rsp_remove_bp
+    contract remove_bp
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 320
         stack_net 0
     end
-    contract rsp_set_thread
+    contract set_thread
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 288
         stack_net 0
     end
-    contract rsp_list_threads
+    contract list_threads
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 288
         stack_net 0
     end
-    contract rsp_rcmd
+    contract rcmd
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 320
         stack_net 0
     end
-    contract rsp_detach
+    contract detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 256
         stack_net 0
     end
-    contract rsp_kill
+    contract kill
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 160
         stack_net 0
     end
-    contract rsp_interrupt
+    contract interrupt
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1344
         stack_net 0
     end
-    contract rsp_set_nonstop
+    contract set_nonstop
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 288
         stack_net 0
     end
-    contract rsp_ack_vstopped
+    contract ack_vstopped
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 224
         stack_net 0
     end
-    contract rsp_reverse_step
+    contract reverse_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1344
         stack_net 0
     end
-    contract rsp_reverse_continue
+    contract reverse_continue
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -314,7 +314,7 @@ end
 region text
 if_arch x86_64
     // rsp_init(ctx=rdi, transport=rsi, userdata=rdx)
-    rsp_init:
+    init:
         push rbx
         push r12
         push r13
@@ -335,7 +335,7 @@ if_arch x86_64
         ret
 
     // rsp_set_rx_pkt(ctx=rdi, rx_buf=rsi, rx_cap=rdx, pkt_buf=rcx, pkt_cap=r8)
-    rsp_set_rx_pkt:
+    set_rx_pkt:
         mov qword [rdi + t.RspCtx.rx_buf], rsi
         mov dword [rdi + t.RspCtx.rx_cap], edx
         mov dword [rdi + t.RspCtx.rx_pos], 0
@@ -345,13 +345,13 @@ if_arch x86_64
         ret
 
     // rsp_set_tx(ctx=rdi, tx_buf=rsi, tx_cap=rdx)
-    rsp_set_tx:
+    set_tx:
         mov qword [rdi + t.RspCtx.tx_buf], rsi
         mov dword [rdi + t.RspCtx.tx_cap], edx
         ret
 
     // rsp_set_console_cb(ctx=rdi, cb=rsi, userdata=rdx)
-    rsp_set_console_cb:
+    set_console_cb:
         mov qword [rdi + t.RspCtx.on_console], rsi
         mov qword [rdi + t.RspCtx.console_ud], rdx
         ret
@@ -477,7 +477,7 @@ if_arch x86_64
         ret
 
     // rsp_parse_stop(pkt_ptr=rdi, pkt_len=rsi, out=rdx) -> rax = 0 or RSP_ERR_PROTO/PEER/UNSUPPORTED
-    rsp_parse_stop:
+    parse_stop:
         push rbx
         push r12
         push r13
@@ -733,7 +733,7 @@ if_arch x86_64
     // rsp_recv_stop(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
     // Handles interleaved 'O<hex>' console output packets and async '%Stop:...' notifications
     // in QNonStop mode (acknowledging with vStopped).
-    rsp_recv_stop:
+    recv_stop:
         push rbx
         push r12
         push r13
@@ -748,11 +748,11 @@ if_arch x86_64
         lea rdi, [r12 + t.RspCtx.notif_buf]
         mov esi, dword [r12 + t.RspCtx.pending_stop_len]
         mov rdx, r13
-        call rsp_parse_stop
+        call parse_stop
         test rax, rax
         jl .fail
         mov rdi, r12
-        call rsp_ack_vstopped
+        call ack_vstopped
         jmp .upd_state
 
     .lp:
@@ -783,11 +783,11 @@ if_arch x86_64
         lea rdi, [rcx + 5]
         lea rsi, [rbx - 5]
         mov rdx, r13
-        call rsp_parse_stop
+        call parse_stop
         test rax, rax
         jl .fail
         mov rdi, r12
-        call rsp_ack_vstopped
+        call ack_vstopped
         jmp .upd_state
 
     .chk_console:
@@ -843,7 +843,7 @@ if_arch x86_64
         mov rdi, qword [r12 + t.RspCtx.pkt_buf]
         mov rsi, rbx
         mov rdx, r13
-        call rsp_parse_stop
+        call parse_stop
         test rax, rax
         jl .fail
     .upd_state:
@@ -876,7 +876,7 @@ if_arch x86_64
         ret
 
     // rsp_query_halt(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
-    rsp_query_halt:
+    query_halt:
         push rbx
         push r12
         sub rsp, 16
@@ -892,7 +892,7 @@ if_arch x86_64
         jl .done
         mov rdi, r12
         mov rsi, rbx
-        call rsp_recv_stop
+        call recv_stop
     .done:
         add rsp, 16
         pop r12
@@ -901,7 +901,7 @@ if_arch x86_64
 
     // rsp_handshake(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
     // Negotiates qSupported, QStartNoAckMode, vCont?, and queries initial '?' (if stop_out != 0).
-    rsp_handshake:
+    handshake:
         push rbx
         push r12
         push r13
@@ -1166,7 +1166,7 @@ if_arch x86_64
         jz .ok
         mov rdi, r12
         mov rsi, r13
-        call rsp_query_halt
+        call query_halt
         jmp .done
     .ok:
         xor eax, eax
@@ -1182,7 +1182,7 @@ if_arch x86_64
 
     // rsp_read_all_regs(ctx=rdi, out_buf=rsi, out_cap=rdx, avail_bits=rcx)
     //   -> rax = decoded_bytes (>=0) or <0, rdx = unavailable_byte_count
-    rsp_read_all_regs:
+    read_all_regs:
         push rbx
         push r12
         push r13
@@ -1236,7 +1236,7 @@ if_arch x86_64
         ret
 
     // rsp_write_all_regs(ctx=rdi, data=rsi, data_len=rdx) -> rax = 0 or <0
-    rsp_write_all_regs:
+    write_all_regs:
         push rbx
         push r12
         push r13
@@ -1276,7 +1276,7 @@ if_arch x86_64
 
     // rsp_read_reg(ctx=rdi, regnum=rsi, out_buf=rdx, out_cap=rcx)
     //   -> rax = decoded_bytes (>=0) or RSP_ERR_UNAVAIL / RSP_ERR_UNSUPPORTED / <0
-    rsp_read_reg:
+    read_reg:
         push rbx
         push r12
         push r13
@@ -1343,7 +1343,7 @@ if_arch x86_64
     //   2. For remaining registers:
     //      - If no_ack != 0: pipelines framed $p<hex>#<cs> packets in tx_buf in batched waves.
     //      - If no_ack == 0: issues sequential rsp_read_reg (safe for ACK-mode peers like qemu-aarch64).
-    rsp_read_regs_bulk:
+    read_regs_bulk:
         push rbx
         push rbp
         push r12
@@ -1422,7 +1422,7 @@ if_arch x86_64
         mov esi, dword [r14 + t.RspRegReadReq.regnum]
         mov rdx, qword [r14 + t.RspRegReadReq.out_buf]
         mov ecx, dword [r14 + t.RspRegReadReq.out_cap]
-        call rsp_read_reg
+        call read_reg
         mov dword [r14 + t.RspRegReadReq.out_len], eax
         test rax, rax
         jns .bulk_seq_ok
@@ -1562,7 +1562,7 @@ if_arch x86_64
         ret
 
     // rsp_write_reg(ctx=rdi, regnum=rsi, data=rdx, data_len=rcx) -> rax = 0 or <0
-    rsp_write_reg:
+    write_reg:
         push rbx
         push r12
         push r13
@@ -1614,7 +1614,7 @@ if_arch x86_64
         ret
 
     // rsp_read_mem(ctx=rdi, addr=rsi, len=rdx, out_buf=rcx) -> rax = bytes_read (>=0) or <0
-    rsp_read_mem:
+    read_mem:
         push rbx
         push r12
         push r13
@@ -1717,7 +1717,7 @@ if_arch x86_64
         ret
 
     // rsp_write_mem(ctx=rdi, addr=rsi, data=rdx, len=rcx) -> rax = 0 or <0
-    rsp_write_mem:
+    write_mem:
         push rbx
         push r12
         push r13
@@ -1813,7 +1813,7 @@ if_arch x86_64
 
     // rsp_write_mem_bin(ctx=rdi, addr=rsi, data=rdx, len=rcx) -> rax = 0 or RSP_ERR_UNSUPPORTED / <0
     // Uses binary 'X<addr>,<len>:<escaped_raw>' packet.
-    rsp_write_mem_bin:
+    write_mem_bin:
         push rbx
         push r12
         push r13
@@ -1904,7 +1904,7 @@ if_arch x86_64
         ret
 
     // rsp_continue(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
-    rsp_continue:
+    cont:
         push rbx
         push r12
         sub rsp, 16
@@ -1931,7 +1931,7 @@ if_arch x86_64
         jl .done
         mov rdi, r12
         mov rsi, rbx
-        call rsp_recv_stop
+        call recv_stop
     .done:
         add rsp, 16
         pop r12
@@ -1939,7 +1939,7 @@ if_arch x86_64
         ret
 
     // rsp_step(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
-    rsp_step:
+    step:
         push rbx
         push r12
         sub rsp, 16
@@ -1966,7 +1966,7 @@ if_arch x86_64
         jl .done
         mov rdi, r12
         mov rsi, rbx
-        call rsp_recv_stop
+        call recv_stop
     .done:
         add rsp, 16
         pop r12
@@ -1975,7 +1975,7 @@ if_arch x86_64
 
     // rsp_set_nonstop(ctx=rdi, enable=rsi) -> rax = 0 or <0
     // Sends QNonStop:1 or QNonStop:0.
-    rsp_set_nonstop:
+    set_nonstop:
         push rbx
         push r12
         mov r12, rdi
@@ -2012,7 +2012,7 @@ if_arch x86_64
 
     // rsp_ack_vstopped(ctx=rdi) -> rax = 0 or <0
     // Sends vStopped to acknowledge an async %Stop notification in QNonStop mode.
-    rsp_ack_vstopped:
+    ack_vstopped:
         push r12
         mov r12, rdi
         mov rdi, r12
@@ -2031,7 +2031,7 @@ if_arch x86_64
 
     // rsp_reverse_step(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
     // Sends 'bs' (reverse single-step, e.g. QEMU rr=replay).
-    rsp_reverse_step:
+    reverse_step:
         push rbx
         push r12
         mov r12, rdi
@@ -2046,7 +2046,7 @@ if_arch x86_64
         jl .rs_done
         mov rdi, r12
         mov rsi, rbx
-        call rsp_recv_stop
+        call recv_stop
     .rs_done:
         pop r12
         pop rbx
@@ -2054,7 +2054,7 @@ if_arch x86_64
 
     // rsp_reverse_continue(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
     // Sends 'bc' (reverse continue, e.g. QEMU rr=replay).
-    rsp_reverse_continue:
+    reverse_continue:
         push rbx
         push r12
         mov r12, rdi
@@ -2069,14 +2069,14 @@ if_arch x86_64
         jl .rc_done
         mov rdi, r12
         mov rsi, rbx
-        call rsp_recv_stop
+        call recv_stop
     .rc_done:
         pop r12
         pop rbx
         ret
 
     // rsp_vcont(ctx=rdi, act_ptr=rsi, act_len=rdx, stop_out=rcx) -> rax = 0 or <0
-    rsp_vcont:
+    vcont:
         push rbx
         push r12
         push r13
@@ -2106,7 +2106,7 @@ if_arch x86_64
         jl .done2
         mov rdi, r12
         mov rsi, r13
-        call rsp_recv_stop
+        call recv_stop
         jmp .done2
     .inval2:
         mov rax, t.RSP_ERR_INVAL
@@ -2169,7 +2169,7 @@ if_arch x86_64
         ret
 
     // rsp_insert_bp(ctx=rdi, bp_type=rsi, addr=rdx, kind=rcx) -> rax = 0 or <0
-    rsp_insert_bp:
+    insert_bp:
         mov r8, rcx
         mov rcx, rdx
         mov rdx, rsi
@@ -2177,7 +2177,7 @@ if_arch x86_64
         jmp _bp_op
 
     // rsp_remove_bp(ctx=rdi, bp_type=rsi, addr=rdx, kind=rcx) -> rax = 0 or <0
-    rsp_remove_bp:
+    remove_bp:
         mov r8, rcx
         mov rcx, rdx
         mov rdx, rsi
@@ -2185,7 +2185,7 @@ if_arch x86_64
         jmp _bp_op
 
     // rsp_set_thread(ctx=rdi, op_char=rsi, tid=rdx) -> rax = 0 or <0
-    rsp_set_thread:
+    set_thread:
         push rbx
         push r12
         sub rsp, 32
@@ -2225,7 +2225,7 @@ if_arch x86_64
 
     // rsp_list_threads(ctx=rdi, tid_out=rsi, max_tids=rdx) -> rax = count (>=0) or <0
     // Sends qfThreadInfo, then qsThreadInfo until 'l'. Writes i32 tids into tid_out.
-    rsp_list_threads:
+    list_threads:
         push rbx
         push r12
         push r13
@@ -2311,7 +2311,7 @@ if_arch x86_64
     // rsp_rcmd(ctx=rdi, cmd_ptr=rsi, cmd_len=rdx, out_buf=rcx, out_cap=r8)
     //   -> rax = decoded_out_len (>=0) or <0
     // Sends qRcmd,<hex_cmd>, collects O<hex> replies until OK (or single hex reply).
-    rsp_rcmd:
+    rcmd:
         push rbx
         push r12
         push r13
@@ -2419,7 +2419,7 @@ if_arch x86_64
 
     // rsp_detach(ctx=rdi) -> rax = 0 or <0
     // In multiprocess+ mode, sends "D;<hex_pid>" (GDB RSP spec); otherwise sends "D".
-    rsp_detach:
+    detach:
         push rbx
         push r12
         sub rsp, 32
@@ -2460,7 +2460,7 @@ if_arch x86_64
         ret
 
     // rsp_kill(ctx=rdi) -> rax = 0 or <0
-    rsp_kill:
+    kill:
         push r12
         sub rsp, 16
         mov r12, rdi
@@ -2476,7 +2476,7 @@ if_arch x86_64
         ret
 
     // rsp_interrupt(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
-    rsp_interrupt:
+    interrupt:
         push rbx
         push r12
         mov r12, rdi
@@ -2488,7 +2488,7 @@ if_arch x86_64
         jz .done
         mov rdi, r12
         mov rsi, rbx
-        call rsp_recv_stop
+        call recv_stop
     .done:
         pop r12
         pop rbx

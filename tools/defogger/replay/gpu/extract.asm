@@ -49,14 +49,14 @@ if_arch x86_64
         stack_max 16
         stack_net 0
     end
-    contract gpurep_scan_dispatches
+    contract scan_dispatches
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4480
         stack_net 0
     end
-    contract gpurep_extract_dispatch
+    contract extract_dispatch
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -176,7 +176,7 @@ _fill_dispatch_info:
     ret
 
 // gpurep_scan_dispatches(rdi=khd_base, rsi=gen_mask, rdx=ib_ptr, rcx=ib_bytes, r8=GpuDispatchInfo* out_arr, r9=max_out) -> rax=dispatch_count
-gpurep_scan_dispatches:
+scan_dispatches:
     push rbx
     push r12
     push r13
@@ -302,7 +302,7 @@ gpurep_scan_dispatches:
 
 // gpurep_extract_dispatch(rdi=khd_base, rsi=gen_mask, rdx=ib_ptr, rcx=ib_bytes, r8=GpuExtractCfg*) -> rax=out_ib_bytes or GREP_ERR_*
 // Extracts target_idx dispatch + all KHD-tracked register state into a standalone 8-dword-padded IB.
-gpurep_extract_dispatch:
+extract_dispatch:
     push rbx
     push r12
     push r13

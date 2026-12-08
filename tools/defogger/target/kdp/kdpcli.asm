@@ -347,7 +347,7 @@ run_selftest:
 
     // 2. HELLO handshake
     lea rdi, [g_cli]
-    call kcli.kdp_hello
+    call kcli.hello
     test rax, rax
     jz .hello_ok
     lea rdi, [str_err_hello]
@@ -394,7 +394,7 @@ run_selftest:
 
     // 4. TARGET_DESC
     lea rdi, [g_cli]
-    call kcli.kdp_target_desc
+    call kcli.target_desc
     test rax, rax
     jz .desc_ok
     lea rdi, [str_err_desc]
@@ -478,7 +478,7 @@ run_selftest:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 176
     jge .regs0_ok
     lea rdi, [str_err_regs]
@@ -488,7 +488,7 @@ run_selftest:
     mov esi, proto.KDP_BANK_FP
     lea rdx, [g_fp_regs]
     mov ecx, 3072
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 512
     jge .regs_ok
     lea rdi, [str_err_regs]
@@ -505,7 +505,7 @@ run_selftest:
     lea rdx, [g_mem_buf]
     mov ecx, 16
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     mov ecx, dword [rsp]
     add rsp, 16
     test rax, rax
@@ -525,7 +525,7 @@ run_selftest:
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
     mov r8d, 0x1234                 // explicit request_id
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     cmp rax, 1
     jl .bp_fail
     mov r14, rax                    // bp_id_1
@@ -538,7 +538,7 @@ run_selftest:
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
     mov r8d, 0x1234
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     cmp rax, r14                    // must return identical bp_id!
     jne .dup_fail
     test dword [g_cli + kcli.KdpClient.last_flags], proto.KDP_FLAG_IDEMPOTENT_HIT
@@ -556,7 +556,7 @@ run_selftest:
 
     // 10. CONTINUE -> hit SW BP at g_sw_bp_addr
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     test rax, rax
     jnz .cont_fail
     lea rdi, [g_cli]
@@ -580,7 +580,7 @@ run_selftest:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x1000
     jne .sw_regs_fail
     cmp qword [g_regs + 8], 0x2000
@@ -595,7 +595,7 @@ run_selftest:
     // 11. Single-STEP #1 (steps over SW BP: add rax/x0, 0x11 -> 0x1011)
     lea rdi, [g_cli]
     mov esi, 1
-    call kcli.kdp_step
+    call kcli.step
     test rax, rax
     jnz .step_fail
     lea rdi, [g_cli]
@@ -608,14 +608,14 @@ run_selftest:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x1011
     jne .step_fail
 
     // 12. Single-STEP #2 (add rbx/x1, 0x22 -> 0x2022)
     lea rdi, [g_cli]
     mov esi, 1
-    call kcli.kdp_step
+    call kcli.step
     test rax, rax
     jnz .step_fail
     lea rdi, [g_cli]
@@ -626,7 +626,7 @@ run_selftest:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 8], 0x2022
     je .step_ok
 .step_fail:
@@ -639,7 +639,7 @@ run_selftest:
     // 13. Clear SW BP, set HW execute BP at g_hw_bp_addr, set write WP at g_wp_addr (8 bytes)
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     test rax, rax
     jnz .hwbp_fail
 
@@ -648,7 +648,7 @@ run_selftest:
     mov edx, 1
     mov rcx, qword [g_hw_bp_addr]
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     cmp rax, 1
     jl .hwbp_fail
 
@@ -656,13 +656,13 @@ run_selftest:
     mov esi, proto.KDP_WP_WRITE
     mov edx, 8
     mov rcx, qword [g_wp_addr]
-    call kcli.kdp_wp_set
+    call kcli.wp_set
     cmp rax, 1
     jl .wp_fail
 
     // 14. CONTINUE -> hit HW execute BP at g_hw_bp_addr (after 4 loop calls: RAX/X0 = 0x1411)
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     test rax, rax
     jnz .hwbp_fail
     lea rdi, [g_cli]
@@ -678,7 +678,7 @@ run_selftest:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x1411
     je .hwbp_ok
 .hwbp_fail:
@@ -690,7 +690,7 @@ run_selftest:
 
     // 15. CONTINUE -> hit write watchpoint on g_wp_addr
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     test rax, rax
     jnz .wp_fail
     lea rdi, [g_cli]
@@ -708,7 +708,7 @@ run_selftest:
 
     // 16. CONTINUE -> hit completion app trap (INT3 / BRK #1) at payload_done
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     test rax, rax
     jnz .done_fail
     lea rdi, [g_cli]
@@ -726,7 +726,7 @@ run_selftest:
     lea rdx, [g_mem_buf]
     mov ecx, 8
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     mov ecx, dword [rsp]
     add rsp, 16
     cmp rax, 8
@@ -748,7 +748,7 @@ run_selftest:
     lea rdx, [g_mem_buf]
     mov ecx, 8
     mov r8, rsp
-    call kcli.kdp_write_mem
+    call kcli.write_mem
     mov ecx, dword [rsp]
     cmp rax, 8
     jne .wm_fail
@@ -761,7 +761,7 @@ run_selftest:
     lea rdx, [g_mem_buf]
     mov ecx, 8
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     mov ecx, dword [rsp]
     cmp rax, 8
     jne .wm_fail
@@ -778,7 +778,7 @@ run_selftest:
     lea rdx, [g_mem_buf]
     mov ecx, 8
     mov r8, rsp
-    call kcli.kdp_write_mem
+    call kcli.write_mem
     add rsp, 16
     cmp rax, 8
     jne .done_fail
@@ -792,7 +792,7 @@ run_selftest:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x1412
     je .done_ok
 .done_fail:
@@ -804,7 +804,7 @@ run_selftest:
 
     // 17. DETACH
     lea rdi, [g_cli]
-    call kcli.kdp_detach
+    call kcli.detach
     test rax, rax
     jz .det_ok
     lea rdi, [str_err_detach]
@@ -860,7 +860,7 @@ run_w3_x64:
     mov edx, 5000
     call kcli.client_init
     lea rdi, [g_cli]
-    call kcli.kdp_hello
+    call kcli.hello
     test rax, rax
     jz .h_ok
     lea rdi, [str_err_hello]
@@ -869,7 +869,7 @@ run_w3_x64:
     // 1. SMP: CORE_INFO must show 2 online cores, ack_mask == 3, non_atomic == 0
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     test rax, rax
     jnz .smp_fail
     cmp dword [g_core_info + proto.KdpCoreInfo.online_cores], 2
@@ -882,14 +882,14 @@ run_w3_x64:
     // Select AP core 1, read its regs (RDI==1, RIP==ap_entry), step-one ONLY core 1!
     lea rdi, [g_cli]
     mov esi, 1
-    call kcli.kdp_select_core
+    call kcli.select_core
     test rax, rax
     jnz .smp_fail
     lea rdi, [g_cli]
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 192
     jl .smp_fail
     cmp qword [g_regs + 40], 1      // RDI == 1
@@ -902,7 +902,7 @@ run_w3_x64:
     lea rdi, [g_cli]
     mov esi, 1
     mov edx, proto.KDP_STEP_FLAG_ONE_CORE
-    call kcli.kdp_step_flags
+    call kcli.step_flags
     test rax, rax
     jnz .smp_fail
     lea rdi, [g_cli]
@@ -920,7 +920,7 @@ run_w3_x64:
     // Switch back to core 0
     lea rdi, [g_cli]
     xor esi, esi
-    call kcli.kdp_select_core
+    call kcli.select_core
     test rax, rax
     jz .smp_ok
 .smp_fail:
@@ -936,12 +936,12 @@ run_w3_x64:
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     test rax, rax
     js .avx_fail
     mov qword [g_sw_bp_id], rax
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -954,7 +954,7 @@ run_w3_x64:
     mov esi, proto.KDP_BANK_XSTATE_LAYOUT
     lea rdx, [g_mem_buf]
     mov ecx, 96
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 96
     jl .avx_fail
     mov rax, qword [g_mem_buf + 0]  // xcr0
@@ -970,7 +970,7 @@ run_w3_x64:
     mov esi, proto.KDP_BANK_FP
     lea rdx, [g_fp_regs]
     mov ecx, 3072
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 832
     jl .avx_fail
     mov rax, 0x1122334455667788
@@ -1002,7 +1002,7 @@ run_w3_x64:
     mov esi, proto.KDP_BANK_FP
     mov rdx, rsp
     mov ecx, 2
-    call kcli.kdp_write_regs
+    call kcli.write_regs
     add rsp, 48
     cmp rax, 2
     jne .avx_fail
@@ -1010,16 +1010,16 @@ run_w3_x64:
     // Clear avx_bp, set SW BP at avx_done, continue, verify guest stored modified YMM0 at 0x81040!
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     lea rdi, [g_cli]
     mov esi, proto.KDP_BP_SW
     mov edx, 1
     mov rcx, qword [g_hw_bp_addr]   // avx_done
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     mov qword [g_sw_bp_id], rax
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1032,7 +1032,7 @@ run_w3_x64:
     lea rdx, [g_mem_buf]
     mov ecx, 32
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     add rsp, 16
     cmp rax, 32
     jne .avx_fail
@@ -1052,13 +1052,13 @@ run_w3_x64:
     // 3. In-stub KSP1 conditional breakpoint (RCX == 7, 6 false iterations skipped in-stub!)
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     lea rdi, [g_cli]
     mov esi, proto.KDP_BP_SW
     mov edx, 1
     mov rcx, qword [g_wp_addr]      // cond_bp
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     test rax, rax
     js .cond_fail
     mov qword [g_sw_bp_id], rax
@@ -1068,7 +1068,7 @@ run_w3_x64:
     mov esi, dword [g_sw_bp_id]
     lea rdx, [ksp_bad_bin]
     mov ecx, 8
-    call kcli.kdp_bp_set_cond
+    call kcli.bp_set_cond
     cmp rax, -proto.KDP_ERR_BAD_ARGS
     jne .cond_fail
 
@@ -1077,13 +1077,13 @@ run_w3_x64:
     mov esi, dword [g_sw_bp_id]
     lea rdx, [ksp_reg2_eq7]
     mov ecx, 15
-    call kcli.kdp_bp_set_cond
+    call kcli.bp_set_cond
     test rax, rax
     jnz .cond_fail
 
     // Continue ONCE -> must stop ONLY when RCX == 7 with cond_saved_rt == 6!
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1094,12 +1094,12 @@ run_w3_x64:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 16], 7      // RCX == 7
     jne .cond_fail
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     cmp qword [g_core_info + proto.KdpCoreInfo.cond_saved_rt], 6
     je .cond_ok
 .cond_fail:
@@ -1112,13 +1112,13 @@ run_w3_x64:
     // 4. Interrupt-driven COM1 IRQ4 HALT break-in while guest spins with IF=1
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     mov edi, 150
     call sleep_ms
     lea rdi, [g_cli]
-    call kcli.kdp_halt
+    call kcli.halt
     test rax, rax
     jnz .halt_fail
     cmp dword [g_cli + kcli.KdpClient.last_stop_reason], proto.KDP_STOP_HALT
@@ -1127,12 +1127,12 @@ run_w3_x64:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 8], 0       // RBX > 0 (guest was actively spinning)
     je .halt_fail
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     cmp dword [g_core_info + proto.KdpCoreInfo.ack_mask], 3
     jne .halt_fail
     // Verify AP core 1 also ran & incremented AP_COUNTER_ADDR (0x81080)
@@ -1143,7 +1143,7 @@ run_w3_x64:
     lea rdx, [g_mem_buf]
     mov ecx, 8
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     add rsp, 16
     cmp qword [g_mem_buf], 0
     jne .halt_ok
@@ -1155,7 +1155,7 @@ run_w3_x64:
     call print_cstr
 
     lea rdi, [g_cli]
-    call kcli.kdp_detach
+    call kcli.detach
     mov edi, dword [g_cli + kcli.KdpClient.fd]
     call xport.unix_close
     lea rdi, [str_all_pass]
@@ -1195,14 +1195,14 @@ run_w3_a64:
     mov edx, 5000
     call kcli.client_init
     lea rdi, [g_cli]
-    call kcli.kdp_hello
+    call kcli.hello
     test rax, rax
     jz .h_ok
     lea rdi, [str_err_hello]
     jmp fail_exit
 .h_ok:
     lea rdi, [g_cli]
-    call kcli.kdp_target_desc
+    call kcli.target_desc
     test rax, rax
     jz .d_ok
     lea rdi, [str_err_desc]
@@ -1211,7 +1211,7 @@ run_w3_a64:
     // 1. SMP: PSCI CPU_ON 2 cores, ack_mask == 3, select core 1, step-one core 1
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     test rax, rax
     jnz .smp_fail
     cmp dword [g_core_info + proto.KdpCoreInfo.online_cores], 2
@@ -1223,14 +1223,14 @@ run_w3_a64:
 
     lea rdi, [g_cli]
     mov esi, 1
-    call kcli.kdp_select_core
+    call kcli.select_core
     test rax, rax
     jnz .smp_fail
     lea rdi, [g_cli]
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 272
     jl .smp_fail
     cmp qword [g_regs + 0], 1       // X0 == 1
@@ -1242,7 +1242,7 @@ run_w3_a64:
     lea rdi, [g_cli]
     mov esi, 1
     mov edx, proto.KDP_STEP_FLAG_ONE_CORE
-    call kcli.kdp_step_flags
+    call kcli.step_flags
     test rax, rax
     jnz .smp_fail
     lea rdi, [g_cli]
@@ -1258,7 +1258,7 @@ run_w3_a64:
 
     lea rdi, [g_cli]
     xor esi, esi
-    call kcli.kdp_select_core
+    call kcli.select_core
     test rax, rax
     jz .smp_ok
 .smp_fail:
@@ -1274,10 +1274,10 @@ run_w3_a64:
     mov edx, 4
     mov rcx, qword [g_sw_bp_addr]   // fp_bp
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     mov qword [g_sw_bp_id], rax
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1287,7 +1287,7 @@ run_w3_a64:
     mov esi, proto.KDP_BANK_FP
     lea rdx, [g_fp_regs]
     mov ecx, 3072
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 528
     jne .fp_fail
     mov rax, 0xAABBCCDDEEFF0011
@@ -1302,7 +1302,7 @@ run_w3_a64:
     mov esi, proto.KDP_BANK_SVE
     lea rdx, [g_fp_regs]
     mov ecx, 3072
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp rax, 554                    // 8B hdr + 512B Z0..Z31 + 32B P0..P15 + 2B FFR at VL=16B
     jne .fp_fail
     cmp dword [g_fp_regs + 0], 16
@@ -1325,23 +1325,23 @@ run_w3_a64:
     mov esi, proto.KDP_BANK_FP
     mov rdx, rsp
     mov ecx, 2
-    call kcli.kdp_write_regs
+    call kcli.write_regs
     add rsp, 48
     cmp rax, 2
     jne .fp_fail
 
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     lea rdi, [g_cli]
     mov esi, proto.KDP_BP_SW
     mov edx, 4
     mov rcx, qword [g_hw_bp_addr]   // fp_done
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     mov qword [g_sw_bp_id], rax
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1354,7 +1354,7 @@ run_w3_a64:
     lea rdx, [g_mem_buf]
     mov ecx, 16
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     add rsp, 16
     cmp rax, 16
     jne .fp_fail
@@ -1374,7 +1374,7 @@ run_w3_a64:
     // 3. All architectural HW comparators (> 4!): allocate 6 HW BPs simultaneously, slot 5 = hwbp6
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     cmp dword [g_cli + kcli.KdpClient.hw_bp_slots], 6
     jb .hw6_fail
     // Fill slots 0..4 with dummy aligned addresses, slot 5 with actual hwbp6 target
@@ -1392,7 +1392,7 @@ run_w3_a64:
     mov rcx, qword [g_wp_addr]      // hwbp6 target
 .hw6_call:
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     test rax, rax
     js .hw6_fail
     lea rbx, [g_hw_ids]
@@ -1402,7 +1402,7 @@ run_w3_a64:
     jb .hw6_set_lp
 
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1419,7 +1419,7 @@ run_w3_a64:
     lea rbx, [g_hw_ids]
     mov esi, dword [rbx + r14 * 4]
     lea rdi, [g_cli]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     inc r14d
     cmp r14d, 6
     jb .hw6_clr_lp
@@ -1437,7 +1437,7 @@ run_w3_a64:
     mov edx, 4
     mov rcx, qword [g_unmapped_addr] // cond_bp
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     test rax, rax
     js .cond_fail
     mov qword [g_sw_bp_id], rax
@@ -1446,12 +1446,12 @@ run_w3_a64:
     mov esi, dword [g_sw_bp_id]
     lea rdx, [ksp_reg2_eq7]
     mov ecx, 15
-    call kcli.kdp_bp_set_cond
+    call kcli.bp_set_cond
     test rax, rax
     jnz .cond_fail
 
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1462,12 +1462,12 @@ run_w3_a64:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 16], 7      // X2 == 7
     jne .cond_fail
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     cmp qword [g_core_info + proto.KdpCoreInfo.cond_saved_rt], 6
     je .cond_ok
 .cond_fail:
@@ -1480,13 +1480,13 @@ run_w3_a64:
     // 5. GICv3 PL011 SPI 33 HALT break-in while guest spins with IRQ unmasked
     lea rdi, [g_cli]
     mov esi, dword [g_sw_bp_id]
-    call kcli.kdp_bp_clear
+    call kcli.bp_clear
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     mov edi, 150
     call sleep_ms
     lea rdi, [g_cli]
-    call kcli.kdp_halt
+    call kcli.halt
     test rax, rax
     jnz .halt_fail
     cmp dword [g_cli + kcli.KdpClient.last_stop_reason], proto.KDP_STOP_HALT
@@ -1495,12 +1495,12 @@ run_w3_a64:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 8], 0       // X1 > 0
     je .halt_fail
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     cmp dword [g_core_info + proto.KdpCoreInfo.ack_mask], 3
     jne .halt_fail
     sub rsp, 16
@@ -1510,7 +1510,7 @@ run_w3_a64:
     lea rdx, [g_mem_buf]
     mov ecx, 8
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     add rsp, 16
     cmp qword [g_mem_buf], 0
     jne .halt_ok
@@ -1522,7 +1522,7 @@ run_w3_a64:
     call print_cstr
 
     lea rdi, [g_cli]
-    call kcli.kdp_detach
+    call kcli.detach
     mov edi, dword [g_cli + kcli.KdpClient.fd]
     call xport.unix_close
     lea rdi, [str_all_pass]
@@ -1553,11 +1553,11 @@ run_w3_x16:
     mov edx, 5000
     call kcli.client_init
     lea rdi, [g_cli]
-    call kcli.kdp_hello
+    call kcli.hello
     test rax, rax
     jnz .fail
     lea rdi, [g_cli]
-    call kcli.kdp_target_desc
+    call kcli.target_desc
     test rax, rax
     jnz .fail
     cmp dword [g_cli + kcli.KdpClient.arch_id], proto.KDP_ARCH_X86_16
@@ -1566,7 +1566,7 @@ run_w3_x16:
     jne .fail
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     cmp dword [g_core_info + proto.KdpCoreInfo.mode_bits], 16
     jne .fail
 
@@ -1575,7 +1575,7 @@ run_w3_x16:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 144], 0x1000 // CS
     jne .fail
     cmp qword [g_regs + 176], 0x1000 // DS
@@ -1589,11 +1589,11 @@ run_w3_x16:
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     test rax, rax
     js .fail
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1607,7 +1607,7 @@ run_w3_x16:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x1234  // AX
     jne .fail
     cmp qword [g_regs + 8], 0x5678  // BX
@@ -1620,7 +1620,7 @@ run_w3_x16:
     // Single-step 16-bit add ax, bx -> AX == 0x68AC, IP == 8
     lea rdi, [g_cli]
     mov esi, 1
-    call kcli.kdp_step
+    call kcli.step
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1631,7 +1631,7 @@ run_w3_x16:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x68AC
     jne .fail
     cmp qword [g_regs + 128], 8
@@ -1639,7 +1639,7 @@ run_w3_x16:
 
     // Continue to completion INT3 and verify DS:0x0100 (linear 0x10100) == 0x68AC
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1653,7 +1653,7 @@ run_w3_x16:
     lea rdx, [g_mem_buf]
     mov ecx, 2
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     add rsp, 16
     movzx eax, word [g_mem_buf]
     cmp eax, 0x68AC
@@ -1662,7 +1662,7 @@ run_w3_x16:
     lea rdi, [str_ok_w3_x16]
     call print_cstr
     lea rdi, [g_cli]
-    call kcli.kdp_detach
+    call kcli.detach
     mov edi, dword [g_cli + kcli.KdpClient.fd]
     call xport.unix_close
     xor edi, edi
@@ -1694,11 +1694,11 @@ run_w3_x32:
     mov edx, 5000
     call kcli.client_init
     lea rdi, [g_cli]
-    call kcli.kdp_hello
+    call kcli.hello
     test rax, rax
     jnz .fail
     lea rdi, [g_cli]
-    call kcli.kdp_target_desc
+    call kcli.target_desc
     test rax, rax
     jnz .fail
     cmp dword [g_cli + kcli.KdpClient.arch_id], proto.KDP_ARCH_X86_32
@@ -1707,7 +1707,7 @@ run_w3_x32:
     jne .fail
     lea rdi, [g_cli]
     lea rsi, [g_core_info]
-    call kcli.kdp_core_info
+    call kcli.core_info
     cmp dword [g_core_info + proto.KdpCoreInfo.mode_bits], 32
     jne .fail
 
@@ -1717,11 +1717,11 @@ run_w3_x32:
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
     xor r8d, r8d
-    call kcli.kdp_bp_set
+    call kcli.bp_set
     test rax, rax
     js .fail
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1732,7 +1732,7 @@ run_w3_x32:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 144], 0x08  // CS = 32-bit code
     jne .fail
     cmp qword [g_regs + 0], 0x11223344
@@ -1743,7 +1743,7 @@ run_w3_x32:
     // Single-step add eax, ebx -> EAX == 0x12233445
     lea rdi, [g_cli]
     mov esi, 1
-    call kcli.kdp_step
+    call kcli.step
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1752,13 +1752,13 @@ run_w3_x32:
     mov esi, proto.KDP_BANK_CORE
     lea rdx, [g_regs]
     mov ecx, 512
-    call kcli.kdp_read_regs
+    call kcli.read_regs
     cmp qword [g_regs + 0], 0x12233445
     jne .fail
 
     // Continue to completion INT3 and verify [0x82000] == 0x12233445
     lea rdi, [g_cli]
-    call kcli.kdp_continue
+    call kcli.cont
     lea rdi, [g_cli]
     call kcli.client_wait_stop
     test rax, rax
@@ -1770,7 +1770,7 @@ run_w3_x32:
     lea rdx, [g_mem_buf]
     mov ecx, 4
     mov r8, rsp
-    call kcli.kdp_read_mem
+    call kcli.read_mem
     add rsp, 16
     cmp dword [g_mem_buf], 0x12233445
     jne .fail
@@ -1778,7 +1778,7 @@ run_w3_x32:
     lea rdi, [str_ok_w3_x32]
     call print_cstr
     lea rdi, [g_cli]
-    call kcli.kdp_detach
+    call kcli.detach
     mov edi, dword [g_cli + kcli.KdpClient.fd]
     call xport.unix_close
     xor edi, edi

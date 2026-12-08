@@ -689,7 +689,7 @@ verify_or_autoload_sidecar:
     lea rdi, [st.g_gpu_ent]
     lea rsi, [st.g_dfg_view]
     lea rdx, [st.g_gpu_img_buf]
-    call gent.gpu_entity_index_dfg_image
+    call gent.index_dfg_image
     jmp .done
 
 .hash_mismatch:
@@ -1736,7 +1736,7 @@ ks_cb_cmd:
 .kcmd_step:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_step
+    call disp.step
     test rax, rax
     js .kcmd_err
     jmp .kcmd_ok
@@ -1744,7 +1744,7 @@ ks_cb_cmd:
 .kcmd_cont:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_resume
+    call disp.resume
     test rax, rax
     js .kcmd_err
     jmp .kcmd_ok
@@ -1763,7 +1763,7 @@ ks_cb_cmd:
     mov esi, kapi.BP_SW
     mov rdx, qword [r12 + ks.KsVal.val]
     lea rcx, [rsp + 48]
-    call disp.tgt_break_set
+    call disp.break_set
     test rax, rax
     js .kcmd_err
 .kcmd_ok:
@@ -1784,7 +1784,7 @@ ks_native_bp_eval:
     mov rdx, rsi
     mov esi, edi
     lea rdi, [st.g_ks_host]
-    call ksb.ks_host_eval_bp_cond
+    call ksb.eval_bp_cond
     ret
 
 // ---- Helper: print_ks_val(val=rdi) ----
@@ -1844,7 +1844,7 @@ run_kscript_file:
     mov rdx, rax
     mov rcx, rsp
     lea r8, [rsp + 64]
-    call ksb.ks_host_run_script
+    call ksb.run_script
     mov rbx, rax
     test eax, eax
     jz .ok
@@ -1991,7 +1991,7 @@ report_remote_stop:
 .show_insn:
     lea rdi, [st.g_target]
     mov rsi, rsp
-    call disp.tgt_describe
+    call disp.describe
     test rax, rax
     js .out
     mov r12, qword [rbx + ct.TargetStopInfo.pc]
@@ -1999,7 +1999,7 @@ report_remote_stop:
     mov rsi, r12
     lea rdx, [rsp + 64]
     mov ecx, 16
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     jle .out
     mov edi, dword [rsp + ct.TargetDesc.arch]

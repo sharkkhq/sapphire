@@ -261,19 +261,19 @@ _start:
     lea rdi, [g_ctx]
     lea rsi, [g_vt]
     lea rdx, [g_tr]
-    call rcli.rsp_init
+    call rcli.init
 
     lea rdi, [g_ctx]
     lea rsi, [g_rx_buf]
     mov edx, RX_BUF_CAP
     lea rcx, [g_pkt_buf]
     mov r8d, PKT_BUF_CAP
-    call rcli.rsp_set_rx_pkt
+    call rcli.set_rx_pkt
 
     lea rdi, [g_ctx]
     lea rsi, [g_tx_buf]
     mov edx, TX_BUF_CAP
-    call rcli.rsp_set_tx
+    call rcli.set_tx
 
     // Initialize register table
     lea rdi, [g_regtab]
@@ -286,7 +286,7 @@ _start:
     // Handshake: qSupported, QStartNoAckMode, vCont?, '?'
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_handshake
+    call rcli.handshake
     cmp rax, 0
     jl .proto_fail
 
@@ -908,7 +908,7 @@ exec_cmd:
     lea rsi, [g_mem_buf]
     mov edx, MEM_BUF_CAP
     lea rcx, [g_avail_bits]
-    call rcli.rsp_read_all_regs
+    call rcli.read_all_regs
     test rax, rax
     jl .done
     mov r12, rax                    // g_len
@@ -1026,7 +1026,7 @@ exec_cmd:
     mov rsi, r12
     lea rdx, [rsp + 80]
     mov ecx, 128
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, t.RSP_ERR_UNAVAIL
     je .p_unav
     cmp rax, 0
@@ -1103,7 +1103,7 @@ exec_cmd:
     mov rsi, r12
     lea rdx, [rsp + 80]
     mov rcx, r13
-    call rcli.rsp_write_reg
+    call rcli.write_reg
     cmp rax, 0
     jl .done
     lea rdi, [s_ok_nl]
@@ -1136,7 +1136,7 @@ exec_cmd:
     mov rsi, r12
     mov rdx, r13
     lea rcx, [rsp + 80]
-    call rcli.rsp_read_mem
+    call rcli.read_mem
     cmp rax, 0
     jl .done
     mov r14, rax                    // bytes_read
@@ -1188,10 +1188,10 @@ exec_cmd:
     mov rcx, r13
     test r15d, r15d
     jnz .call_x
-    call rcli.rsp_write_mem
+    call rcli.write_mem
     jmp .wmem_chk
 .call_x:
-    call rcli.rsp_write_mem_bin
+    call rcli.write_mem_bin
 .wmem_chk:
     cmp rax, 0
     jl .done
@@ -1259,10 +1259,10 @@ exec_cmd:
     mov rcx, r13
     test r15d, r15d
     jz .bp_rem
-    call rcli.rsp_insert_bp
+    call rcli.insert_bp
     jmp .bp_chk
 .bp_rem:
-    call rcli.rsp_remove_bp
+    call rcli.remove_bp
 .bp_chk:
     cmp rax, 0
     jl .done
@@ -1274,7 +1274,7 @@ exec_cmd:
 .do_step:
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_step
+    call rcli.step
     cmp rax, 0
     jl .done
     lea rdi, [g_stop]
@@ -1284,7 +1284,7 @@ exec_cmd:
 .do_cont:
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_continue
+    call rcli.cont
     cmp rax, 0
     jl .done
     lea rdi, [g_stop]
@@ -1294,7 +1294,7 @@ exec_cmd:
 .do_interrupt:
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_interrupt
+    call rcli.interrupt
     cmp rax, 0
     jl .done
     lea rdi, [g_stop]
@@ -1306,7 +1306,7 @@ exec_cmd:
     lea rdi, [g_ctx]
     lea rsi, [rsp + 80]
     mov edx, 64
-    call rcli.rsp_list_threads
+    call rcli.list_threads
     cmp rax, 0
     jl .done
     mov r12, rax
@@ -1343,7 +1343,7 @@ exec_cmd:
     lea rdi, [g_ctx]
     lea rcx, [g_mem_buf]
     mov r8d, MEM_BUF_CAP
-    call rcli.rsp_rcmd
+    call rcli.rcmd
     cmp rax, 0
     jl .done
     lea rdi, [g_mem_buf]
@@ -1354,7 +1354,7 @@ exec_cmd:
 // ---- detach / kill ----
 .do_detach:
     lea rdi, [g_ctx]
-    call rcli.rsp_detach
+    call rcli.detach
     cmp rax, 0
     jl .done
     lea rdi, [s_detached]
@@ -1363,7 +1363,7 @@ exec_cmd:
 
 .do_kill:
     lea rdi, [g_ctx]
-    call rcli.rsp_kill
+    call rcli.kill
     lea rdi, [s_killed]
     call io_cstr
     jmp .ok

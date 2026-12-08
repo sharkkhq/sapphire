@@ -100,7 +100,7 @@ _start:
 
     // ---- Test 2: s_trap encoding & decode ----
     mov edi, 1
-    call kbrk.kfd_bp_encode_strap
+    call kbrk.encode_strap
     cmp eax, 0xBF920001
     jne .fail_strap
     mov dword [rsp + 320], eax
@@ -137,7 +137,7 @@ _start:
     lea rdi, [g_wave]
     mov esi, ktrap.TTMP6_WAVE_STOPPED_MASK | (1 << ktrap.TTMP6_SAVED_TRAP_ID_SHIFT)
     lea rdx, [g_stop]
-    call ktrap.kfd_trap_classify_wave
+    call ktrap.classify_wave
     cmp eax, ktrap.KFD_STOP_BREAKPOINT
     jne .fail_cls
     cmp qword [g_stop + ktrap.KfdWaveStopInfo.effective_pc], 0x10000
@@ -150,7 +150,7 @@ _start:
     lea rdi, [g_wave]
     mov esi, ktrap.TTMP6_WAVE_STOPPED_MASK | (2 << ktrap.TTMP6_SAVED_TRAP_ID_SHIFT)
     lea rdx, [g_stop]
-    call ktrap.kfd_trap_classify_wave
+    call ktrap.classify_wave
     cmp eax, ktrap.KFD_STOP_ABORT
     jne .fail_cls
     cmp qword [g_stop + ktrap.KfdWaveStopInfo.effective_pc], 0x10000
@@ -161,7 +161,7 @@ _start:
     lea rdi, [g_wave]
     mov esi, ktrap.TTMP6_WAVE_STOPPED_MASK
     lea rdx, [g_stop]
-    call ktrap.kfd_trap_classify_wave
+    call ktrap.classify_wave
     cmp eax, ktrap.KFD_STOP_SINGLE_STEP
     jne .fail_cls
 
@@ -171,7 +171,7 @@ _start:
     lea rdi, [g_wave]
     mov esi, ktrap.TTMP6_WAVE_STOPPED_MASK
     lea rdx, [g_stop]
-    call ktrap.kfd_trap_classify_wave
+    call ktrap.classify_wave
     cmp eax, ktrap.KFD_STOP_MEM_VIOL
     jne .fail_cls
 
@@ -180,7 +180,7 @@ _start:
     lea rdi, [g_wave]
     mov esi, ktrap.TTMP6_WAVE_STOPPED_MASK
     lea rdx, [g_stop]
-    call ktrap.kfd_trap_classify_wave
+    call ktrap.classify_wave
     cmp eax, ktrap.KFD_STOP_ILLEGAL_INST
     jne .fail_cls
 
@@ -189,7 +189,7 @@ _start:
     lea rdi, [g_wave]
     mov esi, ktrap.TTMP6_WAVE_STOPPED_MASK
     lea rdx, [g_stop]
-    call ktrap.kfd_trap_classify_wave
+    call ktrap.classify_wave
     cmp eax, ktrap.KFD_STOP_WATCHPOINT
     jne .fail_cls
     cmp dword [g_stop + ktrap.KfdWaveStopInfo.watch_mask], 5
@@ -208,13 +208,13 @@ _start:
     xor ecx, ecx
     xor r8d, r8d                // EQ
     mov r9d, 42
-    call kbrk.kfd_bp_set_cond
+    call kbrk.set_cond
     lea rdi, [g_bp]
     mov esi, 0x5
     lea rdx, [g_vals]
     mov ecx, 4
     xor r8d, r8d
-    call kbrk.kfd_bp_eval_cond_lanes
+    call kbrk.eval_cond_lanes
     test eax, eax
     jnz .fail_cond
 
@@ -224,7 +224,7 @@ _start:
     lea rdx, [g_vals]
     mov ecx, 4
     xor r8d, r8d
-    call kbrk.kfd_bp_eval_cond_lanes
+    call kbrk.eval_cond_lanes
     cmp eax, 1
     jne .fail_cond
 
@@ -235,13 +235,13 @@ _start:
     xor ecx, ecx
     mov r8d, kbrk.KFD_COND_OP_GE
     mov r9d, 10
-    call kbrk.kfd_bp_set_cond
+    call kbrk.set_cond
     lea rdi, [g_bp]
     mov esi, 0x5
     lea rdx, [g_vals]
     mov ecx, 4
     xor r8d, r8d
-    call kbrk.kfd_bp_eval_cond_lanes
+    call kbrk.eval_cond_lanes
     cmp eax, 1
     jne .fail_cond
 
@@ -252,7 +252,7 @@ _start:
     lea rdx, [g_vals]
     mov ecx, 4
     xor r8d, r8d
-    call kbrk.kfd_bp_eval_cond_lanes
+    call kbrk.eval_cond_lanes
     test eax, eax
     jnz .fail_cond
 

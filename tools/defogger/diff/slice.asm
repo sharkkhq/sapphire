@@ -1066,7 +1066,7 @@ diff_slice_trace:
     lea r8, [rsp + 1080]                    // KdbrDecStep*
     push r9
     push r10
-    call dcod.kdbr_dec_step_hdr
+    call dcod.decode_step_header
     pop r10
     pop r9
     test rax, rax
@@ -1085,7 +1085,7 @@ diff_slice_trace:
     mov rsi, r9
     mov rdx, qword [rsp + 1144 + 32]
     lea rcx, [rsp + 1112 + 32]              // KdbrDecDelta*
-    call dcod.kdbr_dec_delta
+    call dcod.decode_delta
     pop r11
     pop r10
     pop r9

@@ -236,7 +236,7 @@ _start:
     mov edx, 1
     call setup_mock
     lea rdi, [g_ctx]
-    call rcli.rsp_detach
+    call rcli.detach
     test rax, rax
     jnz .fail_t4
     // Client sent "$D#44" (5 bytes) 3 times + "+" (1 byte) = 16 bytes
@@ -333,7 +333,7 @@ _start:
     mov esi, 0x1000
     lea rdx, [s_bin_special]
     mov ecx, 4
-    call rcli.rsp_write_mem_bin
+    call rcli.write_mem_bin
     cmp rax, t.RSP_ERR_UNSUPPORTED
     jne .fail_t7
     lea rdi, [s_pass_t7]
@@ -351,10 +351,10 @@ _start:
     lea rdi, [g_ctx]
     lea rsi, [console_cb]
     xor edx, edx
-    call rcli.rsp_set_console_cb
+    call rcli.set_console_cb
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_recv_stop
+    call rcli.recv_stop
     test rax, rax
     jnz .fail_t8
     // Console should be "Hi!" (3 bytes)
@@ -397,7 +397,7 @@ _start:
     mov esi, 0x10
     lea rdx, [g_tmp_buf]
     mov ecx, 16
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, t.RSP_ERR_UNAVAIL
     jne .fail_t9
 
@@ -413,7 +413,7 @@ _start:
     lea rsi, [g_tmp_buf]
     mov edx, 64
     lea rcx, [g_avail_bits]
-    call rcli.rsp_read_all_regs
+    call rcli.read_all_regs
     cmp rax, 12
     jne .fail_t9
     cmp rdx, 4                      // 4 unavailable bytes (offsets 4..7)
@@ -439,7 +439,7 @@ _start:
     mov edx, 4
     lea rcx, [g_tmp_buf]
     mov r8d, 256
-    call rcli.rsp_rcmd
+    call rcli.rcmd
     cmp rax, 4
     jne .fail_t10
     cmp byte [g_tmp_buf + 0], 'o'
@@ -454,7 +454,7 @@ _start:
     mov dword [g_ctx + t.RspCtx.no_ack], 1
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_interrupt
+    call rcli.interrupt
     test rax, rax
     jnz .fail_t10
     cmp byte [g_peer_out], 0x03
@@ -523,17 +523,17 @@ _start:
     lea rdi, [g_ctx]
     lea rsi, [g_vt]
     lea rdx, [g_peer]
-    call rcli.rsp_init
+    call rcli.init
     lea rdi, [g_ctx]
     lea rsi, [g_rx_buf]
     mov edx, 4096
     lea rcx, [g_pkt_buf]
     mov r8d, 16384
-    call rcli.rsp_set_rx_pkt
+    call rcli.set_rx_pkt
     lea rdi, [g_ctx]
     lea rsi, [g_tx_buf]
     mov edx, 16384
-    call rcli.rsp_set_tx
+    call rcli.set_tx
     mov dword [g_ctx + t.RspCtx.no_ack], 1
 
     lea rdi, [g_regtab]
@@ -713,17 +713,17 @@ setup_mock:
     lea rdi, [g_ctx]
     lea rsi, [g_vt]
     lea rdx, [g_peer]
-    call rcli.rsp_init
+    call rcli.init
     lea rdi, [g_ctx]
     lea rsi, [g_rx_buf]
     mov edx, 4096
     lea rcx, [g_pkt_buf]
     mov r8d, 16384
-    call rcli.rsp_set_rx_pkt
+    call rcli.set_rx_pkt
     lea rdi, [g_ctx]
     lea rsi, [g_tx_buf]
     mov edx, 16384
-    call rcli.rsp_set_tx
+    call rcli.set_tx
     pop r14
     pop r13
     pop r12
@@ -745,7 +745,7 @@ run_golden_replay:
     // 1. Handshake
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_handshake
+    call rcli.handshake
     test rax, rax
     jnz .fail
 
@@ -766,7 +766,7 @@ run_golden_replay:
     lea rdi, [g_ctx]
     lea rsi, [rsp]
     mov edx, 8
-    call rcli.rsp_list_threads
+    call rcli.list_threads
     cmp rax, 1
     jne .fail
 
@@ -775,12 +775,12 @@ run_golden_replay:
     mov esi, t.RSP_BP_SW
     mov edx, 0x40200014
     mov ecx, 4
-    call rcli.rsp_insert_bp
+    call rcli.insert_bp
     test rax, rax
     jnz .fail
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_continue
+    call rcli.cont
     test rax, rax
     jnz .fail
 
@@ -789,7 +789,7 @@ run_golden_replay:
     mov esi, 32
     lea rdx, [rsp]
     mov ecx, 8
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, 8
     jne .fail
     cmp qword [rsp], 0x40200014
@@ -799,7 +799,7 @@ run_golden_replay:
     xor esi, esi
     lea rdx, [rsp]
     mov ecx, 8
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, 8
     jne .fail
     cmp qword [rsp], 0x56781234
@@ -809,7 +809,7 @@ run_golden_replay:
     mov esi, 1
     lea rdx, [rsp]
     mov ecx, 8
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, 8
     jne .fail
     mov eax, 0xdeadbeef
@@ -820,7 +820,7 @@ run_golden_replay:
     mov esi, 2
     lea rdx, [rsp]
     mov ecx, 8
-    call rcli.rsp_read_reg
+    call rcli.read_reg
     cmp rax, 8
     jne .fail
     cmp qword [rsp], 0x40300000
@@ -831,12 +831,12 @@ run_golden_replay:
     mov esi, t.RSP_BP_SW
     mov edx, 0x40200014
     mov ecx, 4
-    call rcli.rsp_remove_bp
+    call rcli.remove_bp
     test rax, rax
     jnz .fail
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_step
+    call rcli.step
     test rax, rax
     jnz .fail
 
@@ -845,12 +845,12 @@ run_golden_replay:
     mov esi, t.RSP_WP_WRITE
     mov edx, 0x40300000
     mov ecx, 8
-    call rcli.rsp_insert_bp
+    call rcli.insert_bp
     test rax, rax
     jnz .fail
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_continue
+    call rcli.cont
     test rax, rax
     jnz .fail
     cmp dword [g_stop + t.RspStopReply.kind], t.RSP_STOP_WATCH_WRITE
@@ -863,19 +863,19 @@ run_golden_replay:
     mov esi, t.RSP_WP_WRITE
     mov edx, 0x40300000
     mov ecx, 8
-    call rcli.rsp_remove_bp
+    call rcli.remove_bp
     test rax, rax
     jnz .fail
     lea rdi, [g_ctx]
     lea rsi, [g_stop]
-    call rcli.rsp_step
+    call rcli.step
     test rax, rax
     jnz .fail
     lea rdi, [g_ctx]
     mov esi, 0x40300000
     mov edx, 8
     lea rcx, [rsp]
-    call rcli.rsp_read_mem
+    call rcli.read_mem
     cmp rax, 8
     jne .fail
     cmp qword [rsp], 0x56781234
@@ -887,20 +887,20 @@ run_golden_replay:
     mov esi, 0x40300008
     lea rdx, [rsp]
     mov ecx, 4
-    call rcli.rsp_write_mem
+    call rcli.write_mem
     test rax, rax
     jnz .fail
     lea rdi, [g_ctx]
     mov esi, 0x40300008
     mov edx, 4
     lea rcx, [rsp]
-    call rcli.rsp_read_mem
+    call rcli.read_mem
     cmp rax, 4
     jne .fail
     cmp dword [rsp], 0xefbeadde
     jne .fail
     lea rdi, [g_ctx]
-    call rcli.rsp_detach
+    call rcli.detach
     test rax, rax
     jnz .fail
 

@@ -75,14 +75,14 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract ctrl_open
+    contract open
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1408
         stack_net 0
     end
-    contract ctrl_close
+    contract close
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdi, r11, flags
@@ -168,7 +168,7 @@ if_arch x86_64
         ret
 
     // ctrl_open(rdi=RevSession*, rsi=ktr_path_cstr, rdx=arena_buf, rcx=arena_cap) -> rax=REV_OK or neg_err
-    ctrl_open:
+    open:
         push rbx
         push r12
         push r13
@@ -212,7 +212,7 @@ if_arch x86_64
         lea rdx, [rbx + RevSession.ktr_file]
         mov rcx, r13
         mov r8d, 4194304
-        call rev.rev_open
+        call rev.open
         test rax, rax
         js .co_fail_close
 
@@ -265,7 +265,7 @@ if_arch x86_64
         ret
 
     // ctrl_close(rdi=RevSession*)
-    ctrl_close:
+    close:
         mov rax, qword [rdi + RevSession.ktr_file + kio.KtrLinuxFile.fd]
         test rax, rax
         js .cc_done

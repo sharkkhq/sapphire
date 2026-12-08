@@ -9,140 +9,140 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract tgt_describe
+    contract describe
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 288
         stack_net 0
     end
-    contract tgt_caps
+    contract caps
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 96
         stack_net 0
     end
-    contract tgt_stop
+    contract stop
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1632
         stack_net 0
     end
-    contract tgt_resume
+    contract resume
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1632
         stack_net 0
     end
-    contract tgt_step
+    contract step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 1632
         stack_net 0
     end
-    contract tgt_read_reg
+    contract read_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_write_reg
+    contract write_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_read_mem
+    contract read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_write_mem
+    contract write_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 672
         stack_net 0
     end
-    contract tgt_break_set
+    contract break_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_break_clear
+    contract break_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_watch_set
+    contract watch_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 608
         stack_net 0
     end
-    contract tgt_watch_clear
+    contract watch_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 608
         stack_net 0
     end
-    contract tgt_threads_list
+    contract threads_list
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_thread_select
+    contract thread_select
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 416
         stack_net 0
     end
-    contract tgt_detach
+    contract detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 352
         stack_net 0
     end
-    contract tgt_kill
+    contract kill
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 608
         stack_net 0
     end
-    contract tgt_find_reg_by_name
+    contract find_reg_by_name
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, r9, r10, r11, flags
         stack_max 16
         stack_net 0
     end
-    contract tgt_read_pc
+    contract read_pc
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 512
         stack_net 0
     end
-    contract tgt_read_sp
+    contract read_sp
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -154,7 +154,7 @@ end
 region text
 if_arch x86_64
     // tgt_describe(handle=rdi, out_desc=rsi) -> rax (TERR_*)
-    tgt_describe:
+    describe:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -172,7 +172,7 @@ if_arch x86_64
         ret
 
     // tgt_caps(handle=rdi) -> rax (TCAP_*)
-    tgt_caps:
+    caps:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .none
@@ -187,7 +187,7 @@ if_arch x86_64
         ret
 
     // tgt_stop(handle=rdi, out_stop=rsi) -> rax (TERR_*)
-    tgt_stop:
+    stop:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -205,7 +205,7 @@ if_arch x86_64
         ret
 
     // tgt_resume(handle=rdi, out_stop=rsi) -> rax (TERR_*)
-    tgt_resume:
+    resume:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -223,7 +223,7 @@ if_arch x86_64
         ret
 
     // tgt_step(handle=rdi, out_stop=rsi) -> rax (TERR_*)
-    tgt_step:
+    step:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -241,7 +241,7 @@ if_arch x86_64
         ret
 
     // tgt_read_reg(handle=rdi, reg_idx=rsi, out_val=rdx) -> rax (TERR_*)
-    tgt_read_reg:
+    read_reg:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -259,7 +259,7 @@ if_arch x86_64
         ret
 
     // tgt_write_reg(handle=rdi, reg_idx=rsi, val=rdx) -> rax (TERR_*)
-    tgt_write_reg:
+    write_reg:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -277,7 +277,7 @@ if_arch x86_64
         ret
 
     // tgt_read_mem(handle=rdi, addr=rsi, buf=rdx, len=rcx) -> (rax=n_or_neg_terr, rdx=fault)
-    tgt_read_mem:
+    read_mem:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -297,7 +297,7 @@ if_arch x86_64
         ret
 
     // tgt_write_mem(handle=rdi, addr=rsi, buf=rdx, len=rcx) -> rax (n_or_neg_terr)
-    tgt_write_mem:
+    write_mem:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -315,7 +315,7 @@ if_arch x86_64
         ret
 
     // tgt_break_set(handle=rdi, kind=rsi, addr=rdx, out_id=rcx) -> rax (TERR_*)
-    tgt_break_set:
+    break_set:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -333,7 +333,7 @@ if_arch x86_64
         ret
 
     // tgt_break_clear(handle=rdi, bp_id=rsi) -> rax (TERR_*)
-    tgt_break_clear:
+    break_clear:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -351,7 +351,7 @@ if_arch x86_64
         ret
 
     // tgt_watch_set(handle=rdi, kind=rsi, addr=rdx, len=rcx, out_id=r8) -> rax (TERR_*)
-    tgt_watch_set:
+    watch_set:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -369,7 +369,7 @@ if_arch x86_64
         ret
 
     // tgt_watch_clear(handle=rdi, wp_id=rsi) -> rax (TERR_*)
-    tgt_watch_clear:
+    watch_clear:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -387,7 +387,7 @@ if_arch x86_64
         ret
 
     // tgt_threads_list(handle=rdi, out_tids=rsi, max_tids=rdx, out_cur=rcx) -> rax (cnt_or_neg_terr)
-    tgt_threads_list:
+    threads_list:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -405,7 +405,7 @@ if_arch x86_64
         ret
 
     // tgt_thread_select(handle=rdi, tid=rsi) -> rax (TERR_*)
-    tgt_thread_select:
+    thread_select:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -423,7 +423,7 @@ if_arch x86_64
         ret
 
     // tgt_detach(handle=rdi) -> rax (TERR_*)
-    tgt_detach:
+    detach:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -441,7 +441,7 @@ if_arch x86_64
         ret
 
     // tgt_kill(handle=rdi) -> rax (TERR_*)
-    tgt_kill:
+    kill:
         mov rax, qword [rdi + t.TargetHandle.ops]
         test rax, rax
         jz .no_tgt
@@ -460,7 +460,7 @@ if_arch x86_64
 
     // tgt_find_reg_by_name(desc=rdi, name_ptr=rsi, name_len=rdx) -> rax (reg_idx or -1)
     // Case-insensitive ASCII match against TargetDesc.regs_ptr[0..reg_count-1].
-    tgt_find_reg_by_name:
+    find_reg_by_name:
         mov r8d, dword [rdi + t.TargetDesc.reg_count]
         mov r9, qword [rdi + t.TargetDesc.regs_ptr]
         test r9, r9
@@ -507,14 +507,14 @@ if_arch x86_64
         ret
 
     // tgt_read_pc(handle=rdi, out_pc=rsi) -> rax (TERR_*)
-    tgt_read_pc:
+    read_pc:
         push rbx
         push r12
         sub rsp, 72                     // [rsp+0..63]=TargetDesc
         mov rbx, rdi
         mov r12, rsi
         mov rsi, rsp
-        call tgt_describe
+        call describe
         test rax, rax
         js .out
         mov esi, dword [rsp + t.TargetDesc.pc_reg_idx]
@@ -522,7 +522,7 @@ if_arch x86_64
         je .unavail
         mov rdi, rbx
         mov rdx, r12
-        call tgt_read_reg
+        call read_reg
         jmp .out
     .unavail:
         mov rax, t.TERR_UNAVAIL
@@ -533,14 +533,14 @@ if_arch x86_64
         ret
 
     // tgt_read_sp(handle=rdi, out_sp=rsi) -> rax (TERR_*)
-    tgt_read_sp:
+    read_sp:
         push rbx
         push r12
         sub rsp, 72                     // [rsp+0..63]=TargetDesc
         mov rbx, rdi
         mov r12, rsi
         mov rsi, rsp
-        call tgt_describe
+        call describe
         test rax, rax
         js .out
         mov esi, dword [rsp + t.TargetDesc.sp_reg_idx]
@@ -548,7 +548,7 @@ if_arch x86_64
         je .unavail
         mov rdi, rbx
         mov rdx, r12
-        call tgt_read_reg
+        call read_reg
         jmp .out
     .unavail:
         mov rax, t.TERR_UNAVAIL

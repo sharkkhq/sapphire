@@ -11,21 +11,21 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract syscall_classify
+    contract classify
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract syscall_output_buf
+    contract output_buf
         inputs    rdi, rsi, rdx
         outputs   rax, rdx
         clobbers  rcx, r8, flags
         stack_max 0
         stack_net 0
     end
-    contract syscall_refuse_reason
+    contract refuse_reason
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, flags
@@ -48,7 +48,7 @@ end
 region text, align=16
 if_arch x86_64
     // syscall_classify(nr=rdi, entry_regs=rsi, fd_kind=rdx) -> rax=SYSCALL_REFUSE(-1) | SYSCALL_EMULATE(0) | SYSCALL_EXEC_REPLAY(1)
-    syscall_classify:
+    classify:
         do native
             let nr @ rdi
             match nr
@@ -133,7 +133,7 @@ if_arch x86_64
 
     // syscall_output_buf(nr=rdi, entry_regs=rsi, exit_regs=rdx) -> (rax=remote_addr, rdx=byte_len)
     // Computes the memory region written by the kernel for whitelisted syscalls.
-    syscall_output_buf:
+    output_buf:
         do native
             let nr @ rdi
             mov r8, qword [rdx + pt.UserRegsX64.rax]   // r8 = syscall return value
@@ -283,7 +283,7 @@ if_arch x86_64
         end
 
     // syscall_refuse_reason(nr=rdi, entry_regs=rsi) -> rax=cstr reason
-    syscall_refuse_reason:
+    refuse_reason:
         do native
             let nr @ rdi
             match nr

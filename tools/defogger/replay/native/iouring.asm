@@ -10,49 +10,49 @@ if_arch x86
 end
 
 if_arch x86_64
-    contract iouring_find
+    contract find
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract iouring_register_setup
+    contract register_setup
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, r8, r9, flags
         stack_max 0
         stack_net 0
     end
-    contract iouring_on_mmap
+    contract on_mmap
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, r9, flags
         stack_max 0
         stack_net 0
     end
-    contract iouring_on_close
+    contract on_close
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract iouring_enter_pre
+    contract enter_pre
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 248
         stack_net 0
     end
-    contract iouring_enter_post
+    contract enter_post
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 200
         stack_net 0
     end
-    contract iouring_replay_patches
+    contract replay_patches
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -64,7 +64,7 @@ end
 region text, align=16
 if_arch x86_64
     // iouring_find(rings_base=rdi, ring_fd=rsi) -> rax=RrIoUring* or 0
-    iouring_find:
+    find:
         xor ecx, ecx
     .iuf_lp:
         cmp ecx, abi.IORING_MAX_RINGS
@@ -84,7 +84,7 @@ if_arch x86_64
         ret
 
     // iouring_register_setup(rings_base=rdi, ring_fd=rsi, owner_tidx=rdx, params_local=rcx) -> rax=0 or -1
-    iouring_register_setup:
+    register_setup:
         xor r8d, r8d
     .iur_lp:
         cmp r8d, abi.IORING_MAX_RINGS
@@ -141,7 +141,7 @@ if_arch x86_64
         ret
 
     // iouring_on_mmap(rings_base=rdi, ring_fd=rsi, off=rdx, mapped_addr=rcx, mapped_len=r8) -> rax=0
-    iouring_on_mmap:
+    on_mmap:
         xor r9d, r9d
     .ium_lp:
         cmp r9d, abi.IORING_MAX_RINGS
@@ -184,7 +184,7 @@ if_arch x86_64
         ret
 
     // iouring_on_close(rings_base=rdi, ring_fd=rsi)
-    iouring_on_close:
+    on_close:
         xor ecx, ecx
     .iuc_lp:
         cmp ecx, abi.IORING_MAX_RINGS
@@ -205,7 +205,7 @@ if_arch x86_64
 
     // iouring_enter_pre(ring=rdi, tid=rsi, to_submit=rdx) -> rax=0 or -1
     // Snapshots sq_head/cq_tail before io_uring_enter and records pending IORING_OP_READ SQEs.
-    iouring_enter_pre:
+    enter_pre:
         push rbx
         push r12
         push r13
@@ -347,7 +347,7 @@ if_arch x86_64
 
     // iouring_enter_post(ring=rdi, tid=rsi, out_buf=rdx, out_cap=rcx) -> rax=packed_bytes or -1
     // Packs (u64 num_patches, {u64 remote_addr, u64 len, u8 data[len]}...) for SQ head, CQEs, READ bufs, CQ tail.
-    iouring_enter_post:
+    enter_post:
         push rbx
         push r12
         push r13
@@ -514,7 +514,7 @@ if_arch x86_64
         ret
 
     // iouring_replay_patches(tid=rdi, payload_buf=rsi, payload_len=rdx) -> rax=0 or -1
-    iouring_replay_patches:
+    replay_patches:
         push rbx
         push r12
         push r13

@@ -85,7 +85,7 @@ _start:
 
     lea rsi, [r12 - 1]
     lea rdx, [r13 + 8]
-    call grcmd.gpurep_try_dispatch_argv
+    call grcmd.dispatch_argv
     cmp rax, -1
     je .exit_usage
     mov edi, eax

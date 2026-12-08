@@ -32,7 +32,7 @@ end
 KFD_GBREAK_REG_COUNT = 1
 
 if_arch x86_64
-    contract kfd_gbreak_fill_cmd_descs
+    contract fill_cmd_descs
         inputs    rdi, rsi
         outputs   rax
         clobbers  rdx, flags
@@ -40,7 +40,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_gbreak_cmd_dispatch
+    contract cmd_dispatch
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -136,7 +136,7 @@ region text, align=16
 if_arch x86_64
 
     // kfd_gbreak_fill_cmd_descs(out_descs=rdi, handler=rsi) -> rax = KFD_GBREAK_REG_COUNT
-    kfd_gbreak_fill_cmd_descs:
+    fill_cmd_descs:
         lea rdx, [rel s_gb_name]
         mov qword [rdi + 0], rdx
         mov qword [rdi + 8], 0
@@ -396,7 +396,7 @@ if_arch x86_64
             mov rsi, qword [r13 + ktrap.KfdWaveStopInfo.effective_pc]
             lea rdx, [rsp + frame.ibuf]
             mov ecx, 8
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             cmp rax, 4
             jb .nl
 
@@ -468,13 +468,13 @@ if_arch x86_64
             mov edi, dword [rbx + kfd.KfdSession.pid]
             lea rdx, [rsp + 8 + frame.ttmp6]
             mov ecx, 4
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             pop rax
         .do_cls:
             mov rdi, rax
             mov esi, dword [rsp + frame.ttmp6]
             mov rdx, r13
-            call ktrap.kfd_trap_classify_wave
+            call ktrap.classify_wave
             xor eax, eax
             jmp .done
         .bad:
@@ -484,7 +484,7 @@ if_arch x86_64
         ret
 
     // kfd_gbreak_cmd_dispatch(sess=rdi, bp_tbl=rsi, ledger=rdx, argc=rcx, argv=r8, _unused=r9) -> rax = 0
-    kfd_gbreak_cmd_dispatch:
+    cmd_dispatch:
         frame save rbx, r12, r13, r14, r15, locals(bp_tbl: u64, ledger: u64, argc: u64, argv: u64, out_id: u32, ev_mask: u64, ev_gpu: u32, ev_qid: u32, stop_info: ktrap.KfdWaveStopInfo, bp_ptr: u64, wid: u32, tmp_va: u64, tmp_u32: u32, w_gid: u32, w_mask: u32, w_mode: u32, c_scope: u32, c_rkind: u32, c_rnum: u32, c_op: u32), align 16
             mov rbx, rdi                // sess
             mov [rsp + frame.bp_tbl], rsi
@@ -607,13 +607,13 @@ if_arch x86_64
             mov ecx, r14d
             mov r8, [rsp + frame.ledger]
             lea r9, [rsp + frame.out_id]
-            call kbrk.kfd_bp_set
+            call kbrk.set
             test rax, rax
             js .err_errno
 
             mov rdi, [rsp + frame.bp_tbl]
             mov esi, dword [rsp + frame.out_id]
-            call kbrk.kfd_bp_find_id
+            call kbrk.find_id
             mov r15, rax
 
             lea rdi, [rel s_bp_set_ok]
@@ -650,7 +650,7 @@ if_arch x86_64
             mov esi, dword [rbx + kfd.KfdSession.pid]
             mov edx, r14d
             mov rcx, [rsp + frame.ledger]
-            call kbrk.kfd_bp_del
+            call kbrk.del
             test rax, rax
             js .err_errno
 
@@ -714,7 +714,7 @@ if_arch x86_64
 
             mov rdi, [rsp + frame.bp_tbl]
             mov esi, eax
-            call kbrk.kfd_bp_find_id
+            call kbrk.find_id
             test rax, rax
             jz .err_bad_arg
             mov [rsp + frame.bp_ptr], rax
@@ -812,7 +812,7 @@ if_arch x86_64
             mov ecx, dword [rsp + frame.c_rnum]
             mov r8d, dword [rsp + frame.c_op]
             mov r9d, eax
-            call kbrk.kfd_bp_set_cond
+            call kbrk.set_cond
 
             lea rdi, [rel s_bp_cond_ok]
             call io.write_cstr
@@ -834,13 +834,13 @@ if_arch x86_64
             mov r14d, eax
         .do_wait_ev:
             mov rdi, rbx
-            call ktrap.kfd_trap_enable_all_exceptions
+            call ktrap.enable_all_exceptions
             mov rdi, rbx
             mov esi, r14d
             lea rdx, [rsp + frame.ev_mask]
             lea rcx, [rsp + frame.ev_gpu]
             lea r8, [rsp + frame.ev_qid]
-            call ktrap.kfd_trap_wait_event
+            call ktrap.wait_event
             test rax, rax
             js .err_errno
             jz .wait_to
@@ -877,7 +877,7 @@ if_arch x86_64
             lea rdx, [rsp + frame.ev_mask]
             lea rcx, [rsp + frame.ev_gpu]
             lea r8, [rsp + frame.ev_qid]
-            call ktrap.kfd_trap_wait_event
+            call ktrap.wait_event
             test rax, rax
             js .err_errno
             jz .wait_to
@@ -897,24 +897,24 @@ if_arch x86_64
             call io.write_nl
 
             mov rdi, rbx
-            call kfd.kfd_refresh_queues
+            call kfd.refresh_queues
             test rax, rax
             js .ok
             mov rdi, rbx
             mov esi, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
-            call ktrap.kfd_trap_check_hazard
+            call ktrap.check_hazard
             test rax, rax
             js .err_hazard
 
             mov rdi, rbx
             mov esi, kfd.KFD_ALL_QUEUES
             xor edx, edx
-            call kfd.kfd_suspend_queues
+            call kfd.suspend_queues
             test rax, rax
             js .err_errno
 
             mov rdi, rbx
-            call kfd.kfd_read_waves
+            call kfd.read_waves
             test rax, rax
             js .ok
 
@@ -966,14 +966,14 @@ if_arch x86_64
 
             mov rdi, [rsp + frame.bp_tbl]
             mov rsi, qword [rsp + frame.stop_info + ktrap.KfdWaveStopInfo.effective_pc]
-            call kbrk.kfd_bp_find_va
+            call kbrk.find_va
             mov [rsp + frame.bp_ptr], rax
             test rax, rax
             jz .step_set_state
             mov rdi, rax
             mov esi, dword [rbx + kfd.KfdSession.pid]
             mov rdx, [rsp + frame.ledger]
-            call kbrk.kfd_bp_disarm_one
+            call kbrk.disarm_one
             test rax, rax
             js .err_errno
 
@@ -990,13 +990,13 @@ if_arch x86_64
             mov r8d, 1
         .step_no_pc:
             mov r9, [rsp + frame.ledger]
-            call ktrap.kfd_trap_set_wave_state
+            call ktrap.set_wave_state
             test rax, rax
             js .err_errno
 
             mov rdi, rbx
             mov esi, kfd.KFD_ALL_QUEUES
-            call kfd.kfd_resume_queues
+            call kfd.resume_queues
             test rax, rax
             js .err_errno
 
@@ -1005,20 +1005,20 @@ if_arch x86_64
             lea rdx, [rsp + frame.ev_mask]
             lea rcx, [rsp + frame.ev_gpu]
             lea r8, [rsp + frame.ev_qid]
-            call ktrap.kfd_trap_wait_event
+            call ktrap.wait_event
             test rax, rax
             js .err_errno
 
             mov rdi, rbx
             mov esi, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
-            call ktrap.kfd_trap_check_hazard
+            call ktrap.check_hazard
             test rax, rax
             js .err_hazard
 
             mov rdi, rbx
             mov esi, kfd.KFD_ALL_QUEUES
             xor edx, edx
-            call kfd.kfd_suspend_queues
+            call kfd.suspend_queues
             test rax, rax
             js .err_errno
 
@@ -1027,11 +1027,11 @@ if_arch x86_64
             jz .step_reload
             mov esi, dword [rbx + kfd.KfdSession.pid]
             mov rdx, [rsp + frame.ledger]
-            call kbrk.kfd_bp_rearm_one
+            call kbrk.rearm_one
 
         .step_reload:
             mov rdi, rbx
-            call kfd.kfd_read_waves
+            call kfd.read_waves
 
             lea rdi, [rel s_step_ok]
             call io.write_cstr
@@ -1093,14 +1093,14 @@ if_arch x86_64
             mov r8d, 1
         .cont_no_pc:
             mov r9, [rsp + frame.ledger]
-            call ktrap.kfd_trap_set_wave_state
+            call ktrap.set_wave_state
             test rax, rax
             js .err_errno
 
         .cont_resume_only:
             mov rdi, rbx
             mov esi, kfd.KFD_ALL_QUEUES
-            call kfd.kfd_resume_queues
+            call kfd.resume_queues
             test rax, rax
             js .err_errno
 
@@ -1172,7 +1172,7 @@ if_arch x86_64
             mov ecx, dword [rsp + frame.w_mask]
             mov r8d, dword [rsp + frame.w_mode]
             lea r9, [rsp + frame.out_id]
-            call ktrap.kfd_trap_set_watch
+            call ktrap.set_watch
             test rax, rax
             js .err_errno
             mov rax, [rsp + frame.bp_tbl]
@@ -1208,7 +1208,7 @@ if_arch x86_64
             mov rdi, rbx
             mov esi, dword [rsp + frame.w_gid]
             mov edx, dword [rsp + frame.out_id]
-            call ktrap.kfd_trap_clear_watch
+            call ktrap.clear_watch
             test rax, rax
             js .err_errno
             mov rax, [rsp + frame.bp_tbl]

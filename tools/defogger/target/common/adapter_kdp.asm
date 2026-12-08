@@ -434,12 +434,12 @@ if_arch x86_64
         mov dword [rbx + KdpAdapter.regs_avail_bytes], 0
 
         lea rdi, [rbx + KdpAdapter.cli]
-        call kcli.kdp_hello
+        call kcli.hello
         test rax, rax
         js .err_close
 
         lea rdi, [rbx + KdpAdapter.cli]
-        call kcli.kdp_target_desc
+        call kcli.target_desc
         test rax, rax
         js .err_close
 
@@ -632,7 +632,7 @@ if_arch x86_64
         je .no_tgt
         mov dword [rbx + KdpAdapter.regs_cache_valid], 0
         lea rdi, [rbx + KdpAdapter.cli]
-        call kcli.kdp_continue
+        call kcli.cont
         test rax, rax
         js .io_err
         lea rdi, [rbx + KdpAdapter.cli]
@@ -668,7 +668,7 @@ if_arch x86_64
         mov dword [rbx + KdpAdapter.regs_cache_valid], 0
         lea rdi, [rbx + KdpAdapter.cli]
         mov esi, 1
-        call kcli.kdp_step
+        call kcli.step
         test rax, rax
         js .io_err
         lea rdi, [rbx + KdpAdapter.cli]
@@ -711,7 +711,7 @@ if_arch x86_64
         mov esi, kproto.KDP_BANK_CORE
         lea rdx, [rbx + KdpAdapter.regs_buf]
         mov ecx, 512
-        call kcli.kdp_read_regs
+        call kcli.read_regs
         test rax, rax
         js .io_err
         mov dword [rbx + KdpAdapter.regs_avail_bytes], eax
@@ -834,7 +834,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, r13
         mov r8, rsp
-        call kcli.kdp_read_mem
+        call kcli.read_mem
         test rax, rax
         js .chk_fault
         add qword [rsp + 8], rax
@@ -901,7 +901,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, r13
         mov r8, rsp
-        call kcli.kdp_write_mem
+        call kcli.write_mem
         test rax, rax
         js .chk_fault
         add qword [rsp + 8], rax
@@ -973,7 +973,7 @@ if_arch x86_64
         lea rdi, [rbx + KdpAdapter.cli]
         mov rcx, r13
         xor r8d, r8d
-        call kcli.kdp_bp_set
+        call kcli.bp_set
         cmp rax, -kproto.KDP_ERR_NO_SLOTS
         je .no_slots
         test rax, rax
@@ -1037,10 +1037,10 @@ if_arch x86_64
         je .clr_bp
         cmp eax, kapi.BP_HW_EXEC
         je .clr_bp
-        call kcli.kdp_wp_clear
+        call kcli.wp_clear
         jmp .clr_done
     .clr_bp:
-        call kcli.kdp_bp_clear
+        call kcli.bp_clear
     .clr_done:
         mov dword [r12 + t.RemoteBpEntry.id], 0
         mov dword [r12 + t.RemoteBpEntry.kind], 0
@@ -1104,7 +1104,7 @@ if_arch x86_64
         lea rdi, [rbx + KdpAdapter.cli]
         mov edx, r14d
         mov rcx, r13
-        call kcli.kdp_wp_set
+        call kcli.wp_set
         cmp rax, -kproto.KDP_ERR_NO_SLOTS
         je .no_slots
         test rax, rax
@@ -1189,7 +1189,7 @@ if_arch x86_64
         cmp dword [rbx + KdpAdapter.connected], 0
         je .no_tgt
         lea rdi, [rbx + KdpAdapter.cli]
-        call kcli.kdp_detach
+        call kcli.detach
         mov edi, dword [rbx + KdpAdapter.cli + kcli.KdpClient.fd]
         call kxport.unix_close
         mov dword [rbx + KdpAdapter.connected], 0

@@ -418,7 +418,7 @@ live_model_refresh_mem:
     jz .lrm_done
     lea rdx, [rbx + LiveModel.mem_buf]
     mov ecx, LIVE_MEM_CAP
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     js .lrm_done
     mov dword [rbx + LiveModel.mem_valid_len], eax
@@ -447,7 +447,7 @@ live_model_refresh:
     test rdi, rdi
     jz .lmr_err
     lea rsi, [rbx + LiveModel.desc]
-    call disp.tgt_describe
+    call disp.describe
     test rax, rax
     js .lmr_err
 
@@ -498,7 +498,7 @@ live_model_refresh:
     mov rdi, qword [rbx + LiveModel.target]
     mov esi, r13d
     lea rdx, [rsp]
-    call disp.tgt_read_reg
+    call disp.read_reg
     test rax, rax
     js .lmr_reg_unk
     mov rax, qword [rsp]
@@ -553,7 +553,7 @@ live_model_refresh:
     mov rsi, r14
     lea rdx, [rbx + LiveModel.code_buf]
     mov ecx, LIVE_CODE_CAP
-    call disp.tgt_read_mem
+    call disp.read_mem
     test rax, rax
     jle .lmr_mem
     mov dword [rbx + LiveModel.code_len], eax

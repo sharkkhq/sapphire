@@ -76,84 +76,84 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract drm_read_tracee_mem
+    contract read_tracee_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 112
         stack_net 0
     end
-    contract drm_fd_find
+    contract fd_find
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_fd_add
+    contract fd_add
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  r9, r10, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_fd_first_tracer
+    contract fd_first_tracer
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_tid_get
+    contract tid_get
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, r8, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_is_render_node_path
+    contract is_render_node_path
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_is_kfd_path
+    contract is_kfd_path
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_read_gpu_va_from_tracee
+    contract read_gpu_va_from_tracee
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 176
         stack_net 0
     end
-    contract drm_trace_calibrate_fd
+    contract calibrate_fd
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 5600
         stack_net 0
     end
-    contract drm_trace_poll_fences
+    contract poll_fences
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 14080
         stack_net 0
     end
-    contract drm_emit_all_bo_snaps
+    contract emit_all_bo_snaps
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 13824
         stack_net 0
     end
-    contract drm_snapshot_bo_for_va
+    contract snapshot_bo_for_va
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -188,42 +188,42 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract drm_init_amdgpu_hooks
+    contract init_amdgpu_hooks
         inputs    rdi
         outputs   none
         clobbers  rax, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_init_msm_hooks
+    contract init_msm_hooks
         inputs    rdi
         outputs   none
         clobbers  rax, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_init_dxg_hooks
+    contract init_dxg_hooks
         inputs    rdi
         outputs   none
         clobbers  rax, flags
         stack_max 0
         stack_net 0
     end
-    contract drm_trace_spawn
+    contract spawn
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
         stack_net 0
     end
-    contract drm_trace_run_loop
+    contract run_loop
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 15104
         stack_net 0
     end
-    contract drm_trace_replay_transcript
+    contract replay_transcript
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -279,7 +279,7 @@ if_arch x86_64
     // drm_read_tracee_mem(edi=pid, rsi=remote_addr, rdx=local_buf, rcx=len) -> rax=bytes_read or <0
     // Fast path: process_vm_readv (normal stack/heap memory).
     // Fallback: PTRACE_PEEKDATA (required for GEM VM_IO/PFNMAP CPU mappings where process_vm_readv returns EFAULT).
-    drm_read_tracee_mem:
+    read_tracee_mem:
         push rbx
         push r12
         push r13
@@ -368,7 +368,7 @@ if_arch x86_64
         ret
 
     // drm_fd_find(rdi=session, esi=tracee_fd) -> rax=GpuFdEntry* or 0
-    drm_fd_find:
+    fd_find:
         mov ecx, dword [rdi + gst.GpuCapSession.fd_cnt]
         test ecx, ecx
         jz .fdf_none
@@ -388,7 +388,7 @@ if_arch x86_64
         ret
 
     // drm_fd_add(rdi=session, esi=tracee_fd, edx=tracer_fd, ecx=driver_kind, r8=open_ns) -> rax=GpuFdEntry* or 0
-    drm_fd_add:
+    fd_add:
         mov r9d, dword [rdi + gst.GpuCapSession.fd_cnt]
         xor r10d, r10d
         lea rax, [rdi + gst.GpuCapSession.fds]
@@ -418,7 +418,7 @@ if_arch x86_64
         ret
 
     // drm_fd_first_tracer(rdi=session) -> rax=tracer_fd or -1
-    drm_fd_first_tracer:
+    fd_first_tracer:
         mov ecx, dword [rdi + gst.GpuCapSession.fd_cnt]
         test ecx, ecx
         jz .fft_none
@@ -441,7 +441,7 @@ if_arch x86_64
         ret
 
     // drm_tid_get(rdi=session, esi=tid) -> rax=GpuTidState* or 0
-    drm_tid_get:
+    tid_get:
         mov ecx, dword [rdi + gst.GpuCapSession.tid_cnt]
         xor edx, edx
         lea rax, [rdi + gst.GpuCapSession.tids]
@@ -467,7 +467,7 @@ if_arch x86_64
         ret
 
     // drm_is_render_node_path(rdi=cstr) -> rax=1 if starts with "/dev/dri/renderD", else 0
-    drm_is_render_node_path:
+    is_render_node_path:
         lea rsi, [rel s_render_prefix]
         xor ecx, ecx
     .rn_lp:
@@ -489,7 +489,7 @@ if_arch x86_64
     // drm_read_gpu_va_from_tracee(rdi=session, esi=tid, rdx=gpu_va, rcx=local_buf, r8=len) -> rax=bytes_read or <0
     // Translates gpu_va -> VA entry -> BO -> tracee CPU VA, then reads via process_vm_readv.
     // Returns -1 if BO is not CPU-visible / unmapped (never fabricates).
-    drm_read_gpu_va_from_tracee:
+    read_gpu_va_from_tracee:
         push rbx
         push r12
         push r13
@@ -540,7 +540,7 @@ if_arch x86_64
         mov edi, r12d
         mov rdx, r14
         mov rcx, r15
-        call drm_read_tracee_mem
+        call read_tracee_mem
         jmp .rgv_done
 
     .rgv_unavail:
@@ -555,7 +555,7 @@ if_arch x86_64
 
     // drm_trace_calibrate_fd(rdi=session, esi=tracer_fd) -> rax=0 on success, -1 on failure
     // Queries AMDGPU_INFO_DEV_INFO (for gpu_counter_freq) and 3 bracketed AMDGPU_INFO_TIMESTAMP pairs.
-    drm_trace_calibrate_fd:
+    calibrate_fd:
         push rbx
         push r12
         push r13
@@ -658,7 +658,7 @@ if_arch x86_64
 
     // drm_trace_poll_fences(rdi=session, rsi=now_ns) -> rax=newly_signaled_count
     // Polls pending submits with WAIT_CS(timeout=0) using the duplicated tracer DRM fd.
-    drm_trace_poll_fences:
+    poll_fences:
         push rbx
         push r12
         push r13
@@ -670,7 +670,7 @@ if_arch x86_64
         xor r15d, r15d              // newly signaled count
 
         mov rdi, rbx
-        call drm_fd_first_tracer
+        call fd_first_tracer
         test rax, rax
         js .pf_done
         mov r13d, eax               // tracer_fd
@@ -729,7 +729,7 @@ if_arch x86_64
         mov esi, dword [rbx + gst.GpuCapSession.child_pid]
         lea rcx, [rsp + 48]         // [rsp+32] before 2 pushes = rsp+48
         mov r8d, 8
-        call drm_read_gpu_va_from_tracee
+        call read_gpu_va_from_tracee
         pop r8
         cmp rax, 8
         jne .pf_emit
@@ -744,7 +744,7 @@ if_arch x86_64
         mov esi, dword [rbx + gst.GpuCapSession.child_pid]
         mov edx, dword [r8 + gst.GpuSubmitEntry.submit_id]
         mov ecx, 1
-        call drm_emit_all_bo_snaps
+        call emit_all_bo_snaps
         pop r8
 
         mov esi, dword [r8 + gst.GpuSubmitEntry.ip_type]
@@ -774,7 +774,7 @@ if_arch x86_64
     // drm_emit_all_bo_snaps(rdi=session, esi=tid, edx=submit_id, ecx=is_post) -> rax=count_emitted
     // Emits KGRP_REC_BO_PRE (is_post=0) or KGRP_REC_BO_POST (is_post=1) for every active BO.
     // Reads tracee BO memory in 4 KiB slices (capped at 256 KiB per BO); emits GPU_CAP_UNAVAILABLE if not CPU-mapped.
-    drm_emit_all_bo_snaps:
+    emit_all_bo_snaps:
         push rbx
         push r12
         push r13
@@ -839,7 +839,7 @@ if_arch x86_64
         mov rsi, qword [r13 + gst.GpuBoEntry.cpu_va]
         add rsi, r15
         lea rdx, [rsp + 56]         // [rsp+48] + 8 pushed
-        call drm_read_tracee_mem
+        call read_tracee_mem
         pop rcx
         test rax, rax
         jle .eabs_unavail
@@ -900,7 +900,7 @@ if_arch x86_64
 
     // drm_snapshot_bo_for_va(rdi=session, esi=tid, rdx=gpu_va) -> rax=1 if captured/present, 0 otherwise
     // Snapshots up to GPU_BO_SNAP_MAX bytes of the BO backing gpu_va into bo_pool (if CPU-mapped and not yet snapped).
-    drm_snapshot_bo_for_va:
+    snapshot_bo_for_va:
         push rbx
         push r12
         push r13
@@ -945,7 +945,7 @@ if_arch x86_64
         mov edi, r12d
         mov rsi, qword [r13 + gst.GpuBoEntry.cpu_va]
         mov rcx, r14
-        call drm_read_tracee_mem
+        call read_tracee_mem
         test rax, rax
         jle .sb_fail
         mov r9, qword [rsp + 0]
@@ -1010,7 +1010,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuCtxIn.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuCtxIn.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]
@@ -1024,7 +1024,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuGemCreateIn.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuGemCreateIn.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]
@@ -1042,7 +1042,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuGemMmapIn.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuGemMmapIn.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]
@@ -1058,7 +1058,7 @@ if_arch x86_64
         mov edi, dword [r12 + gst.GpuTidState.tid]
         mov rsi, r14
         mov rdx, rsp
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, 40
         jb .ent_ok
         mov rax, qword [rsp + 0]    // handle, _pad
@@ -1079,7 +1079,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuWaitCsIn.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuWaitCsIn.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]    // handle (seq)
@@ -1098,7 +1098,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmSyncobjWait.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmSyncobjWait.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]    // handles ptr
@@ -1113,7 +1113,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuInfo.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuInfo.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]    // return_pointer
@@ -1129,7 +1129,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmGemClose.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmGemClose.SIZE
         jne .ent_ok
         mov rax, qword [rsp + 0]
@@ -1142,7 +1142,7 @@ if_arch x86_64
         mov rsi, r14
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuCsIn.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuCsIn.SIZE
         jne .ent_ok
 
@@ -1164,7 +1164,7 @@ if_arch x86_64
         mov esi, dword [r12 + gst.GpuTidState.tid]
         mov edx, ecx                // submit_id
         xor ecx, ecx                // is_post = 0
-        call drm_emit_all_bo_snaps
+        call emit_all_bo_snaps
 
         // Read chunks pointer array (cap at 16 chunks)
         mov ecx, dword [rsp + drm.DrmAmdgpuCsIn.num_chunks]
@@ -1183,7 +1183,7 @@ if_arch x86_64
         mov rcx, rdx                // temp
         mov ecx, dword [rsp + 232]
         shl rcx, 3
-        call drm_read_tracee_mem
+        call read_tracee_mem
         test rax, rax
         jle .ent_ok
 
@@ -1197,7 +1197,7 @@ if_arch x86_64
         mov edi, dword [r12 + gst.GpuTidState.tid]
         lea rdx, [rsp + 192]        // local DrmAmdgpuCsChunk (16B)
         mov ecx, drm.DrmAmdgpuCsChunk.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuCsChunk.SIZE
         jne .cs_ch_nx
 
@@ -1231,7 +1231,7 @@ if_arch x86_64
         mov edi, dword [r12 + gst.GpuTidState.tid]
         lea rdx, [rsp + 192]
         mov ecx, drm.DrmAmdgpuCsChunkIb.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuCsChunkIb.SIZE
         jne .cs_ch_nx
 
@@ -1297,7 +1297,7 @@ if_arch x86_64
         mov esi, dword [r12 + gst.GpuTidState.tid]
         mov rdx, qword [r8 + gst.GpuIbRef.va_start]
         mov r8, r10                 // len
-        call drm_read_gpu_va_from_tracee
+        call read_gpu_va_from_tracee
         pop r11
         pop rdx                     // pool_off
         pop r8                      // GpuIbRef*
@@ -1328,7 +1328,7 @@ if_arch x86_64
         mov rdi, rbx
         mov esi, dword [r12 + gst.GpuTidState.tid]
         mov rdx, qword [r8 + gst.GpuIbRef.va_start]
-        call drm_snapshot_bo_for_va
+        call snapshot_bo_for_va
         pop r8
 
     .cs_ib_emit:
@@ -1408,7 +1408,7 @@ if_arch x86_64
         mov rsi, qword [r12 + gst.GpuTidState.arg2]
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuCtxAllocOut.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuCtxAllocOut.SIZE
         jne .ex_ok
         mov esi, dword [rsp + drm.DrmAmdgpuCtxAllocOut.ctx_id]
@@ -1434,7 +1434,7 @@ if_arch x86_64
         mov rsi, qword [r12 + gst.GpuTidState.arg2]
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuGemCreateOut.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuGemCreateOut.SIZE
         jne .ex_ok
         mov rdi, rbx
@@ -1457,7 +1457,7 @@ if_arch x86_64
         mov rsi, qword [r12 + gst.GpuTidState.arg2]
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuGemMmapOut.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuGemMmapOut.SIZE
         jne .ex_ok
         mov rdi, rbx
@@ -1519,7 +1519,7 @@ if_arch x86_64
         mov rsi, qword [r12 + gst.GpuTidState.arg2]
         lea rdx, [rsp + 8]
         mov ecx, drm.DrmAmdgpuCsOut.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         pop r8
         cmp rax, drm.DrmAmdgpuCsOut.SIZE
         jne .ex_ok
@@ -1531,7 +1531,7 @@ if_arch x86_64
         // Poll any earlier pending fences
         mov rdi, rbx
         mov rsi, r14
-        call drm_trace_poll_fences
+        call poll_fences
         jmp .ex_ok
 
     .ex_wait_cs:
@@ -1541,7 +1541,7 @@ if_arch x86_64
         mov rsi, qword [r12 + gst.GpuTidState.arg2]
         mov rdx, rsp
         mov ecx, drm.DrmAmdgpuWaitCsOut.SIZE
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, drm.DrmAmdgpuWaitCsOut.SIZE
         jne .ex_ok
         // status == 0 means fence signaled!
@@ -1566,7 +1566,7 @@ if_arch x86_64
         mov esi, dword [r12 + gst.GpuTidState.tid]
         lea rcx, [rsp + 16]
         mov r8d, 8
-        call drm_read_gpu_va_from_tracee
+        call read_gpu_va_from_tracee
         pop r8
         cmp rax, 8
         jne .ex_wc_emit
@@ -1581,7 +1581,7 @@ if_arch x86_64
         mov esi, dword [r12 + gst.GpuTidState.tid]
         mov edx, dword [r8 + gst.GpuSubmitEntry.submit_id]
         mov ecx, 1
-        call drm_emit_all_bo_snaps
+        call emit_all_bo_snaps
     .ex_wc_sync:
         mov esi, dword [r12 + gst.GpuTidState.saved_in2]        // ip_type
         shl esi, 8
@@ -1626,7 +1626,7 @@ if_arch x86_64
         mov edi, dword [r12 + gst.GpuTidState.tid]
         mov rsi, qword [r12 + gst.GpuTidState.saved_in0]        // return_pointer
         mov rdx, rsp
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, 56
         jb .ex_ok
         mov eax, dword [rsp + drm.DrmAmdgpuInfoDevice.device_id]
@@ -1645,7 +1645,7 @@ if_arch x86_64
         mov rsi, qword [r12 + gst.GpuTidState.saved_in0]        // return_pointer
         mov rdx, rsp
         mov ecx, 8
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, 8
         jne .ex_ok
         mov rdi, rbx
@@ -1689,7 +1689,7 @@ if_arch x86_64
         ret
 
     // drm_init_amdgpu_hooks(rdi=GpuDriverHooks*)
-    drm_init_amdgpu_hooks:
+    init_amdgpu_hooks:
         mov dword [rdi + dabi.GpuDriverHooks.driver_kind], dabi.GPU_DRV_AMDGPU
         mov dword [rdi + dabi.GpuDriverHooks.vendor_id], 0x1002
         mov dword [rdi + dabi.GpuDriverHooks.default_gen], 1
@@ -1698,14 +1698,14 @@ if_arch x86_64
         mov qword [rdi + dabi.GpuDriverHooks.on_ioctl_enter], rax
         lea rax, [rel amdgpu_on_ioctl_exit]
         mov qword [rdi + dabi.GpuDriverHooks.on_ioctl_exit], rax
-        lea rax, [rel drm_trace_poll_fences]
+        lea rax, [rel poll_fences]
         mov qword [rdi + dabi.GpuDriverHooks.poll_fence], rax
-        lea rax, [rel drm_trace_calibrate_fd]
+        lea rax, [rel calibrate_fd]
         mov qword [rdi + dabi.GpuDriverHooks.query_timestamp], rax
         ret
 
     // drm_init_msm_hooks(rdi=GpuDriverHooks*)
-    drm_init_msm_hooks:
+    init_msm_hooks:
         mov dword [rdi + dabi.GpuDriverHooks.driver_kind], dabi.GPU_DRV_MSM
         mov dword [rdi + dabi.GpuDriverHooks.vendor_id], 0x5143
         mov dword [rdi + dabi.GpuDriverHooks.default_gen], 1
@@ -1719,7 +1719,7 @@ if_arch x86_64
         ret
 
     // drm_init_dxg_hooks(rdi=GpuDriverHooks*)
-    drm_init_dxg_hooks:
+    init_dxg_hooks:
         mov dword [rdi + dabi.GpuDriverHooks.driver_kind], dabi.GPU_DRV_DXG
         mov dword [rdi + dabi.GpuDriverHooks.vendor_id], 0x5143
         mov dword [rdi + dabi.GpuDriverHooks.default_gen], 1
@@ -1733,7 +1733,7 @@ if_arch x86_64
         ret
 
     // drm_is_kfd_path(rdi=cstr) -> rax=1 if exact "/dev/kfd", else 0
-    drm_is_kfd_path:
+    is_kfd_path:
         lea rsi, [rel s_kfd_path]
         xor ecx, ecx
     .ikfd_lp:
@@ -1753,7 +1753,7 @@ if_arch x86_64
         ret
 
     // drm_trace_spawn(rdi=session, rsi=prog, rdx=argv, rcx=envp) -> rax=child_pid or -errno
-    drm_trace_spawn:
+    spawn:
         push rbx
         push r12
         push r13
@@ -1829,7 +1829,7 @@ if_arch x86_64
 
     // drm_trace_run_loop(rdi=session, rsi=max_stops) -> rax=0 or -errno
     // Drives PTRACE_SYSCALL on child until exit (or max_stops).
-    drm_trace_run_loop:
+    run_loop:
         push rbx
         push r12
         push r13
@@ -1925,7 +1925,7 @@ if_arch x86_64
 
         mov rdi, rbx
         mov esi, r13d
-        call drm_tid_get
+        call tid_get
         test rax, rax
         jz .rl_cont_zero
         mov r14, rax                // GpuTidState*
@@ -1980,16 +1980,16 @@ if_arch x86_64
         mov edi, r13d
         lea rdx, [rsp + 256]
         mov ecx, 127
-        call drm_read_tracee_mem
+        call read_tracee_mem
         test rax, rax
         jle .rl_cont_zero
         mov byte [rsp + 256 + rax], 0
         lea rdi, [rsp + 256]
-        call drm_is_render_node_path
+        call is_render_node_path
         test rax, rax
         jnz .rl_ent_open_drm
         lea rdi, [rsp + 256]
-        call drm_is_kfd_path
+        call is_kfd_path
         test rax, rax
         jz .rl_cont_zero
         call sys_clock_monotonic_ns
@@ -2005,7 +2005,7 @@ if_arch x86_64
     .rl_ent_mmap:
         mov rdi, rbx
         mov esi, dword [r14 + gst.GpuTidState.arg4]     // fd
-        call drm_fd_find
+        call fd_find
         test rax, rax
         jz .rl_cont_zero
         mov dword [r14 + gst.GpuTidState.pending_kind], PEND_MMAP
@@ -2018,7 +2018,7 @@ if_arch x86_64
     .rl_ent_close:
         mov rdi, rbx
         mov esi, dword [r14 + gst.GpuTidState.arg0]
-        call drm_fd_find
+        call fd_find
         test rax, rax
         jz .rl_cont_zero
         mov dword [r14 + gst.GpuTidState.pending_kind], PEND_CLOSE
@@ -2027,7 +2027,7 @@ if_arch x86_64
     .rl_ent_dup:
         mov rdi, rbx
         mov esi, dword [r14 + gst.GpuTidState.arg0]
-        call drm_fd_find
+        call fd_find
         test rax, rax
         jz .rl_cont_zero
         mov eax, dword [rax + gst.GpuFdEntry.driver_kind]
@@ -2038,7 +2038,7 @@ if_arch x86_64
     .rl_ent_ioctl:
         mov rdi, rbx
         mov esi, dword [r14 + gst.GpuTidState.arg0]     // fd
-        call drm_fd_find
+        call fd_find
         test rax, rax
         jz .rl_cont_zero
         cmp dword [rax + gst.GpuFdEntry.driver_kind], dabi.GPU_DRV_KFD
@@ -2066,7 +2066,7 @@ if_arch x86_64
         mov rsi, qword [r14 + gst.GpuTidState.arg2]
         lea rdx, [rsp + 256]
         mov ecx, 8
-        call drm_read_tracee_mem
+        call read_tracee_mem
         cmp rax, 8
         jne .rl_cont_zero
         mov eax, dword [rsp + 260]                      // gpu_id at +4
@@ -2111,7 +2111,7 @@ if_arch x86_64
         mov edx, -1
         mov ecx, dabi.GPU_DRV_KFD
         mov r8, qword [r14 + gst.GpuTidState.enter_ns]
-        call drm_fd_add
+        call fd_add
         jmp .rl_cont_zero
 
     .rl_ex_kfd_acq_vm:
@@ -2149,14 +2149,14 @@ if_arch x86_64
         mov edx, r8d                // tracer_fd
         mov ecx, dabi.GPU_DRV_AMDGPU
         mov r8, qword [r14 + gst.GpuTidState.enter_ns]
-        call drm_fd_add
+        call fd_add
         test rax, rax
         jz .rl_cont_zero
         mov esi, dword [rax + gst.GpuFdEntry.tracer_fd]
         test esi, esi
         js .rl_cont_zero
         mov rdi, rbx
-        call drm_trace_calibrate_fd
+        call calibrate_fd
         jmp .rl_cont_zero
 
     .rl_ex_mmap:
@@ -2181,7 +2181,7 @@ if_arch x86_64
     .rl_ex_close:
         mov rdi, rbx
         mov esi, dword [r14 + gst.GpuTidState.arg0]
-        call drm_fd_find
+        call fd_find
         test rax, rax
         jz .rl_cont_zero
         mov dword [rax + gst.GpuFdEntry.active], 0
@@ -2200,7 +2200,7 @@ if_arch x86_64
         mov edx, -1
         mov ecx, dword [r14 + gst.GpuTidState.saved_in0]
         xor r8d, r8d
-        call drm_fd_add
+        call fd_add
         jmp .rl_cont_zero
 
     .rl_ex_ioctl:
@@ -2234,7 +2234,7 @@ if_arch x86_64
         call sys_clock_monotonic_ns
         mov rdi, rbx
         mov rsi, rax
-        call drm_trace_poll_fences
+        call poll_fences
 
         // Close any open tracer_fds
         mov ecx, dword [rbx + gst.GpuCapSession.fd_cnt]
@@ -2282,7 +2282,7 @@ if_arch x86_64
 
     // drm_trace_replay_transcript(rdi=session, rsi=buf_ptr, rdx=buf_len) -> rax=0 or -1
     // Offline replay of a recorded KGPU v1 ioctl transcript through the exact same state & KTR pipeline.
-    drm_trace_replay_transcript:
+    replay_transcript:
         push rbx
         push r12
         push r13
@@ -2457,7 +2457,7 @@ if_arch x86_64
         mov edx, -1
         mov ecx, dword [r8 + dabi.GpuTranscriptRec.arg1]
         mov r8, qword [r8 + dabi.GpuTranscriptRec.enter_ns]
-        call drm_fd_add
+        call fd_add
         jmp .rp_next
 
     .rp_ctx:

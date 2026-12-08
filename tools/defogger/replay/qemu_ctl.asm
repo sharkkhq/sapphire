@@ -68,7 +68,7 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract qemu_ctl_run
+    contract run
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -244,7 +244,7 @@ if_arch x86_64
 
     // qemu_ctl_run(rdi=QemuCtlWork*, rsi=argc, rdx=argv) -> rax=0(ok) or 1(err)
     // Expects argv[0]="kdbrec", argv[1]="qemu-ctl", argv[2..]=options (--unix <sock>, -ex <cmd>...)
-    qemu_ctl_run:
+    run:
         push rbx
         push rbp
         push r12
@@ -294,23 +294,23 @@ if_arch x86_64
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.vt]
         lea rdx, [rbp + QemuCtlWork.tr]
-        call rspc.rsp_init
+        call rspc.init
 
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.rx_buf]
         mov edx, 8192
         lea rcx, [rbp + QemuCtlWork.pkt_buf]
         mov r8d, 8192
-        call rspc.rsp_set_rx_pkt
+        call rspc.set_rx_pkt
 
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.tx_buf]
         mov edx, 8192
-        call rspc.rsp_set_tx
+        call rspc.set_tx
 
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.stop]
-        call rspc.rsp_handshake
+        call rspc.handshake
         test rax, rax
         js .conn_fail
 
@@ -337,7 +337,7 @@ if_arch x86_64
         jne .c_cont
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.stop]
-        call rspc.rsp_step
+        call rspc.step
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_si]
@@ -356,7 +356,7 @@ if_arch x86_64
         jne .c_bs
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.stop]
-        call rspc.rsp_continue
+        call rspc.cont
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_cont]
@@ -375,7 +375,7 @@ if_arch x86_64
         jne .c_bc
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.stop]
-        call qrev.qemu_rsp_reverse_step
+        call qrev.reverse_step
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_bs]
@@ -392,7 +392,7 @@ if_arch x86_64
         jne .c_hbp
         lea rdi, [rbp + QemuCtlWork.ctx]
         lea rsi, [rbp + QemuCtlWork.stop]
-        call qrev.qemu_rsp_reverse_continue
+        call qrev.reverse_continue
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_bc]
@@ -415,7 +415,7 @@ if_arch x86_64
         mov esi, t.RSP_BP_HW
         mov rdx, rax
         mov ecx, 1
-        call rspc.rsp_insert_bp
+        call rspc.insert_bp
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_hbp]
@@ -433,7 +433,7 @@ if_arch x86_64
         mov esi, t.RSP_BP_HW
         mov rdx, rax
         mov ecx, 1
-        call rspc.rsp_remove_bp
+        call rspc.remove_bp
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_rmhbp]
@@ -451,7 +451,7 @@ if_arch x86_64
         mov rsi, rax
         lea rdx, [rsp + 8]
         mov ecx, 8
-        call rspc.rsp_read_reg
+        call rspc.read_reg
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_reg_pfx]
@@ -488,7 +488,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 0]
         lea rdx, [rsp + 16]
         mov rcx, rax
-        call rspc.rsp_read_mem
+        call rspc.read_mem
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_mem_pfx]

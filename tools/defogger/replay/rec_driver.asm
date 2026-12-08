@@ -389,7 +389,7 @@ if_arch x86_64
         // First try kdbr_lookup_cmd from commands.asm!
         mov rdi, r12
         mov rsi, r13
-        call rcmd.kdbr_lookup_cmd
+        call rcmd.lookup
         cmp eax, rcmd.KDBR_CMD_WHEN
         je .ec_when
         cmp eax, rcmd.KDBR_CMD_GOTO
@@ -475,7 +475,7 @@ if_arch x86_64
         call _parse_num
         lea rdi, [rbx + ctrl.RevSession.rev_ctx]
         mov rsi, rax
-        call rev.rev_goto
+        call rev.goto_step
         test rax, rax
         js .ec_goto_fail
         lea rdi, [rel s_goto_ok]
@@ -505,7 +505,7 @@ if_arch x86_64
 
     .ec_rsi:
         lea rdi, [rbx + ctrl.RevSession.rev_ctx]
-        call rev.rev_step_backward
+        call rev.step_backward
         test rax, rax
         js .ec_goto_fail
         lea rdi, [rel s_rsi_ok]
@@ -524,7 +524,7 @@ if_arch x86_64
 
     .ec_si:
         lea rdi, [rbx + ctrl.RevSession.rev_ctx]
-        call rev.rev_step_forward
+        call rev.step_forward
         test rax, rax
         js .ec_goto_fail
         lea rdi, [rel s_si_ok]
@@ -548,7 +548,7 @@ if_arch x86_64
         mov esi, rev.REV_BP_EXEC
         mov rdx, rax
         xor ecx, ecx
-        call rev.rev_add_bp
+        call rev.add_breakpoint
         push rax
         lea rdi, [rel s_bp_ok]
         call _wr_cstr
@@ -574,7 +574,7 @@ if_arch x86_64
         mov esi, rev.REV_BP_WATCH
         mov rdx, r12
         mov rcx, rax
-        call rev.rev_add_bp
+        call rev.add_breakpoint
         push rax
         lea rdi, [rel s_watch_ok]
         call _wr_cstr
@@ -590,7 +590,7 @@ if_arch x86_64
         lea rdi, [rbx + ctrl.RevSession.rev_ctx]
         lea rsi, [rsp + 128]            // reason
         lea rdx, [rsp + 132]            // id
-        call rev.rev_continue_backward
+        call rev.continue_backward
         test rax, rax
         js .ec_rc_miss
         lea rdi, [rel s_rc_ok]
@@ -631,7 +631,7 @@ if_arch x86_64
         mov rcx, qword [rbx + ctrl.RevSession.ev_buf]
         lea r8, [rsp + 0]               // out_event_64
         lea r9, [rsp + 128]             // out_step
-        call rev.rev_last_write
+        call rev.last_write
         test rax, rax
         js .ec_lw_miss
         lea rdi, [rel s_lw_ok]
@@ -663,7 +663,7 @@ if_arch x86_64
         mov rdx, qword [rbx + ctrl.RevSession.oracle_cap]
         lea rcx, [rsp + 128]            // out_checked
         lea r8,  [rsp + 136]            // out_fail
-        call ver.rev_verify_roundtrip
+        call ver.verify_roundtrip
         test rax, rax
         js .ec_ver_err
         lea rdi, [rel s_ver_ok]
@@ -766,7 +766,7 @@ if_arch x86_64
         mov rsi, r12
         lea rdx, [rsp + 64]
         mov rcx, r13
-        call rev.rev_read_mem
+        call rev.read_mem
         test rax, rax
         js .ec_mem_err
         lea rdi, [rel s_mem_pfx]
@@ -1033,7 +1033,7 @@ if_arch x86_64
         mov rsi, qword [r13 + 16]       // trace.ktr path
         mov rdx, r15
         mov ecx, ctrl.CTRL_MIN_ARENA
-        call ctrl.ctrl_open
+        call ctrl.open
         test rax, rax
         js .mp_refused
 
@@ -1062,7 +1062,7 @@ if_arch x86_64
         jmp .mp_loop
     .mp_done:
         lea rdi, [rel g_session]
-        call ctrl.ctrl_close
+        call ctrl.close
         test ebp, ebp
         jnz .exit_fail
         jmp .exit_ok
@@ -1141,7 +1141,7 @@ if_arch x86_64
         lea rdi, [rel g_qctl_work]
         mov rsi, r12
         mov rdx, r13
-        call qctl.qemu_ctl_run
+        call qctl.run
         test eax, eax
         jnz .exit_fail
         jmp .exit_ok

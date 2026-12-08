@@ -56,7 +56,7 @@ _start:
     call gst.gpu_state_init
 
     lea rdi, [g_gpu_hooks]
-    call dtr.drm_init_amdgpu_hooks
+    call dtr.init_amdgpu_hooks
     lea rax, [g_gpu_hooks]
     mov qword [g_gpu_sess + gst.GpuCapSession.hooks], rax
 

@@ -298,7 +298,7 @@ _off_a64_apply_step:
     mov edx, dword [rbx + OffA64State.cur_blob_ver]
     mov rcx, rax
     mov r8, rsp
-    call dcod.kdbr_dec_step_hdr
+    call dcod.decode_step_header
     test rax, rax
     jz .oas_abort_blob
 
@@ -313,7 +313,7 @@ _off_a64_apply_step:
     mov rsi, qword [rbx + OffA64State.cur_end]
     mov edx, dword [rbx + OffA64State.cur_blob_ver]
     lea rcx, [rsp + 32]
-    call dcod.kdbr_dec_delta
+    call dcod.decode_delta
     test rax, rax
     jz .oas_abort_blob
     mov r12, rax                                         // next_delta_ptr

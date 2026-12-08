@@ -228,7 +228,7 @@ _cmd_gpu_unify_sub:
         lea rdi, [st.g_gpu_ent]
         lea rsi, [st.g_dfg_view]
         lea rdx, [st.g_gpu_img_buf]
-        call gent.gpu_entity_index_dfg_image
+        call gent.index_dfg_image
         push rax
         lea rdi, [s_gpu_img_ok]
         call io.write_cstr
@@ -282,7 +282,7 @@ _cmd_gpu_unify_sub:
         lea rdi, [st.g_wave_ctx]
         lea rsi, [st.g_cwsr_buf]
         mov rcx, r13
-        call wi.wave_load_offline_cwsr
+        call wi.load_offline_cwsr
         test rax, rax
         js .gpu_cwsr_err
         push rax
@@ -381,7 +381,7 @@ cmd_gpu:
         lea rcx, [st.g_gpu_sess + gst.GpuCapSession.kfd_acq_gpu_ids]
         mov r8d, dword [st.g_gpu_sess + gst.GpuCapSession.kfd_acq_count]
         mov r9d, dword [st.g_gpu_sess + gst.GpuCapSession.kfd_acq_fail_cnt]
-        call kfdcli.kfd_sync_vm_evidence
+        call kfdcli.sync_vm_evidence
 
         // Try KFD wave-debugger subcommands (attach/detach/info/suspend/resume/mode/events/waves/wave)
         mov rdx, rbx
@@ -395,14 +395,14 @@ cmd_gpu:
         lea r8, [st.g_dfg_view]
     .gpu_no_dfg:
         mov r9d, dword [st.g_batch_mode]
-        call kfdcmd.kfd_cmd_dispatch
+        call kfdcmd.cmd_dispatch
         test rax, rax
         jz .gpu_cap_dispatch
 
         // Sync KFD session devices/queues/waves into unified GpuEntityTable
         lea rdi, [st.g_gpu_ent]
         lea rsi, [st.g_kfd_sess]
-        call gent.gpu_entity_sync_kfd
+        call gent.sync_kfd
         jmp .gpu_done
 
     .gpu_cap_dispatch:
@@ -423,7 +423,7 @@ cmd_gpu:
         lea rdi, [st.g_gr_ctx]
         mov rsi, r12
         lea rdx, [st.g_sub_argv]
-        call grcmd.gpurep_try_dispatch_argv
+        call grcmd.dispatch_argv
         cmp rax, -1
         jne .gpu_done
         mov rdi, r12
@@ -459,7 +459,7 @@ cmd_gbreak:
         lea rdx, [st.g_ledger]
         lea r8, [st.g_sub_argv]
         xor r9d, r9d
-        call kfdbcmd.kfd_gbreak_cmd_dispatch
+        call kfdbcmd.cmd_dispatch
         xor eax, eax
     end
     ret

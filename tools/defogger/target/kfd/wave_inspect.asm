@@ -46,7 +46,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_read_mem
+    contract read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -54,7 +54,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_auto_associate_shader
+    contract auto_associate_shader
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -62,7 +62,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_load_offline_cwsr
+    contract load_offline_cwsr
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -70,7 +70,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_print_threads
+    contract print_threads
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -78,7 +78,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_print_regs
+    contract print_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -86,7 +86,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_print_where
+    contract print_where
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -94,7 +94,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_print_list
+    contract print_list
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -102,7 +102,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract wave_print_disas
+    contract print_disas
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -188,7 +188,7 @@ if_arch x86_64
             cmp esi, sidecar.DFG_NONE
             je .done
             mov rbx, rdi                // DefoggerView*
-            call gent.gpu_entity_find_reg_provenance
+            call gent.find_reg_provenance
             test rax, rax
             jz .done
             mov r12, rax                // ShaderReg*
@@ -295,7 +295,7 @@ if_arch x86_64
     // wave_read_mem(ctx=rdi, va=rsi, out_buf=rdx, len=rcx) -> rax = bytes_read or -1 (unavail)
     // Reads GPU-visible memory via: (1) offline buffer if set, (2) gpucap BO CPU mapping/snapshot,
     // (3) KFD inferior CPU mapping. Returns -1 when unavailable (never fabricates bytes).
-    wave_read_mem:
+    read_mem:
         frame save rbx, r12, r13, r14, r15, align 16
             mov rbx, rdi                // ctx
             mov r12, rsi                // va
@@ -393,7 +393,7 @@ if_arch x86_64
             mov rsi, r9
             mov rdx, r13
             mov rcx, r14
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             test rax, rax
             jz .unavail
             jmp .done
@@ -409,7 +409,7 @@ if_arch x86_64
             mov rsi, r12
             mov rdx, r13
             mov rcx, r14
-            call kfd.kfd_read_tracee_mem
+            call kfd.read_tracee_mem
             test rax, rax
             jz .unavail
             jmp .done
@@ -425,7 +425,7 @@ if_arch x86_64
 
     // wave_auto_associate_shader(ctx=rdi, wave=rsi) -> rax = GpuShaderMapEntry* or 0
     // Automatically maps wave.pc -> .defogger SHADERS entry by content SHA-256 hash without manual registration.
-    wave_auto_associate_shader:
+    auto_associate_shader:
         frame save rbx, r12, r13, r14, r15, align 16
             mov rbx, rdi                // WaveInspectCtx*
             mov r12, rsi                // GpuWaveEntity*
@@ -440,7 +440,7 @@ if_arch x86_64
             // Fast path: already in shader_maps[]
             mov rdi, r13
             mov rsi, r14
-            call gent.gpu_entity_lookup_shader_by_pc
+            call gent.lookup_shader_by_pc
             test rax, rax
             jnz .apply
 
@@ -458,7 +458,7 @@ if_arch x86_64
             mov rdi, rbx
             mov rdx, r15
             mov ecx, 4096
-            call wave_read_mem
+            call read_mem
             pop rcx                     // read_va
             test rax, rax
             jg .try_match
@@ -468,7 +468,7 @@ if_arch x86_64
             mov rsi, r14
             mov rdx, r15
             mov ecx, 2048
-            call wave_read_mem
+            call read_mem
             test rax, rax
             jle .none
             mov rcx, r14
@@ -479,7 +479,7 @@ if_arch x86_64
             mov rdx, rax                // got_len
             // rcx = read_va
             mov r8, r14                 // target_pc
-            call gent.gpu_entity_match_bytes
+            call gent.match_bytes
             test rax, rax
             jz .none
 
@@ -503,7 +503,7 @@ if_arch x86_64
 
     // wave_load_offline_cwsr(ctx=rdi, cwsr_buf=rsi, cwsr_len=rdx, base_va=rcx) -> rax = wave_count or -1
     // Parses an offline GFX10.3 CWSR buffer into KfdSession + GpuEntityTable and auto-associates shaders.
-    wave_load_offline_cwsr:
+    load_offline_cwsr:
         frame save rbx, r12, r13, r14, r15, locals(wcnt: u32, _p: u32), align 16
             mov rbx, rdi                // ctx
             mov r12, rsi                // cwsr_buf
@@ -512,7 +512,7 @@ if_arch x86_64
 
             mov rdi, r12
             mov rsi, r13
-            call cwsr.cwsr_validate_header
+            call cwsr.validate_header
             test eax, eax
             jnz .err
 
@@ -533,7 +533,7 @@ if_arch x86_64
             lea rcx, [r15 + kfd.KfdSession.waves]
             mov r8d, kfd.KFD_MAX_WAVES
             lea r9, [rsp + frame.wcnt]
-            call cwsr.cwsr_parse_control_stack
+            call cwsr.parse_control_stack
             test eax, eax
             jnz .err
 
@@ -560,7 +560,7 @@ if_arch x86_64
             jae .do_dec
             lea rdx, [r12 + r9]
         .do_dec:
-            call cwsr.cwsr_decode_hwregs
+            call cwsr.decode_hwregs
         .dec_nx:
             pop rcx
             inc ecx
@@ -571,7 +571,7 @@ if_arch x86_64
             test rdi, rdi
             jz .err
             mov rsi, r15
-            call gent.gpu_entity_sync_kfd
+            call gent.sync_kfd
             mov r14d, eax               // wave_count
 
             // Auto-associate shaders for every wave
@@ -583,7 +583,7 @@ if_arch x86_64
             imul rax, r13, gent.GpuWaveEntity.SIZE
             lea rsi, [rdi + gent.GpuEntityTable.waves + rax]
             mov rdi, rbx
-            call wave_auto_associate_shader
+            call auto_associate_shader
             inc r13d
             jmp .sh_lp
 
@@ -598,7 +598,7 @@ if_arch x86_64
 
     // wave_print_threads(ctx=rdi) -> rax = waves_printed
     // Prints all GPU waves in unified `info threads` format.
-    wave_print_threads:
+    print_threads:
         frame save rbx, r12, r13, r14, r15, align 16
             mov rbx, rdi                // ctx
             mov r12, qword [rbx + WaveInspectCtx.gpu_ent]
@@ -621,7 +621,7 @@ if_arch x86_64
             jne .print_row
             mov rdi, rbx
             mov rsi, r15
-            call wave_auto_associate_shader
+            call auto_associate_shader
 
         .print_row:
             // Star marker if this wave is currently selected
@@ -698,7 +698,7 @@ if_arch x86_64
     // wave_print_regs(ctx=rdi, wave=rsi, fmt=edx, show_all=ecx) -> rax = 0
     // Prints special regs (PC, EXEC, VCC, M0, STATUS, MODE, TRAPSTS, HW_ID, FLAT_SCRATCH, TTMP0..15),
     // SGPRs, and VGPRs as a lane table (EXEC-filtered or all lanes, hex/f32/i32) with SHADER_REGS provenance.
-    wave_print_regs:
+    print_regs:
         frame save rbx, r12, r13, r14, r15, locals(hw_buf: u8[128], sgpr_buf: u8[512], vgpr_buf: u8[256], fbuf: u8[32], fmt: u32, show_all: u32, sh_id: u32, sh_off: u32), align 16
             mov rbx, rdi                // ctx
             mov r12, rsi                // GpuWaveEntity*
@@ -708,7 +708,7 @@ if_arch x86_64
             // Auto-associate shader first so SHADER_REGS provenance is available
             mov rdi, rbx
             mov rsi, r12
-            call wave_auto_associate_shader
+            call auto_associate_shader
 
             mov eax, dword [r12 + gent.GpuWaveEntity.shader_id]
             mov dword [rsp + frame.sh_id], eax
@@ -794,7 +794,7 @@ if_arch x86_64
             mov rdi, rbx
             lea rdx, [rsp + frame.hw_buf]
             mov ecx, kabi.CWSR_GFX10_HWREG_BYTES
-            call wave_read_mem
+            call read_mem
             cmp rax, kabi.CWSR_GFX10_HWREG_BYTES
             jl .sgprs
             xor r13d, r13d
@@ -831,7 +831,7 @@ if_arch x86_64
             mov rdi, rbx
             lea rdx, [rsp + frame.sgpr_buf]
             mov ecx, kabi.CWSR_GFX10_SGPR_BYTES
-            call wave_read_mem
+            call read_mem
             cmp rax, 64
             jl .sgpr_unavail
 
@@ -925,7 +925,7 @@ if_arch x86_64
             add rsi, rax
             mov rdi, rbx
             lea rdx, [rsp + frame.vgpr_buf]
-            call wave_read_mem
+            call read_mem
             mov ecx, r15d
             shl ecx, 2
             cmp rax, rcx
@@ -1031,14 +1031,14 @@ if_arch x86_64
         ret
 
     // wave_print_where(ctx=rdi, wave=rsi) -> rax = 0
-    wave_print_where:
+    print_where:
         frame save rbx, r12, r13, locals(code_buf: u8[16], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
             mov rbx, rdi                // ctx
             mov r12, rsi                // GpuWaveEntity*
 
             mov rdi, rbx
             mov rsi, r12
-            call wave_auto_associate_shader
+            call auto_associate_shader
 
             // Print "wave W<id> pc=<hex64> <shader>+<off> (<file>:<line>)\n"
             lea rdi, [rel wi_hdr_wave]
@@ -1091,7 +1091,7 @@ if_arch x86_64
             mov rsi, qword [r12 + gent.GpuWaveEntity.pc]
             lea rdx, [rsp + frame.code_buf]
             mov ecx, 8
-            call wave_read_mem
+            call read_mem
             cmp rax, 4
             jl .done
 
@@ -1135,14 +1135,14 @@ if_arch x86_64
         ret
 
     // wave_print_list(ctx=rdi, wave=rsi) -> rax = 1 if printed, 0 if no source
-    wave_print_list:
+    print_list:
         frame save rbx, r12, r13, align 16
             mov rbx, rdi
             mov r12, rsi
 
             mov rdi, rbx
             mov rsi, r12
-            call wave_auto_associate_shader
+            call auto_associate_shader
 
             cmp dword [rbx + WaveInspectCtx.has_dfg], 0
             je .no_src
@@ -1188,7 +1188,7 @@ if_arch x86_64
         ret
 
     // wave_print_disas(ctx=rdi, wave=rsi, start_va=rdx, count=ecx) -> rax = insns_printed
-    wave_print_disas:
+    print_disas:
         frame save rbx, r12, r13, r14, r15, locals(code_buf: u8[256], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160], got_len: u64, printed: u32, _p: u32), align 16
             mov rbx, rdi                // ctx
             mov r12, rsi                // wave
@@ -1212,7 +1212,7 @@ if_arch x86_64
             // Auto-associate shader for provenance annotations
             mov rdi, rbx
             mov rsi, r12
-            call wave_auto_associate_shader
+            call auto_associate_shader
 
             // Read up to count * 8 bytes (max 256)
             mov ecx, r14d
@@ -1224,7 +1224,7 @@ if_arch x86_64
             mov rdi, rbx
             mov rsi, r13
             lea rdx, [rsp + frame.code_buf]
-            call wave_read_mem
+            call read_mem
             cmp rax, 4
             jl .err_mem
             mov qword [rsp + frame.got_len], rax

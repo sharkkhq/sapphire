@@ -539,12 +539,12 @@ if_arch x86_64
         mov rsi, qword [r13 + r14*8]    // prog
         lea rdx, [r13 + r14*8]          // argv
         mov rcx, qword [rbx + GpuCliCtx.envp]
-        call dtr.drm_trace_spawn
+        call dtr.spawn
         test rax, rax
         js .gd_err_spawn
         mov rdi, r15
         xor esi, esi                    // default max_stops
-        call dtr.drm_trace_run_loop
+        call dtr.run_loop
         mov rdi, rbx
         call _gpu_ktr_close
         lea rdi, [rel s_msg_run_ok]
@@ -639,7 +639,7 @@ if_arch x86_64
         mov rdi, r15
         mov rsi, qword [rbx + GpuCliCtx.tr_buf]
         mov rdx, rax
-        call dtr.drm_trace_replay_transcript
+        call dtr.replay_transcript
         test rax, rax
         js .gd_err_replay
         mov rdi, rbx

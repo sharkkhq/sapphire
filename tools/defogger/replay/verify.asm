@@ -21,14 +21,14 @@ end
 assert RevFingerprint.SIZE == 16
 
 if_arch x86_64
-    contract rev_state_fingerprint
+    contract state_fingerprint
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 96
         stack_net 0
     end
-    contract rev_verify_roundtrip
+    contract verify_roundtrip
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -40,7 +40,7 @@ end
 region text, align=16
 if_arch x86_64
     // rev_state_fingerprint(rdi=RevCtx*, rsi=RevFingerprint*)
-    rev_state_fingerprint:
+    state_fingerprint:
         push rbx
         push r12
         push r13
@@ -120,7 +120,7 @@ if_arch x86_64
         ret
 
     // rev_verify_roundtrip(rdi=RevCtx*, rsi=oracle_buf, rdx=oracle_cap, rcx=out_checked_u64*, r8=out_fail_step_u64*) -> rax=REV_OK or neg_err
-    rev_verify_roundtrip:
+    verify_roundtrip:
         push rbx
         push rbp
         push r12
@@ -145,7 +145,7 @@ if_arch x86_64
         // ---- PASS 1: Forward oracle 0 -> total_steps ----
         mov rdi, rbx
         xor esi, esi
-        call rev.rev_goto
+        call rev.goto_step
         test rax, rax
         js .vr_ret
 
@@ -155,11 +155,11 @@ if_arch x86_64
         shl rsi, 4
         add rsi, r12
         mov rdi, rbx
-        call rev_state_fingerprint
+        call state_fingerprint
         cmp r14, r13
         jae .vr_bwd_init
         mov rdi, rbx
-        call rev.rev_step_forward
+        call rev.step_forward
         test rax, rax
         js .vr_fail_at
         inc r14
@@ -172,13 +172,13 @@ if_arch x86_64
         test r14, r14
         jz .vr_jumps
         mov rdi, rbx
-        call rev.rev_step_backward
+        call rev.step_backward
         test rax, rax
         js .vr_fail_at
         dec r14
         mov rdi, rbx
         lea rsi, [rsp + 0]
-        call rev_state_fingerprint
+        call state_fingerprint
         // Compare against oracle[r14]
         mov rax, r14
         shl rax, 4
@@ -200,12 +200,12 @@ if_arch x86_64
         mov r15, r13
         mov rdi, rbx
         mov rsi, r15
-        call rev.rev_goto
+        call rev.goto_step
         test rax, rax
         js .vr_ret
         mov rdi, rbx
         lea rsi, [rsp + 0]
-        call rev_state_fingerprint
+        call state_fingerprint
         mov rax, r15
         shl rax, 4
         add rax, r12
@@ -220,12 +220,12 @@ if_arch x86_64
         shr r15, 1                      // total_steps / 2
         mov rdi, rbx
         mov rsi, r15
-        call rev.rev_goto
+        call rev.goto_step
         test rax, rax
         js .vr_ret
         mov rdi, rbx
         lea rsi, [rsp + 0]
-        call rev_state_fingerprint
+        call state_fingerprint
         mov rax, r15
         shl rax, 4
         add rax, r12
@@ -239,7 +239,7 @@ if_arch x86_64
         // Return cleanly to step 0
         mov rdi, rbx
         xor esi, esi
-        call rev.rev_goto
+        call rev.goto_step
         test rax, rax
         js .vr_ret
 
