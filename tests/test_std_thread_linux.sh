@@ -237,7 +237,7 @@ worker_barrier:
                     t0 <<= 2
                     a0 += t0
                     a1 = 1
-                    invoke atom.atomic_fetch_add_u32
+                    invoke atom.fetch_add_u32
                 end
 
                 // Verify ALL 4 slots equal (ep_s + 1) (all-to-all visibility!)
@@ -295,7 +295,7 @@ worker_rw_writer:
                 // Short spin between updates to expose any reader/writer race immediately
                 sp_s = 0
                 while sp_s <u 16 do
-                    invoke atom.cpu_relax
+                    invoke atom.spin_hint
                     sp_s += 1
                 end
 
@@ -345,7 +345,7 @@ worker_rw_reader:
 
                 addr.near @a0, rw_rw_reads
                 a1 = 1
-                invoke atom.atomic_fetch_add_u32
+                invoke atom.fetch_add_u32
 
                 addr.near @a0, rw_rwl
                 invoke thr.rwlock_runlock
@@ -573,7 +573,7 @@ _start:
             addr.near @a0, rw_cv_mtx
             invoke sync.mutex_unlock
             if sv0 <u 4 then
-                invoke atom.cpu_relax
+                invoke atom.spin_hint
             end
         end
 
@@ -667,7 +667,7 @@ _start:
                 t0 <<= 2
                 a0 += t0
                 a1 = 1
-                invoke atom.atomic_fetch_add_u32
+                invoke atom.fetch_add_u32
             end
 
             t1 = sv0

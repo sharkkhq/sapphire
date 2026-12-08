@@ -333,7 +333,7 @@ init_buffer:
                     // Publish free_head = 0 (gen=0, head=0) with release semantics
                     a0 = pool_s
                     a1 = 0
-                    invoke atom.atomic_store_rel_u64
+                    invoke atom.store_release_u64
 
                     res = OK
                 end
@@ -362,7 +362,7 @@ alloc:
 
             // Acquire load initial free_head
             a0 = pool_s
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             old_s = res
 
             // Lock-free pop loop
@@ -379,7 +379,7 @@ alloc:
                 a0 = idx_s
                 a0 <<= 2
                 a0 += ntbl_s
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
 
                 // desired = (((old >> 32) + 1) & 0xFFFFFFFF) << 32 | next_idx
                 t1 = old_s
@@ -393,13 +393,13 @@ alloc:
                 a0 = pool_s
                 a1 = old_s
                 a2 = t1
-                invoke atom.atomic_cas_u64
+                invoke atom.compare_exchange_u64
                 if res1 ~= 0 then
                     break
                 end
                 old_s = res
                 movi @idx_s, NONE
-                invoke atom.cpu_relax
+                invoke atom.spin_hint
             end
 
             movi @t1, NONE
@@ -411,7 +411,7 @@ alloc:
                 a0 = pool_s
                 a0 += SlabPool.in_use
                 a1 = 1
-                invoke atom.atomic_fetch_add_u64
+                invoke atom.fetch_add_u64
 
                 // slot_ptr = base + idx * slot_stride
                 t0 = mem64[pool_s + SlabPool.slot_stride]
@@ -491,7 +491,7 @@ free:
                         a0 = pool_s
                         a0 += SlabPool.in_use
                         a1 = 1
-                        invoke atom.atomic_fetch_sub_u64
+                        invoke atom.fetch_sub_u64
 
                         // link_s = next_table + idx * 4
                         link_s = idx_s
@@ -501,7 +501,7 @@ free:
 
                         // Acquire load current free_head
                         a0 = pool_s
-                        invoke atom.atomic_load_acq_u64
+                        invoke atom.load_acquire_u64
                         old_s = res
 
                         // Lock-free push loop
@@ -509,7 +509,7 @@ free:
                             // next_table[idx] = old_idx (release)
                             a0 = link_s
                             a1:32 = old_s:32
-                            invoke atom.atomic_store_rel_u32
+                            invoke atom.store_release_u32
 
                             // desired = (((old >> 32) + 1) & 0xFFFFFFFF) << 32 | idx
                             t0 = old_s
@@ -522,12 +522,12 @@ free:
                             a0 = pool_s
                             a1 = old_s
                             a2 = t0
-                            invoke atom.atomic_cas_u64
+                            invoke atom.compare_exchange_u64
                             if res1 ~= 0 then
                                 break
                             end
                             old_s = res
-                            invoke atom.cpu_relax
+                            invoke atom.spin_hint
                         end
 
                         res = OK
@@ -563,7 +563,7 @@ in_use:
             ret
         end
         a0 += SlabPool.in_use
-        tail_invoke atom.atomic_load_acq_u64
+        tail_invoke atom.load_acquire_u64
     end
 
 // stride(arg0=pool) -> ret0=slot_stride (0 if pool == NULL)

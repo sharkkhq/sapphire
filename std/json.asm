@@ -67,7 +67,7 @@ import "parse.asm" as prs
 // Machine-Checkable Contracts
 // ============================================================================
 
-contract json_scan_hex4
+contract scan_hex4
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x6, flags
@@ -75,7 +75,7 @@ contract json_scan_hex4
     stack_net 0
 end
 
-contract json_scan_string
+contract scan_string
     inputs    x0, x1
     outputs   x0, x1, x2, x3
     clobbers  x4..x7, x9..x11, flags
@@ -83,7 +83,7 @@ contract json_scan_string
     stack_net 0
 end
 
-contract json_scan_number
+contract scan_number
     inputs    x0, x1
     outputs   x0
     clobbers  x2..x4, flags
@@ -91,7 +91,7 @@ contract json_scan_number
     stack_net 0
 end
 
-contract json_skip_value
+contract skip_value
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -99,7 +99,7 @@ contract json_skip_value
     stack_net 0
 end
 
-contract json_validate
+contract validate
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -107,7 +107,7 @@ contract json_validate
     stack_net 0
 end
 
-contract json_unescape_span
+contract unescape_span
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -115,7 +115,7 @@ contract json_unescape_span
     stack_net 0
 end
 
-contract json_str_eq_cstr
+contract string_equals_cstr
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -123,7 +123,7 @@ contract json_str_eq_cstr
     stack_net 0
 end
 
-contract json_read_bool
+contract read_bool
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x5, flags
@@ -131,7 +131,7 @@ contract json_read_bool
     stack_net 0
 end
 
-contract json_read_u32
+contract read_u32
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x7, flags
@@ -139,7 +139,7 @@ contract json_read_u32
     stack_net 0
 end
 
-contract json_read_i64
+contract read_i64
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x7, x9..x10, flags
@@ -147,7 +147,7 @@ contract json_read_i64
     stack_net 0
 end
 
-contract json_obj_begin
+contract object_begin
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x3, flags
@@ -155,7 +155,7 @@ contract json_obj_begin
     stack_net 0
 end
 
-contract json_obj_key
+contract object_key
     inputs    x0, x1
     outputs   x0, x1, x2, x3
     clobbers  x4..x7, x9..x11, flags
@@ -163,7 +163,7 @@ contract json_obj_key
     stack_net 0
 end
 
-contract json_obj_step
+contract object_step
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x3, flags
@@ -171,7 +171,7 @@ contract json_obj_step
     stack_net 0
 end
 
-contract json_arr_begin
+contract array_begin
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x3, flags
@@ -179,7 +179,7 @@ contract json_arr_begin
     stack_net 0
 end
 
-contract json_arr_step
+contract array_step
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x3, flags
@@ -187,7 +187,7 @@ contract json_arr_step
     stack_net 0
 end
 
-contract json_parse
+contract parse
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
@@ -195,7 +195,7 @@ contract json_parse
     stack_net 0
 end
 
-contract json_first_child
+contract first_child
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x4, flags
@@ -203,7 +203,7 @@ contract json_first_child
     stack_net 0
 end
 
-contract json_next
+contract next
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x3, flags
@@ -211,7 +211,7 @@ contract json_next
     stack_net 0
 end
 
-contract json_tok_str_eq
+contract token_equals
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -219,7 +219,7 @@ contract json_tok_str_eq
     stack_net 0
 end
 
-contract json_obj_get
+contract object_get
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -227,7 +227,7 @@ contract json_obj_get
     stack_net 0
 end
 
-contract json_arr_get
+contract array_get
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x5, flags
@@ -235,7 +235,7 @@ contract json_arr_get
     stack_net 0
 end
 
-contract json_unescape_str
+contract unescape
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
@@ -243,7 +243,7 @@ contract json_unescape_str
     stack_net 0
 end
 
-contract json_as_bool
+contract as_bool
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x5, flags
@@ -251,7 +251,7 @@ contract json_as_bool
     stack_net 0
 end
 
-contract json_as_u32
+contract as_u32
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x7, flags
@@ -259,7 +259,7 @@ contract json_as_u32
     stack_net 0
 end
 
-contract json_as_i64
+contract as_i64
     inputs    x0, x1
     outputs   x0, x1
     clobbers  x2..x7, x9..x10, flags
@@ -267,7 +267,7 @@ contract json_as_i64
     stack_net 0
 end
 
-contract json_w_init
+contract writer_init
     inputs    x0, x1, x2
     outputs   none
     clobbers  none
@@ -275,7 +275,7 @@ contract json_w_init
     stack_net 0
 end
 
-contract json_w_raw
+contract writer_raw
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x3..x6, flags
@@ -283,7 +283,7 @@ contract json_w_raw
     stack_net 0
 end
 
-contract json_w_string
+contract writer_string
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x3..x7, x9..x12, flags
@@ -291,7 +291,7 @@ contract json_w_string
     stack_net 0
 end
 
-contract json_w_u64
+contract writer_u64
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, flags
@@ -299,7 +299,7 @@ contract json_w_u64
     stack_net 0
 end
 
-contract json_w_i64
+contract writer_i64
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, flags
@@ -307,7 +307,7 @@ contract json_w_i64
     stack_net 0
 end
 
-contract json_w_bool
+contract writer_bool
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x6, flags
@@ -315,7 +315,7 @@ contract json_w_bool
     stack_net 0
 end
 
-contract json_w_null
+contract writer_null
     inputs    x0
     outputs   x0
     clobbers  x1..x6, flags
@@ -323,7 +323,7 @@ contract json_w_null
     stack_net 0
 end
 
-contract json_read_f32
+contract read_f32
     inputs    x0, x1
     outputs   x0, v0
     clobbers  x1..x7, x9..x15, v1..v2, flags
@@ -331,7 +331,7 @@ contract json_read_f32
     stack_net 0
 end
 
-contract json_read_f64
+contract read_f64
     inputs    x0, x1
     outputs   x0, v0
     clobbers  x1..x7, x9..x15, v1..v2, flags
@@ -339,7 +339,7 @@ contract json_read_f64
     stack_net 0
 end
 
-contract json_read_f32_array
+contract read_f32_array
     inputs    x0, x1, x2, x3, x4
     outputs   x0, x1
     clobbers  x2..x7, x9..x15, v0..v2, flags
@@ -347,7 +347,7 @@ contract json_read_f32_array
     stack_net 0
 end
 
-contract json_as_f32
+contract as_f32
     inputs    x0, x1
     outputs   x0, v0
     clobbers  x1..x7, x9..x15, v1..v2, flags
@@ -355,7 +355,7 @@ contract json_as_f32
     stack_net 0
 end
 
-contract json_as_f64
+contract as_f64
     inputs    x0, x1
     outputs   x0, v0
     clobbers  x1..x7, x9..x15, v1..v2, flags
@@ -363,7 +363,7 @@ contract json_as_f64
     stack_net 0
 end
 
-contract json_as_f32_array
+contract as_f32_array
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x7, x9..x15, v0..v2, flags
@@ -383,8 +383,8 @@ j_s_null:  byte "null"
 j_hex_lc:  byte "0123456789abcdef"
 
 align 4
-// json_scan_hex4(x0=cur, x1=end) -> x0=next (0 on fail), x1=u16 value (0..0xffff)
-json_scan_hex4:
+// scan_hex4(x0=cur, x1=end) -> x0=next (0 on fail), x1=u16 value (0..0xffff)
+scan_hex4:
     sub x2, x1, x0
     cmp x2, 4
     b.lo .fail
@@ -412,9 +412,9 @@ json_scan_hex4:
     mov x1, 0
     ret
 
-// json_scan_string(x0=cur, x1=end) -> x0=next (0 on fail), x1=str_start, x2=str_end, x3=has_esc(0|1)
+// scan_string(x0=cur, x1=end) -> x0=next (0 on fail), x1=str_start, x2=str_end, x3=has_esc(0|1)
 // Strictly validates RFC 8259 string syntax: no raw < 0x20, valid UTF-8 sequences, valid escapes only.
-json_scan_string:
+scan_string:
     frame save x30, x19..x22 align 16
         cmp x0, x1
         b.hs .fail
@@ -552,7 +552,7 @@ json_scan_string:
         b.ne .fail
         mov x0, x19
         mov x1, x20
-        bl json_scan_hex4
+        bl scan_hex4
         cbz x0, .fail
         mov x19, x0
         b .lp
@@ -571,9 +571,9 @@ json_scan_string:
     end
     ret
 
-// json_scan_number(x0=cur, x1=end) -> x0=next (0 on fail)
+// scan_number(x0=cur, x1=end) -> x0=next (0 on fail)
 // Strict RFC 8259 §6: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?
-json_scan_number:
+scan_number:
     cmp x0, x1
     b.hs .fail
     ldrb w2, [x0]
@@ -668,10 +668,10 @@ json_scan_number:
     mov x0, 0
     ret
 
-// json_skip_value(x0=cur, x1=end) -> x0=next (0 on fail)
+// skip_value(x0=cur, x1=end) -> x0=next (0 on fail)
 // Iterative strict RFC 8259 value parser/validator (zero recursion, depth <= JSON_MAX_DEPTH).
 // Stack frame kinds in st[64]: 0=ARRAY, 1=OBJECT.
-json_skip_value:
+skip_value:
     frame save x30, x19..x22, locals(st: u8[64]) align 16
         mov x19, x0                     // cur
         mov x20, x1                     // end
@@ -702,7 +702,7 @@ json_skip_value:
         // Must be strict RFC 8259 number
         mov x0, x19
         mov x1, x20
-        bl json_scan_number
+        bl scan_number
         cbz x0, .fail
         mov x19, x0
         b .after_val
@@ -710,7 +710,7 @@ json_skip_value:
     .val_str:
         mov x0, x19
         mov x1, x20
-        bl json_scan_string
+        bl scan_string
         cbz x0, .fail
         mov x19, x0
         b .after_val
@@ -807,7 +807,7 @@ json_skip_value:
     .expect_key:
         mov x0, x19
         mov x1, x20
-        bl json_scan_string
+        bl scan_string
         cbz x0, .fail
         mov x1, x20
         bl prs.skip_ws
@@ -865,14 +865,14 @@ json_skip_value:
     end
     ret
 
-// json_validate(x0=src, x1=len) -> x0=1 valid RFC 8259 JSON / 0 invalid
-json_validate:
+// validate(x0=src, x1=len) -> x0=1 valid RFC 8259 JSON / 0 invalid
+validate:
     frame save x30, x19 align 16
         cbz x0, .bad
         cbz x1, .bad
         add x19, x0, x1
         mov x1, x19
-        bl json_skip_value
+        bl skip_value
         cbz x0, .bad
         mov x1, x19
         bl prs.skip_ws
@@ -886,10 +886,10 @@ json_validate:
     end
     ret
 
-// json_unescape_span(x0=str_start, x1=str_end, x2=dst*, x3=dst_cap) -> x0=out_len (>=0) or -1 on fail
+// unescape_span(x0=str_start, x1=str_end, x2=dst*, x3=dst_cap) -> x0=out_len (>=0) or -1 on fail
 // Decodes RFC 8259 escapes + \uXXXX + UTF-16 surrogate pairs (D800..DBFF + DC00..DFFF) into UTF-8.
 // Rejects unpaired surrogates, invalid escapes, and output buffer overflow.
-json_unescape_span:
+unescape_span:
     frame save x30, x19..x24 align 16
         cbz x2, .fail
         mov x19, x0                     // cur
@@ -948,7 +948,7 @@ json_unescape_span:
     .esc_u:
         mov x0, x19
         mov x1, x20
-        bl json_scan_hex4
+        bl scan_hex4
         cbz x0, .fail
         mov x19, x0
         mov w24, w1                     // cp = u16
@@ -973,7 +973,7 @@ json_unescape_span:
         b.ne .fail
         add x0, x19, 2
         mov x1, x20
-        bl json_scan_hex4
+        bl scan_hex4
         cbz x0, .fail
         mov x19, x0
         movi w6, 0xd800
@@ -1059,10 +1059,10 @@ json_unescape_span:
     end
     ret
 
-// json_str_eq_cstr(x0=str_start, x1=str_end, x2=has_esc, x3=cstr*) -> x0=1 if exact match, else 0
+// string_equals_cstr(x0=str_start, x1=str_end, x2=has_esc, x3=cstr*) -> x0=1 if exact match, else 0
 // Fast path (has_esc==0): direct prs.tok_eq. Escaped path: streaming unescape compare (O(1) stack,
 // no max key length, rejects embedded \u0000 cleanly).
-json_str_eq_cstr:
+string_equals_cstr:
     frame save x30, x19..x23, locals(u8tmp: u8[4]) align 16
         cbnz x2, .esc_path
         mov x2, x3
@@ -1098,7 +1098,7 @@ json_str_eq_cstr:
         // Peek if high surrogate (D800..DBFF) -> include trailing 6-byte low surrogate
         add x0, x19, 2
         mov x1, x20
-        bl json_scan_hex4
+        bl scan_hex4
         cbz x0, .no
         and w5, w1, 0xfc00
         movi w6, 0xd800
@@ -1112,7 +1112,7 @@ json_str_eq_cstr:
         mov x1, x22
         add x2, sp, frame.u8tmp
         mov x3, 4
-        bl json_unescape_span
+        bl unescape_span
         cmp x0, 1
         b.lt .no
         mov x23, x0                     // 1..4 decoded UTF-8 bytes
@@ -1144,8 +1144,8 @@ json_str_eq_cstr:
 
 // ---- Streaming Cursor Value Readers ----
 
-// json_read_bool(x0=cur, x1=end) -> x0=next (0 on fail), x1=0 or 1
-json_read_bool:
+// read_bool(x0=cur, x1=end) -> x0=next (0 on fail), x1=0 or 1
+read_bool:
 .ws:
     cmp x0, x1
     b.hs .fail
@@ -1204,15 +1204,15 @@ json_read_bool:
     mov x1, 0
     ret
 
-// json_read_u32(x0=cur, x1=end) -> x0=next (0 on fail), x1=u32_val
+// read_u32(x0=cur, x1=end) -> x0=next (0 on fail), x1=u32_val
 // Strictly rejects negative, leading-zero, fractional, or exponent tokens.
-json_read_u32:
+read_u32:
     frame save x30, x19..x21 align 16
         mov x20, x1
         bl prs.skip_ws
         mov x19, x0
         mov x1, x20
-        bl json_scan_number
+        bl scan_number
         cbz x0, .fail
         mov x21, x0                     // num_end
         mov x0, x19
@@ -1228,15 +1228,15 @@ json_read_u32:
     end
     ret
 
-// json_read_i64(x0=cur, x1=end) -> x0=next (0 on fail), x1=i64_val
+// read_i64(x0=cur, x1=end) -> x0=next (0 on fail), x1=i64_val
 // Strictly validates RFC 8259 integer token (no '+', no leading zero, no frac/exp).
-json_read_i64:
+read_i64:
     frame save x30, x19..x21 align 16
         mov x20, x1
         bl prs.skip_ws
         mov x19, x0
         mov x1, x20
-        bl json_scan_number
+        bl scan_number
         cbz x0, .fail
         mov x21, x0
         mov x0, x19
@@ -1254,8 +1254,8 @@ json_read_i64:
 
 // ---- Streaming Cursor Container Helpers (Zero-Memory RFC 8259 Iteration) ----
 
-// json_obj_begin(x0=cur, x1=end) -> x0=next (0 on fail), x1=is_empty (1 if '{}' closed, 0 if keys follow)
-json_obj_begin:
+// object_begin(x0=cur, x1=end) -> x0=next (0 on fail), x1=is_empty (1 if '{}' closed, 0 if keys follow)
+object_begin:
     frame save x30, x19 align 16
         mov x19, x1
         bl prs.skip_ws
@@ -1285,13 +1285,13 @@ json_obj_begin:
     end
     ret
 
-// json_obj_key(x0=cur, x1=end) -> x0=val_cur (0 on fail), x1=k_start, x2=k_end, x3=k_has_esc
-json_obj_key:
+// object_key(x0=cur, x1=end) -> x0=val_cur (0 on fail), x1=k_start, x2=k_end, x3=k_has_esc
+object_key:
     frame save x30, x19..x22 align 16
         mov x19, x1                     // end
         bl prs.skip_ws
         mov x1, x19
-        bl json_scan_string
+        bl scan_string
         cbz x0, .fail
         mov x20, x1                     // k_start
         mov x21, x2                     // k_end
@@ -1319,8 +1319,8 @@ json_obj_key:
     end
     ret
 
-// json_obj_step(x0=cur, x1=end) -> x0=next (0 on fail), x1=more (1 if ',', 0 if '}' closed)
-json_obj_step:
+// object_step(x0=cur, x1=end) -> x0=next (0 on fail), x1=more (1 if ',', 0 if '}' closed)
+object_step:
     frame save x30, x19 align 16
         mov x19, x1
         bl prs.skip_ws
@@ -1345,8 +1345,8 @@ json_obj_step:
     end
     ret
 
-// json_arr_begin(x0=cur, x1=end) -> x0=next (0 on fail), x1=is_empty (1 if '[]' closed, 0 if elems follow)
-json_arr_begin:
+// array_begin(x0=cur, x1=end) -> x0=next (0 on fail), x1=is_empty (1 if '[]' closed, 0 if elems follow)
+array_begin:
     frame save x30, x19 align 16
         mov x19, x1
         bl prs.skip_ws
@@ -1376,8 +1376,8 @@ json_arr_begin:
     end
     ret
 
-// json_arr_step(x0=cur, x1=end) -> x0=next (0 on fail), x1=more (1 if ',', 0 if ']' closed)
-json_arr_step:
+// array_step(x0=cur, x1=end) -> x0=next (0 on fail), x1=more (1 if ',', 0 if ']' closed)
+array_step:
     frame save x30, x19 align 16
         mov x19, x1
         bl prs.skip_ws
@@ -1406,10 +1406,10 @@ json_arr_step:
 // Token-Tape DOM Parser & Query API (O(1) Sibling Traversal)
 // ============================================================================
 
-// json_parse(x0=src, x1=len, x2=JsonToken* tokens, x3=cap, x4=JsonDoc* out) -> x0=1 ok / 0 fail
+// parse(x0=src, x1=len, x2=JsonToken* tokens, x3=cap, x4=JsonDoc* out) -> x0=1 ok / 0 fail
 // Iterative RFC 8259 DOM builder. Stack frame (16B * 64 = 1024B):
 //   [+0] container_idx (i32), [+4] last_chain_idx (i32), [+8] kind (0=ARRAY, 1=OBJECT), [+9] in_val (u8)
-json_parse:
+parse:
     frame save x30, x19..x28, locals(stk: u8[1024]) align 16
         cbz x0, .fail
         cbz x1, .fail
@@ -1493,7 +1493,7 @@ json_parse:
         // Number token
         mov x0, x21
         mov x1, x20
-        bl json_scan_number
+        bl scan_number
         cbz x0, .fail
         mov x9, JsonToken.SIZE
         madd x10, x28, x9, x22
@@ -1510,7 +1510,7 @@ json_parse:
     .p_str:
         mov x0, x21
         mov x1, x20
-        bl json_scan_string
+        bl scan_string
         cbz x0, .fail
         mov x9, JsonToken.SIZE
         madd x10, x28, x9, x22
@@ -1673,7 +1673,7 @@ json_parse:
         mov x28, x24                    // key_idx
         mov x0, x21
         mov x1, x20
-        bl json_scan_string
+        bl scan_string
         cbz x0, .fail
         mov x21, x0
         mov x9, JsonToken.SIZE
@@ -1793,8 +1793,8 @@ json_parse:
     end
     ret
 
-// json_first_child(x0=JsonDoc*, w1=tok_idx) -> x0=child_idx (i32) or -1
-json_first_child:
+// first_child(x0=JsonDoc*, w1=tok_idx) -> x0=child_idx (i32) or -1
+first_child:
     cbz x0, .none
     ldr w2, [x0, JsonDoc.count]
     cmp w1, w2
@@ -1815,8 +1815,8 @@ json_first_child:
     mov x0, -1
     ret
 
-// json_next(x0=JsonDoc*, w1=tok_idx) -> x0=next_sibling (i32) or -1
-json_next:
+// next(x0=JsonDoc*, w1=tok_idx) -> x0=next_sibling (i32) or -1
+next:
     cbz x0, .none
     ldr w2, [x0, JsonDoc.count]
     cmp w1, w2
@@ -1831,8 +1831,8 @@ json_next:
     mov x0, -1
     ret
 
-// json_tok_str_eq(x0=JsonDoc*, w1=tok_idx, x2=cstr*) -> x0=1/0
-json_tok_str_eq:
+// token_equals(x0=JsonDoc*, w1=tok_idx, x2=cstr*) -> x0=1/0
+token_equals:
     frame save x30 align 16
         cbz x0, .no
         cbz x2, .no
@@ -1854,7 +1854,7 @@ json_tok_str_eq:
         add x0, x6, x5                  // start
         add x1, x6, x7                  // end
         ubfx x2, x9, 1, 1               // has_esc = (flags & JSON_FLAG_ESCAPED) >> 1
-        bl json_str_eq_cstr
+        bl string_equals_cstr
         b .done
     .no:
         mov x0, 0
@@ -1862,9 +1862,9 @@ json_tok_str_eq:
     end
     ret
 
-// json_obj_get(x0=JsonDoc*, w1=obj_tok_idx, x2=key_cstr*) -> x0=val_tok_idx or -1
+// object_get(x0=JsonDoc*, w1=obj_tok_idx, x2=key_cstr*) -> x0=val_tok_idx or -1
 // O(keys) scan via next_sibling; returns value token index (key_idx + 1) on match.
-json_obj_get:
+object_get:
     frame save x30, x19..x22 align 16
         cbz x0, .none
         cbz x2, .none
@@ -1889,11 +1889,11 @@ json_obj_get:
         mov x0, x19
         mov w1, w21
         mov x2, x20
-        bl json_tok_str_eq
+        bl token_equals
         cbnz x0, .hit
         mov x0, x19
         mov w1, w21
-        bl json_next
+        bl next
         mov w21, w0
         b .lp
     .hit:
@@ -1906,8 +1906,8 @@ json_obj_get:
     end
     ret
 
-// json_arr_get(x0=JsonDoc*, w1=arr_tok_idx, w2=index) -> x0=elem_tok_idx or -1
-json_arr_get:
+// array_get(x0=JsonDoc*, w1=arr_tok_idx, w2=index) -> x0=elem_tok_idx or -1
+array_get:
     cbz x0, .none
     ldr w3, [x0, JsonDoc.count]
     cmp w1, w3
@@ -1939,8 +1939,8 @@ json_arr_get:
     mov x0, -1
     ret
 
-// json_unescape_str(x0=JsonDoc*, w1=tok_idx, x2=dst*, x3=dst_cap) -> x0=out_len (>=0) or -1
-json_unescape_str:
+// unescape(x0=JsonDoc*, w1=tok_idx, x2=dst*, x3=dst_cap) -> x0=out_len (>=0) or -1
+unescape:
     frame save x30 align 16
         cbz x0, .fail
         ldr w4, [x0, JsonDoc.count]
@@ -1958,7 +1958,7 @@ json_unescape_str:
         ldr w6, [x5, JsonToken.end_off]
         add x0, x7, x4
         add x1, x7, x6
-        bl json_unescape_span
+        bl unescape_span
         b .done
     .fail:
         mov x0, -1
@@ -1966,8 +1966,8 @@ json_unescape_str:
     end
     ret
 
-// json_as_bool(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, x1=0|1
-json_as_bool:
+// as_bool(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, x1=0|1
+as_bool:
     cbz x0, .fail
     ldr w2, [x0, JsonDoc.count]
     cmp w1, w2
@@ -1991,8 +1991,8 @@ json_as_bool:
     mov x1, 0
     ret
 
-// json_as_u32(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, x1=u32_val
-json_as_u32:
+// as_u32(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, x1=u32_val
+as_u32:
     frame save x30 align 16
         cbz x0, .fail
         ldr w2, [x0, JsonDoc.count]
@@ -2010,7 +2010,7 @@ json_as_u32:
         ldr w6, [x3, JsonToken.end_off]
         add x0, x5, x4
         add x1, x5, x6
-        bl json_read_u32
+        bl read_u32
         cbz x0, .fail
         mov x0, 1
         b .done
@@ -2021,8 +2021,8 @@ json_as_u32:
     end
     ret
 
-// json_as_i64(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, x1=i64_val
-json_as_i64:
+// as_i64(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, x1=i64_val
+as_i64:
     frame save x30 align 16
         cbz x0, .fail
         ldr w2, [x0, JsonDoc.count]
@@ -2040,7 +2040,7 @@ json_as_i64:
         ldr w6, [x3, JsonToken.end_off]
         add x0, x5, x4
         add x1, x5, x6
-        bl json_read_i64
+        bl read_i64
         cbz x0, .fail
         mov x0, 1
         b .done
@@ -2055,16 +2055,16 @@ json_as_i64:
 // Overflow-Safe JSON Writer (Atomic Writes, Sticky Error Flag)
 // ============================================================================
 
-// json_w_init(x0=JsonWriter*, x1=buf*, x2=cap)
-json_w_init:
+// writer_init(x0=JsonWriter*, x1=buf*, x2=cap)
+writer_init:
     str x1,  [x0, JsonWriter.buf]
     str xzr, [x0, JsonWriter.len]
     str x2,  [x0, JsonWriter.cap]
     str wzr, [x0, JsonWriter.err]
     ret
 
-// json_w_raw(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic)
-json_w_raw:
+// writer_raw(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic)
+writer_raw:
     cbz x0, .fail
     ldr w3, [x0, JsonWriter.err]
     cbnz w3, .fail
@@ -2101,8 +2101,8 @@ json_w_raw:
     mov x0, 0
     ret
 
-// json_w_string(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic, RFC 8259 escaped)
-json_w_string:
+// writer_string(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic, RFC 8259 escaped)
+writer_string:
     cbz x0, .fail
     ldr w3, [x0, JsonWriter.err]
     cbnz w3, .fail
@@ -2206,8 +2206,8 @@ json_w_string:
     mov x0, 0
     ret
 
-// json_w_u64(x0=JsonWriter*, x1=u64_val) -> x0=1 ok / 0 fail
-json_w_u64:
+// writer_u64(x0=JsonWriter*, x1=u64_val) -> x0=1 ok / 0 fail
+writer_u64:
     frame save x30, locals(digs: u8[32]) align 16
         add x2, sp, frame.digs + 32
         mov x3, x2
@@ -2221,12 +2221,12 @@ json_w_u64:
         cbnz x1, .gen
         sub x2, x2, x3
         mov x1, x3
-        bl json_w_raw
+        bl writer_raw
     end
     ret
 
-// json_w_i64(x0=JsonWriter*, x1=i64_val) -> x0=1 ok / 0 fail
-json_w_i64:
+// writer_i64(x0=JsonWriter*, x1=i64_val) -> x0=1 ok / 0 fail
+writer_i64:
     frame save x30, x19, locals(digs: u8[32]) align 16
         mov x19, x0
         add x2, sp, frame.digs + 32
@@ -2252,32 +2252,32 @@ json_w_i64:
         sub x2, x2, x3
         mov x0, x19
         mov x1, x3
-        bl json_w_raw
+        bl writer_raw
     end
     ret
 
-// json_w_bool(x0=JsonWriter*, x1=bool) -> x0=1 ok / 0 fail
-json_w_bool:
+// writer_bool(x0=JsonWriter*, x1=bool) -> x0=1 ok / 0 fail
+writer_bool:
     frame save x30 align 16
         cbz x1, .is_f
         adr x1, j_s_true
         mov x2, 4
-        bl json_w_raw
+        bl writer_raw
         b .done
     .is_f:
         adr x1, j_s_false
         mov x2, 5
-        bl json_w_raw
+        bl writer_raw
     .done:
     end
     ret
 
-// json_w_null(x0=JsonWriter*) -> x0=1 ok / 0 fail
-json_w_null:
+// writer_null(x0=JsonWriter*) -> x0=1 ok / 0 fail
+writer_null:
     frame save x30 align 16
         adr x1, j_s_null
         mov x2, 4
-        bl json_w_raw
+        bl writer_raw
     end
     ret
 
@@ -2289,14 +2289,14 @@ end
 
 region text_fp, requires=asimd, align=16
 
-// json_read_f32(x0=cur, x1=end) -> x0=next (0 on fail), s0=f32
-json_read_f32:
+// read_f32(x0=cur, x1=end) -> x0=next (0 on fail), s0=f32
+read_f32:
     frame save x30, x19..x21 align 16
         mov x20, x1
         bl prs.skip_ws
         mov x19, x0
         mov x1, x20
-        bl json_scan_number
+        bl scan_number
         cbz x0, .fail
         mov x21, x0
         mov x0, x19
@@ -2312,14 +2312,14 @@ json_read_f32:
     end
     ret
 
-// json_read_f64(x0=cur, x1=end) -> x0=next (0 on fail), d0=f64
-json_read_f64:
+// read_f64(x0=cur, x1=end) -> x0=next (0 on fail), d0=f64
+read_f64:
     frame save x30, x19..x21 align 16
         mov x20, x1
         bl prs.skip_ws
         mov x19, x0
         mov x1, x20
-        bl json_scan_number
+        bl scan_number
         cbz x0, .fail
         mov x21, x0
         mov x0, x19
@@ -2335,8 +2335,8 @@ json_read_f64:
     end
     ret
 
-// json_read_f32_array(x0=cur, x1=end, x2=dst_f32*, x3=min_cnt, x4=max_cnt) -> x0=next (0=fail), x1=cnt
-json_read_f32_array:
+// read_f32_array(x0=cur, x1=end, x2=dst_f32*, x3=min_cnt, x4=max_cnt) -> x0=next (0=fail), x1=cnt
+read_f32_array:
     frame save x30, x19..x24 align 16
         mov x19, x0
         mov x20, x1
@@ -2347,7 +2347,7 @@ json_read_f32_array:
 
         mov x0, x19
         mov x1, x20
-        bl json_arr_begin
+        bl array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .check_min
@@ -2356,12 +2356,12 @@ json_read_f32_array:
         b.hs .fail
         mov x0, x19
         mov x1, x20
-        bl json_read_f32
+        bl read_f32
         cbz x0, .fail
         str s0, [x21, x24, lsl 2]
         add x24, x24, 1
         mov x1, x20
-        bl json_arr_step
+        bl array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .lp
@@ -2378,8 +2378,8 @@ json_read_f32_array:
     end
     ret
 
-// json_as_f32(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, s0=f32
-json_as_f32:
+// as_f32(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, s0=f32
+as_f32:
     frame save x30 align 16
         cbz x0, .fail
         ldr w2, [x0, JsonDoc.count]
@@ -2397,7 +2397,7 @@ json_as_f32:
         ldr w6, [x3, JsonToken.end_off]
         add x0, x5, x4
         add x1, x5, x6
-        bl json_read_f32
+        bl read_f32
         cbz x0, .fail
         mov x0, 1
         b .done
@@ -2408,8 +2408,8 @@ json_as_f32:
     end
     ret
 
-// json_as_f64(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, d0=f64
-json_as_f64:
+// as_f64(x0=JsonDoc*, w1=tok_idx) -> x0=1 ok / 0 fail, d0=f64
+as_f64:
     frame save x30 align 16
         cbz x0, .fail
         ldr w2, [x0, JsonDoc.count]
@@ -2427,7 +2427,7 @@ json_as_f64:
         ldr w6, [x3, JsonToken.end_off]
         add x0, x5, x4
         add x1, x5, x6
-        bl json_read_f64
+        bl read_f64
         cbz x0, .fail
         mov x0, 1
         b .done
@@ -2438,8 +2438,8 @@ json_as_f64:
     end
     ret
 
-// json_as_f32_array(x0=JsonDoc*, w1=arr_tok_idx, x2=dst_f32*, x3=min_cnt, x4=max_cnt) -> x0=cnt (>=0) or -1
-json_as_f32_array:
+// as_f32_array(x0=JsonDoc*, w1=arr_tok_idx, x2=dst_f32*, x3=min_cnt, x4=max_cnt) -> x0=cnt (>=0) or -1
+as_f32_array:
     frame save x30, x19..x24 align 16
         cbz x0, .fail
         cbz x2, .fail
@@ -2468,12 +2468,12 @@ json_as_f32_array:
         b.hs .ok
         mov x0, x19
         mov w1, w22
-        bl json_as_f32
+        bl as_f32
         cbz x0, .fail
         str s0, [x20, x21, lsl 2]
         mov x0, x19
         mov w1, w22
-        bl json_next
+        bl next
         mov w22, w0
         add x21, x21, 1
         b .lp
@@ -2494,7 +2494,7 @@ bits 64
 
 import "parse.asm" as prs
 
-contract json_scan_hex4
+contract scan_hex4
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, r8, r9, flags
@@ -2502,7 +2502,7 @@ contract json_scan_hex4
     stack_net 0
 end
 
-contract json_scan_string
+contract scan_string
     inputs    rdi, rsi
     outputs   rax, rdx, rcx
     clobbers  r8..r11, xmm0..xmm5, flags
@@ -2510,7 +2510,7 @@ contract json_scan_string
     stack_net 0
 end
 
-contract json_scan_number
+contract scan_number
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -2518,7 +2518,7 @@ contract json_scan_number
     stack_net 0
 end
 
-contract json_skip_value
+contract skip_value
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2526,7 +2526,7 @@ contract json_skip_value
     stack_net 0
 end
 
-contract json_validate
+contract validate
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2534,7 +2534,7 @@ contract json_validate
     stack_net 0
 end
 
-contract json_unescape_span
+contract unescape_span
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2542,7 +2542,7 @@ contract json_unescape_span
     stack_net 0
 end
 
-contract json_str_eq_cstr
+contract string_equals_cstr
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2550,7 +2550,7 @@ contract json_str_eq_cstr
     stack_net 0
 end
 
-contract json_read_bool
+contract read_bool
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, r8, flags
@@ -2558,7 +2558,7 @@ contract json_read_bool
     stack_net 0
 end
 
-contract json_read_u32
+contract read_u32
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8, r9, flags
@@ -2566,7 +2566,7 @@ contract json_read_u32
     stack_net 0
 end
 
-contract json_read_i64
+contract read_i64
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, flags
@@ -2574,7 +2574,7 @@ contract json_read_i64
     stack_net 0
 end
 
-contract json_obj_begin
+contract object_begin
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rdi, flags
@@ -2582,7 +2582,7 @@ contract json_obj_begin
     stack_net 0
 end
 
-contract json_obj_key
+contract object_key
     inputs    rdi, rsi
     outputs   rax, rdx, rcx, r8
     clobbers  rsi, rdi, r9..r11, xmm0..xmm5, flags
@@ -2590,7 +2590,7 @@ contract json_obj_key
     stack_net 0
 end
 
-contract json_obj_step
+contract object_step
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rdi, flags
@@ -2598,7 +2598,7 @@ contract json_obj_step
     stack_net 0
 end
 
-contract json_arr_begin
+contract array_begin
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rdi, flags
@@ -2606,7 +2606,7 @@ contract json_arr_begin
     stack_net 0
 end
 
-contract json_arr_step
+contract array_step
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rdi, flags
@@ -2614,7 +2614,7 @@ contract json_arr_step
     stack_net 0
 end
 
-contract json_parse
+contract parse
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
@@ -2622,7 +2622,7 @@ contract json_parse
     stack_net 0
 end
 
-contract json_first_child
+contract first_child
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, r8, flags
@@ -2630,7 +2630,7 @@ contract json_first_child
     stack_net 0
 end
 
-contract json_next
+contract next
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, r8, flags
@@ -2638,7 +2638,7 @@ contract json_next
     stack_net 0
 end
 
-contract json_tok_str_eq
+contract token_equals
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2646,7 +2646,7 @@ contract json_tok_str_eq
     stack_net 0
 end
 
-contract json_obj_get
+contract object_get
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2654,7 +2654,7 @@ contract json_obj_get
     stack_net 0
 end
 
-contract json_arr_get
+contract array_get
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, r8, flags
@@ -2662,7 +2662,7 @@ contract json_arr_get
     stack_net 0
 end
 
-contract json_unescape_str
+contract unescape
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2670,7 +2670,7 @@ contract json_unescape_str
     stack_net 0
 end
 
-contract json_as_bool
+contract as_bool
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, r8, flags
@@ -2678,7 +2678,7 @@ contract json_as_bool
     stack_net 0
 end
 
-contract json_as_u32
+contract as_u32
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8, r9, flags
@@ -2686,7 +2686,7 @@ contract json_as_u32
     stack_net 0
 end
 
-contract json_as_i64
+contract as_i64
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, flags
@@ -2694,7 +2694,7 @@ contract json_as_i64
     stack_net 0
 end
 
-contract json_w_init
+contract writer_init
     inputs    rdi, rsi, rdx
     outputs   none
     clobbers  flags
@@ -2702,7 +2702,7 @@ contract json_w_init
     stack_net 0
 end
 
-contract json_w_raw
+contract writer_raw
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r10, flags
@@ -2710,7 +2710,7 @@ contract json_w_raw
     stack_net 0
 end
 
-contract json_w_string
+contract writer_string
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r11, flags
@@ -2718,7 +2718,7 @@ contract json_w_string
     stack_net 0
 end
 
-contract json_w_u64
+contract writer_u64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2726,7 +2726,7 @@ contract json_w_u64
     stack_net 0
 end
 
-contract json_w_i64
+contract writer_i64
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
@@ -2734,7 +2734,7 @@ contract json_w_i64
     stack_net 0
 end
 
-contract json_w_bool
+contract writer_bool
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r10, flags
@@ -2742,7 +2742,7 @@ contract json_w_bool
     stack_net 0
 end
 
-contract json_w_null
+contract writer_null
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, r8..r10, flags
@@ -2750,7 +2750,7 @@ contract json_w_null
     stack_net 0
 end
 
-contract json_read_f32
+contract read_f32
     inputs    rdi, rsi
     outputs   rax, xmm0
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
@@ -2758,7 +2758,7 @@ contract json_read_f32
     stack_net 0
 end
 
-contract json_read_f64
+contract read_f64
     inputs    rdi, rsi
     outputs   rax, xmm0
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
@@ -2766,7 +2766,7 @@ contract json_read_f64
     stack_net 0
 end
 
-contract json_read_f32_array
+contract read_f32_array
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm2, flags
@@ -2774,7 +2774,7 @@ contract json_read_f32_array
     stack_net 0
 end
 
-contract json_as_f32
+contract as_f32
     inputs    rdi, rsi
     outputs   rax, xmm0
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
@@ -2782,7 +2782,7 @@ contract json_as_f32
     stack_net 0
 end
 
-contract json_as_f64
+contract as_f64
     inputs    rdi, rsi
     outputs   rax, xmm0
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm1, xmm2, flags
@@ -2790,7 +2790,7 @@ contract json_as_f64
     stack_net 0
 end
 
-contract json_as_f32_array
+contract as_f32_array
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm2, flags
@@ -2805,8 +2805,8 @@ _j_q_mask:   byte 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22,
 _j_bs_mask:  byte 0x5c,0x5c,0x5c,0x5c, 0x5c,0x5c,0x5c,0x5c, 0x5c,0x5c,0x5c,0x5c, 0x5c,0x5c,0x5c,0x5c
 _j_ctl_mask: byte 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f
 
-// json_scan_hex4(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=u16_val
-json_scan_hex4:
+// scan_hex4(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=u16_val
+scan_hex4:
     lea rax, [rdi + 4]
     cmp rax, rsi
     ja .fail
@@ -2836,9 +2836,9 @@ json_scan_hex4:
     xor edx, edx
     ret
 
-// json_scan_string(rdi=cur_at_quote, rsi=end) -> rax=after_quote (0 on fail), rdx=content_end, rcx=flags
+// scan_string(rdi=cur_at_quote, rsi=end) -> rax=after_quote (0 on fail), rdx=content_end, rcx=flags
 // Strict RFC 8259 string scanner with baseline SSE2 16B-at-a-time UTF-8-safe fast path.
-json_scan_string:
+scan_string:
     cmp rdi, rsi
     jae .fail
     cmp byte [rdi], '"'
@@ -2989,9 +2989,9 @@ json_scan_string:
     xor ecx, ecx
     ret
 
-// json_scan_number(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail)
+// scan_number(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail)
 // Strict RFC 8259 number grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE][+-]?[0-9]+)?
-json_scan_number:
+scan_number:
     mov rax, rdi
     cmp rax, rsi
     jae .fail
@@ -3088,8 +3088,8 @@ json_scan_number:
     xor eax, eax
     ret
 
-// json_skip_value(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), iterative <= JSON_MAX_DEPTH
-json_skip_value:
+// skip_value(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), iterative <= JSON_MAX_DEPTH
+skip_value:
     frame save rbx, r12, r13, locals(stk: u8[64]), align 16
         mov rbx, rdi                // cur
         mov r12, rsi                // end
@@ -3117,7 +3117,7 @@ json_skip_value:
         // Number
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_number
+        call scan_number
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3126,7 +3126,7 @@ json_skip_value:
     .str:
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_string
+        call scan_string
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3185,7 +3185,7 @@ json_skip_value:
         mov rbx, rax
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_string
+        call scan_string
         test rax, rax
         jz .fail
         mov rdi, rax
@@ -3262,14 +3262,14 @@ json_skip_value:
     end
     ret
 
-// json_validate(rdi=src, rsi=len) -> rax=1 if valid RFC 8259 JSON, else 0
-json_validate:
+// validate(rdi=src, rsi=len) -> rax=1 if valid RFC 8259 JSON, else 0
+validate:
     frame save rbx, align 16
         test rdi, rdi
         jz .bad
         lea rbx, [rdi + rsi]
         mov rsi, rbx
-        call json_skip_value
+        call skip_value
         test rax, rax
         jz .bad
         mov rdi, rax
@@ -3285,10 +3285,10 @@ json_validate:
     end
     ret
 
-// json_unescape_span(rdi=start, rsi=end, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on overflow/err)
+// unescape_span(rdi=start, rsi=end, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on overflow/err)
 // Decodes RFC 8259 string content (including UTF-16 surrogate pairs -> 4-byte UTF-8; rejects lone surrogates).
 // NUL-terminates dst if cap > decoded_len.
-json_unescape_span:
+unescape_span:
     frame save rbx, r12, r13, r14, r15, align 16
         cmp rdi, rsi
         ja .fail
@@ -3348,7 +3348,7 @@ json_unescape_span:
         jne .fail
         mov rdi, r12
         mov rsi, r13
-        call json_scan_hex4
+        call scan_hex4
         test rax, rax
         jz .fail
         mov r12, rax
@@ -3371,7 +3371,7 @@ json_unescape_span:
         mov r11d, r10d              // save high surrogate
         lea rdi, [r12 + 2]
         mov rsi, r13
-        call json_scan_hex4
+        call scan_hex4
         test rax, rax
         jz .fail
         mov r12, rax
@@ -3476,10 +3476,10 @@ json_unescape_span:
     end
     ret
 
-// json_str_eq_cstr(rdi=str_start, rsi=str_end, rdx=has_esc, rcx=cstr*) -> rax=1 if exact match, else 0
+// string_equals_cstr(rdi=str_start, rsi=str_end, rdx=has_esc, rcx=cstr*) -> rax=1 if exact match, else 0
 // Fast path (has_esc==0): direct prs.tok_eq. Escaped path: streaming unescape compare (O(1) stack,
 // arbitrary key length, full surrogate pairs, rejects embedded \u0000 cleanly).
-json_str_eq_cstr:
+string_equals_cstr:
     frame save rbx, r12, r13, r14, r15, locals(u8tmp: u8[8]), align 16
         test rcx, rcx
         jz .no
@@ -3520,7 +3520,7 @@ json_str_eq_cstr:
         // Peek if high surrogate (D800..DBFF) -> include trailing 6-byte low surrogate
         lea rdi, [rbx + 2]
         mov rsi, r12
-        call json_scan_hex4
+        call scan_hex4
         test rax, rax
         jz .no
         and edx, 0xfc00
@@ -3534,7 +3534,7 @@ json_str_eq_cstr:
         mov rsi, r14
         lea rdx, [rsp + frame.u8tmp]
         mov ecx, 4
-        call json_unescape_span
+        call unescape_span
         cmp rax, 1
         jl .no
         mov r15, rax                // 1..4 decoded UTF-8 bytes
@@ -3567,8 +3567,8 @@ json_str_eq_cstr:
 
 // ---- Streaming Cursor Value Readers ----
 
-// json_read_bool(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=0 or 1
-json_read_bool:
+// read_bool(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=0 or 1
+read_bool:
     mov rax, rdi
 .ws:
     cmp rax, rsi
@@ -3614,16 +3614,16 @@ json_read_bool:
     xor edx, edx
     ret
 
-// json_read_u32(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=u32_val
+// read_u32(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=u32_val
 // Strictly rejects negative, leading-zero, fractional, or exponent tokens.
-json_read_u32:
+read_u32:
     frame save rbx, r12, r13, align 16
         mov r12, rsi                // end
         call prs.skip_ws
         mov rbx, rax                // num_start
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_number
+        call scan_number
         test rax, rax
         jz .fail
         mov r13, rax                // num_end
@@ -3640,16 +3640,16 @@ json_read_u32:
     end
     ret
 
-// json_read_i64(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=i64_val
+// read_i64(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=i64_val
 // Strictly validates RFC 8259 integer token (no '+', no leading zero, no frac/exp).
-json_read_i64:
+read_i64:
     frame save rbx, r12, r13, align 16
         mov r12, rsi                // end
         call prs.skip_ws
         mov rbx, rax                // num_start
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_number
+        call scan_number
         test rax, rax
         jz .fail
         mov r13, rax                // num_end
@@ -3668,8 +3668,8 @@ json_read_i64:
 
 // ---- Streaming Cursor Container Helpers (Zero-Memory RFC 8259 Iteration) ----
 
-// json_obj_begin(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=is_empty (1 if '{}' closed, 0 if keys follow)
-json_obj_begin:
+// object_begin(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=is_empty (1 if '{}' closed, 0 if keys follow)
+object_begin:
     frame save rbx, align 16
         mov rbx, rsi
         call prs.skip_ws
@@ -3696,15 +3696,15 @@ json_obj_begin:
     end
     ret
 
-// json_obj_key(rdi=cur, rsi=end) -> rax=val_cur (0 on fail), rdx=k_start, rcx=k_end, r8=k_has_esc (0|1)
-json_obj_key:
+// object_key(rdi=cur, rsi=end) -> rax=val_cur (0 on fail), rdx=k_start, rcx=k_end, r8=k_has_esc (0|1)
+object_key:
     frame save rbx, r12, r13, r14, r15, align 16
         mov rbx, rsi                // end
         call prs.skip_ws
         mov r12, rax                // opening '"' ptr
         mov rdi, r12
         mov rsi, rbx
-        call json_scan_string
+        call scan_string
         test rax, rax
         jz .fail
         lea r13, [r12 + 1]          // k_start
@@ -3735,8 +3735,8 @@ json_obj_key:
     end
     ret
 
-// json_obj_step(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=more (1 if ',', 0 if '}' closed)
-json_obj_step:
+// object_step(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=more (1 if ',', 0 if '}' closed)
+object_step:
     frame save rbx, align 16
         mov rbx, rsi
         call prs.skip_ws
@@ -3761,8 +3761,8 @@ json_obj_step:
     end
     ret
 
-// json_arr_begin(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=is_empty (1 if '[]' closed, 0 if elems follow)
-json_arr_begin:
+// array_begin(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=is_empty (1 if '[]' closed, 0 if elems follow)
+array_begin:
     frame save rbx, align 16
         mov rbx, rsi
         call prs.skip_ws
@@ -3789,8 +3789,8 @@ json_arr_begin:
     end
     ret
 
-// json_arr_step(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=more (1 if ',', 0 if ']' closed)
-json_arr_step:
+// array_step(rdi=cur, rsi=end) -> rax=next (0 on fail), rdx=more (1 if ',', 0 if ']' closed)
+array_step:
     frame save rbx, align 16
         mov rbx, rsi
         call prs.skip_ws
@@ -3815,9 +3815,9 @@ json_arr_step:
     end
     ret
 
-// json_parse(rdi=src, rsi=len, rdx=JsonToken* toks, rcx=cap, r8=JsonDoc* out) -> rax=1 ok / 0 fail
+// parse(rdi=src, rsi=len, rdx=JsonToken* toks, rcx=cap, r8=JsonDoc* out) -> rax=1 ok / 0 fail
 // Iterative RFC 8259 flat DOM parser with O(1) next_sibling links (matches AArch64 ABI).
-json_parse:
+parse:
     frame save rbx, r12, r13, r14, r15, locals(doc: u64, src: u64, end_p: u64, toks: u64, cap: u32, cnt: u32, depth: u32, pad0: u32, p_idx: i32[64], last_c: i32[64], kind_s: u8[64]), align 16
         test rdi, rdi
         jz .fail
@@ -3922,7 +3922,7 @@ json_parse:
         mov byte [r15 + JsonToken.kind], JSON_NUMBER
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_number
+        call scan_number
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3934,7 +3934,7 @@ json_parse:
         mov byte [r15 + JsonToken.kind], JSON_STRING
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_string
+        call scan_string
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4049,7 +4049,7 @@ json_parse:
 
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_string
+        call scan_string
         test rax, rax
         jz .fail
         mov byte [r15 + JsonToken.kind], JSON_STRING
@@ -4156,8 +4156,8 @@ json_parse:
     end
     ret
 
-// json_first_child(rdi=JsonDoc*, esi=tok_idx) -> rax=child_idx (sign-extended i64) or -1
-json_first_child:
+// first_child(rdi=JsonDoc*, esi=tok_idx) -> rax=child_idx (sign-extended i64) or -1
+first_child:
     test rdi, rdi
     jz .none
     cmp esi, [rdi + JsonDoc.count]
@@ -4176,8 +4176,8 @@ json_first_child:
     mov rax, -1
     ret
 
-// json_next(rdi=JsonDoc*, esi=tok_idx) -> rax=next_sibling (sign-extended i64) or -1
-json_next:
+// next(rdi=JsonDoc*, esi=tok_idx) -> rax=next_sibling (sign-extended i64) or -1
+next:
     test rdi, rdi
     jz .none
     cmp esi, [rdi + JsonDoc.count]
@@ -4191,8 +4191,8 @@ json_next:
     mov rax, -1
     ret
 
-// json_tok_str_eq(rdi=JsonDoc*, esi=tok_idx, rdx=cstr) -> rax=1 if equal, else 0
-json_tok_str_eq:
+// token_equals(rdi=JsonDoc*, esi=tok_idx, rdx=cstr) -> rax=1 if equal, else 0
+token_equals:
     frame align 16
         test rdi, rdi
         jz .no
@@ -4217,7 +4217,7 @@ json_tok_str_eq:
         lea rsi, [r9 + r10]         // end
         mov rdx, r11                // has_esc
         mov rcx, r8                 // cstr*
-        call json_str_eq_cstr
+        call string_equals_cstr
         jmp .done
     .no:
         xor eax, eax
@@ -4225,8 +4225,8 @@ json_tok_str_eq:
     end
     ret
 
-// json_obj_get(rdi=JsonDoc*, esi=obj_idx, rdx=key_cstr) -> rax=val_tok_idx or -1
-json_obj_get:
+// object_get(rdi=JsonDoc*, esi=obj_idx, rdx=key_cstr) -> rax=val_tok_idx or -1
+object_get:
     frame save rbx, r12, r13, r14, align 16
         test rdi, rdi
         jz .not_found
@@ -4250,7 +4250,7 @@ json_obj_get:
         mov rdi, rbx
         mov esi, r14d
         mov rdx, r12
-        call json_tok_str_eq
+        call token_equals
         test eax, eax
         jnz .found
         mov eax, r14d
@@ -4267,8 +4267,8 @@ json_obj_get:
     end
     ret
 
-// json_arr_get(rdi=JsonDoc*, esi=arr_idx, edx=elem_i) -> rax=elem_tok_idx or -1
-json_arr_get:
+// array_get(rdi=JsonDoc*, esi=arr_idx, edx=elem_i) -> rax=elem_tok_idx or -1
+array_get:
     test rdi, rdi
     jz .no
     cmp esi, [rdi + JsonDoc.count]
@@ -4298,8 +4298,8 @@ json_arr_get:
     mov rax, -1
     ret
 
-// json_unescape_str(rdi=JsonDoc*, esi=tok_idx, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on err)
-json_unescape_str:
+// unescape(rdi=JsonDoc*, esi=tok_idx, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on err)
+unescape:
     frame align 16
         cmp esi, [rdi + JsonDoc.count]
         jae .bad
@@ -4312,7 +4312,7 @@ json_unescape_str:
         mov r11d, [r8 + rax + JsonToken.end_off]
         lea rdi, [r9 + r10]
         lea rsi, [r9 + r11]
-        call json_unescape_span
+        call unescape_span
         jmp .done
     .bad:
         mov rax, -1
@@ -4320,8 +4320,8 @@ json_unescape_str:
     end
     ret
 
-// json_as_bool(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=0/1 bool val
-json_as_bool:
+// as_bool(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=0/1 bool val
+as_bool:
     cmp esi, [rdi + JsonDoc.count]
     jae .no
     mov r8, [rdi + JsonDoc.tokens]
@@ -4340,8 +4340,8 @@ json_as_bool:
     xor edx, edx
     ret
 
-// json_as_u32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=u32_val
-json_as_u32:
+// as_u32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=u32_val
+as_u32:
     frame save rbx, align 16
         cmp esi, [rdi + JsonDoc.count]
         jae .no
@@ -4367,8 +4367,8 @@ json_as_u32:
     end
     ret
 
-// json_as_i64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=i64_val
-json_as_i64:
+// as_i64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=i64_val
+as_i64:
     frame save rbx, align 16
         cmp esi, [rdi + JsonDoc.count]
         jae .no
@@ -4396,8 +4396,8 @@ json_as_i64:
 
 // ---- Overflow-Safe RFC 8259 JSON Writer (sticky err flag) ----
 
-// json_w_init(rdi=JsonWriter*, rsi=buf, rdx=cap)
-json_w_init:
+// writer_init(rdi=JsonWriter*, rsi=buf, rdx=cap)
+writer_init:
     mov [rdi + JsonWriter.buf], rsi
     mov qword [rdi + JsonWriter.len], 0
     mov [rdi + JsonWriter.cap], rdx
@@ -4405,8 +4405,8 @@ json_w_init:
     mov dword [rdi + JsonWriter.pad0], 0
     ret
 
-// json_w_raw(rdi=JsonWriter*, rsi=bytes, rdx=len) -> rax=1 ok / 0 overflow
-json_w_raw:
+// writer_raw(rdi=JsonWriter*, rsi=bytes, rdx=len) -> rax=1 ok / 0 overflow
+writer_raw:
     test rdi, rdi
     jz .fail
     cmp dword [rdi + JsonWriter.err], 0
@@ -4446,9 +4446,9 @@ json_w_raw:
     xor eax, eax
     ret
 
-// json_w_string(rdi=JsonWriter*, rsi=utf8_bytes, rdx=len) -> rax=1 ok / 0 overflow
+// writer_string(rdi=JsonWriter*, rsi=utf8_bytes, rdx=len) -> rax=1 ok / 0 overflow
 // Emits quoted & RFC 8259 escaped JSON string atomically (rolls back on overflow).
-json_w_string:
+writer_string:
     frame save rbx, r12, r13, align 16
         cmp dword [rdi + JsonWriter.err], 0
         jne .fail
@@ -4533,8 +4533,8 @@ json_w_string:
     end
     ret
 
-// json_w_u64(rdi=JsonWriter*, rsi=val) -> rax=1/0
-json_w_u64:
+// writer_u64(rdi=JsonWriter*, rsi=val) -> rax=1/0
+writer_u64:
     frame save rbx, locals(tmp: u8[24]), align 16
         mov rbx, rdi
         lea r9, [rsp + frame.tmp + 24]
@@ -4558,12 +4558,12 @@ json_w_u64:
         sub rdx, r9
         mov rdi, rbx
         mov rsi, r9
-        call json_w_raw
+        call writer_raw
     end
     ret
 
-// json_w_i64(rdi=JsonWriter*, rsi=val) -> rax=1/0 (atomic single-buffer write)
-json_w_i64:
+// writer_i64(rdi=JsonWriter*, rsi=val) -> rax=1/0 (atomic single-buffer write)
+writer_i64:
     frame save rbx, locals(tmp: u8[32]), align 16
         mov rbx, rdi
         lea r9, [rsp + frame.tmp + 32]
@@ -4598,33 +4598,33 @@ json_w_i64:
         sub rdx, r9
         mov rdi, rbx
         mov rsi, r9
-        call json_w_raw
+        call writer_raw
     end
     ret
 
-// json_w_bool(rdi=JsonWriter*, esi=val) -> rax=1/0
-json_w_bool:
+// writer_bool(rdi=JsonWriter*, esi=val) -> rax=1/0
+writer_bool:
     frame align 16
         test esi, esi
         jz .fls
         lea rsi, [rel json_s_true]
         mov edx, 4
-        call json_w_raw
+        call writer_raw
         jmp .done
     .fls:
         lea rsi, [rel json_s_false]
         mov edx, 5
-        call json_w_raw
+        call writer_raw
     .done:
     end
     ret
 
-// json_w_null(rdi=JsonWriter*) -> rax=1/0
-json_w_null:
+// writer_null(rdi=JsonWriter*) -> rax=1/0
+writer_null:
     frame align 16
         lea rsi, [rel json_s_null]
         mov edx, 4
-        call json_w_raw
+        call writer_raw
     end
     ret
 
@@ -4642,15 +4642,15 @@ end
 
 region text_fp, align=16
 
-// json_read_f32(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f32
-json_read_f32:
+// read_f32(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f32
+read_f32:
     frame save rbx, r12, r13, align 16
         mov r12, rsi                // end
         call prs.skip_ws
         mov rbx, rax                // num_start
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_number
+        call scan_number
         test rax, rax
         jz .fail
         mov r13, rax                // num_end
@@ -4667,15 +4667,15 @@ json_read_f32:
     end
     ret
 
-// json_read_f64(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f64
-json_read_f64:
+// read_f64(rdi=cur, rsi=end) -> rax=next (0 on fail), xmm0=f64
+read_f64:
     frame save rbx, r12, r13, align 16
         mov r12, rsi                // end
         call prs.skip_ws
         mov rbx, rax                // num_start
         mov rdi, rbx
         mov rsi, r12
-        call json_scan_number
+        call scan_number
         test rax, rax
         jz .fail
         mov r13, rax                // num_end
@@ -4692,8 +4692,8 @@ json_read_f64:
     end
     ret
 
-// json_read_f32_array(rdi=cur, rsi=end, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=next (0 on fail), rdx=cnt
-json_read_f32_array:
+// read_f32_array(rdi=cur, rsi=end, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=next (0 on fail), rdx=cnt
+read_f32_array:
     frame save rbx, r12, r13, r14, r15, locals(min_c: u64), align 16
         cmp rcx, r8
         ja .fail
@@ -4706,7 +4706,7 @@ json_read_f32_array:
 
         mov rdi, rbx
         mov rsi, r12
-        call json_arr_begin
+        call array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4719,14 +4719,14 @@ json_read_f32_array:
         jae .fail
         mov rdi, rbx
         mov rsi, r12
-        call json_read_f32
+        call read_f32
         test rax, rax
         jz .fail
         movss dword [r13 + r15 * 4], xmm0
         add r15, 1
         mov rdi, rax
         mov rsi, r12
-        call json_arr_step
+        call array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4745,8 +4745,8 @@ json_read_f32_array:
     end
     ret
 
-// json_as_f32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f32
-json_as_f32:
+// as_f32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f32
+as_f32:
     frame save rbx, align 16
         test rdi, rdi
         jz .fail
@@ -4763,7 +4763,7 @@ json_as_f32:
         lea rdi, [r9 + rcx]
         lea rbx, [r9 + r10]
         mov rsi, rbx
-        call json_read_f32
+        call read_f32
         cmp rax, rbx
         jne .fail
         mov eax, 1
@@ -4775,8 +4775,8 @@ json_as_f32:
     end
     ret
 
-// json_as_f64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f64
-json_as_f64:
+// as_f64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, xmm0=f64
+as_f64:
     frame save rbx, align 16
         test rdi, rdi
         jz .fail
@@ -4793,7 +4793,7 @@ json_as_f64:
         lea rdi, [r9 + rcx]
         lea rbx, [r9 + r10]
         mov rsi, rbx
-        call json_read_f64
+        call read_f64
         cmp rax, rbx
         jne .fail
         mov eax, 1
@@ -4805,8 +4805,8 @@ json_as_f64:
     end
     ret
 
-// json_as_f32_array(rdi=JsonDoc*, esi=arr_tok_idx, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=cnt (>=0) or -1
-json_as_f32_array:
+// as_f32_array(rdi=JsonDoc*, esi=arr_tok_idx, rdx=dst_f32*, rcx=min_cnt, r8=max_cnt) -> rax=cnt (>=0) or -1
+as_f32_array:
     frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .fail
@@ -4836,13 +4836,13 @@ json_as_f32_array:
         jae .ok
         mov rdi, rbx
         mov esi, r14d
-        call json_as_f32
+        call as_f32
         test eax, eax
         jz .fail
         movss dword [r12 + r13 * 4], xmm0
         mov rdi, rbx
         mov esi, r14d
-        call json_next
+        call next
         mov r14d, eax
         add r13, 1
         jmp .lp
@@ -4870,8 +4870,8 @@ else
 
 import "fmt_float.asm" as ff
 
-// hydro: function json_w_f64_bits(w: *JsonWriter, bits: u64): bool
-contract json_w_f64_bits
+// hydro: function writer_f64_bits(w: *JsonWriter, bits: u64): bool
+contract writer_f64_bits
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -4879,8 +4879,8 @@ contract json_w_f64_bits
     stack_net 0
 end
 
-// hydro: function json_w_f32_bits(w: *JsonWriter, bits: u32): bool
-contract json_w_f32_bits
+// hydro: function writer_f32_bits(w: *JsonWriter, bits: u32): bool
+contract writer_f32_bits
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
@@ -4907,7 +4907,7 @@ end
 region text_fmt, align=16
 
 // _json_w_commit_scratch(arg0=w, arg1=src, arg2=n) -> ret0=1 ok / 0 fail
-// Atomic overflow-safe append directly into JsonWriter (no call to arch-specific json_w_raw).
+// Atomic overflow-safe append directly into JsonWriter (no call to arch-specific writer_raw).
 _json_w_commit_scratch:
     do
         let w @ abi.arg0, src @ abi.arg1, n @ abi.arg2
@@ -5035,9 +5035,9 @@ _json_trim_float_buf:
         ret
     end
 
-// json_w_f64_bits(arg0=JsonWriter*, arg1=f64_bits) -> ret0=1 ok / 0 fail
+// writer_f64_bits(arg0=JsonWriter*, arg1=f64_bits) -> ret0=1 ok / 0 fail
 // Emits RFC 8259 "null" for NaN / ±Inf; finite values formatted via std/fmt_float.asm (prec=15, trimmed).
-json_w_f64_bits:
+writer_f64_bits:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1
@@ -5098,9 +5098,9 @@ json_w_f64_bits:
         ret
     end
 
-// json_w_f32_bits(arg0=JsonWriter*, arg1=f32_bits) -> ret0=1 ok / 0 fail
+// writer_f32_bits(arg0=JsonWriter*, arg1=f32_bits) -> ret0=1 ok / 0 fail
 // Emits RFC 8259 "null" for NaN / ±Inf; finite values formatted via std/fmt_float.asm (prec=7, trimmed).
-json_w_f32_bits:
+writer_f32_bits:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
         let r0 @ abi.ret0, r1 @ abi.ret1

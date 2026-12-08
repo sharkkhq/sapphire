@@ -353,14 +353,14 @@ parse_tex_index:
     frame save x30, x19..x24 align 16
         mov x20, x1
         movi x21, GLTF_NONE
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         cbnz x1, .fail                  // empty {} missing required "index"
         mov x19, x0
     .lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x22, x1
@@ -370,11 +370,11 @@ parse_tex_index:
         mov x1, x23
         mov x2, x24
         adr x3, js_index
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         cmp w1, -1
         b.eq .fail
@@ -384,13 +384,13 @@ parse_tex_index:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .lp
@@ -411,7 +411,7 @@ parse_buffer_views:
     frame save x30, x19..x27 align 16
         mov x20, x1
         mov x21, x2
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
@@ -428,14 +428,14 @@ parse_buffer_views:
 
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_done
     .obj_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -447,33 +447,33 @@ parse_buffer_views:
         mov x1, x25
         mov x2, x26
         adr x3, js_buffer
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x27, GltfBufferView.byte_offset
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_byteOffset
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x27, GltfBufferView.byte_length
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_byteLength
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x27, GltfBufferView.byte_stride
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_byteStride
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
     .u32_f:
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         str w1, [x23, x27]
         mov x19, x0
@@ -481,13 +481,13 @@ parse_buffer_views:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .obj_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_lp
@@ -496,7 +496,7 @@ parse_buffer_views:
         str w22, [x21, GltfAsset.num_views]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .arr_lp
@@ -514,7 +514,7 @@ parse_accessors:
     frame save x30, x19..x27 align 16
         mov x20, x1
         mov x21, x2
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
@@ -535,14 +535,14 @@ parse_accessors:
 
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_done
     .obj_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -554,7 +554,7 @@ parse_accessors:
         mov x1, x25
         mov x2, x26
         adr x3, js_sparse
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .fail
 
         mov x27, GltfAccessor.buffer_view
@@ -562,39 +562,39 @@ parse_accessors:
         mov x1, x25
         mov x2, x26
         adr x3, js_bufferView
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x27, GltfAccessor.byte_offset
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_byteOffset
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x27, GltfAccessor.comp_type
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_componentType
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x27, GltfAccessor.count
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_count
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
 
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_type
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_norm
         mov x0, x19
         mov x1, x20
-        bl json.json_scan_string
+        bl json.scan_string
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -605,35 +605,35 @@ parse_accessors:
         mov x1, x25
         mov x2, x26
         adr x3, js_SCALAR
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .set_type
         mov w27, GLTF_TYPE_VEC2
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_VEC2
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .set_type
         mov w27, GLTF_TYPE_VEC3
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_VEC3
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .set_type
         mov w27, GLTF_TYPE_VEC4
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_VEC4
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .set_type
         mov w27, GLTF_TYPE_MAT4
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_MAT4
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .fail
     .set_type:
         str w27, [x23, GltfAccessor.elem_comps]
@@ -644,11 +644,11 @@ parse_accessors:
         mov x1, x25
         mov x2, x26
         adr x3, js_normalized
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
         mov x0, x19
         mov x1, x20
-        bl json.json_read_bool
+        bl json.read_bool
         cbz x0, .fail
         str w1, [x23, GltfAccessor.normalized]
         mov x19, x0
@@ -657,7 +657,7 @@ parse_accessors:
     .u32_f:
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         cmp w1, -1
         b.eq .fail
@@ -668,13 +668,13 @@ parse_accessors:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .obj_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_lp
@@ -683,7 +683,7 @@ parse_accessors:
         str w22, [x21, GltfAsset.num_accessors]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .arr_lp
@@ -701,14 +701,14 @@ parse_pbr_block:
     frame save x30, x19..x24 align 16
         mov x20, x1
         mov x21, x2
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
     .lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x22, x1
@@ -719,14 +719,14 @@ parse_pbr_block:
         mov x1, x23
         mov x2, x24
         adr x3, js_baseColorFactor
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_met
         mov x0, x19
         mov x1, x20
         add x2, x21, mat.MaterialPbr.base_r
         mov x3, 4
         mov x4, 4
-        bl json.json_read_f32_array
+        bl json.read_f32_array
         cbz x0, .fail
         mov x19, x0
         b .step
@@ -735,11 +735,11 @@ parse_pbr_block:
         mov x1, x23
         mov x2, x24
         adr x3, js_metallicFactor
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_rgh
         mov x0, x19
         mov x1, x20
-        bl json.json_read_f32
+        bl json.read_f32
         cbz x0, .fail
         str s0, [x21, mat.MaterialPbr.metallic]
         mov x19, x0
@@ -749,11 +749,11 @@ parse_pbr_block:
         mov x1, x23
         mov x2, x24
         adr x3, js_roughnessFactor
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_btex
         mov x0, x19
         mov x1, x20
-        bl json.json_read_f32
+        bl json.read_f32
         cbz x0, .fail
         str s0, [x21, mat.MaterialPbr.roughness]
         mov x19, x0
@@ -763,7 +763,7 @@ parse_pbr_block:
         mov x1, x23
         mov x2, x24
         adr x3, js_baseColorTex
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_mrtex
         mov x0, x19
         mov x1, x20
@@ -780,7 +780,7 @@ parse_pbr_block:
         mov x1, x23
         mov x2, x24
         adr x3, js_mrTex
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
         mov x0, x19
         mov x1, x20
@@ -795,13 +795,13 @@ parse_pbr_block:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .lp
@@ -819,7 +819,7 @@ parse_materials:
     frame save x30, x19..x27 align 16
         mov x20, x1
         mov x21, x2
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
@@ -834,14 +834,14 @@ parse_materials:
 
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_done
     .obj_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -852,7 +852,7 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_pbrMR
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_em
         mov x0, x19
         mov x1, x20
@@ -866,14 +866,14 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_emissiveFactor
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_nrm
         mov x0, x19
         mov x1, x20
         add x2, x23, mat.MaterialPbr.emissive_r
         mov x3, 3
         mov x4, 3
-        bl json.json_read_f32_array
+        bl json.read_f32_array
         cbz x0, .fail
         mov x19, x0
         b .obj_step
@@ -882,7 +882,7 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_normalTex
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_am
         mov x0, x19
         mov x1, x20
@@ -899,11 +899,11 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_alphaMode
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_ac
         mov x0, x19
         mov x1, x20
-        bl json.json_scan_string
+        bl json.scan_string
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -914,21 +914,21 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_OPAQUE
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .set_am
         mov w27, mat.MAT_ALPHA_MASK
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_MASK
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .set_am
         mov w27, mat.MAT_ALPHA_BLEND
         mov x0, x24
         mov x1, x25
         mov x2, x26
         adr x3, js_BLEND
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .fail
     .set_am:
         ldr w4, [x23, mat.MaterialPbr.flags]
@@ -941,11 +941,11 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_alphaCutoff
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_ds
         mov x0, x19
         mov x1, x20
-        bl json.json_read_f32
+        bl json.read_f32
         cbz x0, .fail
         str s0, [x23, mat.MaterialPbr.alpha_cutoff]
         mov x19, x0
@@ -955,11 +955,11 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_doubleSided
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_ext
         mov x0, x19
         mov x1, x20
-        bl json.json_read_bool
+        bl json.read_bool
         cbz x0, .fail
         mov x19, x0
         cbz x1, .obj_step
@@ -972,25 +972,25 @@ parse_materials:
         mov x1, x25
         mov x2, x26
         adr x3, js_extensions
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_step
     .ext_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x0, x1
         mov x1, x2
         mov x2, x3
         adr x3, js_unlit_ext
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .ext_skip
         ldr w4, [x23, mat.MaterialPbr.flags]
         orr w4, w4, mat.MAT_FLAG_UNLIT
@@ -998,12 +998,12 @@ parse_materials:
     .ext_skip:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ext_lp
@@ -1011,13 +1011,13 @@ parse_materials:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .obj_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_lp
@@ -1029,7 +1029,7 @@ parse_materials:
         str w22, [x21, GltfAsset.num_materials]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .arr_lp
@@ -1047,14 +1047,14 @@ parse_prim_attrs:
     frame save x30, x19..x25 align 16
         mov x20, x1
         mov x21, x2
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
     .lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x22, x1
@@ -1066,33 +1066,33 @@ parse_prim_attrs:
         mov x1, x23
         mov x2, x24
         adr x3, js_POSITION
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x25, GltfPrimitive.attr_nrm
         mov x0, x22
         mov x1, x23
         mov x2, x24
         adr x3, js_NORMAL
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x25, GltfPrimitive.attr_uv0
         mov x0, x22
         mov x1, x23
         mov x2, x24
         adr x3, js_TEXCOORD_0
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .u32_f
         mov x25, GltfPrimitive.attr_col0
         mov x0, x22
         mov x1, x23
         mov x2, x24
         adr x3, js_COLOR_0
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
     .u32_f:
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         cmp w1, -1
         b.eq .fail
@@ -1102,13 +1102,13 @@ parse_prim_attrs:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .lp
@@ -1126,7 +1126,7 @@ parse_meshes:
     frame save x30, x19..x28 align 16
         mov x20, x1
         mov x21, x2
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
@@ -1142,26 +1142,26 @@ parse_meshes:
 
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .mobj_done
     .mobj_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x0, x1
         mov x1, x2
         mov x2, x3
         adr x3, js_primitives
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .mskip_v
 
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .mobj_step
@@ -1184,14 +1184,14 @@ parse_meshes:
 
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .pobj_done
     .pobj_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -1202,7 +1202,7 @@ parse_meshes:
         mov x1, x25
         mov x2, x28
         adr x3, js_attributes
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .p_chk
         mov x0, x19
         mov x1, x20
@@ -1216,19 +1216,19 @@ parse_meshes:
         mov x1, x25
         mov x2, x28
         adr x3, js_indices
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .p_set_idx
         mov x0, x24
         mov x1, x25
         mov x2, x28
         adr x3, js_material
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbnz x0, .p_set_mat
         mov x0, x24
         mov x1, x25
         mov x2, x28
         adr x3, js_mode
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .p_skip
         mov x24, GltfPrimitive.mode
         b .p_u32
@@ -1240,7 +1240,7 @@ parse_meshes:
     .p_u32:
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         cmp w1, -1
         b.eq .fail
@@ -1250,13 +1250,13 @@ parse_meshes:
     .p_skip:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .pobj_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .pobj_lp
@@ -1268,7 +1268,7 @@ parse_meshes:
         str w4, [x23, GltfMesh.prim_count]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .prim_lp
@@ -1277,13 +1277,13 @@ parse_meshes:
     .mskip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .mobj_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .mobj_lp
@@ -1294,7 +1294,7 @@ parse_meshes:
         str w22, [x21, GltfAsset.num_meshes]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .mesh_lp
@@ -1342,7 +1342,7 @@ parse_nodes:
     .init_done:
 
         mov x1, x20
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ok
@@ -1357,14 +1357,14 @@ parse_nodes:
 
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_done
     .obj_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x24, x1
@@ -1375,11 +1375,11 @@ parse_nodes:
         mov x1, x25
         mov x2, x26
         adr x3, js_mesh
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_t
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         cmp w1, -1
         b.eq .fail
@@ -1391,7 +1391,7 @@ parse_nodes:
         mov x1, x25
         mov x2, x26
         adr x3, js_translation
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_r
         orr w28, w28, 1
         mov x0, x19
@@ -1399,7 +1399,7 @@ parse_nodes:
         add x2, x23, GltfNode.tx
         mov x3, 3
         mov x4, 3
-        bl json.json_read_f32_array
+        bl json.read_f32_array
         cbz x0, .fail
         mov x19, x0
         b .obj_step
@@ -1408,7 +1408,7 @@ parse_nodes:
         mov x1, x25
         mov x2, x26
         adr x3, js_rotation
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_s
         orr w28, w28, 1
         mov x0, x19
@@ -1416,7 +1416,7 @@ parse_nodes:
         add x2, x23, GltfNode.rx
         mov x3, 4
         mov x4, 4
-        bl json.json_read_f32_array
+        bl json.read_f32_array
         cbz x0, .fail
         mov x19, x0
         b .obj_step
@@ -1425,7 +1425,7 @@ parse_nodes:
         mov x1, x25
         mov x2, x26
         adr x3, js_scale
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_m
         orr w28, w28, 1
         mov x0, x19
@@ -1433,7 +1433,7 @@ parse_nodes:
         add x2, x23, GltfNode.sx
         mov x3, 3
         mov x4, 3
-        bl json.json_read_f32_array
+        bl json.read_f32_array
         cbz x0, .fail
         mov x19, x0
         b .obj_step
@@ -1442,7 +1442,7 @@ parse_nodes:
         mov x1, x25
         mov x2, x26
         adr x3, js_matrix
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .chk_ch
         orr w28, w28, 2
         mov x0, x19
@@ -1450,7 +1450,7 @@ parse_nodes:
         add x2, x23, GltfNode.matrix
         mov x3, 16
         mov x4, 16
-        bl json.json_read_f32_array
+        bl json.read_f32_array
         cbz x0, .fail
         mov w4, 1
         str w4, [x23, GltfNode.has_matrix]
@@ -1461,18 +1461,18 @@ parse_nodes:
         mov x1, x25
         mov x2, x26
         adr x3, js_children
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .skip_v
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_begin
+        bl json.array_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_step
     .ch_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_read_u32
+        bl json.read_u32
         cbz x0, .fail
         mov x19, x0
         cmp x1, GLTF_MAX_NODES
@@ -1486,7 +1486,7 @@ parse_nodes:
         str w22, [x27, GltfNode.parent]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .ch_lp
@@ -1494,13 +1494,13 @@ parse_nodes:
     .skip_v:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .obj_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .obj_lp
@@ -1511,7 +1511,7 @@ parse_nodes:
         str w22, [x21, GltfAsset.num_nodes]
         mov x0, x19
         mov x1, x20
-        bl json.json_arr_step
+        bl json.array_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .arr_lp
@@ -1831,14 +1831,14 @@ parse_json:
         mov w26, 0                      // seen top-level section mask
 
         mov x1, x20
-        bl json.json_obj_begin
+        bl json.object_begin
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .top_done
     .top_lp:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_key
+        bl json.object_key
         cbz x0, .fail
         mov x19, x0
         mov x22, x1
@@ -1849,7 +1849,7 @@ parse_json:
         mov x1, x23
         mov x2, x24
         adr x3, js_bufferViews
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .k_acc
         tst w26, 1
         b.ne .fail
@@ -1866,7 +1866,7 @@ parse_json:
         mov x1, x23
         mov x2, x24
         adr x3, js_accessors
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .k_mat
         tst w26, 2
         b.ne .fail
@@ -1883,7 +1883,7 @@ parse_json:
         mov x1, x23
         mov x2, x24
         adr x3, js_materials
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .k_mesh
         tst w26, 4
         b.ne .fail
@@ -1900,7 +1900,7 @@ parse_json:
         mov x1, x23
         mov x2, x24
         adr x3, js_meshes
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .k_node
         tst w26, 8
         b.ne .fail
@@ -1917,7 +1917,7 @@ parse_json:
         mov x1, x23
         mov x2, x24
         adr x3, js_nodes
-        bl json.json_str_eq_cstr
+        bl json.string_equals_cstr
         cbz x0, .k_skip
         tst w26, 16
         b.ne .fail
@@ -1932,13 +1932,13 @@ parse_json:
     .k_skip:
         mov x0, x19
         mov x1, x20
-        bl json.json_skip_value
+        bl json.skip_value
         cbz x0, .fail
         mov x19, x0
     .top_step:
         mov x0, x19
         mov x1, x20
-        bl json.json_obj_step
+        bl json.object_step
         cbz x0, .fail
         mov x19, x0
         cbnz x1, .top_lp
@@ -2763,7 +2763,7 @@ parse_tex_index:
     frame save rbx, r12, r13, align 16
         mov r12, rsi
         mov r13d, GLTF_NONE
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         test rdx, rdx
@@ -2772,7 +2772,7 @@ parse_tex_index:
     .lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2780,12 +2780,12 @@ parse_tex_index:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_index]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         cmp edx, -1
@@ -2796,14 +2796,14 @@ parse_tex_index:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2827,7 +2827,7 @@ parse_buffer_views:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2845,7 +2845,7 @@ parse_buffer_views:
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2854,7 +2854,7 @@ parse_buffer_views:
     .obj_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2867,7 +2867,7 @@ parse_buffer_views:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_buffer]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -2876,7 +2876,7 @@ parse_buffer_views:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_byteOffset]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -2885,7 +2885,7 @@ parse_buffer_views:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_byteLength]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -2894,13 +2894,13 @@ parse_buffer_views:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_byteStride]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
     .u32_f:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         mov dword [r15 + rbp], edx
@@ -2909,14 +2909,14 @@ parse_buffer_views:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .obj_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2927,7 +2927,7 @@ parse_buffer_views:
         mov dword [r13 + GltfAsset.num_views], r14d
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2948,7 +2948,7 @@ parse_accessors:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2969,7 +2969,7 @@ parse_accessors:
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2978,7 +2978,7 @@ parse_accessors:
     .obj_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -2991,7 +2991,7 @@ parse_accessors:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_sparse]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .fail
 
@@ -3000,7 +3000,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_bufferView]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3009,7 +3009,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_byteOffset]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3018,7 +3018,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_componentType]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3027,7 +3027,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_count]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3035,13 +3035,13 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_type]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_norm
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_scan_string
+        call json.scan_string
         test rax, rax
         jz .fail
         lea r8, [rbx + 1]
@@ -3057,7 +3057,7 @@ parse_accessors:
         mov rsi, rdx
         mov rdx, rcx
         lea rcx, [rel js_SCALAR]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .set_type
 
@@ -3066,7 +3066,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_VEC2]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .set_type
 
@@ -3075,7 +3075,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_VEC3]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .set_type
 
@@ -3084,7 +3084,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_VEC4]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .set_type
 
@@ -3093,7 +3093,7 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_MAT4]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .fail
     .set_type:
@@ -3105,12 +3105,12 @@ parse_accessors:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_normalized]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_bool
+        call json.read_bool
         test rax, rax
         jz .fail
         mov dword [r15 + GltfAccessor.normalized], edx
@@ -3120,7 +3120,7 @@ parse_accessors:
     .u32_f:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         cmp edx, -1
@@ -3132,14 +3132,14 @@ parse_accessors:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .obj_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3150,7 +3150,7 @@ parse_accessors:
         mov dword [r13 + GltfAsset.num_accessors], r14d
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3171,7 +3171,7 @@ parse_pbr_block:
     frame save rbx, rbp, r12, r13, r14, r15, align 16
         mov r12, rsi
         mov r13, rdx
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3180,7 +3180,7 @@ parse_pbr_block:
     .lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3192,7 +3192,7 @@ parse_pbr_block:
         mov rsi, r15
         mov rdx, rbp
         lea rcx, [rel js_baseColorFactor]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_met
         mov rdi, rbx
@@ -3200,7 +3200,7 @@ parse_pbr_block:
         lea rdx, [r13 + mat.MaterialPbr.base_r]
         mov ecx, 4
         mov r8d, 4
-        call json.json_read_f32_array
+        call json.read_f32_array
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3210,12 +3210,12 @@ parse_pbr_block:
         mov rsi, r15
         mov rdx, rbp
         lea rcx, [rel js_metallicFactor]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_rgh
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_f32
+        call json.read_f32
         test rax, rax
         jz .fail
         movss dword [r13 + mat.MaterialPbr.metallic], xmm0
@@ -3226,12 +3226,12 @@ parse_pbr_block:
         mov rsi, r15
         mov rdx, rbp
         lea rcx, [rel js_roughnessFactor]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_btex
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_f32
+        call json.read_f32
         test rax, rax
         jz .fail
         movss dword [r13 + mat.MaterialPbr.roughness], xmm0
@@ -3242,7 +3242,7 @@ parse_pbr_block:
         mov rsi, r15
         mov rdx, rbp
         lea rcx, [rel js_baseColorTex]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_mrtex
         mov rdi, rbx
@@ -3259,7 +3259,7 @@ parse_pbr_block:
         mov rsi, r15
         mov rdx, rbp
         lea rcx, [rel js_mrTex]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
         mov rdi, rbx
@@ -3274,14 +3274,14 @@ parse_pbr_block:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3302,7 +3302,7 @@ parse_materials:
     frame save rbx, rbp, r12, r13, r14, r15, locals(ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3320,7 +3320,7 @@ parse_materials:
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3329,7 +3329,7 @@ parse_materials:
     .obj_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3341,7 +3341,7 @@ parse_materials:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_pbrMR]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_em
         mov rdi, rbx
@@ -3357,7 +3357,7 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_emissiveFactor]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_nrm
         mov rdi, rbx
@@ -3365,7 +3365,7 @@ parse_materials:
         lea rdx, [r15 + mat.MaterialPbr.emissive_r]
         mov ecx, 3
         mov r8d, 3
-        call json.json_read_f32_array
+        call json.read_f32_array
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3375,7 +3375,7 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_normalTex]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_am
         mov rdi, rbx
@@ -3392,12 +3392,12 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_alphaMode]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_ac
         mov rdi, rbx
         mov rsi, r12
-        call json.json_scan_string
+        call json.scan_string
         test rax, rax
         jz .fail
         lea r8, [rbx + 1]
@@ -3413,7 +3413,7 @@ parse_materials:
         mov rsi, rdx
         mov rdx, rcx
         lea rcx, [rel js_OPAQUE]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .set_am
 
@@ -3422,7 +3422,7 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_MASK]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .set_am
 
@@ -3431,7 +3431,7 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_BLEND]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .fail
     .set_am:
@@ -3446,12 +3446,12 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_alphaCutoff]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_ds
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_f32
+        call json.read_f32
         test rax, rax
         jz .fail
         movss dword [r15 + mat.MaterialPbr.alpha_cutoff], xmm0
@@ -3462,12 +3462,12 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_doubleSided]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_ext
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_bool
+        call json.read_bool
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3480,12 +3480,12 @@ parse_materials:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_extensions]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3494,7 +3494,7 @@ parse_materials:
     .ext_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3502,20 +3502,20 @@ parse_materials:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_unlit_ext]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .ext_skip
         or dword [r15 + mat.MaterialPbr.flags], mat.MAT_FLAG_UNLIT
     .ext_skip:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3525,14 +3525,14 @@ parse_materials:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .obj_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3547,7 +3547,7 @@ parse_materials:
         mov dword [r13 + GltfAsset.num_materials], r14d
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3568,7 +3568,7 @@ parse_prim_attrs:
     frame save rbx, rbp, r12, r13, r14, r15, locals(kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3577,7 +3577,7 @@ parse_prim_attrs:
     .lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3590,7 +3590,7 @@ parse_prim_attrs:
         mov rsi, r15
         mov rdx, r8
         lea rcx, [rel js_POSITION]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3599,7 +3599,7 @@ parse_prim_attrs:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_NORMAL]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3608,7 +3608,7 @@ parse_prim_attrs:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_TEXCOORD_0]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .u32_f
 
@@ -3617,13 +3617,13 @@ parse_prim_attrs:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_COLOR_0]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
     .u32_f:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         cmp edx, -1
@@ -3634,14 +3634,14 @@ parse_prim_attrs:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3662,7 +3662,7 @@ parse_meshes:
     frame save rbx, rbp, r12, r13, r14, r15, locals(mesh_idx: u64, prim_idx: u64, ks: u64, ke: u64, kesc: u64), align 16
         mov r12, rsi
         mov r13, rdx
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3680,7 +3680,7 @@ parse_meshes:
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3689,7 +3689,7 @@ parse_meshes:
     .mobj_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3697,13 +3697,13 @@ parse_meshes:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_primitives]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .mskip_v
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3728,7 +3728,7 @@ parse_meshes:
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3737,7 +3737,7 @@ parse_meshes:
     .pobj_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3749,7 +3749,7 @@ parse_meshes:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_attributes]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .p_chk
         mov rdi, rbx
@@ -3766,7 +3766,7 @@ parse_meshes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_indices]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .p_u32
 
@@ -3775,7 +3775,7 @@ parse_meshes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_material]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jnz .p_u32
 
@@ -3784,13 +3784,13 @@ parse_meshes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_mode]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .p_skip
     .p_u32:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         cmp edx, -1
@@ -3801,14 +3801,14 @@ parse_meshes:
     .p_skip:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .pobj_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3821,7 +3821,7 @@ parse_meshes:
         add dword [r15 + GltfMesh.prim_count], 1
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3832,14 +3832,14 @@ parse_meshes:
     .mskip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .mobj_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3853,7 +3853,7 @@ parse_meshes:
         mov dword [r13 + GltfAsset.num_meshes], eax
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3903,7 +3903,7 @@ parse_nodes:
     .init_done:
 
         mov rsi, r12
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3920,7 +3920,7 @@ parse_nodes:
 
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3929,7 +3929,7 @@ parse_nodes:
     .obj_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3941,12 +3941,12 @@ parse_nodes:
         mov rsi, rcx
         mov rdx, r8
         lea rcx, [rel js_mesh]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_t
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         cmp edx, -1
@@ -3959,7 +3959,7 @@ parse_nodes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_translation]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_r
         or ebp, 1
@@ -3968,7 +3968,7 @@ parse_nodes:
         lea rdx, [r15 + GltfNode.tx]
         mov ecx, 3
         mov r8d, 3
-        call json.json_read_f32_array
+        call json.read_f32_array
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3978,7 +3978,7 @@ parse_nodes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_rotation]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_s
         or ebp, 1
@@ -3987,7 +3987,7 @@ parse_nodes:
         lea rdx, [r15 + GltfNode.rx]
         mov ecx, 4
         mov r8d, 4
-        call json.json_read_f32_array
+        call json.read_f32_array
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -3997,7 +3997,7 @@ parse_nodes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_scale]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_m
         or ebp, 1
@@ -4006,7 +4006,7 @@ parse_nodes:
         lea rdx, [r15 + GltfNode.sx]
         mov ecx, 3
         mov r8d, 3
-        call json.json_read_f32_array
+        call json.read_f32_array
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4016,7 +4016,7 @@ parse_nodes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_matrix]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .chk_ch
         or ebp, 2
@@ -4025,7 +4025,7 @@ parse_nodes:
         lea rdx, [r15 + GltfNode.matrix]
         mov ecx, 16
         mov r8d, 16
-        call json.json_read_f32_array
+        call json.read_f32_array
         test rax, rax
         jz .fail
         mov dword [r15 + GltfNode.has_matrix], 1
@@ -4036,12 +4036,12 @@ parse_nodes:
         mov rsi, qword [rsp + frame.ke]
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_children]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .skip_v
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_begin
+        call json.array_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4050,7 +4050,7 @@ parse_nodes:
     .ch_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_read_u32
+        call json.read_u32
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4063,7 +4063,7 @@ parse_nodes:
         mov dword [rcx + GltfNode.parent], r14d
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4073,14 +4073,14 @@ parse_nodes:
     .skip_v:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .obj_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4093,7 +4093,7 @@ parse_nodes:
         mov dword [r13 + GltfAsset.num_nodes], r14d
         mov rdi, rbx
         mov rsi, r12
-        call json.json_arr_step
+        call json.array_step
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4416,7 +4416,7 @@ parse_json:
         xor ebp, ebp                    // seen top-level section mask
 
         mov rsi, r12
-        call json.json_obj_begin
+        call json.object_begin
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4425,7 +4425,7 @@ parse_json:
     .top_lp:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_key
+        call json.object_key
         test rax, rax
         jz .fail
         mov rbx, rax
@@ -4437,7 +4437,7 @@ parse_json:
         mov rsi, r15
         mov rdx, r8
         lea rcx, [rel js_bufferViews]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .k_acc
         test ebp, 1
@@ -4456,7 +4456,7 @@ parse_json:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_accessors]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .k_mat
         test ebp, 2
@@ -4475,7 +4475,7 @@ parse_json:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_materials]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .k_mesh
         test ebp, 4
@@ -4494,7 +4494,7 @@ parse_json:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_meshes]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .k_node
         test ebp, 8
@@ -4513,7 +4513,7 @@ parse_json:
         mov rsi, r15
         mov rdx, qword [rsp + frame.kesc]
         lea rcx, [rel js_nodes]
-        call json.json_str_eq_cstr
+        call json.string_equals_cstr
         test rax, rax
         jz .k_skip
         test ebp, 16
@@ -4530,14 +4530,14 @@ parse_json:
     .k_skip:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_skip_value
+        call json.skip_value
         test rax, rax
         jz .fail
         mov rbx, rax
     .top_step:
         mov rdi, rbx
         mov rsi, r12
-        call json.json_obj_step
+        call json.object_step
         test rax, rax
         jz .fail
         mov rbx, rax

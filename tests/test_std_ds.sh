@@ -1339,11 +1339,11 @@ _start:
             // Push 4 items (crossing 0), pop 4 items, verify exact FIFO order and head == tail == 2!
             addr.near @a0, rw_spsc
             movi @a1, 0xFFFFFFFE
-            invoke atom.atomic_store_rel_u32
+            invoke atom.store_release_u32
             addr.near @a0, rw_spsc
             a0 += spsc.SpscRing.tail
             movi @a1, 0xFFFFFFFE
-            invoke atom.atomic_store_rel_u32
+            invoke atom.store_release_u32
 
             p0 = 1
             while p0 <=u 4 do
@@ -1544,7 +1544,7 @@ _start:
             // write_begin -> 0xFFFFFFFFFFFFFFFF, write_end -> 0, read_begin -> 0, read_retry(sl, 0) -> 0
             addr.near @a0, rw_seqlock
             movi @a1, 0xFFFFFFFFFFFFFFFE
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
 
             addr.near @a0, rw_seqlock
             invoke sl.write_begin

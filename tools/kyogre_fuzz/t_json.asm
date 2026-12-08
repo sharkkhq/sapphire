@@ -2,14 +2,14 @@
 // Fuzz target "json" — tests std/json.asm:
 //   1. Structure-aware valid JSON generator with exact ground-truth values (u32, i64, bool,
 //      escaped key + UTF-16 surrogate pair, nested arrays up to depth 64) -> verifies
-//      json_validate == 1, json_parse == 1, json_skip_value == root.end_off, exact recovered values
-//      via json_obj_get / json_as_* / json_unescape_str, and tight-cap rejection (cap < count).
+//      validate == 1, parse == 1, skip_value == root.end_off, exact recovered values
+//      via object_get / as_* / unescape, and tight-cap rejection (cap < count).
 //   2. JsonWriter round-trip with control bytes (0x00..0x1f), quotes, backslashes, INT64_MIN,
 //      UINT64_MAX -> re-parse verifies exact original string & integer bit-for-bit, plus atomic
 //      overflow rollback & null-buffer guard.
 //   3. Explicit RFC 8259 negative oracle (trailing comma, leading zero, +1, .5, 1., 1e+, depth=65,
 //      raw control byte, invalid UTF-8 sequences, lone surrogates, trailing garbage) -> MUST reject.
-//   4. Wild mutated JSON under PROT_NONE guard pages -> json_validate == json_parse(big_cap)
+//   4. Wild mutated JSON under PROT_NONE guard pages -> validate == parse(big_cap)
 //      consistency & token-span bounds checks.
 
 import "std/mem.asm" as mem
@@ -33,7 +33,7 @@ j_surr_raw:  byte "caf\\u00e9 \\ud83d\\ude00", 0
 j_surr_exp:  byte 'c', 'a', 'f', 0xc3, 0xa9, ' ', 0xf0, 0x9f, 0x98, 0x80
 J_SURR_EXP_LEN = $ - j_surr_exp
 
-// Explicit RFC 8259 invalid documents (MUST all be rejected by json_validate & json_parse!)
+// Explicit RFC 8259 invalid documents (MUST all be rejected by validate & parse!)
 j_neg_0:  byte "[1,]"
 j_neg_1:  byte "{\"a\":1,}"
 j_neg_2:  byte "01"
@@ -73,9 +73,9 @@ j_neg_tbl:
     qword j_neg_15, 5
 J_NEG_CNT = ($ - j_neg_tbl) >> 4
 
-j_err_val:   byte "json: valid generated doc failed json_validate", 0
-j_err_prs:   byte "json: json_parse disagreed with json_validate", 0
-j_err_skip:  byte "json: json_skip_value end != root token end_off", 0
+j_err_val:   byte "json: valid generated doc failed validate", 0
+j_err_prs:   byte "json: parse disagreed with validate", 0
+j_err_skip:  byte "json: skip_value end != root token end_off", 0
 j_err_rt:    byte "json: ground-truth value mismatch after parse", 0
 j_err_str:   byte "json: string round-trip mismatch after JsonWriter -> unescape", 0
 j_err_cap:   byte "json: tight token cap did not fail cleanly", 0
@@ -103,7 +103,7 @@ j_w_cstr:
         str x2,  [x21, fc.AbiFrame.in_x1]
         str x3,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_w_raw
+        adr x1, json.writer_raw
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x1, [x21, fc.AbiFrame.out_x0]
@@ -189,7 +189,7 @@ fuzz_json_one:
         mov x2, 1024
         str x2,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_w_init
+        adr x1, json.writer_init
         bl fc.fuzz_call
         cbnz x0, .fail
 
@@ -201,7 +201,7 @@ fuzz_json_one:
         str x27, [x21, fc.AbiFrame.in_x0]
         str x23, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_w_u64
+        adr x1, json.writer_u64
         bl fc.fuzz_call
         cbnz x0, .fail
 
@@ -213,7 +213,7 @@ fuzz_json_one:
         str x27, [x21, fc.AbiFrame.in_x0]
         str x24, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_w_i64
+        adr x1, json.writer_i64
         bl fc.fuzz_call
         cbnz x0, .fail
 
@@ -225,7 +225,7 @@ fuzz_json_one:
         str x27, [x21, fc.AbiFrame.in_x0]
         str x25, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_w_bool
+        adr x1, json.writer_bool
         bl fc.fuzz_call
         cbnz x0, .fail
 
@@ -239,7 +239,7 @@ fuzz_json_one:
         str x1,  [x21, fc.AbiFrame.in_x1]
         str x22, [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_w_string
+        adr x1, json.writer_string
         bl fc.fuzz_call
         cbnz x0, .fail
 
@@ -250,7 +250,7 @@ fuzz_json_one:
         cbnz x0, .fail
         str x27, [x21, fc.AbiFrame.in_x0]
         mov x0, x19
-        adr x1, json.json_w_null
+        adr x1, json.writer_null
         bl fc.fuzz_call
         cbnz x0, .fail
 
@@ -269,18 +269,18 @@ fuzz_json_one:
         mov x26, x0                     // guarded_start
         mov x27, x1                     // guarded_end
 
-        // 1a. json_validate MUST return 1
+        // 1a. validate MUST return 1
         str x26, [x21, fc.AbiFrame.in_x0]
         str x28, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_validate
+        adr x1, json.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
         cmp x0, 1
         b.ne .bad_val
 
-        // 1b. json_parse into guarded out0 (cap 256 tokens) MUST return 1
+        // 1b. parse into guarded out0 (cap 256 tokens) MUST return 1
         add x0, x19, fc.FuzzCtx.out0_base
         mov x1, 256 * json.JsonToken.SIZE
         mov x2, 8
@@ -293,18 +293,18 @@ fuzz_json_one:
         add x3, sp, frame.doc
         str x3,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, json.json_parse
+        adr x1, json.parse
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
         cmp x0, 1
         b.ne .bad_prs
 
-        // 1c. json_skip_value MUST end at exact root.end_off == x28
+        // 1c. skip_value MUST end at exact root.end_off == x28
         str x26, [x21, fc.AbiFrame.in_x0]
         str x27, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_skip_value
+        adr x1, json.skip_value
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -319,7 +319,7 @@ fuzz_json_one:
         adr x3, j_k_u
         str x3,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_obj_get
+        adr x1, json.object_get
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x3, [x21, fc.AbiFrame.out_x0]
@@ -329,7 +329,7 @@ fuzz_json_one:
         str x2, [x21, fc.AbiFrame.in_x0]
         str x3, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_as_u32
+        adr x1, json.as_u32
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -346,7 +346,7 @@ fuzz_json_one:
         adr x3, j_k_i
         str x3,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_obj_get
+        adr x1, json.object_get
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x3, [x21, fc.AbiFrame.out_x0]
@@ -356,7 +356,7 @@ fuzz_json_one:
         str x2, [x21, fc.AbiFrame.in_x0]
         str x3, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_as_i64
+        adr x1, json.as_i64
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -373,7 +373,7 @@ fuzz_json_one:
         adr x3, j_k_b
         str x3,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_obj_get
+        adr x1, json.object_get
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x3, [x21, fc.AbiFrame.out_x0]
@@ -383,7 +383,7 @@ fuzz_json_one:
         str x2, [x21, fc.AbiFrame.in_x0]
         str x3, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_as_bool
+        adr x1, json.as_bool
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -400,7 +400,7 @@ fuzz_json_one:
         adr x3, j_k_s
         str x3,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_obj_get
+        adr x1, json.object_get
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x23, [x21, fc.AbiFrame.out_x0]
@@ -420,7 +420,7 @@ fuzz_json_one:
         add x3, x22, 1
         str x3,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, json.json_unescape_str
+        adr x1, json.unescape
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -459,7 +459,7 @@ fuzz_json_one:
         add x3, sp, frame.doc
         str x3,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, json.json_parse
+        adr x1, json.parse
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -469,7 +469,7 @@ fuzz_json_one:
         tst x20, 7
         b.ne .wild_mut
 
-        // Pick one invalid RFC 8259 doc -> BOTH json_validate & json_parse MUST reject!
+        // Pick one invalid RFC 8259 doc -> BOTH validate & parse MUST reject!
         mov x0, x19
         mov x1, 0
         mov x2, J_NEG_CNT - 1
@@ -486,7 +486,7 @@ fuzz_json_one:
         str x0,  [x21, fc.AbiFrame.in_x0]
         str x24, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_validate
+        adr x1, json.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -509,7 +509,7 @@ fuzz_json_one:
         mov x4, 32
         str x4,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, json.json_unescape_span
+        adr x1, json.unescape_span
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -530,7 +530,7 @@ fuzz_json_one:
         mov x4, 32
         str x4,  [x21, fc.AbiFrame.in_x3]
         mov x0, x19
-        adr x1, json.json_unescape_span
+        adr x1, json.unescape_span
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -557,7 +557,7 @@ fuzz_json_one:
         mov x1, 128
         str x1, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_validate
+        adr x1, json.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -582,7 +582,7 @@ fuzz_json_one:
         mov x1, 130
         str x1, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_validate
+        adr x1, json.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -599,7 +599,7 @@ fuzz_json_one:
         mov x2, 4
         str x2,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_w_init
+        adr x1, json.writer_init
         bl fc.fuzz_call
         cbnz x0, .fail
         str x23, [x21, fc.AbiFrame.in_x0]
@@ -608,7 +608,7 @@ fuzz_json_one:
         mov x3, 6
         str x3,  [x21, fc.AbiFrame.in_x2]
         mov x0, x19
-        adr x1, json.json_w_string
+        adr x1, json.writer_string
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -622,7 +622,7 @@ fuzz_json_one:
         add x2, x2, 1
         str x2, [x19, fc.FuzzCtx.stat_edge]
 
-        // ---- 3. Wild mutated JSON under PROT_NONE: json_validate == json_parse(big_cap) ----
+        // ---- 3. Wild mutated JSON under PROT_NONE: validate == parse(big_cap) ----
     .wild_mut:
         ldr x26, [x19, fc.FuzzCtx.scratch_buf]
         mov x0, x19
@@ -640,7 +640,7 @@ fuzz_json_one:
         str x26, [x21, fc.AbiFrame.in_x0]
         str x28, [x21, fc.AbiFrame.in_x1]
         mov x0, x19
-        adr x1, json.json_validate
+        adr x1, json.validate
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x23, [x21, fc.AbiFrame.out_x0] // v_ok
@@ -658,7 +658,7 @@ fuzz_json_one:
         add x3, sp, frame.doc
         str x3,  [x21, fc.AbiFrame.in_x4]
         mov x0, x19
-        adr x1, json.json_parse
+        adr x1, json.parse
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x25, [x21, fc.AbiFrame.out_x0] // p_ok

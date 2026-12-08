@@ -440,7 +440,7 @@ _start:
 
             // Verify free_head == (4 << 32) | 0xFFFFFFFF after 4 allocs
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             movi @t0, 0x00000004FFFFFFFF
             if res ~= t0 then
                 a0 = 35
@@ -483,7 +483,7 @@ _start:
             end
 
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             movi @t0, 0x0000000600000000
             if res ~= t0 then
                 a0 = 41
@@ -502,7 +502,7 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             movi @t0, 0x0000000700000002
             if res ~= t0 then
                 a0 = 44
@@ -537,7 +537,7 @@ _start:
             // Force free_head = (0xFFFFFFFF << 32) | 1
             addr.near @a0, rw_pool
             movi @a1, 0xFFFFFFFF00000001
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
 
             // Alloc must return p1 and wrap gen to 0 with head_idx == 0xFFFFFFFF
             addr.near @a0, rw_pool
@@ -551,7 +551,7 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             movi @t0, 0x00000000FFFFFFFF
             if res ~= t0 then
                 a0 = 50
@@ -562,7 +562,7 @@ _start:
             // Must wrap gen to 0 and set low-word head_idx == 1
             addr.near @a0, rw_pool
             movi @a1, 0xFFFFFFFFFFFFFFFF
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
 
             addr.near @a0, rw_pool
             a1 = p1
@@ -572,7 +572,7 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             if res ~= 1 then
                 a0 = 52
                 invoke fail_code
@@ -644,7 +644,7 @@ _start:
             invoke slab.in_use
             saved_a = res
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             saved_b = res
 
             // NULL pool -> ERR_INVALID
@@ -709,7 +709,7 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_pool
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             if res ~= saved_b then
                 a0 = 65
                 invoke fail_code

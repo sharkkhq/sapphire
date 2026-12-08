@@ -209,7 +209,7 @@ mutex_trylock:
         frame save abi.lr, align 16
             a1 = 0
             a2 = 1
-            invoke atom.atomic_cas_u32
+            invoke atom.compare_exchange_u32
             res = ok
         end
         ret
@@ -226,13 +226,13 @@ mutex_lock:
             // Fast path: uncontended 0 -> 1
             a1 = 0
             a2 = 1
-            invoke atom.atomic_cas_u32
+            invoke atom.compare_exchange_u32
             if ok:32 == 0 then
                 // Slow path: set state to 2 (contended) and sleep until we swap 0 -> 2
                 repeat
                     a0 = m
                     a1 = 2
-                    invoke atom.atomic_xchg_u32
+                    invoke atom.exchange_u32
                     if res:32 == 0 then
                         break
                     end
@@ -254,7 +254,7 @@ mutex_unlock:
         frame save abi.lr, abi.s0, align 16
             m = a0
             a1 = 0
-            invoke atom.atomic_xchg_u32
+            invoke atom.exchange_u32
             if res:32 == 2 then
                 a0 = m
                 a1 = 1
@@ -285,7 +285,7 @@ once_begin:
             o = a0
             repeat
                 a0 = o
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
                 if res:32 == 2 then
                     res = 0
                     break
@@ -294,7 +294,7 @@ once_begin:
                     a0 = o
                     a1 = 0
                     a2 = 1
-                    invoke atom.atomic_cas_u32
+                    invoke atom.compare_exchange_u32
                     if ok:32 == 1 then
                         res = 1
                         break
@@ -317,7 +317,7 @@ once_finish:
         frame save abi.lr, abi.s0, align 16
             o = a0
             a1 = 2
-            invoke atom.atomic_store_rel_u32
+            invoke atom.store_release_u32
             a0 = o
             movi @a1, 0x7fffffff
             invoke futex_wake
@@ -345,14 +345,14 @@ sem_trywait:
         let s @ abi.s0, cur @ abi.s1
         frame save abi.lr, abi.s0, abi.s1, align 16
             s = a0
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             cur = res
             while cur:32 ~= 0 do
                 a0 = s
                 a1 = cur
                 a2 = cur
                 a2:32 -= 1
-                invoke atom.atomic_cas_u32
+                invoke atom.compare_exchange_u32
                 if ok:32 == 1 then
                     res = 1
                     break
@@ -396,7 +396,7 @@ sem_post:
         frame save abi.lr, abi.s0, align 16
             s = a0
             a1 = 1
-            invoke atom.atomic_fetch_add_u32
+            invoke atom.fetch_add_u32
             a0 = s
             a1 = 1
             invoke futex_wake

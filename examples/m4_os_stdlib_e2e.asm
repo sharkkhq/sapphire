@@ -98,7 +98,7 @@ worker_fn:
         cbz x0, .w_not_ser
         add x0, x19, ThrCtx.serials
         mov w1, 1
-        bl atom.atomic_fetch_add_u32
+        bl atom.fetch_add_u32
     .w_not_ser:
 
         // 10,000 contended mutex_lock -> counter++ -> mutex_unlock iterations

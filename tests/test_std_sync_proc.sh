@@ -229,10 +229,10 @@ _start:
             // store_rel(42) + load_acq() == 42
             addr.near @a0, rw_u32
             a1 = 42
-            invoke atom.atomic_store_rel_u32
+            invoke atom.store_release_u32
 
             addr.near @a0, rw_u32
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             if res:32 ~= 42 then
                 a0 = 1
                 invoke fail_code
@@ -242,7 +242,7 @@ _start:
             addr.near @a0, rw_u32
             a1 = 99
             a2 = 100
-            invoke atom.atomic_cas_u32
+            invoke atom.compare_exchange_u32
             if res:32 ~= 42 then
                 a0 = 2
                 invoke fail_code
@@ -256,7 +256,7 @@ _start:
             addr.near @a0, rw_u32
             a1 = 42
             a2 = 100
-            invoke atom.atomic_cas_u32
+            invoke atom.compare_exchange_u32
             if res:32 ~= 42 then
                 a0 = 4
                 invoke fail_code
@@ -266,7 +266,7 @@ _start:
                 invoke fail_code
             end
             addr.near @a0, rw_u32
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             if res:32 ~= 100 then
                 a0 = 6
                 invoke fail_code
@@ -275,7 +275,7 @@ _start:
             // xchg_u32(250) -> old=100, mem=250
             addr.near @a0, rw_u32
             a1 = 250
-            invoke atom.atomic_xchg_u32
+            invoke atom.exchange_u32
             if res:32 ~= 100 then
                 a0 = 7
                 invoke fail_code
@@ -284,13 +284,13 @@ _start:
             // fetch_add_u32(50) -> old=250, mem=300
             addr.near @a0, rw_u32
             a1 = 50
-            invoke atom.atomic_fetch_add_u32
+            invoke atom.fetch_add_u32
             if res:32 ~= 250 then
                 a0 = 8
                 invoke fail_code
             end
             addr.near @a0, rw_u32
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             if res:32 ~= 300 then
                 a0 = 9
                 invoke fail_code
@@ -299,13 +299,13 @@ _start:
             // fetch_sub_u32(75) -> old=300, mem=225
             addr.near @a0, rw_u32
             a1 = 75
-            invoke atom.atomic_fetch_sub_u32
+            invoke atom.fetch_sub_u32
             if res:32 ~= 300 then
                 a0 = 10
                 invoke fail_code
             end
             addr.near @a0, rw_u32
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             if res:32 ~= 225 then
                 a0 = 11
                 invoke fail_code
@@ -314,10 +314,10 @@ _start:
             // ==== B. 64-bit Atomics (using values > 32-bit!) ====
             addr.near @a0, rw_u64
             movi @a1, 0x1122334455667788
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
 
             addr.near @a0, rw_u64
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             movi @tmp, 0x1122334455667788
             if res ~= tmp then
                 a0 = 12
@@ -328,7 +328,7 @@ _start:
             addr.near @a0, rw_u64
             movi @a1, 0x1122334455667799
             movi @a2, 0x2233445566778899
-            invoke atom.atomic_cas_u64
+            invoke atom.compare_exchange_u64
             if res ~= tmp then
                 a0 = 13
                 invoke fail_code
@@ -342,7 +342,7 @@ _start:
             addr.near @a0, rw_u64
             movi @a1, 0x1122334455667788
             movi @a2, 0x2233445566778899
-            invoke atom.atomic_cas_u64
+            invoke atom.compare_exchange_u64
             if res ~= tmp then
                 a0 = 15
                 invoke fail_code
@@ -355,7 +355,7 @@ _start:
             // xchg_u64
             addr.near @a0, rw_u64
             movi @a1, 0x0000000200000000
-            invoke atom.atomic_xchg_u64
+            invoke atom.exchange_u64
             movi @tmp, 0x2233445566778899
             if res ~= tmp then
                 a0 = 17
@@ -365,7 +365,7 @@ _start:
             // fetch_add_u64(0x100000001) -> old=0x200000000, mem=0x300000001
             addr.near @a0, rw_u64
             movi @a1, 0x0000000100000001
-            invoke atom.atomic_fetch_add_u64
+            invoke atom.fetch_add_u64
             movi @tmp, 0x0000000200000000
             if res ~= tmp then
                 a0 = 18
@@ -375,25 +375,25 @@ _start:
             // fetch_sub_u64(0x100000000) -> old=0x300000001, mem=0x200000001
             addr.near @a0, rw_u64
             movi @a1, 0x0000000100000000
-            invoke atom.atomic_fetch_sub_u64
+            invoke atom.fetch_sub_u64
             movi @tmp, 0x0000000300000001
             if res ~= tmp then
                 a0 = 19
                 invoke fail_code
             end
             addr.near @a0, rw_u64
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             movi @tmp, 0x0000000200000001
             if res ~= tmp then
                 a0 = 20
                 invoke fail_code
             end
 
-            // Fences & cpu_relax
+            // Fences & spin_hint
             invoke atom.fence_acquire
             invoke atom.fence_release
-            invoke atom.fence_seqcst
-            invoke atom.cpu_relax
+            invoke atom.fence_seq_cst
+            invoke atom.spin_hint
 
             // ==== C. Mutex ====
             addr.near @a0, rw_mutex

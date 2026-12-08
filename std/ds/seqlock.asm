@@ -117,7 +117,7 @@ init:
 
         frame save abi.lr, align 16
             a1 = 0
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
         end
         ret
     end
@@ -135,11 +135,11 @@ write_begin:
 
         frame save abi.lr, abi.s0, align 16
             sl_s = a0
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             a1 = res
             a1 += 1
             a0 = sl_s
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
             // dmb ish on AArch64 AFTER storing odd seq so payload writes cannot hoist before it
             invoke atom.fence_release
         end
@@ -159,12 +159,12 @@ write_end:
 
         frame save abi.lr, abi.s0, align 16
             sl_s = a0
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             a1 = res
             a1 += 1
             a0 = sl_s
             // stlr on AArch64 orders all prior payload writes before publishing even seq
-            invoke atom.atomic_store_rel_u64
+            invoke atom.store_release_u64
         end
         ret
     end
@@ -185,13 +185,13 @@ read_begin:
         frame save abi.lr, abi.s0, align 16
             sl_s = a0
             a0 = sl_s
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             t0 = res
             t0 &= 1
             while t0 ~= 0 do
-                invoke atom.cpu_relax
+                invoke atom.spin_hint
                 a0 = sl_s
-                invoke atom.atomic_load_acq_u64
+                invoke atom.load_acquire_u64
                 t0 = res
                 t0 &= 1
             end
@@ -218,7 +218,7 @@ read_retry:
             // dmb ishld on AArch64 BEFORE reloading seq so earlier payload reads cannot sink past reload
             invoke atom.fence_acquire
             a0 = sl_s
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
 
             if res ~= start_s then
                 res = 1
@@ -300,7 +300,7 @@ read_copy:
             len_s = a3
 
             a0 = sl_s
-            invoke atom.atomic_load_acq_u64
+            invoke atom.load_acquire_u64
             seq_s = res
 
             t0 = seq_s

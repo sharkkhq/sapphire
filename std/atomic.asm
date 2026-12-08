@@ -10,8 +10,8 @@ end
 
 // ---- Routine Contracts (all 0-stack leaf routines) ----
 
-// hydro: function atomic_load_acq_u32(ptr: *const u32): u32
-contract atomic_load_acq_u32
+// hydro: function load_acquire_u32(ptr: *const u32): u32
+contract load_acquire_u32
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  none
@@ -19,8 +19,8 @@ contract atomic_load_acq_u32
     stack_net 0
 end
 
-// hydro: function atomic_store_rel_u32(ptr: *u32, val: u32)
-contract atomic_store_rel_u32
+// hydro: function store_release_u32(ptr: *u32, val: u32)
+contract store_release_u32
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg1
@@ -28,8 +28,8 @@ contract atomic_store_rel_u32
     stack_net 0
 end
 
-// hydro: function atomic_cas_u32(ptr: *u32, expected: u32, desired: u32): (u32, bool)
-contract atomic_cas_u32
+// hydro: function compare_exchange_u32(ptr: *u32, expected: u32, desired: u32): (u32, bool)
+contract compare_exchange_u32
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.t0, abi.t1, flags
@@ -37,8 +37,8 @@ contract atomic_cas_u32
     stack_net 0
 end
 
-// hydro: function atomic_xchg_u32(ptr: *u32, val: u32): u32
-contract atomic_xchg_u32
+// hydro: function exchange_u32(ptr: *u32, val: u32): u32
+contract exchange_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1
@@ -46,8 +46,8 @@ contract atomic_xchg_u32
     stack_net 0
 end
 
-// hydro: function atomic_fetch_add_u32(ptr: *u32, delta: u32): u32
-contract atomic_fetch_add_u32
+// hydro: function fetch_add_u32(ptr: *u32, delta: u32): u32
+contract fetch_add_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -55,8 +55,8 @@ contract atomic_fetch_add_u32
     stack_net 0
 end
 
-// hydro: function atomic_fetch_sub_u32(ptr: *u32, delta: u32): u32
-contract atomic_fetch_sub_u32
+// hydro: function fetch_sub_u32(ptr: *u32, delta: u32): u32
+contract fetch_sub_u32
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -64,8 +64,8 @@ contract atomic_fetch_sub_u32
     stack_net 0
 end
 
-// hydro: function atomic_load_acq_u64(ptr: *const u64): u64
-contract atomic_load_acq_u64
+// hydro: function load_acquire_u64(ptr: *const u64): u64
+contract load_acquire_u64
     inputs    abi.arg0
     outputs   abi.ret0
     clobbers  none
@@ -73,8 +73,8 @@ contract atomic_load_acq_u64
     stack_net 0
 end
 
-// hydro: function atomic_store_rel_u64(ptr: *u64, val: u64)
-contract atomic_store_rel_u64
+// hydro: function store_release_u64(ptr: *u64, val: u64)
+contract store_release_u64
     inputs    abi.arg0, abi.arg1
     outputs   none
     clobbers  abi.arg1
@@ -82,8 +82,8 @@ contract atomic_store_rel_u64
     stack_net 0
 end
 
-// hydro: function atomic_cas_u64(ptr: *u64, expected: u64, desired: u64): (u64, bool)
-contract atomic_cas_u64
+// hydro: function compare_exchange_u64(ptr: *u64, expected: u64, desired: u64): (u64, bool)
+contract compare_exchange_u64
     inputs    abi.arg0, abi.arg1, abi.arg2
     outputs   abi.ret0, abi.ret1
     clobbers  abi.t0, abi.t1, flags
@@ -91,8 +91,8 @@ contract atomic_cas_u64
     stack_net 0
 end
 
-// hydro: function atomic_xchg_u64(ptr: *u64, val: u64): u64
-contract atomic_xchg_u64
+// hydro: function exchange_u64(ptr: *u64, val: u64): u64
+contract exchange_u64
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.t0, abi.t1
@@ -100,8 +100,8 @@ contract atomic_xchg_u64
     stack_net 0
 end
 
-// hydro: function atomic_fetch_add_u64(ptr: *u64, delta: u64): u64
-contract atomic_fetch_add_u64
+// hydro: function fetch_add_u64(ptr: *u64, delta: u64): u64
+contract fetch_add_u64
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -109,8 +109,8 @@ contract atomic_fetch_add_u64
     stack_net 0
 end
 
-// hydro: function atomic_fetch_sub_u64(ptr: *u64, delta: u64): u64
-contract atomic_fetch_sub_u64
+// hydro: function fetch_sub_u64(ptr: *u64, delta: u64): u64
+contract fetch_sub_u64
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
     clobbers  abi.arg2, abi.t0, abi.t1, flags
@@ -136,8 +136,8 @@ contract fence_release
     stack_net 0
 end
 
-// hydro: function fence_seqcst()
-contract fence_seqcst
+// hydro: function fence_seq_cst()
+contract fence_seq_cst
     inputs    none
     outputs   none
     clobbers  flags
@@ -145,8 +145,8 @@ contract fence_seqcst
     stack_net 0
 end
 
-// hydro: function cpu_relax()
-contract cpu_relax
+// hydro: function spin_hint()
+contract spin_hint
     inputs    none
     outputs   none
     clobbers  flags
@@ -160,7 +160,7 @@ align 4
 
 // ---- 32-bit Atomics ----
 
-atomic_load_acq_u32:
+load_acquire_u32:
     do
         if_arch x86
             mov eax, [rdi]
@@ -170,7 +170,7 @@ atomic_load_acq_u32:
         ret
     end
 
-atomic_store_rel_u32:
+store_release_u32:
     do
         if_arch x86
             mov [rdi], esi
@@ -181,7 +181,7 @@ atomic_store_rel_u32:
     end
 
 // Returns (observed: ret0, succeeded: ret1)
-atomic_cas_u32:
+compare_exchange_u32:
     do
         if_arch x86
             mov eax, esi
@@ -207,7 +207,7 @@ atomic_cas_u32:
         ret
     end
 
-atomic_xchg_u32:
+exchange_u32:
     do
         if_arch x86
             mov eax, esi
@@ -222,7 +222,7 @@ atomic_xchg_u32:
         ret
     end
 
-atomic_fetch_add_u32:
+fetch_add_u32:
     do
         if_arch x86
             mov eax, esi
@@ -238,7 +238,7 @@ atomic_fetch_add_u32:
         ret
     end
 
-atomic_fetch_sub_u32:
+fetch_sub_u32:
     do
         if_arch x86
             mov eax, esi
@@ -257,7 +257,7 @@ atomic_fetch_sub_u32:
 
 // ---- 64-bit Atomics ----
 
-atomic_load_acq_u64:
+load_acquire_u64:
     do
         if_arch x86
             mov rax, [rdi]
@@ -267,7 +267,7 @@ atomic_load_acq_u64:
         ret
     end
 
-atomic_store_rel_u64:
+store_release_u64:
     do
         if_arch x86
             mov [rdi], rsi
@@ -278,7 +278,7 @@ atomic_store_rel_u64:
     end
 
 // Returns (observed: ret0, succeeded: ret1)
-atomic_cas_u64:
+compare_exchange_u64:
     do
         if_arch x86
             mov rax, rsi
@@ -304,7 +304,7 @@ atomic_cas_u64:
         ret
     end
 
-atomic_xchg_u64:
+exchange_u64:
     do
         if_arch x86
             mov rax, rsi
@@ -319,7 +319,7 @@ atomic_xchg_u64:
         ret
     end
 
-atomic_fetch_add_u64:
+fetch_add_u64:
     do
         if_arch x86
             mov rax, rsi
@@ -335,7 +335,7 @@ atomic_fetch_add_u64:
         ret
     end
 
-atomic_fetch_sub_u64:
+fetch_sub_u64:
     do
         if_arch x86
             mov rax, rsi
@@ -374,7 +374,7 @@ fence_release:
         ret
     end
 
-fence_seqcst:
+fence_seq_cst:
     do
         if_arch x86
             mfence
@@ -384,7 +384,7 @@ fence_seqcst:
         ret
     end
 
-cpu_relax:
+spin_hint:
     do
         if_arch x86
             pause

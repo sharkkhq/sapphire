@@ -172,8 +172,8 @@ mutex_trylock:
     frame save x29, x30, align 16
         mov w1, 0
         mov w2, 1
-        bl atom.atomic_cas_u32
-        mov x0, x1                      // atomic_cas_u32 returns (old=x0, ok=x1)
+        bl atom.compare_exchange_u32
+        mov x0, x1                      // compare_exchange_u32 returns (old=x0, ok=x1)
     end
     ret
 
@@ -185,13 +185,13 @@ mutex_lock:
         // Fast path: CAS 0 -> 1
         mov w1, 0
         mov w2, 1
-        bl atom.atomic_cas_u32
+        bl atom.compare_exchange_u32
         cbnz x1, .ml_done
     .ml_slow:
         // Mark contended (2) if currently 1, then sleep on 2
         mov x0, x19
         mov w1, 2
-        bl atom.atomic_xchg_u32
+        bl atom.exchange_u32
         cbz w0, .ml_done                // we transitioned 0 -> 2, acquired!
         mov x0, x19
         mov w1, 2
@@ -207,7 +207,7 @@ mutex_unlock:
     frame save x19, x29, x30, align 16
         mov x19, x0
         mov w1, 0
-        bl atom.atomic_xchg_u32
+        bl atom.exchange_u32
         cmp w0, 1
         b.eq .mu_done                   // uncontended fast path!
         mov x0, x19
@@ -230,7 +230,7 @@ sem_post:
     frame save x19, x29, x30, align 16
         mov x19, x0
         mov w1, 1
-        bl atom.atomic_fetch_add_u32
+        bl atom.fetch_add_u32
         mov x0, x19
         mov w1, 1
         bl futex_wake
@@ -244,12 +244,12 @@ sem_wait:
         mov x19, x0
     .sw_lp:
         mov x0, x19
-        bl atom.atomic_load_acq_u32
+        bl atom.load_acquire_u32
         cbz w0, .sw_sleep
         mov w1, w0                      // expected = cur
         sub w2, w0, 1                   // desired = cur - 1
         mov x0, x19
-        bl atom.atomic_cas_u32
+        bl atom.compare_exchange_u32
         cbnz x1, .sw_done
         b .sw_lp
     .sw_sleep:

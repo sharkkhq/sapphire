@@ -78,7 +78,7 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: kyogre check had VIOLATED or UNPROVEN"
     exit 1
 fi
-for sym in json.json_w_f64_bits json.json_w_f32_bits; do
+for sym in json.writer_f64_bits json.writer_f32_bits; do
     CNT=$(printf '%s\n' "$OUT" | grep -c "^\[PROVEN  \] ${sym} " || true)
     if [ "$CNT" -ne 2 ]; then
         printf '%s\n' "$OUT"
@@ -182,18 +182,18 @@ _start:
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
 
         // ====================================================================
-        // PART A: json_w_f64_bits & json_w_f32_bits (portable dual-arch!)
+        // PART A: writer_f64_bits & writer_f32_bits (portable dual-arch!)
         // ====================================================================
 
         // A1: f64 NaN -> "null"
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
 
         addr.near @a0, rw_jw
         movi @a1, 0x7ff8000000000000
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 1 then
             a0 = 1
             invoke fail_code
@@ -217,24 +217,24 @@ _start:
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, 0xfff0000000000000    // -Inf f64
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 1 then
             a0 = 4
             invoke fail_code
         end
         addr.near @a0, rw_jw
         movi @a1, 0x7fc00001            // qNaN f32
-        invoke json.json_w_f32_bits
+        invoke json.writer_f32_bits
         if r0 ~= 1 then
             a0 = 5
             invoke fail_code
         end
         addr.near @a0, rw_jw
         movi @a1, 0xff800000            // -Inf f32
-        invoke json.json_w_f32_bits
+        invoke json.writer_f32_bits
         if r0 ~= 1 then
             a0 = 6
             invoke fail_code
@@ -251,10 +251,10 @@ _start:
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, 0x4045000000000000
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 1 then
             a0 = 8
             invoke fail_code
@@ -278,10 +278,10 @@ _start:
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, 0xc00a000000000000
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 1 then
             a0 = 11
             invoke fail_code
@@ -305,10 +305,10 @@ _start:
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, 0xdeadbeef3fc00000
-        invoke json.json_w_f32_bits
+        invoke json.writer_f32_bits
         if r0 ~= 1 then
             a0 = 14
             invoke fail_code
@@ -332,10 +332,10 @@ _start:
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, 0x8000000000000000
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 1 then
             a0 = 17
             invoke fail_code
@@ -359,10 +359,10 @@ _start:
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 3                          // too small for "null" (4 bytes)
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, 0x7ff8000000000000
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 0 then
             a0 = 20
             invoke fail_code
@@ -381,20 +381,20 @@ _start:
         // Sticky err: even 1-byte "0" must now fail
         addr.near @a0, rw_jw
         a1 = 0
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         if r0 ~= 0 then
             a0 = 23
             invoke fail_code
         end
 
-        // A5: Atomic json_w_i64 rollback on 1-byte-remaining overflow
+        // A5: Atomic writer_i64 rollback on 1-byte-remaining overflow
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 1
-        invoke json.json_w_init
+        invoke json.writer_init
         addr.near @a0, rw_jw
         movi @a1, -5
-        invoke json.json_w_i64
+        invoke json.writer_i64
         if r0 ~= 0 then
             a0 = 24
             invoke fail_code
@@ -406,37 +406,37 @@ _start:
             invoke fail_code
         end
 
-        // A6: Full serialized JSON document with f64/f32/NaN -> json_validate == 1
+        // A6: Full serialized JSON document with f64/f32/NaN -> validate == 1
         addr.near @a0, rw_jw
         addr.near @a1, rw_wbuf
         a2 = 256
-        invoke json.json_w_init
+        invoke json.writer_init
 
         addr.near @a0, rw_jw
         addr.near @a1, jw_part1
         movi @a2, jw_part1_end - jw_part1
-        invoke json.json_w_raw
+        invoke json.writer_raw
         addr.near @a0, rw_jw
         movi @a1, 0x400921fb54442d18    // pi f64
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         addr.near @a0, rw_jw
         addr.near @a1, jw_part2
         movi @a2, jw_part2_end - jw_part2
-        invoke json.json_w_raw
+        invoke json.writer_raw
         addr.near @a0, rw_jw
         movi @a1, 0xc0200000            // -2.5 f32
-        invoke json.json_w_f32_bits
+        invoke json.writer_f32_bits
         addr.near @a0, rw_jw
         addr.near @a1, jw_part3
         movi @a2, jw_part3_end - jw_part3
-        invoke json.json_w_raw
+        invoke json.writer_raw
         addr.near @a0, rw_jw
         movi @a1, 0x7ff0000000000000    // +Inf -> null
-        invoke json.json_w_f64_bits
+        invoke json.writer_f64_bits
         addr.near @a0, rw_jw
         addr.near @a1, jw_part4
         a2 = 1
-        invoke json.json_w_raw
+        invoke json.writer_raw
         if r0 ~= 1 then
             a0 = 26
             invoke fail_code
@@ -446,7 +446,7 @@ _start:
         sv1 = mem64[sv0 + json.JsonWriter.len]
         addr.near @a0, rw_wbuf
         a1 = sv1
-        invoke json.json_validate
+        invoke json.validate
         if r0 ~= 1 then
             a0 = 27
             invoke fail_code
@@ -456,10 +456,10 @@ _start:
         // PART B: Streaming Cursor & RFC 8259 Strictness (Dual-Arch Parity)
         // ====================================================================
 
-        // B1: Leading-zero rejection in json_read_u32 & json_read_i64 ("01", "-01")
+        // B1: Leading-zero rejection in read_u32 & read_i64 ("01", "-01")
         addr.near @a0, str_lead0
         addr.near @a1, str_lead0_end
-        invoke json.json_read_u32
+        invoke json.read_u32
         if r0 ~= 0 then
             a0 = 30
             invoke fail_code
@@ -471,7 +471,7 @@ _start:
 
         addr.near @a0, str_neg_lead0
         addr.near @a1, str_neg_lead0_end
-        invoke json.json_read_i64
+        invoke json.read_i64
         if r0 ~= 0 then
             a0 = 32
             invoke fail_code
@@ -483,7 +483,7 @@ _start:
 
         a0 = sv0
         a1 = sv1
-        invoke json.json_obj_begin
+        invoke json.object_begin
         if r0 == 0 then
             a0 = 33
             invoke fail_code
@@ -494,11 +494,11 @@ _start:
         end
         sv0 = r0
 
-        // Key 1: "k\n" (escaped!) -> check all 4 outputs via native arm + json_str_eq_cstr
+        // Key 1: "k\n" (escaped!) -> check all 4 outputs via native arm + string_equals_cstr
         if_arch x86
             mov rdi, @sv0
             mov rsi, @sv1
-            call json.json_obj_key
+            call json.object_key
             test rax, rax
             jz .key1_fail
             cmp r8, 1
@@ -508,7 +508,7 @@ _start:
             mov rsi, rcx
             mov rdx, r8
             lea rcx, [rel cstr_k_nl]
-            call json.json_str_eq_cstr
+            call json.string_equals_cstr
             cmp rax, 1
             je .key1_ok
         .key1_fail:
@@ -518,7 +518,7 @@ _start:
         elseif_arch aarch64
             mov x0, @sv0
             mov x1, @sv1
-            bl json.json_obj_key
+            bl json.object_key
             cbz x0, .key1_fail
             cmp x3, 1
             b.ne .key1_fail
@@ -527,7 +527,7 @@ _start:
             mov x1, x2
             mov x2, x3
             adr x3, cstr_k_nl
-            bl json.json_str_eq_cstr
+            bl json.string_equals_cstr
             cmp x0, 1
             b.eq .key1_ok
         .key1_fail:
@@ -539,7 +539,7 @@ _start:
         // Value 1: true
         a0 = sv0
         a1 = sv1
-        invoke json.json_read_bool
+        invoke json.read_bool
         if r0 == 0 then
             a0 = 36
             invoke fail_code
@@ -553,7 +553,7 @@ _start:
         // Step -> more == 1
         a0 = sv0
         a1 = sv1
-        invoke json.json_obj_step
+        invoke json.object_step
         if r0 == 0 then
             a0 = 38
             invoke fail_code
@@ -568,7 +568,7 @@ _start:
         if_arch x86
             mov rdi, @sv0
             mov rsi, @sv1
-            call json.json_obj_key
+            call json.object_key
             test rax, rax
             jz .key2_fail
             test r8, r8
@@ -578,7 +578,7 @@ _start:
             mov rsi, rcx
             mov rdx, r8
             lea rcx, [rel cstr_n]
-            call json.json_str_eq_cstr
+            call json.string_equals_cstr
             cmp rax, 1
             je .key2_ok
         .key2_fail:
@@ -588,7 +588,7 @@ _start:
         elseif_arch aarch64
             mov x0, @sv0
             mov x1, @sv1
-            bl json.json_obj_key
+            bl json.object_key
             cbz x0, .key2_fail
             cbnz x3, .key2_fail
             mov @sv0, x0
@@ -596,7 +596,7 @@ _start:
             mov x1, x2
             mov x2, x3
             adr x3, cstr_n
-            bl json.json_str_eq_cstr
+            bl json.string_equals_cstr
             cmp x0, 1
             b.eq .key2_ok
         .key2_fail:
@@ -605,10 +605,10 @@ _start:
         .key2_ok:
         end
 
-        // Value 2: -42 via json_read_i64
+        // Value 2: -42 via read_i64
         a0 = sv0
         a1 = sv1
-        invoke json.json_read_i64
+        invoke json.read_i64
         if r0 == 0 then
             a0 = 41
             invoke fail_code
@@ -623,7 +623,7 @@ _start:
         // Step -> more == 1
         a0 = sv0
         a1 = sv1
-        invoke json.json_obj_step
+        invoke json.object_step
         if r0 == 0 then
             a0 = 43
             invoke fail_code
@@ -638,7 +638,7 @@ _start:
         if_arch x86
             mov rdi, @sv0
             mov rsi, @sv1
-            call json.json_obj_key
+            call json.object_key
             test rax, rax
             jz .key3_fail
             mov @sv0, rax
@@ -646,7 +646,7 @@ _start:
             mov rsi, rcx
             mov rdx, r8
             lea rcx, [rel cstr_arr]
-            call json.json_str_eq_cstr
+            call json.string_equals_cstr
             cmp rax, 1
             je .key3_ok
         .key3_fail:
@@ -656,14 +656,14 @@ _start:
         elseif_arch aarch64
             mov x0, @sv0
             mov x1, @sv1
-            bl json.json_obj_key
+            bl json.object_key
             cbz x0, .key3_fail
             mov @sv0, x0
             mov x0, x1
             mov x1, x2
             mov x2, x3
             adr x3, cstr_arr
-            bl json.json_str_eq_cstr
+            bl json.string_equals_cstr
             cmp x0, 1
             b.eq .key3_ok
         .key3_fail:
@@ -672,13 +672,13 @@ _start:
         .key3_ok:
         end
 
-        // Value 3: [1.5,-2.5,3.25] via json_read_f32_array(cur, end, rw_f32_arr, 2, 4)
+        // Value 3: [1.5,-2.5,3.25] via read_f32_array(cur, end, rw_f32_arr, 2, 4)
         a0 = sv0
         a1 = sv1
         addr.near @a2, rw_f32_arr
         a3 = 2
         a4 = 4
-        invoke json.json_read_f32_array
+        invoke json.read_f32_array
         if r0 == 0 then
             a0 = 46
             invoke fail_code
@@ -710,10 +710,10 @@ _start:
             invoke fail_code
         end
 
-        // Final json_obj_step -> more == 0 ('}')
+        // Final object_step -> more == 0 ('}')
         a0 = sv0
         a1 = sv1
-        invoke json.json_obj_step
+        invoke json.object_step
         if r0 == 0 then
             a0 = 51
             invoke fail_code
@@ -724,7 +724,7 @@ _start:
         end
 
         // ====================================================================
-        // PART C: DOM Parity (json_parse, first_child, next, as_f32/f64/f32_array)
+        // PART C: DOM Parity (parse, first_child, next, as_f32/f64/f32_array)
         // ====================================================================
 
         addr.near @a0, str_dom_doc
@@ -732,48 +732,48 @@ _start:
         addr.near @a2, rw_toks
         a3 = 64
         addr.near @a4, rw_doc
-        invoke json.json_parse
+        invoke json.parse
         if r0 ~= 1 then
             a0 = 60
             invoke fail_code
         end
 
-        // json_first_child(doc, 0) -> 1 (first key "f64"), json_next(doc, 1) -> 3 ("f32"), json_next(doc, 3) -> 5 ("vec"), json_next(doc, 5) -> -1
+        // first_child(doc, 0) -> 1 (first key "f64"), next(doc, 1) -> 3 ("f32"), next(doc, 3) -> 5 ("vec"), next(doc, 5) -> -1
         addr.near @a0, rw_doc
         movi @a1, 0xdeadbeef00000000    // dirty upper 32 bits, tok_idx = 0!
-        invoke json.json_first_child
+        invoke json.first_child
         if r0 ~= 1 then
             a0 = 61
             invoke fail_code
         end
         addr.near @a0, rw_doc
         a1 = 1
-        invoke json.json_next
+        invoke json.next
         if r0 ~= 3 then
             a0 = 62
             invoke fail_code
         end
         addr.near @a0, rw_doc
         a1 = 3
-        invoke json.json_next
+        invoke json.next
         if r0 ~= 5 then
             a0 = 63
             invoke fail_code
         end
         addr.near @a0, rw_doc
         a1 = 5
-        invoke json.json_next
+        invoke json.next
         movi @t0, -1                    // full 64-bit -1!
         if r0 ~= t0 then
             a0 = 64
             invoke fail_code
         end
 
-        // json_obj_get + json_as_f64 on "f64": -12.5 (0xc029000000000000)
+        // object_get + as_f64 on "f64": -12.5 (0xc029000000000000)
         addr.near @a0, rw_doc
         a1 = 0
         addr.near @a2, cstr_f64
-        invoke json.json_obj_get
+        invoke json.object_get
         if r0 ~= 2 then
             a0 = 65
             invoke fail_code
@@ -782,7 +782,7 @@ _start:
         if_arch x86
             lea rdi, [rel rw_doc]
             mov rsi, @sv0
-            call json.json_as_f64
+            call json.as_f64
             cmp rax, 1
             jne .f64_fail
             movq rax, xmm0
@@ -796,7 +796,7 @@ _start:
         elseif_arch aarch64
             adr x0, rw_doc
             mov x1, @sv0
-            bl json.json_as_f64
+            bl json.as_f64
             cmp x0, 1
             b.ne .f64_fail
             fmov x0, d0
@@ -809,11 +809,11 @@ _start:
         .f64_ok:
         end
 
-        // json_obj_get + json_as_f32 on "f32": 0.75 (0x3f400000)
+        // object_get + as_f32 on "f32": 0.75 (0x3f400000)
         addr.near @a0, rw_doc
         a1 = 0
         addr.near @a2, cstr_f32
-        invoke json.json_obj_get
+        invoke json.object_get
         if r0 ~= 4 then
             a0 = 67
             invoke fail_code
@@ -822,7 +822,7 @@ _start:
         if_arch x86
             lea rdi, [rel rw_doc]
             mov rsi, @sv0
-            call json.json_as_f32
+            call json.as_f32
             cmp rax, 1
             jne .f32_fail
             movd eax, xmm0
@@ -835,7 +835,7 @@ _start:
         elseif_arch aarch64
             adr x0, rw_doc
             mov x1, @sv0
-            bl json.json_as_f32
+            bl json.as_f32
             cmp x0, 1
             b.ne .f32_fail
             fmov w0, s0
@@ -848,11 +848,11 @@ _start:
         .f32_ok:
         end
 
-        // json_as_f32_array on "vec": [0.5, -1.0]
+        // as_f32_array on "vec": [0.5, -1.0]
         addr.near @a0, rw_doc
         a1 = 0
         addr.near @a2, cstr_vec
-        invoke json.json_obj_get
+        invoke json.object_get
         if r0 ~= 6 then
             a0 = 69
             invoke fail_code
@@ -864,7 +864,7 @@ _start:
         addr.near @a2, rw_f32_arr
         a3 = 2
         a4 = 2
-        invoke json.json_as_f32_array
+        invoke json.as_f32_array
         if r0 ~= 2 then
             a0 = 70
             invoke fail_code
@@ -883,13 +883,13 @@ _start:
             invoke fail_code
         end
 
-        // json_as_f32_array min/max rejection returns full 64-bit -1
+        // as_f32_array min/max rejection returns full 64-bit -1
         addr.near @a0, rw_doc
         a1 = sv0
         addr.near @a2, rw_f32_arr
         a3 = 3
         a4 = 4
-        invoke json.json_as_f32_array
+        invoke json.as_f32_array
         movi @t0, -1
         if r0 ~= t0 then
             a0 = 73
@@ -903,7 +903,7 @@ _start:
         addr.near @a1, str_surr_ok_end
         addr.near @a2, rw_unesc
         a3 = 16
-        invoke json.json_unescape_span
+        invoke json.unescape_span
         if r0 ~= 4 then
             a0 = 80
             invoke fail_code
@@ -922,7 +922,7 @@ _start:
         addr.near @a1, str_surr_bad_end
         addr.near @a2, rw_unesc
         a3 = 16
-        invoke json.json_unescape_span
+        invoke json.unescape_span
         movi @t0, -1
         if r0 ~= t0 then
             a0 = 82

@@ -386,7 +386,7 @@ join:
             res = 0
             while ctid_s ~= 0 do
                 a0 = ctid_s
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
                 if res:32 == 0 then
                     res = 0
                     break
@@ -456,7 +456,7 @@ cond_wait:
 
             // Sample seq BEFORE unlocking mutex to prevent lost wakeups
             a0 = cv_s
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             seq_s = res
 
             a0 = m_s
@@ -485,7 +485,7 @@ cond_signal:
         frame save abi.lr, abi.s0, align 16
             cv_s = a0
             a1 = 1
-            invoke atom.atomic_fetch_add_u32
+            invoke atom.fetch_add_u32
 
             a0 = cv_s
             a1 = 1
@@ -507,7 +507,7 @@ cond_broadcast:
         frame save abi.lr, abi.s0, align 16
             cv_s = a0
             a1 = 1
-            invoke atom.atomic_fetch_add_u32
+            invoke atom.fetch_add_u32
 
             a0 = cv_s
             movi @a1, 0x7fffffff
@@ -563,13 +563,13 @@ barrier_wait:
             // MUST load epoch BEFORE incrementing arrived so we never sample next epoch!
             a0 = b_s
             a0 += Barrier.epoch
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             ep_s = res
 
             a0 = b_s
             a0 += Barrier.arrived
             a1 = 1
-            invoke atom.atomic_fetch_add_u32
+            invoke atom.fetch_add_u32
             res:32 += 1
 
             if res:32 == tgt_s:32 then
@@ -577,13 +577,13 @@ barrier_wait:
                 a0 = b_s
                 a0 += Barrier.arrived
                 a1 = 0
-                invoke atom.atomic_store_rel_u32
+                invoke atom.store_release_u32
 
                 a0 = b_s
                 a0 += Barrier.epoch
                 a1 = ep_s
                 a1:32 += 1
-                invoke atom.atomic_store_rel_u32
+                invoke atom.store_release_u32
 
                 if tgt_s:32 >u 1 then
                     a0 = b_s
@@ -596,7 +596,7 @@ barrier_wait:
                 while b_s ~= 0 do
                     a0 = b_s
                     a0 += Barrier.epoch
-                    invoke atom.atomic_load_acq_u32
+                    invoke atom.load_acquire_u32
                     if res:32 ~= ep_s:32 then
                         break
                     end
@@ -645,7 +645,7 @@ rwlock_try_rlock:
             res = 0
             while rw_s ~= 0 do
                 a0 = rw_s
-                invoke atom.atomic_load_acq_u64
+                invoke atom.load_acquire_u64
 
                 movi @t0, RW_READ_BLOCK
                 t1 = res
@@ -667,7 +667,7 @@ rwlock_try_rlock:
                 a2 = res
                 a2 += 1
                 a0 = rw_s
-                invoke atom.atomic_cas_u64
+                invoke atom.compare_exchange_u64
                 if ok:32 ~= 0 then
                     res = 1
                     break
@@ -695,11 +695,11 @@ rwlock_rlock:
                 // MUST sample r_seq BEFORE loading state to prevent lost wakeup vs wunlock!
                 a0 = rw_s
                 a0 += RwLock.r_seq
-                invoke atom.atomic_load_acq_u32
+                invoke atom.load_acquire_u32
                 rseq_s = res
 
                 a0 = rw_s
-                invoke atom.atomic_load_acq_u64
+                invoke atom.load_acquire_u64
 
                 movi @t0, RW_READ_BLOCK
                 t1 = res
@@ -713,7 +713,7 @@ rwlock_rlock:
                         a2 = res
                         a2 += 1
                         a0 = rw_s
-                        invoke atom.atomic_cas_u64
+                        invoke atom.compare_exchange_u64
                         if ok:32 ~= 0 then
                             break
                         end
@@ -728,7 +728,7 @@ rwlock_rlock:
                         a2 = res
                         a2 |= t0
                         a0 = rw_s
-                        invoke atom.atomic_cas_u64
+                        invoke atom.compare_exchange_u64
                         if ok:32 == 0 then
                             // State changed; re-check before sleeping
                         else
@@ -764,7 +764,7 @@ rwlock_runlock:
         frame save abi.lr, abi.s0, align 16
             rw_s = a0
             a1 = 1
-            invoke atom.atomic_fetch_sub_u64
+            invoke atom.fetch_sub_u64
 
             // If we were the last reader (old readers == 1) and writers are waiting, wake one writer
             movi @t0, RW_READERS_MSK
@@ -778,7 +778,7 @@ rwlock_runlock:
                     a0 = rw_s
                     a0 += RwLock.w_seq
                     a1 = 1
-                    invoke atom.atomic_fetch_add_u32
+                    invoke atom.fetch_add_u32
 
                     a0 = rw_s
                     a0 += RwLock.w_seq
@@ -808,7 +808,7 @@ rwlock_try_wlock:
             res = 0
             while rw_s ~= 0 do
                 a0 = rw_s
-                invoke atom.atomic_load_acq_u64
+                invoke atom.load_acquire_u64
 
                 movi @t0, RW_WRITE_BLOCK
                 t1 = res
@@ -823,7 +823,7 @@ rwlock_try_wlock:
                 a2 = res
                 a2 |= t0
                 a0 = rw_s
-                invoke atom.atomic_cas_u64
+                invoke atom.compare_exchange_u64
                 if ok:32 ~= 0 then
                     res = 1
                     break
@@ -851,22 +851,22 @@ rwlock_wlock:
             // Fast path: uncontended 0 -> RW_WLOCKED
             a1 = 0
             movi @a2, RW_WLOCKED
-            invoke atom.atomic_cas_u64
+            invoke atom.compare_exchange_u64
             if ok:32 == 0 then
                 // Slow path: register once in WWAITERS (blocks new readers -> prevents writer starvation)
                 a0 = rw_s
                 movi @a1, RW_WWAIT_ONE
-                invoke atom.atomic_fetch_add_u64
+                invoke atom.fetch_add_u64
 
                 while rw_s ~= 0 do
                     // MUST sample w_seq BEFORE loading state to prevent lost wakeup!
                     a0 = rw_s
                     a0 += RwLock.w_seq
-                    invoke atom.atomic_load_acq_u32
+                    invoke atom.load_acquire_u32
                     wseq_s = res
 
                     a0 = rw_s
-                    invoke atom.atomic_load_acq_u64
+                    invoke atom.load_acquire_u64
 
                     movi @t0, RW_WRITE_BLOCK
                     t1 = res
@@ -880,7 +880,7 @@ rwlock_wlock:
                         movi @t0, RW_WLOCKED
                         a2 |= t0
                         a0 = rw_s
-                        invoke atom.atomic_cas_u64
+                        invoke atom.compare_exchange_u64
                         if ok:32 ~= 0 then
                             break
                         end
@@ -912,7 +912,7 @@ rwlock_wunlock:
             rw_s = a0
             while rw_s ~= 0 do
                 a0 = rw_s
-                invoke atom.atomic_load_acq_u64
+                invoke atom.load_acquire_u64
                 old_s = res
 
                 movi @t0, RW_WWAIT_MSK
@@ -925,12 +925,12 @@ rwlock_wunlock:
                     movi @t0, RW_CLR_WLOCK
                     a2 = old_s
                     a2 &= t0
-                    invoke atom.atomic_cas_u64
+                    invoke atom.compare_exchange_u64
                     if ok:32 ~= 0 then
                         a0 = rw_s
                         a0 += RwLock.w_seq
                         a1 = 1
-                        invoke atom.atomic_fetch_add_u32
+                        invoke atom.fetch_add_u32
 
                         a0 = rw_s
                         a0 += RwLock.w_seq
@@ -945,7 +945,7 @@ rwlock_wunlock:
                     movi @t0, RW_CLR_WLOCK_RW
                     a2 = old_s
                     a2 &= t0
-                    invoke atom.atomic_cas_u64
+                    invoke atom.compare_exchange_u64
                     if ok:32 ~= 0 then
                         movi @t0, RW_RWAITING
                         t1 = old_s
@@ -954,7 +954,7 @@ rwlock_wunlock:
                             a0 = rw_s
                             a0 += RwLock.r_seq
                             a1 = 1
-                            invoke atom.atomic_fetch_add_u32
+                            invoke atom.fetch_add_u32
 
                             a0 = rw_s
                             a0 += RwLock.r_seq

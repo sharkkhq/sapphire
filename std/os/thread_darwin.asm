@@ -165,7 +165,7 @@ cond_signal:
     frame save x19, x29, x30, align 16
         mov x19, x0
         mov w1, 1
-        bl atom.atomic_fetch_add_u32
+        bl atom.fetch_add_u32
         mov x0, x19
         mov w1, 1
         bl sync.futex_wake
@@ -178,7 +178,7 @@ cond_broadcast:
     frame save x19, x29, x30, align 16
         mov x19, x0
         mov w1, 1
-        bl atom.atomic_fetch_add_u32
+        bl atom.fetch_add_u32
         mov x0, x19
         mov w1, 2                       // > 1 triggers ULF_WAKE_ALL
         bl sync.futex_wake
@@ -191,7 +191,7 @@ cond_wait:
     frame save x19..x21, x29, x30, align 16
         mov x19, x0                     // cond
         mov x20, x1                     // mutex
-        bl atom.atomic_load_acq_u32
+        bl atom.load_acquire_u32
         mov w21, w0                     // saved seq before unlock
         mov x0, x20
         bl sync.mutex_unlock
@@ -218,13 +218,13 @@ barrier_wait:
     frame save x19..x21, x29, x30, align 16
         mov x19, x0
         add x0, x19, Barrier.epoch
-        bl atom.atomic_load_acq_u32
+        bl atom.load_acquire_u32
         mov w20, w0                     // observed epoch
 
         // arrived_before = atomic_fetch_add(&b.arrived, 1)
         add x0, x19, Barrier.arrived
         mov w1, 1
-        bl atom.atomic_fetch_add_u32
+        bl atom.fetch_add_u32
         add w21, w0, 1                  // arrival rank (1..target)
         ldr w9, [x19, Barrier.target]
         cmp w21, w9
@@ -233,10 +233,10 @@ barrier_wait:
         // Last thread to arrive: reset arrived=0, bump epoch, wake all waiters!
         add x0, x19, Barrier.arrived
         mov w1, 0
-        bl atom.atomic_store_rel_u32
+        bl atom.store_release_u32
         add x0, x19, Barrier.epoch
         mov w1, 1
-        bl atom.atomic_fetch_add_u32
+        bl atom.fetch_add_u32
         add x0, x19, Barrier.epoch
         mov w1, 2                       // ULF_WAKE_ALL
         bl sync.futex_wake
@@ -245,7 +245,7 @@ barrier_wait:
 
     .bw_spin:
         add x0, x19, Barrier.epoch
-        bl atom.atomic_load_acq_u32
+        bl atom.load_acquire_u32
         cmp w0, w20
         b.ne .bw_follower
         add x0, x19, Barrier.epoch

@@ -673,34 +673,34 @@ k_scan_i64:           b prs.scan_i64
 k_scan_hex_u32:       b prs.scan_hex_u32
 k_scan_f64:           b prs.scan_f64
 k_scan_f32:           b prs.scan_f32
-k_json_validate:      b json.json_validate
-k_json_skip_value:    b json.json_skip_value
-k_json_scan_string:   b json.json_scan_string
-k_json_str_eq_cstr:   b json.json_str_eq_cstr
-k_json_unescape_span: b json.json_unescape_span
-k_json_unescape_str:  b json.json_unescape_str
-k_json_obj_begin:     b json.json_obj_begin
-k_json_obj_key:       b json.json_obj_key
-k_json_obj_step:      b json.json_obj_step
-k_json_arr_begin:     b json.json_arr_begin
-k_json_arr_step:      b json.json_arr_step
-k_json_read_i64:      b json.json_read_i64
-k_json_read_u32:      b json.json_read_u32
-k_json_read_bool:     b json.json_read_bool
-k_json_read_f32_arr:  b json.json_read_f32_array
-k_json_parse:         b json.json_parse
-k_json_first_child:   b json.json_first_child
-k_json_next:          b json.json_next
-k_json_obj_get:       b json.json_obj_get
-k_json_arr_get:       b json.json_arr_get
-k_json_tok_eq:        b json.json_tok_str_eq
-k_json_as_i64:        b json.json_as_i64
-k_json_as_u32:        b json.json_as_u32
-k_json_as_bool:       b json.json_as_bool
+k_json_validate:      b json.validate
+k_json_skip_value:    b json.skip_value
+k_json_scan_string:   b json.scan_string
+k_json_str_eq_cstr:   b json.string_equals_cstr
+k_json_unescape_span: b json.unescape_span
+k_json_unescape_str:  b json.unescape
+k_json_obj_begin:     b json.object_begin
+k_json_obj_key:       b json.object_key
+k_json_obj_step:      b json.object_step
+k_json_arr_begin:     b json.array_begin
+k_json_arr_step:      b json.array_step
+k_json_read_i64:      b json.read_i64
+k_json_read_u32:      b json.read_u32
+k_json_read_bool:     b json.read_bool
+k_json_read_f32_arr:  b json.read_f32_array
+k_json_parse:         b json.parse
+k_json_first_child:   b json.first_child
+k_json_next:          b json.next
+k_json_obj_get:       b json.object_get
+k_json_arr_get:       b json.array_get
+k_json_tok_eq:        b json.token_equals
+k_json_as_i64:        b json.as_i64
+k_json_as_u32:        b json.as_u32
+k_json_as_bool:       b json.as_bool
 k_json_as_f64_out:
     frame save x30, x19 align 16
         mov x19, x2
-        bl json.json_as_f64
+        bl json.as_f64
         cbz x0, .d
         str d0, [x19]
     .d:
@@ -709,20 +709,20 @@ k_json_as_f64_out:
 k_json_as_f32_out:
     frame save x30, x19 align 16
         mov x19, x2
-        bl json.json_as_f32
+        bl json.as_f32
         cbz x0, .d
         str s0, [x19]
     .d:
     end
     ret
-k_json_as_f32_arr:    b json.json_as_f32_array
-k_jw_init:            b json.json_w_init
-k_jw_raw:             b json.json_w_raw
-k_jw_str:             b json.json_w_string
-k_jw_i64:             b json.json_w_i64
-k_jw_u64:             b json.json_w_u64
-k_jw_bool:            b json.json_w_bool
-k_jw_null:            b json.json_w_null
+k_json_as_f32_arr:    b json.as_f32_array
+k_jw_init:            b json.writer_init
+k_jw_raw:             b json.writer_raw
+k_jw_str:             b json.writer_string
+k_jw_i64:             b json.writer_i64
+k_jw_u64:             b json.writer_u64
+k_jw_bool:            b json.writer_bool
+k_jw_null:            b json.writer_null
 emit prs.text
 emit prs.text_fp
 emit json.text

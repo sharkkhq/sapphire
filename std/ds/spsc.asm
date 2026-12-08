@@ -193,12 +193,12 @@ init:
                     // Publish head = 0 and tail = 0 with release semantics
                     a0 = ring_s
                     a1 = 0
-                    invoke atom.atomic_store_rel_u32
+                    invoke atom.store_release_u32
 
                     a0 = ring_s
                     a0 += SpscRing.tail
                     a1 = 0
-                    invoke atom.atomic_store_rel_u32
+                    invoke atom.store_release_u32
 
                     lo = 1
                 end
@@ -228,15 +228,15 @@ push:
             ring_s = a0
             src_s = a1
 
-            // tail = atomic_load_acq_u32(ring + SpscRing.tail)
+            // tail = load_acquire_u32(ring + SpscRing.tail)
             a0 = ring_s
             a0 += SpscRing.tail
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             tail_s:32 = res:32
 
-            // head = atomic_load_acq_u32(ring + SpscRing.head)
+            // head = load_acquire_u32(ring + SpscRing.head)
             a0 = ring_s
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
 
             // 32-bit modulo distance: used = tail - head
             t0:32 = tail_s:32
@@ -266,7 +266,7 @@ push:
                 a0 += SpscRing.tail
                 a1:32 = tail_s:32
                 a1:32 += 1
-                invoke atom.atomic_store_rel_u32
+                invoke atom.store_release_u32
 
                 res = 1
             end
@@ -291,15 +291,15 @@ pop:
             ring_s = a0
             dst_s = a1
 
-            // head = atomic_load_acq_u32(ring + SpscRing.head)
+            // head = load_acquire_u32(ring + SpscRing.head)
             a0 = ring_s
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             head_s:32 = res:32
 
-            // tail = atomic_load_acq_u32(ring + SpscRing.tail)
+            // tail = load_acquire_u32(ring + SpscRing.tail)
             a0 = ring_s
             a0 += SpscRing.tail
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
 
             if head_s:32 == res:32 then
                 res = 0
@@ -326,7 +326,7 @@ pop:
                 a0 = ring_s
                 a1:32 = head_s:32
                 a1:32 += 1
-                invoke atom.atomic_store_rel_u32
+                invoke atom.store_release_u32
 
                 res = 1
             end
@@ -351,12 +351,12 @@ len:
 
             // Load head first, then tail (acquire)
             a0 = ring_s
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
             head_s:32 = res:32
 
             a0 = ring_s
             a0 += SpscRing.tail
-            invoke atom.atomic_load_acq_u32
+            invoke atom.load_acquire_u32
 
             res:32 -= head_s:32
         end
