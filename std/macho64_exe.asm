@@ -53,6 +53,63 @@ _mo_min_hdr:
     fill 64, 0
 end
 
+// ---- 1b. libSystem Chained-Fixups macOS ARM64 Mach-O Header (10 load commands: __DATA + chained fixups + libSystem) ----
+region hdr_libsystem(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, uuid0=0x676f796b, uuid1=0x7379736c, uuid2=0x346d6574, uuid3=0x6e69626d)
+_mo_sys_hdr:
+    dword mo.MH_MAGIC_64, mo.CPU_TYPE_ARM64, mo.CPU_SUBTYPE_ARM64_ALL, mo.MH_EXECUTE
+    dword 10, .cmds_end - .cmds_start
+    dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
+.cmds_start:
+    // Seg 0: __PAGEZERO
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__PAGEZERO", 0, 0, 0, 0, 0, 0
+    qword 0, mo.PAGEZERO_SIZE, 0, 0
+    dword mo.VM_PROT_NONE, mo.VM_PROT_NONE, 0, 0
+
+    // Seg 1: __TEXT + __text
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE + mo.SECTION_64_SIZE
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR, data_seg - base, 0, data_seg - base
+    dword mo.VM_PROT_RX, mo.VM_PROT_RX, 1, 0
+    byte "__text", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    byte "__TEXT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (entry - base), text_end - entry
+    dword entry - base, 2, 0, 0, mo.S_ATTR_TEXT, 0, 0, 0
+
+    // Seg 2: __DATA (16 KiB GOT page)
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__DATA", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (data_seg - base), mo.ARM64_PAGE_SIZE, data_seg - base, mo.ARM64_PAGE_SIZE
+    dword mo.VM_PROT_RW, mo.VM_PROT_RW, 0, 0
+
+    // Seg 3: __LINKEDIT
+    dword mo.LC_SEGMENT_64, mo.SEGMENT_CMD_64_SIZE
+    byte "__LINKEDIT", 0, 0, 0, 0, 0, 0
+    qword mo.TEXT_VMADDR + (linkedit_seg - base), mo.ARM64_PAGE_SIZE, linkedit_seg - base, linkedit_end - linkedit_seg
+    dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+
+    dword mo.LC_DYLD_CHAINED_FIXUPS, 16
+    dword linkedit_seg - base, linkedit_end - linkedit_seg
+
+    dword mo.LC_LOAD_DYLINKER, 32, 12
+    byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
+
+    // Ordinal 1: libSystem.B.dylib
+    dword mo.LC_LOAD_DYLIB, 56, 24, 2, 0x054f2803, 0x00010000
+    byte "/usr/lib/libSystem.B.dylib", 0, 0, 0, 0, 0, 0
+
+    dword mo.LC_BUILD_VERSION, mo.BUILD_VER_CMD_SIZE
+    dword mo.PLATFORM_MACOS, 0x000e0000, 0x000e0000, 0
+
+    dword mo.LC_UUID, mo.UUID_CMD_SIZE
+    dword uuid0, uuid1, uuid2, uuid3
+
+    dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
+    qword entry - base, 0
+.cmds_end:
+    fill 64, 0
+end
+
 // ---- 2. Metal + libobjc Chained-Fixups Mach-O Header (12 load commands) ----
 region hdr_metal(entry, base, text_end, data_seg, linkedit_seg, linkedit_end, uuid0=0x676f796b, uuid1=0x346d6572, uuid2=0x6174656d, uuid3=0x6e69626c)
 _mo_mtl_hdr:
