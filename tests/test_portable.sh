@@ -692,14 +692,19 @@ for prof in aapcs64 sysv_x64; do
     echo "  PASS: advise --target $prof --contracts --strict copy_elide.asm -> 3 proven, 0 findings"
 done
 
-# Contrast: `d = s` self-copy still emits `mov` and triggers [redundant-move]
+# Contrast: `d = s` self-copy still emits `mov` and triggers [redundant-move] with `:=` hint
 out_eq="$("$KY" advise --target aapcs64 "$FIX/copy_elide_self_eq.asm" || true)"
 echo "$out_eq" | grep -q "\[redundant-move\]" || {
     echo "FAIL: advise did not report [redundant-move] for d = s self-copy:" >&2
     echo "$out_eq" >&2
     exit 1
 }
-echo "  PASS: d = s self-copy still reports [redundant-move] on aapcs64"
+echo "$out_eq" | grep -q "use \`:\=\`" || {
+    echo "FAIL: [redundant-move] diagnostic did not suggest ':=' for portable do copies:" >&2
+    echo "$out_eq" >&2
+    exit 1
+}
+echo "  PASS: d = s self-copy still reports [redundant-move] with ':=' hint on aapcs64"
 
 for prof in aapcs64 sysv_x64; do
     expect_fail ":= phys dst ($prof)" "physical register not allowed in portable block outside native arm" \

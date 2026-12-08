@@ -692,9 +692,9 @@ check_redundant_move:
     end
 d_r_rmov:   byte "redundant-move", 0
 s_rm_m1:  byte "`mov ", 0
-d_s_rm_m2:  byte "` copies a register to itself. Removing it saves 1 instruction (", 0
+d_s_rm_m2:  byte "` copies a register to itself (for a portable `do` alias copy, use `:=`). Removing it saves 1 instruction (", 0
 d_s_rm_act: byte "mov r, r", 0
-d_s_rm_can: byte "(remove self-copy, 0 bytes)", 0
+d_s_rm_can: byte "(remove self-copy, or use `dst := src` in portable `do`, 0 bytes)", 0
 d_s_rm_evs: byte "full-width self-move leaves all architectural registers and flags unchanged", 0
 
 align 4
